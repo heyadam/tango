@@ -105,15 +105,27 @@ private func picture(red: CGFloat = 1, width: Int, height: Int, type: UTType = .
         #expect(VideoFiles.fileName(digest: "abc", for: "../../x") == "abc")
     }
 
-    @Test func theFingerprintTellsApartFilesOfOneLengthThatDifferAtTheirEnds() {
-        let a = Data(repeating: 1, count: 20_000)
-        var b = a
-        b[19_999] = 2
-        var c = a
-        c[0] = 2
-        #expect(VideoFiles.fingerprint(of: a) != VideoFiles.fingerprint(of: b))
-        #expect(VideoFiles.fingerprint(of: a) != VideoFiles.fingerprint(of: c))
-        #expect(VideoFiles.fingerprint(of: a) == VideoFiles.fingerprint(of: Data(a)))
+    @Test func anAssetChangedInPlaceInItsMiddleIsWrittenAgain() throws {
+        VideoFiles.forget()
+        // Large enough that a change in the middle is far from either end, and changed in
+        // place in the dictionary, as an edit to a document's assets can be.
+        var assets = ["clip.mov": Data((0..<20_000).map { UInt8($0 % 251) })]
+        let first = try #require(VideoFiles.assetURL(for: "clip.mov", assets: assets))
+        assets["clip.mov"]![10_000] ^= 0xFF
+        let second = try #require(VideoFiles.assetURL(for: "clip.mov", assets: assets))
+        #expect(second != first)
+        #expect(try Data(contentsOf: second) == assets["clip.mov"])
+        // Asked again with nothing changed, the same file.
+        #expect(VideoFiles.assetURL(for: "clip.mov", assets: assets) == second)
+    }
+
+    @Test func theBytesOfAnAssetTakenOutAreLetGo() throws {
+        VideoFiles.forget()
+        _ = try #require(VideoFiles.assetURL(for: "gone.mov", assets: ["gone.mov": Data((0..<20_000).map { UInt8($0 % 13) })]))
+        #expect(VideoFiles.knownNames == ["gone.mov"])
+        // Asked with assets that no longer hold it: its bytes are not kept for its name.
+        _ = VideoFiles.assetURL(for: "other.mov", assets: ["other.mov": Data([1, 2, 3])])
+        #expect(VideoFiles.knownNames == ["other.mov"])
     }
 
     @Test func videoFilesNothingHasUsedForAWeekAreDeleted() throws {

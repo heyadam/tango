@@ -94,8 +94,7 @@ import simd
         #expect(renderer.modelProblem("cube.obj") == nil)
     }
 
-    @Test func aModelIsFoundByRaysLikeAShape() throws {
-        try #require(LayerRenderer.tracesRays)
+    @Test(.enabled("this GPU traces no rays") { await LayerRenderer.tracesRays }) func aModelIsFoundByRaysLikeAShape() throws {
         let floor = SceneObject(id: "floor", shape: .plane, values: ["scale": .number(3), "y": .number(-0.5), "color": .color(.white), "roughness": .number(1)])
         let cube = SceneObject(id: "cube", shape: .model, model: "cube.obj", values: ["scale": .number(0.5), "x": .number(0.6), "color": .color(SceneViewTests.red)])
         let document = SceneViewTests.document([floor, cube], values: [
