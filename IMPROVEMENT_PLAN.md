@@ -44,13 +44,13 @@ Status legend: `[ ]` Todo · `[~]` In Progress · `[x]` Done · `[-]` Deferred
 | **W1.5** | 1 | Hardware (`DeviceServices`), `ViewerView`, Keychain & Extension Atomicity | `[x]` | W1.1–W1.4, W1.6 | Merged `42f4504` (full suite + iOS build pass) |
 | **W1.6** | 1 | `PaperLink` Deadlocks, Leaks & Buffer Churn | `[x]` | W1.1–W1.5 | Merged `9713833` (47 tests + iOS build pass) |
 | **W2.1** | 2 | Assistant Subprocess (`ProcessTransport`/`sidecar.mjs`) & `AppleIntelligence` Lifecycle | `[x]` | W2.2–W2.5 | Merged `cdc4cc6` (full suite + iOS build pass) |
-| **W2.2** | 2 | Editor Drag/Inspector/Canvas/PatchEditor Performance & UI Bugs | `[~]` | W2.1, W2.3–W2.5 | Claude subagent running |
+| **W2.2** | 2 | Editor Drag/Inspector/Canvas/PatchEditor Performance & UI Bugs | `[x]` | W2.1, W2.3–W2.5 | Merged `3d94632` (full suite pass) |
 | **W2.3** | 2 | Engine `Layout`, `Graph` & `Runtime` Performance & State Leaks | `[x]` | W2.1–W2.2, W2.4–W2.5 | Merged `fb9453d` (1052 tests, 300 random seeds, iOS build pass) |
 | **W2.4** | 2 | Host Caches (`VideoFiles`, `WebAssets`, `PictureStore`) & GPU Stalls/Thrashing | `[x]` | W2.1–W2.3, W2.5 | Merged `5cf8cac` (1066 tests + iOS build pass; TLAS refit & persistent buffers deferred) |
 | **W2.5** | 2 | `AssistantToolbox` Bugfixes & `DocumentStore` Transaction/Leak Fixes | `[x]` | W2.1–W2.4 | Merged `1b63076` (full suite pass) |
 | **W3.1** | 3 | Slim `AGENTS.md` (176 KB → <15 KB + `docs/*.md`) | `[ ]` | W3.2–W3.5 | |
-| **W3.2** | 3 | Extract `PaperGallery` out of `PaperEngine` + Move `PatchGuide` & `Reference*` | `[ ]` | W3.1 | Run alone for `Package.swift` |
-| **W3.3** | 3 | Parameterize `DocumentCommands` & Eliminate Selection-Hijacking in `AssistantToolbox` | `[ ]` | W3.1, W3.4–W3.5 | After W2.5 |
+| **W3.2** | 3 | Extract `PaperGallery` out of `PaperEngine` + Move `PatchGuide` & `Reference*` | `[~]` | W3.1 | Run alone for `Package.swift` — Claude subagent running |
+| **W3.3** | 3 | Parameterize `DocumentCommands` & Eliminate Selection-Hijacking in `AssistantToolbox` | `[~]` | W3.1, W3.4–W3.5 | After W2.5 — Claude subagent running |
 | **W3.4** | 3 | Consolidate AI HTTP/SSE Stacks & Canonicalize `sidecar.mjs` Tool Schemas | `[~]` | W3.1, W3.3, W3.5 | After W1.1 & W2.1 — Claude subagent running from `fb9453d` |
 | **W3.5** | 3 | Build, Test Isolation, Performance Test Hygiene & GitHub CI | `[ ]` | W3.1, W3.3–W3.4 | After W3.2 |
 | **W4.1** | 4 | Unify `ViewerSnapshot` & `ViewerView` onto `PrototypeHost` | `[ ]` | W4.2 | After W1.5, W2.4 |
@@ -216,22 +216,22 @@ All 6 packages in Wave 1 touch mostly disjoint files and can be executed in para
 ### W2.2 — Editor Drag/Inspector/Canvas/PatchEditor Performance & UI Bugs
 **Files:** `Sources/PaperEditor/DocumentStore.swift`, `Sources/PaperEditor/CanvasView.swift`, `Sources/PaperEditor/PatchEditorView.swift`, `Sources/PaperEditor/InspectorView.swift`, `Sources/PaperEditor/SceneInspector.swift`, `Sources/PaperEditor/ShaderEditorView.swift`, `Sources/PaperEditor/LayerListView.swift`, `Sources/PaperEditor/EditorView.swift`, `Sources/PaperEditor/ExtensionStore.swift`
 
-- [ ] **Decouple `DocumentStore.interactive` from full structural normalization** (`DocumentStore.swift:38-44, 377-392, 479-491`):
+- [x] **Decouple `DocumentStore.interactive` from full structural normalization** (`DocumentStore.swift:38-44, 377-392, 479-491`):
   - For lightweight interactive drags (position/size/node coords/literal sliders), skip full `normalize()`, `settlePublished()`, `usedExtensionIDs` package snapshot, and `scheduleWebAssets()`, running them once on `endInteractive` (or only when topology/shader/component inputs changed).
   - Avoid building `baseRegistry.with(components:)` twice inside `changing(_:_:)` + `settlePublished`.
-- [ ] **Fix `SceneSections.problem` instantiating `LayerRenderer()` inside `View.body`** (`SceneInspector.swift:52, 77-83`):
+- [x] **Fix `SceneSections.problem` instantiating `LayerRenderer()` inside `View.body`** (`SceneInspector.swift:52, 77-83`):
   - Cache model validation results keyed by `(assetName, contentHash)` outside SwiftUI `body`.
-- [ ] **Eliminate SwiftUI re-render storms**:
+- [x] **Eliminate SwiftUI re-render storms**:
   - Extract a shared leaf `LiveValueText` view for `store.liveTick` and remove direct `store.liveTick` reads from `FrameOutputRow`, `ComponentInputRow`, `CustomInputRow`, `PatchInputRow`, `PatchOutputRow`, `SceneInputRow`, and `ShaderInputRow`.
   - Narrow `EditorView.body` observations by wrapping `CanvasRepresentable`, `PatchEditorRepresentable`, and `ExtensionOfferBar` in subviews so unrelated state changes don't trigger full AppKit redraws.
   - Pre-compute `layersWithInteractions` and component `useCount` per document revision instead of `O(layers × nodes)` scans inside `LayerRow`/`ComponentRow`.
   - Stop `EditorView.onAppear` (`:259`) from overwriting global `UserDefaults` `showsCanvas` when opening a multi-screen document.
-- [ ] **Fix `CanvasView` perf & state bugs** (`CanvasView.swift:58, 149-166, 311-353, 414, 1246-1280, 1818-1855`):
+- [x] **Fix `CanvasView` perf & state bugs** (`CanvasView.swift:58, 149-166, 311-353, 414, 1246-1280, 1818-1855`):
   - Cache resolved component layouts during drag so `CanvasView.resolve` doesn't instantiate a fresh `Runtime` + 3 ticks on every drag pixel.
   - Cache flow arrow `CGPath`s (and stroked hit paths) when layout/flows change instead of running BFS + `copy(strokingWithWidth:)` on every `mouseMoved`.
   - Diff inputs in `CanvasView.update(...)` so selection/tool/viewerScreen changes only call `drawOverlays()` instead of re-rendering every `LayerRenderer` twice.
   - Reset `spaceDown = false` in `resignFirstResponder()` / window resign, and clean up `store.drawnWebAssets` entries when renderers shrink or `CanvasView` deinits.
-- [ ] **Fix `PatchEditorView` perf & state bugs** (`PatchEditorView.swift:53-60, 97-109, 411-420, 490-529, 1071-1081, 1455-1472, 1567-1571`):
+- [x] **Fix `PatchEditorView` perf & state bugs** (`PatchEditorView.swift:53-60, 97-109, 411-420, 490-529, 1071-1081, 1455-1472, 1567-1571`):
   - Clear `NSColorPanel.shared` target/action on deselection, window detach, and `deinit`.
   - Tile grid `NSImage` using `pan mod (spacing * 4)` instead of reallocating a full-window bitmap every pan pixel.
   - Make cable reroute onto Inspector rows atomic (1 undo step; restore old cable if `connect` fails), and fix `DropTargetReporter` (`InspectorView.swift:759-798`) to unregister on `window == nil` and clip to `visibleRect`.
@@ -421,3 +421,5 @@ _Subagents: append a one-line entry here whenever a Work Package completes._
 | 2026-11-29 | W2.1 | `cdc4cc6`: chats closed on window close, EOF/drain/serial stdin writer, coalesced `npm ci`, SIGTERM→SIGKILL, `claim()` pairs by tool-use id, AppleIntelligence runs replaced/cancelled cleanly; 18 new tests, full suite + iOS build pass. Unchecked: whether `onDisappear` can fire without the window closing (would drop the model's context). |
 | 2026-11-29 | W2.4 | `5cf8cac`: content-hashed VideoFiles with 7-day cleanup, byte-budget LRU for WebAssets/PictureStore/symbols, EXIF orientation, `LayerRenderer.waitsForGPU` (off only for live Viewer/player frames), Standing IDs, cloud zero-division, compile errors cached apart; 21 new tests, full suite + iOS build pass. Storm scene 8.0 → ~4.9 ms/frame. |
 | 2026-11-29 | W2.3 | `fb9453d`: preferred size cached per layout pass, O(E) cable dedupe, shared `Placer`, network/video/field state pruned on recompile, real AI task cancelled, outermost published cable wins at any depth, global Drawing stamps; frames and outputs of all 41 gallery examples identical before/after; EnginePerf ~4.03 → ~3.80 ms; 7 new tests, full suite + iOS build pass. |
+| 2026-11-29 | W2.2 | `3d94632`: value-only drag steps skip normalize/settle (proven identical against settle-every-step over every gallery document), `LiveValueText` leaf, EditorView subviews, cached outline scans, canvas overlay-only redraws + cached arrows, patch-editor layout diffing, one-step cable reroute, linked-folder scan off main; new EditorDragTests. Note: a save mid-drag writes the pre-drag document. |
+| 2026-11-29 | Wave 2 | Combined at `3d94632` + merge fix (W2.5's missing-scope early return vs W2.2's new `edited` return type): `swift test` 1,116 tests, `TANGO_RANDOM_SEEDS=300` RandomizedTests, TangoPlayer iOS build all pass. |

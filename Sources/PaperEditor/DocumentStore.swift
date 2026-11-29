@@ -467,7 +467,7 @@ public final class DocumentStore {
         if let scope {
             // The component being edited is gone (undone away, say): change nothing rather
             // than apply an edit meant for the component to the screen.
-            guard var view = full.inside(of: scope) else { return full }
+            guard var view = full.inside(of: scope) else { return (full, true, false) }
             change(&view)
             result = full.merging(inside: view, of: scope)
         } else {
