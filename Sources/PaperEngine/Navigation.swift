@@ -154,18 +154,20 @@ public struct Navigation: Sendable, Equatable {
             fresh = true
             return
         }
+        let safeResponse = response.isFinite ? max(response, 0.01) : Navigation.defaultResponse
         stack.append(Entry(page: page, style: style))
-        move = Move(over: page, under: from, style: style, back: false, shown: 0, velocity: 0, response: response)
+        move = Move(over: page, under: from, style: style, back: false, shown: 0, velocity: 0, response: safeResponse)
     }
 
     /// Goes back to the screen before. One that is still arriving turns round where it is.
     public mutating func back(response: Double = Navigation.defaultResponse) {
         guard stack.count > 1 else { return }
+        let safeResponse = response.isFinite ? max(response, 0.01) : Navigation.defaultResponse
         if var turning = move, !turning.back {
             turning.back = true
             turning.dragging = false
             turning.quiet = false
-            turning.response = response
+            turning.response = safeResponse
             move = turning
             stack.removeLast()
             return
@@ -173,7 +175,7 @@ public struct Navigation: Sendable, Equatable {
         finish()
         let leaving = stack.removeLast()
         guard let to = current else { return }
-        move = Move(over: leaving.page, under: to, style: leaving.style, back: true, shown: 1, velocity: 0, response: response)
+        move = Move(over: leaving.page, under: to, style: leaving.style, back: true, shown: 1, velocity: 0, response: safeResponse)
     }
 
     /// Ends a move where it was going.
@@ -196,10 +198,21 @@ public struct Navigation: Sendable, Equatable {
         guard var moving = move else { return kept }
         // A finger holds it: it is where the finger is.
         if moving.dragging { return true }
+        guard dt.isFinite else {
+            finish()
+            fresh = false
+            return true
+        }
         let target = moving.back ? 0.0 : 1.0
+        guard moving.shown.isFinite, moving.velocity.isFinite else {
+            finish()
+            fresh = false
+            return true
+        }
+        let response = moving.response.isFinite ? max(moving.response, 0.01) : Navigation.defaultResponse
         let next = Spring.step(
             position: moving.shown, velocity: moving.velocity, target: target,
-            response: moving.response, dampingRatio: 1, dt: dt
+            response: response, dampingRatio: 1, dt: dt
         )
         moving.shown = next.position.clampedFinite
         moving.velocity = next.velocity.clampedFinite
@@ -221,12 +234,12 @@ public struct Navigation: Sendable, Equatable {
             return Placement(visible: page == current)
         }
         var placement = Placement(visible: true)
-        let shown = min(max(move.shown, -0.25), 1.25)
+        let shown = move.shown.clampedFinite(-0.25...1.25)
         if move.over == page {
             switch move.style {
             case .push: placement.offset.x = (1 - shown) * size.width
             case .modal: placement.offset.y = (1 - shown) * size.height
-            case .fade: placement.opacity = min(max(shown, 0), 1)
+            case .fade: placement.opacity = shown.clampedFinite(0...1)
             // Both stay where they rest: the runtime blends what is on them.
             case .replace, .morph: break
             }
@@ -247,8 +260,8 @@ public struct Navigation: Sendable, Equatable {
     /// How much of a screen is in place, from 0 to 1: what a Navigate patch reports.
     public func presence(of page: LayerID) -> Double {
         if let move {
-            if move.over == page { return min(max(move.shown, 0), 1) }
-            if move.under == page { return 1 - min(max(move.shown, 0), 1) }
+            if move.over == page { return move.shown.clampedFinite(0...1) }
+            if move.under == page { return 1 - move.shown.clampedFinite(0...1) }
         }
         return page == current ? 1 : 0
     }

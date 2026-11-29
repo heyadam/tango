@@ -63,9 +63,10 @@ public struct ColorValue: Codable, Hashable, Sendable {
     }
 
     public var hex: String {
-        func byte(_ v: Double) -> Int { Int((min(max(v, 0), 1) * 255).rounded()) }
+        func byte(_ v: Double) -> Int { Int((v.clampedFinite(0...1) * 255).rounded()) }
         let rgb = String(format: "#%02X%02X%02X", byte(red), byte(green), byte(blue))
-        return alpha >= 0.999 ? rgb : rgb + String(format: "%02X", byte(alpha))
+        let a = alpha.clampedFinite(0...1)
+        return a >= 0.999 ? rgb : rgb + String(format: "%02X", byte(a))
     }
 
     public static let black = ColorValue(white: 0)
@@ -324,6 +325,12 @@ extension Double {
     public var clampedFinite: Double {
         if isNaN { return 0 }
         return Swift.min(Swift.max(self, -Double.greatestFiniteMagnitude), Double.greatestFiniteMagnitude)
+    }
+
+    /// Clamps to `range`, mapping NaN to `range.lowerBound` and ±infinity to the matching end.
+    public func clampedFinite(_ range: ClosedRange<Double>) -> Double {
+        if isNaN { return range.lowerBound }
+        return Swift.min(Swift.max(self, range.lowerBound), range.upperBound)
     }
 
     /// This number as a whole one. Unlike `Int(_:)`, which stops the program on a number

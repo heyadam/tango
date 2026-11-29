@@ -1,6 +1,8 @@
 import CoreGraphics
 import CoreText
+import CryptoKit
 import Foundation
+import Synchronization
 
 /// The typefaces text is set in, for layout to measure and the renderer to draw alike: a
 /// text's `fontFamily` (empty for SF Pro), `fontWeight` and `italic` become one `CTFont` here.
@@ -43,15 +45,31 @@ public enum FontBook {
         return family.isEmpty || family == systemFamily || family == "System" || designs[family] != nil
     }
 
-    private static let lock = NSLock()
-    /// The faces found for a family, weight and slant; let go when fonts are registered.
-    nonisolated(unsafe) private static var faces: [String: CTFontDescriptor?] = [:]
-    /// Fonts registered from assets and downloads, by their asset name and length.
-    nonisolated(unsafe) private static var registered: [String: Int] = [:]
-    /// The families the registered fonts belong to.
-    nonisolated(unsafe) private static var registeredFamilies: Set<String> = []
+    private struct FaceEntry: @unchecked Sendable {
+        let descriptor: CTFontDescriptor?
+    }
+
+    private struct State: Sendable {
+        /// The faces found for a family, weight and slant; let go when fonts are registered.
+        var faces: [String: FaceEntry] = [:]
+        /// Fonts registered from assets and downloads, by their asset name and content hash.
+        var registered: [String: String] = [:]
+        /// The families the registered fonts belong to.
+        var registeredFamilies: Set<String> = []
+    }
+
+    private static let state = Mutex(State())
+    /// Serializes temporary file writes and Core Text font registration across threads.
+    private static let registrationLock = Mutex(())
+
+    /// Counts registrations. Layout reads it for every text it measures, so it is an atomic
+    /// rather than behind the lock; it only changes inside `state`'s lock, with `faces`.
+    private static let generationCount = Atomic<Int>(0)
+
     /// Counts registrations, so anything that kept a face can tell it may be stale.
-    nonisolated(unsafe) public private(set) static var generation = 0
+    public static var generation: Int {
+        generationCount.load(ordering: .acquiring)
+    }
 
     /// The font text is set in. A family that is not here yet (a Google family whose files
     /// have not arrived) is set in the system font at the same weight until they do.
@@ -70,9 +88,7 @@ public enum FontBook {
     public static func isAvailable(_ family: String) -> Bool {
         let family = family.trimmingCharacters(in: .whitespaces)
         if isSystemDesign(family) { return true }
-        lock.lock()
-        let fetched = registeredFamilies.contains(family)
-        lock.unlock()
+        let fetched = state.withLock { $0.registeredFamilies.contains(family) }
         return fetched || face(family: family, weight: 400, italic: false) != nil
     }
 
@@ -95,17 +111,17 @@ public enum FontBook {
     static func face(family: String, weight: Double, italic: Bool) -> CTFontDescriptor? {
         let target = GoogleFonts.weight(weight)
         let key = "\(family)|\(target)|\(italic)"
-        lock.lock()
-        if let known = faces[key] {
-            lock.unlock()
-            return known
+        let (cached, gen): (FaceEntry?, Int) = state.withLock { state in
+            (state.faces[key], generationCount.load(ordering: .relaxed))
         }
-        lock.unlock()
+        if let known = cached { return known.descriptor }
         let found = findFace(family: family, weight: target, italic: italic)
-        lock.lock()
-        if faces.count > 2000 { faces.removeAll() }
-        faces[key] = found
-        lock.unlock()
+        let entry = FaceEntry(descriptor: found)
+        state.withLock { state in
+            guard generationCount.load(ordering: .relaxed) == gen else { return }
+            if state.faces.count > 2000 { state.faces.removeAll() }
+            state.faces[key] = entry
+        }
         return found
     }
 
@@ -149,50 +165,57 @@ public enum FontBook {
     /// place of Georgia, or of SF Pro, for every document open in the app.
     @discardableResult
     public static func register(_ data: Data, named name: String) -> Bool {
-        lock.lock()
-        if registered[name] == data.count {
-            lock.unlock()
-            return true
-        }
-        lock.unlock()
-        guard data.count < 30_000_000, let expected = GoogleFonts.family(ofAsset: name),
-              let provider = CGDataProvider(data: data as CFData), let font = CGFont(provider)
-        else { return false }
+        guard data.count < 30_000_000, let expected = GoogleFonts.family(ofAsset: name) else { return false }
+        let hash = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+        if state.withLock({ $0.registered[name] == hash }) { return true }
+        guard let provider = CGDataProvider(data: data as CFData), let font = CGFont(provider) else { return false }
         let family = (CTFontCreateWithGraphicsFont(font, 12, nil, nil)).familyName
         guard family == expected.name, !systemFamilies.contains(family) else { return false }
-        // False when a font of that PostScript name is already known: the first is kept.
-        guard let fresh = registerFile(data, named: name) else { return false }
-        lock.lock()
-        registered[name] = data.count
-        registeredFamilies.insert(family)
-        if fresh {
-            faces.removeAll()
-            generation += 1
+        // Serialize temp file writes and Core Text registration so concurrent callers don't race.
+        return registrationLock.withLock { _ in
+            if state.withLock({ $0.registered[name] == hash }) { return true }
+            // False when a font of that PostScript name is already known: the first is kept.
+            guard let fresh = registerFile(data, named: name, hash: hash) else { return false }
+            state.withLock { state in
+                state.registered[name] = hash
+                state.registeredFamilies.insert(family)
+                if fresh {
+                    state.faces.removeAll()
+                    generationCount.add(1, ordering: .releasing)
+                }
+            }
+            return true
         }
-        lock.unlock()
-        return true
     }
 }
 
 extension FontBook {
-    /// Registers a font for this process from a file of its own, named by the asset and its
-    /// length, in the temporary folder: Core Text registers files, and the call that took
+    /// Registers a font for this process from a file of its own, deduplicated by content
+    /// hash, in the temporary folder: Core Text registers files, and the call that took
     /// bytes is deprecated. True when it is new, false when a font of its PostScript name
     /// was already known, nil when it could not be written or read.
-    static func registerFile(_ data: Data, named name: String) -> Bool? {
+    static func registerFile(_ data: Data, named name: String, hash: String) -> Bool? {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("TangoFonts", isDirectory: true)
         let safe = String(name.map { $0.isLetter || $0.isNumber || $0 == "." || $0 == "_" ? $0 : "_" })
-        let file = folder.appendingPathComponent("\(data.count)-\(safe)")
+        let file = folder.appendingPathComponent("\(hash.prefix(16))-\(safe)")
+        var wrote = false
         do {
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-            if (try? Data(contentsOf: file)) != data { try data.write(to: file, options: .atomic) }
+            if (try? Data(contentsOf: file)) != data {
+                try data.write(to: file, options: .atomic)
+                wrote = true
+            }
         } catch {
             return nil
         }
         var error: Unmanaged<CFError>?
         if CTFontManagerRegisterFontsForURL(file as CFURL, .process, &error) { return true }
         let code = error.map { CFErrorGetCode($0.takeRetainedValue()) } ?? 0
-        return code == CTFontManagerError.alreadyRegistered.rawValue || code == CTFontManagerError.duplicatedName.rawValue ? false : nil
+        if code == CTFontManagerError.alreadyRegistered.rawValue || code == CTFontManagerError.duplicatedName.rawValue {
+            return false
+        }
+        if wrote { try? FileManager.default.removeItem(at: file) }
+        return nil
     }
 }
 

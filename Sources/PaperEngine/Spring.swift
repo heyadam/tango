@@ -1,4 +1,5 @@
 import Foundation
+import PaperModel
 
 /// Closed-form damped spring. Each step starts from the current position and velocity, so
 /// changing the target mid-flight is continuous and the result does not depend on frame rate.
@@ -14,22 +15,28 @@ public enum Spring {
         dampingRatio: Double,
         dt: Double
     ) -> (position: Double, velocity: Double) {
-        guard dt > 0 else { return (position, velocity) }
-        let omega = 2 * Double.pi / max(response, 0.01)
-        let zeta = max(dampingRatio, 0.01)
+        let safeTarget = target.isFinite ? target : 0
+        guard position.isFinite, velocity.isFinite, target.isFinite else {
+            return (safeTarget, 0)
+        }
+        guard dt.isFinite, dt > 0 else { return (position, velocity) }
+        let safeResponse = response.isFinite ? min(max(response, 0.01), 1000) : 0.4
+        let omega = 2 * Double.pi / safeResponse
+        let zeta = dampingRatio.isFinite ? min(max(dampingRatio, 0.01), 1000) : 1.0
         let x0 = position - target
         let v0 = velocity
         let t = dt
+
+        let nextPosition: Double
+        let nextVelocity: Double
 
         if abs(zeta - 1) < 1e-6 {
             let b = v0 + omega * x0
             let e = exp(-omega * t)
             let x = (x0 + b * t) * e
-            let v = (b - omega * (x0 + b * t)) * e
-            return (target + x, v)
-        }
-
-        if zeta < 1 {
+            nextPosition = target + x
+            nextVelocity = (b - omega * (x0 + b * t)) * e
+        } else if zeta < 1 {
             let wd = omega * (1 - zeta * zeta).squareRoot()
             let a = x0
             let b = (v0 + zeta * omega * x0) / wd
@@ -37,18 +44,22 @@ public enum Spring {
             let c = cos(wd * t)
             let s = sin(wd * t)
             let x = e * (a * c + b * s)
-            let v = e * ((b * wd - zeta * omega * a) * c - (a * wd + zeta * omega * b) * s)
-            return (target + x, v)
+            nextPosition = target + x
+            nextVelocity = e * ((b * wd - zeta * omega * a) * c - (a * wd + zeta * omega * b) * s)
+        } else {
+            let s = omega * (zeta * zeta - 1).squareRoot()
+            let r1 = -zeta * omega + s
+            let r2 = -zeta * omega - s
+            let c2 = (v0 - r1 * x0) / (r2 - r1)
+            let c1 = x0 - c2
+            let e1 = exp(r1 * t)
+            let e2 = exp(r2 * t)
+            nextPosition = target + c1 * e1 + c2 * e2
+            nextVelocity = c1 * r1 * e1 + c2 * r2 * e2
         }
 
-        let s = omega * (zeta * zeta - 1).squareRoot()
-        let r1 = -zeta * omega + s
-        let r2 = -zeta * omega - s
-        let c2 = (v0 - r1 * x0) / (r2 - r1)
-        let c1 = x0 - c2
-        let e1 = exp(r1 * t)
-        let e2 = exp(r2 * t)
-        return (target + c1 * e1 + c2 * e2, c1 * r1 * e1 + c2 * r2 * e2)
+        guard nextPosition.isFinite, nextVelocity.isFinite else { return (safeTarget, 0) }
+        return (nextPosition, nextVelocity)
     }
 
     /// Whether the spring is close enough to its target to stop.
@@ -64,7 +75,7 @@ public enum EasingCurve: String, Sendable, CaseIterable {
     case easeInOut = "Ease In Out"
 
     public func apply(_ t: Double) -> Double {
-        let x = min(max(t, 0), 1)
+        let x = t.clampedFinite(0...1)
         switch self {
         case .linear:
             return x

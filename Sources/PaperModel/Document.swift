@@ -20,7 +20,7 @@ public struct Document: Codable, Hashable, Sendable {
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         version = try container.decode(Int.self, forKey: .version)
-        guard version <= Document.currentVersion else { throw LoadError.unsupportedVersion(version) }
+        guard (1...Document.currentVersion).contains(version) else { throw LoadError.unsupportedVersion(version) }
         screen = try container.decodeIfPresent(Layer.self, forKey: .screen)
             ?? container.decode(Layer.self, forKey: .artboard)
         graph = try container.decode(Graph.self, forKey: .graph)
@@ -73,7 +73,7 @@ public struct Document: Codable, Hashable, Sendable {
 
     public static func decode(from data: Data) throws -> Document {
         let document = try JSONDecoder().decode(Document.self, from: data)
-        guard document.version <= Document.currentVersion else {
+        guard (1...Document.currentVersion).contains(document.version) else {
             throw LoadError.unsupportedVersion(document.version)
         }
         return document
@@ -119,6 +119,16 @@ extension Document {
             graph.update(node.id) { node in
                 for key in bad { node.inputs[key] = nil }
                 if !placed { node.position = Point2(x: 0, y: 0) }
+            }
+        }
+        for index in graph.comments.indices {
+            let origin = graph.comments[index].origin
+            if !origin.x.isFinite || !origin.y.isFinite {
+                graph.comments[index].origin = Point2(x: origin.x.isFinite ? origin.x : 0, y: origin.y.isFinite ? origin.y : 0)
+            }
+            let size = graph.comments[index].size
+            if !size.width.isFinite || !size.height.isFinite {
+                graph.comments[index].size = Size2(width: size.width.isFinite ? size.width : 0, height: size.height.isFinite ? size.height : 0)
             }
         }
     }

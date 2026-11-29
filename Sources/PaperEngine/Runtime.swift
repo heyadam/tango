@@ -1878,13 +1878,18 @@ public final class Runtime {
     /// friction on release and spring back if the content was left past an end.
     private func evaluateScroll(at index: Int, layer: LayerID, inputs: [Value], dt: Double) {
         // Inputs: axis, min, max, page size. Outputs: offset, velocity, dragging.
-        let page = inputs.count > 3 ? inputs[3].numberValue : 0
+        let rawPage = inputs.count > 3 ? inputs[3].numberValue : 0
+        let page = rawPage.isFinite && rawPage > 0 ? rawPage : 0
         var state = states[index].first as? ScrollState ?? ScrollState()
         let horizontal = inputs[0].textValue == "Horizontal"
-        let low = min(inputs[1].numberValue, inputs[2].numberValue)
-        let high = max(inputs[1].numberValue, inputs[2].numberValue)
+        let boundA = inputs[1].numberValue.isFinite ? inputs[1].numberValue : 0
+        let boundB = inputs[2].numberValue.isFinite ? inputs[2].numberValue : 0
+        let low = min(boundA, boundB)
+        let high = max(boundA, boundB)
         state.low = low
         state.high = high
+        if !state.offset.isFinite { state.offset = min(max(0, low), high) }
+        if !state.velocity.isFinite { state.velocity = 0 }
 
         func rubber(_ distance: Double) -> Double { (1 - 1 / (distance * 0.55 / 500 + 1)) * 500 }
         func banded(_ value: Double) -> Double {
@@ -1899,22 +1904,28 @@ public final class Runtime {
         var moving = false
         if let finger, finger.isActive {
             let travel = finger.translation
-            let distance = horizontal ? travel.x : travel.y
+            let rawDistance = horizontal ? travel.x : travel.y
+            let distance = rawDistance.isFinite ? rawDistance : 0
             // The travel is counted from where the scrolling began, so the content starts
             // from where it was.
             let grab = state.grab ?? state.offset
             state.grab = grab
             state.pageTarget = nil
-            state.raw = grab + distance
+            state.raw = (grab + distance).clampedFinite
             let next = banded(state.raw)
-            if dt > 0 { state.velocity = state.velocity * 0.5 + (next - state.offset) / dt * 0.5 }
-            state.offset = next
+            if dt.isFinite, dt > 0 {
+                let blended = state.velocity * 0.5 + (next - state.offset) / dt * 0.5
+                state.velocity = blended.isFinite ? blended : 0
+            }
+            state.offset = next.isFinite ? next : state.offset
             moving = true
         } else {
             state.grab = nil
             if page > 0 {
                 // Paging: pick the page the flick was heading for, once, and spring to it.
-                let target = state.pageTarget ?? min(max(((state.offset + state.velocity * 0.18) / page).rounded() * page, low), high)
+                let computed = ((state.offset + state.velocity * 0.18) / page).rounded() * page
+                let candidate = computed.isFinite ? min(max(computed, low), high) : min(max(state.offset, low), high)
+                let target = state.pageTarget.flatMap { $0.isFinite ? min(max($0, low), high) : nil } ?? candidate
                 state.pageTarget = target
                 let next = Spring.step(
                     position: state.offset, velocity: state.velocity, target: target,
@@ -1943,9 +1954,16 @@ public final class Runtime {
                     moving = true
                 }
             } else if abs(state.velocity) > 4 {
-                state.velocity *= pow(0.998, dt * 1000)
-                state.offset += state.velocity * dt
-                moving = true
+                let step = dt.isFinite ? max(dt, 0) : 0
+                let nextVelocity = state.velocity * pow(0.998, step * 1000)
+                let nextOffset = state.offset + nextVelocity * step
+                if nextVelocity.isFinite, nextOffset.isFinite {
+                    state.velocity = nextVelocity
+                    state.offset = nextOffset
+                    moving = true
+                } else {
+                    state.velocity = 0
+                }
             } else {
                 state.velocity = 0
             }

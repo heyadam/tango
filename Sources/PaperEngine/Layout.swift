@@ -1,6 +1,7 @@
 import CoreText
 import Foundation
 import PaperModel
+import Synchronization
 
 /// Layout. A stack places its children in a row or column along its axis; a grid places
 /// them in equal columns. Each child's width and height sizing say whether it keeps its
@@ -279,18 +280,15 @@ public enum TextMeasurer {
         var fonts: Int
     }
 
-    private static let lock = NSLock()
     /// Sizes already measured. Layout asks for every text's size every frame, and setting
     /// type is by far the dearest thing it does, so a text is set once and remembered.
-    nonisolated(unsafe) private static var measured: [Asked: Size2] = [:]
+    private static let measured = Mutex<[Asked: Size2]>([:])
     /// The most sizes kept; past it they are all let go, since text that changes every
     /// frame (a counter, an answer being written) would otherwise fill it for ever.
     static let mostKept = 4096
     /// How many sizes are kept now.
     static var kept: Int {
-        lock.lock()
-        defer { lock.unlock() }
-        return measured.count
+        measured.withLock(\.count)
     }
 
     public static func measure(
@@ -300,15 +298,12 @@ public enum TextMeasurer {
             text: text, fontSize: fontSize, weight: weight, family: family, italic: italic, maxWidth: maxWidth,
             fonts: FontBook.generation
         )
-        lock.lock()
-        let known = measured[asked]
-        lock.unlock()
-        if let known { return known }
+        if let known = measured.withLock({ $0[asked] }) { return known }
         let size = set(text, fontSize: fontSize, weight: weight, family: family, italic: italic, maxWidth: maxWidth)
-        lock.lock()
-        if measured.count >= mostKept { measured.removeAll(keepingCapacity: true) }
-        measured[asked] = size
-        lock.unlock()
+        measured.withLock { cache in
+            if cache.count >= mostKept { cache.removeAll(keepingCapacity: true) }
+            cache[asked] = size
+        }
         return size
     }
 

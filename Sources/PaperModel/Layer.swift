@@ -637,6 +637,15 @@ public struct Layer: Codable, Identifiable, Hashable, Sendable {
             properties[.paddingVertical] = padding
         }
         for (property, value) in properties where !value.isFinite { properties[property] = nil }
+        if let inputs = component?.inputs {
+            for (key, value) in inputs where !value.isFinite { component?.inputs[key] = nil }
+        }
+        if let inputs = custom?.inputs {
+            for (key, value) in inputs where !value.isFinite { custom?.inputs[key] = nil }
+        }
+        if let inputs = shader?.inputs {
+            for (key, value) in inputs where !value.isFinite { shader?.inputs[key] = nil }
+        }
         scene?.settleStoredValues()
         for index in children.indices { children[index].settleStoredValues() }
     }
@@ -896,10 +905,13 @@ public struct Layer: Codable, Identifiable, Hashable, Sendable {
     /// Inserts `layer` into the container `parentID` at `index` (nil appends, i.e. on top).
     @discardableResult
     public mutating func insert(_ layer: Layer, into parentID: LayerID, at index: Int? = nil) -> Bool {
-        update(parentID) { parent in
+        var inserted = false
+        _ = update(parentID) { parent in
             guard parent.kind.canHaveChildren else { return }
             let position = min(max(index ?? parent.children.count, 0), parent.children.count)
             parent.children.insert(layer, at: position)
-        } && (find(layer.id) != nil)
+            inserted = true
+        }
+        return inserted
     }
 }
