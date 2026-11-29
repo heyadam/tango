@@ -32,7 +32,7 @@ A good gallery example:
 
 | File | Why |
 |---|---|
-| `AGENTS.md`, the sections "Views are patches", "How the engine works" and "Screens and flows" | the model. Skip the rest unless a section below sends you there |
+| `AGENTS.md` ("Views are patches", "How the engine works"), then `docs/engine-and-patches.md` (the same two sections, continued, and "Gallery examples") and `docs/screens-and-flows.md` | the model. Skip the rest unless a section below sends you there |
 | `Sources/PaperGallery/ExampleStyle.swift` | the shared look: sizes, palette, `text`, `symbol`, `header`, `hint`, `button`, `roundButton`, `avatar`, `scene` |
 | `Sources/PaperGallery/Samples.swift`, lines 1–130 | `SampleDocuments.Builder`: `add`, `attach`, `interaction`, `view`, `property`, `connect`, `note` |
 | `Sources/PaperGallery/Patterns.swift`, `signIn()` and `screenFlow()`, then `Gallery.items` at the end | two finished examples to copy the shape of, and the list you add to |
@@ -45,7 +45,7 @@ Read more only when your idea needs it:
   `controls()`, and `Builder.place` / `Builder.wire` in `Library/ComponentLibrary.swift`.
 - A JavaScript patch: `nowPlaying()` in `Sources/PaperGallery/MarqueeSamples.swift` (search
   `PatchKind.javascript`).
-- A shader or glass: AGENTS.md "Shader views", and `Sources/PaperGallery/ShaderSamples.swift`.
+- A shader or glass: "Shader views" in `docs/rendering.md`, and `Sources/PaperGallery/ShaderSamples.swift`.
 
 Do **not** read or change the engine, the renderer, the editor or other examples to make
 yours work. If the engine cannot do what you want, change the idea, or stop and report the
