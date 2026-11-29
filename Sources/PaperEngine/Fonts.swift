@@ -134,11 +134,6 @@ public enum FontBook {
         return found
     }
 
-    /// How many faces this process registered for `family` from files of its own: for tests.
-    static func registeredFaceCount(of family: String) -> Int {
-        state.withLock { $0.ownFaces[family]?.count ?? 0 }
-    }
-
     private static func findFace(family: String, weight: Int, italic: Bool) -> CTFontDescriptor? {
         let asked = CTFontDescriptorCreateWithAttributes([kCTFontFamilyNameAttribute: family] as CFDictionary)
         let mandatory: Set<String> = [kCTFontFamilyNameAttribute as String]

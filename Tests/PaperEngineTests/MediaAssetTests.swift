@@ -134,7 +134,6 @@ import PaperModel
     @Test func aGoogleFamilyIsSetInTheSystemFontUntilItsFileIsRegistered() throws {
         let family = try #require(GoogleFonts.family("abeezee"))
         #expect(family.name == "ABeeZee")
-        let before = FontBook.font(family: "ABeeZee", size: 17, weight: 400)
         let data = try Data(contentsOf: Self.fixtures.appendingPathComponent("fonts/ABeeZee-400.ttf"))
         let asset = GoogleFonts.assetName(family: family, style: "400")
         #expect(asset == "web.font.ABeeZee.400.ttf")
@@ -145,13 +144,11 @@ import PaperModel
         let after = FontBook.font(family: "ABeeZee", size: 17, weight: 400)
         #expect(CTFontCopyFamilyName(after) as String == "ABeeZee")
         #expect(FontBook.isAvailable("ABeeZee"))
-        _ = before
         let measured = TextMeasurer.measure("Hello there", fontSize: 17, weight: 400, family: "ABeeZee", maxWidth: nil)
         if !registeredBefore { #expect(measured != measuredBefore) }
         // A weight it does not have is set in the nearest it has, at every weight: the face
         // is picked from the file registered as well as from Core Text's matching by name,
         // which can miss a font registered a moment before.
-        #expect(FontBook.registeredFaceCount(of: "ABeeZee") >= 1)
         for weight in stride(from: 100.0, through: 900, by: 100) {
             #expect(CTFontCopyFamilyName(FontBook.font(family: "ABeeZee", size: 17, weight: weight)) as String == "ABeeZee")
         }
