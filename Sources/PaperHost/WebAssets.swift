@@ -2,6 +2,7 @@ import Foundation
 import PaperEngine
 import PaperModel
 import PaperRender
+import Synchronization
 
 /// The icons and fonts a prototype uses that are fetched from the web rather than shipped:
 /// Material Symbols' glyphs and Google Fonts' files. Each is fetched once, from Google's own
@@ -138,19 +139,176 @@ public final class WebAssets {
 
     // MARK: Sending
 
-    /// Google's servers, and nothing else: an address anywhere else is refused, so no
-    /// document can use this to reach another host.
+    public nonisolated static let allowedGoogleHosts: Set<String> = ["fonts.gstatic.com", "fonts.googleapis.com"]
+    public nonisolated static let maxGoogleAssetBytes = 30_000_000
+
+    public nonisolated static func isGoogleAssetURL(_ url: URL?) -> Bool {
+        guard let url,
+              url.scheme?.lowercased() == "https",
+              let host = url.host?.lowercased(),
+              allowedGoogleHosts.contains(host)
+        else { return false }
+        return true
+    }
+
+    private nonisolated static let googleSession: URLSession = {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.httpShouldSetCookies = false
+        configuration.httpCookieAcceptPolicy = .never
+        configuration.httpCookieStorage = nil
+        configuration.urlCredentialStorage = nil
+        configuration.urlCache = nil
+        return URLSession(configuration: configuration, delegate: GoogleRedirectGuard(), delegateQueue: nil)
+    }()
+
+    private nonisolated final class GoogleRedirectGuard: NSObject, URLSessionTaskDelegate, Sendable {
+        func urlSession(
+            _ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+            newRequest request: URLRequest, completionHandler: @escaping @Sendable (URLRequest?) -> Void
+        ) {
+            guard WebAssets.isGoogleAssetURL(request.url) else {
+                completionHandler(nil)
+                task.cancel()
+                return
+            }
+            completionHandler(request)
+        }
+    }
+
+    private nonisolated final class GoogleTransfer: NSObject, URLSessionDataDelegate, Sendable {
+        private struct State: Sendable {
+            var continuation: CheckedContinuation<Data, Error>?
+            var body = Data()
+            var response: HTTPURLResponse?
+            var rejectedRedirect = false
+            var badResponse = false
+            var tooLarge = false
+        }
+
+        private let state: Mutex<State>
+        private let maxBytes: Int
+
+        init(continuation: CheckedContinuation<Data, Error>, maxBytes: Int) {
+            self.state = Mutex(State(continuation: continuation))
+            self.maxBytes = maxBytes
+        }
+
+        func urlSession(
+            _ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+            newRequest request: URLRequest, completionHandler: @escaping @Sendable (URLRequest?) -> Void
+        ) {
+            guard WebAssets.isGoogleAssetURL(request.url) else {
+                state.withLock { $0.rejectedRedirect = true }
+                completionHandler(nil)
+                task.cancel()
+                return
+            }
+            completionHandler(request)
+        }
+
+        func urlSession(
+            _ session: URLSession, dataTask: URLSessionDataTask, didReceive response: URLResponse,
+            completionHandler: @escaping @Sendable (URLSession.ResponseDisposition) -> Void
+        ) {
+            let http = response as? HTTPURLResponse
+            let reject = state.withLock { state -> Bool in
+                state.response = http
+                if state.rejectedRedirect {
+                    return true
+                }
+                guard let http, http.statusCode == 200 else {
+                    state.badResponse = true
+                    return true
+                }
+                if response.expectedContentLength > Int64(maxBytes) {
+                    state.tooLarge = true
+                    state.body.removeAll(keepingCapacity: false)
+                    return true
+                }
+                return false
+            }
+            completionHandler(reject ? .cancel : .allow)
+        }
+
+        func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
+            let cancel = state.withLock { state -> Bool in
+                guard !state.tooLarge, !state.badResponse, !state.rejectedRedirect else { return false }
+                if data.count > maxBytes - state.body.count {
+                    state.tooLarge = true
+                    state.body.removeAll(keepingCapacity: false)
+                    return true
+                }
+                state.body.append(data)
+                return false
+            }
+            if cancel { dataTask.cancel() }
+        }
+
+        func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
+            let (continuation, outcome) = state.withLock { state -> (CheckedContinuation<Data, Error>?, Result<Data, Error>) in
+                let continuation = state.continuation
+                state.continuation = nil
+                if state.rejectedRedirect {
+                    return (continuation, .failure(URLError(.unsupportedURL)))
+                }
+                if state.tooLarge || state.badResponse {
+                    return (continuation, .failure(URLError(.badServerResponse)))
+                }
+                if let error {
+                    return (continuation, .failure(error))
+                }
+                guard let http = state.response, http.statusCode == 200 else {
+                    return (continuation, .failure(URLError(.badServerResponse)))
+                }
+                return (continuation, .success(state.body))
+            }
+            continuation?.resume(with: outcome)
+        }
+    }
+
+    /// Google's servers, and nothing else: an address anywhere else is refused, including
+    /// redirects, and oversized responses are aborted while streaming.
     public nonisolated static let fetchFromGoogle: Transport = { url in
-        guard url.scheme == "https", let host = url.host, ["fonts.gstatic.com", "fonts.googleapis.com"].contains(host) else {
+        try await fetchFromGoogle(url: url, session: googleSession, maxBytes: maxGoogleAssetBytes)
+    }
+
+    nonisolated static func fetchFromGoogle(
+        url: URL, session: URLSession = googleSession, maxBytes: Int = maxGoogleAssetBytes
+    ) async throws -> Data {
+        guard isGoogleAssetURL(url) else {
             throw URLError(.unsupportedURL)
         }
         var request = URLRequest(url: url, timeoutInterval: 20)
         request.setValue("tango", forHTTPHeaderField: "User-Agent")
-        let (data, response) = try await URLSession.shared.data(for: request)
-        guard let http = response as? HTTPURLResponse, http.statusCode == 200, data.count < 30_000_000 else {
-            throw URLError(.badServerResponse)
+        struct CancelState: Sendable {
+            var cancelled = false
+            var task: URLSessionDataTask?
         }
-        return data
+        let cancelState = Mutex(CancelState())
+        return try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { continuation in
+                let alreadyCancelled = cancelState.withLock { $0.cancelled }
+                if alreadyCancelled {
+                    continuation.resume(throwing: CancellationError())
+                    return
+                }
+                let transfer = GoogleTransfer(continuation: continuation, maxBytes: maxBytes)
+                let task = session.dataTask(with: request)
+                task.delegate = transfer
+                let shouldCancel = cancelState.withLock { state -> Bool in
+                    state.task = task
+                    return state.cancelled
+                }
+                task.resume()
+                if shouldCancel { task.cancel() }
+            }
+        } onCancel: {
+            let task = cancelState.withLock { state -> URLSessionDataTask? in
+                state.cancelled = true
+                return state.task
+            }
+            task?.cancel()
+        }
     }
 }
 

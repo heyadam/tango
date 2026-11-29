@@ -1,4 +1,9 @@
 import Foundation
+#if canImport(Darwin)
+import Darwin
+#elseif canImport(Glibc)
+import Glibc
+#endif
 
 /// The kind of a patch or view that an extension adds: `<extension id>/<item id>`.
 /// No built-in kind contains a slash, so the two never meet.
@@ -145,9 +150,86 @@ public struct ExtensionManifest: Hashable, Sendable {
         return host == pattern
     }
 
-    /// Names that reach this Mac itself, where plain http is allowed.
+    /// Names and addresses that reach this device itself, where plain http is allowed and
+    /// API keys are never sent. Covers `localhost`, trailing-dot `localhost.`, `*.localhost`,
+    /// `127.0.0.0/8`, `0.0.0.0`, `::1`, `[::1]`, `::`, and `::ffff:127.0.0.0/8`.
     public static func isLoopback(_ host: String) -> Bool {
-        ["localhost", "127.0.0.1", "::1", "[::1]"].contains(host.lowercased())
+        let lower = host.lowercased()
+        guard !lower.isEmpty else { return false }
+        let bracketed = lower.hasPrefix("[") || lower.hasSuffix("]")
+        let candidate: String
+        if bracketed {
+            guard lower.hasPrefix("["), lower.hasSuffix("]") else { return false }
+            candidate = String(lower.dropFirst().dropLast())
+        } else {
+            candidate = lower
+        }
+        guard !candidate.isEmpty else { return false }
+        if !bracketed {
+            let dns = candidate.hasSuffix(".") ? String(candidate.dropLast()) : candidate
+            if dns == "localhost" { return true }
+            if dns.hasSuffix(".localhost") {
+                let prefix = dns.dropLast(".localhost".count)
+                if !prefix.isEmpty, !prefix.hasPrefix("."), !prefix.hasSuffix("."), !prefix.contains("..") {
+                    return true
+                }
+            }
+            if let ipv4 = parseNumericIPv4(candidate) {
+                return (ipv4 >> 24) == 127 || ipv4 == 0
+            }
+        }
+        // Strip an IPv6 zone identifier if present (e.g. ::1%lo0).
+        let ip6 = candidate.split(separator: "%", maxSplits: 1, omittingEmptySubsequences: false).first.map(String.init) ?? candidate
+        var addr6 = in6_addr()
+        if inet_pton(AF_INET6, ip6, &addr6) == 1 {
+            return withUnsafeBytes(of: addr6) { bytes in
+                guard bytes.count == 16 else { return false }
+                // ::1 (loopback) or :: (unspecified)
+                if bytes[0..<15].allSatisfy({ $0 == 0 }) && (bytes[15] == 1 || bytes[15] == 0) {
+                    return true
+                }
+                // ::ffff:0:0/96 (IPv4-mapped IPv6, e.g. ::ffff:127.0.0.1, ::ffff:7f00:1, ::ffff:0.0.0.0)
+                if bytes[0..<10].allSatisfy({ $0 == 0 }) && bytes[10] == 0xff && bytes[11] == 0xff {
+                    return bytes[12] == 127 || (bytes[12] == 0 && bytes[13] == 0 && bytes[14] == 0 && bytes[15] == 0)
+                }
+                return false
+            }
+        }
+        return false
+    }
+
+    /// Parses standard dotted-quad IPv4 as well as legacy shorthand, octal, hex, and integer
+    /// forms (`127.1`, `0177.0.0.1`, `0x7f000001`, `2130706433`, `0`) into a host-order UInt32.
+    private static func parseNumericIPv4(_ text: String) -> UInt32? {
+        let parts = text.split(separator: ".", omittingEmptySubsequences: false)
+        guard (1...4).contains(parts.count) else { return nil }
+        var values: [UInt64] = []
+        values.reserveCapacity(parts.count)
+        for part in parts {
+            guard !part.isEmpty else { return nil }
+            let parsed: UInt64?
+            if part.hasPrefix("0x") {
+                let digits = part.dropFirst(2)
+                parsed = digits.isEmpty ? nil : UInt64(digits, radix: 16)
+            } else if part.count > 1, part.hasPrefix("0") {
+                parsed = UInt64(part.dropFirst(), radix: 8)
+            } else {
+                parsed = UInt64(part, radix: 10)
+            }
+            guard let value = parsed else { return nil }
+            values.append(value)
+        }
+        let leadingCount = values.count - 1
+        var result: UInt32 = 0
+        for index in 0..<leadingCount {
+            guard values[index] <= 0xFF else { return nil }
+            result |= UInt32(values[index]) << (24 - 8 * index)
+        }
+        let lastBits = (4 - leadingCount) * 8
+        let lastMax: UInt64 = (1 << lastBits) - 1
+        guard values[leadingCount] <= lastMax else { return nil }
+        result |= UInt32(values[leadingCount])
+        return result
     }
 }
 
@@ -350,8 +432,25 @@ extension ExtensionManifest {
     static func isPortID(_ text: String) -> Bool { text.count <= 64 && matches(text, #"^[A-Za-z_][A-Za-z0-9_]*$"#) }
 
     static func isHostPattern(_ text: String) -> Bool {
-        if isLoopback(text) { return true }
-        return text.count <= 253 && matches(text, #"^(\*\.)?[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$"#)
+        // This device by its usual names; other spellings of it are refused below.
+        if ["localhost", "127.0.0.1", "::1", "[::1]"].contains(text) { return true }
+        guard text.count <= 253,
+              matches(text, #"^(\*\.)?[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$"#)
+        else { return false }
+        // An address written as numbers must be a plain dotted quad, and not this device
+        // spelled another way (127.0.0.2, 0.0.0.0, 127.1, 0x7f.1), nor link-local
+        // (169.254.0.0/16, where cloud metadata answers). Other addresses, such as a
+        // device on the local network, are allowed as before.
+        if let address = parseNumericIPv4(text) {
+            let quad = "\(address >> 24).\((address >> 16) & 0xFF).\((address >> 8) & 0xFF).\(address & 0xFF)"
+            guard text == quad, !isLoopback(text), (address >> 16) != 0xA9FE else { return false }
+            return true
+        }
+        // Otherwise a name, whose last label is not all digits (1.2.3.999 is no host).
+        guard let last = text.split(separator: ".").last, last.contains(where: { $0 >= "a" && $0 <= "z" }) else {
+            return false
+        }
+        return true
     }
 
     /// A path of plain names inside the package: nothing that climbs out of it.

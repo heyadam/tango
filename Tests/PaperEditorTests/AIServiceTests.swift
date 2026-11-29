@@ -235,4 +235,54 @@ import PaperModel
         for _ in 0..<5 { quiet.advance(by: 1.0 / 60.0) }
         #expect(quiet.runtime.aiHandler != nil)
     }
+
+    @Test func openAIOnlyPatchesRejectClaudeModelsWithoutReadingKeysOrSending() throws {
+        final class SpyVault: KeyVault, @unchecked Sendable {
+            private let inner = MemoryVault()
+            private let lock = NSLock()
+            var readCount = 0
+            func value(for account: String) -> String? {
+                lock.lock()
+                readCount += 1
+                lock.unlock()
+                return inner.value(for: account)
+            }
+            func set(_ value: String, for account: String) throws { try inner.set(value, for: account) }
+            func remove(_ account: String) throws { try inner.remove(account) }
+        }
+
+        let defaults = try #require(UserDefaults(suiteName: "AIServiceTests.providerGuard"))
+        defaults.removePersistentDomain(forName: "AIServiceTests.providerGuard")
+        let vault = SpyVault()
+        // Populate hints via a fresh vault-backed store, then recreate AIKeys so keys are uncached.
+        let seeded = AIKeys(vault: vault, defaults: defaults)
+        try seeded.set("sk-ant-secret", for: .anthropic)
+        try seeded.set("sk-oa-secret", for: .openAI)
+        let keys = AIKeys(vault: vault, defaults: defaults)
+
+        let service = AIService(keys: keys)
+        var updates: [AIUpdate] = []
+        var asked = 0
+        var sent = 0
+        service.deliver = { _, update in updates.append(update) }
+        service.ask = { _, answer in asked += 1; answer(true) }
+        service.send = { _ in sent += 1; return (Data(), 200) }
+
+        service.handle(AIRequest(task: .image, model: "claude-opus-5-5", prompt: "A fox"))
+        service.handle(AIRequest(task: .speech, model: "claude-sonnet-5-5", prompt: "Hello"))
+        service.handle(AIRequest(task: .transcription, phase: .startRecording, model: "claude-haiku-5-5"))
+        service.handle(AIRequest(task: .transcription, phase: .send, model: "claude-haiku-5-5"))
+
+        #expect(updates.count == 4)
+        for update in updates {
+            if case let .failed(reason) = update {
+                #expect(reason.contains("OpenAI"))
+            } else {
+                Issue.record("Expected failure for Claude model on OpenAI-only patch, got \(update)")
+            }
+        }
+        #expect(asked == 0)
+        #expect(sent == 0)
+        #expect(vault.readCount == 0)
+    }
 }

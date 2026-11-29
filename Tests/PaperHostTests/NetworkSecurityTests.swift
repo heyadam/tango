@@ -1,0 +1,306 @@
+import Foundation
+import PaperEngine
+import PaperModel
+import Synchronization
+import Testing
+@testable import PaperHost
+
+/// In-memory URLProtocol for deterministic, offline testing of `PrototypeNetwork` and `WebAssets`.
+private nonisolated final class MockURLProtocol: URLProtocol, @unchecked Sendable {
+    typealias Handler = @Sendable (URLRequest, MockURLProtocol) -> Void
+
+    private static let handlers = Mutex<[String: Handler]>([:])
+    private static let stopped = Mutex<Set<String>>([])
+
+    static func register(token: String, handler: @escaping Handler) {
+        handlers.withLock { $0[token] = handler }
+    }
+
+    static func unregister(token: String) {
+        _ = handlers.withLock { $0.removeValue(forKey: token) }
+        _ = stopped.withLock { $0.remove(token) }
+    }
+
+    static func wasStopped(token: String) -> Bool {
+        stopped.withLock { $0.contains(token) }
+    }
+
+    static func session(delegate: (any URLSessionDelegate)? = nil) -> URLSession {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [MockURLProtocol.self]
+        configuration.httpShouldSetCookies = false
+        configuration.httpCookieAcceptPolicy = .never
+        configuration.httpCookieStorage = nil
+        configuration.urlCredentialStorage = nil
+        configuration.urlCache = nil
+        return URLSession(configuration: configuration, delegate: delegate, delegateQueue: nil)
+    }
+
+    private func token(for request: URLRequest) -> String? {
+        guard let path = request.url?.path else { return nil }
+        return path.split(separator: "/").first.map(String.init)
+    }
+
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+
+    override func startLoading() {
+        guard let key = token(for: request),
+              let handler = Self.handlers.withLock({ $0[key] })
+        else {
+            client?.urlProtocol(self, didFailWithError: URLError(.resourceUnavailable))
+            return
+        }
+        handler(request, self)
+    }
+
+    override func stopLoading() {
+        if let key = token(for: request) {
+            _ = Self.stopped.withLock { $0.insert(key) }
+        }
+    }
+}
+
+@Suite struct NetworkSecurityTests {
+    @Test func prototypeNetworkRejectsNonHTTPSchemesAndEmptyHosts() {
+        let disallowed = [
+            "file:///etc/passwd",
+            "data:text/plain;base64,SGVsbG8=",
+            "ftp://example.com/file",
+            "http:///no-host",
+            "https://",
+            "not-a-url",
+        ]
+        for address in disallowed {
+            var received: NetworkResponse?
+            let task = PrototypeNetwork.send(NetworkRequest(url: address)) { received = $0 }
+            #expect(task == nil, "Expected nil task for \(address)")
+            #expect(received?.status == 0, "Expected status 0 for \(address)")
+            #expect(received?.error == "That is not a web address.", "Expected rejection error for \(address)")
+        }
+    }
+
+    @Test func prototypeNetworkSessionIsEphemeralAndIsolated() {
+        let config = PrototypeNetwork.session.configuration
+        #expect(config.httpCookieStorage == nil)
+        #expect(config.urlCache == nil)
+        #expect(config.urlCredentialStorage == nil)
+        #expect(config.httpShouldSetCookies == false)
+        #expect(config.httpCookieAcceptPolicy == .never)
+    }
+
+    @Test func prototypeNetworkGuardsAllLoopbackForms() throws {
+        for host in ["127.0.0.1", "127.0.0.2", "0.0.0.0", "localhost", "localhost.", "foo.localhost", "[::1]", "[::ffff:127.0.0.1]"] {
+            let url = try #require(URL(string: "http://\(host):47821/mcp"))
+            let guarded = PrototypeNetwork.guarded(URLRequest(url: url))
+            #expect(guarded.value(forHTTPHeaderField: "Origin") == "null", "Expected Origin: null for \(host)")
+        }
+        let remote = try #require(URL(string: "https://api.example.com/v1"))
+        #expect(PrototypeNetwork.guarded(URLRequest(url: remote)).value(forHTTPHeaderField: "Origin") == nil)
+    }
+
+    @Test func prototypeNetworkAbortsOnExpectedContentLengthAndStreamingSizeCap() async throws {
+        // 1. Expected content length larger than cap aborts before buffering any body.
+        let token1 = "proto-ecl-" + UUID().uuidString
+        let sentChunksAfterCancel = Mutex(false)
+        MockURLProtocol.register(token: token1) { request, proto in
+            let response = HTTPURLResponse(
+                url: request.url!, statusCode: 200, httpVersion: "HTTP/1.1",
+                headerFields: ["Content-Length": "5000"]
+            )!
+            proto.client?.urlProtocol(proto, didReceive: response, cacheStoragePolicy: .notAllowed)
+            if !MockURLProtocol.wasStopped(token: token1) {
+                sentChunksAfterCancel.withLock { $0 = true }
+            }
+            proto.client?.urlProtocolDidFinishLoading(proto)
+        }
+        defer { MockURLProtocol.unregister(token: token1) }
+
+        let session1 = MockURLProtocol.session()
+        defer { session1.finishTasksAndInvalidate() }
+        let answer1: NetworkResponse = await withCheckedContinuation { continuation in
+            _ = PrototypeNetwork.send(
+                NetworkRequest(url: "https://api.example.com/\(token1)/big"),
+                session: session1, maxBytes: 1024
+            ) { response in
+                continuation.resume(returning: response)
+            }
+        }
+        #expect(answer1.error == "The answer was too large.")
+        #expect(answer1.body.isEmpty)
+
+        // 2. Streaming chunks without Content-Length abort as soon as cap is exceeded.
+        let token2 = "proto-stream-" + UUID().uuidString
+        MockURLProtocol.register(token: token2) { request, proto in
+            let response = HTTPURLResponse(
+                url: request.url!, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: nil
+            )!
+            proto.client?.urlProtocol(proto, didReceive: response, cacheStoragePolicy: .notAllowed)
+            proto.client?.urlProtocol(proto, didLoad: Data(repeating: 0x41, count: 600))
+            proto.client?.urlProtocol(proto, didLoad: Data(repeating: 0x42, count: 600))
+            proto.client?.urlProtocolDidFinishLoading(proto)
+        }
+        defer { MockURLProtocol.unregister(token: token2) }
+
+        let session2 = MockURLProtocol.session()
+        defer { session2.finishTasksAndInvalidate() }
+        let answer2: NetworkResponse = await withCheckedContinuation { continuation in
+            _ = PrototypeNetwork.send(
+                NetworkRequest(url: "https://api.example.com/\(token2)/stream"),
+                session: session2, maxBytes: 1024
+            ) { response in
+                continuation.resume(returning: response)
+            }
+        }
+        #expect(answer2.error == "The answer was too large.")
+        #expect(answer2.body.isEmpty)
+    }
+
+    @Test func prototypeNetworkBlocksFileRedirectAndGuardsLoopbackRedirect() async throws {
+        let token = "proto-redir-" + UUID().uuidString
+        let fileRequested = Mutex(false)
+        let loopbackOrigin = Mutex<String?>(nil)
+        MockURLProtocol.register(token: token) { request, proto in
+            let url = request.url!
+            if url.scheme == "file" {
+                fileRequested.withLock { $0 = true }
+                proto.client?.urlProtocol(proto, didFailWithError: URLError(.unsupportedURL))
+                return
+            }
+            if url.path.hasSuffix("/to-file") {
+                let target = URL(string: "file:///etc/passwd")!
+                let redirect = HTTPURLResponse(
+                    url: url, statusCode: 302, httpVersion: "HTTP/1.1",
+                    headerFields: ["Location": target.absoluteString]
+                )!
+                proto.client?.urlProtocol(proto, wasRedirectedTo: URLRequest(url: target), redirectResponse: redirect)
+                return
+            }
+            if url.path.hasSuffix("/to-loopback") {
+                let target = URL(string: "http://127.0.0.2:47821/\(token)/mcp")!
+                let redirect = HTTPURLResponse(
+                    url: url, statusCode: 307, httpVersion: "HTTP/1.1",
+                    headerFields: ["Location": target.absoluteString]
+                )!
+                proto.client?.urlProtocol(proto, wasRedirectedTo: URLRequest(url: target), redirectResponse: redirect)
+                return
+            }
+            loopbackOrigin.withLock { $0 = request.value(forHTTPHeaderField: "Origin") }
+            let ok = HTTPURLResponse(url: url, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: nil)!
+            proto.client?.urlProtocol(proto, didReceive: ok, cacheStoragePolicy: .notAllowed)
+            proto.client?.urlProtocol(proto, didLoad: Data("ok".utf8))
+            proto.client?.urlProtocolDidFinishLoading(proto)
+        }
+        defer { MockURLProtocol.unregister(token: token) }
+
+        let session = MockURLProtocol.session()
+        defer { session.finishTasksAndInvalidate() }
+
+        let fileResp: NetworkResponse = await withCheckedContinuation { continuation in
+            _ = PrototypeNetwork.send(
+                NetworkRequest(url: "https://api.example.com/\(token)/to-file"),
+                session: session, maxBytes: 1024
+            ) { continuation.resume(returning: $0) }
+        }
+        #expect(fileRequested.withLock { $0 } == false)
+        #expect(fileResp.status == 0)
+        #expect(fileResp.error == "That is not a web address.")
+
+        let loopbackResp: NetworkResponse = await withCheckedContinuation { continuation in
+            _ = PrototypeNetwork.send(
+                NetworkRequest(url: "https://api.example.com/\(token)/to-loopback"),
+                session: session, maxBytes: 1024
+            ) { continuation.resume(returning: $0) }
+        }
+        #expect(loopbackResp.status == 200)
+        #expect(loopbackOrigin.withLock { $0 } == "null")
+    }
+
+    @Test func prototypeNetworkReturnedTaskCanCancelInFlightRequest() async {
+        let token = "proto-cancel-" + UUID().uuidString
+        MockURLProtocol.register(token: token) { request, proto in
+            let response = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: nil)!
+            proto.client?.urlProtocol(proto, didReceive: response, cacheStoragePolicy: .notAllowed)
+            // Intentionally never finish so cancellation terminates it.
+        }
+        defer { MockURLProtocol.unregister(token: token) }
+
+        let session = MockURLProtocol.session()
+        defer { session.finishTasksAndInvalidate() }
+
+        let answer: NetworkResponse = await withCheckedContinuation { continuation in
+            let task = PrototypeNetwork.send(
+                NetworkRequest(url: "https://api.example.com/\(token)/hang"),
+                session: session, maxBytes: 1024
+            ) { continuation.resume(returning: $0) }
+            #expect(task != nil)
+            task?.cancel()
+        }
+        #expect(answer.error != nil)
+    }
+
+    @Test func webAssetsReChecksGoogleHostAllowlistOnRedirectsAndCapsStreamingSize() async throws {
+        let token = "google-" + UUID().uuidString
+        let evilReached = Mutex(false)
+        MockURLProtocol.register(token: token) { request, proto in
+            let url = request.url!
+            if url.host == "evil.example" {
+                evilReached.withLock { $0 = true }
+                proto.client?.urlProtocol(proto, didFailWithError: URLError(.unsupportedURL))
+                return
+            }
+            if url.path.hasSuffix("/redirect-evil") {
+                let target = URL(string: "https://evil.example/\(token)/stolen")!
+                let redirect = HTTPURLResponse(
+                    url: url, statusCode: 302, httpVersion: "HTTP/1.1",
+                    headerFields: ["Location": target.absoluteString]
+                )!
+                proto.client?.urlProtocol(proto, wasRedirectedTo: URLRequest(url: target), redirectResponse: redirect)
+                return
+            }
+            if url.path.hasSuffix("/redirect-google") {
+                let target = URL(string: "https://fonts.gstatic.com/\(token)/ok.svg")!
+                let redirect = HTTPURLResponse(
+                    url: url, statusCode: 302, httpVersion: "HTTP/1.1",
+                    headerFields: ["Location": target.absoluteString]
+                )!
+                proto.client?.urlProtocol(proto, wasRedirectedTo: URLRequest(url: target), redirectResponse: redirect)
+                return
+            }
+            if url.path.hasSuffix("/oversized") {
+                let ok = HTTPURLResponse(url: url, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: nil)!
+                proto.client?.urlProtocol(proto, didReceive: ok, cacheStoragePolicy: .notAllowed)
+                proto.client?.urlProtocol(proto, didLoad: Data(repeating: 0x31, count: 600))
+                proto.client?.urlProtocol(proto, didLoad: Data(repeating: 0x32, count: 600))
+                proto.client?.urlProtocolDidFinishLoading(proto)
+                return
+            }
+            let ok = HTTPURLResponse(url: url, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: nil)!
+            proto.client?.urlProtocol(proto, didReceive: ok, cacheStoragePolicy: .notAllowed)
+            proto.client?.urlProtocol(proto, didLoad: Data("<svg/>".utf8))
+            proto.client?.urlProtocolDidFinishLoading(proto)
+        }
+        defer { MockURLProtocol.unregister(token: token) }
+
+        let session = MockURLProtocol.session()
+        defer { session.finishTasksAndInvalidate() }
+
+        // Redirect to a non-Google host is rejected and never contacted.
+        let evilRedirect = try #require(URL(string: "https://fonts.googleapis.com/\(token)/redirect-evil"))
+        await #expect(throws: URLError.self) {
+            _ = try await WebAssets.fetchFromGoogle(url: evilRedirect, session: session, maxBytes: 1024)
+        }
+        #expect(evilReached.withLock { $0 } == false)
+
+        // Redirect between allowlisted Google hosts succeeds.
+        let googleRedirect = try #require(URL(string: "https://fonts.googleapis.com/\(token)/redirect-google"))
+        let svg = try await WebAssets.fetchFromGoogle(url: googleRedirect, session: session, maxBytes: 1024)
+        #expect(svg == Data("<svg/>".utf8))
+
+        // Streaming response exceeding maxBytes is aborted while streaming.
+        let oversized = try #require(URL(string: "https://fonts.gstatic.com/\(token)/oversized"))
+        await #expect(throws: URLError.self) {
+            _ = try await WebAssets.fetchFromGoogle(url: oversized, session: session, maxBytes: 1024)
+        }
+    }
+}

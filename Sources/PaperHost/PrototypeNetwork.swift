@@ -1,16 +1,31 @@
 import Foundation
 import PaperEngine
 import PaperModel
+import Synchronization
 
 /// Sends the requests a prototype's Network Request patches ask for. The runtime does no
 /// I/O: whatever hosts it (the Mac's Viewer, the player on a phone) hands them here.
 public nonisolated enum PrototypeNetwork {
+    /// Largest response a prototype's Network Request patch will buffer (10 MB).
+    public static let largestAnswer = 10_000_000
+
     /// Headers a prototype or a script may not set: they belong to the connection, or would
     /// let it pose as a browser or carry cookies.
     public static let forbiddenHeaders: Set<String> = [
         "host", "content-length", "connection", "cookie", "cookie2", "origin", "transfer-encoding",
         "upgrade", "te", "trailer", "keep-alive", "expect", "proxy-authorization", "proxy-connection", "user-agent",
     ]
+
+    /// Only http and https addresses with a host are allowed, blocking `file://`, `data://`,
+    /// and similar local schemes both initially and on redirects.
+    public static func isAllowedURL(_ url: URL?) -> Bool {
+        guard let url,
+              let scheme = url.scheme?.lowercased(),
+              scheme == "http" || scheme == "https",
+              let host = url.host, !host.isEmpty
+        else { return false }
+        return true
+    }
 
     /// What a Network Request patch's request becomes. Headers that belong to the connection
     /// are dropped, a body goes with every method but GET, and a request to this device
@@ -19,6 +34,8 @@ public nonisolated enum PrototypeNetwork {
     public static func urlRequest(for request: NetworkRequest, url: URL) -> URLRequest {
         var outgoing = URLRequest(url: url, timeoutInterval: 20)
         outgoing.httpMethod = request.method
+        outgoing.httpShouldHandleCookies = false
+        outgoing.cachePolicy = .reloadIgnoringLocalAndRemoteCacheData
         var hasContentType = false
         for (name, value) in request.headers {
             let lowered = name.lowercased()
@@ -46,40 +63,149 @@ public nonisolated enum PrototypeNetwork {
         return request
     }
 
-    /// Where Network Request patches' requests go: like the shared session, but every
-    /// redirect is checked again (`guarded`).
-    public static let session = URLSession(configuration: .default, delegate: RedirectGuard(), delegateQueue: nil)
+    /// Ephemeral session for prototype requests: no shared cookies, credentials, or disk
+    /// cache across prototypes, and every redirect is re-checked for scheme/host and loopback.
+    public static let session: URLSession = {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.httpShouldSetCookies = false
+        configuration.httpCookieAcceptPolicy = .never
+        configuration.httpCookieStorage = nil
+        configuration.urlCredentialStorage = nil
+        configuration.urlCache = nil
+        return URLSession(configuration: configuration, delegate: RedirectGuard(), delegateQueue: nil)
+    }()
 
     private final class RedirectGuard: NSObject, URLSessionTaskDelegate, Sendable {
         func urlSession(
             _ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
             newRequest request: URLRequest, completionHandler: @escaping @Sendable (URLRequest?) -> Void
         ) {
+            guard PrototypeNetwork.isAllowedURL(request.url) else {
+                completionHandler(nil)
+                task.cancel()
+                return
+            }
             completionHandler(PrototypeNetwork.guarded(request))
         }
     }
 
-    /// Sends a patch's request and reports the answer on the main actor. What is not a web
-    /// address is answered at once, with nothing sent.
-    @MainActor
-    public static func send(_ request: NetworkRequest, report: @escaping @MainActor @Sendable (NetworkResponse) -> Void) {
-        guard let url = URL(string: request.url), url.scheme != nil else {
-            report(NetworkResponse(status: 0, error: "That is not a web address."))
-            return
+    /// Streams one prototype request, re-checking redirects and aborting if the response
+    /// exceeds `maxBytes`.
+    private final class Transfer: NSObject, URLSessionDataDelegate, Sendable {
+        private struct State: Sendable {
+            var report: (@MainActor @Sendable (NetworkResponse) -> Void)?
+            var body = Data()
+            var answer: HTTPURLResponse?
+            var rejectedRedirect = false
+            var tooLarge = false
         }
-        session.dataTask(with: urlRequest(for: request, url: url)) { data, response, error in
-            let http = response as? HTTPURLResponse
-            var headers: [String: String] = [:]
-            for (name, value) in http?.allHeaderFields ?? [:] {
-                if let name = name as? String, let value = value as? String { headers[name.lowercased()] = value }
+
+        private let state: Mutex<State>
+        private let maxBytes: Int
+
+        init(maxBytes: Int, report: @escaping @MainActor @Sendable (NetworkResponse) -> Void) {
+            self.maxBytes = maxBytes
+            self.state = Mutex(State(report: report))
+        }
+
+        func urlSession(
+            _ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+            newRequest request: URLRequest, completionHandler: @escaping @Sendable (URLRequest?) -> Void
+        ) {
+            guard PrototypeNetwork.isAllowedURL(request.url) else {
+                state.withLock { $0.rejectedRedirect = true }
+                completionHandler(nil)
+                task.cancel()
+                return
             }
-            let answer = NetworkResponse(
-                status: http?.statusCode ?? 0,
-                body: data ?? Data(),
-                error: error?.localizedDescription,
-                headers: headers
-            )
+            completionHandler(PrototypeNetwork.guarded(request))
+        }
+
+        func urlSession(
+            _ session: URLSession, dataTask: URLSessionDataTask, didReceive response: URLResponse,
+            completionHandler: @escaping @Sendable (URLSession.ResponseDisposition) -> Void
+        ) {
+            let http = response as? HTTPURLResponse
+            let reject = state.withLock { state -> Bool in
+                state.answer = http
+                if state.rejectedRedirect {
+                    return true
+                }
+                if response.expectedContentLength > Int64(maxBytes) {
+                    state.tooLarge = true
+                    state.body.removeAll(keepingCapacity: false)
+                    return true
+                }
+                return false
+            }
+            completionHandler(reject ? .cancel : .allow)
+        }
+
+        func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
+            let cancel = state.withLock { state -> Bool in
+                guard !state.tooLarge, !state.rejectedRedirect else { return false }
+                if data.count > maxBytes - state.body.count {
+                    state.tooLarge = true
+                    state.body.removeAll(keepingCapacity: false)
+                    return true
+                }
+                state.body.append(data)
+                return false
+            }
+            if cancel { dataTask.cancel() }
+        }
+
+        func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
+            let (report, answer) = state.withLock { state -> ((@MainActor @Sendable (NetworkResponse) -> Void)?, NetworkResponse) in
+                let report = state.report
+                state.report = nil
+                var headers: [String: String] = [:]
+                for (name, value) in state.answer?.allHeaderFields ?? [:] {
+                    if let name = name as? String, let value = value as? String { headers[name.lowercased()] = value }
+                }
+                var failure = error?.localizedDescription
+                if state.rejectedRedirect {
+                    failure = "That is not a web address."
+                } else if state.tooLarge {
+                    failure = "The answer was too large."
+                }
+                let response = NetworkResponse(
+                    status: state.rejectedRedirect ? 0 : (state.answer?.statusCode ?? 0),
+                    body: (state.tooLarge || state.rejectedRedirect) ? Data() : state.body,
+                    error: failure,
+                    headers: headers
+                )
+                return (report, response)
+            }
+            guard let report else { return }
             Task { @MainActor in report(answer) }
-        }.resume()
+        }
+    }
+
+    /// Sends a patch's request and reports the answer on the main actor. What is not an
+    /// http(s) web address is answered at once, with nothing sent. Returns the in-flight
+    /// task so callers can cancel it when restarting or closing a prototype.
+    @discardableResult
+    @MainActor
+    public static func send(
+        _ request: NetworkRequest, report: @escaping @MainActor @Sendable (NetworkResponse) -> Void
+    ) -> URLSessionDataTask? {
+        send(request, session: session, maxBytes: largestAnswer, report: report)
+    }
+
+    @discardableResult
+    @MainActor
+    static func send(
+        _ request: NetworkRequest, session: URLSession, maxBytes: Int,
+        report: @escaping @MainActor @Sendable (NetworkResponse) -> Void
+    ) -> URLSessionDataTask? {
+        guard let url = URL(string: request.url), isAllowedURL(url) else {
+            report(NetworkResponse(status: 0, error: "That is not a web address."))
+            return nil
+        }
+        let task = session.dataTask(with: urlRequest(for: request, url: url))
+        task.delegate = Transfer(maxBytes: maxBytes, report: report)
+        task.resume()
+        return task
     }
 }

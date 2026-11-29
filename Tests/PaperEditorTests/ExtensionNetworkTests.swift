@@ -1,5 +1,6 @@
 import AppKit
 import Foundation
+import Synchronization
 import Testing
 import PaperEngine
 import PaperModel
@@ -305,5 +306,127 @@ final class Shared<Value: Sendable>: @unchecked Sendable {
         }
         #expect(seen.withLock { $0.isEmpty })
         #expect(viewer.runtime.outputValue(PortRef(node: node, port: "text")) == .text(""))
+    }
+
+    @Test func binaryScrubTerminatesForSecretsInsideReplacementToken() {
+        for secret in ["key", "k", "[key]", "ey]"] {
+            let binary = Data([0xFF, 0xFE]) + Data(secret.utf8) + Data([0x00]) + Data(secret.utf8) + Data([0xFF])
+            let cleaned = ExtensionNetwork.scrub(NetworkResponse(body: binary), of: [secret])
+            #expect(cleaned.body.range(of: Data("[key]".utf8)) != nil)
+            // Must not balloon or hang.
+            #expect(cleaned.body.count < 64)
+        }
+    }
+
+    @Test func sendCapsExpectedLengthAndStreamingBytesAndCancelsWithTask() async throws {
+        nonisolated final class MockProtocol: URLProtocol, @unchecked Sendable {
+            typealias Handler = @Sendable (URLRequest, MockProtocol) -> Void
+            static let handlers = Mutex<[String: Handler]>([:])
+            static let stopped = Mutex<Set<String>>([])
+
+            override class func canInit(with request: URLRequest) -> Bool { true }
+            override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+
+            private func key(for request: URLRequest) -> String? {
+                request.url?.path.split(separator: "/").first.map(String.init)
+            }
+
+            override func startLoading() {
+                guard let key = key(for: request), let handler = Self.handlers.withLock({ $0[key] }) else {
+                    client?.urlProtocol(self, didFailWithError: URLError(.resourceUnavailable))
+                    return
+                }
+                handler(request, self)
+            }
+
+            override func stopLoading() {
+                if let key = key(for: request) { _ = Self.stopped.withLock { $0.insert(key) } }
+            }
+        }
+
+        func makeConfig() -> URLSessionConfiguration {
+            let config = URLSessionConfiguration.ephemeral
+            config.protocolClasses = [MockProtocol.self]
+            return config
+        }
+
+        // 1. Expected content length > maxBytes aborts on response headers.
+        let eclToken = "ext-ecl-" + UUID().uuidString
+        MockProtocol.handlers.withLock {
+            $0[eclToken] = { request, proto in
+                let response = HTTPURLResponse(
+                    url: request.url!, statusCode: 200, httpVersion: "HTTP/1.1",
+                    headerFields: ["Content-Length": "4096"]
+                )!
+                proto.client?.urlProtocol(proto, didReceive: response, cacheStoragePolicy: .notAllowed)
+                proto.client?.urlProtocolDidFinishLoading(proto)
+            }
+        }
+        defer { _ = MockProtocol.handlers.withLock { $0.removeValue(forKey: eclToken) } }
+
+        let eclAnswer = await ExtensionNetwork.send(
+            URLRequest(url: try #require(URL(string: "https://api.example.com/\(eclToken)/big"))),
+            configuration: makeConfig(), maxBytes: 1024
+        )
+        #expect(eclAnswer.error == "The answer was too large.")
+        #expect(eclAnswer.body.isEmpty)
+
+        // 2. Streaming chunks exceeding maxBytes abort before buffering past the cap.
+        let streamToken = "ext-stream-" + UUID().uuidString
+        MockProtocol.handlers.withLock {
+            $0[streamToken] = { request, proto in
+                let response = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: nil)!
+                proto.client?.urlProtocol(proto, didReceive: response, cacheStoragePolicy: .notAllowed)
+                proto.client?.urlProtocol(proto, didLoad: Data(repeating: 0x41, count: 600))
+                proto.client?.urlProtocol(proto, didLoad: Data(repeating: 0x42, count: 600))
+                proto.client?.urlProtocolDidFinishLoading(proto)
+            }
+        }
+        defer { _ = MockProtocol.handlers.withLock { $0.removeValue(forKey: streamToken) } }
+
+        let streamAnswer = await ExtensionNetwork.send(
+            URLRequest(url: try #require(URL(string: "https://api.example.com/\(streamToken)/stream"))),
+            configuration: makeConfig(), maxBytes: 1024
+        )
+        #expect(streamAnswer.error == "The answer was too large.")
+        #expect(streamAnswer.body.isEmpty)
+
+        // 3. Task cancellation cancels the underlying URLSessionDataTask.
+        let cancelToken = "ext-cancel-" + UUID().uuidString
+        let gate = Mutex<(started: Bool, continuation: CheckedContinuation<Void, Never>?)>((false, nil))
+        MockProtocol.handlers.withLock {
+            $0[cancelToken] = { request, proto in
+                let response = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: nil)!
+                proto.client?.urlProtocol(proto, didReceive: response, cacheStoragePolicy: .notAllowed)
+                let continuation = gate.withLock { state -> CheckedContinuation<Void, Never>? in
+                    state.started = true
+                    let waiting = state.continuation
+                    state.continuation = nil
+                    return waiting
+                }
+                continuation?.resume()
+            }
+        }
+        defer {
+            _ = MockProtocol.handlers.withLock { $0.removeValue(forKey: cancelToken) }
+            _ = MockProtocol.stopped.withLock { $0.remove(cancelToken) }
+        }
+
+        let url = try #require(URL(string: "https://api.example.com/\(cancelToken)/hang"))
+        let task = Task {
+            await ExtensionNetwork.send(URLRequest(url: url), configuration: makeConfig(), maxBytes: 1024)
+        }
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            let resumeNow = gate.withLock { state -> Bool in
+                if state.started { return true }
+                state.continuation = continuation
+                return false
+            }
+            if resumeNow { continuation.resume() }
+        }
+        task.cancel()
+        let cancelledAnswer = await task.value
+        #expect(cancelledAnswer.error != nil)
+        #expect(MockProtocol.stopped.withLock { $0.contains(cancelToken) })
     }
 }

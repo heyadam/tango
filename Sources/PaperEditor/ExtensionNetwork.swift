@@ -2,6 +2,7 @@ import Foundation
 import PaperEngine
 import PaperHost
 import PaperModel
+import Synchronization
 
 /// Makes the web requests extension scripts ask for, and decides what each may reach and
 /// carry. A script only ever describes a request; this is the one place that sends one, and
@@ -200,9 +201,17 @@ public nonisolated enum ExtensionNetwork {
                 if cleaned != text { result.body = Data(cleaned.utf8) }
             } else {
                 var body = response.body
+                let replacement = Data(removed.utf8)
                 for form in forms {
                     let needle = Data(form.utf8)
-                    while let found = body.range(of: needle) { body.replaceSubrange(found, with: Data(removed.utf8)) }
+                    guard !needle.isEmpty else { continue }
+                    var searchStart = body.startIndex
+                    while searchStart < body.endIndex,
+                          let found = body.range(of: needle, in: searchStart..<body.endIndex) {
+                        let offset = found.lowerBound - body.startIndex
+                        body.replaceSubrange(found, with: replacement)
+                        searchStart = body.startIndex + offset + replacement.count
+                    }
                 }
                 result.body = body
             }
@@ -230,34 +239,70 @@ public nonisolated enum ExtensionNetwork {
 
     /// Sends over the network with nothing kept between requests.
     public static let send: Transport = { request in
-        await withCheckedContinuation { continuation in
-            let transfer = Transfer(continuation)
-            let configuration = URLSessionConfiguration.ephemeral
-            configuration.httpShouldSetCookies = false
-            configuration.httpCookieAcceptPolicy = .never
-            configuration.httpCookieStorage = nil
-            configuration.urlCredentialStorage = nil
-            configuration.urlCache = nil
-            configuration.requestCachePolicy = .reloadIgnoringLocalAndRemoteCacheData
-            // The request's own timeout only counts the wait between pieces of an answer.
-            // This one counts the whole of it.
-            configuration.timeoutIntervalForResource = request.timeoutInterval
-            let session = URLSession(configuration: configuration, delegate: transfer, delegateQueue: nil)
-            session.dataTask(with: request).resume()
-            session.finishTasksAndInvalidate()
+        await send(request, configuration: nil, maxBytes: largestAnswer)
+    }
+
+    static func send(
+        _ request: URLRequest, configuration customConfiguration: URLSessionConfiguration? = nil, maxBytes: Int = largestAnswer
+    ) async -> NetworkResponse {
+        struct CancelState: Sendable {
+            var cancelled = false
+            var task: URLSessionDataTask?
+        }
+        let cancelState = Mutex(CancelState())
+        return await withTaskCancellationHandler {
+            await withCheckedContinuation { continuation in
+                let alreadyCancelled = cancelState.withLock { $0.cancelled }
+                if alreadyCancelled {
+                    continuation.resume(returning: NetworkResponse(status: 0, error: URLError(.cancelled).localizedDescription))
+                    return
+                }
+                let configuration = customConfiguration ?? URLSessionConfiguration.ephemeral
+                configuration.httpShouldSetCookies = false
+                configuration.httpCookieAcceptPolicy = .never
+                configuration.httpCookieStorage = nil
+                configuration.urlCredentialStorage = nil
+                configuration.urlCache = nil
+                configuration.requestCachePolicy = .reloadIgnoringLocalAndRemoteCacheData
+                // The request's own timeout only counts the wait between pieces of an answer.
+                // This one counts the whole of it.
+                configuration.timeoutIntervalForResource = request.timeoutInterval
+                let transfer = Transfer(continuation, maxBytes: maxBytes)
+                let session = URLSession(configuration: configuration, delegate: transfer, delegateQueue: nil)
+                let task = session.dataTask(with: request)
+                let shouldCancel = cancelState.withLock { state -> Bool in
+                    state.task = task
+                    return state.cancelled
+                }
+                task.resume()
+                if shouldCancel { task.cancel() }
+                session.finishTasksAndInvalidate()
+            }
+        } onCancel: {
+            let task = cancelState.withLock { state -> URLSessionDataTask? in
+                state.cancelled = true
+                return state.task
+            }
+            task?.cancel()
         }
     }
 
     /// One request in flight. It takes the answer as it comes, stops when it is too large,
     /// and does not follow the server anywhere else.
-    private final class Transfer: NSObject, URLSessionDataDelegate, @unchecked Sendable {
-        private var continuation: CheckedContinuation<NetworkResponse, Never>?
-        private var body = Data()
-        private var answer: HTTPURLResponse?
-        private var tooLarge = false
+    private final class Transfer: NSObject, URLSessionDataDelegate, Sendable {
+        private struct State: Sendable {
+            var continuation: CheckedContinuation<NetworkResponse, Never>?
+            var body = Data()
+            var answer: HTTPURLResponse?
+            var tooLarge = false
+        }
 
-        init(_ continuation: CheckedContinuation<NetworkResponse, Never>) {
-            self.continuation = continuation
+        private let state: Mutex<State>
+        private let maxBytes: Int
+
+        init(_ continuation: CheckedContinuation<NetworkResponse, Never>, maxBytes: Int) {
+            self.state = Mutex(State(continuation: continuation))
+            self.maxBytes = maxBytes
         }
 
         func urlSession(
@@ -272,30 +317,53 @@ public nonisolated enum ExtensionNetwork {
             _ session: URLSession, dataTask: URLSessionDataTask, didReceive response: URLResponse,
             completionHandler: @escaping @Sendable (URLSession.ResponseDisposition) -> Void
         ) {
-            answer = response as? HTTPURLResponse
-            completionHandler(.allow)
+            let http = response as? HTTPURLResponse
+            let reject = state.withLock { state -> Bool in
+                state.answer = http
+                if response.expectedContentLength > Int64(maxBytes) {
+                    state.tooLarge = true
+                    state.body.removeAll(keepingCapacity: false)
+                    return true
+                }
+                return false
+            }
+            completionHandler(reject ? .cancel : .allow)
         }
 
         func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
-            body.append(data)
-            if body.count > ExtensionNetwork.largestAnswer {
-                tooLarge = true
-                dataTask.cancel()
+            let cancel = state.withLock { state -> Bool in
+                guard !state.tooLarge else { return false }
+                if data.count > maxBytes - state.body.count {
+                    state.tooLarge = true
+                    state.body.removeAll(keepingCapacity: false)
+                    return true
+                }
+                state.body.append(data)
+                return false
             }
+            if cancel { dataTask.cancel() }
         }
 
         func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
-            var headers: [String: String] = [:]
-            for (name, value) in answer?.allHeaderFields ?? [:] {
-                guard let name = name as? String, let value = value as? String, name.lowercased() != "set-cookie" else { continue }
-                headers[name.lowercased()] = value
+            let (continuation, response) = state.withLock { state -> (CheckedContinuation<NetworkResponse, Never>?, NetworkResponse) in
+                let continuation = state.continuation
+                state.continuation = nil
+                var headers: [String: String] = [:]
+                for (name, value) in state.answer?.allHeaderFields ?? [:] {
+                    guard let name = name as? String, let value = value as? String, name.lowercased() != "set-cookie" else { continue }
+                    headers[name.lowercased()] = value
+                }
+                var failure = error?.localizedDescription
+                if state.tooLarge { failure = "The answer was too large." }
+                let result = NetworkResponse(
+                    status: state.answer?.statusCode ?? 0,
+                    body: state.tooLarge ? Data() : state.body,
+                    error: failure,
+                    headers: headers
+                )
+                return (continuation, result)
             }
-            var failure = error?.localizedDescription
-            if tooLarge { failure = "The answer was too large." }
-            continuation?.resume(returning: NetworkResponse(
-                status: answer?.statusCode ?? 0, body: tooLarge ? Data() : body, error: failure, headers: headers
-            ))
-            continuation = nil
+            continuation?.resume(returning: response)
         }
     }
 }

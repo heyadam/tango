@@ -142,6 +142,14 @@ final class AIService {
             apple.handle(request)
         case .send where request.task == .object || request.task == .translation:
             deliver(request.id, .failed("This patch runs on Apple's on-device model only: choose \(AIRequest.onDevice)."))
+        case .send where request.task == .image && request.provider != .openAI:
+            deliver(request.id, .failed("Generate Image runs on OpenAI models only."))
+        case .send where request.task == .speech && request.provider != .openAI:
+            deliver(request.id, .failed("Speak runs on OpenAI models or \(AIRequest.onDevice) only."))
+        case .send where request.task == .transcription:
+            if request.provider != .openAI {
+                deliver(request.id, .failed("Transcribe runs on OpenAI models or \(AIRequest.onDevice) only."))
+            }
         case .send:
             permitted(request.provider, request.id) { [weak self] in self?.start(request) }
         }
@@ -237,6 +245,13 @@ final class AIService {
     }
 
     private func start(_ request: AIRequest) {
+        guard request.task != .transcription, request.task != .object, request.task != .translation else { return }
+        if request.task == .image || request.task == .speech {
+            guard request.provider == .openAI else {
+                deliver(request.id, .failed("This patch requires an OpenAI model."))
+                return
+            }
+        }
         guard let key = keys.key(for: request.provider) else {
             deliver(request.id, .failed("Your \(request.provider.name) API key could not be read from the keychain."))
             return
@@ -372,9 +387,13 @@ final class AIService {
 
     private func startRecording(_ request: AIRequest) {
         let id = request.id
+        guard request.provider == .apple || request.provider == .openAI else {
+            deliver(id, .failed("Transcribe runs on OpenAI models or \(AIRequest.onDevice) only."))
+            return
+        }
         recordings.insert(id)
         // On-device transcription needs no key, only the microphone.
-        let provider = request.provider == .apple ? nil : AIProvider.openAI
+        let provider: AIProvider? = request.provider == .apple ? nil : .openAI
         let listen = { (next: @escaping () -> Void) in
             if let provider { self.permitted(provider, id, next) } else { next() }
         }
@@ -427,6 +446,11 @@ final class AIService {
         }
         if request.provider == .apple {
             apple.transcribe(file, for: id) { recorder.deleteRecording() }
+            return
+        }
+        guard request.provider == .openAI else {
+            recorder.deleteRecording()
+            deliver(id, .failed("Transcribe runs on OpenAI models or \(AIRequest.onDevice) only."))
             return
         }
         guard let audio = try? Data(contentsOf: file) else {
