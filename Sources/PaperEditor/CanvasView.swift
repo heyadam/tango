@@ -266,11 +266,60 @@ public final class CanvasView: NSView, NSTextFieldDelegate {
 
     isolated deinit {
         if let arrivalObserver { NotificationCenter.default.removeObserver(arrivalObserver) }
+        if let windowObserver { NotificationCenter.default.removeObserver(windowObserver) }
+        // What the renderers drew is no longer drawn by anyone here.
+        for renderer in renderers { store.forgetDrawnWebAssets(by: ObjectIdentifier(renderer)) }
     }
 
     private func webAssetArrived() {
         resolved = CanvasView.resolve(shown, registry: store.runtimeRegistry, painter: painter)
         trees = CanvasView.trees(of: resolved, on: board)
+        pictureGeneration += 1
+        redraw()
+    }
+
+    /// Counts the pictures made of the document, so what is worked out from one is kept
+    /// until the next.
+    private var pictureGeneration = 0
+
+    // MARK: Losing the keyboard
+
+    private var windowObserver: NSObjectProtocol?
+
+    public override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        if let windowObserver { NotificationCenter.default.removeObserver(windowObserver) }
+        windowObserver = nil
+        guard let window else {
+            letGoOfSpace()
+            return
+        }
+        // A space bar let go of in another window never says so here.
+        windowObserver = NotificationCenter.default.addObserver(forName: NSWindow.didResignKeyNotification, object: window, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.letGoOfSpace() }
+        }
+    }
+
+    public override func resignFirstResponder() -> Bool {
+        let resigned = super.resignFirstResponder()
+        if resigned { letGoOfSpace() }
+        return resigned
+    }
+
+    /// Forgets that the space bar is held, as when the keyboard goes elsewhere with it down.
+    func letGoOfSpace() {
+        guard spaceDown else { return }
+        spaceDown = false
+        if case .pan = drag { return }
+        cursor(for: hovered).set()
+    }
+
+    /// Whether the space bar is taken as held: for tests.
+    var holdsSpace: Bool { spaceDown }
+
+    public override func viewDidChangeBackingProperties() {
+        super.viewDidChangeBackingProperties()
+        // The renderers draw at the window's pixel density.
         redraw()
     }
 
@@ -326,30 +375,85 @@ public final class CanvasView: NSView, NSTextFieldDelegate {
             needsLayout = true
         }
         // The picture is made again only when what it shows changed, not for a selection.
+        var pictureChanged = false
         if document != shown || registryRevision != shownRevision {
             let before = board
+            let moved = registryRevision == shownRevision ? CanvasView.movedViews(from: shown, to: document) : nil
             shown = document
             shownRevision = registryRevision
-            resolved = CanvasView.resolve(document, registry: store.runtimeRegistry, painter: painter)
+            if let moved, document.screen.flattened.contains(where: { $0.kind == .component }) {
+                // Only free views moved: what components inside them run to show is as it
+                // was, so the picture is moved rather than run again for every step of a drag.
+                CanvasView.move(&resolved, moved)
+            } else {
+                resolved = CanvasView.resolve(document, registry: store.runtimeRegistry, painter: painter)
+            }
             board = Board(document)
             trees = CanvasView.trees(of: resolved, on: board)
+            pictureGeneration += 1
             documentLayers = Set(document.screen.flattened.map(\.id))
+            pictureChanged = true
             // A screen added or removed: show them all again, unless the person has taken over.
             if before.frames.count != board.frames.count, !hasFitted { needsLayout = true }
             if let edited = editedText ?? editedName, document.layer(edited) == nil { endTextEditing(commit: false) }
         }
+        let marksChanged = selection != self.selection || selectedNodes != chosenNodes || tool != self.tool
         self.selection = selection
         chosenNodes = selectedNodes
         self.tool = tool
-        if needsOverlays {
+        var fitted = false
+        if fitRequest != self.fitRequest {
+            self.fitRequest = fitRequest
+            fitted = fitBoard()
+        }
+        // The screens are drawn again only when their picture or the zoom changed; a new
+        // selection, tool or Viewer screen only changes what is drawn over them.
+        if pictureChanged || fitted {
+            needsOverlays = false
+            redraw()
+        } else if marksChanged || needsOverlays {
             needsOverlays = false
             drawOverlays()
         }
-        if fitRequest != self.fitRequest {
-            self.fitRequest = fitRequest
-            zoomToFit()
+    }
+
+    /// The views that only moved between two documents, and where to: views that are free to
+    /// be anywhere in their container, so moving one changes the place of nothing else. Nil
+    /// when anything else changed, or a component's use moved (what it runs may read where it
+    /// is), or a screen.
+    static func movedViews(from old: PaperModel.Document, to new: PaperModel.Document) -> [LayerID: Value]? {
+        guard old.version == new.version, old.graph == new.graph, old.components == new.components else { return nil }
+        var moved: [LayerID: Value] = [:]
+        func walk(_ a: Layer, _ b: Layer, parent: Layer?) -> Bool {
+            guard a.children.count == b.children.count else { return false }
+            if a.properties != b.properties {
+                var plain = a
+                plain.properties[.position] = b.properties[.position]
+                guard plain.properties == b.properties, let place = b.properties[.position], place.isFinite,
+                      let parent, a.component == nil, !a.isPage,
+                      parent.arrangement == .view || b.value(.absolute).boolValue else { return false }
+                moved[b.id] = place
+            }
+            var plain = a
+            plain.properties = b.properties
+            plain.children = b.children
+            guard plain == b else { return false }
+            for (x, y) in zip(a.children, b.children) where !walk(x, y, parent: b) { return false }
+            return true
         }
-        redraw()
+        guard walk(old.screen, new.screen, parent: nil) else { return nil }
+        var rest = old
+        rest.screen = new.screen
+        rest.graph = new.graph
+        rest.components = new.components
+        return rest == new ? moved : nil
+    }
+
+    /// Puts views of a picture where they were moved to.
+    static func move(_ tree: inout ResolvedLayer, _ moved: [LayerID: Value]) {
+        guard !moved.isEmpty else { return }
+        if let place = moved[tree.id] { tree.overrides[.position] = place }
+        for index in tree.children.indices { move(&tree.children[index], moved) }
     }
 
     public override func layout() {
@@ -368,8 +472,14 @@ public final class CanvasView: NSView, NSTextFieldDelegate {
     private static let slotWidth: CGFloat = 64
 
     public func zoomToFit() {
+        if fitBoard() { redraw() }
+    }
+
+    /// Zooms and pans so every screen is in view, without drawing; false when there is
+    /// nothing to fit.
+    private func fitBoard() -> Bool {
         let all = board.bounds
-        guard all.width > 0, all.height > 0 else { return }
+        guard all.width > 0, all.height > 0 else { return false }
         // With three screens or more an arrow may go round underneath them: room for it.
         let under: CGFloat = board.frames.count > 2 ? 90 : 0
         // And for the slot after the last screen that adds one.
@@ -382,10 +492,15 @@ public final class CanvasView: NSView, NSTextFieldDelegate {
             x: (bounds.width - slot - all.width * zoom) / 2 - all.minX * zoom,
             y: (bounds.height - under - all.height * zoom) / 2 - all.minY * zoom + CanvasView.titleRoom / 2
         )
-        redraw()
+        return true
     }
 
+    /// How many times the screens were drawn, and the renderers that drew them: for tests.
+    private(set) var screenDrawings = 0
+    var rendererIDs: [ObjectIdentifier] { renderers.map(ObjectIdentifier.init) }
+
     private func redraw() {
+        screenDrawings += 1
         // The board's corner is on a whole pixel, so every screen starts on one.
         offset = pixel(offset)
         CATransaction.begin()
@@ -411,7 +526,12 @@ public final class CanvasView: NSView, NSTextFieldDelegate {
             screensLayer.addSublayer(renderer.rootLayer)
             renderers.append(renderer)
         }
-        while renderers.count > board.frames.count { renderers.removeLast().rootLayer.removeFromSuperlayer() }
+        while renderers.count > board.frames.count {
+            let gone = renderers.removeLast()
+            gone.rootLayer.removeFromSuperlayer()
+            // The fonts and icons a screen that is gone drew are no longer drawn for it.
+            store.forgetDrawnWebAssets(by: ObjectIdentifier(gone))
+        }
         CATransaction.commit()
         for (index, renderer) in renderers.enumerated() {
             let rect = board.frames[index].rect
@@ -656,8 +776,42 @@ public final class CanvasView: NSView, NSTextFieldDelegate {
         var isBack: Bool
     }
 
+    /// What the arrows on the board are worked out from: the picture and where it is shown.
+    private struct ArrowKey: Equatable {
+        var picture: Int
+        var zoom: CGFloat
+        var offset: CGPoint
+        var size: CGSize
+        var scale: CGFloat
+    }
+
+    /// The arrows as last worked out, with the wide outline each is picked by once asked for:
+    /// the pointer asks on every move.
+    private var arrowCache: (key: ArrowKey, arrows: [FlowArrow], picking: [CGPath]?)?
+
+    private var arrowKey: ArrowKey {
+        ArrowKey(picture: pictureGeneration, zoom: zoom, offset: offset, size: bounds.size, scale: window?.backingScaleFactor ?? 2)
+    }
+
     /// The arrows on the board.
     private func arrows() -> [FlowArrow] {
+        let key = arrowKey
+        if let cached = arrowCache, cached.key == key { return cached.arrows }
+        let arrows = makeArrows()
+        arrowCache = (key, arrows, nil)
+        return arrows
+    }
+
+    /// The outline round each arrow that a click or the pointer picks it by.
+    private func pickingPaths() -> [(arrow: FlowArrow, path: CGPath)] {
+        let arrows = arrows()
+        if let picking = arrowCache?.picking { return Array(zip(arrows, picking)) }
+        let picking = arrows.map { $0.arrow.path.copy(strokingWithWidth: 10, lineCap: .round, lineJoin: .round, miterLimit: 1) }
+        arrowCache?.picking = picking
+        return Array(zip(arrows, picking))
+    }
+
+    private func makeArrows() -> [FlowArrow] {
         store.flows.flatMap { flow -> [FlowArrow] in
             guard let source = flow.source else { return [] }
             if let target = flow.target {
@@ -1245,8 +1399,7 @@ public final class CanvasView: NSView, NSTextFieldDelegate {
     /// The flow whose arrow, or whose label, is under a point of the overlay.
     private func flow(at cursor: CGPoint) -> NodeID? {
         if let label = flowLabelFrames.first(where: { $0.frame.contains(cursor) }) { return label.flow }
-        for entry in arrows() {
-            let wide = entry.arrow.path.copy(strokingWithWidth: 10, lineCap: .round, lineJoin: .round, miterLimit: 1)
+        for (entry, wide) in pickingPaths() {
             if wide.contains(cursor) || hypot(entry.arrow.tip.x - cursor.x, entry.arrow.tip.y - cursor.y) <= 8 { return entry.flow.id }
         }
         return nil

@@ -15,7 +15,7 @@ public final class ExtensionStore {
         ExtensionLog.shared.observe { Task { @MainActor in store.logRevision += 1 } }
         // An extension that is being written is read again as its files are saved.
         store.watcher = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { _ in
-            Task { @MainActor in store.refreshLinked() }
+            Task { @MainActor in await store.refreshLinkedInBackground() }
         }
         return store
     }()
@@ -165,9 +165,19 @@ public final class ExtensionStore {
 
     /// What the linked folders hold, in a form that changes when any file in them does.
     private func signatureOfLinked() -> String {
+        Self.signature(of: linkedFolders)
+    }
+
+    /// The linked folders, by extension id, in the order their signature lists them.
+    private var linkedFolders: [(id: String, path: String)] {
+        records.sorted(by: { $0.key < $1.key }).compactMap { id, record in record.linked.map { (id, $0) } }
+    }
+
+    /// The signature of linked folders, read from the disk only: so it can be worked out away
+    /// from the main thread.
+    nonisolated static func signature(of folders: [(id: String, path: String)]) -> String {
         var parts: [String] = []
-        for (id, record) in records.sorted(by: { $0.key < $1.key }) {
-            guard let path = record.linked else { continue }
+        for (id, path) in folders {
             parts.append(id)
             let root = URL(fileURLWithPath: path)
             let keys: [URLResourceKey] = [.contentModificationDateKey, .fileSizeKey, .isRegularFileKey]
@@ -187,10 +197,29 @@ public final class ExtensionStore {
     /// once a second while it runs.
     public func refreshLinked() {
         guard records.values.contains(where: { $0.linked != nil }), signatureOfLinked() != linkedSignature else { return }
+        reloadLinked()
+    }
+
+    private func reloadLinked() {
         load()
         for entry in installed where entry.isLinked { keys.settle(for: entry.package) }
         revision += 1
     }
+
+    /// The same, with the folders walked away from the main thread: what the app's timer
+    /// does, so a large linked folder never holds up the editor. One walk at a time; the
+    /// extensions are read again on the main thread only when something changed, and only
+    /// if the folders linked are still the ones that were walked.
+    public func refreshLinkedInBackground() async {
+        let folders = linkedFolders
+        guard !folders.isEmpty, !scanningLinked else { return }
+        scanningLinked = true
+        defer { scanningLinked = false }
+        let signature = await Task.detached(priority: .utility) { ExtensionStore.signature(of: folders) }.value
+        guard signature != linkedSignature, linkedFolders.elementsEqual(folders, by: { $0 == $1 }) else { return }
+        reloadLinked()
+    }
+    @ObservationIgnored private var scanningLinked = false
 
     /// Uses the extension in `folder` from where it is, for writing one: nothing is
     /// copied, and what is saved there is what runs. A copy of it installed before is

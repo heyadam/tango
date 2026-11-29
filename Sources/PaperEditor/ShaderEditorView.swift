@@ -104,12 +104,8 @@ struct ShaderInputRow: View {
         let port = uniform.port
         LabeledContent {
             if isDriven, let patch {
-                let _ = store.liveTick
-                Text(store.runtime?.inputValue(PortRef(node: patch.id, port: port.id))?.summary ?? "–")
-                    .monospacedDigit()
-                    .foregroundStyle(.tint)
-                    .lineLimit(1)
-                    .help("Driven by the patch graph")
+                let ref = PortRef(node: patch.id, port: port.id)
+                LiveValueText(store: store, style: .driven) { [store] in store.runtime?.inputValue(ref)?.summary }
             } else {
                 ValueEditor(
                     value: ShaderSource.value(of: uniform, stored: layer.shader?.inputs ?? [:]),

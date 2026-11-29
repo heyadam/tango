@@ -204,10 +204,15 @@ public struct PatchRegistry: Sendable {
     /// patch no longer has, or that no longer fit, go with it. Changes nothing when all is
     /// in order, so it runs after every edit.
     public func settlePublished(in document: inout Document) {
-        let registry = with(components: document.components)
-        registry.settlePublished(root: document.screen, graph: &document.graph)
+        with(components: document.components).settlePublishedKnowingComponents(in: &document)
+    }
+
+    /// The same for a registry that already has the document's components
+    /// (`with(components:)`), so they are not gathered a second time.
+    public func settlePublishedKnowingComponents(in document: inout Document) {
+        settlePublished(root: document.screen, graph: &document.graph)
         for index in document.components.indices {
-            registry.settlePublished(root: document.components[index].root, graph: &document.components[index].graph)
+            settlePublished(root: document.components[index].root, graph: &document.components[index].graph)
         }
     }
 
