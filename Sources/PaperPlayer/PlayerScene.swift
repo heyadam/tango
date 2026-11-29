@@ -37,24 +37,39 @@ struct Playing: Identifiable {
 
 struct PlayerRoot: View {
     @State private var store = PlayerStore(
-        keys: KeychainLinkKeyStore(), deviceName: UIDevice.current.name, screen: UIScreen.main.bounds.size
+        keys: KeychainLinkKeyStore(), deviceName: UIDevice.current.name, screen: .zero
     )
     @State private var library = PlayerLibrary()
     @State private var playing: Playing?
     @State private var pairs = false
     @Environment(\.scenePhase) private var scenePhase
 
+    /// What plays now. An example or a kept prototype that is replaced or closed is
+    /// stopped; the live one is the store's, which stops it when it goes.
+    private func show(_ new: Playing?) {
+        if let old = playing, old.source != .live, old.host !== new?.host {
+            old.host.isOnScreen = false
+            old.host.stop()
+        }
+        playing = new
+    }
+
+    /// The title the player's bar shows: the live prototype follows a rename on the Mac.
+    private func title(of playing: Playing) -> String {
+        playing.source == .live ? store.liveName(of: playing.host) ?? playing.title : playing.title
+    }
+
     private func play(_ item: GalleryItem) {
-        playing = Playing(id: "example:\(item.id)", title: item.title, host: PrototypeHost(package: item.package()), source: .example)
+        show(Playing(id: "example:\(item.id)", title: item.title, host: PrototypeHost(package: item.package()), source: .example))
     }
 
     private func play(_ entry: PlayerLibrary.Entry) {
         guard let package = library.package(for: entry) else { return }
-        playing = Playing(id: "kept:\(entry.id)", title: entry.name, host: PrototypeHost(package: package), source: .kept)
+        show(Playing(id: "kept:\(entry.id)", title: entry.name, host: PrototypeHost(package: package), source: .kept))
     }
 
     private func play(_ live: PlayerStore.Live) {
-        playing = Playing(id: "live:\(live.id)", title: live.name, host: live.host, source: .live)
+        show(Playing(id: "live:\(live.id)", title: live.name, host: live.host, source: .live))
     }
 
     var body: some View {
@@ -76,7 +91,7 @@ struct PlayerRoot: View {
                             Button {
                                 play(entry)
                             } label: {
-                                LibraryRow(entry: entry, picture: library.pictureURL(entry.id))
+                                LibraryRow(entry: entry, picture: library.pictures[entry.id])
                             }
                         }
                         .onDelete { offsets in
@@ -101,14 +116,19 @@ struct PlayerRoot: View {
             }
             .navigationTitle("tango")
         }
+        // The window's size, which the Mac is told: it follows the window, not a guess made once.
+        .background {
+            Color.clear.ignoresSafeArea()
+                .onGeometryChange(for: CGSize.self, of: \.size) { store.screen = $0 }
+        }
         .sheet(isPresented: $pairs) {
             PairingSheet { key in
                 store.pair(with: key)
                 pairs = false
             }
         }
-        .fullScreenCover(item: $playing) { playing in
-            PlayingScreen(title: playing.title, host: playing.host) { self.playing = nil }
+        .fullScreenCover(item: Binding(get: { playing }, set: { show($0) })) { playing in
+            PlayingScreen(title: title(of: playing), host: playing.host, isActive: scenePhase == .active) { show(nil) }
                 .task { await tapIfAsked(playing) }
         }
         // Another prototype from the Mac comes up over whatever is playing. An edit to the
@@ -118,7 +138,7 @@ struct PlayerRoot: View {
                 pairs = false
                 play(live)
             } else if playing?.source == .live {
-                playing = nil
+                show(nil)
             }
         }
         // A .tango file from Files or AirDrop is kept, and played.
@@ -160,13 +180,14 @@ struct PlayerRoot: View {
 
 struct LibraryRow: View {
     let entry: PlayerLibrary.Entry
-    let picture: URL
+    /// Decoded once by the library, never read from disk here.
+    let picture: CGImage?
 
     var body: some View {
         HStack(spacing: 12) {
             Group {
-                if let image = UIImage(contentsOfFile: picture.path) {
-                    Image(uiImage: image).resizable().scaledToFill()
+                if let picture {
+                    Image(decorative: picture, scale: 1).resizable().scaledToFill()
                 } else {
                     Color(.secondarySystemFill)
                 }
@@ -210,15 +231,21 @@ struct PairingSheet: View {
     @State private var text = ""
     /// Whether the camera may be used; nil until the person has answered.
     @State private var camera: Bool?
+    /// Why the scanner stopped, when it did: the code's text can be pasted instead.
+    @State private var scanProblem: String?
+    /// A code was taken: one seen again before the sheet closes is not paired twice.
+    @State private var pairedOnce = false
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         NavigationStack {
             Group {
-                if DataScannerViewController.isSupported, camera == true {
-                    CodeScanner { found in
-                        if let key = LinkKey(text: found) { paired(key) }
-                    }
+                if DataScannerViewController.isSupported, camera == true, scanProblem == nil {
+                    CodeScanner(found: { found in
+                        guard !pairedOnce, let key = LinkKey(text: found) else { return }
+                        pairedOnce = true
+                        paired(key)
+                    }, failed: { scanProblem = $0 })
                     .ignoresSafeArea(edges: .bottom)
                     .overlay(alignment: .bottom) {
                         Text("In tango on the Mac, click the iPhone button in the toolbar and point the camera at the code.")
@@ -234,9 +261,9 @@ struct PairingSheet: View {
                             Button("Pair") { if let key = LinkKey(text: text) { paired(key) } }
                                 .disabled(LinkKey(text: text) == nil)
                         } footer: {
-                            Text(DataScannerViewController.isSupported
+                            Text(scanProblem.map { "\($0) Paste the text of the code here." } ?? (DataScannerViewController.isSupported
                                 ? "tango may not use the camera, so it cannot scan the code. Allow the camera in Settings, or paste the text of the code here."
-                                : "This device cannot scan a code. Paste the text of the code instead.")
+                                : "This device cannot scan a code. Paste the text of the code instead."))
                         }
                     }
                 }
@@ -255,30 +282,65 @@ struct PairingSheet: View {
     }
 }
 
-/// The camera, looking for a QR code.
+/// The camera, looking for a QR code. Each code is reported once, however many frames it
+/// stays in view; a camera that stops or never starts says why through `failed`.
 struct CodeScanner: UIViewControllerRepresentable {
     let found: (String) -> Void
+    let failed: (String) -> Void
 
     func makeUIViewController(context: Context) -> DataScannerViewController {
         let scanner = DataScannerViewController(recognizedDataTypes: [.barcode(symbologies: [.qr])], isHighlightingEnabled: true)
         scanner.delegate = context.coordinator
-        try? scanner.startScanning()
+        do {
+            try scanner.startScanning()
+        } catch {
+            let reason = Coordinator.words(for: error)
+            let failed = failed
+            // Not while SwiftUI is making the view.
+            DispatchQueue.main.async { failed(reason) }
+        }
         return scanner
     }
 
     func updateUIViewController(_ scanner: DataScannerViewController, context: Context) {
         context.coordinator.found = found
+        context.coordinator.failed = failed
     }
 
-    func makeCoordinator() -> Coordinator { Coordinator(found: found) }
+    static func dismantleUIViewController(_ scanner: DataScannerViewController, coordinator: Coordinator) {
+        scanner.stopScanning()
+        scanner.delegate = nil
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator(found: found, failed: failed) }
 
     final class Coordinator: NSObject, DataScannerViewControllerDelegate {
         var found: (String) -> Void
-        init(found: @escaping (String) -> Void) { self.found = found }
+        var failed: (String) -> Void
+        /// Codes already reported: the camera sees one again on every frame it moves.
+        private var reported: Set<String> = []
+
+        init(found: @escaping (String) -> Void, failed: @escaping (String) -> Void) {
+            self.found = found
+            self.failed = failed
+        }
 
         func dataScanner(_ dataScanner: DataScannerViewController, didAdd addedItems: [RecognizedItem], allItems: [RecognizedItem]) {
             for case let .barcode(code) in addedItems {
-                if let text = code.payloadStringValue { found(text) }
+                guard let text = code.payloadStringValue, reported.insert(text).inserted else { continue }
+                found(text)
+            }
+        }
+
+        func dataScanner(_ dataScanner: DataScannerViewController, becameUnavailableWithError error: DataScannerViewController.ScanningUnavailable) {
+            failed(Self.words(for: error))
+        }
+
+        static func words(for error: any Error) -> String {
+            switch error as? DataScannerViewController.ScanningUnavailable {
+            case .cameraRestricted: "tango may not use the camera, so it cannot scan the code."
+            case .unsupported: "This device cannot scan a code."
+            default: "The camera stopped: \(error.localizedDescription)"
             }
         }
     }
@@ -289,11 +351,13 @@ struct CodeScanner: UIViewControllerRepresentable {
 struct PlayingScreen: View {
     let title: String
     let host: PrototypeHost
+    /// Whether the app is in front: off, the prototype pauses.
+    let isActive: Bool
     let close: () -> Void
     @State private var showsMenu = false
 
     var body: some View {
-        PlayerSurface(host: host) { showsMenu = true }
+        PlayerSurface(host: host, isActive: isActive) { showsMenu = true }
             .id(ObjectIdentifier(host))
             .ignoresSafeArea()
             .statusBarHidden()

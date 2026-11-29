@@ -40,7 +40,7 @@ import PaperModel
         return (PlayerLibrary(folder: folder) { _, work in waits.work.append(work) }, waits)
     }
 
-    @Test func aKeptPrototypeOpensLaterUnchangedWithNoMac() throws {
+    @Test func aKeptPrototypeOpensLaterUnchangedWithNoMac() async throws {
         let folder = folder()
         defer { try? FileManager.default.removeItem(at: folder) }
         let package = Gallery.item("video")!.package()
@@ -50,9 +50,13 @@ import PaperModel
         #expect(library.entries.isEmpty)
         run()
         #expect(library.entries.map(\.name) == ["Video"])
+        await library.written()
+        #expect(library.pictures["doc"] != nil)
 
-        // Another launch.
+        // Another launch: its picture is decoded once, off the main thread.
         let (again, _) = self.library(at: folder)
+        await again.written()
+        #expect(again.pictures["doc"] != nil)
         let entry = try #require(again.entries.first)
         let read = try #require(again.package(for: entry))
         #expect(read.document == package.document)
@@ -60,7 +64,7 @@ import PaperModel
         #expect(FileManager.default.fileExists(atPath: again.pictureURL(entry.id).path))
     }
 
-    @Test func aDragWritesNothingUntilItEndsAndThenWhereItEnded() throws {
+    @Test func aDragWritesNothingUntilItEndsAndThenWhereItEnded() async throws {
         let folder = folder()
         defer { try? FileManager.default.removeItem(at: folder) }
         let (library, waits) = waiting(at: folder)
@@ -77,15 +81,17 @@ import PaperModel
         }
         run()
         #expect(library.entries.count == 1)
+        await library.written()
         #expect(library.package(for: library.entries[0])?.document.screen.name == "Step 40")
         // Leaving the app writes what is waiting at once.
         document.screen.name = "Last"
         library.received(.init(prototype: "doc", name: "Card", revision: 41), DocumentPackage(document: document))
         library.flush()
+        await library.written()
         #expect(library.package(for: library.entries[0])?.document.screen.name == "Last")
     }
 
-    @Test func aPreviewIsNeverKeptAndTheSameIdReplaces() throws {
+    @Test func aPreviewIsNeverKeptAndTheSameIdReplaces() async throws {
         let folder = folder()
         defer { try? FileManager.default.removeItem(at: folder) }
         let (library, run) = library(at: folder)
@@ -99,20 +105,22 @@ import PaperModel
         #expect(library.entries.map(\.name) == ["Renamed", "Other"])
         library.delete(library.entries[0])
         #expect(library.entries.map(\.name) == ["Other"])
+        await library.written()
         #expect(self.library(at: folder).0.entries.map(\.name) == ["Other"])
     }
 
-    @Test func anIdFromOutsideCannotLeaveTheFolder() throws {
+    @Test func anIdFromOutsideCannotLeaveTheFolder() async throws {
         let folder = folder()
         defer { try? FileManager.default.removeItem(at: folder.deletingLastPathComponent().appendingPathComponent("escaped.tango")) }
         defer { try? FileManager.default.removeItem(at: folder) }
         let (library, _) = library(at: folder)
         #expect(library.save(Gallery.item("card")!.package(), id: "../escaped", name: "Sneaky"))
+        await library.written()
         #expect(!FileManager.default.fileExists(atPath: folder.deletingLastPathComponent().appendingPathComponent("escaped.tango").path))
         #expect(!library.save(Gallery.item("card")!.package(), id: "../..", name: "Nothing left"))
     }
 
-    @Test func aFileIsCopiedInAndOneFromANewerTangoIsRefusedWithAReason() throws {
+    @Test func aFileIsCopiedInAndOneFromANewerTangoIsRefusedWithAReason() async throws {
         let folder = folder()
         defer { try? FileManager.default.removeItem(at: folder) }
         let (library, _) = library(at: folder)
@@ -124,6 +132,7 @@ import PaperModel
         // Opened again, the same file is the same entry.
         #expect(library.add(fileAt: file)?.id == entry.id)
         #expect(library.entries.count == 1)
+        await library.written()
         #expect(library.package(for: entry)?.assets.isEmpty == false)
 
         let newer = folder.appendingPathComponent("Incoming/Future.tango")
@@ -132,5 +141,78 @@ import PaperModel
         #expect(library.add(fileAt: newer) == nil)
         #expect(library.problem?.contains("newer tango") == true)
         #expect(library.entries.count == 1)
+    }
+
+    @Test func idsThatLoseCharactersAreNotOneFile() {
+        #expect(PlayerLibrary.fileName(for: "ab") == "ab")
+        #expect(PlayerLibrary.fileName(for: "4F0C-uuid") == "4F0C-uuid")
+        let names = ["a/b", "ab", "a.b", "a b", "../ab"].map(PlayerLibrary.fileName(for:))
+        #expect(Set(names).count == names.count)
+        #expect(names.allSatisfy { $0.hasPrefix("ab") && !$0.contains("/") && !$0.contains(".") })
+        // Cut short at 80 characters, two long ids that differ at the end stay apart.
+        let long = String(repeating: "x", count: 100)
+        #expect(PlayerLibrary.fileName(for: long + "1") != PlayerLibrary.fileName(for: long + "2"))
+        #expect(PlayerLibrary.fileName(for: "../..").isEmpty)
+    }
+
+    @Test func twoIdsThatOnceSharedAFileKeepTheirOwn() async throws {
+        let folder = folder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let (library, _) = library(at: folder)
+        var first = Gallery.item("card")!.make()
+        first.screen.name = "Slash"
+        var second = first
+        second.screen.name = "Plain"
+        library.save(DocumentPackage(document: first), id: "a/b", name: "Slash")
+        library.save(DocumentPackage(document: second), id: "ab", name: "Plain")
+        await library.written()
+        let (again, _) = self.library(at: folder)
+        let names = Dictionary(uniqueKeysWithValues: again.entries.map { ($0.id, again.package(for: $0)?.document.screen.name) })
+        #expect(names == ["a/b": "Slash", "ab": "Plain"])
+    }
+
+    @Test func aPictureThatCannotBeDrawnTakesTheOldOneAway() async throws {
+        let folder = folder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let (library, _) = library(at: folder)
+        var document = Gallery.item("card")!.make()
+        library.save(DocumentPackage(document: document), id: "doc", name: "Card")
+        await library.written()
+        #expect(FileManager.default.fileExists(atPath: library.pictureURL("doc").path))
+        // A screen too large to draw a picture of.
+        document.screen.set(.size, .size(Size2(width: 9000, height: 9000)))
+        library.save(DocumentPackage(document: document), id: "doc", name: "Card")
+        await library.written()
+        #expect(!FileManager.default.fileExists(atPath: library.pictureURL("doc").path))
+        #expect(library.pictures["doc"] == nil)
+    }
+
+    @Test func savesMadeQuicklyLandInOrderOnceEach() async throws {
+        let folder = folder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let (library, _) = library(at: folder)
+        var document = Gallery.item("card")!.make()
+        for step in 1...5 {
+            document.screen.name = "Step \(step)"
+            library.save(DocumentPackage(document: document), id: "doc", name: "Card \(step)")
+            library.save(DocumentPackage(document: document), id: "other-\(step % 2)", name: "Other \(step)")
+        }
+        // Listed at once, before anything is on disk.
+        #expect(library.entries.map(\.name) == ["Other 5", "Card 5", "Other 4"])
+        await library.written()
+        let (again, _) = self.library(at: folder)
+        #expect(again.entries.map(\.name) == ["Other 5", "Card 5", "Other 4"])
+        let doc = try #require(again.entries.first { $0.id == "doc" })
+        #expect(again.package(for: doc)?.document.screen.name == "Step 5")
+        #expect(library.pictures.keys.sorted() == ["doc", "other-0", "other-1"])
+
+        // Deleted straight after a save: nothing of it is left once the writes are done.
+        library.save(DocumentPackage(document: document), id: "gone", name: "Gone")
+        library.delete(library.entries[0])
+        await library.written()
+        #expect(!FileManager.default.fileExists(atPath: folder.appendingPathComponent("gone.tango").path))
+        #expect(!FileManager.default.fileExists(atPath: library.pictureURL("gone").path))
+        #expect(library.pictures["gone"] == nil)
+        #expect(self.library(at: folder).0.entries.count == 3)
     }
 }

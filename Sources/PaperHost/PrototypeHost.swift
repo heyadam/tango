@@ -211,10 +211,14 @@ public final class PrototypeHost {
     /// when it is made (if it sends requests) until `stop()`.
     public var listensForWebAssets: Bool { arrivalObserver != nil }
 
+    /// Whether `stop()` was called.
+    public private(set) var isStopped = false
+
     /// Ends what the prototype has going that outlives a frame: requests in flight,
     /// on-device answers and speech, playing video, and listening for fetched fonts and
     /// icons. For a host whose view closed for good.
     public func stop() {
+        isStopped = true
         if let arrivalObserver {
             NotificationCenter.default.removeObserver(arrivalObserver)
             self.arrivalObserver = nil
