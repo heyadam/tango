@@ -1,4 +1,5 @@
 import Foundation
+import Network
 import Testing
 @testable import PaperEditor
 
@@ -95,5 +96,311 @@ import Testing
             "arguments": ["operations": [["op": "add_view", "kind": "ellipse", "name": "Dot"]]],
         ]])
         #expect(store.document.screen.children.first?.name == "Dot")
+    }
+
+    // MARK: - Parser Hardening
+
+    @Test func oversizedHeadersAreRejectedEvenInASingleChunk() {
+        let prefix = "POST /mcp HTTP/1.1\r\nHost: 127.0.0.1\r\nX-Pad: "
+        let exactPadCount = HTTPRequest.headerLimit - prefix.utf8.count
+        let exactHeaders = prefix + String(repeating: "a", count: exactPadCount)
+        let exactRequest = Data((exactHeaders + "\r\n\r\n").utf8)
+        guard case let .request(parsed, length) = HTTPRequest.parse(exactRequest) else {
+            Issue.record("expected headers at exact headerLimit to parse")
+            return
+        }
+        #expect(length == exactRequest.count)
+        #expect(parsed.headers["x-pad"]?.count == exactPadCount)
+
+        // Split right across the terminating CRLFCRLF at exact headerLimit stays incomplete until finished.
+        #expect(HTTPRequest.parse(Data((exactHeaders + "\r\n").utf8)) == .incomplete)
+
+        // One byte over headerLimit must be rejected even when \r\n\r\n arrives in the same chunk.
+        let overHeaders = prefix + String(repeating: "a", count: exactPadCount + 1)
+        #expect(HTTPRequest.parse(Data((overHeaders + "\r\n\r\n").utf8)) == .invalid)
+        #expect(HTTPRequest.parse(Data((overHeaders + "\r\n\r\n{}").utf8)) == .invalid)
+        #expect(HTTPRequest.parse(Data(repeating: UInt8(ascii: "A"), count: HTTPRequest.headerLimit + 1)) == .invalid)
+
+        // awaitsContinue also ignores oversized headers.
+        let overExpect = "POST /mcp HTTP/1.1\r\nHost: 127.0.0.1\r\nExpect: 100-continue\r\nX-Pad: "
+            + String(repeating: "a", count: HTTPRequest.headerLimit) + "\r\n\r\n"
+        #expect(!HTTPRequest.awaitsContinue(Data(overExpect.utf8)))
+    }
+
+    @Test func transferEncodingAndDuplicateHeadersAreRejected() {
+        // CL.TE and TE.CL smuggling attempts: Transfer-Encoding is refused even alongside Content-Length.
+        let smuggleCases = [
+            "POST /mcp HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Length: 5\r\nTransfer-Encoding: chunked\r\n\r\nhello",
+            "POST /mcp HTTP/1.1\r\nHost: 127.0.0.1\r\nTransfer-Encoding: chunked\r\nContent-Length: 5\r\n\r\nhello",
+            "POST /mcp HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Length: 0\r\nTransfer-Encoding: identity\r\n\r\n",
+            "POST /mcp HTTP/1.1\r\nHost: 127.0.0.1\r\ntransfer-encoding: chunked\r\ncontent-length: 0\r\n\r\n",
+        ]
+        for raw in smuggleCases {
+            #expect(HTTPRequest.parse(Data(raw.utf8)) == .invalid, "\(raw)")
+        }
+
+        // Duplicate Content-Length, Host, or Origin headers must be rejected instead of overwritten.
+        let duplicateCases = [
+            "POST /mcp HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Length: 2\r\nContent-Length: 2\r\n\r\n{}",
+            "POST /mcp HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Length: 2\r\ncontent-length: 5\r\n\r\n{}",
+            "POST /mcp HTTP/1.1\r\nHost: 127.0.0.1\r\nHost: evil.example\r\nContent-Length: 0\r\n\r\n",
+            "POST /mcp HTTP/1.1\r\nHost: evil.example\r\nhost: 127.0.0.1\r\nContent-Length: 0\r\n\r\n",
+            "POST /mcp HTTP/1.1\r\nHost: 127.0.0.1\r\nHost: 127.0.0.1\r\nContent-Length: 0\r\n\r\n",
+            "POST /mcp HTTP/1.1\r\nHost: 127.0.0.1\r\nOrigin: https://evil.example\r\nOrigin: null\r\nContent-Length: 0\r\n\r\n",
+            "POST /mcp HTTP/1.1\r\nHost: 127.0.0.1\r\nOrigin: null\r\norigin: null\r\nContent-Length: 0\r\n\r\n",
+        ]
+        for raw in duplicateCases {
+            #expect(HTTPRequest.parse(Data(raw.utf8)) == .invalid, "\(raw)")
+        }
+
+        // Malformed Content-Length, whitespace before colon, and bare LF/CR smuggling.
+        let malformedCases = [
+            "POST /mcp HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Length: +2\r\n\r\n{}",
+            "POST /mcp HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Length: 2, 2\r\n\r\n{}",
+            "POST /mcp HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Length: \r\n\r\n",
+            "POST /mcp HTTP/1.1\r\nHost : 127.0.0.1\r\nContent-Length: 0\r\n\r\n",
+            "POST /mcp HTTP/1.1\r\nHost: 127.0.0.1\nOrigin: https://evil.example\r\nContent-Length: 0\r\n\r\n",
+            "POST /mcp HTTP/1.1\r\n: value\r\nHost: 127.0.0.1\r\n\r\n",
+        ]
+        for raw in malformedCases {
+            #expect(HTTPRequest.parse(Data(raw.utf8)) == .invalid, "\(raw)")
+        }
+    }
+
+    @Test func isLoopbackRejectsCraftedHostsAndInvalidPorts() {
+        let allowed = [
+            "127.0.0.1",
+            "127.0.0.1:47821",
+            "127.0.0.1:1",
+            "127.0.0.1:65535",
+            "localhost",
+            "LOCALHOST:47821",
+            "[::1]",
+            "[::1]:47821",
+        ]
+        for host in allowed {
+            #expect(HTTPRequest.isLoopback(host), "expected loopback: \(host)")
+        }
+
+        let refused = [
+            "evil.com://127.0.0.1",
+            "evil.com://127.0.0.1:47821",
+            "http://127.0.0.1",
+            "http://localhost:47821",
+            "[::1]evil.com",
+            "[::1]evil.com:47821",
+            "[::1]/mcp",
+            "[::1",
+            "[::1]:",
+            "[::1]:abc",
+            "[::1]:47821evil",
+            "[::1]:0",
+            "[::1]:65536",
+            "127.0.0.1:",
+            "127.0.0.1:abc",
+            "127.0.0.1:+47821",
+            "127.0.0.1:47821:80",
+            "127.0.0.1:0",
+            "127.0.0.1:65536",
+            "127.0.0.1:99999",
+            "localhost:",
+            "localhost:abc",
+            "127.0.0.1.evil.example",
+            "::1",
+            "",
+        ]
+        let listener = AgentListener(server: AgentServer(documents: OpenDocuments()))
+        let ping = #"{"jsonrpc":"2.0","id":1,"method":"ping"}"#
+        for host in refused {
+            #expect(!HTTPRequest.isLoopback(host), "expected non-loopback: \(host)")
+            if case let .request(request, _) = HTTPRequest.parse(post(ping, host: host)) {
+                #expect(listener.respond(to: request).status == 403, "expected 403 for \(host)")
+            }
+        }
+    }
+
+    // MARK: - Socket Lifecycle
+
+    private func startListener(
+        maxConnections: Int = AgentListener.defaultMaxConnections,
+        idleTimeout: TimeInterval = AgentListener.defaultIdleTimeout
+    ) async throws -> (AgentListener, UInt16) {
+        let listener = AgentListener(
+            server: AgentServer(documents: OpenDocuments()),
+            maxConnections: maxConnections,
+            idleTimeout: idleTimeout
+        )
+        let port: UInt16 = try await withCheckedThrowingContinuation { continuation in
+            var resumed = false
+            listener.onState = { state in
+                guard !resumed else { return }
+                switch state {
+                case let .listening(port):
+                    resumed = true
+                    continuation.resume(returning: port)
+                case let .failed(problem):
+                    resumed = true
+                    continuation.resume(throwing: CocoaError(.fileNoSuchFile, userInfo: [NSLocalizedDescriptionKey: problem]))
+                case .starting:
+                    break
+                }
+            }
+            listener.start(port: 0)
+        }
+        listener.onState = nil
+        return (listener, port)
+    }
+
+    private func connectClient(port: UInt16) async throws -> NWConnection {
+        let connection = NWConnection(
+            host: .ipv4(.loopback),
+            port: try #require(NWEndpoint.Port(rawValue: port)),
+            using: .tcp
+        )
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+            var resumed = false
+            connection.stateUpdateHandler = { state in
+                MainActor.assumeIsolated {
+                    guard !resumed else { return }
+                    switch state {
+                    case .ready:
+                        resumed = true
+                        continuation.resume()
+                    case let .failed(error):
+                        resumed = true
+                        continuation.resume(throwing: error)
+                    case .cancelled:
+                        resumed = true
+                        continuation.resume(throwing: CancellationError())
+                    default:
+                        break
+                    }
+                }
+            }
+            connection.start(queue: .main)
+        }
+        return connection
+    }
+
+    private func readUntilClose(_ connection: NWConnection) async -> (Data, NWError?) {
+        var collected = Data()
+        while true {
+            let (chunk, complete, error): (Data?, Bool, NWError?) = await withCheckedContinuation { continuation in
+                connection.receive(minimumIncompleteLength: 1, maximumLength: 64 * 1024) { data, _, isComplete, error in
+                    continuation.resume(returning: (data, isComplete, error))
+                }
+            }
+            if let chunk { collected.append(chunk) }
+            if complete || error != nil {
+                return (collected, error)
+            }
+        }
+    }
+
+    private func waitUntil(timeout: Duration = .seconds(2), _ condition: () -> Bool) async -> Bool {
+        let deadline = ContinuousClock.now + timeout
+        while ContinuousClock.now < deadline {
+            if condition() { return true }
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+        return condition()
+    }
+
+    @Test func halfClosedClientReceivesFullResponse() async throws {
+        let (listener, port) = try await startListener()
+        defer { listener.stop() }
+
+        let ping = #"{"jsonrpc":"2.0","id":7,"method":"ping"}"#
+        let payload = post(ping, host: "127.0.0.1:\(port)")
+
+        // Send a single request and immediately half-close (TCP FIN in the same send).
+        let single = try await connectClient(port: port)
+        defer { single.cancel() }
+        single.send(content: payload, contentContext: .finalMessage, isComplete: true, completion: .contentProcessed { _ in })
+        let (singleReply, _) = await readUntilClose(single)
+        let singleText = String(decoding: singleReply, as: UTF8.self)
+        #expect(singleText.hasPrefix("HTTP/1.1 200 OK\r\n"), "got: \(singleText)")
+        #expect(singleText.contains(#""id":7"#), "got: \(singleText)")
+
+        // Send two pipelined requests followed by an immediate half-close.
+        let pipelined = try await connectClient(port: port)
+        defer { pipelined.cancel() }
+        let secondPayload = post(#"{"jsonrpc":"2.0","id":8,"method":"ping"}"#, host: "127.0.0.1:\(port)")
+        pipelined.send(content: payload + secondPayload, contentContext: .finalMessage, isComplete: true, completion: .contentProcessed { _ in })
+        let (pipelinedReply, _) = await readUntilClose(pipelined)
+        let pipelinedText = String(decoding: pipelinedReply, as: UTF8.self)
+        #expect(pipelinedText.contains(#""id":7"#), "got: \(pipelinedText)")
+        #expect(pipelinedText.contains(#""id":8"#), "got: \(pipelinedText)")
+
+        // Send a CL.TE smuggled request over the wire and confirm 400 Bad Request is delivered.
+        let bad = try await connectClient(port: port)
+        defer { bad.cancel() }
+        let smuggled = Data("POST /mcp HTTP/1.1\r\nHost: 127.0.0.1:\(port)\r\nContent-Length: 2\r\nTransfer-Encoding: chunked\r\n\r\n{}".utf8)
+        bad.send(content: smuggled, contentContext: .finalMessage, isComplete: true, completion: .contentProcessed { _ in })
+        let (badReply, _) = await readUntilClose(bad)
+        #expect(String(decoding: badReply, as: UTF8.self).hasPrefix("HTTP/1.1 400 Bad Request\r\n"))
+
+        #expect(await waitUntil { listener.activeConnectionCount == 0 })
+    }
+
+    @Test func concurrentConnectionCapRejectsExcessAndRecovers() async throws {
+        let (listener, port) = try await startListener(maxConnections: 2, idleTimeout: 5)
+        defer { listener.stop() }
+
+        let first = try await connectClient(port: port)
+        let second = try await connectClient(port: port)
+        defer {
+            first.cancel()
+            second.cancel()
+        }
+        #expect(await waitUntil { listener.activeConnectionCount == 2 })
+
+        // A third connection exceeds the cap of 2 and must be closed without answering.
+        let third = try await connectClient(port: port)
+        defer { third.cancel() }
+        let ping = post(#"{"jsonrpc":"2.0","id":9,"method":"ping"}"#, host: "127.0.0.1:\(port)")
+        third.send(content: ping, contentContext: .finalMessage, isComplete: true, completion: .contentProcessed { _ in })
+        let (thirdReply, _) = await readUntilClose(third)
+        #expect(thirdReply.isEmpty)
+        #expect(listener.activeConnectionCount == 2)
+
+        // Closing one active socket frees a slot so a new client succeeds.
+        first.cancel()
+        #expect(await waitUntil { listener.activeConnectionCount == 1 })
+
+        let fourth = try await connectClient(port: port)
+        defer { fourth.cancel() }
+        fourth.send(content: ping, contentContext: .finalMessage, isComplete: true, completion: .contentProcessed { _ in })
+        let (fourthReply, _) = await readUntilClose(fourth)
+        #expect(String(decoding: fourthReply, as: UTF8.self).hasPrefix("HTTP/1.1 200 OK\r\n"))
+    }
+
+    @Test func stalledAndSlowlorisSocketsTimeOut() async throws {
+        let (listener, port) = try await startListener(maxConnections: 4, idleTimeout: 0.15)
+        defer { listener.stop() }
+
+        // Silent idle socket is closed after idleTimeout.
+        let silent = try await connectClient(port: port)
+        defer { silent.cancel() }
+        #expect(await waitUntil { listener.activeConnectionCount == 1 })
+        let (silentData, _) = await readUntilClose(silent)
+        #expect(silentData.isEmpty)
+        #expect(await waitUntil { listener.activeConnectionCount == 0 })
+
+        // Slowloris socket dripping 1 byte every 50ms still times out on the incomplete request.
+        let slow = try await connectClient(port: port)
+        defer { slow.cancel() }
+        slow.send(content: Data("POST /mcp HTTP/1.1\r\nHost: 127.0.0.1\r\nX-Slow: ".utf8), completion: .contentProcessed { _ in })
+        let dripTask = Task {
+            for _ in 0..<20 {
+                try await Task.sleep(for: .milliseconds(50))
+                slow.send(content: Data("a".utf8), completion: .contentProcessed { _ in })
+            }
+        }
+        defer { dripTask.cancel() }
+        let (slowData, _) = await readUntilClose(slow)
+        dripTask.cancel()
+        #expect(slowData.isEmpty)
+        #expect(await waitUntil { listener.activeConnectionCount == 0 })
     }
 }
