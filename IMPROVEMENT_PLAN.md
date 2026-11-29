@@ -37,17 +37,17 @@ Status legend: `[ ]` Todo · `[~]` In Progress · `[x]` Done · `[-]` Deferred
 
 | ID | Wave | Title | Status | Parallel With | Notes |
 |---|---|---|---|---|---|
-| **W1.1** | 1 | Network, AI Key & Extension Security Hardening | `[ ]` | W1.2–W1.6 | |
-| **W1.2** | 1 | `AgentListener` HTTP Parser & Socket Lifecycle Fixes | `[ ]` | W1.1, W1.3–W1.6 | |
-| **W1.3** | 1 | Engine Crash, `NaN`, JSC Bridge & Concurrency Fixes | `[ ]` | W1.1–W1.2, W1.4–W1.6 | |
-| **W1.4** | 1 | Render Memory Safety (`SceneModels` UAF), `NaN` & Video Timer Leaks | `[ ]` | W1.1–W1.3, W1.5–W1.6 | |
-| **W1.5** | 1 | Hardware (`DeviceServices`), `ViewerView`, Keychain & Extension Atomicity | `[ ]` | W1.1–W1.4, W1.6 | |
-| **W1.6** | 1 | `PaperLink` Deadlocks, Leaks & Buffer Churn | `[ ]` | W1.1–W1.5 | |
-| **W2.1** | 2 | Assistant Subprocess (`ProcessTransport`/`sidecar.mjs`) & `AppleIntelligence` Lifecycle | `[ ]` | W2.2–W2.5 | |
-| **W2.2** | 2 | Editor Drag/Inspector/Canvas/PatchEditor Performance & UI Bugs | `[ ]` | W2.1, W2.3–W2.5 | |
-| **W2.3** | 2 | Engine `Layout`, `Graph` & `Runtime` Performance & State Leaks | `[ ]` | W2.1–W2.2, W2.4–W2.5 | |
-| **W2.4** | 2 | Host Caches (`VideoFiles`, `WebAssets`, `PictureStore`) & GPU Stalls/Thrashing | `[ ]` | W2.1–W2.3, W2.5 | |
-| **W2.5** | 2 | `AssistantToolbox` Bugfixes & `DocumentStore` Transaction/Leak Fixes | `[ ]` | W2.1–W2.4 | |
+| **W1.1** | 1 | Network, AI Key & Extension Security Hardening | `[x]` | W1.2–W1.6 | Merged `35618aa` (995 tests + iOS build pass) |
+| **W1.2** | 1 | `AgentListener` HTTP Parser & Socket Lifecycle Fixes | `[x]` | W1.1, W1.3–W1.6 | Merged `6919960` (57 Agent tests pass) |
+| **W1.3** | 1 | Engine Crash, `NaN`, JSC Bridge & Concurrency Fixes | `[x]` | W1.1–W1.2, W1.4–W1.6 | Merged `beb9e61` (full suite + iOS build + EnginePerf unchanged) |
+| **W1.4** | 1 | Render Memory Safety (`SceneModels` UAF), `NaN` & Video Timer Leaks | `[x]` | W1.1–W1.3, W1.5–W1.6 | Merged `62910e7` |
+| **W1.5** | 1 | Hardware (`DeviceServices`), `ViewerView`, Keychain & Extension Atomicity | `[x]` | W1.1–W1.4, W1.6 | Merged `42f4504` (full suite + iOS build pass) |
+| **W1.6** | 1 | `PaperLink` Deadlocks, Leaks & Buffer Churn | `[x]` | W1.1–W1.5 | Merged `9713833` (47 tests + iOS build pass) |
+| **W2.1** | 2 | Assistant Subprocess (`ProcessTransport`/`sidecar.mjs`) & `AppleIntelligence` Lifecycle | `[~]` | W2.2–W2.5 | Claude subagent running |
+| **W2.2** | 2 | Editor Drag/Inspector/Canvas/PatchEditor Performance & UI Bugs | `[~]` | W2.1, W2.3–W2.5 | Claude subagent running |
+| **W2.3** | 2 | Engine `Layout`, `Graph` & `Runtime` Performance & State Leaks | `[~]` | W2.1–W2.2, W2.4–W2.5 | Claude subagent running |
+| **W2.4** | 2 | Host Caches (`VideoFiles`, `WebAssets`, `PictureStore`) & GPU Stalls/Thrashing | `[~]` | W2.1–W2.3, W2.5 | Claude subagent running |
+| **W2.5** | 2 | `AssistantToolbox` Bugfixes & `DocumentStore` Transaction/Leak Fixes | `[~]` | W2.1–W2.4 | Claude subagent running |
 | **W3.1** | 3 | Slim `AGENTS.md` (176 KB → <15 KB + `docs/*.md`) | `[ ]` | W3.2–W3.5 | |
 | **W3.2** | 3 | Extract `PaperGallery` out of `PaperEngine` + Move `PatchGuide` & `Reference*` | `[ ]` | W3.1 | Run alone for `Package.swift` |
 | **W3.3** | 3 | Parameterize `DocumentCommands` & Eliminate Selection-Hijacking in `AssistantToolbox` | `[ ]` | W3.1, W3.4–W3.5 | After W2.5 |
@@ -66,126 +66,126 @@ All 6 packages in Wave 1 touch mostly disjoint files and can be executed in para
 ### W1.1 — Network, AI Key & Extension Security Hardening
 **Files:** `Sources/PaperHost/PrototypeNetwork.swift`, `Sources/PaperHost/WebAssets.swift`, `Sources/PaperModel/Extension.swift`, `Sources/PaperEditor/ExtensionNetwork.swift`, `Sources/PaperEditor/AIService.swift`
 
-- [ ] **`PrototypeNetwork.send`** (`PrototypeNetwork.swift:51-84`):
+- [x] **`PrototypeNetwork.send`** _(cancellation wired into `PrototypeHost`; Mac `ViewerView` use deferred to W4.1)_ (`PrototypeNetwork.swift:51-84`):
   - Restrict URL scheme strictly to `http` and `https` with non-nil `host` (blocks `file://` and `data://` local file exfiltration); re-enforce `http`/`https` inside `RedirectGuard`.
   - Switch `PrototypeNetwork.session` from `.default` to `.ephemeral` (no shared cookies, credential storage, or disk cache across prototypes).
   - Add a streaming response byte cap (matching `ExtensionNetwork`'s 10 MB limit) and return a cancellation handle / `URLSessionDataTask` so restarting/closing a prototype cancels in-flight requests.
-- [ ] **Incomplete `isLoopback`** (`Extension.swift:148-151, 197, 352-355`):
+- [x] **Incomplete `isLoopback`** (`Extension.swift:148-151, 197, 352-355`):
   - Expand `ExtensionManifest.isLoopback` to cover `127.0.0.0/8`, `0.0.0.0`, `::1`, `[::1]`, `::ffff:127.0.0.0/8`, trailing-dot `localhost.`, and `*.localhost`.
   - Ensure `ExtensionManifest.isHostPattern` rejects loopback/link-local/metadata IP literals for secrets.
-- [ ] **`WebAssets.fetchFromGoogle`** (`WebAssets.swift:143-154`):
+- [x] **`WebAssets.fetchFromGoogle`** (`WebAssets.swift:143-154`):
   - Use a custom `URLSession` delegate that re-checks the Google Fonts/Icons host allowlist on redirects and aborts responses exceeding the size limit *while streaming* rather than buffering first.
-- [ ] **Cross-provider API key leak** (`AIService.swift:240, 280-318`):
+- [x] **Cross-provider API key leak** (`AIService.swift:240, 280-318`):
   - Enforce `request.provider == .openAI` for `.image`, `.speech`, and cloud `.transcription` before reading keys from `AIKeys` or building requests (prevents sending Anthropic keys to `api.openai.com`).
-- [ ] **`ExtensionNetwork.scrub` infinite loop & `Transfer` hardening** (`ExtensionNetwork.swift:202-207, 232-300`):
+- [x] **`ExtensionNetwork.scrub` infinite loop & `Transfer` hardening** (`ExtensionNetwork.swift:202-207, 232-300`):
   - Advance `searchStart` past the replaced `"[key]"` range in the binary `scrub` loop so secrets that are substrings of `"[key]"` cannot hang the thread forever.
   - In `Transfer`: check `expectedContentLength > largestAnswer` in `didReceive response`, check `body.count + data.count > largestAnswer` *before* appending, early-return once `tooLarge == true`, replace `@unchecked Sendable` unsynchronized state with `Mutex`, and wrap `send` in `withTaskCancellationHandler` to cancel `URLSessionDataTask`.
-- [ ] **Tests**: Add unit tests for `file://` rejection, `.ephemeral` isolation, size-cap abort, `127.0.0.2`/`foo.localhost` loopback detection, `aiImage`/`aiSpeech` with `"claude-..."` model, and `ExtensionNetwork.scrub` with secret `"key"`.
+- [x] **Tests**: Add unit tests for `file://` rejection, `.ephemeral` isolation, size-cap abort, `127.0.0.2`/`foo.localhost` loopback detection, `aiImage`/`aiSpeech` with `"claude-..."` model, and `ExtensionNetwork.scrub` with secret `"key"`.
 
 ---
 
 ### W1.2 — `AgentListener` HTTP Parser & Socket Lifecycle Fixes
 **Files:** `Sources/PaperEditor/AgentListener.swift`, `Tests/PaperEditorTests/AgentServerTests.swift` (or new `AgentListenerTests.swift`)
 
-- [ ] **HTTP parser hardening** (`AgentListener.swift:24-86`):
+- [x] **HTTP parser hardening** (`AgentListener.swift:24-86`):
   - Enforce `headerLimit` *before* slicing headers even when `\r\n\r\n` arrives in the same chunk (e.g., `end.lowerBound - data.startIndex <= headerLimit`).
   - Reject any request containing `Transfer-Encoding` unconditionally (even when `Content-Length` is also present — fixes CL.TE smuggling).
   - Reject duplicate `Content-Length`, `Host`, or `Origin` headers instead of silently overwriting in a dictionary.
   - Harden `HTTPRequest.isLoopback`: do not strip arbitrary text before `://`, do not silently discard trailing characters after `]`, and validate numeric port digits strictly.
-- [ ] **Fix truncated response on client half-close** (`AgentListener.swift:173-193`):
+- [x] **Fix truncated response on client half-close** (`AgentListener.swift:173-193`):
   - When `finished == true` after enqueueing `connection.send(...)`, defer `connection.cancel()` to `.contentProcessed` (matching line 184–186) instead of cancelling immediately on the next loop iteration.
-- [ ] **Connection & slowloris limits** (`AgentListener.swift:144-196`):
+- [x] **Connection & slowloris limits** (`AgentListener.swift:144-196`):
   - Cap concurrent open connections (e.g. 32) and add an idle/read timeout so stalled sockets can't hold 32 MB buffers indefinitely.
-- [ ] **Tests**: Add unit tests covering CL.TE smuggling, oversized single-chunk headers, duplicate headers, crafted `Host` strings (`evil.com://127.0.0.1`, `[::1]evil.com`), and half-closed client response delivery.
+- [x] **Tests**: Add unit tests covering CL.TE smuggling, oversized single-chunk headers, duplicate headers, crafted `Host` strings (`evil.com://127.0.0.1`, `[::1]evil.com`), and half-closed client response delivery.
 
 ---
 
 ### W1.3 — Engine Crash, `NaN`, JSC Bridge & Concurrency Fixes
 **Files:** `Sources/PaperModel/Value.swift`, `Sources/PaperModel/Layer.swift`, `Sources/PaperModel/Document.swift`, `Sources/PaperEngine/Script.swift`, `Sources/PaperEngine/Drawing.swift`, `Sources/PaperEngine/Fonts.swift`, `Sources/PaperEngine/Icons.swift`, `Sources/PaperEngine/Layout.swift`, `Sources/PaperEngine/StandardPatches.swift`, `Sources/PaperEngine/Spring.swift`, `Sources/PaperEngine/Navigation.swift`, `Sources/PaperEngine/Runtime.swift`
 
-- [ ] **JavaScriptCore bridge crashes & DoS** (`Script.swift:266-389`, `Drawing.swift:212-380`):
+- [x] **JavaScriptCore bridge crashes & DoS** (`Script.swift:266-389`, `Drawing.swift:212-380`):
   - Bound JS array conversion in `value(from:)`: read `length` as `Double`, verify finite and `0...maxArrayLength` (e.g. `10_000`), avoiding negative `toInt32()` range trap and sparse-array OOM.
   - Add recursion depth cap (e.g. 32) and cycle tracking in `value(from:)` to prevent stack overflow on cyclic JS objects/arrays.
   - Switch timeout detection from wall-clock `Date()` to `ContinuousClock.now` (or JSC termination state) so OS sleep/preemption doesn't kill healthy scripts.
   - Capture built-in `JSON.stringify` at context creation (before user code runs) and use `Object.prototype.hasOwnProperty` in `for...in` so user scripts cannot hijack host marshalling.
   - Guard `outputs[index]` bounds at `Script.swift:266-269`.
-- [ ] **`NaN` crashes & infinite busy loops**:
+- [x] **`NaN` crashes & infinite busy loops**:
   - Fix `ColorValue.hex` (`Value.swift:66`) to use `clampedFinite(0...1)` instead of `min(max(v, 0), 1)` (eliminates `Int(NaN)` crash).
   - Guard `NaN`/non-finite inputs in `delay` (`StandardPatches.swift:417-426`, plus cap queue length and fix head-of-line blocking when duration decreases), `easing` (`StandardPatches.swift:718-738`), `Spring.step` (`Spring.swift:44-45`, guard `zeta` overflow), `Navigation` (`Navigation.swift:200-211`), and `evaluateScroll` (`Runtime.swift:1884-1885`).
   - Complete `settleStoredValues` (`Layer.swift:634-642`, `Document.swift:114-124`) to strip non-finite numbers from `layer.component?.inputs`, `layer.custom?.inputs`, and `layer.shader?.inputs` so `Document.encoded()` can't fail.
-- [ ] **Swift 6 data races**:
+- [x] **Swift 6 data races**:
   - Lock reads of `FontBook.generation` (expose a locked static getter instead of unlocked `nonisolated(unsafe)` read in `Layout.swift:301` and `LayerRenderer.swift:830-832`).
   - Hold `FontBook.lock` (or serialize) around `registerFile` (`Fonts.swift:151-196`), compare content hash instead of `data.count`, and clean up temp font files or deduplicate by hash.
   - Return immutable `.copy()` `CGPath`s in `Icons.swift:205, 245` (`VectorGlyph: @unchecked Sendable`).
   - Replace `NSLock` + `nonisolated(unsafe)` mutable statics in `Icons.swift`, `Fonts.swift`, and `Layout.swift` with `Synchronization.Mutex` where clean.
-- [ ] **Small model correctness fixes**:
+- [x] **Small model correctness fixes**:
   - Guard `Layer.insert` (`Layer.swift:898-904`) so it doesn't return `true` when insertion was skipped for an already-present ID.
   - Validate `version >= 1` in `Document.init(from:)` (`Document.swift:22-35`).
-- [ ] **Tests**: Add tests for JS negative/sparse/cyclic arrays, `ColorValue.hex` with `NaN`, `delay`/`Spring`/`easing` with `NaN` settling cleanly, and concurrent `FontBook` registration + `TextMeasurer`.
+- [x] **Tests**: Add tests for JS negative/sparse/cyclic arrays, `ColorValue.hex` with `NaN`, `delay`/`Spring`/`easing` with `NaN` settling cleanly, and concurrent `FontBook` registration + `TextMeasurer`.
 
 ---
 
 ### W1.4 — Render Memory Safety (`SceneModels` UAF), `NaN` & Video Timer Leaks
 **Files:** `Sources/PaperRender/SceneModels.swift`, `Sources/PaperRender/LayerRenderer.swift`, `Sources/PaperRender/DrawingRasterizer.swift`, `Sources/PaperRender/VideoRenderer.swift`
 
-- [ ] **Fix ModelIO dangling pointer (UAF)** (`SceneModels.swift:82, 101`):
+- [x] **Fix ModelIO dangling pointer (UAF)** (`SceneModels.swift:82, 101`):
   - Bind `let vertexMap = buffer.map()` and `let indexMap = indices.map()` in local variables (with `withExtendedLifetime` if needed) so the maps stay alive for the full vertex/index loops.
-- [ ] **Fix `CALayerInvalidGeometry` `NaN`/`Infinity` crashes** (`LayerRenderer.swift:525, 551, 604, 617, 624, 643, 766, 775, 942-954`):
+- [x] **Fix `CALayerInvalidGeometry` `NaN`/`Infinity` crashes** (`LayerRenderer.swift:525, 551, 604, 617, 624, 643, 766, 775, 942-954`):
   - Route all `CALayer` numeric writes through `finite(_:or:)` *before* `min`/`max` clamping.
   - In `DrawingRasterizer.swift:115, 166-169`, check all 6 `CGAffineTransform` components (`a, b, c, d, tx, ty`) for finiteness and validate all dash elements are finite and `>= 0` (with at least one `> 0`) and `grown > 0`.
-- [ ] **Fix implicit Core Animation hide flicker** (`LayerRenderer.swift:237-261`):
+- [x] **Fix implicit Core Animation hide flicker** (`LayerRenderer.swift:237-261`):
   - Wrap `cull` / `isHidden = true` inside `CATransaction.begin(); CATransaction.setDisableActions(true)` before mutating any layer visibility.
-- [ ] **Fix immortal 60Hz `Timer`, orphaned `AVPlayer`, and `VideoStills` race** (`VideoRenderer.swift:20-246`, `LayerRenderer.swift:20-160, 405-444`):
+- [x] **Fix immortal 60Hz `Timer`, orphaned `AVPlayer`, and `VideoStills` race** (`VideoRenderer.swift:20-246`, `LayerRenderer.swift:20-160, 405-444`):
   - In `VideoPlayer.showSoon()`, capture `timer` in the closure and call `timer.invalidate()` immediately when `self == nil`.
   - Add `isolated deinit` to `VideoPlayer` and `LayerRenderer` to stop all players and invalidate timers.
   - Guard `VideoPlayer.statusChanged()` against post-`stop()` callbacks (`guard !stopped else { return }`).
   - In `LayerRenderer.swift:405-444`, stop & remove `videos[key]` (and `drawings[key]`/`backdrops[key]`) whenever a layer changes kind away from `.video`/custom/backdrop.
   - In `VideoStills`, serialize access to each `AVAssetImageGenerator` (eliminating concurrent access on timeout) and cancel the timed-out task; avoid calling blocking `VideoStills.shared.picture` on `MainActor` when `playsVideo == true`.
   - Cap `iconImage`/`symbolImage` in **pixels** (not points) so zoomed Canvas rendering can't allocate 32k×32k bitmaps (`LayerRenderer.swift:884-900`).
-- [ ] **Tests**: Add `LayerRenderer` `NaN`/`Infinity` render test (must not trap), kind-change video cleanup test, and `VideoPlayer` deallocation test.
+- [x] **Tests**: Add `LayerRenderer` `NaN`/`Infinity` render test (must not trap), kind-change video cleanup test, and `VideoPlayer` deallocation test.
 
 ---
 
 ### W1.5 — Hardware (`DeviceServices`), `ViewerView`, Keychain & Extension Atomicity
 **Files:** `Sources/PaperEditor/DeviceServices.swift`, `Sources/PaperEditor/ViewerWindow.swift`, `Sources/PaperEditor/ViewerView.swift`, `Sources/PaperEditor/KeyVault.swift`, `Sources/PaperEditor/ExtensionStore.swift`, `Sources/PaperEditor/ExtensionManagerView.swift`, `Sources/PaperModel/Extension.swift`, `Sources/PaperModel/DocumentPackage.swift`
 
-- [ ] **Fix camera/mic/location/timer leaks when Viewer hides or closes** (`ViewerWindow.swift:37-172`, `ViewerView.swift:192-312`, `DeviceServices.swift`):
+- [x] **Fix camera/mic/location/timer leaks when Viewer hides or closes** (`ViewerWindow.swift:37-172`, `ViewerView.swift:192-312`, `DeviceServices.swift`):
   - Add a dedicated `stop()` / `setActive(_:)` teardown path on `ViewerView` that stops `services`, `ai`, `link`, `recorder`, `modifierMonitor`, and `occlusionObserver`.
   - Call it on `ViewerPanelController.hide()` / `close()` (and set `panel.contentView = nil` on close) and in `didChangeOcclusionStateNotification` so hiding the Viewer panel turns off camera/mic/location/clock immediately.
   - Break the `CADisplayLink(target: self, ...)` strong retain cycle using a weak target proxy; complete `ViewerView.isolated deinit` and add `isolated deinit` to `DeviceServices`.
   - Fix `ViewerView.keyUp` (`:1053-1057`) to not emit orphan `.keyUp` when `isEditingText` consumed `keyDown`.
   - Fix `ViewerWindow.swift:84-85` export recording move to use atomic replace / copy-fallback and report errors instead of `try? removeItem` + `try? moveItem`.
-- [ ] **Fix `DeviceServices` camera queue race & photo cache** (`DeviceServices.swift:219-262`):
+- [x] **Fix `DeviceServices` camera queue race & photo cache** (`DeviceServices.swift:219-262`):
   - Replace `SessionBox` + two global concurrent queues with a single dedicated serial `DispatchQueue` for `AVCaptureSession.startRunning()`/`stopRunning()`.
   - Evict oldest photo (FIFO) instead of `photos.removeAll()` at `:250`.
-- [ ] **Fix Keychain data loss & silent removal errors** (`KeyVault.swift:40-63, 158-227`):
+- [x] **Fix Keychain data loss & silent removal errors** (`KeyVault.swift:40-63, 158-227`):
   - Use `SecItemUpdate` first in `KeychainVault.set`, falling back to `SecItemAdd` on `errSecItemNotFound`, and set `kSecAttrAccessibleWhenUnlockedThisDeviceOnly`.
   - Distinguish `errSecItemNotFound` from auth/locked-keychain errors in `value(for:)`.
   - Propagate errors from `ExtensionKeys.remove` and `ExtensionKeys.save()` instead of silently orphaning Keychain entries.
-- [ ] **Fix `ExtensionStore` & `PaperExtension` atomicity & TOCTOU** (`ExtensionStore.swift:105-267`, `ExtensionManagerView.swift:258-262, 442-450`, `Extension.swift:437-486`, `DocumentPackage.swift:59-64`):
+- [x] **Fix `ExtensionStore` & `PaperExtension` atomicity & TOCTOU** (`ExtensionStore.swift:105-267`, `ExtensionManagerView.swift:258-262, 442-450`, `Extension.swift:437-486`, `DocumentPackage.swift:59-64`):
   - Make `ExtensionStore.save()` throw; in `link(_:)`, only delete an old installed copy *after* state persistence succeeds.
   - Use `FileManager.default.replaceItemAt` in `PaperExtension.write(to:)`.
   - Check root symlink and enforce `PaperExtension.largestSize` against actual read bytes in both `PaperExtension(contentsOf:)` and `DocumentPackage.swift:59-64`.
   - Hold security-scoped access through `ExtensionReviewSheet` approval and verify the linked folder's manifest matches the reviewed package before linking.
   - Clear `stateProblem` on successful `load()` and surface directory read errors instead of silently resetting `installed = []`.
-- [ ] **Tests**: Add tests for `KeychainVault` update-in-place, `ExtensionStore.link` rollback on save failure, `DocumentPackage` oversized extension rejection, and `ViewerView` teardown.
+- [x] **Tests**: Add tests for `KeychainVault` update-in-place, `ExtensionStore.link` rollback on save failure, `DocumentPackage` oversized extension rejection, and `ViewerView` teardown.
 
 ---
 
 ### W1.6 — `PaperLink` Deadlocks, Leaks & Buffer Churn
 **Files:** `Sources/PaperLink/LinkTransport.swift`, `Sources/PaperLink/LinkOutbox.swift`, `Sources/PaperLink/LinkMessage.swift`, `Sources/PaperLink/LinkKey.swift`
 
-- [ ] **Fix protocol deadlocks** (`LinkOutbox.swift:112, 166`, `LinkTransport.swift:123`):
+- [x] **Fix protocol deadlocks** (`LinkOutbox.swift:112, 166`, `LinkTransport.swift:123`):
   - In `LinkInbox.receive(blob:hash:)`, throw a typed mismatch error instead of silently returning (preventing permanent outbox/inbox deadlock).
   - In `LinkConnection.send`, surface encode errors (e.g. `tooLarge`) to the caller/state instead of silently dropping with `try?`.
-- [ ] **Fix `NWListener` leak, browser stop & Keychain save** (`LinkTransport.swift:74, 174-175, 253-257`, `LinkKey.swift:87-95`):
+- [x] **Fix `NWListener` leak, browser stop & Keychain save** (`LinkTransport.swift:74, 174-175, 253-257`, `LinkKey.swift:87-95`):
   - Cancel and nil `listener` when `LinkServer` enters `.failed`; don't kill `LinkConnection` immediately on transient `.waiting` if recoverable, or ensure clean state transitions.
   - Call `onChange?([])` in `LinkBrowser.stop()` and use a unique endpoint identity instead of Bonjour `name`.
   - Update `KeychainLinkKeyStore.save` to use `SecItemUpdate`-then-`SecItemAdd` and check `OSStatus`.
-- [ ] **Fix `O(F²)` hash-set & `O(n²)` buffer copy churn** (`LinkMessage.swift:107-109`, `LinkOutbox.swift:149, 161`, `LinkTransport.swift:112-113`):
+- [x] **Fix `O(F²)` hash-set & `O(n²)` buffer copy churn** (`LinkMessage.swift:107-109`, `LinkOutbox.swift:149, 161`, `LinkTransport.swift:112-113`):
   - Compute `let needed = update.hashes` once outside loops in `LinkInbox`.
   - Track a read cursor offset in `LinkConnection.buffer` and compact only once per read batch instead of `Data(self.buffer)` after every frame.
-- [ ] **Tests**: Add `PaperLinkTests` for hash mismatch error handling, oversized frame failure reporting, and multi-frame coalesced buffer reads.
+- [x] **Tests**: Add `PaperLinkTests` for hash mismatch error handling, oversized frame failure reporting, and multi-frame coalesced buffer reads.
 
 ---
 
@@ -410,4 +410,10 @@ _Subagents: append a one-line entry here whenever a Work Package completes._
 
 | Date | Package | Summary & Verification |
 |---|---|---|
-| _YYYY-MM-DD_ | _W#.#_ | _Example: Implemented fixes, added X tests, `swift test` passed._ |
+| 2026-11-29 | W1.2 | Hardened `AgentListener` HTTP parser, loopback checks, half-close flushing, connection cap & timeouts (`6919960`); 57 Agent tests passed. |
+| 2026-11-29 | W1.6 | Fixed `PaperLink` hash-mismatch/encode deadlocks, `NWListener` leak, `LinkBrowser.stop`, `KeychainLinkKeyStore`, and buffer/hash-set churn (`9713833`); 47 tests + iOS `TangoPlayer` build passed. |
+| 2026-11-29 | W1.4 | Gemini merged `62910e7` (SceneModels UAF, LayerRenderer NaN guards, VideoPlayer timer leaks) without updating this file; recorded here by Claude. |
+| 2026-11-29 | W1.1 | Gemini's uncommitted patch finished by a Claude subagent (`35618aa`): kept LAN IPv4 hosts valid in manifests, wired request cancellation into `PrototypeHost`; Mac `ViewerView` cancellation deferred to W4.1. Full `swift test` (995) + iOS build pass. |
+| 2026-11-29 | W1.5 | Gemini's patch finished by Claude (`42f4504`): Viewer devices/display link stop when hidden or covered, keychain update-in-place, extension store rollback; full suite + iOS build pass. |
+| 2026-11-29 | W1.3 | Gemini's patch finished by Claude (`beb9e61`): restored original Spring/Easing maths so playbacks don't shift, FontBook.generation is an `Atomic`, 16 new BridgeHardening tests; full suite + iOS build pass, EnginePerf 3789→3737 µs. |
+| 2026-11-29 | Wave 1 | Combined branch at `beb9e61`: `swift test` 1,045 tests passed, TangoPlayer iOS Simulator build succeeded. |
