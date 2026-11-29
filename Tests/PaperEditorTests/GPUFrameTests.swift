@@ -36,6 +36,39 @@ import Testing
 
     // MARK: Frames that do not wait
 
+    /// A frame that did not wait is shown only once the GPU has finished it, and the surface
+    /// handed out to draw into is never the one on screen, nor the one shown just before it
+    /// (which Core Animation may still be showing until its transaction is committed).
+    @Test func aSurfaceIsNeverDrawnIntoWhileItIsShownOrUnfinished() throws {
+        let compiler = try #require(ShaderCompiler.shared)
+        let display = CALayer()
+        let ring = SurfaceRing(showingIn: display)
+        var outputs: [SurfaceRing.Output] = []
+        for _ in 0..<SurfaceRing.count {
+            outputs.append(try #require(ShaderCompiler.makeOutput(width: 4, height: 4, device: compiler.device)))
+        }
+        ring.replace(with: outputs)
+        func shown() -> IOSurface? { display.contents.map { $0 as! IOSurface } }
+        var previous: IOSurface?
+        for frame in 0..<12 {
+            let before = shown()
+            let output = ring.next()
+            // Next settled the frame before: it is on show now, and finished.
+            #expect(output.surface !== shown(), "frame \(frame)")
+            #expect(output.surface !== before, "frame \(frame)")
+            if let previous { #expect(output.surface !== previous, "frame \(frame)") }
+            previous = shown()
+            let buffer = try #require(compiler.queue.makeCommandBuffer())
+            ring.submit(buffer, synchronous: frame % 4 == 3)
+            if frame % 4 == 3 {
+                // Waiting, it is shown at once.
+                #expect(shown() === output.surface)
+            }
+        }
+        ring.settle()
+        #expect(shown() != nil)
+    }
+
     @Test func aFrameThatDidNotWaitIsTheSamePictureOnceTheGPUHasFinished() throws {
         try #require(LayerRenderer.drawsScenes)
         let ball = SceneViewTests.ball("ball", SceneViewTests.red)

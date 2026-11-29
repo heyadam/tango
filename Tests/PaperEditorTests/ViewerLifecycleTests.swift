@@ -54,6 +54,29 @@ import PaperModel
         #expect(weakServices == nil)
     }
 
+    /// A Viewer out of sight (covered, or its panel hidden while another app is in front)
+    /// goes on running the prototype, so the patch graph's live values move, but uses no
+    /// hardware. A window that is never shown is out of sight in just that way.
+    @Test func aViewerOutOfSightKeepsRunningButUsesNoHardware() throws {
+        let store = DocumentStore()
+        let viewer = ViewerView(store: store)
+        viewer.usesDevice = false
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 200, height: 400), styleMask: [.titled], backing: .buffered, defer: false)
+        window.contentView = viewer
+        #expect(!window.occlusionState.contains(.visible))
+        #expect(viewer.hasDisplayLink)
+        #expect(viewer.activeDeviceCapabilities.isEmpty)
+        #expect(!viewer.hasModifierMonitor)
+        // Hidden on purpose, it stops; shown again, it runs.
+        viewer.setActive(false)
+        #expect(!viewer.hasDisplayLink)
+        viewer.setActive(true)
+        #expect(viewer.hasDisplayLink)
+        viewer.stop()
+        #expect(!viewer.hasDisplayLink)
+        window.contentView = nil
+    }
+
     @Test func viewerViewStopAndPanelControllerCloseCleanUpAndDeallocate() async throws {
         let store = DocumentStore()
         weak var weakViewer: ViewerView?

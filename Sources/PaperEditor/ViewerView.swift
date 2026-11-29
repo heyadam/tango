@@ -231,6 +231,7 @@ public final class ViewerView: NSView {
             }
         } else {
             syncVisibility()
+            wake()
         }
     }
 
@@ -338,6 +339,8 @@ public final class ViewerView: NSView {
                 MainActor.assumeIsolated { self?.syncVisibility() }
             }
             syncVisibility()
+            // In a window, seen or not, the prototype runs (see `syncVisibility`).
+            wake()
         } else {
             releasePressedKeys()
             services?.stop()
@@ -371,16 +374,19 @@ public final class ViewerView: NSView {
         lastTimestamp = nil
     }
 
-    /// Keeps hardware, AI speech/recording, video playback, event monitors and the display
-    /// link aligned with whether this Viewer is actually visible on screen.
+    /// Keeps hardware, AI speech/recording, video playback and event monitors aligned with
+    /// whether this Viewer is actually visible on screen.
     private func syncVisibility() {
         let shown = isVisibleOnScreen
         syncDevice()
+        // Out of sight (covered, or the panel hidden because another app is in front) the
+        // prototype goes on running, so the patch graph's live values and what it is
+        // waiting for (an answer, a timer) still move: only the hardware, sound, video and
+        // keys stop. Hiding the Viewer on purpose (`setActive(false)`) stops it too.
         if shown {
             installModifierMonitorIfNeeded()
         } else {
             releasePressedKeys()
-            stopDisplayLink()
             removeModifierMonitor()
         }
         if renderer.playsVideo != shown {
@@ -428,7 +434,7 @@ public final class ViewerView: NSView {
     }
 
     private func wake() {
-        guard isVisibleOnScreen else { return }
+        guard isActive, window != nil else { return }
         if link == nil {
             let created = displayLink(target: DisplayLinkProxy(self), selector: #selector(DisplayLinkProxy.step(_:)))
             created.add(to: .main, forMode: .common)

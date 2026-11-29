@@ -268,11 +268,20 @@ public final class AssistantSession: Identifiable {
     /// Only the line is stopped here. A batch still being built is settled by `close` or
     /// `newChat`, which everything that lets a chat go calls first: settling ends an undo
     /// step, which must not happen at whatever moment the last reference is let go.
-    isolated deinit {
+    isolated deinit { stopLine() }
+
+    /// Whether a batch is being built, holding the store's transaction open.
+    var isBuilding: Bool { liveStart != nil || !liveEdits.isEmpty }
+
+    /// Stops the line to the model and nothing else: no batch is settled and no undo step
+    /// ends. For letting a chat go when `close` was not called first.
+    func stopLine() {
         starting?.cancel()
+        starting = nil
         transport?.onMessage = nil
         transport?.onClose = nil
         transport?.stop()
+        transport = nil
     }
 
     /// Forgets the conversation. The document keeps every change made so far.

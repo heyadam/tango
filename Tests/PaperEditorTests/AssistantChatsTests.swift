@@ -15,6 +15,40 @@ import Testing
         return (chats, { made })
     }
 
+    /// Chats let go of in the middle of a batch (no `closeAll`, as when a window's state goes
+    /// before its `onDisappear`) register no undo step on the way out, and the batch is
+    /// settled on the next turn of the run loop, so the store is not left in a transaction.
+    @Test func chatsLetGoOfMidBatchSettleItLaterAndRegisterNothingOnTheWayOut() async throws {
+        let undo = UndoManager()
+        undo.groupsByEvent = false
+        let store = DocumentStore()
+        store.undoManager = undo
+        var made: [FakeTransport] = []
+        var chats: AssistantChats? = AssistantChats(store: store) {
+            let transport = FakeTransport()
+            made.append(transport)
+            return transport
+        }
+        await chats!.current.send("Make a card")
+        let transport = try #require(made.first)
+        undo.beginUndoGrouping()
+        transport.onMessage?(["type": "tool_start", "name": "edit_document", "useId": "u1"])
+        transport.onMessage?(["type": "tool_item", "name": "edit_document", "useId": "u1",
+                              "item": ["op": "add_view", "kind": "view", "name": "Card"]])
+        #expect(store.inTransaction)
+        undo.endUndoGrouping()
+        // Let go with no undo group open: closing here would register undo outside one.
+        chats = nil
+        #expect(store.inTransaction)
+        // On the next turn the batch is settled, inside a group as the app's run loop has.
+        undo.beginUndoGrouping()
+        await eventually(within: 10) { !store.inTransaction }
+        undo.endUndoGrouping()
+        #expect(!store.inTransaction)
+        #expect(store.document.screen.children.contains { $0.name == "Card" })
+        #expect(transport.stopped)
+    }
+
     @Test func aNewChatKeepsTheOneBeforeItAnswering() async throws {
         let (chats, transports) = make()
         let first = chats.current

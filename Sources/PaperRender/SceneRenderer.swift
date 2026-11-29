@@ -1222,8 +1222,8 @@ final class SceneSurface {
     let display = CALayer()
 
     private let rendering: SceneRendering
-    /// Two results, drawn into in turn, as a shader view's are.
-    private var outputs: [(surface: IOSurface, texture: MTLTexture)] = []
+    /// The results, drawn into in turn and shown once finished, as a shader view's are.
+    private lazy var ring = SurfaceRing(showingIn: display)
     /// The scene's light, four samples a pixel, and resolved to one.
     private var samples: MTLTexture?
     private var light: MTLTexture?
@@ -1236,7 +1236,6 @@ final class SceneSurface {
     private var wide: (MTLTexture, MTLTexture)?
     /// Where the structure over the scene is built: kept from one build to the next.
     private var scratch: MTLBuffer?
-    private var turn = 0
     private var pixels = (width: 0, height: 0)
     /// The most pixels a point a scene is drawn with while rays are traced.
     static let tracedScale: CGFloat = 2
@@ -1273,6 +1272,8 @@ final class SceneSurface {
         if let shown, shown.scene == scene, shown.size == size, shown.scale == scale, shown.models == models { return }
         var width = (size.width * scale).rounded(.up), height = (size.height * scale).rounded(.up)
         guard width.isFinite, height.isFinite, width >= 1, height >= 1 else {
+            // A frame still in flight must not come back on screen after this.
+            ring.settle()
             display.contents = nil
             shown = nil
             return
@@ -1284,9 +1285,8 @@ final class SceneSurface {
             width = max((width * down).rounded(.down), 1)
             height = max((height * down).rounded(.down), 1)
         }
-        guard resize(width: Int(width), height: Int(height)), let samples, let depth, outputs.count == 2 else { return }
-        turn = 1 - turn
-        let output = outputs[turn]
+        guard resize(width: Int(width), height: Int(height)), let samples, let depth, ring.isReady else { return }
+        let output = ring.next()
 
         guard let light else { return }
         let dark = rendering.dark
@@ -1516,14 +1516,12 @@ final class SceneSurface {
         }
         // Pictures and recordings are taken right after a frame, so then the result has to be there.
         submitted = true
-        ShaderCompiler.submit(buffer, synchronous: synchronous)
-
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        display.contents = output.surface
-        CATransaction.commit()
+        ring.submit(buffer, synchronous: synchronous)
         shown = (scene, size, scale, models)
     }
+
+    /// Shows the frame still on the GPU, once it is finished: before a picture is taken.
+    func settle() { ring.settle() }
 
     /// What the shader needs to send rays through the scene: every part as an instance of
     /// its triangles, and beside it what each instance is made of. nil when rays are not
@@ -1604,10 +1602,13 @@ final class SceneSurface {
     }
 
     private func resize(width: Int, height: Int) -> Bool {
-        if pixels == (width, height), outputs.count == 2 { return true }
+        if pixels == (width, height), ring.isReady { return true }
         let device = rendering.compiler.device
-        guard let first = ShaderCompiler.makeOutput(width: width, height: height, device: device),
-              let second = ShaderCompiler.makeOutput(width: width, height: height, device: device) else { return false }
+        var outputs: [SurfaceRing.Output] = []
+        for _ in 0..<SurfaceRing.count {
+            guard let output = ShaderCompiler.makeOutput(width: width, height: height, device: device) else { return false }
+            outputs.append(output)
+        }
         let color = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: SceneRendering.lightFormat, width: width, height: height, mipmapped: false)
         color.textureType = .type2DMultisample
         color.sampleCount = SceneRendering.samples
@@ -1620,7 +1621,7 @@ final class SceneSurface {
         deep.storageMode = .private
         guard let samples = device.makeTexture(descriptor: color), let depth = device.makeTexture(descriptor: deep),
               let light = SceneSurface.plain(width, height, device: device) else { return false }
-        outputs = [first, second]
+        ring.replace(with: outputs)
         self.light = light
         // Made again at this size only if a scene with clouds or bloom asks.
         solidDepth = nil

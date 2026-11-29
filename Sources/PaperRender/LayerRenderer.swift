@@ -235,6 +235,10 @@ public final class LayerRenderer {
     /// Waits until everything drawn so far is finished on the GPU.
     public func finishGPUWork() {
         ShaderCompiler.shared?.finishWork()
+        // What a frame that did not wait drew is shown once finished: show it now, so the
+        // picture taken next has it.
+        for surface in scenes.values { surface.settle() }
+        for surface in surfaces.values { surface.settle() }
     }
 
     // MARK: Scenes

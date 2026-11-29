@@ -274,6 +274,85 @@ public final class ShaderCompiler {
 
 /// The pictures of one shader view: what is in it, drawn by Core Animation into a texture,
 /// and the shader's result, which the view's layer on screen shows.
+/// The results a shader or scene view draws into in turn, and which of them its layer shows.
+/// A layer shows a new picture only when given another surface, and a frame that does not
+/// wait for the GPU (`LayerRenderer.waitsForGPU` off) is still being drawn when it is
+/// submitted. So a surface is shown only once the GPU has finished it, and there are three:
+/// the next frame first waits for the one before it (rarely long: it was submitted a frame
+/// ago) and shows it, so the surface drawn into next was replaced on screen a whole frame
+/// earlier and is no longer what Core Animation is showing.
+final class SurfaceRing {
+    typealias Output = (surface: IOSurface, texture: MTLTexture)
+    static let count = 3
+
+    /// The layer that shows the results.
+    private let display: CALayer
+    private(set) var outputs: [Output] = []
+    private var turn = 0
+    /// The frame submitted without waiting and not yet shown.
+    private var inFlight: (buffer: MTLCommandBuffer, index: Int)?
+    /// Counts submissions, so a finished frame that a later one has overtaken is not shown.
+    private var submissions = 0
+
+    init(showingIn display: CALayer) { self.display = display }
+
+    var isReady: Bool { outputs.count == Self.count }
+
+    func replace(with outputs: [Output]) {
+        settle()
+        self.outputs = outputs
+        turn = 0
+    }
+
+    /// Shows the frame still in flight, waiting for it if the GPU has not finished it.
+    func settle() {
+        guard let pending = inFlight else { return }
+        inFlight = nil
+        pending.buffer.waitUntilCompleted()
+        show(pending.index)
+    }
+
+    /// The surface to draw the next frame into.
+    func next() -> Output {
+        settle()
+        turn = (turn + 1) % outputs.count
+        return outputs[turn]
+    }
+
+    /// Hands the frame drawn into the last `next` surface to the GPU. Waiting, it is shown at
+    /// once; otherwise when the GPU has finished it, or by the next frame, whichever is first.
+    func submit(_ buffer: MTLCommandBuffer, synchronous: Bool) {
+        let index = turn
+        submissions &+= 1
+        let submission = submissions
+        if synchronous {
+            ShaderCompiler.submit(buffer, synchronous: true)
+            show(index)
+            return
+        }
+        inFlight = (buffer, index)
+        buffer.addCompletedHandler { [weak self] _ in
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    guard let self, self.submissions == submission, let pending = self.inFlight,
+                          pending.index == index else { return }
+                    self.inFlight = nil
+                    self.show(index)
+                }
+            }
+        }
+        ShaderCompiler.submit(buffer, synchronous: false)
+    }
+
+    private func show(_ index: Int) {
+        guard outputs.indices.contains(index) else { return }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        display.contents = outputs[index].surface
+        CATransaction.commit()
+    }
+}
+
 final class ShaderSurface {
     /// Shown by the view's own layer. Its contents are the shader's result.
     let display = CALayer()
@@ -284,10 +363,8 @@ final class ShaderSurface {
     private let compiler: ShaderCompiler
     private var renderer: CARenderer?
     private var contentTexture: MTLTexture?
-    /// Two results, drawn into in turn: a layer shows a new picture when it is given
-    /// another surface, not when the one it has changes.
-    private var outputs: [(surface: IOSurface, texture: MTLTexture)] = []
-    private var turn = 0
+    /// The results, drawn into in turn and shown once finished (`SurfaceRing`).
+    private lazy var ring = SurfaceRing(showingIn: display)
     private var pixels = (width: 0, height: 0)
     /// The last shader that compiled, kept drawing while the source is being changed.
     private var working: ShaderCompiler.Program?
@@ -320,14 +397,15 @@ final class ShaderSurface {
         let scale = min(max(scale.isFinite ? scale : 1, 0.25), 8)
         var width = (size.width * scale).rounded(.up), height = (size.height * scale).rounded(.up)
         guard width.isFinite, height.isFinite, width >= 1, height >= 1 else {
+            // A frame still in flight must not come back on screen after this.
+            ring.settle()
             display.contents = nil
             return
         }
         width = min(width, ShaderSurface.limit)
         height = min(height, ShaderSurface.limit)
-        guard resize(width: Int(width), height: Int(height)), let renderer, let contentTexture, outputs.count == 2 else { return }
-        turn = 1 - turn
-        let output = outputs[turn]
+        guard resize(width: Int(width), height: Int(height)), let renderer, let contentTexture, ring.isReady else { return }
+        let output = ring.next()
 
         if let program = compiler.program(for: shader.source) { working = program }
         guard let program = working ?? compiler.program(for: ShaderCompiler.passThrough) else { return }
@@ -372,13 +450,11 @@ final class ShaderSurface {
         encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
         encoder.endEncoding()
         // Pictures and recordings are taken right after a frame, so then the result has to be there.
-        ShaderCompiler.submit(buffer, synchronous: synchronous)
-
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        display.contents = output.surface
-        CATransaction.commit()
+        ring.submit(buffer, synchronous: synchronous)
     }
+
+    /// Shows the frame still on the GPU, once it is finished: before a picture is taken.
+    func settle() { ring.settle() }
 
     private func clear(_ texture: MTLTexture) {
         let pass = MTLRenderPassDescriptor()
@@ -395,11 +471,14 @@ final class ShaderSurface {
     private func resize(width: Int, height: Int) -> Bool {
         if pixels == (width, height), renderer != nil { return true }
         let device = compiler.device
-        guard let made = ShaderCompiler.makeOutput(width: width, height: height, device: device),
-              let first = ShaderCompiler.makeOutput(width: width, height: height, device: device),
-              let second = ShaderCompiler.makeOutput(width: width, height: height, device: device) else { return false }
+        guard let made = ShaderCompiler.makeOutput(width: width, height: height, device: device) else { return false }
+        var outputs: [SurfaceRing.Output] = []
+        for _ in 0..<SurfaceRing.count {
+            guard let output = ShaderCompiler.makeOutput(width: width, height: height, device: device) else { return false }
+            outputs.append(output)
+        }
         contentTexture = made.texture
-        outputs = [first, second]
+        ring.replace(with: outputs)
         pixels = (width, height)
         let renderer = CARenderer(mtlTexture: made.texture, options: [
             kCARendererColorSpace: ShaderSurface.colorSpace,
