@@ -119,6 +119,11 @@ public enum FontBook {
         let entry = FaceEntry(descriptor: found)
         state.withLock { state in
             guard generationCount.load(ordering: .relaxed) == gen else { return }
+            // Nothing found for a family registered here is not kept: Core Text may not have
+            // matched it yet when it was asked (it was being registered), and kept, that
+            // answer would set it in the system font for good. A family never registered
+            // keeps its answer, so layout does not search for it every frame.
+            if found == nil, state.registeredFamilies.contains(family) { return }
             if state.faces.count > 2000 { state.faces.removeAll() }
             state.faces[key] = entry
         }
