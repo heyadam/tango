@@ -1,6 +1,7 @@
 import Foundation
 import JavaScriptCore
 import PaperModel
+import Synchronization
 
 /// What a view drawn by an extension looks like this frame: a list of drawing steps, in
 /// the view's own points with the origin at its top-left and y down. The engine only
@@ -13,6 +14,15 @@ public struct Drawing: Sendable, Hashable {
 
     public static func == (a: Drawing, b: Drawing) -> Bool { a.stamp == b.stamp }
     public func hash(into hasher: inout Hasher) { hasher.combine(stamp) }
+
+    /// Stamps given so far, by every painter in the process: one painter counting its own
+    /// gave the Canvas's and the Viewer's first drawings the same stamp.
+    private static let stamps = Atomic<Int>(0)
+
+    /// A stamp no drawing has had.
+    static func nextStamp() -> Int {
+        stamps.add(1, ordering: .relaxed).newValue
+    }
 
     /// The most steps one drawing may have. What a script draws past it is left out.
     public static let limit = 20_000
@@ -431,7 +441,6 @@ public final class ViewPainter {
     private var scripts: [String: DrawScript] = [:]
     private var sources: [String: String] = [:]
     private var painted: [ResolvedLayer.Hit: Painted] = [:]
-    private var stamp = 0
 
     public init() {}
 
@@ -472,8 +481,8 @@ public final class ViewPainter {
                 if let known, !script.everyFrame, known.inputs == inputs, known.size == size, known.source == source {
                     layer.drawing = known.drawing
                 } else if let commands = script.run(inputs: inputs, size: size, time: time) {
-                    stamp += 1
-                    let drawing = Drawing(commands: commands, stamp: stamp)
+                    // A stamp no other painter gave, so drawings from two never pass for one.
+                    let drawing = Drawing(commands: commands, stamp: Drawing.nextStamp())
                     painted[key] = Painted(inputs: inputs, size: size, source: source, drawing: drawing)
                     layer.drawing = drawing
                 } else {

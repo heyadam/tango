@@ -112,6 +112,27 @@ import PaperModel
         #expect(!runtime.needsAnotherFrame)
     }
 
+    @Test func drawingsFromTwoPaintersAreNeverTakenForOneAnother() throws {
+        // The Canvas and the Viewer each have a painter; one drawing a bar at 0.1 and the
+        // other at 0.8 must not pass for the same drawing because both were their first.
+        var drawings: [Drawing] = []
+        for amount in [0.1, 0.8] {
+            var graph = Graph()
+            let layer = bar()
+            var document = Document(screen: Layer(kind: .screen, children: [layer]), graph: graph)
+            graph = document.graph
+            let patch = graph.viewNode(layer: layer.id)!.id
+            let source = graph.add(PatchNode(kind: "add", inputs: ["a": .number(amount)]))
+            graph.connect(from: PortRef(node: source, port: "result"), to: PortRef(node: patch, port: "ext.amount"))
+            document.graph = graph
+            let runtime = Runtime(document: document, registry: registry(try Self.package()), painter: ViewPainter())
+            runtime.tick(dt: 1 / 60)
+            drawings.append(try #require(runtime.resolved.find(layer.id)?.drawing))
+        }
+        #expect(fills(drawings[0]) != fills(drawings[1]))
+        #expect(drawings[0] != drawings[1])
+    }
+
     @Test func itIsDrawnAgainOnlyWhenSomethingItUsesChanges() throws {
         var graph = Graph()
         let layer = bar()

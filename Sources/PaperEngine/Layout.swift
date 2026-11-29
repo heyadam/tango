@@ -52,12 +52,32 @@ extension ResolvedLayer {
     /// The tree with layout applied: sizes and positions of arranged layers are final.
     public func laidOut() -> ResolvedLayer {
         var copy = self
-        copy.layout(width: nil, height: nil)
+        copy.layout(width: nil, height: nil, known: nil, at: 0)
         return copy
     }
 
-    /// The size this layer wants before any space is handed out by its parent.
-    private func preferredSize(width assigned: Double? = nil) -> Size2 {
+    /// The size a view wants (`preferredSize()`), worked out once for a whole subtree before
+    /// it is laid out, and how many views that subtree holds. Kept in the order `flattened`
+    /// walks: a view, then each child's subtree in turn, so a child's entry follows the one
+    /// before it by that one's count. Without it every stack asked each child's wanted size,
+    /// which asked its children's, again for every stack the child is in.
+    private struct Wanted {
+        var size: Size2
+        var count: Int
+    }
+
+    /// Appends the wanted sizes of this subtree, the children's before the view's own.
+    private func wanted(into list: inout [Wanted]) {
+        let slot = list.count
+        list.append(Wanted(size: .zero, count: 0))
+        for child in children { child.wanted(into: &list) }
+        list[slot] = Wanted(size: preferredSize(known: list, at: slot), count: list.count - slot)
+    }
+
+    /// The size this layer wants before any space is handed out by its parent. `known`
+    /// holds the wanted sizes of its subtree from before it was touched (`Wanted`), with
+    /// this layer's at `slot`; without it the children are asked.
+    private func preferredSize(width assigned: Double? = nil, known: [Wanted]? = nil, at slot: Int = 0) -> Size2 {
         let stored = size
         var width = assigned ?? stored.width
         var height = stored.height
@@ -80,22 +100,26 @@ extension ResolvedLayer {
         } else if isGrid {
             if autoHeight {
                 var copy = self
-                height = copy.layoutGrid(width: width, place: false)
+                height = copy.layoutGrid(width: width, place: false, known: known, at: slot)
             }
         } else if let axis = arrangement {
             let cross: Axis = axis == .horizontal ? .vertical : .horizontal
             let (mainPadding, crossPadding) = (padding(axis), padding(cross))
             let spacing = value(.spacing).numberValue
-            let flow = children.filter(\.takesPartInLayout)
+            var flowCount = 0
             var main = 0.0
             var crossLength = 0.0
-            for child in flow {
-                let wanted = child.preferredSize()
+            var childSlot = slot + 1
+            for child in children {
+                defer { if let known { childSlot += known[childSlot].count } }
+                guard child.takesPartInLayout else { continue }
+                flowCount += 1
+                let wanted = known?[childSlot].size ?? child.preferredSize()
                 let growsOnMain = child.mode(axis == .horizontal ? .widthMode : .heightMode) == "Grow"
                 main += growsOnMain ? 0 : (axis == .horizontal ? wanted.width : wanted.height)
                 crossLength = max(crossLength, axis == .horizontal ? wanted.height : wanted.width)
             }
-            main += spacing * Double(max(flow.count - 1, 0)) + mainPadding.start + mainPadding.end
+            main += spacing * Double(max(flowCount - 1, 0)) + mainPadding.start + mainPadding.end
             crossLength += crossPadding.start + crossPadding.end
             if autoWidth { width = axis == .horizontal ? main : crossLength }
             if autoHeight { height = axis == .horizontal ? crossLength : main }
@@ -106,10 +130,23 @@ extension ResolvedLayer {
     private var isGrid: Bool { value(.layout).textValue == "Grid" }
     private var columnCount: Int { min(max(value(.columns).numberValue.whole, 1), 1000) }
 
+    /// Where each child's wanted size is in `known`, when there is one.
+    private func childSlots(known: [Wanted]?, at slot: Int) -> [Int]? {
+        guard let known else { return nil }
+        var slots: [Int] = []
+        slots.reserveCapacity(children.count)
+        var next = slot + 1
+        for _ in children.indices {
+            slots.append(next)
+            next += known[next].count
+        }
+        return slots
+    }
+
     /// Grid: children fill rows of equal-width cells, left to right, top to bottom. A row
     /// is as tall as its tallest child. Returns the height the rows need.
     @discardableResult
-    private mutating func layoutGrid(width: Double, place: Bool) -> Double {
+    private mutating func layoutGrid(width: Double, place: Bool, known: [Wanted]?, at slot: Int) -> Double {
         let verticalPadding = self.padding(.vertical)
         let padding = self.padding(.horizontal)
         let spacing = value(.spacing).numberValue
@@ -117,6 +154,7 @@ extension ResolvedLayer {
         let columns = columnCount
         let cell = max((width - padding.start - padding.end - spacing * Double(columns - 1)) / Double(columns), 0)
         let flow = children.indices.filter { children[$0].takesPartInLayout }
+        let slots = childSlots(known: known, at: slot)
         var y = verticalPadding.start
         var row = 0
         while row * columns < flow.count {
@@ -125,17 +163,22 @@ extension ResolvedLayer {
             for index in members {
                 let grows = children[index].mode(.widthMode) == "Grow"
                 if place {
-                    children[index].layout(width: grows ? cell : nil, height: nil)
+                    children[index].layout(width: grows ? cell : nil, height: nil, known: known, at: slots?[index] ?? 0)
                     rowHeight = max(rowHeight, children[index].size.height)
+                } else if !grows, let known, let slots {
+                    rowHeight = max(rowHeight, known[slots[index]].size.height)
                 } else {
-                    rowHeight = max(rowHeight, children[index].preferredSize(width: grows ? cell : nil).height)
+                    rowHeight = max(rowHeight, children[index].preferredSize(
+                        width: grows ? cell : nil, known: known, at: slots?[index] ?? 0
+                    ).height)
                 }
             }
             if place {
                 for (column, index) in members.enumerated() {
                     let placed = children[index].size
                     if children[index].mode(.heightMode) == "Grow", placed.height != rowHeight {
-                        children[index].layout(width: placed.width, height: rowHeight)
+                        // Laid out once already, so what it wants is asked again.
+                        children[index].layout(width: placed.width, height: rowHeight, known: nil, at: 0)
                     }
                     let size = children[index].size
                     let free = cell - size.width
@@ -151,24 +194,44 @@ extension ResolvedLayer {
             row += 1
         }
         if place {
-            for index in children.indices where !flow.contains(index) { children[index].layout(width: nil, height: nil) }
+            for index in children.indices where !children[index].takesPartInLayout {
+                children[index].layout(width: nil, height: nil, known: memo(known, for: index), at: slots?[index] ?? 0)
+            }
         }
         return (row > 0 ? y - spacing : y) + verticalPadding.end
     }
 
-    private mutating func layout(width: Double?, height: Double?) {
-        var size = preferredSize(width: width)
+    /// The wanted sizes a child is laid out with: none for a page, which `placePages` has
+    /// just given a place and a size, so what it wants is asked again.
+    private func memo(_ known: [Wanted]?, for index: Int) -> [Wanted]? {
+        children[index].isPage ? nil : known
+    }
+
+    /// Lays this layer and its children out. `known` holds the wanted sizes of its subtree
+    /// as it is now (`Wanted`), with this layer's at `slot`; when there is none (the root,
+    /// or a view that was moved or laid out once already) they are worked out here.
+    private mutating func layout(width: Double?, height: Double?, known: [Wanted]?, at slot: Int) {
+        guard let known else {
+            var list: [Wanted] = []
+            wanted(into: &list)
+            layout(width: width, height: height, known: list, at: 0)
+            return
+        }
+        var size = width == nil ? known[slot].size : preferredSize(width: width, known: known, at: slot)
         if let height { size.height = height }
         if size != self.size { overrides[.size] = .size(size) }
         placePages(in: size)
 
         if isGrid {
-            layoutGrid(width: size.width, place: true)
+            layoutGrid(width: size.width, place: true, known: known, at: slot)
             return
         }
 
+        let slots = childSlots(known: known, at: slot) ?? []
         guard let axis = arrangement else {
-            for index in children.indices { children[index].layout(width: nil, height: nil) }
+            for index in children.indices {
+                children[index].layout(width: nil, height: nil, known: memo(known, for: index), at: slots[index])
+            }
             return
         }
 
@@ -181,18 +244,19 @@ extension ResolvedLayer {
         let mainLength = axis == .horizontal ? size.width : size.height
         let crossLength = (axis == .horizontal ? size.height : size.width) - crossPadding.start - crossPadding.end
 
-        let flow = children.indices.filter { children[$0].takesPartInLayout }
+        var flowCount = 0
         var fixedTotal = 0.0
         var growCount = 0
-        for index in flow {
+        for index in children.indices where children[index].takesPartInLayout {
+            flowCount += 1
             if children[index].mode(mainMode) == "Grow" {
                 growCount += 1
             } else {
-                let wanted = children[index].preferredSize()
+                let wanted = known[slots[index]].size
                 fixedTotal += axis == .horizontal ? wanted.width : wanted.height
             }
         }
-        let free = mainLength - mainPadding.start - mainPadding.end - spacing * Double(max(flow.count - 1, 0)) - fixedTotal
+        let free = mainLength - mainPadding.start - mainPadding.end - spacing * Double(max(flowCount - 1, 0)) - fixedTotal
         let growLength = growCount > 0 ? max(free / Double(growCount), 0) : 0
         // How long the content is, for a scroll view to know how far it can move.
         contentLength = growCount > 0 ? max(mainLength, mainLength - free) : mainLength - free
@@ -204,14 +268,14 @@ extension ResolvedLayer {
             switch value(.distribution).textValue {
             case "Center": cursor += free / 2
             case "End": cursor += free
-            case "Space Between" where flow.count > 1: spacing += free / Double(flow.count - 1)
+            case "Space Between" where flowCount > 1: spacing += free / Double(flowCount - 1)
             default: break
             }
         }
         if value(.scrolls).boolValue { cursor += value(.contentOffset).numberValue }
         for index in children.indices {
-            guard flow.contains(index) else {
-                children[index].layout(width: nil, height: nil)
+            guard children[index].takesPartInLayout else {
+                children[index].layout(width: nil, height: nil, known: memo(known, for: index), at: slots[index])
                 continue
             }
             let growsMain = children[index].mode(mainMode) == "Grow"
@@ -219,9 +283,9 @@ extension ResolvedLayer {
             let main: Double? = growsMain ? growLength : nil
             let cross: Double? = growsCross ? max(crossLength, 0) : nil
             if axis == .horizontal {
-                children[index].layout(width: main, height: cross)
+                children[index].layout(width: main, height: cross, known: known, at: slots[index])
             } else {
-                children[index].layout(width: cross, height: main)
+                children[index].layout(width: cross, height: main, known: known, at: slots[index])
             }
 
             let placed = children[index].size

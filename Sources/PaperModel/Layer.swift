@@ -872,7 +872,16 @@ public struct Layer: Codable, Identifiable, Hashable, Sendable {
 
     /// This layer and all descendants, depth first, parents before children.
     public var flattened: [Layer] {
-        [self] + children.flatMap(\.flattened)
+        var all: [Layer] = []
+        flatten(into: &all)
+        return all
+    }
+
+    /// Appends this layer and its descendants as `flattened` lists them, into one array
+    /// rather than an array a level.
+    private func flatten(into all: inout [Layer]) {
+        all.append(self)
+        for child in children { child.flatten(into: &all) }
     }
 
     // MARK: Tree edits

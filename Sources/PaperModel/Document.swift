@@ -207,15 +207,34 @@ extension Document {
         for id in stale { graph.remove(id) }
         guard viewOf.count < known.count else { return }
 
+        // Every view patch left is the one of its layer. The views that get a patch now share
+        // what is known of each level, which takes each new patch in as it is placed, as
+        // a level read from the graph again would have it.
+        var viewNodes: [LayerID: PatchNode] = [:]
+        for node in graph.nodes where node.kind == PatchKind.view {
+            if let layer = node.layerID, viewNodes[layer] == nil { viewNodes[layer] = node }
+        }
+        var parents: [LayerID: Layer] = [:]
+        for layer in layers {
+            for child in layer.children where parents[child.id] == nil && child.id != root.id { parents[child.id] = layer }
+        }
+        var placers: [LayerID: Placer] = [:]
         for layer in layers where viewOf[layer.id] == nil {
             var node = PatchNode.view(of: layer.id, component: layer.component?.id)
             node.script = layer.shader?.source
             node.arrivingScript = layer.shader?.arriving
             node.custom = layer.custom?.kind
             node.scene = layer.scene?.entries
-            node.position = place(node, for: layer, root: root, graph: graph, components: components, measure: measure, ignoring: [])
+            let parent = layer.id == root.id ? nil : parents[layer.id]
+            let level = parent ?? root
+            var placer = placers.removeValue(forKey: level.id) ?? Placer(
+                root: root, level: level, graph: graph, components: components, measure: measure, ignoring: [], layers: known
+            )
+            node.position = place(node, for: layer, parent: parent, root: root, placer: &placer, ignoring: []) { viewNodes[$0] }
+            placers[level.id] = placer
             graph.add(node)
             viewOf[layer.id] = node.id
+            viewNodes[layer.id] = node
         }
     }
 
@@ -227,11 +246,20 @@ extension Document {
     ) -> Point2 {
         let parent = root.parent(of: layer.id)
         var placer = Placer(root: root, level: parent ?? root, graph: graph, components: components, measure: measure, ignoring: ignoring)
+        return place(node, for: layer, parent: parent, root: root, placer: &placer, ignoring: ignoring) { graph.viewNode(layer: $0) }
+    }
+
+    /// `place` with the level's placer and the view's parent already known, and the patch
+    /// of a view found by `viewNode`.
+    private static func place(
+        _ node: PatchNode, for layer: Layer, parent: Layer?, root: Layer, placer: inout Placer, ignoring: Set<NodeID>,
+        viewNode: (LayerID) -> PatchNode?
+    ) -> Point2 {
         let height = placer.height(node, layer: layer)
         guard let parent else { return placer.take(placer.besideEverything(), height: height) }
 
         func placed(_ id: LayerID) -> PatchNode? {
-            graph.viewNode(layer: id).flatMap { ignoring.contains($0.id) ? nil : $0 }
+            viewNode(id).flatMap { ignoring.contains($0.id) ? nil : $0 }
         }
         let siblings = parent.children.prefix { $0.id != layer.id }.compactMap { placed($0.id) }
         var spot: Point2
@@ -263,9 +291,9 @@ extension Document {
 
         init(
             root: Layer, level: Layer, graph: Graph, components: [ComponentDefinition],
-            measure: ((PatchNode) -> Double)?, ignoring: Set<NodeID>
+            measure: ((PatchNode) -> Double)?, ignoring: Set<NodeID>, layers: [LayerID: Layer]? = nil
         ) {
-            layers = Dictionary(root.flattened.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+            self.layers = layers ?? Dictionary(root.flattened.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
             self.graph = graph
             self.components = components
             self.measure = measure

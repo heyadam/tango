@@ -81,17 +81,26 @@ public enum ComponentExpansion {
                 nodes.append(copy)
             }
             // A cable on a published port really joins the port inside the view. One that
-            // comes from outside wins over a cable the inner input has of its own.
+            // comes from outside wins over a cable the inner input has of its own, and over
+            // one on a port published from it further in: of the cables that reach an
+            // input, those through the most published ports are kept.
             var cables: [Connection] = []
-            var driven: Set<PortRef> = []
+            var hops: [Int] = []
+            var most: [PortRef: Int] = [:]
             for connection in graph.connections {
                 let from = graph.resolved(connection.from, output: true)
-                let to = graph.resolved(connection.to, output: false)
-                if to != connection.to { driven.insert(to) }
+                var to = connection.to
+                var through = 0
+                while through < 32, let port = graph.published(to, output: false) {
+                    to = port.inner
+                    through += 1
+                }
                 cables.append(Connection(from: from, to: to))
+                hops.append(through)
+                most[to] = max(most[to] ?? 0, through)
             }
-            if !driven.isEmpty {
-                cables = zip(cables, graph.connections).filter { !driven.contains($1.to) }.map(\.0)
+            if hops.contains(where: { $0 > 0 }) {
+                cables = cables.indices.filter { hops[$0] == most[cables[$0].to] }.map { cables[$0] }
             }
             for connection in cables {
                 var from = PortRef(node: map(connection.from.node), port: connection.from.port)

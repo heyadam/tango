@@ -49,6 +49,26 @@ import Testing
         #expect(graph.connection(into: input)?.from.node == b)
     }
 
+    @Test func aGraphMadeFromCablesKeepsTheLastIntoEachInputInOrder() {
+        let a = PortRef(node: UUID(), port: "value")
+        let b = PortRef(node: UUID(), port: "value")
+        let x = PortRef(node: UUID(), port: "a")
+        let y = PortRef(node: UUID(), port: "b")
+        let given = [
+            Connection(from: a, to: x), Connection(from: a, to: y), Connection(from: b, to: x),
+            Connection(from: b, to: y), Connection(from: a, to: x),
+        ]
+        // As one `connect` after another would leave it.
+        var connected = Graph()
+        for cable in given { connected.connect(from: cable.from, to: cable.to) }
+        let made = Graph(connections: given)
+        #expect(made.connections == connected.connections)
+        #expect(made.connections == [Connection(from: b, to: y), Connection(from: a, to: x)])
+        // Thousands of cables are read in one pass.
+        let many = (0..<20_000).map { _ in Connection(from: a, to: PortRef(node: UUID(), port: "a")) }
+        #expect(Graph(connections: many).connections == many)
+    }
+
     @Test func removingAPatchRemovesItsCables() {
         var graph = Graph()
         let a = graph.add(PatchNode(kind: "value"))
