@@ -124,14 +124,7 @@ final class DeviceServices: NSObject {
                 let input = engine.inputNode
                 let format = input.outputFormat(forBus: 0)
                 guard format.channelCount > 0, format.sampleRate > 0 else { return }
-                input.installTap(onBus: 0, bufferSize: 1024, format: format) { [weak self] buffer, _ in
-                    guard let samples = buffer.floatChannelData?[0], buffer.frameLength > 0 else { return }
-                    var sum: Float = 0
-                    for index in 0..<Int(buffer.frameLength) { sum += samples[index] * samples[index] }
-                    let rms = (sum / Float(buffer.frameLength)).squareRoot()
-                    // Map roughly -50 dB…0 dB onto 0…1.
-                    let decibels = 20 * log10(max(rms, 0.000_01))
-                    let level = Double(min(max((decibels + 50) / 50, 0), 1))
+                Self.installLevelTap(on: input, format: format) { [weak self] level in
                     Task { @MainActor in self?.set("microphone.level", .number(level)) }
                 }
                 do {
@@ -142,6 +135,25 @@ final class DeviceServices: NSObject {
                     input.removeTap(onBus: 0)
                 }
             }
+        }
+    }
+
+    /// Installs the audio tap from a nonisolated context so the AVFAudio callback closure
+    /// does not inherit `@MainActor` isolation under `defaultIsolation(MainActor.self)`.
+    private nonisolated static func installLevelTap(
+        on input: AVAudioInputNode,
+        format: AVAudioFormat,
+        report: @escaping @Sendable (Double) -> Void
+    ) {
+        input.installTap(onBus: 0, bufferSize: 1024, format: format) { buffer, _ in
+            guard let samples = buffer.floatChannelData?[0], buffer.frameLength > 0 else { return }
+            var sum: Float = 0
+            for index in 0..<Int(buffer.frameLength) { sum += samples[index] * samples[index] }
+            let rms = (sum / Float(buffer.frameLength)).squareRoot()
+            // Map roughly -50 dB…0 dB onto 0…1.
+            let decibels = 20 * log10(max(rms, 0.000_01))
+            let level = Double(min(max((decibels + 50) / 50, 0), 1))
+            report(level)
         }
     }
 
