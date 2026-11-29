@@ -31,8 +31,13 @@ jobs:
           xcodebuild -version
           swift --version
 
+      # One test at a time: the runner is a small VM with a paravirtual GPU. In parallel,
+      # pixel tests there hold the main actor for minutes, so tests waiting on the main
+      # queue (the assistant's pipes, web assets, the device link) give up, and contended
+      # cores push even a one-line script past Script.timeLimit (0.25 s). Locally about
+      # 30 s slower than parallel.
       - name: Test
-        run: swift test
+        run: swift test --no-parallel
 
   player:
     name: TangoPlayer (iOS Simulator)
