@@ -42,6 +42,9 @@ public final class PlayerLibrary {
     /// The newest save of each entry: a picture is drawn only for that one, and never for
     /// an entry deleted since.
     @ObservationIgnored private var saves: [String: Int] = [:]
+    /// Packages handed to the disk queue and not yet written: reading an entry gets these,
+    /// so a file opened from Files plays at once instead of reading a half-written folder.
+    @ObservationIgnored private var unwritten: [String: DocumentPackage] = [:]
 
     /// How long after the last change a prototype is written: a drag on the Mac sends
     /// many, and only where it ends is worth keeping.
@@ -162,6 +165,7 @@ public final class PlayerLibrary {
         problem = nil
         let save = (saves[id] ?? 0) + 1
         saves[id] = save
+        unwritten[id] = package
         let entries = entries, folder = folder, index = index, place = packageURL(id)
         onDisk({
             do {
@@ -175,6 +179,7 @@ public final class PlayerLibrary {
         }, then: { [weak self] written in
             // A newer save of it, or its deletion, decides what is shown now.
             guard let self, self.saves[id] == save else { return }
+            self.unwritten[id] = nil
             guard written else {
                 self.problem = "“\(name)” could not be kept on this iPhone."
                 self.entries.removeAll { $0.id == id }
@@ -218,7 +223,11 @@ public final class PlayerLibrary {
 
     /// The package an entry holds. One made with a newer tango cannot be read, and says so.
     public func package(for entry: Entry) -> DocumentPackage? {
-        read(packageURL(entry.id), name: entry.name)
+        if let package = unwritten[entry.id] {
+            problem = nil
+            return package
+        }
+        return read(packageURL(entry.id), name: entry.name)
     }
 
     private func read(_ url: URL, name: String? = nil) -> DocumentPackage? {
@@ -239,6 +248,7 @@ public final class PlayerLibrary {
         let id = entry.id
         waiting[id] = nil
         saves[id] = nil
+        unwritten[id] = nil
         pictures[id] = nil
         entries.removeAll { $0.id == id }
         let package = packageURL(id), picture = pictureURL(id)

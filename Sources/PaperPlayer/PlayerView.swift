@@ -88,6 +88,8 @@ public final class PlayerView: UIView, UIKeyInput {
         if isShowing {
             device?.sync(host.runtime.capabilities)
             wake()
+            // The player takes keys from now on, for Keyboard patches as well as text fields.
+            if !isFirstResponder { becomeFirstResponder() }
         } else {
             device?.stop()
             link?.isPaused = true
@@ -140,11 +142,13 @@ public final class PlayerView: UIView, UIKeyInput {
             dt = min(max(link.duration, 1.0 / 240), 1.0 / 30)
         }
         lastTimestamp = link.targetTimestamp
-        let more = host.step(dt: dt, waits: false)
-        // A recompile may have added or taken away a patch that needs the phone.
+        _ = host.step(dt: dt, waits: false)
+        // A recompile may have added or taken away a patch that needs the phone; one that
+        // starts reports its values to the runtime, which then wants another frame. So the
+        // runtime is asked after that, not what the step returned before it.
         device?.sync(host.runtime.capabilities)
         followFocus()
-        if !more { link.isPaused = true }
+        if !host.runtime.needsAnotherFrame { link.isPaused = true }
     }
 
     // MARK: Touches
@@ -186,19 +190,30 @@ public final class PlayerView: UIView, UIKeyInput {
 
     // MARK: The keyboard
 
-    /// The keyboard comes up while a text field in the prototype has focus (a tap on it, as
-    /// on the Mac) and goes when it loses it. The caret is always at the end, as on the
-    /// Mac, so there is no autocorrection to replace what was typed.
+    /// Whether the keyboard on screen is the typing one, as last told to UIKit.
+    private var showsKeyboard = false
+    /// What stands in for the keyboard while no text field has focus: nothing at all.
+    private let noKeyboard = UIView(frame: .zero)
+
+    /// The player stays first responder while it is showing, so a hardware keyboard's keys
+    /// reach Keyboard patches (UIKit sends presses only up from the first responder). The
+    /// on-screen keyboard is another matter: it comes up while a text field in the
+    /// prototype has focus (a tap on it, as on the Mac) and goes when it loses it, by
+    /// switching `inputView` between the system keyboard and an empty one. The caret is
+    /// always at the end, as on the Mac, so there is no autocorrection to replace what was
+    /// typed. Focus is taken back only when a field gains focus, never every frame, so a
+    /// sheet's own text field above the player keeps it.
     private func followFocus() {
         let editing = host.runtime.isEditingText
-        if editing, !isFirstResponder, isShowing {
-            becomeFirstResponder()
-        } else if !editing, isFirstResponder {
-            resignFirstResponder()
-        }
+        guard editing != showsKeyboard else { return }
+        showsKeyboard = editing
+        if editing, !isFirstResponder, isShowing { becomeFirstResponder() }
+        if isFirstResponder { reloadInputViews() }
     }
 
     public override var canBecomeFirstResponder: Bool { isShowing }
+
+    public override var inputView: UIView? { showsKeyboard ? nil : noKeyboard }
 
     public var hasText: Bool { true }
 

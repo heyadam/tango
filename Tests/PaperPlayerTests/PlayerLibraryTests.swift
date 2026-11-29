@@ -40,6 +40,23 @@ import PaperModel
         return (PlayerLibrary(folder: folder) { _, work in waits.work.append(work) }, waits)
     }
 
+    /// A file opened from Files is played the moment it is kept, before its folder is
+    /// written: reading it then must not find a half-written package.
+    @Test func aPrototypeJustKeptReadsBeforeItsFilesAreWritten() async throws {
+        let folder = folder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let package = Gallery.item("card")!.package()
+        let (library, _) = library(at: folder)
+        #expect(library.save(package, id: "doc", name: "Card"))
+        let entry = try #require(library.entries.first)
+        // Nothing has come back from the disk queue yet: this runs on the main thread.
+        let read = try #require(library.package(for: entry))
+        #expect(read.document == package.document)
+        #expect(library.problem == nil)
+        await library.written()
+        #expect(try #require(library.package(for: entry)).document == package.document)
+    }
+
     @Test func aKeptPrototypeOpensLaterUnchangedWithNoMac() async throws {
         let folder = folder()
         defer { try? FileManager.default.removeItem(at: folder) }
