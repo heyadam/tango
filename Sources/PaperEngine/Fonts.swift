@@ -56,6 +56,10 @@ public enum FontBook {
         var registered: [String: String] = [:]
         /// The families the registered fonts belong to.
         var registeredFamilies: Set<String> = []
+        /// The faces of each registered file, by family: a face is picked from these as
+        /// well as from what Core Text matches by name, which can miss a font registered a
+        /// moment before (it did, now and then, on CI).
+        var ownFaces: [String: [FaceEntry]] = [:]
     }
 
     private static let state = Mutex(State())
@@ -130,12 +134,18 @@ public enum FontBook {
         return found
     }
 
+    /// How many faces this process registered for `family` from files of its own: for tests.
+    static func registeredFaceCount(of family: String) -> Int {
+        state.withLock { $0.ownFaces[family]?.count ?? 0 }
+    }
+
     private static func findFace(family: String, weight: Int, italic: Bool) -> CTFontDescriptor? {
         let asked = CTFontDescriptorCreateWithAttributes([kCTFontFamilyNameAttribute: family] as CFDictionary)
         let mandatory: Set<String> = [kCTFontFamilyNameAttribute as String]
-        guard let matches = CTFontDescriptorCreateMatchingFontDescriptors(asked, mandatory as CFSet) as? [CTFontDescriptor],
-              !matches.isEmpty
-        else { return nil }
+        let matched = CTFontDescriptorCreateMatchingFontDescriptors(asked, mandatory as CFSet) as? [CTFontDescriptor] ?? []
+        let own = state.withLock { $0.ownFaces[family] ?? [] }.compactMap(\.descriptor)
+        let matches = matched + own
+        guard !matches.isEmpty else { return nil }
         func score(_ face: CTFontDescriptor) -> Double {
             let traits = CTFontDescriptorCopyAttribute(face, kCTFontTraitsAttribute) as? [String: Any] ?? [:]
             let symbolic = (traits[kCTFontSymbolicTrait as String] as? UInt32) ?? 0
@@ -180,10 +190,13 @@ public enum FontBook {
         return registrationLock.withLock { _ in
             if state.withLock({ $0.registered[name] == hash }) { return true }
             // False when a font of that PostScript name is already known: the first is kept.
-            guard let fresh = registerFile(data, named: name, hash: hash) else { return false }
+            guard let (fresh, file) = registerFile(data, named: name, hash: hash).map({ ($0.fresh, $0.file) }) else { return false }
+            let faces = (CTFontManagerCreateFontDescriptorsFromURL(file as CFURL) as? [CTFontDescriptor] ?? [])
+                .map { FaceEntry(descriptor: $0) }
             state.withLock { state in
                 state.registered[name] = hash
                 state.registeredFamilies.insert(family)
+                state.ownFaces[family, default: []] += faces
                 if fresh {
                     state.faces.removeAll()
                     generationCount.add(1, ordering: .releasing)
@@ -197,9 +210,9 @@ public enum FontBook {
 extension FontBook {
     /// Registers a font for this process from a file of its own, deduplicated by content
     /// hash, in the temporary folder: Core Text registers files, and the call that took
-    /// bytes is deprecated. True when it is new, false when a font of its PostScript name
-    /// was already known, nil when it could not be written or read.
-    static func registerFile(_ data: Data, named name: String, hash: String) -> Bool? {
+    /// bytes is deprecated. `fresh` when it is new, not when a font of its PostScript name
+    /// was already known, with the file it is in; nil when it could not be written or read.
+    static func registerFile(_ data: Data, named name: String, hash: String) -> (fresh: Bool, file: URL)? {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("TangoFonts", isDirectory: true)
         let safe = String(name.map { $0.isLetter || $0.isNumber || $0 == "." || $0 == "_" ? $0 : "_" })
         let file = folder.appendingPathComponent("\(hash.prefix(16))-\(safe)")
@@ -214,10 +227,10 @@ extension FontBook {
             return nil
         }
         var error: Unmanaged<CFError>?
-        if CTFontManagerRegisterFontsForURL(file as CFURL, .process, &error) { return true }
+        if CTFontManagerRegisterFontsForURL(file as CFURL, .process, &error) { return (true, file) }
         let code = error.map { CFErrorGetCode($0.takeRetainedValue()) } ?? 0
         if code == CTFontManagerError.alreadyRegistered.rawValue || code == CTFontManagerError.duplicatedName.rawValue {
-            return false
+            return (false, file)
         }
         if wrote { try? FileManager.default.removeItem(at: file) }
         return nil

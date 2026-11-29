@@ -148,8 +148,13 @@ import PaperModel
         _ = before
         let measured = TextMeasurer.measure("Hello there", fontSize: 17, weight: 400, family: "ABeeZee", maxWidth: nil)
         if !registeredBefore { #expect(measured != measuredBefore) }
-        // A weight it does not have is set in the nearest it has.
-        #expect(CTFontCopyFamilyName(FontBook.font(family: "ABeeZee", size: 17, weight: 800)) as String == "ABeeZee")
+        // A weight it does not have is set in the nearest it has, at every weight: the face
+        // is picked from the file registered as well as from Core Text's matching by name,
+        // which can miss a font registered a moment before.
+        #expect(FontBook.registeredFaceCount(of: "ABeeZee") >= 1)
+        for weight in stride(from: 100.0, through: 900, by: 100) {
+            #expect(CTFontCopyFamilyName(FontBook.font(family: "ABeeZee", size: 17, weight: weight)) as String == "ABeeZee")
+        }
         // Registering again changes nothing; a file that is not a font is refused.
         let generation = FontBook.generation
         FontBook.register(assets: [asset: data])
