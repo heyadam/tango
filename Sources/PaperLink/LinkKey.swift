@@ -1,4 +1,5 @@
 import Foundation
+import os
 import Security
 
 /// The secret a Mac and the phones paired with it share. The Mac makes it once and shows
@@ -59,8 +60,35 @@ extension LinkKeyStore {
 
 /// The keychain, on this device only.
 public struct KeychainLinkKeyStore: LinkKeyStore {
+    private static let logger = Logger(subsystem: "com.heyadam.tango", category: "PaperLink")
+
+    /// Security framework calls, injectable in tests without touching the real keychain.
+    struct Operations: Sendable {
+        var copyMatching: @Sendable (CFDictionary, UnsafeMutablePointer<CFTypeRef?>?) -> OSStatus
+        var update: @Sendable (CFDictionary, CFDictionary) -> OSStatus
+        var add: @Sendable (CFDictionary, UnsafeMutablePointer<CFTypeRef?>?) -> OSStatus
+        var delete: @Sendable (CFDictionary) -> OSStatus
+
+        static let system = Operations(
+            copyMatching: { SecItemCopyMatching($0, $1) },
+            update: { SecItemUpdate($0, $1) },
+            add: { SecItemAdd($0, $1) },
+            delete: { SecItemDelete($0) }
+        )
+    }
+
     public let service: String
-    public init(service: String = "com.tango.device-link") { self.service = service }
+    private let operations: Operations
+
+    public init(service: String = "com.tango.device-link") {
+        self.service = service
+        self.operations = .system
+    }
+
+    init(service: String = "com.tango.device-link", operations: Operations) {
+        self.service = service
+        self.operations = operations
+    }
 
     private var query: [String: Any] {
         [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service, kSecAttrAccount as String: "key"]
@@ -71,7 +99,7 @@ public struct KeychainLinkKeyStore: LinkKeyStore {
         query[kSecReturnData as String] = true
         query[kSecMatchLimit as String] = kSecMatchLimitOne
         var item: CFTypeRef?
-        let status = SecItemCopyMatching(query as CFDictionary, &item)
+        let status = operations.copyMatching(query as CFDictionary, &item)
         return status != errSecSuccess && status != errSecItemNotFound
     }
 
@@ -80,18 +108,36 @@ public struct KeychainLinkKeyStore: LinkKeyStore {
         query[kSecReturnData as String] = true
         query[kSecMatchLimit as String] = kSecMatchLimitOne
         var item: CFTypeRef?
-        guard SecItemCopyMatching(query as CFDictionary, &item) == errSecSuccess, let data = item as? Data else { return nil }
+        guard operations.copyMatching(query as CFDictionary, &item) == errSecSuccess, let data = item as? Data else { return nil }
         return LinkKey(bytes: data)
     }
 
-    public func save(_ key: LinkKey?) {
-        SecItemDelete(query as CFDictionary)
-        guard let key else { return }
+    /// Updates the keychain item in place when present, adding it only if absent, so a failed
+    /// write never destroys an existing key. Returns the resulting `OSStatus`.
+    @discardableResult
+    public func saveStatus(_ key: LinkKey?) -> OSStatus {
+        guard let key else {
+            let status = operations.delete(query as CFDictionary)
+            return status == errSecItemNotFound ? errSecSuccess : status
+        }
+        let attributes: [String: Any] = [
+            kSecValueData as String: key.bytes,
+            kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly,
+            kSecAttrLabel as String: "tango device link",
+        ]
+        let updated = operations.update(query as CFDictionary, attributes as CFDictionary)
+        if updated == errSecSuccess { return errSecSuccess }
+        guard updated == errSecItemNotFound else { return updated }
         var item = query
-        item[kSecValueData as String] = key.bytes
-        item[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
-        item[kSecAttrLabel as String] = "tango device link"
-        SecItemAdd(item as CFDictionary, nil)
+        for (name, value) in attributes { item[name] = value }
+        return operations.add(item as CFDictionary, nil)
+    }
+
+    public func save(_ key: LinkKey?) {
+        let status = saveStatus(key)
+        if status != errSecSuccess {
+            Self.logger.error("Could not save link key to keychain (OSStatus \(status))")
+        }
     }
 }
 

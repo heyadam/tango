@@ -39,9 +39,11 @@ public struct LinkSnapshot: Sendable {
         // Neither one file too large for a frame, nor more together than a phone will hold.
         guard blobs.values.allSatisfy({ $0.count <= LinkFrame.largestPayload }),
               blobs.values.reduce(0, { $0 + $1.count }) <= LinkInbox.mostBytes else { throw LinkError.tooLarge }
+        let document = try LinkCoding.pack(package.document)
+        guard document.count <= LinkFrame.largestPayload else { throw LinkError.tooLarge }
         hashes.keep(only: Set(package.assets.keys.map { "asset/\($0)" })
             .union(package.extensions.flatMap { id, files in files.keys.map { "extension/\(id)/\($0)" } }))
-        return LinkSnapshot(update: update, document: try LinkCoding.pack(package.document), blobs: blobs)
+        return LinkSnapshot(update: update, document: document, blobs: blobs)
     }
 }
 
@@ -135,6 +137,9 @@ public struct LinkOutbox: Sendable {
 /// What a phone has received of an update: it is shown once every file it names is here.
 public struct LinkInbox: Sendable {
     public private(set) var pending: (update: LinkMessage.Update, document: Document)?
+    /// The hashes still missing for `pending`, computed once when the update arrives so
+    /// receiving blobs and checking readiness stay O(1) instead of rebuilding `update.hashes`.
+    private var missingHashes: Set<String> = []
     /// Files by hash, kept between updates so each crosses once.
     public private(set) var blobs: [String: Data] = [:]
 
@@ -144,27 +149,35 @@ public struct LinkInbox: Sendable {
     public mutating func receive(_ update: LinkMessage.Update, payload: Data) throws -> [String] {
         guard update.hasSafeNames else { throw LinkError.unsafeName }
         let document = try LinkCoding.unpack(payload)
+        let needed = update.hashes
         pending = (update, document)
         // Files no prototype names any more are let go.
-        blobs = blobs.filter { update.hashes.contains($0.key) }
-        return update.hashes.subtracting(blobs.keys).sorted()
+        blobs = blobs.filter { needed.contains($0.key) }
+        missingHashes = needed.subtracting(blobs.keys)
+        return missingHashes.sorted()
     }
 
     /// The most a prototype's files may come to on a phone.
     public static let mostBytes = 2 << 30
 
-    /// A file arrived. One that is not what its hash says, or that nobody asked for, is
-    /// dropped. One that would make the files more than a phone should hold throws, and
+    /// A file arrived. One that nobody asked for is dropped. One that is not what its
+    /// hash says, or that would make the files more than a phone should hold, throws, and
     /// the update it belongs to is let go: it could never be whole, and the Mac has to be
     /// told (`refused`), or it would wait for an answer and send nothing more.
     public mutating func receive(blob data: Data, hash: String) throws {
-        guard pending?.update.hashes.contains(hash) == true, blobs[hash] == nil else { return }
+        guard pending != nil, missingHashes.contains(hash) else { return }
         guard blobs.values.reduce(data.count, { $0 + $1.count }) <= mostBytes else {
             pending = nil
+            missingHashes = []
             throw LinkError.tooLarge
         }
-        guard LinkCoding.hash(data) == hash else { return }
+        guard LinkCoding.hash(data) == hash else {
+            pending = nil
+            missingHashes = []
+            throw LinkError.hashMismatch
+        }
         blobs[hash] = data
+        missingHashes.remove(hash)
     }
 
     /// The limit in force; lower in tests.
@@ -172,12 +185,15 @@ public struct LinkInbox: Sendable {
 
     /// The Mac closed a prototype: an update of it still waiting for files is let go.
     public mutating func close(prototype: String) {
-        if pending?.update.prototype == prototype { pending = nil }
+        if pending?.update.prototype == prototype {
+            pending = nil
+            missingHashes = []
+        }
     }
 
     /// The package the pending update describes, once every file is here; taking it clears it.
     public mutating func takeReady() -> (update: LinkMessage.Update, package: DocumentPackage)? {
-        guard let pending, pending.update.hashes.isSubset(of: Set(blobs.keys)) else { return nil }
+        guard let pending, missingHashes.isEmpty else { return nil }
         self.pending = nil
         var package = DocumentPackage(document: pending.document)
         for (file, hash) in pending.update.assets { package.assets[file] = blobs[hash] }

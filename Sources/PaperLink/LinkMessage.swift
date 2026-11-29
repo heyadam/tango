@@ -105,7 +105,12 @@ public enum LinkMessage: Codable, Equatable, Sendable {
 
         /// Every file this update names, by hash.
         public var hashes: Set<String> {
-            Set(assets.values).union(extensions.values.flatMap(\.values))
+            var all = Set<String>(minimumCapacity: assets.count)
+            for hash in assets.values { all.insert(hash) }
+            for files in extensions.values {
+                for hash in files.values { all.insert(hash) }
+            }
+            return all
         }
     }
 
@@ -182,4 +187,6 @@ public enum LinkError: Error, Equatable {
     case invalid
     /// A file name that could leave the folder it is written in.
     case unsafeName
+    /// A file's bytes did not match the hash it was sent under.
+    case hashMismatch
 }

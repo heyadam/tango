@@ -81,6 +81,49 @@ private func snapshot(revision: Int, assets: [String: Data] = [:], restartToken:
             #expect(LinkFrame.parse(bytes) == .frame(LinkFrame(message, payload: Data([1, 2, 3])), length: bytes.count))
         }
     }
+
+    @Test func coalescedMultiFrameBufferParsesWithoutPerFrameCompaction() throws {
+        var buffer = LinkReadBuffer()
+        var expected: [LinkFrame] = []
+        var chunk = Data()
+        for index in 0..<200 {
+            let frame = LinkFrame(.applied(prototype: "p", revision: index), payload: Data(repeating: UInt8(index % 251), count: 64))
+            expected.append(frame)
+            chunk.append(try frame.encoded())
+        }
+        let trailing = LinkFrame(.need(["tail"]), payload: Data("partial-tail-payload".utf8))
+        let trailingBytes = try trailing.encoded()
+        let split = trailingBytes.count / 2
+        chunk.append(trailingBytes.prefix(split))
+
+        buffer.append(chunk)
+        var parsed: [LinkFrame] = []
+        while case let .frame(frame, _) = buffer.next() {
+            parsed.append(frame)
+        }
+        #expect(parsed == expected)
+        #expect(buffer.compactions == 0)
+        #expect(buffer.unreadCount == split)
+
+        // Compact once for the whole batch: only the trailing partial frame is copied.
+        buffer.compact()
+        #expect(buffer.compactions == 1)
+        #expect(buffer.offset == 0)
+        #expect(buffer.storage.count == split)
+
+        // Arriving remainder completes the trailing frame and clears storage on compact.
+        buffer.append(trailingBytes.dropFirst(split))
+        guard case let .frame(finalFrame, _) = buffer.next() else {
+            Issue.record("trailing frame did not parse")
+            return
+        }
+        #expect(finalFrame == trailing)
+        #expect(buffer.next() == .incomplete)
+        buffer.compact()
+        #expect(buffer.compactions == 1)
+        #expect(buffer.storage.isEmpty)
+        #expect(buffer.offset == 0)
+    }
 }
 
 @Suite struct LinkKeyTests {
@@ -109,6 +152,58 @@ private func snapshot(revision: Int, assets: [String: Data] = [:], restartToken:
         #expect(store.load() == key)
         store.save(nil)
         #expect(store.load() == nil)
+    }
+
+    @Test func keychainStoreUpdatesInPlaceBeforeAddingAndChecksStatus() {
+        final class Recorder: @unchecked Sendable {
+            var calls: [String] = []
+            var updateResult: OSStatus = errSecItemNotFound
+            var addResult: OSStatus = errSecSuccess
+            var deleteResult: OSStatus = errSecSuccess
+        }
+        let recorder = Recorder()
+        let store = KeychainLinkKeyStore(service: "com.tango.test", operations: .init(
+            copyMatching: { _, _ in errSecItemNotFound },
+            update: { _, _ in recorder.calls.append("update"); return recorder.updateResult },
+            add: { _, _ in recorder.calls.append("add"); return recorder.addResult },
+            delete: { _ in recorder.calls.append("delete"); return recorder.deleteResult }
+        ))
+        let key = LinkKey.random()
+
+        // First save: update returns item-not-found, then add succeeds; delete is never called.
+        recorder.updateResult = errSecItemNotFound
+        recorder.addResult = errSecSuccess
+        #expect(store.saveStatus(key) == errSecSuccess)
+        #expect(recorder.calls == ["update", "add"])
+
+        // Overwrite: update succeeds in place; neither delete nor add is called.
+        recorder.calls = []
+        recorder.updateResult = errSecSuccess
+        #expect(store.saveStatus(key) == errSecSuccess)
+        #expect(recorder.calls == ["update"])
+
+        // Locked keychain: update error is surfaced without deleting or adding.
+        recorder.calls = []
+        recorder.updateResult = errSecInteractionNotAllowed
+        #expect(store.saveStatus(key) == errSecInteractionNotAllowed)
+        #expect(recorder.calls == ["update"])
+
+        // Add failure is surfaced.
+        recorder.calls = []
+        recorder.updateResult = errSecItemNotFound
+        recorder.addResult = errSecIO
+        #expect(store.saveStatus(key) == errSecIO)
+        #expect(recorder.calls == ["update", "add"])
+
+        // Deleting a missing item counts as success; real delete errors surface.
+        recorder.calls = []
+        recorder.deleteResult = errSecItemNotFound
+        #expect(store.saveStatus(nil) == errSecSuccess)
+        #expect(recorder.calls == ["delete"])
+        recorder.calls = []
+        recorder.deleteResult = errSecAuthFailed
+        #expect(store.saveStatus(nil) == errSecAuthFailed)
+        #expect(recorder.calls == ["delete"])
     }
 }
 
@@ -184,20 +279,38 @@ private func snapshot(revision: Int, assets: [String: Data] = [:], restartToken:
         #expect(hashes.hashed == 1)
     }
 
-    @Test func anUpdateWaitsForItsFilesAndAForgedFileIsDropped() throws {
+    @Test func anUpdateWaitsForItsFilesAndAForgedFileThrowsHashMismatch() throws {
         var hashes = LinkHashes()
+        var outbox = LinkOutbox()
         var inbox = LinkInbox()
         let snap = try snapshot(revision: 1, assets: ["a.png": Data("real".utf8)], hashes: &hashes)
+        outbox.offer(snap)
+        _ = outbox.next()
         let wanted = try inbox.receive(snap.update, payload: snap.document)
         #expect(wanted.count == 1)
         #expect(inbox.takeReady() == nil)
-        // Bytes that are not what the hash says.
-        try inbox.receive(blob: Data("forged".utf8), hash: wanted[0])
-        #expect(inbox.takeReady() == nil)
-        // A file nobody asked for.
+        // A file nobody asked for is silently ignored without disturbing the pending update.
         try inbox.receive(blob: Data("extra".utf8), hash: LinkCoding.hash(Data("extra".utf8)))
         #expect(inbox.blobs.isEmpty)
-        try inbox.receive(blob: Data("real".utf8), hash: wanted[0])
+        #expect(inbox.pending != nil)
+        // Bytes that are not what the hash says throw and let go of the update so the Mac can
+        // be told (`refused`) instead of deadlocking the outbox forever.
+        #expect(throws: LinkError.hashMismatch) {
+            try inbox.receive(blob: Data("forged".utf8), hash: wanted[0])
+        }
+        #expect(inbox.pending == nil)
+        #expect(inbox.blobs.isEmpty)
+        #expect(inbox.takeReady() == nil)
+        // Once the phone refuses revision 1, the Mac's outbox unblocks and sends revision 2.
+        let retry = try snapshot(revision: 2, assets: ["a.png": Data("real".utf8)], hashes: &hashes)
+        outbox.offer(retry)
+        outbox.answered(revision: 1)
+        let queued = outbox.next()
+        let nextFrame = try #require(queued)
+        guard case let .update(retryUpdate) = nextFrame.message else { Issue.record("expected update"); return }
+        let wantedAgain = try inbox.receive(retryUpdate, payload: nextFrame.payload)
+        #expect(wantedAgain == wanted)
+        try inbox.receive(blob: Data("real".utf8), hash: wantedAgain[0])
         #expect(inbox.takeReady()?.package.assets["a.png"] == Data("real".utf8))
     }
 
@@ -328,6 +441,34 @@ private func snapshot(revision: Int, assets: [String: Data] = [:], restartToken:
         }
         #expect(inbox.takeReady()?.package.extensions == package.extensions)
     }
+
+    @Test func inboxHandlesManyFilesWithoutQuadraticHashRecomputation() throws {
+        var assets: [String: Data] = [:]
+        for index in 0..<500 {
+            assets["asset-\(index).bin"] = Data("file-\(index)".utf8)
+        }
+        var hashes = LinkHashes()
+        let snap = try snapshot(revision: 1, assets: assets, hashes: &hashes)
+        var inbox = LinkInbox()
+        let wanted = try inbox.receive(snap.update, payload: snap.document)
+        #expect(wanted.count == 500)
+        for (i, hash) in wanted.enumerated() {
+            try inbox.receive(blob: try #require(snap.blobs[hash]), hash: hash)
+            if i < wanted.count - 1 {
+                #expect(inbox.takeReady() == nil)
+            }
+        }
+        let taken = inbox.takeReady()
+        let ready = try #require(taken)
+        #expect(ready.package.assets.count == 500)
+        // A second update dropping half the files prunes only the unneeded blobs.
+        let halfAssets = Dictionary(uniqueKeysWithValues: assets.prefix(250).map { ($0.key, $0.value) })
+        let snap2 = try snapshot(revision: 2, assets: halfAssets, hashes: &hashes)
+        let wanted2 = try inbox.receive(snap2.update, payload: snap2.document)
+        #expect(wanted2.isEmpty)
+        #expect(inbox.blobs.count == 250)
+        #expect(inbox.takeReady()?.package.assets.count == 250)
+    }
 }
 
 /// The one test with real sockets: TLS with the key, over loopback, not advertised.
@@ -402,5 +543,150 @@ private func snapshot(revision: Int, assets: [String: Data] = [:], restartToken:
         #expect(heard.count == 1)
         phone.close()
         server.stop()
+        #expect(!server.hasListener)
+    }
+
+    @Test func oversizedFrameSendReportsErrorAndClosesConnection() async throws {
+        let key = LinkKey.random()
+        let server = LinkServer()
+        var accepted: [LinkConnection] = []
+        server.onConnection = { connection in
+            accepted.append(connection)
+            connection.start()
+        }
+        let port = await listening(server, key: key)
+        try #require(port != 0)
+        let endpoint = NWEndpoint.hostPort(host: .ipv4(.loopback), port: NWEndpoint.Port(rawValue: port)!)
+
+        let phone = LinkConnection(to: endpoint, key: key)
+        var closedReason: String?
+        let sendError: (any Error)? = await withCheckedContinuation { continuation in
+            var resumed = false
+            phone.onState = { state in
+                switch state {
+                case .connecting: break
+                case .ready:
+                    guard !resumed else { return }
+                    resumed = true
+                    // Header exceeds `LinkFrame.largestHeader` (1 MB) without allocating a 256 MB payload.
+                    let oversized = LinkFrame(.need([String(repeating: "x", count: LinkFrame.largestHeader)]))
+                    let error = phone.send(oversized)
+                    continuation.resume(returning: error)
+                case let .closed(reason):
+                    closedReason = reason
+                    if !resumed {
+                        resumed = true
+                        continuation.resume(returning: nil)
+                    }
+                }
+            }
+            phone.start()
+        }
+        #expect((sendError as? LinkError) == .tooLarge)
+        #expect(closedReason != nil)
+        #expect(phone.state == .closed(closedReason))
+        server.stop()
+    }
+
+    @Test func coalescedFramesOverSocketArriveInOrder() async throws {
+        let key = LinkKey.random()
+        let server = LinkServer()
+        let total = 40
+        var accepted: [LinkConnection] = []
+        server.onConnection = { connection in
+            accepted.append(connection)
+            connection.onState = { state in
+                if state == .ready {
+                    for index in 0..<total {
+                        connection.send(LinkFrame(.applied(prototype: "batch", revision: index), payload: Data([UInt8(index)])))
+                    }
+                }
+            }
+            connection.start()
+        }
+        let port = await listening(server, key: key)
+        try #require(port != 0)
+        let endpoint = NWEndpoint.hostPort(host: .ipv4(.loopback), port: NWEndpoint.Port(rawValue: port)!)
+
+        let phone = LinkConnection(to: endpoint, key: key)
+        let received: [LinkFrame] = await withCheckedContinuation { continuation in
+            var frames: [LinkFrame] = []
+            var resumed = false
+            phone.onFrame = { frame in
+                frames.append(frame)
+                if frames.count == total, !resumed {
+                    resumed = true
+                    continuation.resume(returning: frames)
+                }
+            }
+            phone.onState = { state in
+                if case .closed = state, !resumed {
+                    resumed = true
+                    continuation.resume(returning: frames)
+                }
+            }
+            phone.start()
+        }
+        #expect(received.count == total)
+        for index in 0..<total {
+            #expect(received[index] == LinkFrame(.applied(prototype: "batch", revision: index), payload: Data([UInt8(index)])))
+        }
+        phone.close()
+        server.stop()
+    }
+
+    @Test func browserStopNotifiesEmptyAndEndpointIdentitiesAreUnique() {
+        let browser = LinkBrowser()
+        var reported: [[LinkBrowser.Found]] = []
+        browser.onChange = { reported.append($0) }
+        browser.stop()
+        #expect(reported == [[]])
+        #expect(browser.found.isEmpty)
+
+        // Two Bonjour services with the same display name on different domains have distinct IDs.
+        let local = LinkBrowser.Found(name: "Studio Mac", endpoint: .service(name: "Studio Mac", type: LinkTransport.service, domain: "local.", interface: nil))
+        let other = LinkBrowser.Found(name: "Studio Mac", endpoint: .service(name: "Studio Mac", type: LinkTransport.service, domain: "corp.", interface: nil))
+        #expect(local.id != other.id)
+    }
+
+    @Test func transientWaitingClassification() {
+        #expect(!LinkConnection.isTransientWaiting(.tls(errSSLHandshakeFail)))
+        #expect(!LinkConnection.isTransientWaiting(.posix(.ECONNREFUSED)))
+        #expect(!LinkConnection.isTransientWaiting(.posix(.ECONNRESET)))
+        #expect(LinkConnection.isTransientWaiting(.posix(.ENETUNREACH)))
+        #expect(LinkConnection.isTransientWaiting(.posix(.ENETDOWN)))
+        #expect(LinkConnection.isTransientWaiting(.posix(.EHOSTUNREACH)))
+        #expect(!LinkConnection.isTransientWaiting(.dns(-65570)))
+        #expect(LinkConnection.isTransientWaiting(.dns(-65537)))
+    }
+
+    @Test func serverFailureCancelsAndReleasesListener() async throws {
+        let key = LinkKey.random()
+        let first = LinkServer()
+        let port = await listening(first, key: key)
+        try #require(port != 0)
+        defer { first.stop() }
+
+        let second = LinkServer()
+        let failed: Bool = await withCheckedContinuation { continuation in
+            var resumed = false
+            second.onState = { state in
+                guard !resumed else { return }
+                switch state {
+                case .failed:
+                    resumed = true
+                    continuation.resume(returning: true)
+                case .listening:
+                    resumed = true
+                    continuation.resume(returning: false)
+                case .stopped, .starting:
+                    break
+                }
+            }
+            second.start(key: key, name: "FailTest", advertises: false, port: port)
+        }
+        #expect(failed)
+        #expect(!second.hasListener)
+        second.stop()
     }
 }
