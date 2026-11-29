@@ -82,6 +82,27 @@ import PaperModel
         #expect(last[0]["image_url"] == "data:image/jpeg;base64," + Data([9]).base64EncodedString())
     }
 
+    @Test func anOpenAIRequestCarriesItsEffort() {
+        let ask = AIRequest(task: .text, model: "gpt-6.2-sol", prompt: "Hi", effort: "medium")
+        let sent = body(AIService.textRequest(ask, key: "k", picture: nil, history: []))
+        #expect((sent["reasoning"] as? [String: Any])?["effort"] as? String == "medium")
+        // A level the patch does not offer is not sent.
+        let odd = AIRequest(task: .text, model: "gpt-6.2-sol", prompt: "Hi", effort: "extreme")
+        #expect(body(AIService.textRequest(odd, key: "k", picture: nil, history: []))["reasoning"] == nil)
+    }
+
+    @Test func anOpenAIStreamIsReadAsTheAssistantReadsIt() {
+        var openAI = AIStream(provider: .openAI)
+        #expect(openAI.read(#"data: {"type":"response.output_item.added","output_index":0,"item":{"type":"reasoning","id":"rs"}}"#) == nil)
+        #expect(openAI.read(#"data: {"type":"response.output_text.delta","delta":"Hi"}"#) == .partial)
+        #expect(openAI.read("data: [DONE]") == nil)
+        #expect(openAI.text == "Hi")
+        var failing = AIStream(provider: .openAI)
+        #expect(failing.read(#"data: {"type":"response.failed","response":{"error":{"message":"No."}}}"#) == .failed("No."))
+        var erring = AIStream(provider: .openAI)
+        #expect(erring.read(#"data: {"type":"error","message":"Bad model"}"#) == .failed("Bad model"))
+    }
+
     @Test func imagesSpeechAndTranscriptionGoWhereTheyShould() {
         let generate = AIService.imageRequest(AIRequest(task: .image, model: "gpt-image-2.6-flare", prompt: "A fox", size: "1024x1024"), key: "k", reference: nil)
         #expect(generate.url?.path == "/v1/images/generations")
@@ -142,6 +163,33 @@ import PaperModel
         #expect(later.hasKey(for: .anthropic) && !later.hasKey(for: .openAI))
         try later.remove(.anthropic)
         #expect(!later.hasKey(for: .anthropic) && vault.value(for: "anthropic") == nil)
+    }
+
+    @Test func aHintWhoseKeyIsGoneFromTheKeychainIsDropped() throws {
+        let defaults = try #require(UserDefaults(suiteName: "AIServiceTests.stale"))
+        defaults.removePersistentDomain(forName: "AIServiceTests.stale")
+        let vault = MemoryVault()
+        try AIKeys(vault: vault, defaults: defaults).set("sk-oa-1234", for: .openAI)
+        // Removed elsewhere (another build, Keychain Access): the next launch still has the hint.
+        try vault.remove(AIProvider.openAI.rawValue)
+        let keys = AIKeys(vault: vault, defaults: defaults)
+        #expect(keys.hasKey(for: .openAI))
+        #expect(keys.key(for: .openAI) == nil)
+        #expect(!keys.hasKey(for: .openAI))
+        #expect(!AIKeys(vault: vault, defaults: defaults).hasKey(for: .openAI))
+
+        // A keychain that refuses keeps the hint: the key is still there.
+        struct Locked: KeyVault {
+            func value(for account: String) -> String? { nil }
+            func readValue(for account: String) throws -> String? { throw CocoaError(.fileReadNoPermission) }
+            func set(_ value: String, for account: String) throws {}
+            func remove(_ account: String) throws {}
+        }
+        try AIKeys(vault: vault, defaults: defaults).set("sk-oa-5678", for: .openAI)
+        let locked = AIKeys(vault: Locked(), defaults: defaults)
+        #expect(locked.key(for: .openAI) == nil)
+        #expect(locked.hasKey(for: .openAI))
+        defaults.removePersistentDomain(forName: "AIServiceTests.stale")
     }
 
     @Test func noKeyOrNoPermissionSendsNothing() throws {

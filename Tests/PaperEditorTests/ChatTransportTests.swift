@@ -552,6 +552,38 @@ import PaperModel
         #expect(ProcessTransport.outgoing(["type": "user", "text": "Hi"], apiKey: "sk-ant")["apiKey"] == nil)
     }
 
+    /// The Node program has no tools of its own: `start` carries the four the assistant has,
+    /// the schemas outside agents are given, without the ones only they have.
+    @Test func claudeIsSentTheAssistantsToolsInStart() throws {
+        let start = ProcessTransport.outgoing(["type": "start", "systemPrompt": "p"], apiKey: nil)
+        let tools = try #require(start["tools"] as? [[String: Any]])
+        #expect(tools.compactMap { $0["name"] as? String } == ["get_document", "edit_document", "view_prototype", "interact_prototype"])
+        let outsideOnly = Set(AgentServer.tools.compactMap { $0["name"] as? String }).subtracting(tools.compactMap { $0["name"] as? String })
+        #expect(outsideOnly == ["get_reference", "list_documents", "undo", "redo", "mark_baseline", "get_changes", "compare_prototype"])
+        for tool in tools {
+            let schema = try #require(tool["inputSchema"] as? [String: Any])
+            #expect(schema["type"] as? String == "object")
+            #expect((schema["properties"] as? [String: Any])?["document"] == nil)
+            #expect(!(tool["description"] as? String ?? "").contains("get_reference"))
+        }
+        let edit = try #require(tools.first { $0["name"] as? String == "edit_document" }?["inputSchema"] as? [String: Any])
+        #expect(edit["required"] as? [String] == ["operations"])
+        #expect(JSONSerialization.isValidJSONObject(start))
+        // Only `start` carries them.
+        #expect(ProcessTransport.outgoing(["type": "user", "text": "Hi"], apiKey: nil)["tools"] == nil)
+        // And the line still carries them as JSON the sidecar reads (`TANGO_SIDECAR_TOOLS_OUT`
+        // keeps them, to try the sidecar's `shapeOf` against them by hand).
+        if let out = ProcessInfo.processInfo.environment["TANGO_SIDECAR_TOOLS_OUT"] {
+            try JSONSerialization.data(withJSONObject: tools, options: [.prettyPrinted, .sortedKeys]).write(to: URL(fileURLWithPath: out))
+        }
+    }
+
+    @Test func claudesAndOpenAIsModelsAreGenerateTextsOwn() {
+        let claude = [AssistantSession.Model.opus, .sonnet, .haiku].map(\.rawValue)
+        #expect(claude == AIRequest.textModels.filter { AIProvider.of(model: $0) == .anthropic })
+        #expect(AssistantSession.Model.openAI.map(\.rawValue) == AIRequest.textModels.filter { AIProvider.of(model: $0) == .openAI })
+    }
+
     @Test func aChatWithClaudeOnAKeyThatIsNotThereSaysSo() async {
         let store = DocumentStore()
         let session = AssistantSession(store: store) { ProcessTransport(apiKey: nil, needsKey: true) }

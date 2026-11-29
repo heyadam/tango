@@ -143,10 +143,15 @@ public final class ProcessTransport: AssistantTransport {
     /// How long a program asked to stop has before it is killed.
     static let stopGrace: TimeInterval = 3
 
-    /// What goes down the line for a message: `start` takes the key along, when there is one.
+    /// What goes down the line for a message: `start` takes the assistant's tools along
+    /// (`ChatRequest.sidecarTools`, the schemas outside agents are given, so the Node program
+    /// has none of its own to drift), and the key, when there is one.
     static func outgoing(_ message: [String: Any], apiKey: String?) -> [String: Any] {
-        guard let apiKey, message["type"] as? String == "start" else { return message }
-        return message.merging(["apiKey": apiKey]) { $1 }
+        guard message["type"] as? String == "start" else { return message }
+        var start = message
+        start["tools"] = ChatRequest.sidecarTools
+        if let apiKey { start["apiKey"] = apiKey }
+        return start
     }
 
     /// Writes go out one at a time, off the main thread: a message with pictures is megabytes,

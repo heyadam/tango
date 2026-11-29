@@ -1,13 +1,14 @@
 // The tango assistant's link to Claude.
 //
 // The app starts this with Node and exchanges one JSON object per line:
-//   app  -> here : {type:"start", systemPrompt, model?, effort?, claudePath?, apiKey?}
+//   app  -> here : {type:"start", systemPrompt, tools, model?, effort?, apiKey?}
+//                  (tools: [{name, description, inputSchema}], the JSON Schemas the app
+//                   gives outside agents, `ChatRequest.sidecarTools`)
 //                  {type:"effort", effort}   (null goes back to the model's default)
 //                  {type:"user", text, images?: [{label, data, mediaType}]}
 //                  {type:"tool_result", id, text, images?, isError?}
 //                  {type:"interrupt"}
-//   here -> app  : {type:"ready"}
-//                  {type:"model", model}
+//   here -> app  : {type:"model", model}
 //                  {type:"text", delta}
 //                  {type:"thinking"}                  (the model began to think)
 //                  {type:"tool_start", name, useId}   (the model began to write a call)
@@ -15,11 +16,12 @@
 //                  {type:"tool_call", id, name, input, useId?}   (useId: the call that was written)
 //                  {type:"tool_abandoned", useId}     (a written call that never reached the app,
 //                                                      such as one the SDK found malformed)
-//                  {type:"done", costUSD?}
+//                  {type:"done"}
 //                  {type:"error", message}
 //
-// The model has no tools of its own here: no files, no shell. Its only tools are the
-// three below, and each one is answered by the app, which runs it on the open document.
+// The model has no tools of its own here: no files, no shell. Its only tools are the ones
+// the app sends in `start`, and each one is answered by the app, which runs it on the open
+// document.
 
 import { createInterface } from "node:readline";
 import { createSdkMcpServer, query, tool } from "@anthropic-ai/claude-agent-sdk";
@@ -97,47 +99,49 @@ function forward(name) {
   };
 }
 
-const paper = createSdkMcpServer({
-  name: "paper",
-  version: "1.0.0",
-  tools: [
-    tool(
-      "get_document",
-      "Read the open prototype as JSON with short ids: its tree of views with the ports each publishes, the patches and which view each is attached to or kept inside, the cables, what is selected and which view the person has stepped into. A shader view comes with its Metal code, its inputs and, when the code does not compile, the error.",
-      {},
-      forward("get_document"),
-    ),
-    tool(
-      "edit_document",
-      "Change the prototype with a batch of operations, applied in order as one undo step. See the system prompt for the operations. Returns the ids of what was created and any errors.",
-      { operations: z.array(z.record(z.string(), z.any())).describe("Operations, each an object with an `op`.") },
-      forward("edit_document"),
-    ),
-    tool(
-      "view_prototype",
-      "See the prototype as the Viewer shows it, shader views included. It is started fresh, optionally tapped once, then drawn after some seconds. Returns an image where one pixel is one point.",
-      {
-        tap: z.object({ x: z.number(), y: z.number() }).optional().describe("Where to tap, in screen points."),
-        seconds: z.number().optional().describe("How long to let it run before drawing. Use about 1 after a tap."),
-        screen: z.string().optional().describe("Start on this screen (its name or id) instead of the first."),
-      },
-      forward("view_prototype"),
-    ),
-    tool(
-      "interact_prototype",
-      "Use the prototype with several touches in a row and look at it along the way. It is started fresh, the steps run in order, and an image is returned for each `look` and one at the end.",
-      {
-        steps: z
-          .array(z.record(z.string(), z.any()))
-          .describe(
-            'Each step is {do:"tap", at:{x,y}}, {do:"drag", from:{x,y}, to:{x,y}, seconds?} (a fast drag is a swipe), {do:"down", at:{x,y}} (a finger that stays down, so you can look while it is held), {do:"move", to:{x,y}, seconds?} and {do:"up"} for that finger (add finger:2 to any of the three for a second finger beside the first), {do:"wait", seconds}, {do:"type", text} (tap a text field first), {do:"press", key:"return"|"delete"}, {do:"pinch", at:{x,y}, scale, rotation?, pan?:{x,y}, seconds?} (two fingers 88 points apart around `at`, spread to `scale` times that, turned `rotation` degrees clockwise and carried `pan` points, then lifted; both must land on the view that listens), {do:"hover", at:{x,y}} or {do:"look"}. Points are screen points. A gesture patch counts from where its gesture began, about 10 points after the fingers set off, so it reports a little less than the fingers did.',
-          ),
-        screen: z.string().optional().describe("Start on this screen (its name or id) instead of the first."),
-      },
-      forward("interact_prototype"),
-    ),
-  ],
-});
+// The Agent SDK takes a tool's input as a Zod shape. The app sends JSON Schema, of the few
+// kinds its tools use: objects, lists, text, numbers, whole numbers, yes or no, and lists of
+// text choices. An object with no properties is any object (an operation); one with
+// properties keeps keys it does not list, so nothing the model sends is dropped on the way.
+function zodOf(schema = {}) {
+  let type;
+  if (Array.isArray(schema.enum) && schema.enum.length > 0 && schema.enum.every((v) => typeof v === "string")) {
+    type = z.enum(schema.enum);
+  } else {
+    switch (schema.type) {
+      case "string": type = z.string(); break;
+      case "number": type = z.number(); break;
+      case "integer": type = z.number().int(); break;
+      case "boolean": type = z.boolean(); break;
+      case "array": type = z.array(schema.items ? zodOf(schema.items) : z.any()); break;
+      case "object":
+        type = schema.properties && Object.keys(schema.properties).length > 0
+          ? z.looseObject(shapeOf(schema))
+          : z.record(z.string(), z.any());
+        break;
+      default: type = z.any();
+    }
+  }
+  return schema.description ? type.describe(schema.description) : type;
+}
+
+function shapeOf(schema = {}) {
+  const required = new Set(schema.required ?? []);
+  return Object.fromEntries(
+    Object.entries(schema.properties ?? {}).map(([name, inner]) => {
+      const type = zodOf(inner);
+      return [name, required.has(name) ? type : type.optional()];
+    }),
+  );
+}
+
+function server(tools) {
+  return createSdkMcpServer({
+    name: "paper",
+    version: "1.0.0",
+    tools: tools.map((t) => tool(t.name, t.description ?? "", shapeOf(t.inputSchema), forward(t.name))),
+  });
+}
 
 // What the person types, handed to the SDK as it arrives.
 const pending = [];
@@ -207,9 +211,10 @@ async function run(start) {
   delete env.ANTHROPIC_API_KEY;
   if (start.apiKey) env.ANTHROPIC_API_KEY = start.apiKey;
 
+  if (!Array.isArray(start.tools) || start.tools.length === 0) throw new Error("The app sent no tools.");
   const options = {
     systemPrompt: start.systemPrompt,
-    mcpServers: { paper },
+    mcpServers: { paper: server(start.tools) },
     tools: [],
     allowedTools: ["mcp__paper__*"],
     permissionMode: "dontAsk",
@@ -220,7 +225,6 @@ async function run(start) {
   };
   if (start.model) options.model = start.model;
   if (start.effort) options.effort = start.effort;
-  if (start.claudePath) options.pathToClaudeCodeExecutable = start.claudePath;
 
   conversation = query({ prompt: prompts(), options });
   let wroteText = false;
@@ -275,7 +279,7 @@ async function run(start) {
       wroteText = false;
       written.length = 0;
       if (message.subtype === "success" && !message.is_error) {
-        send({ type: "done", costUSD: message.total_cost_usd });
+        send({ type: "done" });
       } else {
         const detail = message.errors?.join("\n") || message.result || message.subtype;
         send({ type: "error", message: String(detail) });
@@ -299,7 +303,6 @@ lines.on("line", (line) => {
       // One conversation a program: a second start would run a second query beside it.
       if (started) break;
       started = true;
-      send({ type: "ready" });
       run(message).then(
         () => exit(0),
         (error) => {

@@ -139,7 +139,15 @@ extension AIRequest {
     /// Apple's model on the device: Foundation Models for text and objects, the system's
     /// voices for speech, SpeechAnalyzer for transcription.
     public static let onDevice = "apple-on-device"
-    public static let textModels = ["claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5", "gpt-6.2-astra", "gpt-6.2-sol", "gpt-6-luna", onDevice]
+    /// The one place model ids are written: Generate Text offers these, and the assistant's
+    /// model menu takes Claude's and OpenAI's from here too (`AssistantSession.Model`).
+    /// Update them when providers ship new generations.
+    public static let claudeOpus = "claude-opus-5-5"
+    public static let claudeSonnet = "claude-sonnet-5-5"
+    public static let claudeHaiku = "claude-haiku-5-5"
+    public static let claudeTextModels = [claudeOpus, claudeSonnet, claudeHaiku]
+    public static let openAITextModels = ["gpt-6.2-astra", "gpt-6.2-sol", "gpt-6-luna"]
+    public static let textModels = claudeTextModels + openAITextModels + [onDevice]
     public static let objectModels = [onDevice]
     public static let imageModels = ["gpt-image-2.6-flare", "gpt-image-2.6-sunburst"]
     public static let speechModels = ["gpt-4o-mini-tts", onDevice]

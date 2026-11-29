@@ -251,7 +251,32 @@ public final class ChatTransport: AssistantTransport {
     /// Sends a request and gives its answer line by line. A request to this Mac says so in a
     /// way the app's own agent port refuses, on every redirect too (`PrototypeNetwork.session`).
     static func stream(_ request: URLRequest) async throws -> (Int, AsyncThrowingStream<String, Error>) {
-        let (bytes, response) = try await PrototypeNetwork.session.bytes(for: request)
+        try await EventStream.lines(of: request)
+    }
+
+    /// The models a server has, as its `models` endpoint lists them.
+    static func models(base: URL, key: String?) async throws -> [String] {
+        let (data, response) = try await PrototypeNetwork.session.data(for: ChatRequest.models(base: base, key: key))
+        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        guard status == 200 else {
+            throw AssistantSetupError(message: AIService.problem(status: status, body: data, name: "The server"))
+        }
+        return ChatRequest.modelIDs(in: data)
+    }
+}
+
+// MARK: - Server-Sent Events
+
+/// What the assistant's chats and the AI patches share to read a streamed answer: sending
+/// it, its lines as they arrive, and the JSON of each `data:` line.
+enum EventStream {
+    /// Sends a request through `PrototypeNetwork.session` (ephemeral, and guarded on every
+    /// redirect) and gives the answer's status and its lines as they come. Cancelling the
+    /// stream's reader cancels the request.
+    static func lines(
+        of request: URLRequest, session: URLSession = PrototypeNetwork.session
+    ) async throws -> (Int, AsyncThrowingStream<String, Error>) {
+        let (bytes, response) = try await session.bytes(for: request)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         let stream = AsyncThrowingStream<String, Error> { continuation in
             let task = Task {
@@ -267,14 +292,17 @@ public final class ChatTransport: AssistantTransport {
         return (status, stream)
     }
 
-    /// The models a server has, as its `models` endpoint lists them.
-    static func models(base: URL, key: String?) async throws -> [String] {
-        let (data, response) = try await PrototypeNetwork.session.data(for: ChatRequest.models(base: base, key: key))
-        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
-        guard status == 200 else {
-            throw AssistantSetupError(message: AIService.problem(status: status, body: data, name: "The server"))
-        }
-        return ChatRequest.modelIDs(in: data)
+    /// The JSON an event's `data:` line carries; nil for any other line and for `[DONE]`.
+    static func payload(_ line: String) -> Data? {
+        guard line.hasPrefix("data:") else { return nil }
+        let payload = line.dropFirst(5).trimmingCharacters(in: .whitespaces)
+        guard !payload.isEmpty, payload != "[DONE]" else { return nil }
+        return Data(payload.utf8)
+    }
+
+    /// The same, as an object.
+    static func object(_ line: String) -> [String: Any]? {
+        payload(line).flatMap { (try? JSONSerialization.jsonObject(with: $0)) as? [String: Any] }
     }
 }
 
@@ -297,6 +325,12 @@ enum ChatRequest {
             return (name, description, plain(schema))
         }
     }()
+
+    /// The same tools for the Node program, which turns each JSON Schema into the Agent
+    /// SDK's own (`Assistant/sidecar.mjs`, `shapeOf`).
+    static var sidecarTools: [[String: Any]] {
+        tools.map { ["name": $0.name, "description": $0.description, "inputSchema": $0.parameters] }
+    }
 
     static func tools(for dialect: ChatTransport.Dialect) -> [[String: Any]] {
         tools.map { tool in
@@ -333,7 +367,7 @@ enum ChatRequest {
             path = "responses"
             body["input"] = messages
             if !system.isEmpty { body["instructions"] = system }
-            if let level { body["reasoning"] = ["effort": level] }
+            responsesEffort(level, into: &body)
             // Nothing is kept on the server, so what the model thought comes back sealed and
             // is sent again with the conversation, which a call's answer needs.
             body["store"] = false
@@ -359,6 +393,11 @@ enum ChatRequest {
         let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
         let list = object?["data"] as? [[String: Any]] ?? object?["models"] as? [[String: Any]] ?? []
         return list.compactMap { $0["id"] as? String ?? $0["name"] as? String }.sorted()
+    }
+
+    /// How the Responses API takes a thinking level; the AI patches send theirs this way too.
+    static func responsesEffort(_ level: String?, into body: inout [String: Any]) {
+        if let level { body["reasoning"] = ["effort": level] }
     }
 
     /// The assistant's thinking levels as these APIs name them: they stop at high.
@@ -416,11 +455,11 @@ enum ChatRequest {
         }
     }
 
-    private static func words(_ text: String, _ dialect: ChatTransport.Dialect) -> [String: Any] {
+    static func words(_ text: String, _ dialect: ChatTransport.Dialect) -> [String: Any] {
         ["type": dialect == .responses ? "input_text" : "text", "text": text]
     }
 
-    private static func image(_ base64: String, type: String, _ dialect: ChatTransport.Dialect) -> [String: Any] {
+    static func image(_ base64: String, type: String, _ dialect: ChatTransport.Dialect) -> [String: Any] {
         let url = "data:\(type);base64,\(base64)"
         switch dialect {
         case .completions: return ["type": "image_url", "image_url": ["url": url]]
@@ -501,11 +540,7 @@ struct ChatStream {
 
     /// Takes one line of the stream and gives the messages for the chat that it completes.
     mutating func read(_ line: String) -> [[String: Any]] {
-        guard line.hasPrefix("data:") else { return [] }
-        let payload = line.dropFirst(5).trimmingCharacters(in: .whitespaces)
-        guard payload != "[DONE]", let chunk = (try? JSONSerialization.jsonObject(with: Data(payload.utf8))) as? [String: Any] else {
-            return []
-        }
+        guard let chunk = EventStream.object(line) else { return [] }
         if let error = chunk["error"] {
             failure = (error as? [String: Any])?["message"] as? String ?? (error as? String) ?? "The model reported an error."
             return []
