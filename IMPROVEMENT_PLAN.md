@@ -43,15 +43,15 @@ Status legend: `[ ]` Todo · `[~]` In Progress · `[x]` Done · `[-]` Deferred
 | **W1.4** | 1 | Render Memory Safety (`SceneModels` UAF), `NaN` & Video Timer Leaks | `[x]` | W1.1–W1.3, W1.5–W1.6 | Merged `62910e7` |
 | **W1.5** | 1 | Hardware (`DeviceServices`), `ViewerView`, Keychain & Extension Atomicity | `[x]` | W1.1–W1.4, W1.6 | Merged `42f4504` (full suite + iOS build pass) |
 | **W1.6** | 1 | `PaperLink` Deadlocks, Leaks & Buffer Churn | `[x]` | W1.1–W1.5 | Merged `9713833` (47 tests + iOS build pass) |
-| **W2.1** | 2 | Assistant Subprocess (`ProcessTransport`/`sidecar.mjs`) & `AppleIntelligence` Lifecycle | `[~]` | W2.2–W2.5 | Claude subagent running |
+| **W2.1** | 2 | Assistant Subprocess (`ProcessTransport`/`sidecar.mjs`) & `AppleIntelligence` Lifecycle | `[x]` | W2.2–W2.5 | Merged `cdc4cc6` (full suite + iOS build pass) |
 | **W2.2** | 2 | Editor Drag/Inspector/Canvas/PatchEditor Performance & UI Bugs | `[~]` | W2.1, W2.3–W2.5 | Claude subagent running |
-| **W2.3** | 2 | Engine `Layout`, `Graph` & `Runtime` Performance & State Leaks | `[~]` | W2.1–W2.2, W2.4–W2.5 | Claude subagent running |
-| **W2.4** | 2 | Host Caches (`VideoFiles`, `WebAssets`, `PictureStore`) & GPU Stalls/Thrashing | `[~]` | W2.1–W2.3, W2.5 | Claude subagent running |
-| **W2.5** | 2 | `AssistantToolbox` Bugfixes & `DocumentStore` Transaction/Leak Fixes | `[~]` | W2.1–W2.4 | Claude subagent running |
+| **W2.3** | 2 | Engine `Layout`, `Graph` & `Runtime` Performance & State Leaks | `[x]` | W2.1–W2.2, W2.4–W2.5 | Merged `fb9453d` (1052 tests, 300 random seeds, iOS build pass) |
+| **W2.4** | 2 | Host Caches (`VideoFiles`, `WebAssets`, `PictureStore`) & GPU Stalls/Thrashing | `[x]` | W2.1–W2.3, W2.5 | Merged `5cf8cac` (1066 tests + iOS build pass; TLAS refit & persistent buffers deferred) |
+| **W2.5** | 2 | `AssistantToolbox` Bugfixes & `DocumentStore` Transaction/Leak Fixes | `[x]` | W2.1–W2.4 | Merged `1b63076` (full suite pass) |
 | **W3.1** | 3 | Slim `AGENTS.md` (176 KB → <15 KB + `docs/*.md`) | `[ ]` | W3.2–W3.5 | |
 | **W3.2** | 3 | Extract `PaperGallery` out of `PaperEngine` + Move `PatchGuide` & `Reference*` | `[ ]` | W3.1 | Run alone for `Package.swift` |
 | **W3.3** | 3 | Parameterize `DocumentCommands` & Eliminate Selection-Hijacking in `AssistantToolbox` | `[ ]` | W3.1, W3.4–W3.5 | After W2.5 |
-| **W3.4** | 3 | Consolidate AI HTTP/SSE Stacks & Canonicalize `sidecar.mjs` Tool Schemas | `[ ]` | W3.1, W3.3, W3.5 | After W1.1 & W2.1 |
+| **W3.4** | 3 | Consolidate AI HTTP/SSE Stacks & Canonicalize `sidecar.mjs` Tool Schemas | `[~]` | W3.1, W3.3, W3.5 | After W1.1 & W2.1 — Claude subagent running from `fb9453d` |
 | **W3.5** | 3 | Build, Test Isolation, Performance Test Hygiene & GitHub CI | `[ ]` | W3.1, W3.3–W3.4 | After W3.2 |
 | **W4.1** | 4 | Unify `ViewerSnapshot` & `ViewerView` onto `PrototypeHost` | `[ ]` | W4.2 | After W1.5, W2.4 |
 | **W4.2** | 4 | Extract `.metal` Shaders out of `SceneRenderer.swift` for Compile-Time Checking | `[ ]` | W4.1 | After W2.4 |
@@ -194,9 +194,9 @@ All 6 packages in Wave 1 touch mostly disjoint files and can be executed in para
 ### W2.1 — Assistant Subprocess (`ProcessTransport`/`sidecar.mjs`) & `AppleIntelligence` Lifecycle
 **Files:** `Sources/PaperEditor/AssistantTransport.swift`, `Sources/PaperEditor/Assistant/sidecar.mjs`, `Sources/PaperEditor/AssistantSession.swift`, `Sources/PaperEditor/AssistantChats.swift`, `Sources/PaperEditor/ChatTransport.swift`, `Sources/PaperEditor/EditorView.swift`, `Sources/PaperHost/AppleIntelligence.swift`
 
-- [ ] **Fix subprocess & task leaks on window close** (`EditorView.swift:61, 261`, `AssistantChats.swift`, `AssistantSession.swift`, `ChatTransport.swift`):
+- [x] **Fix subprocess & task leaks on window close** (`EditorView.swift:61, 261`, `AssistantChats.swift`, `AssistantSession.swift`, `ChatTransport.swift`):
   - Stop active assistant chats in `EditorView.onDisappear` and add `isolated deinit` cleanup to `AssistantChats` / `AssistantSession` / `ProcessTransport` / `ChatTransport` (cancelling tasks, stopping child processes, resuming pending continuations).
-- [ ] **Fix `ProcessTransport` & `sidecar.mjs` framing/races** (`AssistantTransport.swift:78-266`, `sidecar.mjs:28-52, 269-279`):
+- [x] **Fix `ProcessTransport` & `sidecar.mjs` framing/races** (`AssistantTransport.swift:78-266`, `sidecar.mjs:28-52, 269-279`):
   - Clear `readabilityHandler = nil` on EOF (`data.isEmpty`) to eliminate 100% CPU spin.
   - Drain remaining buffered `stdout` bytes before closing in `terminationHandler`; in `sidecar.mjs`, flush `stdout` before `process.exit(1)` and guard against duplicate `start` messages.
   - Move `stdin.write` off `MainActor` onto a dedicated serial writer queue/actor (prevents UI freeze and pipe deadlock on large base64 PNGs).
@@ -204,12 +204,12 @@ All 6 packages in Wave 1 touch mostly disjoint files and can be executed in para
   - Coalesce/serialize concurrent `npm ci` installs in `Application Support/Tango/Assistant` using a single shared in-flight `Task`.
   - Add a timeout to `findNode()`, escalate `SIGTERM` → `SIGKILL` after grace period in `stop()`, and single-quote `claude.path` in `AssistantSession.signIn()` (`:562-566`).
   - Fix `sidecar.mjs` `claim()` to pair tool calls by tool-call ID (not `JSON.stringify` order-sensitive fallback).
-- [ ] **Fix `AppleIntelligence` leaks & iOS audio ducking** (`AppleIntelligence.swift:19-65, 125-205, 285-375`):
+- [x] **Fix `AppleIntelligence` leaks & iOS audio ducking** (`AppleIntelligence.swift:19-65, 125-205, 285-375`):
   - Add `isolated deinit` cancelling all tasks/voices.
   - Implement `speechSynthesizer(_:didCancel:)` on `Voice`; deactivate `AVAudioSession` with `.notifyOthersOnDeactivation` when the last voice finishes/cancels/quiets on iOS.
   - Cancel any existing `tasks[id]`/`voices[id]` before overwriting, and use `defer` so cancellation paths always clear `tasks[id]`.
   - Ensure `words(in:)` cancels `collected` and calls `analyzer.cancelAndFinishNow()` on error/cancellation, and align `makeObject()`'s missing-image guard with `respond()`.
-- [ ] **Tests**: Add unit tests for `LineBuffer`, `ProcessTransport` EOF/drain/install coalescing, and `AppleIntelligence` task replacement/cancellation.
+- [x] **Tests** _(no Node test for `sidecar.mjs` `claim()`: no JS test harness; `node --check` only)_: Add unit tests for `LineBuffer`, `ProcessTransport` EOF/drain/install coalescing, and `AppleIntelligence` task replacement/cancellation.
 
 ---
 
@@ -242,15 +242,15 @@ All 6 packages in Wave 1 touch mostly disjoint files and can be executed in para
 ### W2.3 — Engine `Layout`, `Graph` & `Runtime` Performance & State Leaks
 **Files:** `Sources/PaperModel/Graph.swift`, `Sources/PaperModel/Layer.swift`, `Sources/PaperModel/Document.swift`, `Sources/PaperEngine/Layout.swift`, `Sources/PaperEngine/Runtime.swift`, `Sources/PaperEngine/ComponentExpansion.swift`, `Sources/PaperEngine/Drawing.swift`, `Sources/PaperEngine/AI.swift`, `Sources/PaperEngine/ShaderSource.swift`
 
-- [ ] **Eliminate `O(n²)` & `O(3^d)` in `Layout.swift`** (`Layout.swift:59-103, 153-244`):
+- [x] **Eliminate `O(n²)` & `O(3^d)` in `Layout.swift`** (`Layout.swift:59-103, 153-244`):
   - Replace `flow.contains(index)` (`:153, :212`) with `O(1)` `children[index].takesPartInLayout`.
   - Memoize `preferredSize()` per layout pass so nested Auto stacks don't re-traverse subtrees exponentially.
-  - *Separately tested*: Evaluate fixing `Layout.swift:190` to pass `width: crossLength` for vertical-stack children with `widthMode == "Grow"`; verify against `MigrationTests` and gallery snapshots before keeping.
-- [ ] **Eliminate `O(E²)` in `Graph.init` & `Document.normalize`** (`Graph.swift:226-261`, `Layer.swift:865-867`, `Document.swift:254-291, 436-443`):
+  - [-] *Separately tested, not kept*: changed the `live` example's `contentLength` 103 → 85, so reverted. Evaluate fixing `Layout.swift:190` to pass `width: crossLength` for vertical-stack children with `widthMode == "Grow"`; verify against `MigrationTests` and gallery snapshots before keeping.
+- [x] **Eliminate `O(E²)` in `Graph.init` & `Document.normalize`** (`Graph.swift:226-261`, `Layer.swift:865-867`, `Document.swift:254-291, 436-443`):
   - Deduplicate connections by target `PortRef` in `O(E)` using a dictionary instead of calling `removeAll` per connection.
   - Build `Layer.flattened` via an `inout` accumulator instead of `[self] + children.flatMap(\.flattened)`.
   - Share one `Placer` index across newly added layers in `Document.normalize()` instead of rebuilding per layer.
-- [ ] **Fix `Runtime`, `ComponentExpansion` & `Drawing` leaks/bugs**:
+- [x] **Fix `Runtime`, `ComponentExpansion` & `Drawing` leaks/bugs**:
   - Prune `NetworkState.pending`, `videos`, and `fieldText` in `Runtime.compile(keepingState:)` (`Runtime.swift:259, 448, 755-768`).
   - Use lossy `String(decoding: response.body, as: UTF8.self)` at `Runtime.swift:1851` instead of returning `""` on non-UTF-8 bytes.
   - Pass actual AI task (not hardcoded `.text`) when cancelling AI requests (`Runtime.swift:533, 765`).
@@ -258,19 +258,19 @@ All 6 packages in Wave 1 touch mostly disjoint files and can be executed in para
   - Fix nested 2+-level published-port precedence in `ComponentExpansion.swift:85-95` so outer cables always win over inner cables.
   - Fix `Drawing.==` (`Drawing.swift:8-15, 400`) to use a global atomic counter (or painter ID + stamp) so two `ViewPainter`s can't collide on `stamp == 1`.
   - Pre-compile the uniform regex in `ShaderSource.swift:168` once as a `static let` instead of per uniform member.
-- [ ] **Tests**: Add regression tests for nested 2-level published-port precedence, `Runtime` network response pruning on patch delete, `Drawing` inequality across two `ViewPainter`s, and `EnginePerformanceTests` benchmark comparison.
+- [x] **Tests**: Add regression tests for nested 2-level published-port precedence, `Runtime` network response pruning on patch delete, `Drawing` inequality across two `ViewPainter`s, and `EnginePerformanceTests` benchmark comparison.
 
 ---
 
 ### W2.4 — Host Caches (`VideoFiles`, `WebAssets`, `PictureStore`) & GPU Stalls/Thrashing
 **Files:** `Sources/PaperHost/VideoFiles.swift`, `Sources/PaperHost/WebAssets.swift`, `Sources/PaperHost/PictureStore.swift`, `Sources/PaperRender/SceneRenderer.swift`, `Sources/PaperRender/ShaderRenderer.swift`, `Sources/PaperRender/LayerRenderer.swift`
 
-- [ ] **Bound & fix `VideoFiles`, `WebAssets`, `PictureStore`**:
+- [x] **Bound & fix `VideoFiles`, `WebAssets`, `PictureStore`**:
   - `VideoFiles.swift:12, 35-56`: Key cache by content hash (not asset name), stop retaining raw multi-MB `Data` in process-global RAM after writing to disk, and add eviction/cleanup of old temp files.
   - `WebAssets.swift:37-89`: Add a byte-based cap on `memory` and disk cache, and move `Data(contentsOf:)` / `data.write` off `MainActor`.
   - `PictureStore.swift:22-70, 122-135`: Add a pixel/byte budget with LRU eviction instead of 256-entry clear-all; preserve EXIF orientation on iOS `PictureStore.decode`; key `ExtensionImages` by content hash instead of `data.count` and set `NSCache.totalCostLimit`.
   - `LayerRenderer.swift:864, 890`: Cap `reportedFonts` and replace `symbolCache` clear-all with bounded LRU/cost eviction.
-- [ ] **Eliminate live-frame GPU stalls & Metal allocation thrashing** (`SceneRenderer.swift:1143-1621`, `ShaderRenderer.swift:77-83, 264-346`):
+- [x] **Eliminate live-frame GPU stalls & Metal allocation thrashing** _(TLAS now built in the frame's own command buffer with a kept scratch buffer; refit and persistent materials/instance buffers deferred — refit risks near-tie pixel changes, shared buffers need a frames-in-flight semaphore now that live frames don't wait)_ (`SceneRenderer.swift:1143-1621`, `ShaderRenderer.swift:77-83, 264-346`):
   - Make `waitUntilCompleted()` opt-in (`synchronous: Bool`, `true` for snapshots/recordings/backdrops, `false` for live display-link ticks).
   - Reuse persistent `materials` buffer, `instanceDescriptorBuffer`, scratch buffer, and refit/reuse TLAS encoded into the main render command buffer instead of allocating & submitting a second command buffer every moving frame.
   - Lazily allocate `solidDepth` and the 4 bloom mip textures only when clouds/bloom are active; move 1×1 `dark` texture to shared `SceneRendering`; cap iOS render target scale sensibly to avoid jetsam OOM.
@@ -284,20 +284,20 @@ All 6 packages in Wave 1 touch mostly disjoint files and can be executed in para
 ### W2.5 — `AssistantToolbox` Bugfixes & `DocumentStore` Transaction/Leak Fixes
 **Files:** `Sources/PaperEditor/AssistantToolbox.swift`, `Sources/PaperEditor/DocumentStore.swift`, `Sources/PaperEditor/DocumentWebAssets.swift`, `Sources/PaperEditor/SketchChanges.swift`, `Sources/PaperEditor/AssistantProgress.swift`, `Sources/PaperEditor/AssistantPrompt.swift`, `Sources/PaperEditor/InspectorView.swift`
 
-- [ ] **Fix `DocumentStore` leaks & undo corruption**:
+- [x] **Fix `DocumentStore` leaks & undo corruption**:
   - Guard `endInteractive(_:)` (`DocumentStore.swift:485-491`) with `if transactionBase == nil` so delayed 450ms timers cannot corrupt active assistant transactions.
   - Add `isolated deinit` to `DocumentStore` removing `webAssetObserver` (`DocumentWebAssets.swift:15-19`).
   - Replace `nonisolated(unsafe) static weak var current` (`DocumentStore.swift:35`) with `OpenDocuments.shared.front`.
   - Fix `changing(_:_:)` (`DocumentStore.swift:379-385`) to early-return instead of silently mutating root when `scope` is missing.
   - Wrap `InputGroupRow` multi-port toggle (`InspectorView.swift:502`) in `store.transaction(...)` (1 undo step instead of 2–4).
-- [ ] **Fix concrete `AssistantToolbox` & prompt/progress bugs**:
+- [x] **Fix concrete `AssistantToolbox` & prompt/progress bugs**:
   - Wrap `x`/`y`/`width`/`height` in `Self.plain(...)` in `AssistantToolbox.swift:175-180` and `SketchChanges.swift:227-231` so `NaN` can't silently empty `get_document` to `"{}"`.
   - Fix `add_patch` `"inside": "screen"` typo (`AssistantToolbox.swift:1066`: `home == document.screen.id ? nil : home`).
   - Check node existence in `nodeID(_:)` (`AssistantToolbox.swift:626`) matching `layerID(_:)`.
   - Reject whitespace-only names in `rename_view`/`rename_patch`, reject malformed non-numeric `index`/`input_count`/`position`, fix `setScene` 200-object limit check to count only *new* objects, and distinguish cycle/invalid-target errors from type-mismatch errors in `connect`.
   - Fix `AssistantPrompt.swift:229` (`add_flow` style list: `Instant`, `Morph` instead of legacy `Switch`) and `AssistantProgress.swift:55` (`set_component_inputs` reading `"view"` instead of `"patch"`).
   - Remove dead `AssistantToolbox.toolNames` (`:38-41`).
-- [ ] **Tests**: Add tests for `endInteractive` during active transaction, `get_document` with non-finite coordinates, `add_patch` with `inside: "screen"`, deleted-patch ref rejection, and `setScene` updating existing objects at count 200.
+- [x] **Tests**: Add tests for `endInteractive` during active transaction, `get_document` with non-finite coordinates, `add_patch` with `inside: "screen"`, deleted-patch ref rejection, and `setScene` updating existing objects at count 200.
 
 ---
 
@@ -417,3 +417,7 @@ _Subagents: append a one-line entry here whenever a Work Package completes._
 | 2026-11-29 | W1.5 | Gemini's patch finished by Claude (`42f4504`): Viewer devices/display link stop when hidden or covered, keychain update-in-place, extension store rollback; full suite + iOS build pass. |
 | 2026-11-29 | W1.3 | Gemini's patch finished by Claude (`beb9e61`): restored original Spring/Easing maths so playbacks don't shift, FontBook.generation is an `Atomic`, 16 new BridgeHardening tests; full suite + iOS build pass, EnginePerf 3789→3737 µs. |
 | 2026-11-29 | Wave 1 | Combined branch at `beb9e61`: `swift test` 1,045 tests passed, TangoPlayer iOS Simulator build succeeded. |
+| 2026-11-29 | W2.5 | `1b63076`: endInteractive folds into open transactions, `DocumentStore.current` → `OpenDocuments.front`, toolbox rejects blank names/malformed numbers, NaN frames → null, 200-object scene limit counts only new objects; 10 new ToolboxHardening tests, full suite pass. |
+| 2026-11-29 | W2.1 | `cdc4cc6`: chats closed on window close, EOF/drain/serial stdin writer, coalesced `npm ci`, SIGTERM→SIGKILL, `claim()` pairs by tool-use id, AppleIntelligence runs replaced/cancelled cleanly; 18 new tests, full suite + iOS build pass. Unchecked: whether `onDisappear` can fire without the window closing (would drop the model's context). |
+| 2026-11-29 | W2.4 | `5cf8cac`: content-hashed VideoFiles with 7-day cleanup, byte-budget LRU for WebAssets/PictureStore/symbols, EXIF orientation, `LayerRenderer.waitsForGPU` (off only for live Viewer/player frames), Standing IDs, cloud zero-division, compile errors cached apart; 21 new tests, full suite + iOS build pass. Storm scene 8.0 → ~4.9 ms/frame. |
+| 2026-11-29 | W2.3 | `fb9453d`: preferred size cached per layout pass, O(E) cable dedupe, shared `Placer`, network/video/field state pruned on recompile, real AI task cancelled, outermost published cable wins at any depth, global Drawing stamps; frames and outputs of all 41 gallery examples identical before/after; EnginePerf ~4.03 → ~3.80 ms; 7 new tests, full suite + iOS build pass. |
