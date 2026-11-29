@@ -39,7 +39,34 @@ public final class ShaderCompiler {
         case failure(String)
     }
 
-    private var compiled: [String: Outcome] = [:]
+    /// Shaders that compiled, the one used longest ago let go first. Kept apart from the
+    /// failures: a person typing makes a new failure with nearly every key, and those must
+    /// never push out the pipelines that draw.
+    private var programs: [String: Program] = [:]
+    private var programOrder: [String] = []
+    /// Why sources did not compile, so a broken one is not compiled again every frame.
+    private var failures: [String: String] = [:]
+    /// How many compiled shaders are kept at most.
+    static let mostPrograms = 100
+    /// The limit in force; lowered by tests, which would otherwise compile a hundred shaders.
+    var programLimit = ShaderCompiler.mostPrograms
+    /// How many failures are remembered at most; past it they are all forgotten.
+    static let mostFailures = 64
+    /// How many times a source was handed to the Metal compiler; for tests.
+    private(set) var compiles = 0
+    /// How many compiled shaders are kept now; for tests.
+    var programCount: Int { programs.count }
+
+    /// One pixel of nothing: what a shader that reads what is behind it reads when there is
+    /// no picture of it (a view inside another shader view), rather than its own content.
+    private(set) lazy var clear: MTLTexture? = {
+        let descriptor = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm, width: 1, height: 1, mipmapped: false)
+        descriptor.usage = .shaderRead
+        guard let texture = device.makeTexture(descriptor: descriptor) else { return nil }
+        var nothing = [UInt8](repeating: 0, count: 4)
+        texture.replace(region: MTLRegionMake2D(0, 0, 1, 1), mipmapLevel: 0, withBytes: &nothing, bytesPerRow: 4)
+        return texture
+    }()
 
     private init?(device: MTLDevice) {
         guard let queue = device.makeCommandQueue() else { return nil }
@@ -75,11 +102,60 @@ public final class ShaderCompiler {
     }
 
     private func outcome(for source: String) -> Outcome {
-        if let known = compiled[source] { return known }
+        if let program = programs[source] {
+            if programOrder.last != source, let index = programOrder.firstIndex(of: source) {
+                programOrder.remove(at: index)
+                programOrder.append(source)
+            }
+            return .program(program)
+        }
+        if let failure = failures[source] { return .failure(failure) }
+        compiles += 1
         let result = compile(source)
-        if compiled.count > 100 { compiled.removeAll() }
-        compiled[source] = result
+        switch result {
+        case let .program(program):
+            programs[source] = program
+            programOrder.append(source)
+            while programOrder.count > programLimit { programs[programOrder.removeFirst()] = nil }
+        case let .failure(message):
+            if failures.count >= Self.mostFailures { failures.removeAll() }
+            failures[source] = message
+        }
         return result
+    }
+
+    /// Waits until everything sent to the GPU so far has been drawn: for a picture taken
+    /// on the CPU after frames that did not wait (`LayerRenderer.waitsForGPU` off).
+    func finishWork() {
+        guard let buffer = queue.makeCommandBuffer() else { return }
+        buffer.commit()
+        buffer.waitUntilCompleted()
+    }
+
+    /// Hands a finished command buffer to the GPU. `synchronous` waits until it has been
+    /// drawn, which pictures, recordings and what reads pixels back on the CPU need;
+    /// otherwise it waits only until it is scheduled, which is enough for Core Animation
+    /// to show the IOSurface it draws into, and leaves the main thread free meanwhile.
+    static func submit(_ buffer: MTLCommandBuffer, synchronous: Bool) {
+        buffer.commit()
+        if synchronous { buffer.waitUntilCompleted() } else { buffer.waitUntilScheduled() }
+    }
+
+    /// A texture backed by an IOSurface, which a layer can show: what shader and scene
+    /// views draw their result into.
+    static func makeOutput(width: Int, height: Int, device: MTLDevice) -> (surface: IOSurface, texture: MTLTexture)? {
+        guard let surface = IOSurface(properties: [
+            .width: width, .height: height, .bytesPerElement: 4, .pixelFormat: kCVPixelFormatType_32BGRA,
+        ]) else { return nil }
+        if let space = ShaderSurface.colorSpace.copyPropertyList() {
+            IOSurfaceSetValue(unsafeBitCast(surface, to: IOSurfaceRef.self), kIOSurfaceColorSpace, space)
+        }
+        let descriptor = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm, width: width, height: height, mipmapped: false)
+        descriptor.usage = [.renderTarget, .shaderRead]
+        guard let texture = device.makeTexture(
+            descriptor: descriptor, iosurface: unsafeBitCast(surface, to: IOSurfaceRef.self), plane: 0
+        ) else { return nil }
+        return (surface, texture)
     }
 
     private func compile(_ source: String) -> Outcome {
@@ -239,7 +315,8 @@ final class ShaderSurface {
     /// Draws what is in `content` and runs the shader over it. `size` is in points.
     /// `behind` is a picture of what is behind the view, reaching `margin` points past it
     /// on every side, for a shader that reads it.
-    func draw(_ shader: ResolvedShader, size: CGSize, scale: CGFloat, behind: MTLTexture? = nil, margin: CGFloat = 0) {
+    /// `synchronous` waits for the GPU to finish (see `ShaderCompiler.submit`).
+    func draw(_ shader: ResolvedShader, size: CGSize, scale: CGFloat, behind: MTLTexture? = nil, margin: CGFloat = 0, synchronous: Bool = true) {
         let scale = min(max(scale.isFinite ? scale : 1, 0.25), 8)
         var width = (size.width * scale).rounded(.up), height = (size.height * scale).rounded(.up)
         guard width.isFinite, height.isFinite, width >= 1, height >= 1 else {
@@ -288,13 +365,14 @@ final class ShaderSurface {
         encoder.setFragmentBytes(&frame, length: frame.count * MemoryLayout<Float>.stride, index: 0)
         encoder.setFragmentBytes(&inputs, length: inputs.count, index: 1)
         encoder.setFragmentTexture(contentTexture, index: 0)
-        // A shader that reads nothing behind it is still given a texture to name.
-        encoder.setFragmentTexture(behind ?? contentTexture, index: 1)
+        // A shader that reads nothing behind it is still given a texture to name; one that
+        // reads it with no picture of it (inside another shader view) reads nothing there,
+        // never its own content, which bent through glass showed the view inside itself.
+        encoder.setFragmentTexture(behind ?? compiler.clear ?? contentTexture, index: 1)
         encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
         encoder.endEncoding()
-        buffer.commit()
-        // Pictures and recordings are taken right after a frame, so the result has to be there.
-        buffer.waitUntilCompleted()
+        // Pictures and recordings are taken right after a frame, so then the result has to be there.
+        ShaderCompiler.submit(buffer, synchronous: synchronous)
 
         CATransaction.begin()
         CATransaction.setDisableActions(true)
@@ -316,8 +394,10 @@ final class ShaderSurface {
 
     private func resize(width: Int, height: Int) -> Bool {
         if pixels == (width, height), renderer != nil { return true }
-        guard let made = makeTexture(width: width, height: height), let first = makeTexture(width: width, height: height),
-              let second = makeTexture(width: width, height: height) else { return false }
+        let device = compiler.device
+        guard let made = ShaderCompiler.makeOutput(width: width, height: height, device: device),
+              let first = ShaderCompiler.makeOutput(width: width, height: height, device: device),
+              let second = ShaderCompiler.makeOutput(width: width, height: height, device: device) else { return false }
         contentTexture = made.texture
         outputs = [first, second]
         pixels = (width, height)
@@ -328,21 +408,6 @@ final class ShaderSurface {
         renderer.layer = root
         self.renderer = renderer
         return true
-    }
-
-    private func makeTexture(width: Int, height: Int) -> (surface: IOSurface, texture: MTLTexture)? {
-        guard let surface = IOSurface(properties: [
-            .width: width, .height: height, .bytesPerElement: 4, .pixelFormat: kCVPixelFormatType_32BGRA,
-        ]) else { return nil }
-        if let space = ShaderSurface.colorSpace.copyPropertyList() {
-            IOSurfaceSetValue(unsafeBitCast(surface, to: IOSurfaceRef.self), kIOSurfaceColorSpace, space)
-        }
-        let descriptor = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm, width: width, height: height, mipmapped: false)
-        descriptor.usage = [.renderTarget, .shaderRead]
-        guard let texture = compiler.device.makeTexture(
-            descriptor: descriptor, iosurface: unsafeBitCast(surface, to: IOSurfaceRef.self), plane: 0
-        ) else { return nil }
-        return (surface, texture)
     }
 
     private static func write(_ value: Value, as kind: ShaderSource.Kind, into bytes: inout [UInt8], at offset: Int) {

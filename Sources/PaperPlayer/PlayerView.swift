@@ -84,7 +84,7 @@ public final class PlayerView: UIView {
             dt = min(max(link.duration, 1.0 / 240), 1.0 / 30)
         }
         lastTimestamp = link.targetTimestamp
-        if !host.step(dt: dt) { link.isPaused = true }
+        if !host.step(dt: dt, waits: false) { link.isPaused = true }
     }
 
     // MARK: Touches

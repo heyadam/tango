@@ -35,20 +35,60 @@ public final class WebAssets {
 
     // MARK: Files
 
+    /// Files fetched or read from the cache, the one used longest ago first, held to
+    /// `mostMemoryBytes`.
     private var memory: [String: Data] = [:]
+    private var memoryOrder: [String] = []
+    private var memoryBytes = 0
+    /// How many bytes of files are held in memory at most (fonts are a few hundred
+    /// kilobytes each, glyphs a few hundred bytes).
+    public nonisolated static let mostMemoryBytes = 48 * 1024 * 1024
+    /// How many bytes the cache on this device holds at most; past it the files used longest
+    /// ago are deleted.
+    public nonisolated static let mostDiskBytes = 256 * 1024 * 1024
     private var inFlight: Set<String> = []
     /// Names whose fetch failed, and when: not asked for again for a minute.
     private var failed: [String: Date] = [:]
     private static let retryAfter: TimeInterval = 60
 
-    /// A fetched file, from memory or this device's cache.
+    /// How many bytes are held in memory now; for tests.
+    var memoryCost: Int { memoryBytes }
+
+    /// A fetched file, from memory or (read here, at once) this device's cache.
     public func data(named name: String) -> Data? {
-        if let known = memory[name] { return known }
-        guard WebAssetNames.isWebAsset(name), !name.contains("/"), let folder,
-              let data = try? Data(contentsOf: folder.appendingPathComponent(name))
-        else { return nil }
-        memory[name] = data
+        if let known = remembered(name) { return known }
+        guard let url = cacheURL(for: name), let data = try? Data(contentsOf: url) else { return nil }
+        remember(data, named: name)
         return data
+    }
+
+    /// A file in memory, which now counts as just used.
+    private func remembered(_ name: String) -> Data? {
+        guard let known = memory[name] else { return nil }
+        if memoryOrder.last != name, let index = memoryOrder.firstIndex(of: name) {
+            memoryOrder.remove(at: index)
+            memoryOrder.append(name)
+        }
+        return known
+    }
+
+    private func remember(_ data: Data, named name: String) {
+        if let old = memory.removeValue(forKey: name) {
+            memoryBytes -= old.count
+            memoryOrder.removeAll { $0 == name }
+        }
+        memory[name] = data
+        memoryOrder.append(name)
+        memoryBytes += data.count
+        while memoryOrder.count > 1, memoryBytes > Self.mostMemoryBytes {
+            let first = memoryOrder.removeFirst()
+            if let gone = memory.removeValue(forKey: first) { memoryBytes -= gone.count }
+        }
+    }
+
+    private func cacheURL(for name: String) -> URL? {
+        guard WebAssetNames.isWebAsset(name), !name.contains("/"), let folder else { return nil }
+        return folder.appendingPathComponent(name)
     }
 
     /// Whether `name` is being fetched now.
@@ -56,12 +96,19 @@ public final class WebAssets {
 
     /// Fetches `url` into `name` unless it is here, on its way, or failed a moment ago.
     /// `convert` turns what came back into the file to keep (a stylesheet into its font).
+    /// This device's cache is looked in first, off the main actor, so a renderer that asks
+    /// while it draws never waits for the disk; what is found there arrives as a fetch does.
     func fetch(_ name: String, from url: URL, convert: (@Sendable (Data, @escaping Transport) async throws -> Data)? = nil) {
-        guard data(named: name) == nil, !inFlight.contains(name) else { return }
+        guard remembered(name) == nil, !inFlight.contains(name) else { return }
         if let when = failed[name], Date().timeIntervalSince(when) < Self.retryAfter { return }
         inFlight.insert(name)
         let transport = transport
+        let cached = cacheURL(for: name)
         Task { [weak self] in
+            if let cached, let data = await Self.read(cached), !data.isEmpty {
+                self?.arrived(name, data, fromCache: true)
+                return
+            }
             var result: Data?
             do {
                 let fetched = try await transport(url)
@@ -73,7 +120,11 @@ public final class WebAssets {
         }
     }
 
-    private func arrived(_ name: String, _ data: Data?) {
+    private nonisolated static func read(_ url: URL) async -> Data? {
+        await Task.detached(priority: .userInitiated) { try? Data(contentsOf: url) }.value
+    }
+
+    private func arrived(_ name: String, _ data: Data?, fromCache: Bool = false) {
         inFlight.remove(name)
         guard let data, !data.isEmpty else {
             failed[name] = Date()
@@ -83,12 +134,47 @@ public final class WebAssets {
             failed[name] = Date()
             return
         }
-        memory[name] = data
-        if let folder {
-            try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-            try? data.write(to: folder.appendingPathComponent(name), options: .atomic)
+        remember(data, named: name)
+        if !fromCache, let folder {
+            let file = folder.appendingPathComponent(name)
+            Task.detached(priority: .utility) { Self.write(data, to: file, in: folder) }
         }
         NotificationCenter.default.post(name: Self.didArrive, object: name)
+    }
+
+    /// Writes a fetched file into the cache, then deletes the files used longest ago while
+    /// the cache holds more than `mostDiskBytes`.
+    nonisolated static func write(_ data: Data, to file: URL, in folder: URL, limit: Int = mostDiskBytes) {
+        let files = FileManager.default
+        try? files.createDirectory(at: folder, withIntermediateDirectories: true)
+        try? data.write(to: file, options: .atomic)
+        trim(folder, to: limit)
+    }
+
+    nonisolated static func trim(_ folder: URL, to limit: Int) {
+        let keys: Set<URLResourceKey> = [.contentModificationDateKey, .fileSizeKey]
+        guard let contents = try? FileManager.default.contentsOfDirectory(
+            at: folder, includingPropertiesForKeys: Array(keys), options: [.skipsHiddenFiles]
+        ) else { return }
+        var entries = contents.compactMap { url -> (url: URL, date: Date, size: Int)? in
+            guard let values = try? url.resourceValues(forKeys: keys) else { return nil }
+            return (url, values.contentModificationDate ?? .distantPast, values.fileSize ?? 0)
+        }
+        var total = entries.reduce(0) { $0 + $1.size }
+        guard total > limit else { return }
+        entries.sort { $0.date < $1.date }
+        for entry in entries where total > limit {
+            try? FileManager.default.removeItem(at: entry.url)
+            total -= entry.size
+        }
+    }
+
+    /// A file for a renderer that is drawing. A host that fetches (a live Viewer, the
+    /// player) redraws when something arrives, so it is given only what is in memory and the
+    /// cache is read off the main actor by `fetch`. One that does not (pictures, papertool)
+    /// draws once and must be the same every time, so it reads the cache now.
+    private func cached(_ name: String, fetches: Bool) -> Data? {
+        fetches ? remembered(name) : data(named: name)
     }
 
     // MARK: Icons
@@ -100,7 +186,7 @@ public final class WebAssets {
     public func glyph(_ icon: IconName, weight: Double, assets: [String: Data], fetches: Bool) -> VectorGlyph? {
         guard let name = MaterialSymbols.assetName(icon, weight: weight) else { return nil }
         if let known = glyphs[name] { return known }
-        guard let data = assets[name] ?? data(named: name) else {
+        guard let data = assets[name] ?? cached(name, fetches: fetches) else {
             if fetches, MaterialSymbols.known.contains(icon.name), let url = MaterialSymbols.url(icon, weight: weight) {
                 fetch(name, from: url)
             }
@@ -124,7 +210,7 @@ public final class WebAssets {
               let style = GoogleFonts.style(of: family, weight: weight, italic: italic)
         else { return nil }
         let asset = GoogleFonts.assetName(family: family, style: style)
-        if let data = assets[asset] ?? data(named: asset) {
+        if let data = assets[asset] ?? cached(asset, fetches: fetches) {
             FontBook.register(data, named: asset)
         } else if fetches, let css = GoogleFonts.cssURL(family: family, style: style) {
             fetch(asset, from: css) { stylesheet, transport in

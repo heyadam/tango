@@ -190,28 +190,51 @@ public final class LayerRenderer {
         CATransaction.commit()
         let staged = pendingScenes
         pendingScenes = []
-        for item in staged { draw(item.scene, on: item.surface, size: item.size) }
         let shaders = pendingShaders
         pendingShaders = []
+        let blurred = pendingBackdrops
+        pendingBackdrops = []
         // What only reads the views inside it is drawn first, innermost first. Then, back to
         // front, whatever reads what is behind it: blurring views, and shaders that ask.
         var glass: [(surface: ShaderSurface, shader: ResolvedShader, size: CGSize, view: CALayer)] = []
+        var plain: [(surface: ShaderSurface, shader: ResolvedShader, size: CGSize, view: CALayer)] = []
         for item in shaders {
-            if ShaderSource.interface(of: item.shader.source).readsBehind { glass.append(item) } else {
-                item.surface.draw(item.shader, size: item.size, scale: contentsScale)
-            }
+            if ShaderSource.interface(of: item.shader.source).readsBehind { glass.append(item) } else { plain.append(item) }
         }
-        let blurred = pendingBackdrops
-        pendingBackdrops = []
+        // A picture of what is behind a view is taken on the CPU, so what the GPU drew
+        // before it has to be finished first, whether or not this renderer waits.
+        let readBack = !blurred.isEmpty || !glass.isEmpty
+        let waits = waitsForGPU || readBack
+        for item in staged { draw(item.scene, on: item.surface, size: item.size, synchronous: waits) }
+        for item in plain { item.surface.draw(item.shader, size: item.size, scale: contentsScale, synchronous: waits) }
         for item in blurred { drawBackdrop(item.backdrop, behind: item.view, radius: item.radius) }
         // Sync visits a view before the views in it, so the reverse of innermost first is back to front.
-        for item in glass.reversed() {
+        for (index, item) in glass.reversed().enumerated() {
             let scale = min(max(contentsScale.isFinite ? contentsScale : 1, 0.25), LayerRenderer.behindScale)
             let texture = picture(behind: item.view, margin: LayerRenderer.behindMargin, scale: scale).flatMap { taken in
                 ShaderCompiler.shared?.texture(from: taken.context)
             }
-            item.surface.draw(item.shader, size: item.size, scale: contentsScale, behind: texture, margin: LayerRenderer.behindMargin)
+            // Only the last one drawn is read by no picture after it.
+            let last = index == glass.count - 1
+            item.surface.draw(
+                item.shader, size: item.size, scale: contentsScale, behind: texture, margin: LayerRenderer.behindMargin,
+                synchronous: waitsForGPU || !last
+            )
         }
+    }
+
+    /// Whether drawing scene and shader views waits until the GPU has finished each frame.
+    /// On (the default) for everything that reads a picture back right after a frame:
+    /// `ViewerSnapshot`, papertool, recordings, thumbnails and tests. A host that only shows
+    /// its frames (a live Viewer's display link, the player) turns it off, and its frames
+    /// wait only until the GPU has them scheduled, which is enough for Core Animation to
+    /// show them; whatever reads what is behind a view (glass, a blur) still waits for what
+    /// it reads. Call `finishGPUWork` before reading pixels after a frame that did not wait.
+    public var waitsForGPU = true
+
+    /// Waits until everything drawn so far is finished on the GPU.
+    public func finishGPUWork() {
+        ShaderCompiler.shared?.finishWork()
     }
 
     // MARK: Scenes
@@ -224,7 +247,7 @@ public final class LayerRenderer {
     /// What reads model files: one for the device, so a file is read once.
     private var models: SceneModels? { SceneRendering.shared?.models }
 
-    private func draw(_ scene: SceneUse, on surface: SceneSurface, size: CGSize) {
+    private func draw(_ scene: SceneUse, on surface: SceneSurface, size: CGSize, synchronous: Bool) {
         // Where each model's file is now: another file under the same name is another picture.
         var files: [String: URL] = [:]
         var stamp = Hasher()
@@ -234,7 +257,7 @@ public final class LayerRenderer {
             stamp.combine(object.id)
             stamp.combine(url)
         }
-        surface.draw(scene, size: size, scale: contentsScale, models: stamp.finalize()) { [models] object in
+        surface.draw(scene, size: size, scale: contentsScale, models: stamp.finalize(), synchronous: synchronous) { [models] object in
             files[object.id].flatMap { models?.model(at: $0).parts } ?? []
         }
     }
@@ -911,6 +934,9 @@ public final class LayerRenderer {
                 reportedFonts.removeAll()
                 reportedGeneration = FontBook.generation
             }
+            // A cable can name a new family every frame: what was heard is forgotten past a
+            // few hundred faces, and only means some are heard again.
+            if reportedFonts.count >= Self.mostReportedFonts { reportedFonts.removeAll() }
             if reportedFonts.insert("\(family)|\(GoogleFonts.weight(weight))|\(italic)").inserted { onFont?(family, weight, italic) }
         }
         return FontBook.font(family: family, size: size, weight: weight, italic: italic)
@@ -943,6 +969,10 @@ public final class LayerRenderer {
     }
     private var reportedFonts: Set<String> = []
     private var reportedGeneration = -1
+    /// How many faces a renderer remembers having reported.
+    static let mostReportedFonts = 512
+    /// How many faces it remembers now; for tests.
+    var reportedFontCount: Int { reportedFonts.count }
 
     /// Hears every face again on the next render: after a fetch failed, say, or when the
     /// document's assets changed.
@@ -973,15 +1003,20 @@ public final class LayerRenderer {
         let pixelWidth = max(min(Int((width * effectiveScale).rounded(.up)), Self.maxIconPixels), 1)
         let pixelHeight = max(min(Int((height * effectiveScale).rounded(.up)), Self.maxIconPixels), 1)
         let key = "\(icon.value)|\(weight.whole)|\(color.hex)|\(pixelWidth)x\(pixelHeight)"
-        if let cached = symbolCache[key] { return cached }
+        if let cached = symbolCache.image(for: key) { return cached }
         let glyph = icon.set == .lucide ? LucideIcons.glyph(icon.name, weight: weight) : iconProvider?(icon, weight)
         guard let glyph, let rendered = glyph.image(width: pixelWidth, height: pixelHeight, color: color.cgColor) else { return nil }
-        if symbolCache.count > 400 { symbolCache.removeAll() }
-        symbolCache[key] = rendered
+        symbolCache.insert(rendered, for: key)
         return rendered
     }
 
-    private var symbolCache: [String: CGImage] = [:]
+    /// Drawn icons and symbols, the one used longest ago let go first: one at a time, not
+    /// all at once, which drew every icon of a busy screen again on the next frame.
+    private var symbolCache = ImageCache(mostBytes: LayerRenderer.mostSymbolBytes, mostEntries: 400)
+    /// How many bytes of drawn icons and symbols a renderer keeps.
+    static let mostSymbolBytes = 32 * 1024 * 1024
+    /// What the drawn icons and symbols hold now; for tests.
+    var symbolCacheUse: (entries: Int, bytes: Int) { (symbolCache.count, symbolCache.bytes) }
 
     /// A system symbol drawn in one color, sized to the layer's height.
     private func symbolImage(_ name: String, weight: Double, color: ColorValue, height: Double) -> CGImage? {
@@ -992,7 +1027,7 @@ public final class LayerRenderer {
         let rawPixels = (height * Double(safeContentsScale)).rounded(.up)
         let pixels = rawPixels.isFinite ? max(min(Int(min(rawPixels, limit)), Self.maxIconPixels), 1) : Self.maxIconPixels
         let key = "\(name)|\(weight.whole)|\(color.hex)|\(pixels)"
-        if let cached = symbolCache[key] { return cached }
+        if let cached = symbolCache.image(for: key) { return cached }
         let pointSize = min(height, limit) * 0.8
         guard pointSize > 0 else { return nil }
         #if canImport(AppKit)
@@ -1050,12 +1085,11 @@ public final class LayerRenderer {
             image.draw(in: CGRect(origin: .zero, size: size))
         }.cgImage
         #endif
-        if symbolCache.count > 400 { symbolCache.removeAll() }
-        symbolCache[key] = rendered
+        if let rendered { symbolCache.insert(rendered, for: key) }
         return rendered
     }
 
-    private func applyShadow(_ node: ResolvedLayer, to layer: CALayer, path: CGPath) {
+    private func applyShadow(_ node: ResolvedLayer, to layer: CALayer, path: @autoclosure () -> CGPath) {
         let radius = max(finite(node.value(.shadowRadius).numberValue), 0)
         guard radius > 0 else {
             layer.shadowOpacity = 0
@@ -1068,7 +1102,7 @@ public final class LayerRenderer {
         layer.shadowOpacity = Float(min(max(finite(color.alpha, or: 1), 0), 1))
         layer.shadowRadius = radius
         layer.shadowOffset = CGSize(width: finite(offset.x), height: finite(offset.y))
-        layer.shadowPath = path
+        layer.shadowPath = path()
     }
 
     private func fontWeight(_ value: Double) -> PlatformFont.Weight {
@@ -1097,5 +1131,47 @@ extension ColorValue {
             blue: component(blue),
             alpha: component(alpha, fallback: 1)
         )
+    }
+}
+
+/// Pictures kept by a name, the one used longest ago let go first, held to a number of
+/// entries and of bytes. A picture larger than the bytes allowed is still kept, alone.
+struct ImageCache {
+    let mostBytes: Int
+    let mostEntries: Int
+    private var images: [String: (image: CGImage, cost: Int)] = [:]
+    private var order: [String] = []
+    private(set) var bytes = 0
+
+    init(mostBytes: Int, mostEntries: Int) {
+        self.mostBytes = mostBytes
+        self.mostEntries = mostEntries
+    }
+
+    var count: Int { images.count }
+
+    /// The picture, which now counts as just used.
+    mutating func image(for key: String) -> CGImage? {
+        guard let entry = images[key] else { return nil }
+        if order.last != key, let index = order.firstIndex(of: key) {
+            order.remove(at: index)
+            order.append(key)
+        }
+        return entry.image
+    }
+
+    mutating func insert(_ image: CGImage, for key: String) {
+        if let old = images.removeValue(forKey: key) {
+            bytes -= old.cost
+            order.removeAll { $0 == key }
+        }
+        let cost = max(image.bytesPerRow * image.height, image.width * image.height * 4)
+        images[key] = (image, cost)
+        order.append(key)
+        bytes += cost
+        while order.count > 1, order.count > mostEntries || bytes > mostBytes {
+            let first = order.removeFirst()
+            if let gone = images.removeValue(forKey: first) { bytes -= gone.cost }
+        }
     }
 }

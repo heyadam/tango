@@ -1,5 +1,7 @@
 import CoreGraphics
+import CryptoKit
 import Foundation
+import ImageIO
 import PaperEngine
 import PaperModel
 
@@ -18,13 +20,40 @@ public final class PictureStore {
 
     // MARK: Decoding
 
-    /// A picture file's bytes as a picture, or nil when they are not one.
+    /// A picture file's bytes as a picture, or nil when they are not one. A photo whose
+    /// file says it is stored turned (EXIF orientation, as a phone's camera writes it) is
+    /// turned upright, on both platforms: `UIImage.cgImage` hands back the pixels as stored.
     public nonisolated static func decode(_ data: Data) -> CGImage? {
+        if let upright = uprightIfTurned(data) { return upright }
         #if canImport(AppKit)
         return NSImage(data: data)?.cgImage(forProposedRect: nil, context: nil, hints: nil)
         #else
         return UIImage(data: data)?.cgImage
         #endif
+    }
+
+    /// The picture drawn upright when its file says it is stored turned, or nil when it is
+    /// not turned (or ImageIO cannot read it).
+    nonisolated static func uprightIfTurned(_ data: Data) -> CGImage? {
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil), CGImageSourceGetCount(source) > 0,
+              let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+              let orientation = (properties[kCGImagePropertyOrientation] as? NSNumber)?.intValue, orientation > 1, orientation <= 8,
+              let width = (properties[kCGImagePropertyPixelWidth] as? NSNumber)?.intValue,
+              let height = (properties[kCGImagePropertyPixelHeight] as? NSNumber)?.intValue, width > 0, height > 0
+        else { return nil }
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceThumbnailMaxPixelSize: max(width, height),
+            kCGImageSourceShouldCacheImmediately: true,
+        ]
+        return CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
+    }
+
+    /// What a decoded picture costs to keep, in bytes.
+    nonisolated static func cost(of picture: CGImage?) -> Int {
+        guard let picture else { return 0 }
+        return max(picture.bytesPerRow * picture.height, picture.width * picture.height * 4)
     }
 
     // MARK: Finding a picture
@@ -45,12 +74,20 @@ public final class PictureStore {
 
     // MARK: Assets
 
-    private var decoded: [String: (data: Data, picture: CGImage?)] = [:]
+    private var decoded: [String: (data: Data, picture: CGImage?, cost: Int)] = [:]
+    /// The decoded assets, the one shown longest ago first.
+    private var decodedOrder: [String] = []
+    private var decodedBytes = 0
     /// How many decoded assets are remembered at most.
     static let mostDecoded = 256
+    /// How many bytes of decoded assets are remembered at most; past it the one shown
+    /// longest ago goes first. A picture larger than this alone is still kept, alone.
+    static let mostDecodedBytes = 256 * 1024 * 1024
 
     /// How many times an asset's bytes were made into a picture; for tests.
     private(set) var decodes = 0
+    /// How many bytes the decoded assets hold now; for tests.
+    var decodedCost: Int { decodedBytes }
 
     /// An asset of the document as a picture. A renderer asks on every frame it draws, so
     /// the bytes are decoded once and again only when the asset's bytes change.
@@ -58,15 +95,38 @@ public final class PictureStore {
         guard let data = assets[name] else { return nil }
         if let known = decoded[name], known.data.count == data.count,
            Self.sameStorage(known.data, data) || known.data == data {
+            Self.touch(name, in: &decodedOrder)
             return known.picture
         }
         // Pictures of assets the document no longer has are let go.
-        if decoded.count > assets.count { decoded = decoded.filter { assets[$0.key] != nil } }
-        if decoded.count >= Self.mostDecoded { decoded.removeAll() }
+        if decoded.count > assets.count {
+            for gone in decoded.keys where assets[gone] == nil { forgetDecoded(gone) }
+        }
+        forgetDecoded(name)
         decodes += 1
         let picture = Self.decode(data)
-        decoded[name] = (data, picture)
+        let cost = Self.cost(of: picture)
+        decoded[name] = (data, picture, cost)
+        decodedOrder.append(name)
+        decodedBytes += cost
+        // The one shown longest ago goes first, one at a time: never all at once, which made
+        // every picture of a large document decode again on the next frame.
+        while decodedOrder.count > 1, decodedOrder.count > Self.mostDecoded || decodedBytes > Self.mostDecodedBytes {
+            forgetDecoded(decodedOrder[0])
+        }
         return picture
+    }
+
+    private func forgetDecoded(_ name: String) {
+        guard let gone = decoded.removeValue(forKey: name) else { return }
+        decodedBytes -= gone.cost
+        decodedOrder.removeAll { $0 == name }
+    }
+
+    private static func touch(_ name: String, in order: inout [String]) {
+        guard order.last != name, let index = order.firstIndex(of: name) else { return }
+        order.remove(at: index)
+        order.append(name)
     }
 
     private nonisolated static func sameStorage(_ a: Data, _ b: Data) -> Bool {
@@ -75,27 +135,35 @@ public final class PictureStore {
 
     // MARK: Kept pictures
 
-    private var keptPictures: [String: CGImage] = [:]
+    private var keptPictures: [String: (picture: CGImage, cost: Int)] = [:]
     private var keptOrder: [String] = []
+    private var keptBytes = 0
     /// How many fetched and made pictures are kept; the one shown longest ago goes first.
     public static let mostKept = 64
+    /// How many bytes of fetched and made pictures are kept at most, the same way.
+    public static let mostKeptBytes = 192 * 1024 * 1024
+    /// How many bytes the kept pictures hold now; for tests.
+    var keptCost: Int { keptBytes }
 
     /// A kept picture, which now counts as just shown.
     public func kept(named name: String) -> CGImage? {
-        guard let picture = keptPictures[name] else { return nil }
-        if keptOrder.last != name {
-            keptOrder.removeAll { $0 == name }
-            keptOrder.append(name)
-        }
-        return picture
+        guard let entry = keptPictures[name] else { return nil }
+        Self.touch(name, in: &keptOrder)
+        return entry.picture
     }
 
     public func keep(_ picture: CGImage, named name: String) {
-        keptPictures[name] = picture
-        keptOrder.removeAll { $0 == name }
+        if let old = keptPictures.removeValue(forKey: name) {
+            keptBytes -= old.cost
+            keptOrder.removeAll { $0 == name }
+        }
+        let cost = Self.cost(of: picture)
+        keptPictures[name] = (picture, cost)
         keptOrder.append(name)
-        while keptOrder.count > Self.mostKept {
-            keptPictures[keptOrder.removeFirst()] = nil
+        keptBytes += cost
+        while keptOrder.count > 1, keptOrder.count > Self.mostKept || keptBytes > Self.mostKeptBytes {
+            let first = keptOrder.removeFirst()
+            if let gone = keptPictures.removeValue(forKey: first) { keptBytes -= gone.cost }
         }
     }
 
@@ -119,7 +187,31 @@ public final class PictureStore {
 /// The pictures that views of extensions draw. A drawing names one as
 /// `ext:<extension id>/<path>`, and it is looked for among that extension's files only.
 public enum ExtensionImages {
-    private static let cache = NSCache<NSString, CGImage>()
+    /// Decoded pictures by what is in their file, so two files of the same length (an
+    /// extension changed in place, its version not) are never mistaken for each other.
+    private static let cache: NSCache<NSString, CGImage> = {
+        let cache = NSCache<NSString, CGImage>()
+        cache.totalCostLimit = mostBytes
+        return cache
+    }()
+    /// How many bytes of decoded pictures are kept at most.
+    static let mostBytes = 64 * 1024 * 1024
+
+    /// The digest of each file last asked for, by extension and path, with its bytes (an
+    /// extension's files are small, and holding them keeps their memory from being used for
+    /// other bytes): a drawing asks every frame, and they are hashed again only when they change.
+    private static var digests: [String: (data: Data, digest: String)] = [:]
+
+    static func digest(of data: Data, at place: String) -> String {
+        if let known = digests[place], known.data.count == data.count,
+           known.data.withUnsafeBytes({ first in data.withUnsafeBytes { first.baseAddress == $0.baseAddress } }) {
+            return known.digest
+        }
+        let digest = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+        if digests.count >= 512 { digests.removeAll() }
+        digests[place] = (data, digest)
+        return digest
+    }
 
     public static func image(_ name: String, in registry: PatchRegistry?) -> CGImage? {
         guard name.hasPrefix("ext:"), let registry else { return nil }
@@ -127,10 +219,10 @@ public enum ExtensionImages {
         guard let slash = rest.firstIndex(of: "/") else { return nil }
         let id = String(rest[..<slash]), path = String(rest[rest.index(after: slash)...])
         guard let member = registry.extensions.member(id), member.isAvailable, let data = member.package.files[path] else { return nil }
-        let key = "\(id) \(member.package.version) \(path) \(data.count)" as NSString
+        let key = digest(of: data, at: "\(id)/\(path)") as NSString
         if let known = cache.object(forKey: key) { return known }
         guard let image = PictureStore.decode(data) else { return nil }
-        cache.setObject(image, forKey: key)
+        cache.setObject(image, forKey: key, cost: PictureStore.cost(of: image))
         return image
     }
 }

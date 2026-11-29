@@ -446,7 +446,11 @@ public final class ViewerView: NSView {
             dt = min(max(link.duration, 1.0 / 240.0), 1.0 / 30.0)
         }
         lastTimestamp = link.targetTimestamp
+        // A frame the display link draws is only shown: the main thread does not wait for
+        // the GPU to finish it, unless it is being recorded, which reads it back at once.
+        renderer.waitsForGPU = recorder != nil
         advance(by: dt, recordingAt: CACurrentMediaTime() - recordingStart)
+        renderer.waitsForGPU = true
         // A touch that just lifted is still fading out of the recording.
         if !runtime.needsAnotherFrame, lifted == nil, !isReplaying, agentFade == nil {
             link.isPaused = true

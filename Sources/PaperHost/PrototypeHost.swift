@@ -203,9 +203,13 @@ public final class PrototypeHost {
 
     public var needsAnotherFrame: Bool { runtime.needsAnotherFrame }
 
-    /// Runs one frame and draws it. Returns whether another is wanted.
+    /// Runs one frame and draws it. Returns whether another is wanted. `waits` off is for
+    /// a display link, whose frames are only shown: the main thread does not wait for the
+    /// GPU to finish drawing scene and shader views (`LayerRenderer.waitsForGPU`).
     @discardableResult
-    public func step(dt: Double) -> Bool {
+    public func step(dt: Double, waits: Bool = true) -> Bool {
+        renderer.waitsForGPU = waits
+        defer { renderer.waitsForGPU = true }
         runtime.tick(dt: dt)
         for effect in runtime.takeEffects() { onEffect?(effect) }
         // An edit gave the device another size: the screen is fitted again, or it would
@@ -288,6 +292,8 @@ public final class PrototypeHost {
         context.scaleBy(x: 1, y: -1)
         #endif
         context.scaleBy(x: scale, y: scale)
+        // A frame a display link drew may still be on the GPU.
+        renderer.finishGPUWork()
         layer.render(in: context)
         return context.makeImage()
     }
