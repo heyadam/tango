@@ -1,0 +1,413 @@
+# Tango Codebase Improvement Plan
+
+> Multi-agent execution plan and progress tracker derived from the full-codebase audit (`~82.7k` lines across `PaperModel`, `PaperEngine`, `PaperRender`, `PaperHost`, `PaperLink`, `PaperPlayer`, `PaperEditor`, and `papertool`).
+
+## How Agents Should Use This File
+
+1. **Claim a Work Package** by marking its status `[~]` in the Progress Dashboard and noting your agent/branch in the `Notes` column before editing files.
+2. **Respect file ownership** — packages in the same wave are scoped to disjoint files so subagents can run in parallel without merge conflicts. If a package needs to touch a file owned by another active package, coordinate first.
+3. **Follow the Guardrails below** so fixes don't regress intentional behavior (synchronous snapshots, zero-config localhost MCP, notarized DMG scripts).
+4. **Verify before marking `[x]`**:
+   - Run `swift test` after every change.
+   - If you touched `PaperModel`, `PaperEngine`, `PaperRender`, `PaperHost`, `PaperLink`, or `PaperPlayer`, also verify the iOS player builds:
+     ```bash
+     xcodebuild -project Tango.xcodeproj -scheme TangoPlayer -destination 'platform=iOS Simulator,name=iPhone 17 Pro,OS=27.0' -derivedDataPath build build
+     ```
+   - If you modified `Package.swift` or `project.yml`, run `xcodegen generate` and verify both `Tango` and `TangoPlayer` schemes build.
+   - Add regression tests for every bug or security fix.
+5. **Update checkboxes** inside the package and mark the Progress Dashboard `[x]` with a short summary of what changed and what tests ran.
+
+---
+
+## Guardrails & Intentional Non-Goals (Gut-Check Exclusions)
+
+Do **not** "fix" these unless explicitly requested by the user:
+
+- **Do NOT add mandatory bearer-token auth to `AgentListener`**: Zero-config `claude mcp add --transport http tango http://127.0.0.1:47821/mcp` is an intentional UX choice documented in `AGENTS.md` (browsers are blocked via `Host` + `Origin`). Harden the HTTP parser, socket lifecycle, and DoS limits instead; keep token auth as an optional future decision.
+- **Do NOT remove `JSContextGroupSetExecutionTimeLimit` from `Script.swift`**: There is no public JavaScriptCore API to terminate infinite JS loops, and Tango ships as a notarized DMG outside the Mac App Store. Fix the bugs *around* it (`ContinuousClock`, array bounds, cycle limits, `JSON.stringify` safety).
+- **Do NOT change `PaperLink` TLS 1.2 PSK to `ECDHE_PSK`**: Apple's `Network.framework` (`tls_ciphersuite_t`) does not expose `ECDHE_PSK`, and the threat model is local peer-to-peer prototype previewing.
+- **Do NOT blindly make `VideoStills` or `SceneRenderer`/`ShaderRenderer` async-only**: `ViewerSnapshot`, `papertool`, `PrototypeRecorder`, and glass/blur backdrops rely on synchronous frame availability. Keep synchronous behavior opt-in/preserved for snapshots and recordings while eliminating stalls and races on live interactive frames.
+- **Do NOT do cosmetic god-file splitting** (`Runtime.swift`, `CanvasView.swift`, `PatchEditorView.swift`): Only split files when it removes real duplication, fixes module rebuild invalidation (`PaperGallery`), or unlocks compile-time validation (`.metal` shader files).
+
+---
+
+## Progress Dashboard
+
+Status legend: `[ ]` Todo · `[~]` In Progress · `[x]` Done · `[-]` Deferred
+
+| ID | Wave | Title | Status | Parallel With | Notes |
+|---|---|---|---|---|---|
+| **W1.1** | 1 | Network, AI Key & Extension Security Hardening | `[ ]` | W1.2–W1.6 | |
+| **W1.2** | 1 | `AgentListener` HTTP Parser & Socket Lifecycle Fixes | `[ ]` | W1.1, W1.3–W1.6 | |
+| **W1.3** | 1 | Engine Crash, `NaN`, JSC Bridge & Concurrency Fixes | `[ ]` | W1.1–W1.2, W1.4–W1.6 | |
+| **W1.4** | 1 | Render Memory Safety (`SceneModels` UAF), `NaN` & Video Timer Leaks | `[ ]` | W1.1–W1.3, W1.5–W1.6 | |
+| **W1.5** | 1 | Hardware (`DeviceServices`), `ViewerView`, Keychain & Extension Atomicity | `[ ]` | W1.1–W1.4, W1.6 | |
+| **W1.6** | 1 | `PaperLink` Deadlocks, Leaks & Buffer Churn | `[ ]` | W1.1–W1.5 | |
+| **W2.1** | 2 | Assistant Subprocess (`ProcessTransport`/`sidecar.mjs`) & `AppleIntelligence` Lifecycle | `[ ]` | W2.2–W2.5 | |
+| **W2.2** | 2 | Editor Drag/Inspector/Canvas/PatchEditor Performance & UI Bugs | `[ ]` | W2.1, W2.3–W2.5 | |
+| **W2.3** | 2 | Engine `Layout`, `Graph` & `Runtime` Performance & State Leaks | `[ ]` | W2.1–W2.2, W2.4–W2.5 | |
+| **W2.4** | 2 | Host Caches (`VideoFiles`, `WebAssets`, `PictureStore`) & GPU Stalls/Thrashing | `[ ]` | W2.1–W2.3, W2.5 | |
+| **W2.5** | 2 | `AssistantToolbox` Bugfixes & `DocumentStore` Transaction/Leak Fixes | `[ ]` | W2.1–W2.4 | |
+| **W3.1** | 3 | Slim `AGENTS.md` (176 KB → <15 KB + `docs/*.md`) | `[ ]` | W3.2–W3.5 | |
+| **W3.2** | 3 | Extract `PaperGallery` out of `PaperEngine` + Move `PatchGuide` & `Reference*` | `[ ]` | W3.1 | Run alone for `Package.swift` |
+| **W3.3** | 3 | Parameterize `DocumentCommands` & Eliminate Selection-Hijacking in `AssistantToolbox` | `[ ]` | W3.1, W3.4–W3.5 | After W2.5 |
+| **W3.4** | 3 | Consolidate AI HTTP/SSE Stacks & Canonicalize `sidecar.mjs` Tool Schemas | `[ ]` | W3.1, W3.3, W3.5 | After W1.1 & W2.1 |
+| **W3.5** | 3 | Build, Test Isolation, Performance Test Hygiene & GitHub CI | `[ ]` | W3.1, W3.3–W3.4 | After W3.2 |
+| **W4.1** | 4 | Unify `ViewerSnapshot` & `ViewerView` onto `PrototypeHost` | `[ ]` | W4.2 | After W1.5, W2.4 |
+| **W4.2** | 4 | Extract `.metal` Shaders out of `SceneRenderer.swift` for Compile-Time Checking | `[ ]` | W4.1 | After W2.4 |
+| **W4.3** | 4 | iOS `PaperPlayer` Lifecycle, Backgrounding, Main-Thread Jank & Missing Features | `[ ]` | W4.2 | After W4.1 |
+
+---
+
+## Wave 1 — Security, Crashes, Data Races & Hardware Leaks (Highest ROI)
+
+All 6 packages in Wave 1 touch mostly disjoint files and can be executed in parallel by subagents.
+
+### W1.1 — Network, AI Key & Extension Security Hardening
+**Files:** `Sources/PaperHost/PrototypeNetwork.swift`, `Sources/PaperHost/WebAssets.swift`, `Sources/PaperModel/Extension.swift`, `Sources/PaperEditor/ExtensionNetwork.swift`, `Sources/PaperEditor/AIService.swift`
+
+- [ ] **`PrototypeNetwork.send`** (`PrototypeNetwork.swift:51-84`):
+  - Restrict URL scheme strictly to `http` and `https` with non-nil `host` (blocks `file://` and `data://` local file exfiltration); re-enforce `http`/`https` inside `RedirectGuard`.
+  - Switch `PrototypeNetwork.session` from `.default` to `.ephemeral` (no shared cookies, credential storage, or disk cache across prototypes).
+  - Add a streaming response byte cap (matching `ExtensionNetwork`'s 10 MB limit) and return a cancellation handle / `URLSessionDataTask` so restarting/closing a prototype cancels in-flight requests.
+- [ ] **Incomplete `isLoopback`** (`Extension.swift:148-151, 197, 352-355`):
+  - Expand `ExtensionManifest.isLoopback` to cover `127.0.0.0/8`, `0.0.0.0`, `::1`, `[::1]`, `::ffff:127.0.0.0/8`, trailing-dot `localhost.`, and `*.localhost`.
+  - Ensure `ExtensionManifest.isHostPattern` rejects loopback/link-local/metadata IP literals for secrets.
+- [ ] **`WebAssets.fetchFromGoogle`** (`WebAssets.swift:143-154`):
+  - Use a custom `URLSession` delegate that re-checks the Google Fonts/Icons host allowlist on redirects and aborts responses exceeding the size limit *while streaming* rather than buffering first.
+- [ ] **Cross-provider API key leak** (`AIService.swift:240, 280-318`):
+  - Enforce `request.provider == .openAI` for `.image`, `.speech`, and cloud `.transcription` before reading keys from `AIKeys` or building requests (prevents sending Anthropic keys to `api.openai.com`).
+- [ ] **`ExtensionNetwork.scrub` infinite loop & `Transfer` hardening** (`ExtensionNetwork.swift:202-207, 232-300`):
+  - Advance `searchStart` past the replaced `"[key]"` range in the binary `scrub` loop so secrets that are substrings of `"[key]"` cannot hang the thread forever.
+  - In `Transfer`: check `expectedContentLength > largestAnswer` in `didReceive response`, check `body.count + data.count > largestAnswer` *before* appending, early-return once `tooLarge == true`, replace `@unchecked Sendable` unsynchronized state with `Mutex`, and wrap `send` in `withTaskCancellationHandler` to cancel `URLSessionDataTask`.
+- [ ] **Tests**: Add unit tests for `file://` rejection, `.ephemeral` isolation, size-cap abort, `127.0.0.2`/`foo.localhost` loopback detection, `aiImage`/`aiSpeech` with `"claude-..."` model, and `ExtensionNetwork.scrub` with secret `"key"`.
+
+---
+
+### W1.2 — `AgentListener` HTTP Parser & Socket Lifecycle Fixes
+**Files:** `Sources/PaperEditor/AgentListener.swift`, `Tests/PaperEditorTests/AgentServerTests.swift` (or new `AgentListenerTests.swift`)
+
+- [ ] **HTTP parser hardening** (`AgentListener.swift:24-86`):
+  - Enforce `headerLimit` *before* slicing headers even when `\r\n\r\n` arrives in the same chunk (e.g., `end.lowerBound - data.startIndex <= headerLimit`).
+  - Reject any request containing `Transfer-Encoding` unconditionally (even when `Content-Length` is also present — fixes CL.TE smuggling).
+  - Reject duplicate `Content-Length`, `Host`, or `Origin` headers instead of silently overwriting in a dictionary.
+  - Harden `HTTPRequest.isLoopback`: do not strip arbitrary text before `://`, do not silently discard trailing characters after `]`, and validate numeric port digits strictly.
+- [ ] **Fix truncated response on client half-close** (`AgentListener.swift:173-193`):
+  - When `finished == true` after enqueueing `connection.send(...)`, defer `connection.cancel()` to `.contentProcessed` (matching line 184–186) instead of cancelling immediately on the next loop iteration.
+- [ ] **Connection & slowloris limits** (`AgentListener.swift:144-196`):
+  - Cap concurrent open connections (e.g. 32) and add an idle/read timeout so stalled sockets can't hold 32 MB buffers indefinitely.
+- [ ] **Tests**: Add unit tests covering CL.TE smuggling, oversized single-chunk headers, duplicate headers, crafted `Host` strings (`evil.com://127.0.0.1`, `[::1]evil.com`), and half-closed client response delivery.
+
+---
+
+### W1.3 — Engine Crash, `NaN`, JSC Bridge & Concurrency Fixes
+**Files:** `Sources/PaperModel/Value.swift`, `Sources/PaperModel/Layer.swift`, `Sources/PaperModel/Document.swift`, `Sources/PaperEngine/Script.swift`, `Sources/PaperEngine/Drawing.swift`, `Sources/PaperEngine/Fonts.swift`, `Sources/PaperEngine/Icons.swift`, `Sources/PaperEngine/Layout.swift`, `Sources/PaperEngine/StandardPatches.swift`, `Sources/PaperEngine/Spring.swift`, `Sources/PaperEngine/Navigation.swift`, `Sources/PaperEngine/Runtime.swift`
+
+- [ ] **JavaScriptCore bridge crashes & DoS** (`Script.swift:266-389`, `Drawing.swift:212-380`):
+  - Bound JS array conversion in `value(from:)`: read `length` as `Double`, verify finite and `0...maxArrayLength` (e.g. `10_000`), avoiding negative `toInt32()` range trap and sparse-array OOM.
+  - Add recursion depth cap (e.g. 32) and cycle tracking in `value(from:)` to prevent stack overflow on cyclic JS objects/arrays.
+  - Switch timeout detection from wall-clock `Date()` to `ContinuousClock.now` (or JSC termination state) so OS sleep/preemption doesn't kill healthy scripts.
+  - Capture built-in `JSON.stringify` at context creation (before user code runs) and use `Object.prototype.hasOwnProperty` in `for...in` so user scripts cannot hijack host marshalling.
+  - Guard `outputs[index]` bounds at `Script.swift:266-269`.
+- [ ] **`NaN` crashes & infinite busy loops**:
+  - Fix `ColorValue.hex` (`Value.swift:66`) to use `clampedFinite(0...1)` instead of `min(max(v, 0), 1)` (eliminates `Int(NaN)` crash).
+  - Guard `NaN`/non-finite inputs in `delay` (`StandardPatches.swift:417-426`, plus cap queue length and fix head-of-line blocking when duration decreases), `easing` (`StandardPatches.swift:718-738`), `Spring.step` (`Spring.swift:44-45`, guard `zeta` overflow), `Navigation` (`Navigation.swift:200-211`), and `evaluateScroll` (`Runtime.swift:1884-1885`).
+  - Complete `settleStoredValues` (`Layer.swift:634-642`, `Document.swift:114-124`) to strip non-finite numbers from `layer.component?.inputs`, `layer.custom?.inputs`, and `layer.shader?.inputs` so `Document.encoded()` can't fail.
+- [ ] **Swift 6 data races**:
+  - Lock reads of `FontBook.generation` (expose a locked static getter instead of unlocked `nonisolated(unsafe)` read in `Layout.swift:301` and `LayerRenderer.swift:830-832`).
+  - Hold `FontBook.lock` (or serialize) around `registerFile` (`Fonts.swift:151-196`), compare content hash instead of `data.count`, and clean up temp font files or deduplicate by hash.
+  - Return immutable `.copy()` `CGPath`s in `Icons.swift:205, 245` (`VectorGlyph: @unchecked Sendable`).
+  - Replace `NSLock` + `nonisolated(unsafe)` mutable statics in `Icons.swift`, `Fonts.swift`, and `Layout.swift` with `Synchronization.Mutex` where clean.
+- [ ] **Small model correctness fixes**:
+  - Guard `Layer.insert` (`Layer.swift:898-904`) so it doesn't return `true` when insertion was skipped for an already-present ID.
+  - Validate `version >= 1` in `Document.init(from:)` (`Document.swift:22-35`).
+- [ ] **Tests**: Add tests for JS negative/sparse/cyclic arrays, `ColorValue.hex` with `NaN`, `delay`/`Spring`/`easing` with `NaN` settling cleanly, and concurrent `FontBook` registration + `TextMeasurer`.
+
+---
+
+### W1.4 — Render Memory Safety (`SceneModels` UAF), `NaN` & Video Timer Leaks
+**Files:** `Sources/PaperRender/SceneModels.swift`, `Sources/PaperRender/LayerRenderer.swift`, `Sources/PaperRender/DrawingRasterizer.swift`, `Sources/PaperRender/VideoRenderer.swift`
+
+- [ ] **Fix ModelIO dangling pointer (UAF)** (`SceneModels.swift:82, 101`):
+  - Bind `let vertexMap = buffer.map()` and `let indexMap = indices.map()` in local variables (with `withExtendedLifetime` if needed) so the maps stay alive for the full vertex/index loops.
+- [ ] **Fix `CALayerInvalidGeometry` `NaN`/`Infinity` crashes** (`LayerRenderer.swift:525, 551, 604, 617, 624, 643, 766, 775, 942-954`):
+  - Route all `CALayer` numeric writes through `finite(_:or:)` *before* `min`/`max` clamping.
+  - In `DrawingRasterizer.swift:115, 166-169`, check all 6 `CGAffineTransform` components (`a, b, c, d, tx, ty`) for finiteness and validate all dash elements are finite and `>= 0` (with at least one `> 0`) and `grown > 0`.
+- [ ] **Fix implicit Core Animation hide flicker** (`LayerRenderer.swift:237-261`):
+  - Wrap `cull` / `isHidden = true` inside `CATransaction.begin(); CATransaction.setDisableActions(true)` before mutating any layer visibility.
+- [ ] **Fix immortal 60Hz `Timer`, orphaned `AVPlayer`, and `VideoStills` race** (`VideoRenderer.swift:20-246`, `LayerRenderer.swift:20-160, 405-444`):
+  - In `VideoPlayer.showSoon()`, capture `timer` in the closure and call `timer.invalidate()` immediately when `self == nil`.
+  - Add `isolated deinit` to `VideoPlayer` and `LayerRenderer` to stop all players and invalidate timers.
+  - Guard `VideoPlayer.statusChanged()` against post-`stop()` callbacks (`guard !stopped else { return }`).
+  - In `LayerRenderer.swift:405-444`, stop & remove `videos[key]` (and `drawings[key]`/`backdrops[key]`) whenever a layer changes kind away from `.video`/custom/backdrop.
+  - In `VideoStills`, serialize access to each `AVAssetImageGenerator` (eliminating concurrent access on timeout) and cancel the timed-out task; avoid calling blocking `VideoStills.shared.picture` on `MainActor` when `playsVideo == true`.
+  - Cap `iconImage`/`symbolImage` in **pixels** (not points) so zoomed Canvas rendering can't allocate 32k×32k bitmaps (`LayerRenderer.swift:884-900`).
+- [ ] **Tests**: Add `LayerRenderer` `NaN`/`Infinity` render test (must not trap), kind-change video cleanup test, and `VideoPlayer` deallocation test.
+
+---
+
+### W1.5 — Hardware (`DeviceServices`), `ViewerView`, Keychain & Extension Atomicity
+**Files:** `Sources/PaperEditor/DeviceServices.swift`, `Sources/PaperEditor/ViewerWindow.swift`, `Sources/PaperEditor/ViewerView.swift`, `Sources/PaperEditor/KeyVault.swift`, `Sources/PaperEditor/ExtensionStore.swift`, `Sources/PaperEditor/ExtensionManagerView.swift`, `Sources/PaperModel/Extension.swift`, `Sources/PaperModel/DocumentPackage.swift`
+
+- [ ] **Fix camera/mic/location/timer leaks when Viewer hides or closes** (`ViewerWindow.swift:37-172`, `ViewerView.swift:192-312`, `DeviceServices.swift`):
+  - Add a dedicated `stop()` / `setActive(_:)` teardown path on `ViewerView` that stops `services`, `ai`, `link`, `recorder`, `modifierMonitor`, and `occlusionObserver`.
+  - Call it on `ViewerPanelController.hide()` / `close()` (and set `panel.contentView = nil` on close) and in `didChangeOcclusionStateNotification` so hiding the Viewer panel turns off camera/mic/location/clock immediately.
+  - Break the `CADisplayLink(target: self, ...)` strong retain cycle using a weak target proxy; complete `ViewerView.isolated deinit` and add `isolated deinit` to `DeviceServices`.
+  - Fix `ViewerView.keyUp` (`:1053-1057`) to not emit orphan `.keyUp` when `isEditingText` consumed `keyDown`.
+  - Fix `ViewerWindow.swift:84-85` export recording move to use atomic replace / copy-fallback and report errors instead of `try? removeItem` + `try? moveItem`.
+- [ ] **Fix `DeviceServices` camera queue race & photo cache** (`DeviceServices.swift:219-262`):
+  - Replace `SessionBox` + two global concurrent queues with a single dedicated serial `DispatchQueue` for `AVCaptureSession.startRunning()`/`stopRunning()`.
+  - Evict oldest photo (FIFO) instead of `photos.removeAll()` at `:250`.
+- [ ] **Fix Keychain data loss & silent removal errors** (`KeyVault.swift:40-63, 158-227`):
+  - Use `SecItemUpdate` first in `KeychainVault.set`, falling back to `SecItemAdd` on `errSecItemNotFound`, and set `kSecAttrAccessibleWhenUnlockedThisDeviceOnly`.
+  - Distinguish `errSecItemNotFound` from auth/locked-keychain errors in `value(for:)`.
+  - Propagate errors from `ExtensionKeys.remove` and `ExtensionKeys.save()` instead of silently orphaning Keychain entries.
+- [ ] **Fix `ExtensionStore` & `PaperExtension` atomicity & TOCTOU** (`ExtensionStore.swift:105-267`, `ExtensionManagerView.swift:258-262, 442-450`, `Extension.swift:437-486`, `DocumentPackage.swift:59-64`):
+  - Make `ExtensionStore.save()` throw; in `link(_:)`, only delete an old installed copy *after* state persistence succeeds.
+  - Use `FileManager.default.replaceItemAt` in `PaperExtension.write(to:)`.
+  - Check root symlink and enforce `PaperExtension.largestSize` against actual read bytes in both `PaperExtension(contentsOf:)` and `DocumentPackage.swift:59-64`.
+  - Hold security-scoped access through `ExtensionReviewSheet` approval and verify the linked folder's manifest matches the reviewed package before linking.
+  - Clear `stateProblem` on successful `load()` and surface directory read errors instead of silently resetting `installed = []`.
+- [ ] **Tests**: Add tests for `KeychainVault` update-in-place, `ExtensionStore.link` rollback on save failure, `DocumentPackage` oversized extension rejection, and `ViewerView` teardown.
+
+---
+
+### W1.6 — `PaperLink` Deadlocks, Leaks & Buffer Churn
+**Files:** `Sources/PaperLink/LinkTransport.swift`, `Sources/PaperLink/LinkOutbox.swift`, `Sources/PaperLink/LinkMessage.swift`, `Sources/PaperLink/LinkKey.swift`
+
+- [ ] **Fix protocol deadlocks** (`LinkOutbox.swift:112, 166`, `LinkTransport.swift:123`):
+  - In `LinkInbox.receive(blob:hash:)`, throw a typed mismatch error instead of silently returning (preventing permanent outbox/inbox deadlock).
+  - In `LinkConnection.send`, surface encode errors (e.g. `tooLarge`) to the caller/state instead of silently dropping with `try?`.
+- [ ] **Fix `NWListener` leak, browser stop & Keychain save** (`LinkTransport.swift:74, 174-175, 253-257`, `LinkKey.swift:87-95`):
+  - Cancel and nil `listener` when `LinkServer` enters `.failed`; don't kill `LinkConnection` immediately on transient `.waiting` if recoverable, or ensure clean state transitions.
+  - Call `onChange?([])` in `LinkBrowser.stop()` and use a unique endpoint identity instead of Bonjour `name`.
+  - Update `KeychainLinkKeyStore.save` to use `SecItemUpdate`-then-`SecItemAdd` and check `OSStatus`.
+- [ ] **Fix `O(F²)` hash-set & `O(n²)` buffer copy churn** (`LinkMessage.swift:107-109`, `LinkOutbox.swift:149, 161`, `LinkTransport.swift:112-113`):
+  - Compute `let needed = update.hashes` once outside loops in `LinkInbox`.
+  - Track a read cursor offset in `LinkConnection.buffer` and compact only once per read batch instead of `Data(self.buffer)` after every frame.
+- [ ] **Tests**: Add `PaperLinkTests` for hash mismatch error handling, oversized frame failure reporting, and multi-frame coalesced buffer reads.
+
+---
+
+## Wave 2 — Runtime/Editor Performance, Lifecycle & Correctness
+
+### W2.1 — Assistant Subprocess (`ProcessTransport`/`sidecar.mjs`) & `AppleIntelligence` Lifecycle
+**Files:** `Sources/PaperEditor/AssistantTransport.swift`, `Sources/PaperEditor/Assistant/sidecar.mjs`, `Sources/PaperEditor/AssistantSession.swift`, `Sources/PaperEditor/AssistantChats.swift`, `Sources/PaperEditor/ChatTransport.swift`, `Sources/PaperEditor/EditorView.swift`, `Sources/PaperHost/AppleIntelligence.swift`
+
+- [ ] **Fix subprocess & task leaks on window close** (`EditorView.swift:61, 261`, `AssistantChats.swift`, `AssistantSession.swift`, `ChatTransport.swift`):
+  - Stop active assistant chats in `EditorView.onDisappear` and add `isolated deinit` cleanup to `AssistantChats` / `AssistantSession` / `ProcessTransport` / `ChatTransport` (cancelling tasks, stopping child processes, resuming pending continuations).
+- [ ] **Fix `ProcessTransport` & `sidecar.mjs` framing/races** (`AssistantTransport.swift:78-266`, `sidecar.mjs:28-52, 269-279`):
+  - Clear `readabilityHandler = nil` on EOF (`data.isEmpty`) to eliminate 100% CPU spin.
+  - Drain remaining buffered `stdout` bytes before closing in `terminationHandler`; in `sidecar.mjs`, flush `stdout` before `process.exit(1)` and guard against duplicate `start` messages.
+  - Move `stdin.write` off `MainActor` onto a dedicated serial writer queue/actor (prevents UI freeze and pipe deadlock on large base64 PNGs).
+  - Cap `LineBuffer.pending` size and parse with a cursor index instead of `O(N²)` `removeSubrange` per line.
+  - Coalesce/serialize concurrent `npm ci` installs in `Application Support/Tango/Assistant` using a single shared in-flight `Task`.
+  - Add a timeout to `findNode()`, escalate `SIGTERM` → `SIGKILL` after grace period in `stop()`, and single-quote `claude.path` in `AssistantSession.signIn()` (`:562-566`).
+  - Fix `sidecar.mjs` `claim()` to pair tool calls by tool-call ID (not `JSON.stringify` order-sensitive fallback).
+- [ ] **Fix `AppleIntelligence` leaks & iOS audio ducking** (`AppleIntelligence.swift:19-65, 125-205, 285-375`):
+  - Add `isolated deinit` cancelling all tasks/voices.
+  - Implement `speechSynthesizer(_:didCancel:)` on `Voice`; deactivate `AVAudioSession` with `.notifyOthersOnDeactivation` when the last voice finishes/cancels/quiets on iOS.
+  - Cancel any existing `tasks[id]`/`voices[id]` before overwriting, and use `defer` so cancellation paths always clear `tasks[id]`.
+  - Ensure `words(in:)` cancels `collected` and calls `analyzer.cancelAndFinishNow()` on error/cancellation, and align `makeObject()`'s missing-image guard with `respond()`.
+- [ ] **Tests**: Add unit tests for `LineBuffer`, `ProcessTransport` EOF/drain/install coalescing, and `AppleIntelligence` task replacement/cancellation.
+
+---
+
+### W2.2 — Editor Drag/Inspector/Canvas/PatchEditor Performance & UI Bugs
+**Files:** `Sources/PaperEditor/DocumentStore.swift`, `Sources/PaperEditor/CanvasView.swift`, `Sources/PaperEditor/PatchEditorView.swift`, `Sources/PaperEditor/InspectorView.swift`, `Sources/PaperEditor/SceneInspector.swift`, `Sources/PaperEditor/ShaderEditorView.swift`, `Sources/PaperEditor/LayerListView.swift`, `Sources/PaperEditor/EditorView.swift`, `Sources/PaperEditor/ExtensionStore.swift`
+
+- [ ] **Decouple `DocumentStore.interactive` from full structural normalization** (`DocumentStore.swift:38-44, 377-392, 479-491`):
+  - For lightweight interactive drags (position/size/node coords/literal sliders), skip full `normalize()`, `settlePublished()`, `usedExtensionIDs` package snapshot, and `scheduleWebAssets()`, running them once on `endInteractive` (or only when topology/shader/component inputs changed).
+  - Avoid building `baseRegistry.with(components:)` twice inside `changing(_:_:)` + `settlePublished`.
+- [ ] **Fix `SceneSections.problem` instantiating `LayerRenderer()` inside `View.body`** (`SceneInspector.swift:52, 77-83`):
+  - Cache model validation results keyed by `(assetName, contentHash)` outside SwiftUI `body`.
+- [ ] **Eliminate SwiftUI re-render storms**:
+  - Extract a shared leaf `LiveValueText` view for `store.liveTick` and remove direct `store.liveTick` reads from `FrameOutputRow`, `ComponentInputRow`, `CustomInputRow`, `PatchInputRow`, `PatchOutputRow`, `SceneInputRow`, and `ShaderInputRow`.
+  - Narrow `EditorView.body` observations by wrapping `CanvasRepresentable`, `PatchEditorRepresentable`, and `ExtensionOfferBar` in subviews so unrelated state changes don't trigger full AppKit redraws.
+  - Pre-compute `layersWithInteractions` and component `useCount` per document revision instead of `O(layers × nodes)` scans inside `LayerRow`/`ComponentRow`.
+  - Stop `EditorView.onAppear` (`:259`) from overwriting global `UserDefaults` `showsCanvas` when opening a multi-screen document.
+- [ ] **Fix `CanvasView` perf & state bugs** (`CanvasView.swift:58, 149-166, 311-353, 414, 1246-1280, 1818-1855`):
+  - Cache resolved component layouts during drag so `CanvasView.resolve` doesn't instantiate a fresh `Runtime` + 3 ticks on every drag pixel.
+  - Cache flow arrow `CGPath`s (and stroked hit paths) when layout/flows change instead of running BFS + `copy(strokingWithWidth:)` on every `mouseMoved`.
+  - Diff inputs in `CanvasView.update(...)` so selection/tool/viewerScreen changes only call `drawOverlays()` instead of re-rendering every `LayerRenderer` twice.
+  - Reset `spaceDown = false` in `resignFirstResponder()` / window resign, and clean up `store.drawnWebAssets` entries when renderers shrink or `CanvasView` deinits.
+- [ ] **Fix `PatchEditorView` perf & state bugs** (`PatchEditorView.swift:53-60, 97-109, 411-420, 490-529, 1071-1081, 1455-1472, 1567-1571`):
+  - Clear `NSColorPanel.shared` target/action on deselection, window detach, and `deinit`.
+  - Tile grid `NSImage` using `pan mod (spacing * 4)` instead of reallocating a full-window bitmap every pan pixel.
+  - Make cable reroute onto Inspector rows atomic (1 undo step; restore old cable if `connect` fails), and fix `DropTargetReporter` (`InspectorView.swift:759-798`) to unregister on `window == nil` and clip to `visibleRect`.
+  - Diff graph/selection/level before running `rebuildLayouts()`, prune `pulseTimes`/`lastValues`/`changeTimes`, initialize `fitRequest` in `makeCoordinator()`, and move `ExtensionStore`'s 1 Hz linked-folder scan off `@MainActor` (or onto `FSEvents`/`DispatchSource`).
+
+---
+
+### W2.3 — Engine `Layout`, `Graph` & `Runtime` Performance & State Leaks
+**Files:** `Sources/PaperModel/Graph.swift`, `Sources/PaperModel/Layer.swift`, `Sources/PaperModel/Document.swift`, `Sources/PaperEngine/Layout.swift`, `Sources/PaperEngine/Runtime.swift`, `Sources/PaperEngine/ComponentExpansion.swift`, `Sources/PaperEngine/Drawing.swift`, `Sources/PaperEngine/AI.swift`, `Sources/PaperEngine/ShaderSource.swift`
+
+- [ ] **Eliminate `O(n²)` & `O(3^d)` in `Layout.swift`** (`Layout.swift:59-103, 153-244`):
+  - Replace `flow.contains(index)` (`:153, :212`) with `O(1)` `children[index].takesPartInLayout`.
+  - Memoize `preferredSize()` per layout pass so nested Auto stacks don't re-traverse subtrees exponentially.
+  - *Separately tested*: Evaluate fixing `Layout.swift:190` to pass `width: crossLength` for vertical-stack children with `widthMode == "Grow"`; verify against `MigrationTests` and gallery snapshots before keeping.
+- [ ] **Eliminate `O(E²)` in `Graph.init` & `Document.normalize`** (`Graph.swift:226-261`, `Layer.swift:865-867`, `Document.swift:254-291, 436-443`):
+  - Deduplicate connections by target `PortRef` in `O(E)` using a dictionary instead of calling `removeAll` per connection.
+  - Build `Layer.flattened` via an `inout` accumulator instead of `[self] + children.flatMap(\.flattened)`.
+  - Share one `Placer` index across newly added layers in `Document.normalize()` instead of rebuilding per layer.
+- [ ] **Fix `Runtime`, `ComponentExpansion` & `Drawing` leaks/bugs**:
+  - Prune `NetworkState.pending`, `videos`, and `fieldText` in `Runtime.compile(keepingState:)` (`Runtime.swift:259, 448, 755-768`).
+  - Use lossy `String(decoding: response.body, as: UTF8.self)` at `Runtime.swift:1851` instead of returning `""` on non-UTF-8 bytes.
+  - Pass actual AI task (not hardcoded `.text`) when cancelling AI requests (`Runtime.swift:533, 765`).
+  - Use already-indexed `layersByID` instead of `O(L)` `screen.find` in touch/key/scroll paths (`Runtime.swift:859, 921, 957, 962, 1157`).
+  - Fix nested 2+-level published-port precedence in `ComponentExpansion.swift:85-95` so outer cables always win over inner cables.
+  - Fix `Drawing.==` (`Drawing.swift:8-15, 400`) to use a global atomic counter (or painter ID + stamp) so two `ViewPainter`s can't collide on `stamp == 1`.
+  - Pre-compile the uniform regex in `ShaderSource.swift:168` once as a `static let` instead of per uniform member.
+- [ ] **Tests**: Add regression tests for nested 2-level published-port precedence, `Runtime` network response pruning on patch delete, `Drawing` inequality across two `ViewPainter`s, and `EnginePerformanceTests` benchmark comparison.
+
+---
+
+### W2.4 — Host Caches (`VideoFiles`, `WebAssets`, `PictureStore`) & GPU Stalls/Thrashing
+**Files:** `Sources/PaperHost/VideoFiles.swift`, `Sources/PaperHost/WebAssets.swift`, `Sources/PaperHost/PictureStore.swift`, `Sources/PaperRender/SceneRenderer.swift`, `Sources/PaperRender/ShaderRenderer.swift`, `Sources/PaperRender/LayerRenderer.swift`
+
+- [ ] **Bound & fix `VideoFiles`, `WebAssets`, `PictureStore`**:
+  - `VideoFiles.swift:12, 35-56`: Key cache by content hash (not asset name), stop retaining raw multi-MB `Data` in process-global RAM after writing to disk, and add eviction/cleanup of old temp files.
+  - `WebAssets.swift:37-89`: Add a byte-based cap on `memory` and disk cache, and move `Data(contentsOf:)` / `data.write` off `MainActor`.
+  - `PictureStore.swift:22-70, 122-135`: Add a pixel/byte budget with LRU eviction instead of 256-entry clear-all; preserve EXIF orientation on iOS `PictureStore.decode`; key `ExtensionImages` by content hash instead of `data.count` and set `NSCache.totalCostLimit`.
+  - `LayerRenderer.swift:864, 890`: Cap `reportedFonts` and replace `symbolCache` clear-all with bounded LRU/cost eviction.
+- [ ] **Eliminate live-frame GPU stalls & Metal allocation thrashing** (`SceneRenderer.swift:1143-1621`, `ShaderRenderer.swift:77-83, 264-346`):
+  - Make `waitUntilCompleted()` opt-in (`synchronous: Bool`, `true` for snapshots/recordings/backdrops, `false` for live display-link ticks).
+  - Reuse persistent `materials` buffer, `instanceDescriptorBuffer`, scratch buffer, and refit/reuse TLAS encoded into the main render command buffer instead of allocating & submitting a second command buffer every moving frame.
+  - Lazily allocate `solidDepth` and the 4 bloom mip textures only when clouds/bloom are active; move 1×1 `dark` texture to shared `SceneRendering`; cap iOS render target scale sensibly to avoid jetsam OOM.
+  - Fix `Standing` (`SceneRenderer.swift:1516, 1535`) to key geometry by a monotonic ID rather than reusable `ObjectIdentifier`.
+  - Fix `cloud_fragment` (`:693`) division-by-zero `NaN` when `way` has a zero component.
+  - Deduplicate `makeTexture`/`makeOutput` between `ShaderRenderer` and `SceneRenderer`; stop caching transient compile errors into `ShaderCompiler.compiled` (`ShaderRenderer.swift:77-83`) so typing errors don't evict valid pipelines; fix `behind == nil` self-refraction fallback (`:292`).
+  - In `LayerRenderer.swift:606-608`, only build `CGPath(roundedRect:)` when `shadowRadius > 0`.
+
+---
+
+### W2.5 — `AssistantToolbox` Bugfixes & `DocumentStore` Transaction/Leak Fixes
+**Files:** `Sources/PaperEditor/AssistantToolbox.swift`, `Sources/PaperEditor/DocumentStore.swift`, `Sources/PaperEditor/DocumentWebAssets.swift`, `Sources/PaperEditor/SketchChanges.swift`, `Sources/PaperEditor/AssistantProgress.swift`, `Sources/PaperEditor/AssistantPrompt.swift`, `Sources/PaperEditor/InspectorView.swift`
+
+- [ ] **Fix `DocumentStore` leaks & undo corruption**:
+  - Guard `endInteractive(_:)` (`DocumentStore.swift:485-491`) with `if transactionBase == nil` so delayed 450ms timers cannot corrupt active assistant transactions.
+  - Add `isolated deinit` to `DocumentStore` removing `webAssetObserver` (`DocumentWebAssets.swift:15-19`).
+  - Replace `nonisolated(unsafe) static weak var current` (`DocumentStore.swift:35`) with `OpenDocuments.shared.front`.
+  - Fix `changing(_:_:)` (`DocumentStore.swift:379-385`) to early-return instead of silently mutating root when `scope` is missing.
+  - Wrap `InputGroupRow` multi-port toggle (`InspectorView.swift:502`) in `store.transaction(...)` (1 undo step instead of 2–4).
+- [ ] **Fix concrete `AssistantToolbox` & prompt/progress bugs**:
+  - Wrap `x`/`y`/`width`/`height` in `Self.plain(...)` in `AssistantToolbox.swift:175-180` and `SketchChanges.swift:227-231` so `NaN` can't silently empty `get_document` to `"{}"`.
+  - Fix `add_patch` `"inside": "screen"` typo (`AssistantToolbox.swift:1066`: `home == document.screen.id ? nil : home`).
+  - Check node existence in `nodeID(_:)` (`AssistantToolbox.swift:626`) matching `layerID(_:)`.
+  - Reject whitespace-only names in `rename_view`/`rename_patch`, reject malformed non-numeric `index`/`input_count`/`position`, fix `setScene` 200-object limit check to count only *new* objects, and distinguish cycle/invalid-target errors from type-mismatch errors in `connect`.
+  - Fix `AssistantPrompt.swift:229` (`add_flow` style list: `Instant`, `Morph` instead of legacy `Switch`) and `AssistantProgress.swift:55` (`set_component_inputs` reading `"view"` instead of `"patch"`).
+  - Remove dead `AssistantToolbox.toolNames` (`:38-41`).
+- [ ] **Tests**: Add tests for `endInteractive` during active transaction, `get_document` with non-finite coordinates, `add_patch` with `inside: "screen"`, deleted-patch ref rejection, and `setScene` updating existing objects at count 200.
+
+---
+
+## Wave 3 — Structural Cleanup, Build Speed & Deduplication
+
+### W3.1 — Slim `AGENTS.md` (176 KB → <15 KB + `docs/*.md`)
+**Files:** `AGENTS.md`, `docs/*.md`
+
+- [ ] Keep `AGENTS.md` under ~15 KB containing:
+  - Build/test/run commands (`swift test`, `xcodegen`, `TangoPlayer`, `papertool`, release notes)
+  - Module layout & one-way dependency diagram
+  - Core invariants ("Views are patches", deterministic runtime, conventions, gotchas)
+  - An index table pointing to `docs/<topic>.md` with clear triggers for when to read each file
+- [ ] Move deep subsystem narratives into `docs/`:
+  - `docs/engine-and-patches.md` (Engine, Network, AI patches, Screens & flows)
+  - `docs/rendering.md` (Shader views, Scene views, Icons/fonts/photos, Video views, Background blur)
+  - `docs/ios-shelf-and-player.md` (iOS shelf, SwiftUI reference comparisons, Device player & live link)
+  - `docs/editor-and-assistant.md` (Editor architecture, Assistant, MCP outside agents, Code scratch pad)
+  - `docs/extensions.md` (Extensions architecture & security)
+  - `docs/spec-status.md` (Status against `tango-product-spec.md`)
+- [ ] Verify no links or agent rules are lost, and `CLAUDE.md` (`@AGENTS.md`) remains unchanged.
+
+---
+
+### W3.2 — Extract `PaperGallery` out of `PaperEngine` + Move `PatchGuide` & `Reference*`
+**Files:** `Package.swift`, `project.yml`, `Sources/PaperEngine/*`, `Sources/PaperGallery/*` (new), `Sources/PaperEditor/PatchGuide.swift` (moved), `Sources/papertool/*`, affected imports in `PaperEditor`, `PaperPlayer`, `papertool`, `Tests/`
+
+- [ ] Move `PatchGuide.swift` (1,142 lines) from `PaperEngine` → `PaperEditor` (only used by `PatchLibraryView` and `PatchLibraryTests`; removes dead code from iOS `TangoPlayer`).
+- [ ] Move `ReferenceCases.swift` & `ReferenceMotions.swift` (333 lines) out of `PaperEngine` (or into `PaperGallery`/`papertool`).
+- [ ] Create a new `PaperGallery` target in `Package.swift` depending on `PaperModel` and `PaperEngine`, moving:
+  - All 26 sample/pattern files (`*Sample*.swift`, `Samples.swift`, `Patterns.swift`, `CollectionPatterns.swift`, `SkiModels.swift`, `WeatherModels.swift`, `OnDeviceChat.swift`, `ExampleStyle.swift`) + `Media/Sunset.mov`
+  - `Library/` iOS shelf component templates (`ComponentLibrary` + `SystemStyle`, etc.)
+- [ ] Add `PaperGallery` dependency only to `PaperEditor`, `PaperPlayer`, `papertool`, and the test targets that reference `Gallery`/`ComponentLibrary` — keeping `PaperRender` and `PaperHost` completely decoupled from gallery samples!
+- [ ] Run `xcodegen generate`, `swift test`, and verify both `Tango` (macOS) and `TangoPlayer` (iOS Simulator) build cleanly.
+
+---
+
+### W3.3 — Parameterize `DocumentCommands` & Eliminate Selection-Hijacking
+**Files:** `Sources/PaperEditor/DocumentCommands.swift`, `Sources/PaperEditor/AssistantToolbox.swift`, `Sources/PaperEditor/CanvasView.swift`, `Sources/PaperEditor/LayerListView.swift`, `Sources/PaperEditor/Screens.swift`
+
+- [ ] Add explicit-ID overloads on `DocumentStore` (`groupViews(_ ids:)`, `deleteViews(_ ids:)`, `deletePatches(_ ids:)`, `addView(_:into:at:...)`, `moveView(_:toParent:at:)`, `insertComponent(_:into:at:...)`) and have the selection-based UI commands delegate to them.
+- [ ] Update `AssistantToolbox` (`group_views`, `delete_patch`, `add_view`, `move_view`, `insert_component`, `insert_template`), `CanvasView`, and `LayerListView` to call the explicit-ID commands directly — never mutating `store.selectedLayers`/`selectedNodes`/`openView` as an implicit parameter, and collapsing multi-pass insert-remove-reinsert sequences into a single `apply`/`normalize` pass.
+- [ ] Deduplicate `freePatchPosition()` / `freeSpot(inLevel:)` and ensure rollback in `AssistantToolbox.apply` restores `fullDocument` cleanly (including any adopted library components/assets).
+
+---
+
+### W3.4 — Consolidate AI HTTP/SSE Stacks & Canonicalize `sidecar.mjs` Tool Schemas
+**Files:** `Sources/PaperEditor/AIService.swift`, `Sources/PaperEditor/ChatTransport.swift`, `Sources/PaperEditor/AssistantTransport.swift`, `Sources/PaperEditor/AgentServer.swift`, `Sources/PaperEditor/Assistant/sidecar.mjs`, `Sources/PaperEngine/AI.swift`, `Sources/PaperEditor/AssistantProvider.swift`
+
+- [ ] Extract a shared SSE streaming helper (used by both `AIService` and `ChatTransport`) and shared OpenAI Responses request/stream parser — fixing `AIService` silently dropping `request.effort` for OpenAI models.
+- [ ] Pass canonical tool schemas derived from `AgentServer.tools` in the `start` payload from Swift to `sidecar.mjs` (or validate schema parity in a test), removing the manually duplicated & drifted Zod tool definitions in `sidecar.mjs:76-110` and dead `claudePath`/`{type:"ready"}`/`costUSD` code.
+- [ ] Reconcile `AIKeys` Keychain lookup (`AIService.swift:48-55`) so `UserDefaults` hints can't permanently desync from Keychain state.
+- [ ] Consolidate hardcoded Claude/OpenAI model ID lists into one source of truth.
+
+---
+
+### W3.5 — Build, Test Isolation, Performance Test Hygiene & GitHub CI
+**Files:** `Package.swift`, `project.yml`, `Tests/PaperRenderTests/*`, `Tests/PaperEditorTests/*`, `.github/workflows/ci.yml` (new)
+
+- [ ] Add `swiftSettings: [.defaultIsolation(MainActor.self)]` to `PaperRenderTests` and `PaperEditorTests` in `Package.swift` (matching `PaperPlayerTests` and `PaperHostTests`) and remove redundant per-suite `@MainActor` boilerplate.
+- [ ] Align `SWIFT_VERSION` in `project.yml` with `Package.swift` (`6.4` / Swift 6).
+- [ ] Fix `ScenePerformanceTests.swift:56-119`:
+  - Add `defer` cleanup for `weather-perf-<UUID>` temp directories.
+  - Gate the 555-frame heavy ray-traced benchmark behind an env var (e.g. `SCENE_PERF=1`, matching `ENGINE_PERF=1`) while keeping a fast smoke test in default `swift test`.
+- [ ] Replace `Task.sleep` polling loops in tests with deterministic expectations/continuations where practical.
+- [ ] Add `.github/workflows/ci.yml` running `swift test` and iOS Simulator `TangoPlayer` build on PRs and pushes to `main`.
+
+---
+
+## Wave 4 — Deeper Architectural Unification & iOS Player Polish
+
+### W4.1 — Unify `ViewerSnapshot` & `ViewerView` onto `PrototypeHost`
+**Files:** `Sources/PaperHost/PrototypeHost.swift`, `Sources/PaperEditor/ViewerSnapshot.swift`, `Sources/PaperEditor/ViewerView.swift`
+
+- [ ] Move `ViewerSnapshot` off AppKit `ViewerView` onto `PrototypeHost` directly (eliminates unused `DeviceServices`/`AIService`/finger layers, fixes `.deviceRGB` vs `sRGB` color mismatch, and unifies `startScreen` initial `dt: 0` tick behavior).
+- [ ] Move `ViewerView` onto `PrototypeHost` for runtime, renderer, picture/video/web-asset/network/AppleIntelligence wiring — leaving `ViewerView` strictly as the AppKit input, recording, display-link, and Mac `DeviceServices`/`AIService` host (~400 lines deleted).
+- [ ] Fix `ViewerView.tap(at:)` to tick 1 frame between down and up (matching `ViewerSnapshot`), refit dynamic screen size changes in `step(dt:)`, clear `ai.stopAll()` on `restartToken`, and prevent multiple `ViewerView`s from clobbering `store` hooks.
+
+---
+
+### W4.2 — Extract `.metal` Shaders out of `SceneRenderer.swift`
+**Files:** `Sources/PaperRender/SceneRenderer.swift`, `Sources/PaperRender/Shaders/*.metal` (new), `Package.swift`
+
+- [ ] Move the 727 lines of embedded MSL strings (`SceneRenderer.swift:381-1107`) into `.metal` source files compiled by SwiftPM/Xcode so syntax/type errors are caught at build time instead of runtime `assertionFailure`s.
+- [ ] Keep `SceneSurface` / `SceneRendering` clean and eliminate the synchronous MainActor `cloud_noise` `waitUntilCompleted()` stall on first scene render.
+
+---
+
+### W4.3 — iOS `PaperPlayer` Lifecycle, Backgrounding & Missing Runtime Capabilities
+**Files:** `Sources/PaperPlayer/PlayerScene.swift`, `Sources/PaperPlayer/PlayerView.swift`, `Sources/PaperPlayer/PlayerStore.swift`, `Sources/PaperPlayer/PlayerLibrary.swift`
+
+- [ ] **Pause on backgrounding & fix lifecycle leaks**:
+  - On `scenePhase != .active`, set `host.isOnScreen = false` and pause `PlayerView`'s `CADisplayLink`; avoid tearing down/restarting `LinkBrowser` while already connected on every `.active` transition.
+  - Break `PlayerView`'s `CADisplayLink(target: self, ...)` strong retain cycle.
+  - Stop/clean up the previous `PrototypeHost` (`isOnScreen = false`, `apple.stopAll()`) when replacing `store.live`, fix infinite reconnect loop on protocol version mismatch, fix hardcoded `"too large"` error message on hash errors, and update `PlayingScreen` title on rename.
+- [ ] **Remove main-thread freezes**:
+  - Move `PlayerLibrary.save()` package writes and thumbnail generation off `MainActor` (or render thumbnails lazily/asynchronously), and cache decoded `LibraryRow` thumbnails instead of reading from disk inside `View.body`.
+  - Fix `PlayerLibrary.safe(_:)` filename collisions (append short hash) and delete stale `.png` when thumbnail rendering returns `nil`.
+  - Fix `CodeScanner` to implement `dismantleUIViewController` (`stopScanning()`), debounce duplicate QR callbacks, and surface scanner errors.
+- [ ] **Close iOS prototype capability gaps**:
+  - Implement `UIKeyInput` / first-responder keyboard support on `PlayerView` so TextField prototypes actually bring up the iOS keyboard.
+  - Wire `PrototypeHost.onEffect` on iOS (haptics via `UIImpactFeedbackGenerator`/`UINotificationFeedbackGenerator`, sound, appearance, clock, and sensors where appropriate).
+  - Replace one-shot `UIScreen.main.bounds.size` capture with reactive geometry sizing.
+
+---
+
+## Execution Log
+
+_Subagents: append a one-line entry here whenever a Work Package completes._
+
+| Date | Package | Summary & Verification |
+|---|---|---|
+| _YYYY-MM-DD_ | _W#.#_ | _Example: Implemented fixes, added X tests, `swift test` passed._ |
