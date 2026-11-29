@@ -1734,7 +1734,7 @@
   "graph" : {
     "comments" : [
       {
-        "id" : "6AB74D73-FAD5-4AC4-BE9D-049969829138",
+        "id" : "F6350583-5FF2-49AE-B074-D02B0EB3A98A",
         "origin" : {
           "x" : 312,
           "y" : 48
@@ -1746,234 +1746,254 @@
         "text" : "Mood · Session type shifts the accent color"
       },
       {
-        "id" : "041B57C6-83D9-4EEB-8E23-31BC3F09E1F6",
+        "id" : "4CBCF2E4-3141-4782-A244-20D97B319581",
         "origin" : {
           "x" : 24,
           "y" : 360
         },
         "size" : {
-          "height" : 324,
+          "height" : 372,
           "width" : 1104
         },
-        "text" : "Timer · Runs only while active, zero idle cost"
+        "text" : "Timer · Stops at zero and resets on restart"
       }
     ],
     "connections" : [
       {
         "from" : {
-          "node" : "BE7BEA2F-D7FE-4B70-A83E-57605A636DDE",
+          "node" : "8E2B9BFF-B127-4E8C-A40F-4CA5E92739BB",
           "port" : "FDD67D69-D438-800E-F225-D5E84749E024"
         },
         "to" : {
-          "node" : "22C18BC9-0B3B-44C3-BD42-025A0952F1A9",
+          "node" : "DE067CA5-EC32-4184-A619-464A43EA519E",
           "port" : "target"
         }
       },
       {
         "from" : {
-          "node" : "22C18BC9-0B3B-44C3-BD42-025A0952F1A9",
+          "node" : "DE067CA5-EC32-4184-A619-464A43EA519E",
           "port" : "value"
         },
         "to" : {
-          "node" : "5B246B9F-47F8-4625-A571-699828F025A5",
+          "node" : "70847764-9FEB-4468-8902-956C221DA09A",
           "port" : "progress"
         }
       },
       {
         "from" : {
-          "node" : "5B246B9F-47F8-4625-A571-699828F025A5",
+          "node" : "70847764-9FEB-4468-8902-956C221DA09A",
           "port" : "value"
         },
         "to" : {
-          "node" : "A28487FC-A311-4B2A-8E3B-9B44ADAD4BC3",
+          "node" : "D91D3FCB-2B22-4E2D-A15A-CF588E1AC603",
           "port" : "shader.accent"
         }
       },
       {
         "from" : {
-          "node" : "5B246B9F-47F8-4625-A571-699828F025A5",
+          "node" : "70847764-9FEB-4468-8902-956C221DA09A",
           "port" : "value"
         },
         "to" : {
-          "node" : "93F735BE-67BC-4E91-8500-F380338B42AC",
+          "node" : "EA357B20-B864-4658-804C-139E9DCE4B86",
           "port" : "fill"
         }
       },
       {
         "from" : {
-          "node" : "5B246B9F-47F8-4625-A571-699828F025A5",
+          "node" : "70847764-9FEB-4468-8902-956C221DA09A",
           "port" : "value"
         },
         "to" : {
-          "node" : "904EC973-3A94-4DF5-B3A9-A4CD5AD245C1",
+          "node" : "21E83EDC-D204-4E38-85C3-0CB8406210F6",
           "port" : "fill"
         }
       },
       {
         "from" : {
-          "node" : "7804D55D-41EC-4B37-BFA7-89927AE0692B",
+          "node" : "AF367F50-5B01-41E1-A753-BEBF422D426F",
           "port" : "tapped"
         },
         "to" : {
-          "node" : "BB9E0CB7-5F51-4199-AE91-37F739FAD844",
+          "node" : "347218E2-E866-4F9B-9B92-1B5E83940296",
           "port" : "flip"
         }
       },
       {
         "from" : {
-          "node" : "BE7BEA2F-D7FE-4B70-A83E-57605A636DDE",
+          "node" : "8E2B9BFF-B127-4E8C-A40F-4CA5E92739BB",
           "port" : "4AD57D69-D437-800E-A527-D5E8474AE024"
         },
         "to" : {
-          "node" : "BB9E0CB7-5F51-4199-AE91-37F739FAD844",
+          "node" : "62226A40-4E39-4277-9B97-A4179F51C2E0",
+          "port" : "a"
+        }
+      },
+      {
+        "from" : {
+          "node" : "E26DF887-A137-462E-9AAF-321B89E4FED6",
+          "port" : "finished"
+        },
+        "to" : {
+          "node" : "62226A40-4E39-4277-9B97-A4179F51C2E0",
+          "port" : "b"
+        }
+      },
+      {
+        "from" : {
+          "node" : "62226A40-4E39-4277-9B97-A4179F51C2E0",
+          "port" : "pulse"
+        },
+        "to" : {
+          "node" : "347218E2-E866-4F9B-9B92-1B5E83940296",
           "port" : "turnOff"
         }
       },
       {
         "from" : {
-          "node" : "BB9E0CB7-5F51-4199-AE91-37F739FAD844",
+          "node" : "347218E2-E866-4F9B-9B92-1B5E83940296",
           "port" : "on"
         },
         "to" : {
-          "node" : "94E59EC4-5785-4A46-AFB3-3333408AFFDA",
+          "node" : "AF33A475-E7D5-4DA2-B94C-326D5545D418",
           "port" : "running"
         }
       },
       {
         "from" : {
-          "node" : "94E59EC4-5785-4A46-AFB3-3333408AFFDA",
+          "node" : "AF33A475-E7D5-4DA2-B94C-326D5545D418",
           "port" : "time"
         },
         "to" : {
-          "node" : "6108CE8E-3833-48A9-8EBA-2D8EFA45E4FB",
+          "node" : "E26DF887-A137-462E-9AAF-321B89E4FED6",
           "port" : "elapsed"
         }
       },
       {
         "from" : {
-          "node" : "BE7BEA2F-D7FE-4B70-A83E-57605A636DDE",
+          "node" : "8E2B9BFF-B127-4E8C-A40F-4CA5E92739BB",
           "port" : "FDD67D69-D438-800E-F225-D5E84749E024"
         },
         "to" : {
-          "node" : "6108CE8E-3833-48A9-8EBA-2D8EFA45E4FB",
+          "node" : "E26DF887-A137-462E-9AAF-321B89E4FED6",
           "port" : "mode"
         }
       },
       {
         "from" : {
-          "node" : "BB9E0CB7-5F51-4199-AE91-37F739FAD844",
+          "node" : "347218E2-E866-4F9B-9B92-1B5E83940296",
           "port" : "on"
         },
         "to" : {
-          "node" : "6108CE8E-3833-48A9-8EBA-2D8EFA45E4FB",
+          "node" : "E26DF887-A137-462E-9AAF-321B89E4FED6",
           "port" : "running"
         }
       },
       {
         "from" : {
-          "node" : "6108CE8E-3833-48A9-8EBA-2D8EFA45E4FB",
+          "node" : "E26DF887-A137-462E-9AAF-321B89E4FED6",
           "port" : "progress"
         },
         "to" : {
-          "node" : "A28487FC-A311-4B2A-8E3B-9B44ADAD4BC3",
+          "node" : "D91D3FCB-2B22-4E2D-A15A-CF588E1AC603",
           "port" : "shader.progress"
         }
       },
       {
         "from" : {
-          "node" : "6108CE8E-3833-48A9-8EBA-2D8EFA45E4FB",
+          "node" : "E26DF887-A137-462E-9AAF-321B89E4FED6",
           "port" : "clock"
         },
         "to" : {
-          "node" : "D8D13BA0-E994-4537-831A-CE460B471FD0",
+          "node" : "8CF83890-DE3C-4D86-B0E2-443EF7012F52",
           "port" : "text"
         }
       },
       {
         "from" : {
-          "node" : "6108CE8E-3833-48A9-8EBA-2D8EFA45E4FB",
+          "node" : "E26DF887-A137-462E-9AAF-321B89E4FED6",
           "port" : "session"
         },
         "to" : {
-          "node" : "8718AF42-F93C-41A6-A730-3777078007D9",
+          "node" : "AE6A2BA2-3062-48AA-8B27-922B9F1D41A8",
           "port" : "text"
         }
       },
       {
         "from" : {
-          "node" : "6108CE8E-3833-48A9-8EBA-2D8EFA45E4FB",
+          "node" : "E26DF887-A137-462E-9AAF-321B89E4FED6",
           "port" : "button"
         },
         "to" : {
-          "node" : "EB607D8F-7F68-419C-A9D9-09D3F95F771A",
+          "node" : "ECCD3BE8-DB9E-4100-B8E2-EF1C866B1E21",
           "port" : "text"
         }
       },
       {
         "from" : {
-          "node" : "6108CE8E-3833-48A9-8EBA-2D8EFA45E4FB",
+          "node" : "E26DF887-A137-462E-9AAF-321B89E4FED6",
           "port" : "glyph"
         },
         "to" : {
-          "node" : "0C2D9A66-1F80-49C9-96C5-1112AFB7A748",
+          "node" : "9BDA531B-1959-40C1-ABB8-F2BB54C74EFC",
           "port" : "symbol"
         }
       },
       {
         "from" : {
-          "node" : "6108CE8E-3833-48A9-8EBA-2D8EFA45E4FB",
+          "node" : "E26DF887-A137-462E-9AAF-321B89E4FED6",
           "port" : "status"
         },
         "to" : {
-          "node" : "26F7B24F-D601-4E44-99E7-6E961790D7E3",
+          "node" : "E2E5ACCF-BF75-46C9-B84B-DD0475E8DCE5",
           "port" : "text"
         }
       }
     ],
     "nodes" : [
       {
-        "id" : "B210E4E2-CF20-4705-B7F5-7C6D3C025697",
+        "id" : "AB54CB02-2A9B-4489-B295-6489E3A5AA72",
         "inputs" : {
 
         },
         "kind" : "view",
-        "layerID" : "EB5286DE-F3B9-4816-9C69-43ACE8FE947A",
+        "layerID" : "16C912A3-9D96-44DC-A155-AE5F6D8753B0",
         "position" : {
           "x" : 1488,
           "y" : 96
         }
       },
       {
-        "id" : "5FFBC8D0-3698-4046-B083-12533BB34BC0",
+        "id" : "B7518582-908B-44B9-B9FE-372EF3A8236F",
         "inputs" : {
 
         },
         "kind" : "view",
-        "layerID" : "36AF9CF3-B002-4F9B-A3F4-841463066155",
+        "layerID" : "F7B42B8B-6370-4115-A3FE-19647CA4918E",
         "position" : {
           "x" : 1776,
           "y" : 96
         }
       },
       {
-        "id" : "90756830-C98E-4B42-9434-C0E07E96A7DB",
+        "id" : "B7EE1B9C-0B5E-47CB-8D91-E18EA3BBB1EE",
         "inputs" : {
 
         },
         "kind" : "view",
-        "layerID" : "C8E8C248-06CB-4638-8A7A-985B89CD3709",
+        "layerID" : "E3475053-86EB-46E2-8A84-532ABA58A049",
         "position" : {
           "x" : 1776,
           "y" : 240
         }
       },
       {
-        "id" : "A28487FC-A311-4B2A-8E3B-9B44ADAD4BC3",
+        "id" : "D91D3FCB-2B22-4E2D-A15A-CF588E1AC603",
         "inputs" : {
 
         },
         "kind" : "view",
-        "layerID" : "91F36DCE-92D5-4F14-98CA-2C6EAA321B21",
+        "layerID" : "3FE80907-2C48-4972-8A1F-2E826EC0BA06",
         "position" : {
           "x" : 1200,
           "y" : 96
@@ -1981,144 +2001,144 @@
         "script" : "struct Inputs {\n    float progress = 1.0;\n    float4 accent = float4(0.29, 0.36, 0.94, 1.0);\n    float4 track = float4(0.90, 0.89, 0.86, 1.0);\n};\n\nfloat4 shader(Frame frame, Inputs in) {\n    float2 mid = frame.size * 0.5;\n    float2 p = frame.position - mid;\n    float r = min(mid.x, mid.y) - 18.0;\n    float thickness = 11.0;\n    float distRing = abs(length(p) - r) - thickness * 0.5;\n    float ringAlpha = smoothstep(1.2, -1.2, distRing);\n\n    \/\/ Angle clockwise from 12 o'clock, normalized 0..1.\n    float angle = atan2(p.x, -p.y);\n    if (angle < 0.0) { angle += 6.2831853; }\n    float frac = angle \/ 6.2831853;\n\n    float prog = saturate(in.progress);\n    float filled = smoothstep(prog + 0.004, prog - 0.004, frac);\n    if (prog <= 0.001) { filled = 0.0; }\n\n    \/\/ Soft rounded end-cap at the leading edge of the progress arc.\n    float tipAngle = prog * 6.2831853;\n    float2 tip = float2(sin(tipAngle), -cos(tipAngle)) * r;\n    float tipDist = length(p - tip);\n    float cap = smoothstep(thickness * 0.5 + 1.2, thickness * 0.5 - 1.2, tipDist);\n    float glow = exp(-tipDist \/ 16.0) * 0.32 * step(0.01, prog);\n\n    \/\/ Start cap at 12 o'clock so the arc begins smoothly.\n    float2 startPt = float2(0.0, -r);\n    float startCap = smoothstep(thickness * 0.5 + 1.2, thickness * 0.5 - 1.2, length(p - startPt)) * step(0.01, prog);\n\n    float arc = max(ringAlpha * filled, max(cap, startCap));\n    float3 baseCol = in.track.rgb;\n    float3 col = mix(baseCol, in.accent.rgb, arc);\n    float a = max(ringAlpha, arc);\n\n    \/\/ Subtle luminous halo around the leading dot.\n    col = mix(in.accent.rgb, col, a) + in.accent.rgb * glow * (1.0 - arc * 0.5);\n    a = max(a, glow);\n\n    float4 inside = content(frame, frame.position);\n    float3 finalCol = mix(saturate(col), inside.rgb, inside.a);\n    return float4(finalCol, max(a, inside.a));\n}"
       },
       {
-        "id" : "D8D13BA0-E994-4537-831A-CE460B471FD0",
+        "id" : "8CF83890-DE3C-4D86-B0E2-443EF7012F52",
         "inputs" : {
 
         },
         "kind" : "view",
-        "layerID" : "CE2421E1-EAFD-4D13-AC1F-66AFB8BB2AE9",
+        "layerID" : "39BDB469-F9E9-4F9B-80A7-F7DCFCA9238F",
         "position" : {
           "x" : 1200,
           "y" : 456
         }
       },
       {
-        "id" : "8718AF42-F93C-41A6-A730-3777078007D9",
+        "id" : "AE6A2BA2-3062-48AA-8B27-922B9F1D41A8",
         "inputs" : {
 
         },
         "kind" : "view",
-        "layerID" : "F7A363A9-FDC6-4ED2-8F21-A914514FE53B",
+        "layerID" : "D0365BD1-59B0-475A-8BE3-665E9B0B168E",
         "position" : {
           "x" : 1200,
           "y" : 600
         }
       },
       {
-        "id" : "B31A02F2-3D33-40CB-B230-1B08651C8023",
+        "id" : "23394934-B6EF-4861-BF5E-0704B69AE318",
         "inputs" : {
 
         },
         "kind" : "view",
-        "layerID" : "E8DD47FC-CBC4-40E2-ACDC-943CC854BB87",
+        "layerID" : "B51C6780-355E-4788-8D8A-A85DDCF02E84",
         "position" : {
           "x" : 1200,
           "y" : 504
         }
       },
       {
-        "id" : "904EC973-3A94-4DF5-B3A9-A4CD5AD245C1",
+        "id" : "21E83EDC-D204-4E38-85C3-0CB8406210F6",
         "inputs" : {
 
         },
         "kind" : "view",
-        "layerID" : "50640B99-A539-426B-AFF2-B605C9EBCF06",
+        "layerID" : "6AA7E4CD-9E17-4808-925E-F3A09AF628D4",
         "position" : {
           "x" : 1200,
           "y" : 1176
         }
       },
       {
-        "id" : "26F7B24F-D601-4E44-99E7-6E961790D7E3",
+        "id" : "E2E5ACCF-BF75-46C9-B84B-DD0475E8DCE5",
         "inputs" : {
 
         },
         "kind" : "view",
-        "layerID" : "6C3B82B8-2C37-445A-9E9D-6A34C9DDCEEC",
+        "layerID" : "5F291427-FC6B-432F-AF98-2FB1855AB088",
         "position" : {
           "x" : 1200,
           "y" : 1032
         }
       },
       {
-        "id" : "93F735BE-67BC-4E91-8500-F380338B42AC",
+        "id" : "EA357B20-B864-4658-804C-139E9DCE4B86",
         "inputs" : {
 
         },
         "kind" : "view",
-        "layerID" : "0AD04719-FD19-4B9B-8D71-BF28ED2297E5",
+        "layerID" : "C7F312F8-75F9-4F65-9947-AAA7968C8018",
         "position" : {
           "x" : 1200,
           "y" : 888
         }
       },
       {
-        "id" : "0C2D9A66-1F80-49C9-96C5-1112AFB7A748",
+        "id" : "9BDA531B-1959-40C1-ABB8-F2BB54C74EFC",
         "inputs" : {
 
         },
         "kind" : "view",
-        "layerID" : "B79FAF63-96CA-497E-A6E2-36B2BE5C8BD1",
+        "layerID" : "067215E4-EDAE-4DF2-9D95-5815E3C5F2C9",
         "position" : {
           "x" : 1200,
           "y" : 888
         }
       },
       {
-        "id" : "EB607D8F-7F68-419C-A9D9-09D3F95F771A",
+        "id" : "ECCD3BE8-DB9E-4100-B8E2-EF1C866B1E21",
         "inputs" : {
 
         },
         "kind" : "view",
-        "layerID" : "706C0CBF-25AA-4FBD-8A62-01B4CD58A66E",
+        "layerID" : "C6831389-7134-447D-9044-A96037A77536",
         "position" : {
           "x" : 1200,
           "y" : 744
         }
       },
       {
-        "id" : "1D9B4E22-C8FD-4403-A096-0F88A0E4B6C3",
+        "id" : "A9E01D85-006C-4DDE-B979-F61D295814DD",
         "inputs" : {
 
         },
         "kind" : "view",
-        "layerID" : "21A53E32-1654-4979-9A16-349C688C0F64",
+        "layerID" : "A939847C-F1F9-4A8A-BC89-0B557B3E85AA",
         "position" : {
           "x" : 1200,
           "y" : 696
         }
       },
       {
-        "id" : "4D50BF96-A127-435A-BD76-88CD80E45FAC",
+        "id" : "6E28B2D4-7CB4-48BB-B62D-57A06CAEEB55",
         "inputs" : {
 
         },
         "kind" : "view",
-        "layerID" : "4581F507-1AA8-4220-9CCF-2AEEA13C48B8",
+        "layerID" : "E236D3E9-1DB9-431B-9FB8-CA5BCD51921E",
         "position" : {
           "x" : 48,
           "y" : 48
         }
       },
       {
-        "id" : "949A300C-B1EE-4261-BC58-ED827FDFD217",
+        "id" : "451E6B0A-3810-424F-BD5E-0CE1987CD77E",
         "inputs" : {
 
         },
         "kind" : "view",
-        "layerID" : "5483FD6E-135B-47D2-90C2-B0E8CBE27EBA",
+        "layerID" : "EECC112D-8210-4813-8480-91E531D2DB23",
         "position" : {
           "x" : 48,
           "y" : 48
         }
       },
       {
-        "id" : "09359BEF-E222-418C-A60B-BF775CC5AA40",
+        "id" : "2A3EE74E-65F8-4BDB-BC59-2CA27C43AFCD",
         "inputs" : {
 
         },
         "kind" : "view",
-        "layerID" : "6692D57B-2161-40B2-90F6-D8A8FC1DC38C",
+        "layerID" : "41BD8F83-C324-483B-9741-AA938A3A43A4",
         "position" : {
           "x" : 48,
           "y" : 192
@@ -2126,19 +2146,19 @@
       },
       {
         "componentID" : "408D500D-C505-CCF6-531B-5633D95C4900",
-        "id" : "BE7BEA2F-D7FE-4B70-A83E-57605A636DDE",
+        "id" : "8E2B9BFF-B127-4E8C-A40F-4CA5E92739BB",
         "inputs" : {
 
         },
         "kind" : "view",
-        "layerID" : "79ABEEB7-52C7-48BE-9010-602DA952D3CB",
+        "layerID" : "E5F83C4F-465A-4770-B6E0-9B0351754570",
         "position" : {
           "x" : 48,
           "y" : 96
         }
       },
       {
-        "id" : "22C18BC9-0B3B-44C3-BD42-025A0952F1A9",
+        "id" : "DE067CA5-EC32-4184-A619-464A43EA519E",
         "inputs" : {
           "damping" : {
             "type" : "number",
@@ -2157,7 +2177,7 @@
         }
       },
       {
-        "id" : "5B246B9F-47F8-4625-A571-699828F025A5",
+        "id" : "70847764-9FEB-4468-8902-956C221DA09A",
         "inputs" : {
           "end" : {
             "type" : "color",
@@ -2187,19 +2207,31 @@
         "valueType" : "color"
       },
       {
-        "id" : "7804D55D-41EC-4B37-BFA7-89927AE0692B",
+        "id" : "AF367F50-5B01-41E1-A753-BEBF422D426F",
         "inputs" : {
 
         },
         "kind" : "tap",
-        "layerID" : "0AD04719-FD19-4B9B-8D71-BF28ED2297E5",
+        "layerID" : "C7F312F8-75F9-4F65-9947-AAA7968C8018",
         "position" : {
           "x" : 48,
           "y" : 408
         }
       },
       {
-        "id" : "BB9E0CB7-5F51-4199-AE91-37F739FAD844",
+        "id" : "62226A40-4E39-4277-9B97-A4179F51C2E0",
+        "inputs" : {
+
+        },
+        "kind" : "eitherPulse",
+        "name" : "Stop",
+        "position" : {
+          "x" : 48,
+          "y" : 600
+        }
+      },
+      {
+        "id" : "347218E2-E866-4F9B-9B92-1B5E83940296",
         "inputs" : {
 
         },
@@ -2211,7 +2243,7 @@
         }
       },
       {
-        "id" : "94E59EC4-5785-4A46-AFB3-3333408AFFDA",
+        "id" : "AF33A475-E7D5-4DA2-B94C-326D5545D418",
         "inputs" : {
           "running" : {
             "type" : "bool",
@@ -2226,7 +2258,7 @@
         }
       },
       {
-        "id" : "6108CE8E-3833-48A9-8EBA-2D8EFA45E4FB",
+        "id" : "E26DF887-A137-462E-9AAF-321B89E4FED6",
         "inputs" : {
 
         },
@@ -2236,7 +2268,7 @@
           "x" : 912,
           "y" : 408
         },
-        "script" : "\/\/ Formats remaining time and progress for either a 25-minute focus block or 5-minute break.\ninputs = { elapsed: 0, mode: 0, running: false };\noutputs = { clock: \"25:00\", progress: 1, session: \"DEEP WORK\", button: \"Start Focus\", glyph: \"play.fill\", status: \"Ready to focus\" };\n\nlet lastMode = 0, offset = 0;\nfunction evaluate(inputs, outputs) {\n  const isBreak = inputs.mode >= 0.5;\n  if ((isBreak ? 1 : 0) !== lastMode) {\n    lastMode = isBreak ? 1 : 0;\n    offset = inputs.elapsed;\n  }\n  const total = isBreak ? 300 : 1500;\n  const spent = Math.max(0, inputs.elapsed - offset);\n  const left = Math.max(0, total - spent);\n  const mins = Math.floor(left \/ 60);\n  const secs = Math.floor(left % 60);\n  outputs.clock = String(mins).padStart(2, \"0\") + \":\" + String(secs).padStart(2, \"0\");\n  outputs.progress = left \/ total;\n  outputs.session = isBreak ? \"SHORT BREAK\" : \"DEEP WORK\";\n  outputs.button = inputs.running ? \"Pause\" : (isBreak ? \"Start Break\" : \"Start Focus\");\n  outputs.glyph = inputs.running ? \"pause.fill\" : \"play.fill\";\n  outputs.status = inputs.running ? (isBreak ? \"Resting\" : \"Focusing\") : (isBreak ? \"Take a breath\" : \"Ready to focus\");\n}"
+        "script" : "\/\/ Formats remaining time and progress for either a 25-minute focus block or 5-minute break.\n\/\/ Emits `finished` when a session hits zero so Running turns off and resets cleanly on restart.\ninputs = { elapsed: 0, mode: 0, running: false };\noutputs = { clock: \"25:00\", progress: 1, session: \"DEEP WORK\", button: \"Start Focus\", glyph: \"play.fill\", status: \"Ready to focus\", finished: pulse() };\n\nlet lastMode = 0, offset = 0, completed = false;\nfunction evaluate(inputs, outputs) {\n  const isBreak = inputs.mode >= 0.5;\n  const modeInt = isBreak ? 1 : 0;\n  if (modeInt !== lastMode) {\n    lastMode = modeInt;\n    offset = inputs.elapsed;\n    completed = false;\n  }\n  if (inputs.running && completed) {\n    offset = inputs.elapsed;\n    completed = false;\n  }\n  const total = isBreak ? 300 : 1500;\n  const spent = Math.max(0, inputs.elapsed - offset);\n  const left = Math.max(0, total - spent);\n  const justFinished = inputs.running && !completed && left <= 0;\n  if (justFinished) {\n    completed = true;\n  }\n  const active = inputs.running && !completed;\n  const mins = Math.floor(left \/ 60);\n  const secs = Math.floor(left % 60);\n  outputs.clock = String(mins).padStart(2, \"0\") + \":\" + String(secs).padStart(2, \"0\");\n  outputs.progress = left \/ total;\n  outputs.session = isBreak ? \"SHORT BREAK\" : \"DEEP WORK\";\n  outputs.button = active ? \"Pause\" : (completed ? (isBreak ? \"Restart Break\" : \"Restart Focus\") : (isBreak ? \"Start Break\" : \"Start Focus\"));\n  outputs.glyph = active ? \"pause.fill\" : (completed ? \"arrow.counterclockwise\" : \"play.fill\");\n  outputs.status = active ? (isBreak ? \"Resting\" : \"Focusing\") : (completed ? \"Session complete\" : (isBreak ? \"Take a breath\" : \"Ready to focus\"));\n  outputs.finished = justFinished;\n}"
       }
     ]
   },
@@ -2246,7 +2278,7 @@
         "children" : [
 
         ],
-        "id" : "36AF9CF3-B002-4F9B-A3F4-841463066155",
+        "id" : "F7B42B8B-6370-4115-A3FE-19647CA4918E",
         "kind" : "text",
         "name" : "Kicker",
         "properties" : {
@@ -2292,7 +2324,7 @@
         "children" : [
 
         ],
-        "id" : "C8E8C248-06CB-4638-8A7A-985B89CD3709",
+        "id" : "E3475053-86EB-46E2-8A84-532ABA58A049",
         "kind" : "text",
         "name" : "Title",
         "properties" : {
@@ -2340,7 +2372,7 @@
             "children" : [
 
             ],
-            "id" : "CE2421E1-EAFD-4D13-AC1F-66AFB8BB2AE9",
+            "id" : "39BDB469-F9E9-4F9B-80A7-F7DCFCA9238F",
             "kind" : "text",
             "name" : "Clock",
             "properties" : {
@@ -2401,7 +2433,7 @@
             "children" : [
 
             ],
-            "id" : "F7A363A9-FDC6-4ED2-8F21-A914514FE53B",
+            "id" : "D0365BD1-59B0-475A-8BE3-665E9B0B168E",
             "kind" : "text",
             "name" : "Session",
             "properties" : {
@@ -2455,7 +2487,7 @@
             }
           }
         ],
-        "id" : "91F36DCE-92D5-4F14-98CA-2C6EAA321B21",
+        "id" : "3FE80907-2C48-4972-8A1F-2E826EC0BA06",
         "kind" : "view",
         "name" : "Progress Ring",
         "properties" : {
@@ -2508,7 +2540,7 @@
             "children" : [
 
             ],
-            "id" : "50640B99-A539-426B-AFF2-B605C9EBCF06",
+            "id" : "6AA7E4CD-9E17-4808-925E-F3A09AF628D4",
             "kind" : "symbol",
             "name" : "Dot",
             "properties" : {
@@ -2545,7 +2577,7 @@
             "children" : [
 
             ],
-            "id" : "6C3B82B8-2C37-445A-9E9D-6A34C9DDCEEC",
+            "id" : "5F291427-FC6B-432F-AF98-2FB1855AB088",
             "kind" : "text",
             "name" : "Status",
             "properties" : {
@@ -2588,7 +2620,7 @@
             }
           }
         ],
-        "id" : "E8DD47FC-CBC4-40E2-ACDC-943CC854BB87",
+        "id" : "B51C6780-355E-4788-8D8A-A85DDCF02E84",
         "kind" : "view",
         "name" : "Status Pill",
         "properties" : {
@@ -2667,7 +2699,7 @@
             "children" : [
 
             ],
-            "id" : "B79FAF63-96CA-497E-A6E2-36B2BE5C8BD1",
+            "id" : "067215E4-EDAE-4DF2-9D95-5815E3C5F2C9",
             "kind" : "symbol",
             "name" : "Glyph",
             "properties" : {
@@ -2704,7 +2736,7 @@
             "children" : [
 
             ],
-            "id" : "706C0CBF-25AA-4FBD-8A62-01B4CD58A66E",
+            "id" : "C6831389-7134-447D-9044-A96037A77536",
             "kind" : "text",
             "name" : "Label",
             "properties" : {
@@ -2747,7 +2779,7 @@
             }
           }
         ],
-        "id" : "0AD04719-FD19-4B9B-8D71-BF28ED2297E5",
+        "id" : "C7F312F8-75F9-4F65-9947-AAA7968C8018",
         "kind" : "view",
         "name" : "Start Button",
         "properties" : {
@@ -2828,7 +2860,7 @@
                 "children" : [
 
                 ],
-                "id" : "5483FD6E-135B-47D2-90C2-B0E8CBE27EBA",
+                "id" : "EECC112D-8210-4813-8480-91E531D2DB23",
                 "kind" : "symbol",
                 "name" : "Glyph",
                 "properties" : {
@@ -2865,7 +2897,7 @@
                 "children" : [
 
                 ],
-                "id" : "6692D57B-2161-40B2-90F6-D8A8FC1DC38C",
+                "id" : "41BD8F83-C324-483B-9741-AA938A3A43A4",
                 "kind" : "text",
                 "name" : "Words",
                 "properties" : {
@@ -2908,7 +2940,7 @@
                 }
               }
             ],
-            "id" : "4581F507-1AA8-4220-9CCF-2AEEA13C48B8",
+            "id" : "E236D3E9-1DB9-431B-9FB8-CA5BCD51921E",
             "kind" : "view",
             "name" : "Pill",
             "properties" : {
@@ -2996,7 +3028,7 @@
             }
           }
         ],
-        "id" : "21A53E32-1654-4979-9A16-349C688C0F64",
+        "id" : "A939847C-F1F9-4A8A-BC89-0B557B3E85AA",
         "kind" : "view",
         "name" : "Hint",
         "properties" : {
@@ -3049,7 +3081,7 @@
             }
           }
         },
-        "id" : "79ABEEB7-52C7-48BE-9010-602DA952D3CB",
+        "id" : "E5F83C4F-465A-4770-B6E0-9B0351754570",
         "kind" : "component",
         "name" : "Session Mode",
         "properties" : {
@@ -3070,7 +3102,7 @@
         }
       }
     ],
-    "id" : "EB5286DE-F3B9-4816-9C69-43ACE8FE947A",
+    "id" : "16C912A3-9D96-44DC-A155-AE5F6D8753B0",
     "kind" : "screen",
     "name" : "Screen",
     "properties" : {

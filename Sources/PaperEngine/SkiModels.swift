@@ -621,19 +621,19 @@ public enum SkiModels {
             for s in 0..<sides {
                 let sNext = (s + 1) % sides
                 let a = r0 + s, b = r0 + sNext, c = r1 + sNext, d = r1 + s
-                mesh.addTriangle(a, b, c)
-                mesh.addTriangle(a, c, d)
+                mesh.addTriangle(a, c, b)
+                mesh.addTriangle(a, d, c)
             }
         }
         let firstTangent = normalize(centers[1] - centers[0])
         let startCenter = mesh.addVertex(centers[0], -firstTangent)
         for s in 0..<sides {
-            mesh.addTriangle(startCenter, ringStart[0] + (s + 1) % sides, ringStart[0] + s)
+            mesh.addTriangle(startCenter, ringStart[0] + s, ringStart[0] + (s + 1) % sides)
         }
         let lastTangent = normalize(centers[steps] - centers[steps - 1])
         let endCenter = mesh.addVertex(centers[steps], lastTangent)
         for s in 0..<sides {
-            mesh.addTriangle(endCenter, ringStart[steps] + s, ringStart[steps] + (s + 1) % sides)
+            mesh.addTriangle(endCenter, ringStart[steps] + (s + 1) % sides, ringStart[steps] + s)
         }
         return mesh
     }

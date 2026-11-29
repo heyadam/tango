@@ -60,6 +60,22 @@ import PaperModel
         runtime.settle(within: 4)
         #expect(runtime.resolved.find(example.clockText)!.value(.text).textValue == "05:00")
         #expect(!runtime.needsAnotherFrame)
+
+        // Start Break and let the 5-minute session expire: stops automatically at 00:00 and rests.
+        tap(runtime, Point2(x: 201, y: 644))
+        runtime.tick(dt: 300.5)
+        runtime.settle(within: 2)
+        #expect(runtime.resolved.find(example.clockText)!.value(.text).textValue == "00:00")
+        #expect(!runtime.bool(example.running, "on"))
+        #expect(runtime.resolved.find(example.startLabel)!.value(.text).textValue == "Restart Break")
+        #expect(!runtime.needsAnotherFrame)
+
+        // Tapping Restart Break begins a fresh 5-minute countdown.
+        tap(runtime, Point2(x: 201, y: 644))
+        runtime.advance(seconds: 2.2)
+        #expect(runtime.bool(example.running, "on"))
+        #expect(runtime.resolved.find(example.clockText)!.value(.text).textValue == "04:57")
+        #expect(runtime.resolved.find(example.startLabel)!.value(.text).textValue == "Pause")
     }
 
     @Test func boardingPassMorphsToGateScannerAndReturns() {

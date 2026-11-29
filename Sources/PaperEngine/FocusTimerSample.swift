@@ -135,35 +135,49 @@ extension SampleDocuments {
             "start": .color(focusColor), "end": .color(breakColor),
         ])
 
-        // Row 2: Start / Pause toggles the clock; it runs only while active.
+        // Row 2: Start / Pause toggles the clock; it runs only while active and stops at zero.
         let tapStart = b.attach(PatchKind.tap, to: startButton.id, at: Point2(x: 48, y: 408))
+        let stopPulse = b.add("eitherPulse", at: Point2(x: 48, y: 600), name: "Stop")
         let running = b.add("switch", at: Point2(x: 336, y: 408), name: "Running")
         let clock = b.add("time", at: Point2(x: 624, y: 408), name: "Clock", inputs: ["running": .bool(false)])
         let timer = b.document.graph.add(PatchNode(
             kind: PatchKind.javascript, position: PatchGrid.snap(Point2(x: 912, y: 408)), name: "Countdown",
             script: """
             // Formats remaining time and progress for either a 25-minute focus block or 5-minute break.
+            // Emits `finished` when a session hits zero so Running turns off and resets cleanly on restart.
             inputs = { elapsed: 0, mode: 0, running: false };
-            outputs = { clock: "25:00", progress: 1, session: "DEEP WORK", button: "Start Focus", glyph: "play.fill", status: "Ready to focus" };
+            outputs = { clock: "25:00", progress: 1, session: "DEEP WORK", button: "Start Focus", glyph: "play.fill", status: "Ready to focus", finished: pulse() };
 
-            let lastMode = 0, offset = 0;
+            let lastMode = 0, offset = 0, completed = false;
             function evaluate(inputs, outputs) {
               const isBreak = inputs.mode >= 0.5;
-              if ((isBreak ? 1 : 0) !== lastMode) {
-                lastMode = isBreak ? 1 : 0;
+              const modeInt = isBreak ? 1 : 0;
+              if (modeInt !== lastMode) {
+                lastMode = modeInt;
                 offset = inputs.elapsed;
+                completed = false;
+              }
+              if (inputs.running && completed) {
+                offset = inputs.elapsed;
+                completed = false;
               }
               const total = isBreak ? 300 : 1500;
               const spent = Math.max(0, inputs.elapsed - offset);
               const left = Math.max(0, total - spent);
+              const justFinished = inputs.running && !completed && left <= 0;
+              if (justFinished) {
+                completed = true;
+              }
+              const active = inputs.running && !completed;
               const mins = Math.floor(left / 60);
               const secs = Math.floor(left % 60);
               outputs.clock = String(mins).padStart(2, "0") + ":" + String(secs).padStart(2, "0");
               outputs.progress = left / total;
               outputs.session = isBreak ? "SHORT BREAK" : "DEEP WORK";
-              outputs.button = inputs.running ? "Pause" : (isBreak ? "Start Break" : "Start Focus");
-              outputs.glyph = inputs.running ? "pause.fill" : "play.fill";
-              outputs.status = inputs.running ? (isBreak ? "Resting" : "Focusing") : (isBreak ? "Take a breath" : "Ready to focus");
+              outputs.button = active ? "Pause" : (completed ? (isBreak ? "Restart Break" : "Restart Focus") : (isBreak ? "Start Break" : "Start Focus"));
+              outputs.glyph = active ? "pause.fill" : (completed ? "arrow.counterclockwise" : "play.fill");
+              outputs.status = active ? (isBreak ? "Resting" : "Focusing") : (completed ? "Session complete" : (isBreak ? "Take a breath" : "Ready to focus"));
+              outputs.finished = justFinished;
             }
             """
         ))
@@ -184,7 +198,9 @@ extension SampleDocuments {
         b.connect(moodColor, "value", to: dotFill, "value")
 
         b.connect(tapStart, "tapped", to: running, "flip")
-        b.wire(modeControl.node!, "Changed", to: running, "turnOff")
+        b.wire(modeControl.node!, "Changed", to: stopPulse, "a")
+        b.connect(timer, "finished", to: stopPulse, "b")
+        b.connect(stopPulse, "pulse", to: running, "turnOff")
         b.connect(running, "on", to: clock, "running")
         b.connect(clock, "time", to: timer, "elapsed")
         b.wire(modeControl.node!, "Selected", to: timer, "mode")
@@ -197,7 +213,7 @@ extension SampleDocuments {
         b.connect(timer, "status", to: statusText, "value")
 
         b.note("Mood · Session type shifts the accent color", around: [modeSpring, moodColor])
-        b.note("Timer · Runs only while active, zero idle cost", around: [tapStart, running, clock, timer])
+        b.note("Timer · Stops at zero and resets on restart", around: [tapStart, stopPulse, running, clock, timer])
 
         return FocusTimer(
             document: b.document, ring: ring.id, clockText: monoClock.id,

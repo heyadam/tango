@@ -170,6 +170,21 @@ import PaperModel
             #expect(mesh.triangles.count > 500, "run \(i)")
             #expect(mesh.points.allSatisfy { $0.x.isFinite && $0.y.isFinite && $0.z.isFinite })
             #expect(mesh.triangles.allSatisfy { max($0.x, $0.y, $0.z) < mesh.points.count && min($0.x, $0.y, $0.z) >= 0 })
+            // Every triangle must be wound outward to agree with its vertex normals (for translucent back-face culling).
+            for tri in mesh.triangles {
+                let p0 = mesh.points[tri.x], p1 = mesh.points[tri.y], p2 = mesh.points[tri.z]
+                let e1 = SIMD3<Double>(p1.x - p0.x, p1.y - p0.y, p1.z - p0.z)
+                let e2 = SIMD3<Double>(p2.x - p0.x, p2.y - p0.y, p2.z - p0.z)
+                let face = SIMD3<Double>(
+                    e1.y * e2.z - e1.z * e2.y,
+                    e1.z * e2.x - e1.x * e2.z,
+                    e1.x * e2.y - e1.y * e2.x
+                )
+                let n0 = mesh.normals[tri.x], n1 = mesh.normals[tri.y], n2 = mesh.normals[tri.z]
+                let avg = SIMD3<Double>(n0.x + n1.x + n2.x, n0.y + n1.y + n2.y, n0.z + n1.z + n2.z)
+                let dot = face.x * avg.x + face.y * avg.y + face.z * avg.z
+                #expect(dot > 0, "run \(i) triangle \(tri) is wound inward")
+            }
         }
         let totalBytes = SkiModels.assets.values.reduce(0) { $0 + $1.count }
         #expect(totalBytes < 4_000_000, "\(totalBytes)")
