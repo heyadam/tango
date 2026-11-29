@@ -8,10 +8,13 @@ import QuartzCore
 import Testing
 @testable import PaperEditor
 
-/// What a frame of a scene costs while it moves. `SCENE_PERF=1` prints the numbers; the
-/// test itself only holds a generous ceiling, so a slow machine does not fail it.
-@MainActor
+/// What a frame of a scene costs while it moves. The benchmarks (hundreds of ray-traced
+/// frames, seconds of GPU time) run only with `SCENE_PERF=1`, which also prints the numbers,
+/// as `ENGINE_PERF=1` does for the engine; they hold a generous ceiling, so a slow machine
+/// does not fail them. Every run draws a few frames of each as a smoke test.
 @Suite struct ScenePerformanceTests {
+    nonisolated static let measures = ProcessInfo.processInfo.environment["SCENE_PERF"] != nil
+
     /// The Product example with its camera turned by the clock, so every frame is drawn anew.
     static func turning(rays: Bool, objects: Int = 0) throws -> PaperModel.Document {
         let example = SampleDocuments.productScene()
@@ -36,13 +39,13 @@ import Testing
         return document
     }
 
-    static func milliseconds(_ document: PaperModel.Document, frames: Int = 90) -> Double {
+    static func milliseconds(_ document: PaperModel.Document, frames: Int = 90, warmup: Int = 5) -> Double {
         let runtime = Runtime(document: document)
         let renderer = LayerRenderer()
         renderer.contentsScale = 2
         renderer.rootLayer.bounds = CGRect(x: 0, y: 0, width: 402, height: 874)
         // The first frames compile and build; they are not what a moving scene costs.
-        for _ in 0..<5 {
+        for _ in 0..<warmup {
             runtime.tick(dt: 1.0 / 60)
             renderer.render(runtime.resolved)
         }
@@ -54,23 +57,32 @@ import Testing
         return (CACurrentMediaTime() - start) / Double(frames) * 1000
     }
 
-    @Test func aMovingSceneIsDrawnWellInsideAFrame() throws {
+    /// A few frames of each scene the benchmarks time, so the paths they take stay sound
+    /// in every run; the ceilings are far above what a frame costs, only to catch a stall.
+    @Test func aMovingSceneAndAStormEachDrawAFewFrames() throws {
+        try #require(LayerRenderer.drawsScenes)
+        let traced = Self.milliseconds(try Self.turning(rays: true, objects: 32), frames: 3, warmup: 2)
+        let storm = try Self.storm(settling: 6, frames: 3)
+        #expect(traced < 1000 && storm < 1000)
+    }
+
+    @Test(.enabled(if: measures, "SCENE_PERF=1 runs the scene benchmarks"))
+    func aMovingSceneIsDrawnWellInsideAFrame() throws {
         try #require(LayerRenderer.drawsScenes)
         let plain = Self.milliseconds(try Self.turning(rays: false))
         let traced = Self.milliseconds(try Self.turning(rays: true))
         let crowded = Self.milliseconds(try Self.turning(rays: true, objects: 32))
-        if ProcessInfo.processInfo.environment["SCENE_PERF"] != nil {
-            print("SCENE_PERF plain \(plain) ms, traced \(traced) ms, traced with 32 more \(crowded) ms")
-        }
+        print("SCENE_PERF plain \(plain) ms, traced \(traced) ms, traced with 32 more \(crowded) ms")
         #expect(plain < 50 && traced < 100 && crowded < 150)
     }
 
     /// The whole Weather in 3D screen in a storm, its heaviest state: soft clouds, a
     /// thousand raindrops, lightning, bloom, the sky shader and the glass card.
-    @Test func theWeatherInAStormIsDrawnInsideAFrame() throws {
+    @Test(.enabled(if: measures, "SCENE_PERF=1 runs the scene benchmarks"))
+    func theWeatherInAStormIsDrawnInsideAFrame() throws {
         try #require(LayerRenderer.drawsScenes)
         let milliseconds = try Self.storm()
-        if ProcessInfo.processInfo.environment["SCENE_PERF"] != nil {
+        do {
             print("SCENE_PERF weather in a storm \(milliseconds) ms")
             if ProcessInfo.processInfo.environment["SCENE_PERF_PARTS"] != nil {
                 let example = SampleDocuments.weatherScene()
@@ -90,7 +102,8 @@ import Testing
         #expect(milliseconds < 150)
     }
 
-    static func storm(_ document: PaperModel.Document? = nil, example given: SampleDocuments.WeatherScene? = nil) throws -> Double {
+    /// `settling` frames let the sky turn to the storm before `frames` are timed.
+    static func storm(_ document: PaperModel.Document? = nil, example given: SampleDocuments.WeatherScene? = nil, settling: Int = 180, frames: Int = 90) throws -> Double {
         let example = given ?? SampleDocuments.weatherScene()
         let runtime = Runtime(document: document ?? example.document)
         let renderer = LayerRenderer()
@@ -99,6 +112,7 @@ import Testing
         let models = WeatherModels.assets
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("weather-perf-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
         for (name, data) in models { try data.write(to: folder.appendingPathComponent(name)) }
         renderer.modelURL = { folder.appendingPathComponent($0) }
         runtime.tick(dt: 1.0 / 60)
@@ -107,15 +121,15 @@ import Testing
         runtime.send(.touchDown(middle))
         runtime.tick(dt: 1.0 / 60)
         runtime.send(.touchUp(middle))
-        for _ in 0..<180 {
+        for _ in 0..<settling {
             runtime.tick(dt: 1.0 / 60)
             renderer.render(runtime.resolved)
         }
         let start = CACurrentMediaTime()
-        for _ in 0..<90 {
+        for _ in 0..<frames {
             runtime.tick(dt: 1.0 / 60)
             renderer.render(runtime.resolved)
         }
-        return (CACurrentMediaTime() - start) / 90 * 1000
+        return (CACurrentMediaTime() - start) / Double(frames) * 1000
     }
 }

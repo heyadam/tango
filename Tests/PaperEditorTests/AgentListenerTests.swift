@@ -3,7 +3,6 @@ import Network
 import Testing
 @testable import PaperEditor
 
-@MainActor
 @Suite struct AgentListenerTests {
     private func post(_ body: String, host: String = "127.0.0.1:47821", extra: String = "") -> Data {
         Data("POST /mcp HTTP/1.1\r\nHost: \(host)\r\nContent-Type: application/json\r\n\(extra)Content-Length: \(body.utf8.count)\r\n\r\n\(body)".utf8)

@@ -4,7 +4,6 @@ import PaperEngine
 import PaperModel
 @testable import PaperEditor
 
-@MainActor
 struct PatchLibraryTests {
     let everything = LibraryItem.views + PatchRegistry.standard.library.map(LibraryItem.patch)
 

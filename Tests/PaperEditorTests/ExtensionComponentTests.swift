@@ -7,7 +7,6 @@ import PaperModel
 @testable import PaperEditor
 
 /// Components an extension ships, and making one from a document.
-@MainActor
 @Suite struct ExtensionComponentTests {
     static let manifest = """
     {

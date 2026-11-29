@@ -13,7 +13,6 @@ import PaperRender
 /// To look harder: `TANGO_RANDOM_SEEDS=2000 swift test --filter RandomizedTests`.
 /// To run one seed again: `TANGO_RANDOM_FIRST_SEED=415 TANGO_RANDOM_SEEDS=1`; add
 /// `TANGO_RANDOM_TRACE=1` to print each seed as it starts (for a crash).
-@MainActor
 @Suite struct RandomizedTests {
     static var seeds: Range<UInt64> {
         let environment = ProcessInfo.processInfo.environment
@@ -101,7 +100,6 @@ struct Chance {
 // MARK: Checks
 
 /// Where two documents first differ, in words short enough to read in a failure.
-@MainActor
 func difference(_ a: PaperModel.Document, _ b: PaperModel.Document) -> String {
     var out: [String] = []
     let la = Dictionary(flattened(a.screen).map { ($0.id, $0) }, uniquingKeysWith: { x, _ in x })
@@ -127,13 +125,11 @@ func difference(_ a: PaperModel.Document, _ b: PaperModel.Document) -> String {
     return out.prefix(6).joined(separator: "; ")
 }
 
-@MainActor
 func flattened(_ layer: Layer) -> [Layer] {
     [layer] + layer.children.flatMap(flattened)
 }
 
 /// What must hold of a document after any edit.
-@MainActor
 func checkWhole(_ store: DocumentStore, _ context: @autoclosure () -> String) throws {
     let document = store.fullDocument
     // Settling again changes nothing.
@@ -161,7 +157,6 @@ func checkWhole(_ store: DocumentStore, _ context: @autoclosure () -> String) th
 }
 
 /// Runs the document for a moment, touching it, and checks what comes out.
-@MainActor
 func checkRuns(_ store: DocumentStore, _ chance: inout Chance, _ context: @autoclosure () -> String) {
     let document = store.fullDocument
     let runtime = Runtime(document: document, registry: store.runtimeRegistry)
@@ -216,7 +211,6 @@ func checkRuns(_ store: DocumentStore, _ chance: inout Chance, _ context: @autoc
 
 // MARK: Editing by chance
 
-@MainActor
 struct Session {
     let seed: UInt64
     let store = DocumentStore()
@@ -390,7 +384,6 @@ struct Session {
 
 /// Batches made of real operation names with fields filled by chance: names of views and
 /// patches that exist, ones that do not, numbers far out of range, wrong types.
-@MainActor
 struct AgentSession {
     let seed: UInt64
     let store = DocumentStore()

@@ -8,7 +8,7 @@ import PaperModel
 @testable import PaperEditor
 
 /// The host a phone's player runs a prototype on: where its screen goes, and what an edit keeps.
-@MainActor @Suite struct PrototypeHostTests {
+@Suite struct PrototypeHostTests {
     @Test func aPointOfTheViewIsFoundOnTheScreen() {
         let host = PrototypeHost(package: Gallery.item("card")!.package(), sendsRequests: false)
         // Twice the size: the screen fills it at a scale of two.

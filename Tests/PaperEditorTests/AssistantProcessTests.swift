@@ -5,7 +5,6 @@ import Testing
 
 /// The line to the assistant's Node program, tested with a small shell script in its place:
 /// never Node, the sidecar or Claude.
-@MainActor
 @Suite struct AssistantProcessTests {
     // MARK: Lines
 
@@ -57,8 +56,7 @@ import Testing
 
     /// Generous: other tests hold the main actor for seconds at a time.
     private func waitUntil(seconds: Double = 60, _ condition: () -> Bool) async {
-        let deadline = Date().addingTimeInterval(seconds)
-        while !condition(), Date() < deadline { try? await Task.sleep(for: .milliseconds(10)) }
+        await eventually(within: seconds, condition)
     }
 
     /// What the program wrote just before it exited is read before the line says it closed.

@@ -8,7 +8,6 @@ import Testing
 
 /// Editing scene views: the store's commands, the ports a scene's patch shows, and what an
 /// agent may send.
-@MainActor
 @Suite struct SceneStoreTests {
     private func edit(_ store: DocumentStore, _ operations: [[String: Any]]) -> (errors: [String], created: [String: String]) {
         let result = AssistantToolbox(store: store).call("edit_document", input: ["operations": operations])

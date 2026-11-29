@@ -5,7 +5,6 @@ import PaperGallery
 import PaperModel
 @testable import PaperEditor
 
-@MainActor
 @Suite struct TwoFingerTests {
     @Test func theSecondFingerIsTheMirrorImageOfTheFirst() {
         #expect(TwoFingerGesture.mirror(of: CGPoint(x: 30, y: 80), through: CGPoint(x: 100, y: 100)) == CGPoint(x: 170, y: 120))

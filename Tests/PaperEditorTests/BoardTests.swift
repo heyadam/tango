@@ -6,7 +6,6 @@ import PaperModel
 @testable import PaperEditor
 
 /// Where screens sit on the Canvas, and what the Canvas draws in each frame.
-@MainActor
 @Suite struct BoardTests {
     func document(pages: [String]) -> Document {
         let children = pages.map { name -> Layer in

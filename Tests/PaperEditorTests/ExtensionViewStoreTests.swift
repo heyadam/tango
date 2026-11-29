@@ -6,7 +6,6 @@ import PaperModel
 @testable import PaperEditor
 
 /// Views an extension draws, as the editor adds them and the renderer shows them.
-@MainActor
 @Suite struct ExtensionViewStoreTests {
     static func package(script: String, inputs: String = ##"{ "id": "amount", "type": "number", "default": 0.5 }, { "id": "tint", "type": "color", "default": "#FF0000" }"##, files: [String: Data] = [:]) throws -> PaperExtension {
         let manifest = """

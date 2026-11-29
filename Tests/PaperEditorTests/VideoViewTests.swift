@@ -9,7 +9,6 @@ import PaperRender
 @testable import PaperEditor
 
 /// Video views in the editor, in pictures and for agents (spec 7.7).
-@MainActor
 @Suite struct VideoViewTests {
     private func call(_ store: DocumentStore, _ name: String, _ input: [String: Any]) -> AssistantToolResult {
         AssistantToolbox(store: store).call(name, input: input)

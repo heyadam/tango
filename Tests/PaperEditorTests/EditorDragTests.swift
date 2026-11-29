@@ -10,7 +10,6 @@ import PaperModel
 /// settled, the Canvas and the Patch Editor do only the work a change asks for, and what
 /// they hold on to is let go of. Each of these must leave the document, and what is drawn,
 /// exactly as doing all the work every time did.
-@MainActor
 @Suite struct EditorDragTests {
     /// A small random number source, so a failure names its seed.
     struct Dice {
@@ -462,7 +461,6 @@ import PaperModel
 
 // MARK: Extensions being written
 
-@MainActor
 @Suite struct LinkedExtensionScanTests {
     @Test func aLinkedFolderIsWalkedAwayFromTheMainThread() async throws {
         let folder = Fixture.Folder()

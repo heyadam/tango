@@ -7,7 +7,7 @@ import PaperModel
 @testable import PaperEditor
 
 /// Something several threads write to, for what a test's stand-in transport sees.
-final class Shared<Value: Sendable>: @unchecked Sendable {
+nonisolated final class Shared<Value: Sendable>: @unchecked Sendable {
     private let lock = NSLock()
     private var value: Value
     init(_ value: Value) { self.value = value }
@@ -20,7 +20,6 @@ final class Shared<Value: Sendable>: @unchecked Sendable {
 
 /// What an extension's request may reach and carry. The script is assumed hostile here:
 /// every case is something it might try.
-@MainActor
 @Suite struct ExtensionNetworkTests {
     static let manifestText = """
     {

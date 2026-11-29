@@ -6,10 +6,9 @@ import PaperModel
 
 /// The assistant's line to a model that is not Claude: what it sends, how it reads a
 /// streamed answer, and that a chat over it builds as one over Claude's does.
-@MainActor
 @Suite struct ChatTransportTests {
     /// Answers each request with the next scripted stream, and keeps what was asked.
-    @MainActor final class Server {
+    final class Server {
         var answers: [(status: Int, lines: [String])]
         var requests: [URLRequest] = []
         /// When set, a stream stays open after its lines until the request is given up.
@@ -69,7 +68,7 @@ import PaperModel
     }
 
     private func finished(_ session: AssistantSession) async {
-        for _ in 0..<2000 where session.isWorking { try? await Task.sleep(for: .milliseconds(2)) }
+        await eventually { !session.isWorking }
     }
 
     // MARK: What is sent
@@ -306,7 +305,7 @@ import PaperModel
         server.holdsOpen = true
         let (_, session) = session(server)
         await session.send("Make something big")
-        for _ in 0..<500 where session.entries.last?.kind != .assistant { try? await Task.sleep(for: .milliseconds(2)) }
+        await eventually { session.entries.last?.kind == .assistant }
         #expect(session.isWorking)
         session.stop()
         await finished(session)
@@ -335,9 +334,7 @@ import PaperModel
     }
 
     private func wait(for type: String, in heard: () -> [[String: Any]]) async {
-        for _ in 0..<1000 where !heard().contains(where: { $0["type"] as? String == type }) {
-            try? await Task.sleep(for: .milliseconds(2))
-        }
+        await eventually { heard().contains(where: { $0["type"] as? String == type }) }
     }
 
     @Test func stoppedWhileAToolIsAwaitedTheConversationStaysWhole() async throws {

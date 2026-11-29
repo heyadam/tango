@@ -64,7 +64,11 @@ let package = Package(
         ),
         .testTarget(name: "PaperModelTests", dependencies: ["PaperModel"]),
         .testTarget(name: "PaperEngineTests", dependencies: ["PaperEngine", "PaperGallery", "PaperModel"]),
-        .testTarget(name: "PaperRenderTests", dependencies: ["PaperRender", "PaperEngine", "PaperModel"]),
+        .testTarget(
+            name: "PaperRenderTests",
+            dependencies: ["PaperRender", "PaperEngine", "PaperModel"],
+            swiftSettings: [.defaultIsolation(MainActor.self)]
+        ),
         .testTarget(name: "PaperLinkTests", dependencies: ["PaperLink", "PaperModel"]),
         .testTarget(
             name: "PaperPlayerTests",
@@ -76,7 +80,11 @@ let package = Package(
             dependencies: ["PaperHost", "PaperEngine", "PaperModel"],
             swiftSettings: [.defaultIsolation(MainActor.self)]
         ),
-        .testTarget(name: "PaperEditorTests", dependencies: ["PaperEditor", "PaperPlayer", "PaperLink", "PaperHost", "PaperEngine", "PaperGallery", "PaperModel"]),
+        .testTarget(
+            name: "PaperEditorTests",
+            dependencies: ["PaperEditor", "PaperPlayer", "PaperLink", "PaperHost", "PaperEngine", "PaperGallery", "PaperModel"],
+            swiftSettings: [.defaultIsolation(MainActor.self)]
+        ),
     ],
     swiftLanguageModes: [.v6]
 )

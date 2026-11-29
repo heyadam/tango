@@ -9,7 +9,6 @@ import simd
 
 /// Scene views as they are drawn: Metal with depth, under the views inside the view.
 /// `SCENE_TEST_PICTURES=<folder>` keeps the pictures, to look at.
-@MainActor
 @Suite struct SceneViewTests {
     static let size = Size2(width: 100, height: 120)
     static let origin = Point2(x: 20, y: 30)

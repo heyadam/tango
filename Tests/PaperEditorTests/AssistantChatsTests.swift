@@ -3,7 +3,6 @@ import PaperModel
 import Testing
 @testable import PaperEditor
 
-@MainActor
 @Suite struct AssistantChatsTests {
     /// Chats with a fake line each, in the order they were made.
     private func make() -> (AssistantChats, () -> [FakeTransport]) {

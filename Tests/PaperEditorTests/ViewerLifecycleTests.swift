@@ -6,7 +6,6 @@ import PaperEngine
 import PaperModel
 @testable import PaperEditor
 
-@MainActor
 @Suite struct ViewerLifecycleTests {
     private func makeTestImage() -> CGImage {
         let context = CGContext(
@@ -94,8 +93,8 @@ import PaperModel
             #expect(!store.isRecording)
         }
 
-        // Wait briefly for any async recorder cleanup task to finish without holding ViewerView.
-        try? await Task.sleep(for: .milliseconds(50))
+        // Any async recorder cleanup task finishes without holding the ViewerView.
+        await eventually { weakViewer == nil }
         #expect(weakViewer == nil)
     }
 

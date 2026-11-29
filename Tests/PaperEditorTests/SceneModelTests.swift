@@ -11,7 +11,6 @@ import simd
 
 /// Model files in scene views: read through Model I/O from the document's assets, fitted
 /// to one unit, and never able to stop the app.
-@MainActor
 @Suite struct SceneModelTests {
     static var cube: Data {
         get throws {

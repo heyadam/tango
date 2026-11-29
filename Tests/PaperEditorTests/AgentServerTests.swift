@@ -5,7 +5,6 @@ import PaperGallery
 import PaperModel
 @testable import PaperEditor
 
-@MainActor
 @Suite struct AgentServerTests {
     private func ask(_ server: AgentServer, _ method: String, _ params: [String: Any] = [:], id: Any? = 1) throws -> [String: Any] {
         var message: [String: Any] = ["jsonrpc": "2.0", "method": method, "params": params]

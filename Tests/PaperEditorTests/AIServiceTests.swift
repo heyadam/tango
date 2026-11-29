@@ -6,7 +6,6 @@ import PaperModel
 @testable import PaperEditor
 
 /// How the AI patches' calls are built, read and guarded. Nothing here reaches a network.
-@MainActor
 @Suite struct AIServiceTests {
     func body(_ request: URLRequest) -> [String: Any] {
         (try? JSONSerialization.jsonObject(with: request.httpBody ?? Data())) as? [String: Any] ?? [:]

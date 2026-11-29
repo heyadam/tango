@@ -7,7 +7,6 @@ import PaperModel
 @testable import PaperEditor
 
 /// The Viewer showing what the assistant does when it tries the prototype.
-@MainActor
 @Suite struct AssistantReplayTests {
     private let frame = ViewerSnapshot.frameLength
 

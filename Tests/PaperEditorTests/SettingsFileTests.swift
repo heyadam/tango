@@ -5,7 +5,6 @@ import PaperModel
 @testable import PaperEditor
 
 /// The app's own small settings files are never lost by being read wrong.
-@MainActor
 @Suite struct SettingsFileTests {
     @Test func anUnreadableStateFileIsSetAsideNotOverwritten() throws {
         let folder = Fixture.Folder()

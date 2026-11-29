@@ -2,7 +2,6 @@ import AppKit
 import Testing
 @testable import PaperEditor
 
-@MainActor
 @Suite struct ViewerCursorTests {
     @Test func touchCursorsPointAtTheirCenter() {
         for cursor in [ViewerView.touchCursor, ViewerView.pressedTouchCursor] {

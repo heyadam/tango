@@ -6,7 +6,6 @@ import Testing
 import PaperModel
 @testable import PaperRender
 
-@MainActor
 @Suite struct RendererTests {
     @Test func layersAreReusedAndReorderedInPlace() {
         let a = Layer(name: "A", kind: .view, properties: [.position: .point(Point2(x: 10, y: 20)), .size: .size(Size2(width: 30, height: 40))])

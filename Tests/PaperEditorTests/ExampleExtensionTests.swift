@@ -8,7 +8,6 @@ import PaperRender
 
 /// The extensions that come with the repository, in `Extensions/`. Each is read as it is
 /// on disk and used the way a person would use it. Nothing here reaches the network.
-@MainActor
 @Suite struct ExampleExtensionTests {
     static let folder = URL(fileURLWithPath: #filePath)
         .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()

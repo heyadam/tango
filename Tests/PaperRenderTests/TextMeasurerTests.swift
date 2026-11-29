@@ -6,7 +6,6 @@ import PaperEngine
 import PaperModel
 
 /// Text that sizes its own height shows every line when drawn as the renderer draws it.
-@MainActor
 @Suite struct TextMeasurerTests {
     /// The rows of ink a text layer of this size draws, counted as separate lines.
     func drawnLines(_ text: String, size: Double, width: Double, height: Double) -> Int {

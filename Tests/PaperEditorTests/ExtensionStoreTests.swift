@@ -51,12 +51,12 @@ enum Fixture {
         deinit { try? FileManager.default.removeItem(at: url) }
     }
 
-    @MainActor static func registry(_ packages: PaperExtension..., unavailable: [PaperExtension] = []) -> PatchRegistry {
+    static func registry(_ packages: PaperExtension..., unavailable: [PaperExtension] = []) -> PatchRegistry {
         PatchRegistry.standard.adding(ExtensionSet(packages, unavailable: unavailable))
     }
 
     /// A store whose edits are undo steps, as in the app.
-    @MainActor static func store(_ package: DocumentPackage = DocumentPackage(), registry: PatchRegistry) -> (DocumentStore, UndoManager) {
+    static func store(_ package: DocumentPackage = DocumentPackage(), registry: PatchRegistry) -> (DocumentStore, UndoManager) {
         let store = DocumentStore(package: package, registry: registry)
         let undo = UndoManager()
         undo.groupsByEvent = false
@@ -73,7 +73,6 @@ extension UndoManager {
     }
 }
 
-@MainActor
 @Suite struct ExtensionStoreTests {
     // MARK: Installing
 
@@ -353,7 +352,6 @@ extension UndoManager {
 
 /// Documents that carry a copy of the extensions they use, and what a Mac without one
 /// is offered.
-@MainActor
 @Suite struct ExtensionDocumentTests {
     /// A document with one Count patch, saved where the extension is installed.
     func saved(_ package: PaperExtension) throws -> (DocumentPackage, NodeID) {

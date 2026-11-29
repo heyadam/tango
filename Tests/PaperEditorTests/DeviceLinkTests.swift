@@ -12,7 +12,7 @@ import PaperPlayer
 
 /// The whole path with real sockets on this Mac: the editor's `DeviceLink`, TLS with the
 /// key over loopback, the player's `PlayerStore`, and the `Runtime` it runs.
-@MainActor @Suite(.serialized) struct DeviceLinkTests {
+@Suite(.serialized) struct DeviceLinkTests {
     private func wait(_ what: String, seconds: Double = 60, until done: () -> Bool) async throws {
         let end = Date().addingTimeInterval(seconds)
         while !done() {
@@ -143,7 +143,7 @@ import PaperPlayer
     }
 }
 
-@MainActor @Suite struct DeviceLinkCodeTests {
+@Suite struct DeviceLinkCodeTests {
     @Test func theCodeAPhoneScansHoldsTheKey() throws {
         let key = LinkKey.random()
         let code = try #require(DeviceLinkPanel.code(for: key.text))

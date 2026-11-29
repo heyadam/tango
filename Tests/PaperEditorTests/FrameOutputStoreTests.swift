@@ -7,7 +7,6 @@ import PaperModel
 
 /// A view's frame outputs in the editor and for agents, and the Inspector's commands for a
 /// patch that is not a view.
-@MainActor
 @Suite struct FrameOutputStoreTests {
     func makeStore() -> (DocumentStore, UndoManager) {
         let store = DocumentStore()

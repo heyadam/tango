@@ -9,7 +9,6 @@ import Testing
 
 /// How scene and shader views reach the GPU: what is kept from one frame to the next, what
 /// is made only when asked for, and frames that do not wait for the GPU.
-@MainActor
 @Suite struct GPUFrameTests {
     static func picture(_ renderer: LayerRenderer, size: CGSize) -> Data? {
         let rep = NSBitmapImageRep(

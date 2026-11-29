@@ -4,7 +4,6 @@ import PaperGallery
 import Testing
 @testable import PaperEditor
 
-@MainActor
 struct WelcomeTests {
     @Test func recentsKeepTangoFilesThatAreStillThere() {
         let urls = [

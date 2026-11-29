@@ -9,13 +9,12 @@ import PaperRender
 
 /// A document keeps the files of the fetched fonts and icons it uses, and lets go of the
 /// ones it stops using. A fake Google answers, so nothing leaves the Mac.
-@MainActor
 @Suite(.serialized) struct WebAssetTests {
     nonisolated static let glyph = #"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 -960 960 960"><path d="M480-120 120-480l360-360 360 360-360 360Z"/></svg>"#
     static let font = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
         .appendingPathComponent("Fixtures/fonts/ABeeZee-400.ttf")
 
-    final class Asked: @unchecked Sendable {
+    nonisolated final class Asked: @unchecked Sendable {
         private let lock = NSLock()
         private var urls: [URL] = []
         func add(_ url: URL) { lock.lock(); urls.append(url); lock.unlock() }
@@ -43,7 +42,7 @@ import PaperRender
     }
 
     static func until(_ condition: () -> Bool) async {
-        for _ in 0..<200 where !condition() { try? await Task.sleep(for: .milliseconds(10)) }
+        await eventually(condition)
     }
 
     @Test func aMaterialIconAndAGoogleFontAreKeptWhileUsedAndLetGoAfter() async throws {

@@ -7,7 +7,6 @@ import PaperModel
 
 /// Keys people enter for extensions. Every test keeps them in memory: none touches the
 /// Mac's keychain.
-@MainActor
 @Suite struct ExtensionKeyTests {
     nonisolated static let value = "sk-live-Sup3r/Secret+Key=="
 
