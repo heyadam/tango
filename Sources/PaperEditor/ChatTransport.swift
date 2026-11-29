@@ -118,6 +118,12 @@ public final class ChatTransport: AssistantTransport {
         letGo()
     }
 
+    isolated deinit {
+        stopped = true
+        answering?.cancel()
+        letGo()
+    }
+
     /// Answers every call the app was asked to run, so nothing waits on a stopped answer.
     private func letGo() {
         let all = waiting

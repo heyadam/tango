@@ -63,21 +63,40 @@ public final class ProcessTransport: AssistantTransport {
         let node = try await Self.findNode()
         let directory = Self.directory
         try await Self.install(into: directory, node: node, progress: progress)
+        // Stopped while Node was being found or installed: do not start what nobody will talk to.
+        guard !stoppedOnPurpose else { throw CancellationError() }
+        try launch(node, arguments: ["sidecar.mjs"], in: directory, environment: Self.environment(node: node))
+    }
 
+    /// Starts the program and wires its three pipes. Separate from `start` so tests can run
+    /// a small shell script in place of Node and the sidecar.
+    func launch(_ executable: URL, arguments: [String], in directory: URL?, environment: [String: String]?) throws {
         let process = Process()
-        process.executableURL = node
-        process.arguments = ["sidecar.mjs"]
+        process.executableURL = executable
+        process.arguments = arguments
         process.currentDirectoryURL = directory
-        process.environment = Self.environment(node: node)
+        if let environment { process.environment = environment }
         let stdin = Pipe(), stdout = Pipe(), stderr = Pipe()
         process.standardInput = stdin
         process.standardOutput = stdout
         process.standardError = stderr
 
+        // The line closes once the program has exited and everything it wrote has been read,
+        // so its last messages (an error, `done`) are never lost to the exit.
+        let ending = Ending(grace: Self.drainGrace) { [weak self] status in
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated { self?.closed(status: status) }
+            }
+        }
         let lines = LineBuffer()
         stdout.fileHandleForReading.readabilityHandler = { [weak self] handle in
             let data = handle.availableData
-            guard !data.isEmpty else { return }
+            guard !data.isEmpty else {
+                // The end of the pipe: a handler left in place is called again at once, forever.
+                handle.readabilityHandler = nil
+                ending.end()
+                return
+            }
             let complete = lines.append(data)
             guard !complete.isEmpty else { return }
             DispatchQueue.main.async {
@@ -92,30 +111,37 @@ public final class ProcessTransport: AssistantTransport {
         let errors = self.errors
         stderr.fileHandleForReading.readabilityHandler = { handle in
             let data = handle.availableData
-            if !data.isEmpty { errors.keep(data) }
+            if data.isEmpty { handle.readabilityHandler = nil } else { errors.keep(data) }
         }
-        process.terminationHandler = { [weak self] finished in
-            let status = finished.terminationStatus
-            DispatchQueue.main.async {
-                MainActor.assumeIsolated {
-                    guard let self else { return }
-                    stdout.fileHandleForReading.readabilityHandler = nil
-                    stderr.fileHandleForReading.readabilityHandler = nil
-                    let detail = self.errors.text.trimmingCharacters(in: .whitespacesAndNewlines)
-                    let failed = status != 0 && !self.stoppedOnPurpose
-                    self.process = nil
-                    self.onClose?(failed ? (detail.isEmpty ? "The assistant stopped (code \(status))." : detail) : nil)
-                }
-            }
-        }
-        // Stopped while Node was being found or installed: do not start what nobody will talk to.
-        guard !stoppedOnPurpose else { throw CancellationError() }
+        process.terminationHandler = { finished in ending.exit(finished.terminationStatus) }
         // Writing to a helper that has just died must be an error, not the end of the app.
         signal(SIGPIPE, SIG_IGN)
         try process.run()
         self.process = process
+        self.stdout = stdout
+        self.stderr = stderr
         input = stdin.fileHandleForWriting
     }
+
+    private var stdout: Pipe?
+    private var stderr: Pipe?
+
+    private func closed(status: Int32) {
+        stdout?.fileHandleForReading.readabilityHandler = nil
+        stderr?.fileHandleForReading.readabilityHandler = nil
+        stdout = nil
+        stderr = nil
+        let detail = errors.text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let failed = status != 0 && !stoppedOnPurpose
+        process = nil
+        input = nil
+        onClose?(failed ? (detail.isEmpty ? "The assistant stopped (code \(status))." : detail) : nil)
+    }
+
+    /// How long after the program exits its output may still be arriving.
+    static let drainGrace: TimeInterval = 2
+    /// How long a program asked to stop has before it is killed.
+    static let stopGrace: TimeInterval = 3
 
     /// What goes down the line for a message: `start` takes the key along, when there is one.
     static func outgoing(_ message: [String: Any], apiKey: String?) -> [String: Any] {
@@ -123,19 +149,55 @@ public final class ProcessTransport: AssistantTransport {
         return message.merging(["apiKey": apiKey]) { $1 }
     }
 
+    /// Writes go out one at a time, off the main thread: a message with pictures is megabytes,
+    /// and a pipe the other end is slow to read would otherwise stop the app.
+    private let writer = DispatchQueue(label: "tango.assistant.stdin")
+
     public func send(_ message: [String: Any]) {
         guard let input, process?.isRunning == true,
               var data = try? JSONSerialization.data(withJSONObject: Self.outgoing(message, apiKey: apiKey))
         else { return }
         data.append(0x0A)
-        try? input.write(contentsOf: data)
+        writer.async { try? input.write(contentsOf: data) }
     }
 
     public func stop() {
         stoppedOnPurpose = true
-        try? input?.close()
-        process?.terminate()
+        if let input {
+            // After whatever is still being written.
+            writer.async { try? input.close() }
+        }
+        if let process { Self.end(process, grace: Self.stopGrace) }
         input = nil
+    }
+
+    isolated deinit {
+        stoppedOnPurpose = true
+        stdout?.fileHandleForReading.readabilityHandler = nil
+        stderr?.fileHandleForReading.readabilityHandler = nil
+        if let input { writer.async { try? input.close() } }
+        if let process { Self.end(process, grace: Self.stopGrace) }
+    }
+
+    /// Asks a program to stop and kills it if it has not after `grace` seconds: an
+    /// interactive shell ignores SIGTERM, and a Node stuck in a loop never gets to it.
+    nonisolated static func end(_ process: Process, grace: TimeInterval) {
+        guard process.isRunning else { return }
+        process.terminate()
+        let pid = process.processIdentifier
+        DispatchQueue.global().asyncAfter(deadline: .now() + grace) {
+            if process.isRunning, process.processIdentifier == pid { kill(pid, SIGKILL) }
+        }
+    }
+
+    /// The Terminal script that signs in to Claude with the program at `claude`. The path is
+    /// single-quoted, so a folder with a quote, a dollar sign or a backtick runs nothing.
+    static func signInScript(claude: URL) -> String {
+        "#!/bin/zsh\nclear\n\(shellQuoted(claude.path)) auth login\necho\necho \"You can close this window and go back to tango.\"\n"
+    }
+
+    static func shellQuoted(_ text: String) -> String {
+        "'" + text.replacingOccurrences(of: "'", with: "'\\''") + "'"
     }
 
     // MARK: Setting up
@@ -160,7 +222,7 @@ public final class ProcessTransport: AssistantTransport {
         let terminal = open("/dev/tty", O_RDONLY | O_NOCTTY)
         if terminal >= 0 { close(terminal) }
         if terminal < 0,
-           let found = try? await run(URL(fileURLWithPath: "/bin/zsh"), ["-lic", "command -v node"], in: nil, environment: nil) {
+           let found = try? await run(URL(fileURLWithPath: "/bin/zsh"), ["-lic", "command -v node"], in: nil, environment: nil, timeout: shellTimeout) {
             for line in found.split(separator: "\n").reversed() {
                 let path = line.trimmingCharacters(in: .whitespaces)
                 if path.hasPrefix("/"), FileManager.default.isExecutableFile(atPath: path) { return URL(fileURLWithPath: path) }
@@ -176,9 +238,57 @@ public final class ProcessTransport: AssistantTransport {
         throw AssistantSetupError(message: "The assistant needs Node.js, which was not found. Install it from nodejs.org or with `brew install node`, then try again.")
     }
 
+    /// How long a login shell has to say where Node is: a slow or broken profile must not
+    /// leave the assistant waiting for ever.
+    static let shellTimeout: TimeInterval = 10
+
+    /// Installs in progress, by folder. Two chats (or two windows) starting at once share
+    /// one `npm ci` rather than running two in the same folder, which corrupts it.
+    private static var installs: [String: SharedRun] = [:]
+
+    /// One piece of setup that several callers wait on, each told what it says.
+    final class SharedRun {
+        private(set) var said: String?
+        private var listeners: [(String) -> Void] = []
+        var task: Task<Void, Error>?
+
+        func listen(_ progress: @escaping (String) -> Void) {
+            if let said { progress(said) }
+            listeners.append(progress)
+        }
+
+        func say(_ message: String) {
+            said = message
+            for listener in listeners { listener(message) }
+        }
+    }
+
+    /// Runs `work` for `key`, or waits for the run of it already under way.
+    static func coalesced(
+        _ key: String, progress: @escaping (String) -> Void,
+        work: @escaping @MainActor (_ progress: @escaping (String) -> Void) async throws -> Void
+    ) async throws {
+        if let running = installs[key], let task = running.task {
+            running.listen(progress)
+            return try await task.value
+        }
+        let run = SharedRun()
+        run.listen(progress)
+        run.task = Task { try await work { [weak run] message in run?.say(message) } }
+        installs[key] = run
+        defer { if installs[key] === run { installs[key] = nil } }
+        try await run.task!.value
+    }
+
     /// Copies the program out of the app and installs what it depends on, when either is
-    /// missing or the app brought a newer version.
+    /// missing or the app brought a newer version. Callers at the same time share one install.
     static func install(into directory: URL, node: URL, progress: @escaping (String) -> Void) async throws {
+        try await coalesced(directory.standardizedFileURL.path, progress: progress) { progress in
+            try await installNow(into: directory, node: node, progress: progress)
+        }
+    }
+
+    private static func installNow(into directory: URL, node: URL, progress: @escaping (String) -> Void) async throws {
         guard let source = Bundle.module.url(forResource: "Assistant", withExtension: nil) else {
             throw AssistantSetupError(message: "The assistant's files are missing from the app.")
         }
@@ -208,9 +318,11 @@ public final class ProcessTransport: AssistantTransport {
         }
     }
 
-    /// Runs a program to the end and returns what it printed.
-    private static func run(
-        _ executable: URL, _ arguments: [String], in directory: URL?, environment: [String: String]?
+    /// Runs a program to the end and returns what it printed. With `timeout`, one that has
+    /// not finished by then is stopped, and that is an error.
+    static func run(
+        _ executable: URL, _ arguments: [String], in directory: URL?, environment: [String: String]?,
+        timeout: TimeInterval? = nil
     ) async throws -> String {
         try await withCheckedThrowingContinuation { continuation in
             let process = Process()
@@ -223,46 +335,149 @@ public final class ProcessTransport: AssistantTransport {
             process.standardError = errors
             process.standardInput = FileHandle.nullDevice
             let collected = LineBuffer(), problems = LineBuffer()
-            output.fileHandleForReading.readabilityHandler = { collected.keep($0.availableData) }
-            errors.fileHandleForReading.readabilityHandler = { problems.keep($0.availableData) }
-            process.terminationHandler = { finished in
+            // Finished once it has exited and its output has been read to the end.
+            let ending = Ending(grace: drainGrace) { status in
                 output.fileHandleForReading.readabilityHandler = nil
                 errors.fileHandleForReading.readabilityHandler = nil
-                if finished.terminationStatus == 0 {
+                if status == 0 {
                     continuation.resume(returning: collected.text)
                 } else {
                     let detail = problems.text.trimmingCharacters(in: .whitespacesAndNewlines)
-                    continuation.resume(throwing: AssistantSetupError(message: detail.isEmpty ? "It stopped with code \(finished.terminationStatus)." : detail))
+                    continuation.resume(throwing: AssistantSetupError(message: detail.isEmpty ? "It stopped with code \(status)." : detail))
                 }
             }
+            output.fileHandleForReading.readabilityHandler = { handle in
+                let data = handle.availableData
+                if data.isEmpty {
+                    handle.readabilityHandler = nil
+                    ending.end()
+                } else {
+                    collected.keep(data)
+                }
+            }
+            errors.fileHandleForReading.readabilityHandler = { handle in
+                let data = handle.availableData
+                if data.isEmpty { handle.readabilityHandler = nil } else { problems.keep(data) }
+            }
+            process.terminationHandler = { finished in ending.exit(finished.terminationStatus) }
             do {
                 try process.run()
             } catch {
+                output.fileHandleForReading.readabilityHandler = nil
+                errors.fileHandleForReading.readabilityHandler = nil
                 continuation.resume(throwing: error)
+                return
+            }
+            if let timeout {
+                DispatchQueue.global().asyncAfter(deadline: .now() + timeout) {
+                    if process.isRunning { end(process, grace: 1) }
+                }
             }
         }
     }
 }
 
+/// Says a program is done once it has exited and its output has reached its end, so what it
+/// wrote last is read before anyone hears it closed. Output that never ends (a child that
+/// kept the pipe open) is given up on `grace` seconds after the exit. Calls `done` once.
+nonisolated final class Ending: @unchecked Sendable {
+    private let lock = NSLock()
+    private let grace: TimeInterval
+    private var status: Int32?
+    private var ended = false
+    private var fired = false
+    private let done: (Int32) -> Void
+
+    init(grace: TimeInterval, done: @escaping (Int32) -> Void) {
+        self.grace = grace
+        self.done = done
+    }
+
+    func exit(_ status: Int32) {
+        lock.lock()
+        self.status = status
+        lock.unlock()
+        fireIfReady()
+        DispatchQueue.global().asyncAfter(deadline: .now() + grace) { [self] in fire(force: true) }
+    }
+
+    func end() {
+        lock.lock()
+        ended = true
+        lock.unlock()
+        fireIfReady()
+    }
+
+    private func fireIfReady() { fire(force: false) }
+
+    private func fire(force: Bool) {
+        lock.lock()
+        guard !fired, let status, ended || force else { lock.unlock(); return }
+        fired = true
+        lock.unlock()
+        done(status)
+    }
+}
+
 /// Collects bytes arriving on a background thread and hands back whole lines.
 nonisolated final class LineBuffer: @unchecked Sendable {
+    /// The longest line kept. Past it the line is dropped up to its newline, so a stream
+    /// that never ends a line cannot fill memory.
+    static let longestLine = 64 << 20
+
     private let lock = NSLock()
     private var pending = Data()
+    /// How much of `pending` has been looked through and holds no newline.
+    private var scanned = 0
+    /// Dropping a line that grew too long, until its newline.
+    private var skipping = false
     private var kept = Data()
+    private let longest: Int
+    /// How many lines were dropped for being too long.
+    private(set) var dropped = 0
 
-    init() {}
+    init(longestLine: Int = LineBuffer.longestLine) {
+        longest = longestLine
+    }
 
-    /// Adds bytes and returns the lines they complete.
+    /// Adds bytes and returns the lines they complete. Each byte is looked at once, and what
+    /// was read is removed once per call, not once per line.
     func append(_ data: Data) -> [String] {
         lock.lock()
         defer { lock.unlock() }
         pending.append(data)
         var lines: [String] = []
-        while let newline = pending.firstIndex(of: 0x0A) {
-            lines.append(String(decoding: pending[pending.startIndex..<newline], as: UTF8.self))
-            pending.removeSubrange(pending.startIndex...newline)
+        var consumed = 0
+        pending.withUnsafeBytes { (raw: UnsafeRawBufferPointer) in
+            guard let base = raw.baseAddress else { return }
+            var at = scanned
+            while at < raw.count, let found = memchr(base + at, 0x0A, raw.count - at) {
+                let newline = base.distance(to: UnsafeRawPointer(found))
+                if skipping {
+                    skipping = false
+                } else {
+                    lines.append(String(decoding: UnsafeRawBufferPointer(rebasing: raw[consumed..<newline]), as: UTF8.self))
+                }
+                consumed = newline + 1
+                at = consumed
+            }
+        }
+        if consumed > 0 { pending.removeSubrange(pending.startIndex..<pending.startIndex + consumed) }
+        scanned = pending.count
+        if pending.count > longest {
+            pending = Data()
+            scanned = 0
+            if !skipping { dropped += 1 }
+            skipping = true
         }
         return lines
+    }
+
+    /// Bytes waiting for their newline.
+    var pendingCount: Int {
+        lock.lock()
+        defer { lock.unlock() }
+        return pending.count
     }
 
     /// Keeps the most recent output, for reporting what went wrong.

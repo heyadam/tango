@@ -27,6 +27,15 @@ import { z } from "zod";
 
 const send = (message) => process.stdout.write(JSON.stringify(message) + "\n");
 
+// On macOS a pipe is written asynchronously: exiting at once would lose the last messages
+// (the error and `done`), so the exit waits for what was written to be flushed.
+let exiting = false;
+function exit(code) {
+  if (exiting) return;
+  exiting = true;
+  process.stdout.write("", () => process.exit(code));
+}
+
 // Tool calls waiting for the app's answer.
 const waiting = new Map();
 let nextCall = 1;
@@ -35,25 +44,43 @@ let nextCall = 1;
 // can be matched with the one the app watched being written.
 const written = []; // {useId, name, text}
 
-function claim(name, input) {
-  const json = JSON.stringify(input);
+// Matches a call with the one that was written: by the tool-use id Claude Code passes along
+// (`_meta["claudecode/toolUseId"]`), which is the call's own and never another's; only
+// without one, by the same input whatever the order of its keys, else the oldest written
+// call of that name.
+function claim(name, input, toolUseId) {
+  if (toolUseId) {
+    const at = written.findIndex((call) => call.useId === toolUseId);
+    if (at >= 0) written.splice(at, 1);
+    return toolUseId;
+  }
+  const json = canonical(input);
   let at = written.findIndex((call) => call.name === name && sameJSON(call.text, json));
   if (at < 0) at = written.findIndex((call) => call.name === name);
   if (at < 0) return undefined;
   return written.splice(at, 1)[0].useId;
 }
 
+// JSON with every object's keys sorted, so two inputs that differ only in key order match.
+function canonical(value) {
+  return JSON.stringify(value, (key, inner) =>
+    inner && typeof inner === "object" && !Array.isArray(inner)
+      ? Object.fromEntries(Object.keys(inner).sort().map((name) => [name, inner[name]]))
+      : inner,
+  );
+}
+
 function sameJSON(text, json) {
   try {
-    return JSON.stringify(JSON.parse(text)) === json;
+    return canonical(JSON.parse(text)) === json;
   } catch {
     return false;
   }
 }
 
-function askApp(name, input) {
+function askApp(name, input, toolUseId) {
   const id = `call-${nextCall++}`;
-  const useId = claim(name, input);
+  const useId = claim(name, input, toolUseId);
   return new Promise((resolve) => {
     waiting.set(id, resolve);
     send({ type: "tool_call", id, name, input, useId });
@@ -61,8 +88,9 @@ function askApp(name, input) {
 }
 
 function forward(name) {
-  return async (input) => {
-    const answer = await askApp(name, input);
+  return async (input, extra) => {
+    const toolUseId = extra?._meta?.["claudecode/toolUseId"];
+    const answer = await askApp(name, input, typeof toolUseId === "string" ? toolUseId : undefined);
     const content = [{ type: "text", text: answer.text ?? "" }];
     for (const image of answer.images ?? []) content.push({ type: "image", data: image, mimeType: "image/png" });
     return { content, isError: Boolean(answer.isError) };
@@ -257,6 +285,7 @@ async function run(start) {
   }
 }
 
+let started = false;
 const lines = createInterface({ input: process.stdin });
 lines.on("line", (line) => {
   let message;
@@ -267,13 +296,16 @@ lines.on("line", (line) => {
   }
   switch (message.type) {
     case "start":
+      // One conversation a program: a second start would run a second query beside it.
+      if (started) break;
+      started = true;
       send({ type: "ready" });
       run(message).then(
-        () => process.exit(0),
+        () => exit(0),
         (error) => {
           send({ type: "error", message: String(error?.message ?? error) });
           send({ type: "done" });
-          process.exit(1);
+          exit(1);
         },
       );
       break;
@@ -315,5 +347,5 @@ lines.on("line", (line) => {
 lines.on("close", () => {
   closed = true;
   wake?.();
-  process.exit(0);
+  exit(0);
 });

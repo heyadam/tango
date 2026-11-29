@@ -258,7 +258,11 @@ public struct EditorView: View {
             // A prototype of several screens is opened where they can be seen side by side.
             if !store.screens.isEmpty { store.showsCanvas = true }
         }
-        .onDisappear { OpenDocuments.shared.close(store) }
+        .onDisappear {
+            OpenDocuments.shared.close(store)
+            // No chat goes on answering, or keeps its Node program, for a window that is gone.
+            assistant.closeAll()
+        }
         .onChange(of: documentName) { _, name in OpenDocuments.shared.open(store, name: name) }
         .onChange(of: appearsActive) { _, active in
             if active { OpenDocuments.shared.bringToFront(store) }

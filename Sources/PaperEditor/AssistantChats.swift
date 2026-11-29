@@ -98,6 +98,15 @@ public final class AssistantChats {
         }
     }
 
+    /// Closes every chat's line to its model: the window closed. The transcripts stay.
+    public func closeAll() {
+        for chat in chats { chat.close() }
+    }
+
+    isolated deinit {
+        for chat in chats { chat.close() }
+    }
+
     /// Steps to the chat before or after the one shown, in the order they are listed.
     public func step(by offset: Int) {
         guard let index = chats.firstIndex(where: { $0.id == currentID }), chats.count > 1 else { return }

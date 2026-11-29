@@ -247,6 +247,34 @@ public final class AssistantSession: Identifiable {
         holdsQueue = true
     }
 
+    /// Closes the line to the model and stops what it was doing, keeping the transcript: the
+    /// window closed. A message sent afterwards opens a new line, which starts the
+    /// conversation over with the model.
+    public func close() {
+        chat += 1
+        starting?.cancel()
+        starting = nil
+        settleLive()
+        transport?.onMessage = nil
+        transport?.onClose = nil
+        transport?.stop()
+        transport = nil
+        if isWorking {
+            isWorking = false
+            status = ""
+        }
+    }
+
+    /// Only the line is stopped here. A batch still being built is settled by `close` or
+    /// `newChat`, which everything that lets a chat go calls first: settling ends an undo
+    /// step, which must not happen at whatever moment the last reference is let go.
+    isolated deinit {
+        starting?.cancel()
+        transport?.onMessage = nil
+        transport?.onClose = nil
+        transport?.stop()
+    }
+
     /// Forgets the conversation. The document keeps every change made so far.
     public func newChat() {
         chat += 1
@@ -560,7 +588,7 @@ public final class AssistantSession: Identifiable {
             return
         }
         let script = ProcessTransport.directory.appendingPathComponent("Sign In to Claude.command")
-        let text = "#!/bin/zsh\nclear\n\"\(claude.path)\" auth login\necho\necho \"You can close this window and go back to tango.\"\n"
+        let text = ProcessTransport.signInScript(claude: claude)
         do {
             try text.write(to: script, atomically: true, encoding: .utf8)
             try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: script.path)
