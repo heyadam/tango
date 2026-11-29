@@ -1,6 +1,7 @@
 import AppKit
 import AVFoundation
 import PaperEngine
+import PaperGallery
 import PaperModel
 
 /// Holds motion of the shelf against real SwiftUI: a clip of each (the simulator's screen

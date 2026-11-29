@@ -1,4 +1,5 @@
 import PaperEngine
+import PaperGallery
 import PaperModel
 import SwiftUI
 

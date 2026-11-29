@@ -2,6 +2,7 @@ import Foundation
 import Testing
 import PaperModel
 @testable import PaperEngine
+@testable import PaperGallery
 
 /// Shader views (spec 7.8): what the source declares, and how values reach it.
 @Suite struct ShaderTests {

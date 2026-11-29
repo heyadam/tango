@@ -2,6 +2,7 @@ import Foundation
 import Testing
 import PaperModel
 @testable import PaperEngine
+@testable import PaperGallery
 
 @Suite struct GestureTests {
     func scene() -> (Runtime, NodeID) {

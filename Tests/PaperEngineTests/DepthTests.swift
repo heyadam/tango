@@ -2,6 +2,7 @@ import Foundation
 import Testing
 import PaperModel
 @testable import PaperEngine
+@testable import PaperGallery
 
 @Suite struct LayoutTests {
     func box(_ name: String, _ width: Double, _ height: Double, _ extra: [LayerProperty: Value] = [:]) -> Layer {

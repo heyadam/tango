@@ -2,6 +2,7 @@ import Foundation
 import Testing
 import PaperModel
 @testable import PaperEngine
+@testable import PaperGallery
 
 /// A view is a patch (spec 6.5): its properties are the patch's inputs, and a cable into
 /// one drives it.

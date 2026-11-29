@@ -2,6 +2,7 @@ import Foundation
 import Testing
 import PaperModel
 @testable import PaperEngine
+@testable import PaperGallery
 
 /// The Liquid Glass showcase does what its hint and controls promise.
 @Suite struct LiquidGlassExampleTests {

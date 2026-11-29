@@ -1,5 +1,6 @@
 import Foundation
 import PaperEngine
+import PaperGallery
 import Testing
 @testable import PaperEditor
 

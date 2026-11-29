@@ -2,6 +2,7 @@ import Foundation
 import Testing
 import PaperModel
 @testable import PaperEngine
+@testable import PaperGallery
 
 /// The Weather in 3D example does what its hint says: a day brings its weather, and a drag
 /// tilts the scene and lets go.

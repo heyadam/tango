@@ -2,6 +2,7 @@ import Foundation
 import Testing
 import PaperModel
 @testable import PaperEngine
+@testable import PaperGallery
 
 /// The gallery's prototypes (spec 7.11) do what their cards say.
 @Suite struct PatternTests {

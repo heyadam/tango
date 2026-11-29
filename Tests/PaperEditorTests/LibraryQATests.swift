@@ -2,6 +2,7 @@ import AppKit
 import Foundation
 import Testing
 import PaperEngine
+import PaperGallery
 import PaperModel
 import PaperRender
 @testable import PaperEditor

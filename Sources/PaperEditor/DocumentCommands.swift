@@ -1,6 +1,7 @@
 import CoreGraphics
 import Foundation
 import PaperEngine
+import PaperGallery
 import PaperModel
 
 /// Named edits the interface performs. Each is one undo step unless marked interactive.

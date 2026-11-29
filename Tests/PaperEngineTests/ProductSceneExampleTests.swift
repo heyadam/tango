@@ -2,6 +2,7 @@ import Foundation
 import Testing
 import PaperModel
 @testable import PaperEngine
+@testable import PaperGallery
 
 /// The Product in 3D example does what its hint says.
 @Suite struct ProductSceneExampleTests {

@@ -2,6 +2,7 @@ import Foundation
 import Testing
 import PaperModel
 @testable import PaperEngine
+@testable import PaperGallery
 
 /// Every one of the 10 product-design gallery examples responds to its hint's interaction
 /// and settles cleanly at rest.

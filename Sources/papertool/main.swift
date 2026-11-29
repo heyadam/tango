@@ -1,6 +1,7 @@
 import AppKit
 import PaperEditor
 import PaperEngine
+import PaperGallery
 import PaperLink
 import PaperModel
 import SwiftUI
@@ -120,7 +121,7 @@ case "examples":
     }
 
 case "sample-video":
-    // The clip the Video Scrubbing pattern plays, kept in Sources/PaperEngine/Media.
+    // The clip the Video Scrubbing pattern plays, kept in Sources/PaperGallery/Media.
     guard arguments.count >= 2 else { fail("sample-video needs an output path") }
     let url = URL(fileURLWithPath: arguments[1])
     Task { @MainActor in

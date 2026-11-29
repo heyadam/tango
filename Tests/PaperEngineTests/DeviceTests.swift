@@ -2,6 +2,7 @@ import Foundation
 import Testing
 import PaperModel
 @testable import PaperEngine
+@testable import PaperGallery
 
 @Suite struct DeviceTests {
     func press(_ runtime: Runtime, _ point: Point2) {

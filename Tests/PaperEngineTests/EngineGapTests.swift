@@ -2,6 +2,7 @@ import Foundation
 import Testing
 import PaperModel
 @testable import PaperEngine
+@testable import PaperGallery
 
 /// Four gaps On-Device Chat had to work round: each now holds as a person would expect.
 @Suite struct EngineGapTests {

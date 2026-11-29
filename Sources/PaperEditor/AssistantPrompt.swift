@@ -1,5 +1,6 @@
 import Foundation
 import PaperEngine
+import PaperGallery
 import PaperModel
 
 /// What the assistant is told before the conversation starts: how the app works, and a

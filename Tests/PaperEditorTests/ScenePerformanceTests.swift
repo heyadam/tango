@@ -1,6 +1,7 @@
 import AppKit
 import Foundation
 import PaperEngine
+import PaperGallery
 import PaperModel
 import PaperRender
 import QuartzCore

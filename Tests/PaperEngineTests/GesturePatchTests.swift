@@ -2,6 +2,7 @@ import Foundation
 import Testing
 import PaperModel
 @testable import PaperEngine
+@testable import PaperGallery
 
 /// The gesture patches as a prototype has them: touches into the runtime, outputs read
 /// from the patches (spec 7.2). The rules themselves are held by `GestureArenaTests`.

@@ -3,6 +3,7 @@ import Foundation
 import Network
 import Testing
 import PaperEngine
+import PaperGallery
 import PaperHost
 import PaperLink
 import PaperModel

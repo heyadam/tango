@@ -2,6 +2,7 @@
 import AVFoundation
 import Network
 import PaperEngine
+import PaperGallery
 import PaperHost
 import PaperLink
 import PaperModel

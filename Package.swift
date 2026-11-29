@@ -7,6 +7,7 @@ let package = Package(
     products: [
         .library(name: "PaperModel", targets: ["PaperModel"]),
         .library(name: "PaperEngine", targets: ["PaperEngine"]),
+        .library(name: "PaperGallery", targets: ["PaperGallery"]),
         .library(name: "PaperRender", targets: ["PaperRender"]),
         .library(name: "PaperHost", targets: ["PaperHost"]),
         .library(name: "PaperLink", targets: ["PaperLink"]),
@@ -18,9 +19,16 @@ let package = Package(
         .target(
             name: "PaperEngine",
             dependencies: ["PaperModel"],
-            // The clip the Video Scrubbing pattern plays (`papertool sample-video`), and the
-            // catalogs of icons and fonts (`scripts/update-catalogs.py`).
-            resources: [.copy("Media"), .copy("Catalogs")]
+            // The catalogs of icons and fonts (`scripts/update-catalogs.py`).
+            resources: [.copy("Catalogs")]
+        ),
+        // The example documents and the iOS shelf, built in code. Isolation-free like the
+        // engine; the renderer and the host never see it.
+        .target(
+            name: "PaperGallery",
+            dependencies: ["PaperModel", "PaperEngine"],
+            // The clip the Video Scrubbing pattern plays (`papertool sample-video`).
+            resources: [.copy("Media")]
         ),
         .target(
             name: "PaperRender",
@@ -38,7 +46,7 @@ let package = Package(
         ),
         .target(
             name: "PaperEditor",
-            dependencies: ["PaperModel", "PaperEngine", "PaperRender", "PaperHost", "PaperLink"],
+            dependencies: ["PaperModel", "PaperEngine", "PaperGallery", "PaperRender", "PaperHost", "PaperLink"],
             // The assistant's Node program, installed in Application Support on first use.
             resources: [.copy("Assistant")],
             swiftSettings: [.defaultIsolation(MainActor.self)]
@@ -46,21 +54,21 @@ let package = Package(
         // The iOS player. Its views are iOS only; the Mac builds what is left, for tests.
         .target(
             name: "PaperPlayer",
-            dependencies: ["PaperModel", "PaperEngine", "PaperHost", "PaperLink"],
+            dependencies: ["PaperModel", "PaperEngine", "PaperGallery", "PaperHost", "PaperLink"],
             swiftSettings: [.defaultIsolation(MainActor.self)]
         ),
         .executableTarget(
             name: "papertool",
-            dependencies: ["PaperModel", "PaperEngine", "PaperEditor", "PaperLink"],
+            dependencies: ["PaperModel", "PaperEngine", "PaperGallery", "PaperEditor", "PaperLink"],
             swiftSettings: [.defaultIsolation(MainActor.self)]
         ),
         .testTarget(name: "PaperModelTests", dependencies: ["PaperModel"]),
-        .testTarget(name: "PaperEngineTests", dependencies: ["PaperEngine", "PaperModel"]),
+        .testTarget(name: "PaperEngineTests", dependencies: ["PaperEngine", "PaperGallery", "PaperModel"]),
         .testTarget(name: "PaperRenderTests", dependencies: ["PaperRender", "PaperEngine", "PaperModel"]),
         .testTarget(name: "PaperLinkTests", dependencies: ["PaperLink", "PaperModel"]),
         .testTarget(
             name: "PaperPlayerTests",
-            dependencies: ["PaperPlayer", "PaperLink", "PaperHost", "PaperEngine", "PaperModel"],
+            dependencies: ["PaperPlayer", "PaperLink", "PaperHost", "PaperEngine", "PaperGallery", "PaperModel"],
             swiftSettings: [.defaultIsolation(MainActor.self)]
         ),
         .testTarget(
@@ -68,7 +76,7 @@ let package = Package(
             dependencies: ["PaperHost", "PaperEngine", "PaperModel"],
             swiftSettings: [.defaultIsolation(MainActor.self)]
         ),
-        .testTarget(name: "PaperEditorTests", dependencies: ["PaperEditor", "PaperPlayer", "PaperLink", "PaperHost", "PaperEngine", "PaperModel"]),
+        .testTarget(name: "PaperEditorTests", dependencies: ["PaperEditor", "PaperPlayer", "PaperLink", "PaperHost", "PaperEngine", "PaperGallery", "PaperModel"]),
     ],
     swiftLanguageModes: [.v6]
 )

@@ -2,6 +2,7 @@ import Foundation
 import Testing
 import PaperModel
 @testable import PaperEngine
+@testable import PaperGallery
 
 /// A view can publish ports from inside it: they show on its patch, one level out, and a
 /// cable there reaches the port inside (extends spec 6.5).
