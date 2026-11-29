@@ -49,10 +49,10 @@ Status legend: `[ ]` Todo · `[~]` In Progress · `[x]` Done · `[-]` Deferred
 | **W2.4** | 2 | Host Caches (`VideoFiles`, `WebAssets`, `PictureStore`) & GPU Stalls/Thrashing | `[x]` | W2.1–W2.3, W2.5 | Merged `5cf8cac` (1066 tests + iOS build pass; TLAS refit & persistent buffers deferred) |
 | **W2.5** | 2 | `AssistantToolbox` Bugfixes & `DocumentStore` Transaction/Leak Fixes | `[x]` | W2.1–W2.4 | Merged `1b63076` (full suite pass) |
 | **W3.1** | 3 | Slim `AGENTS.md` (176 KB → <15 KB + `docs/*.md`) | `[ ]` | W3.2–W3.5 | |
-| **W3.2** | 3 | Extract `PaperGallery` out of `PaperEngine` + Move `PatchGuide` & `Reference*` | `[~]` | W3.1 | Run alone for `Package.swift` — Claude subagent running |
+| **W3.2** | 3 | Extract `PaperGallery` out of `PaperEngine` + Move `PatchGuide` & `Reference*` | `[x]` | W3.1 | Run alone for `Package.swift` — merged `ea7072b` (1,116 tests, Tango + TangoPlayer builds pass) |
 | **W3.3** | 3 | Parameterize `DocumentCommands` & Eliminate Selection-Hijacking in `AssistantToolbox` | `[~]` | W3.1, W3.4–W3.5 | After W2.5 — Claude subagent running |
-| **W3.4** | 3 | Consolidate AI HTTP/SSE Stacks & Canonicalize `sidecar.mjs` Tool Schemas | `[~]` | W3.1, W3.3, W3.5 | After W1.1 & W2.1 — Claude subagent running from `fb9453d` |
-| **W3.5** | 3 | Build, Test Isolation, Performance Test Hygiene & GitHub CI | `[ ]` | W3.1, W3.3–W3.4 | After W3.2 |
+| **W3.4** | 3 | Consolidate AI HTTP/SSE Stacks & Canonicalize `sidecar.mjs` Tool Schemas | `[x]` | W3.1, W3.3, W3.5 | After W1.1 & W2.1 — merged `d82a82a` (1,106 tests pass) |
+| **W3.5** | 3 | Build, Test Isolation, Performance Test Hygiene & GitHub CI | `[~]` | W3.1, W3.3–W3.4 | After W3.2 — Claude subagent running |
 | **W4.1** | 4 | Unify `ViewerSnapshot` & `ViewerView` onto `PrototypeHost` | `[ ]` | W4.2 | After W1.5, W2.4 |
 | **W4.2** | 4 | Extract `.metal` Shaders out of `SceneRenderer.swift` for Compile-Time Checking | `[ ]` | W4.1 | After W2.4 |
 | **W4.3** | 4 | iOS `PaperPlayer` Lifecycle, Backgrounding, Main-Thread Jank & Missing Features | `[ ]` | W4.2 | After W4.1 |
@@ -325,13 +325,13 @@ All 6 packages in Wave 1 touch mostly disjoint files and can be executed in para
 ### W3.2 — Extract `PaperGallery` out of `PaperEngine` + Move `PatchGuide` & `Reference*`
 **Files:** `Package.swift`, `project.yml`, `Sources/PaperEngine/*`, `Sources/PaperGallery/*` (new), `Sources/PaperEditor/PatchGuide.swift` (moved), `Sources/papertool/*`, affected imports in `PaperEditor`, `PaperPlayer`, `papertool`, `Tests/`
 
-- [ ] Move `PatchGuide.swift` (1,142 lines) from `PaperEngine` → `PaperEditor` (only used by `PatchLibraryView` and `PatchLibraryTests`; removes dead code from iOS `TangoPlayer`).
-- [ ] Move `ReferenceCases.swift` & `ReferenceMotions.swift` (333 lines) out of `PaperEngine` (or into `PaperGallery`/`papertool`).
-- [ ] Create a new `PaperGallery` target in `Package.swift` depending on `PaperModel` and `PaperEngine`, moving:
+- [x] Move `PatchGuide.swift` (1,142 lines) from `PaperEngine` → `PaperEditor` (only used by `PatchLibraryView` and `PatchLibraryTests`; removes dead code from iOS `TangoPlayer`).
+- [x] Move `ReferenceCases.swift` & `ReferenceMotions.swift` (333 lines) out of `PaperEngine` (or into `PaperGallery`/`papertool`).
+- [x] Create a new `PaperGallery` target in `Package.swift` depending on `PaperModel` and `PaperEngine`, moving:
   - All 26 sample/pattern files (`*Sample*.swift`, `Samples.swift`, `Patterns.swift`, `CollectionPatterns.swift`, `SkiModels.swift`, `WeatherModels.swift`, `OnDeviceChat.swift`, `ExampleStyle.swift`) + `Media/Sunset.mov`
   - `Library/` iOS shelf component templates (`ComponentLibrary` + `SystemStyle`, etc.)
-- [ ] Add `PaperGallery` dependency only to `PaperEditor`, `PaperPlayer`, `papertool`, and the test targets that reference `Gallery`/`ComponentLibrary` — keeping `PaperRender` and `PaperHost` completely decoupled from gallery samples!
-- [ ] Run `xcodegen generate`, `swift test`, and verify both `Tango` (macOS) and `TangoPlayer` (iOS Simulator) build cleanly.
+- [x] Add `PaperGallery` dependency only to `PaperEditor`, `PaperPlayer`, `papertool`, and the test targets that reference `Gallery`/`ComponentLibrary` — keeping `PaperRender` and `PaperHost` completely decoupled from gallery samples!
+- [x] Run `xcodegen generate`, `swift test`, and verify both `Tango` (macOS) and `TangoPlayer` (iOS Simulator) build cleanly.
 
 ---
 
@@ -347,10 +347,10 @@ All 6 packages in Wave 1 touch mostly disjoint files and can be executed in para
 ### W3.4 — Consolidate AI HTTP/SSE Stacks & Canonicalize `sidecar.mjs` Tool Schemas
 **Files:** `Sources/PaperEditor/AIService.swift`, `Sources/PaperEditor/ChatTransport.swift`, `Sources/PaperEditor/AssistantTransport.swift`, `Sources/PaperEditor/AgentServer.swift`, `Sources/PaperEditor/Assistant/sidecar.mjs`, `Sources/PaperEngine/AI.swift`, `Sources/PaperEditor/AssistantProvider.swift`
 
-- [ ] Extract a shared SSE streaming helper (used by both `AIService` and `ChatTransport`) and shared OpenAI Responses request/stream parser — fixing `AIService` silently dropping `request.effort` for OpenAI models.
-- [ ] Pass canonical tool schemas derived from `AgentServer.tools` in the `start` payload from Swift to `sidecar.mjs` (or validate schema parity in a test), removing the manually duplicated & drifted Zod tool definitions in `sidecar.mjs:76-110` and dead `claudePath`/`{type:"ready"}`/`costUSD` code.
-- [ ] Reconcile `AIKeys` Keychain lookup (`AIService.swift:48-55`) so `UserDefaults` hints can't permanently desync from Keychain state.
-- [ ] Consolidate hardcoded Claude/OpenAI model ID lists into one source of truth.
+- [x] Extract a shared SSE streaming helper (used by both `AIService` and `ChatTransport`) and shared OpenAI Responses request/stream parser — fixing `AIService` silently dropping `request.effort` for OpenAI models.
+- [x] Pass canonical tool schemas derived from `AgentServer.tools` in the `start` payload from Swift to `sidecar.mjs` (or validate schema parity in a test), removing the manually duplicated & drifted Zod tool definitions in `sidecar.mjs:76-110` and dead `claudePath`/`{type:"ready"}`/`costUSD` code.
+- [x] Reconcile `AIKeys` Keychain lookup (`AIService.swift:48-55`) so `UserDefaults` hints can't permanently desync from Keychain state.
+- [x] Consolidate hardcoded Claude/OpenAI model ID lists into one source of truth.
 
 ---
 
@@ -423,3 +423,5 @@ _Subagents: append a one-line entry here whenever a Work Package completes._
 | 2026-11-29 | W2.3 | `fb9453d`: preferred size cached per layout pass, O(E) cable dedupe, shared `Placer`, network/video/field state pruned on recompile, real AI task cancelled, outermost published cable wins at any depth, global Drawing stamps; frames and outputs of all 41 gallery examples identical before/after; EnginePerf ~4.03 → ~3.80 ms; 7 new tests, full suite + iOS build pass. |
 | 2026-11-29 | W2.2 | `3d94632`: value-only drag steps skip normalize/settle (proven identical against settle-every-step over every gallery document), `LiveValueText` leaf, EditorView subviews, cached outline scans, canvas overlay-only redraws + cached arrows, patch-editor layout diffing, one-step cable reroute, linked-folder scan off main; new EditorDragTests. Note: a save mid-drag writes the pre-drag document. |
 | 2026-11-29 | Wave 2 | Combined at `3d94632` + merge fix (W2.5's missing-scope early return vs W2.2's new `edited` return type): `swift test` 1,116 tests, `TANGO_RANDOM_SEEDS=300` RandomizedTests, TangoPlayer iOS build all pass. |
+| 2026-11-29 | W3.4 | `d82a82a`: shared `EventStream` for AIService + ChatTransport (Generate Text now sends OpenAI effort), sidecar tools built from `AgentServer.tools` sent in `start` (checked against installed zod/SDK without calling Claude), AIKeys drops hints only when the keychain says the key is gone, text model ids live only in `AIRequest`; 5 new tests, full suite pass. |
+| 2026-11-29 | W3.2 | `ea7072b`: new `PaperGallery` target (examples, iOS shelf `Library/`, Reference cases, `Media/Sunset.mov`); `PatchGuide` → PaperEditor; PaperRender/PaperHost don't depend on it; `Catalogs/` and `ComponentShelf` stay in PaperEngine; LibraryIDTests unchanged, full suite + both Xcode builds pass. |
