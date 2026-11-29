@@ -96,6 +96,8 @@ public enum Script {
     /// can keep state in its own variables.
     final class Instance: @unchecked Sendable {
         private let context: JSContext
+        private let watchdog: Watchdog
+        private let objectKeys: JSValue?
         private var evaluate: JSValue?
         private let outputsObject: JSValue?
         private(set) var interface = Interface()
@@ -138,7 +140,10 @@ public enum Script {
 
         private init(source: String, declared: NodePorts?, report: Report?) {
             self.report = report
-            context = JSContext()
+            let context = JSContext()!
+            self.context = context
+            self.watchdog = Watchdog(context)
+            self.objectKeys = context.objectForKeyedSubscript("Object")?.objectForKeyedSubscript("keys")
             var failure: String?
             context.exceptionHandler = { _, exception in failure = Instance.describe(exception) }
             context.evaluateScript(Instance.prelude)
@@ -157,10 +162,7 @@ public enum Script {
             }
             // A script that never ends would stop the whole app, which runs it between
             // frames. JavaScriptCore ends one that runs past the limit.
-            JSContextGroupSetExecutionTimeLimit(JSContextGetGroup(context.jsGlobalContextRef), Script.timeLimit, nil, nil)
-            let started = Date()
-            context.evaluateScript(source)
-            if Date().timeIntervalSince(started) >= Script.timeLimit { failure = Script.tooLong }
+            if watchdog.run({ context.evaluateScript(source) }) { failure = Script.tooLong }
 
             let declaredInputs = context.objectForKeyedSubscript("inputs")
             let declaredOutputs = context.objectForKeyedSubscript("outputs")
@@ -168,13 +170,13 @@ public enum Script {
             evaluate = function?.isObject == true ? function : nil
             outputsObject = declaredOutputs?.isObject == true ? declaredOutputs : JSValue(newObjectIn: context)
 
+            let capturedObjectKeys = self.objectKeys
             func ports(_ object: JSValue?) -> ([String], [Port]) {
                 guard let object, object.isObject,
-                      let keys = context.objectForKeyedSubscript("Object")?
-                        .invokeMethod("keys", withArguments: [object])?.toArray() as? [String]
+                      let keys = capturedObjectKeys?.call(withArguments: [object])?.toArray() as? [String]
                 else { return ([], []) }
                 let ports = keys.map { key -> Port in
-                    let value = Instance.value(from: object.objectForKeyedSubscript(key))
+                    let value = Instance.value(from: object.objectForKeyedSubscript(key), objectKeys: capturedObjectKeys)
                     return Port(id: key, name: Script.title(key), type: value.type, defaultValue: value)
                 }
                 return (keys, ports)
@@ -223,9 +225,7 @@ public enum Script {
             var cutOff = false
             func enter(_ body: () -> Void) {
                 guard !cutOff else { return }
-                let started = Date()
-                body()
-                if Date().timeIntervalSince(started) >= Script.timeLimit { cutOff = true }
+                if watchdog.run(body) { cutOff = true }
             }
             if let host {
                 for reply in replies {
@@ -264,8 +264,9 @@ public enum Script {
                 }
             }
             let produced = zip(outputKeys, interface.ports.outputs).enumerated().map { index, pair in
-                let produced = Instance.value(from: outputsObject.objectForKeyedSubscript(pair.0))
-                return produced.coerced(to: pair.1.type) ?? produced.converted(to: pair.1.type, fallback: outputs[index])
+                let produced = Instance.value(from: outputsObject.objectForKeyedSubscript(pair.0), objectKeys: objectKeys)
+                let fallback = index < outputs.count ? outputs[index] : pair.1.defaultValue
+                return produced.coerced(to: pair.1.type) ?? produced.converted(to: pair.1.type, fallback: fallback)
             }
             return (produced, requests)
         }
@@ -274,42 +275,73 @@ public enum Script {
         /// down here; the runtime's host makes it, and its answer settles the promise.
         static let hostPrelude = """
         (function () {
-          var pending = {}, waiting = 0, next = 1, outbox = [], logs = [];
+          var stringify = JSON.stringify;
+          var parse = JSON.parse;
+          var hasOwn = Object.prototype.hasOwnProperty;
+          var create = Object.create;
+          var defineProperty = Object.defineProperty;
+          var freeze = Object.freeze;
+          var map = Array.prototype.map;
+          var join = Array.prototype.join;
+          var push = Array.prototype.push;
+          var PromiseCtor = Promise;
+          var resolvePromise = Promise.resolve.bind(Promise);
+          var StringCtor = String;
+          var NumberCtor = Number;
+          var toLowerCase = String.prototype.toLowerCase;
+          var toUpperCase = String.prototype.toUpperCase;
+          var pending = create(null), waiting = 0, next = 1, outbox = [], logs = [];
           var paper = {};
           function failed(message) { return { ok: false, status: 0, headers: {}, text: "", json: null, error: message }; }
           paper.fetch = function (url, options) {
             options = options || {};
-            if (waiting >= \(Script.mostRequests)) return Promise.resolve(failed("Too many requests are waiting for an answer."));
-            var headers = {}, given = options.headers || {};
-            for (var name in given) headers[String(name)] = String(given[name]);
+            if (waiting >= \(Script.mostRequests)) return resolvePromise(failed("Too many requests are waiting for an answer."));
+            var headers = create(null), given = options.headers || {};
+            for (var name in given) {
+              if (hasOwn.call(given, name)) headers[StringCtor(name)] = StringCtor(given[name]);
+            }
             var body = options.body;
             if (body !== undefined && body !== null && typeof body !== "string") {
-              body = JSON.stringify(body);
+              body = stringify(body);
               var typed = false;
-              for (var known in headers) if (known.toLowerCase() === "content-type") typed = true;
+              for (var known in headers) {
+                if (hasOwn.call(headers, known) && toLowerCase.call(known) === "content-type") typed = true;
+              }
               if (!typed) headers["Content-Type"] = "application/json";
             }
             var none = body === undefined || body === null;
             var token = next++;
             waiting++;
-            outbox.push({
-              token: token, url: String(url), method: String(options.method || (none ? "GET" : "POST")).toUpperCase(),
-              headers: headers, body: none ? "" : body, timeout: Number(options.timeout) || 0
-            });
-            return new Promise(function (resolve) { pending[token] = resolve; });
+            var request = create(null);
+            request.token = token;
+            request.url = StringCtor(url);
+            request.method = toUpperCase.call(StringCtor(options.method || (none ? "GET" : "POST")));
+            request.headers = headers;
+            request.body = none ? "" : body;
+            request.timeout = NumberCtor(options.timeout) || 0;
+            push.call(outbox, request);
+            return new PromiseCtor(function (resolve) { pending[token] = resolve; });
           };
-          paper.secret = function (id) { return "\(Script.secretOpen)" + String(id) + "\(Script.secretClose)"; };
+          paper.secret = function (id) { return "\(Script.secretOpen)" + StringCtor(id) + "\(Script.secretClose)"; };
           paper.log = function () {
             if (logs.length >= 50) return;
-            logs.push(Array.prototype.map.call(arguments, function (item) {
-              try { return typeof item === "string" ? item : JSON.stringify(item); } catch (error) { return String(item); }
-            }).join(" "));
+            var parts = map.call(arguments, function (item) {
+              try { return typeof item === "string" ? item : stringify(item); } catch (error) { return StringCtor(item); }
+            });
+            push.call(logs, join.call(parts, " "));
           };
-          Object.freeze(paper);
-          Object.defineProperty(globalThis, "paper", { value: paper, writable: false, configurable: false });
+          freeze(paper);
+          defineProperty(globalThis, "paper", { value: paper, writable: false, configurable: false });
           return [
             function () {
-              var taken = JSON.stringify({ requests: outbox, logs: logs });
+              var payload = create(null);
+              // Own properties, defined rather than assigned, so a setter or toJSON the
+              // script put on Array.prototype is never consulted.
+              defineProperty(outbox, "toJSON", { value: undefined });
+              defineProperty(logs, "toJSON", { value: undefined });
+              payload.requests = outbox;
+              payload.logs = logs;
+              var taken = stringify(payload);
               outbox = []; logs = [];
               return taken;
             },
@@ -325,8 +357,8 @@ public enum Script {
               };
               // Read as JSON the first time it is asked for: a script that only wants
               // the text does not pay for reading a long answer twice.
-              Object.defineProperty(reply, "json", { enumerable: true, get: function () {
-                if (!parsed) { parsed = true; try { json = JSON.parse(text); } catch (ignored) {} }
+              defineProperty(reply, "json", { enumerable: true, get: function () {
+                if (!parsed) { parsed = true; try { json = parse(text); } catch (ignored) {} }
                 return json;
               } });
               resolve(reply);
@@ -337,16 +369,55 @@ public enum Script {
 
         // MARK: Converting values
 
-        static func value(from js: JSValue?) -> Value {
+        static let maxArrayLength = 10_000
+        static let maxDepth = 32
+        static let maxValueNodes = 50_000
+
+        static func value(from js: JSValue?, objectKeys: JSValue? = nil) -> Value {
+            var visiting: Set<OpaquePointer> = []
+            var budget = maxValueNodes
+            return value(from: js, objectKeys: objectKeys, depth: 0, visiting: &visiting, budget: &budget)
+        }
+
+        private static func value(
+            from js: JSValue?,
+            objectKeys: JSValue?,
+            depth: Int,
+            visiting: inout Set<OpaquePointer>,
+            budget: inout Int
+        ) -> Value {
+            guard budget > 0 else { return .number(0) }
+            budget -= 1
             guard let js, !js.isUndefined, !js.isNull else { return .number(0) }
             if js.isBoolean { return .bool(js.toBool()) }
-            if js.isNumber { return .number(js.toDouble().isFinite ? js.toDouble() : 0) }
-            if js.isString { return .text(js.toString() ?? "") }
-            if js.isArray {
-                let count = Int(js.objectForKeyedSubscript("length")?.toInt32() ?? 0)
-                return .array((0..<count).map { value(from: js.objectAtIndexedSubscript($0)) })
+            if js.isNumber {
+                let n = js.toDouble()
+                return .number(n.isFinite ? n : 0)
             }
-            if js.isObject {
+            if js.isString { return .text(js.toString() ?? "") }
+            if js.isArray || js.isObject {
+                guard depth < maxDepth, let ref = js.jsValueRef, visiting.insert(ref).inserted else {
+                    return .number(0)
+                }
+                defer { visiting.remove(ref) }
+                if js.isArray {
+                    let rawLength = js.objectForKeyedSubscript("length")?.toDouble() ?? 0
+                    guard rawLength.isFinite, rawLength >= 1 else { return .array([]) }
+                    let count = rawLength >= Double(maxArrayLength) ? maxArrayLength : Int(rawLength)
+                    var items: [Value] = []
+                    items.reserveCapacity(min(count, budget))
+                    for index in 0..<count {
+                        guard budget > 0 else { break }
+                        items.append(value(
+                            from: js.objectAtIndexedSubscript(index),
+                            objectKeys: objectKeys,
+                            depth: depth + 1,
+                            visiting: &visiting,
+                            budget: &budget
+                        ))
+                    }
+                    return .array(items)
+                }
                 func number(_ key: String) -> Double {
                     let read = js.objectForKeyedSubscript(key)?.toDouble() ?? 0
                     return read.isFinite ? read : 0
@@ -359,9 +430,18 @@ public enum Script {
                 case "pulse": return .pulse(js.objectForKeyedSubscript("on")?.toBool() ?? false)
                 default:
                     var fields: [String: Value] = [:]
-                    let keys = js.context.objectForKeyedSubscript("Object")?
-                        .invokeMethod("keys", withArguments: [js])?.toArray() as? [String] ?? []
-                    for key in keys { fields[key] = value(from: js.objectForKeyedSubscript(key)) }
+                    let keysFunc = objectKeys ?? js.context?.objectForKeyedSubscript("Object")?.objectForKeyedSubscript("keys")
+                    let keys = keysFunc?.call(withArguments: [js])?.toArray() as? [String] ?? []
+                    for key in keys.prefix(maxArrayLength) {
+                        guard budget > 0 else { break }
+                        fields[key] = value(
+                            from: js.objectForKeyedSubscript(key),
+                            objectKeys: objectKeys,
+                            depth: depth + 1,
+                            visiting: &visiting,
+                            budget: &budget
+                        )
+                    }
                     return .object(fields)
                 }
             }
@@ -383,9 +463,40 @@ public enum Script {
         }
     }
 
-    /// Puts the time limit on a context: JavaScriptCore ends a script that runs past it.
-    static func limit(_ context: JSContext) {
-        JSContextGroupSetExecutionTimeLimit(JSContextGetGroup(context.jsGlobalContextRef), Script.timeLimit, nil, nil)
+    /// Attaches JavaScriptCore's execution time limit to a context and records when JSC
+    /// actually terminates a runaway script, avoiding wall-clock `Date()` false positives.
+    final class Watchdog {
+        private let context: JSContext
+        private let timedOut: UnsafeMutablePointer<Bool>
+
+        init(_ context: JSContext) {
+            self.context = context
+            self.timedOut = .allocate(capacity: 1)
+            self.timedOut.initialize(to: false)
+            JSContextGroupSetExecutionTimeLimit(
+                JSContextGetGroup(context.jsGlobalContextRef),
+                Script.timeLimit,
+                { _, pointer in
+                    pointer?.assumingMemoryBound(to: Bool.self).pointee = true
+                    return true
+                },
+                timedOut
+            )
+        }
+
+        /// Runs `body` and returns true if JavaScriptCore terminated execution for exceeding `timeLimit`.
+        @discardableResult
+        func run(_ body: () -> Void) -> Bool {
+            timedOut.pointee = false
+            body()
+            return timedOut.pointee
+        }
+
+        deinit {
+            JSContextGroupSetExecutionTimeLimit(JSContextGetGroup(context.jsGlobalContextRef), Script.timeLimit, nil, nil)
+            timedOut.deinitialize(count: 1)
+            timedOut.deallocate()
+        }
     }
 
     /// How long one run of a script may take, in seconds.

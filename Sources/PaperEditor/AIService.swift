@@ -47,11 +47,30 @@ final class AIKeys {
 
     func hasKey(account: String) -> Bool { hints[account] != nil }
 
+    /// The key, read from the keychain once a launch. A hint whose key the keychain says is
+    /// not there (removed by another build, or by Keychain Access) is dropped, so Settings
+    /// stops saying a key is saved; a keychain that is locked or refuses keeps the hint, since
+    /// the key is still there.
     func key(account: String) -> String? {
         if let cached = cache[account] { return cached }
-        guard hasKey(account: account), let value = vault.value(for: account), !value.isEmpty else { return nil }
+        guard hasKey(account: account) else { return nil }
+        let value: String?
+        do {
+            value = try vault.readValue(for: account)
+        } catch {
+            return nil
+        }
+        guard let value, !value.isEmpty else {
+            forgetHint(account)
+            return nil
+        }
         cache[account] = value
         return value
+    }
+
+    private func forgetHint(_ account: String) {
+        hints[account] = nil
+        defaults.removeObject(forKey: Self.hintKey(account))
     }
 
     func set(_ value: String, account: String) throws {
@@ -68,8 +87,7 @@ final class AIKeys {
     func remove(account: String) throws {
         try vault.remove(account)
         cache[account] = nil
-        hints[account] = nil
-        defaults.removeObject(forKey: Self.hintKey(account))
+        forgetHint(account)
     }
 
     func hasKey(for provider: AIProvider) -> Bool { hasKey(account: provider.rawValue) }
@@ -142,6 +160,14 @@ final class AIService {
             apple.handle(request)
         case .send where request.task == .object || request.task == .translation:
             deliver(request.id, .failed("This patch runs on Apple's on-device model only: choose \(AIRequest.onDevice)."))
+        case .send where request.task == .image && request.provider != .openAI:
+            deliver(request.id, .failed("Generate Image runs on OpenAI models only."))
+        case .send where request.task == .speech && request.provider != .openAI:
+            deliver(request.id, .failed("Speak runs on OpenAI models or \(AIRequest.onDevice) only."))
+        case .send where request.task == .transcription:
+            if request.provider != .openAI {
+                deliver(request.id, .failed("Transcribe runs on OpenAI models or \(AIRequest.onDevice) only."))
+            }
         case .send:
             permitted(request.provider, request.id) { [weak self] in self?.start(request) }
         }
@@ -237,6 +263,13 @@ final class AIService {
     }
 
     private func start(_ request: AIRequest) {
+        guard request.task != .transcription, request.task != .object, request.task != .translation else { return }
+        if request.task == .image || request.task == .speech {
+            guard request.provider == .openAI else {
+                deliver(request.id, .failed("This patch requires an OpenAI model."))
+                return
+            }
+        }
         guard let key = keys.key(for: request.provider) else {
             deliver(request.id, .failed("Your \(request.provider.name) API key could not be read from the keychain."))
             return
@@ -372,9 +405,13 @@ final class AIService {
 
     private func startRecording(_ request: AIRequest) {
         let id = request.id
+        guard request.provider == .apple || request.provider == .openAI else {
+            deliver(id, .failed("Transcribe runs on OpenAI models or \(AIRequest.onDevice) only."))
+            return
+        }
         recordings.insert(id)
         // On-device transcription needs no key, only the microphone.
-        let provider = request.provider == .apple ? nil : AIProvider.openAI
+        let provider: AIProvider? = request.provider == .apple ? nil : .openAI
         let listen = { (next: @escaping () -> Void) in
             if let provider { self.permitted(provider, id, next) } else { next() }
         }
@@ -427,6 +464,11 @@ final class AIService {
         }
         if request.provider == .apple {
             apple.transcribe(file, for: id) { recorder.deleteRecording() }
+            return
+        }
+        guard request.provider == .openAI else {
+            recorder.deleteRecording()
+            deliver(id, .failed("Transcribe runs on OpenAI models or \(AIRequest.onDevice) only."))
             return
         }
         guard let audio = try? Data(contentsOf: file) else {
@@ -500,13 +542,14 @@ final class AIService {
             return outgoing
 
         case .openAI:
+            // The Responses API, spoken as the assistant's chats speak it (`ChatRequest`).
             func content(_ role: AITurn.Role, _ text: String, _ picture: Data?) -> [[String: Any]] {
                 var blocks: [[String: Any]] = []
                 if let picture, role == .user {
-                    blocks.append(["type": "input_image", "image_url": "data:image/jpeg;base64," + picture.base64EncodedString()])
+                    blocks.append(ChatRequest.image(picture.base64EncodedString(), type: "image/jpeg", .responses))
                 }
                 if !text.isEmpty || blocks.isEmpty {
-                    blocks.append(["type": role == .user ? "input_text" : "output_text", "text": text])
+                    blocks.append(role == .user ? ChatRequest.words(text, .responses) : ["type": "output_text", "text": text])
                 }
                 return blocks
             }
@@ -516,6 +559,8 @@ final class AIService {
             input.append(["role": "user", "content": content(.user, request.prompt, picture)])
             var body: [String: Any] = ["model": request.model, "stream": true, "input": input]
             if !request.instructions.isEmpty { body["instructions"] = request.instructions }
+            // Effort was dropped for OpenAI before: it is the same input for both providers.
+            if AIRequest.efforts.contains(request.effort) { ChatRequest.responsesEffort(request.effort, into: &body) }
             var outgoing = json(URL(string: "https://api.openai.com/v1/responses")!, body)
             outgoing.setValue("Bearer " + key, forHTTPHeaderField: "Authorization")
             return outgoing
@@ -590,8 +635,8 @@ final class AIService {
         var text = body
         // A stream that failed may still carry the error as an event's data.
         if let lines = String(data: body, encoding: .utf8) {
-            for line in lines.split(separator: "\n") where line.hasPrefix("data:") {
-                text = Data(line.dropFirst(5).utf8)
+            for line in lines.split(separator: "\n") {
+                if let payload = EventStream.payload(String(line)) { text = payload }
             }
         }
         let message = Value.parseJSON(text)?.value(atPath: "error.message")?.textValue ?? ""
@@ -621,31 +666,21 @@ final class AIService {
 
     // MARK: Transport
 
+    // Both go through `PrototypeNetwork.session`, as the assistant's chats do: ephemeral,
+    // so no cookie or cache is shared with anything else, and guarded on every redirect.
+
     static func load(_ request: URLRequest) async throws -> (Data, Int) {
-        let (data, response) = try await URLSession.shared.data(for: request)
+        let (data, response) = try await PrototypeNetwork.session.data(for: request)
         return (data, (response as? HTTPURLResponse)?.statusCode ?? 0)
     }
 
     static func stream(_ request: URLRequest) async throws -> (Int, AsyncThrowingStream<String, Error>) {
-        let (bytes, response) = try await URLSession.shared.bytes(for: request)
-        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
-        let stream = AsyncThrowingStream<String, Error> { continuation in
-            let task = Task {
-                do {
-                    for try await line in bytes.lines { continuation.yield(line) }
-                    continuation.finish()
-                } catch {
-                    continuation.finish(throwing: error)
-                }
-            }
-            continuation.onTermination = { _ in task.cancel() }
-        }
-        return (status, stream)
+        try await EventStream.lines(of: request)
     }
 }
 
-/// Reads a streamed answer line by line: Server-Sent Events from the Messages API or the
-/// Responses API.
+/// Reads a streamed answer line by line: Server-Sent Events from the Messages API, or from
+/// the Responses API, which the assistant's reader (`ChatStream`) reads for both.
 struct AIStream {
     enum Event: Equatable {
         case partial
@@ -653,14 +688,20 @@ struct AIStream {
     }
 
     let provider: AIProvider
-    private(set) var text = ""
+    private var written = ""
+    private var responses = ChatStream(request: 0, dialect: .responses)
+
+    var text: String { provider == .openAI ? responses.text : written }
 
     init(provider: AIProvider) { self.provider = provider }
 
     mutating func read(_ line: String) -> Event? {
-        guard line.hasPrefix("data:") else { return nil }
-        let payload = line.dropFirst(5).trimmingCharacters(in: .whitespaces)
-        guard payload != "[DONE]", let event = Value.parseJSON(Data(payload.utf8)) else { return nil }
+        if provider == .openAI {
+            let events = responses.read(line)
+            if let failure = responses.failure { return .failed(failure) }
+            return events.contains { $0["type"] as? String == "text" } ? .partial : nil
+        }
+        guard let payload = EventStream.payload(line), let event = Value.parseJSON(payload) else { return nil }
         let type = event.value(atPath: "type")?.textValue ?? ""
         switch provider {
         case .anthropic:
@@ -668,7 +709,7 @@ struct AIStream {
             case "content_block_delta":
                 guard event.value(atPath: "delta.type")?.textValue == "text_delta",
                       let piece = event.value(atPath: "delta.text")?.textValue else { return nil }
-                text += piece
+                written += piece
                 return .partial
             case "message_delta":
                 if event.value(atPath: "delta.stop_reason")?.textValue == "refusal" {
@@ -680,20 +721,7 @@ struct AIStream {
             default:
                 return nil
             }
-        case .openAI:
-            switch type {
-            case "response.output_text.delta":
-                guard let piece = event.value(atPath: "delta")?.textValue else { return nil }
-                text += piece
-                return .partial
-            case "response.failed":
-                return .failed(event.value(atPath: "response.error.message")?.textValue ?? "OpenAI could not answer.")
-            case "error":
-                return .failed(event.value(atPath: "message")?.textValue ?? event.value(atPath: "error.message")?.textValue ?? "OpenAI could not answer.")
-            default:
-                return nil
-            }
-        case .apple:
+        case .openAI, .apple:
             return nil
         }
     }

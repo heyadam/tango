@@ -1,6 +1,7 @@
 import AppKit
 import Foundation
 import PaperEngine
+import PaperGallery
 import PaperModel
 import PaperRender
 import Testing
@@ -8,7 +9,6 @@ import Testing
 
 /// Shader views: a view drawn through Metal source, with the views inside it as a picture
 /// the shader can read.
-@MainActor
 @Suite struct ShaderViewTests {
     /// A 200 × 200 screen with one shader view at 20, 20, 100 × 100.
     static func document(_ source: String, fill: ColorValue? = nil, inputs: [String: Value] = [:], children: [Layer] = []) -> PaperModel.Document {
@@ -99,7 +99,6 @@ import Testing
 }
 
 /// Editing shader views: the store's commands and what an agent may send.
-@MainActor
 @Suite struct ShaderEditingTests {
     static let twoInputs = "struct Inputs { float amount = 0.5; float4 tint = float4(1, 1, 1, 1); };\nfloat4 shader(Frame frame, Inputs in) { return in.tint * in.amount; }"
 
@@ -400,7 +399,6 @@ import Testing
 }
 
 /// The colors of shader code in its editor.
-@MainActor
 @Suite struct ShaderHighlighterTests {
     @Test func codeIsColoredByWhatItIs() {
         let text = "// tint it\nstruct Inputs { float4 tint = float4(1, 0.5, 0, 1); };\nfloat4 shader(Frame frame, Inputs in) { return mix(in.tint, frame.size.xyxy, 2.0f); /* done */ }"

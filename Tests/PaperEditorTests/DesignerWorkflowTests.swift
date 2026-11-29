@@ -8,7 +8,6 @@ import PaperModel
 /// A designer builds a small app from an empty document, the way the Canvas lets them,
 /// and plays it. Each step is what a person does; each check is what they would expect to
 /// see. Written to find where the workflow breaks.
-@MainActor
 @Suite struct DesignerWorkflowTests {
     typealias Bench = CanvasInteractionTests.Bench
     let frame = 1.0 / 60

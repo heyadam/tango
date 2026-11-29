@@ -73,13 +73,18 @@ struct SceneSections: View {
     }
 
     /// Why a model's file shows nothing, or nil. Asked of a renderer of its own, which
-    /// reads the file the Viewer's has already read.
+    /// reads the file the Viewer's has already read, once per file: the answer is kept on the
+    /// store until its assets change, since this is asked every time the Inspector is drawn.
     static func problem(with object: SceneObject, store: DocumentStore) -> String? {
         guard let name = object.model, !name.isEmpty else { return "Choose a USDZ, USD or OBJ file." }
-        let renderer = LayerRenderer()
+        // Read first, so the Inspector is drawn again when the assets change.
         let assets = store.assets
+        if let known = store.modelProblems[name] { return known }
+        let renderer = LayerRenderer()
         renderer.modelURL = { VideoFiles.assetURL(for: $0, assets: assets) }
-        return renderer.modelProblem(name)
+        let problem = renderer.modelProblem(name)
+        store.modelProblems[name] = .some(problem)
+        return problem
     }
 
     /// Copies a model file into the document's assets and shows it: as a new object, or in
@@ -128,12 +133,8 @@ struct SceneInputRow: View {
     var body: some View {
         LabeledContent {
             if isDriven, let patch {
-                let _ = store.liveTick
-                Text(store.runtime?.inputValue(PortRef(node: patch.id, port: key.port))?.summary ?? "–")
-                    .monospacedDigit()
-                    .foregroundStyle(.tint)
-                    .lineLimit(1)
-                    .help("Driven by the patch graph")
+                let ref = PortRef(node: patch.id, port: key.port)
+                LiveValueText(store: store, style: .driven) { [store] in store.runtime?.inputValue(ref)?.summary }
             } else {
                 ValueEditor(
                     value: layer.scene?.value(for: key) ?? input.defaultValue,

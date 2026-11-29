@@ -69,7 +69,7 @@ targets:
         CURRENT_PROJECT_VERSION: "1"
         PRODUCT_NAME: Tango
         ASSETCATALOG_COMPILER_APPICON_NAME: Tango
-        SWIFT_VERSION: "6.0"
+        SWIFT_VERSION: "6.4"   # as Package.swift: tools 6.4, Swift 6 language mode (swiftc -swift-version 6)
         CODE_SIGN_STYLE: Manual
         CODE_SIGN_IDENTITY: "-"
         ENABLE_HARDENED_RUNTIME: NO
@@ -127,6 +127,6 @@ targets:
         CURRENT_PROJECT_VERSION: "1"
         PRODUCT_NAME: TangoPlayer
         ASSETCATALOG_COMPILER_APPICON_NAME: Tango
-        SWIFT_VERSION: "6.0"
+        SWIFT_VERSION: "6.4"   # as Package.swift: tools 6.4, Swift 6 language mode (swiftc -swift-version 6)
         TARGETED_DEVICE_FAMILY: "1"
         CODE_SIGN_STYLE: Automatic

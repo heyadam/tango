@@ -1,4 +1,5 @@
 import PaperEngine
+import PaperGallery
 import PaperModel
 import SwiftUI
 
@@ -123,38 +124,22 @@ public struct EditorView: View {
         } detail: {
             VStack(spacing: 0) {
             // What the document needs that this Mac lacks, said once above the graph.
-            let offers = extensions.offers(used: store.usedExtensionIDs, carried: store.carriedExtensions)
-                .filter { !dismissedOffers.contains($0) }
-            if !offers.isEmpty {
-                ExtensionOfferBar(offers: offers, extensions: extensions) { extensionReview = $0 } dismiss: {
-                    dismissedOffers.insert($0)
-                }
-            }
-            // The patch graph, with the canvas above it when it is shown.
+            ExtensionOffers(
+                store: store, extensions: extensions, dismissed: $dismissedOffers, review: $extensionReview
+            )
+            // The patch graph, with the canvas above it when it is shown. Each surface reads
+            // what it shows in a view of its own, so a change one of them does not show (a
+            // drag on the Canvas, a selection) does not build this whole window again.
             VSplitView {
                 if store.showsCanvas {
-                    CanvasRepresentable(
-                        store: store, document: store.document, selection: store.selectedLayers,
-                        selectedNodes: store.selectedNodes, tool: store.tool, openView: store.openView,
-                        viewerScreen: store.showsViewer ? store.viewerScreen : nil, startScreen: store.previewScreen,
-                        registryRevision: store.registryRevision, fitRequest: store.canvasFitRequest
-                    )
-                    .surfaceLabel("Canvas")
-                    .frame(minWidth: 320, maxWidth: .infinity, minHeight: 160, idealHeight: 380, maxHeight: .infinity)
+                    CanvasPane(store: store)
+                        .surfaceLabel("Canvas")
+                        .frame(minWidth: 320, maxWidth: .infinity, minHeight: 160, idealHeight: 380, maxHeight: .infinity)
                 }
 
-                PatchEditorRepresentable(
-                    store: store,
-                    graph: store.levelGraph,
-                    selection: store.selectedNodes,
-                    reveal: store.revealNode,
-                    layers: store.document.screen,
-                    libraryRequest: store.libraryRequest,
-                    fitRequest: store.fitRequest,
-                    registryRevision: store.registryRevision
-                )
-                .surfaceLabel(store.showsCanvas ? "Patches" : "")
-                .frame(minWidth: 320, maxWidth: .infinity, minHeight: 160, idealHeight: 420, maxHeight: .infinity)
+                PatchPane(store: store)
+                    .surfaceLabel(store.showsCanvas ? "Patches" : "")
+                    .frame(minWidth: 320, maxWidth: .infinity, minHeight: 160, idealHeight: 420, maxHeight: .infinity)
 
                 // A shader's code stays open here while the Viewer runs it.
                 if let id = store.editingShader, store.document.layer(id)?.shader != nil {
@@ -163,13 +148,7 @@ public struct EditorView: View {
                 }
             }
             // The Viewer is a window of its own, floating over this one.
-            .background(ViewerWindowBridge(
-                store: store, document: store.runtimeDocument,
-                restartToken: store.restartToken,
-                // The Viewer floats above everything, so it steps aside for the script editor.
-                shown: store.showsViewer && store.editingScript == nil,
-                keys: extensions.keys
-            ))
+            .background(ViewerPane(store: store, extensions: extensions))
             // A paired iPhone gets what the Viewer gets.
             .background(DeviceLinkBridge(
                 store: store, name: documentName, fileURL: fileURL, link: .shared
@@ -255,10 +234,15 @@ public struct EditorView: View {
             store.undoManager = undoManager
             OpenDocuments.shared.open(store, name: documentName)
             if appearsActive { OpenDocuments.shared.bringToFront(store) }
-            // A prototype of several screens is opened where they can be seen side by side.
-            if !store.screens.isEmpty { store.showsCanvas = true }
+            // A prototype of several screens is opened where they can be seen side by side,
+            // without changing what other windows open with.
+            if !store.screens.isEmpty { store.showCanvasForThisDocument() }
         }
-        .onDisappear { OpenDocuments.shared.close(store) }
+        .onDisappear {
+            OpenDocuments.shared.close(store)
+            // No chat goes on answering, or keeps its Node program, for a window that is gone.
+            assistant.closeAll()
+        }
         .onChange(of: documentName) { _, name in OpenDocuments.shared.open(store, name: name) }
         .onChange(of: appearsActive) { _, active in
             if active { OpenDocuments.shared.bringToFront(store) }
@@ -266,6 +250,74 @@ public struct EditorView: View {
         .onChange(of: undoManager) { _, manager in store.undoManager = manager }
         .focusedSceneValue(\.documentStore, store)
         .focusedSceneValue(\.assistantChats, assistant)
+    }
+}
+
+/// The Canvas, reading what it shows itself so that the window around it is not built again
+/// for it.
+private struct CanvasPane: View {
+    let store: DocumentStore
+
+    var body: some View {
+        CanvasRepresentable(
+            store: store, document: store.document, selection: store.selectedLayers,
+            selectedNodes: store.selectedNodes, tool: store.tool, openView: store.openView,
+            viewerScreen: store.showsViewer ? store.viewerScreen : nil, startScreen: store.previewScreen,
+            registryRevision: store.registryRevision, fitRequest: store.canvasFitRequest
+        )
+    }
+}
+
+/// The patch graph, reading what it shows itself.
+private struct PatchPane: View {
+    let store: DocumentStore
+
+    var body: some View {
+        PatchEditorRepresentable(
+            store: store,
+            graph: store.levelGraph,
+            selection: store.selectedNodes,
+            reveal: store.revealNode,
+            layers: store.document.screen,
+            components: store.document.components,
+            libraryRequest: store.libraryRequest,
+            fitRequest: store.fitRequest,
+            registryRevision: store.registryRevision
+        )
+    }
+}
+
+/// The Viewer's window, fed what it runs.
+private struct ViewerPane: View {
+    let store: DocumentStore
+    let extensions: ExtensionStore
+
+    var body: some View {
+        ViewerWindowBridge(
+            store: store, document: store.runtimeDocument,
+            restartToken: store.restartToken,
+            // The Viewer floats above everything, so it steps aside for the script editor.
+            shown: store.showsViewer && store.editingScript == nil,
+            keys: extensions.keys
+        )
+    }
+}
+
+/// What the document needs that this Mac lacks, said once above the graph.
+private struct ExtensionOffers: View {
+    let store: DocumentStore
+    let extensions: ExtensionStore
+    @Binding var dismissed: Set<ExtensionStore.Offer>
+    @Binding var review: ExtensionReview?
+
+    var body: some View {
+        let offers = extensions.offers(used: store.usedExtensionIDs, carried: store.carriedExtensions)
+            .filter { !dismissed.contains($0) }
+        if !offers.isEmpty {
+            ExtensionOfferBar(offers: offers, extensions: extensions) { review = $0 } dismiss: {
+                dismissed.insert($0)
+            }
+        }
     }
 }
 
@@ -472,7 +524,7 @@ struct EditorCommands: Commands {
 
     /// The document the commands act on: the focused one, or while the Viewer has focus,
     /// the one it belongs to.
-    private var store: DocumentStore? { focusedStore ?? DocumentStore.current }
+    private var store: DocumentStore? { focusedStore ?? OpenDocuments.shared.front?.store }
 
     var body: some Commands {
         CommandGroup(after: .appSettings) {

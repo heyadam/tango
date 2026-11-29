@@ -5,7 +5,6 @@ import PaperModel
 @testable import PaperEditor
 
 /// A batch is built while the model writes it, and is still one undo step and one answer.
-@MainActor
 @Suite struct AssistantLiveEditTests {
     private func make() -> (DocumentStore, UndoManager, AssistantSession, FakeTransport) {
         let store = DocumentStore()

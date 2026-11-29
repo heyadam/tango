@@ -2,6 +2,7 @@ import Foundation
 import Testing
 import PaperModel
 @testable import PaperEngine
+@testable import PaperGallery
 
 /// Every view's patch has outputs for where layout put it: x, y, width and height. They
 /// are read from the last layout, as the View Size patch always was.

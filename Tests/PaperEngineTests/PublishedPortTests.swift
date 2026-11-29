@@ -2,6 +2,7 @@ import Foundation
 import Testing
 import PaperModel
 @testable import PaperEngine
+@testable import PaperGallery
 
 /// A view can publish ports from inside it: they show on its patch, one level out, and a
 /// cable there reaches the port inside (extends spec 6.5).
@@ -96,6 +97,35 @@ import PaperModel
         let outside = s.add("add", ["a": .number(0.1)])
         s.connect(outside, "result", s.cardPatch, opacity)
         #expect(s.run().resolved.find(s.dot)?.opacity == 0.1)
+    }
+
+    @Test func theCableFromFurthestOutWinsThroughTwoViewsWhateverTheOrder() {
+        for outerFirst in [true, false] {
+            let dot = Layer(name: "Dot", kind: .view)
+            let inner = Layer(name: "Inner", kind: .view, children: [dot])
+            let outer = Layer(name: "Outer", kind: .view, children: [inner])
+            var s = Scene(document: Document(screen: Layer(kind: .screen, children: [outer])), card: outer.id, dot: dot.id)
+            let innerPatch = s.document.graph.viewNode(layer: inner.id)!.id
+            let first = s.publish(PortRef(node: s.dotPatch, port: "opacity"), output: false, on: innerPatch)
+            let second = s.publish(PortRef(node: innerPatch, port: first), output: false)
+            // A cable at every level: on the dot itself, inside the inner view; on the inner
+            // view's port, inside the outer one; and on the outer view's port, from outside.
+            let own = s.add("add", ["a": .number(0.9)], home: inner.id)
+            let middle = s.add("add", ["a": .number(0.5)], home: outer.id)
+            let outside = s.add("add", ["a": .number(0.1)])
+            s.connect(own, "result", s.dotPatch, "opacity")
+            if outerFirst {
+                s.connect(outside, "result", s.cardPatch, second)
+                s.connect(middle, "result", innerPatch, first)
+            } else {
+                s.connect(middle, "result", innerPatch, first)
+                s.connect(outside, "result", s.cardPatch, second)
+            }
+            #expect(s.run().resolved.find(dot.id)?.opacity == 0.1, "outer cable first: \(outerFirst)")
+            // Without the outer cable, the middle one wins over the dot's own.
+            s.document.graph.disconnect(input: PortRef(node: s.cardPatch, port: second))
+            #expect(s.run().resolved.find(dot.id)?.opacity == 0.5)
+        }
     }
 
     @Test func aPublishedInputOfAPatchInsideIsFedFromOutside() {

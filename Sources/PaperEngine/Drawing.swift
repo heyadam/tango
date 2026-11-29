@@ -1,6 +1,7 @@
 import Foundation
 import JavaScriptCore
 import PaperModel
+import Synchronization
 
 /// What a view drawn by an extension looks like this frame: a list of drawing steps, in
 /// the view's own points with the origin at its top-left and y down. The engine only
@@ -13,6 +14,15 @@ public struct Drawing: Sendable, Hashable {
 
     public static func == (a: Drawing, b: Drawing) -> Bool { a.stamp == b.stamp }
     public func hash(into hasher: inout Hasher) { hasher.combine(stamp) }
+
+    /// Stamps given so far, by every painter in the process: one painter counting its own
+    /// gave the Canvas's and the Viewer's first drawings the same stamp.
+    private static let stamps = Atomic<Int>(0)
+
+    /// A stamp no drawing has had.
+    static func nextStamp() -> Int {
+        stamps.add(1, ordering: .relaxed).newValue
+    }
 
     /// The most steps one drawing may have. What a script draws past it is left out.
     public static let limit = 20_000
@@ -187,6 +197,7 @@ extension DrawCommand {
 /// script does not keep itself, so every view of the kind shares it.
 final class DrawScript {
     private let context: JSContext
+    private let watchdog: Script.Watchdog
     private var draw: JSValue?
     private var begin: JSValue?
     private var take: JSValue?
@@ -200,7 +211,9 @@ final class DrawScript {
         self.extensionID = extensionID
         self.report = report
         inputKeys = inputs.map(\.id)
-        context = JSContext()
+        let context = JSContext()!
+        self.context = context
+        self.watchdog = Script.Watchdog(context)
         var failure: String?
         context.exceptionHandler = { _, exception in failure = Script.Instance.describe(exception) }
         context.evaluateScript(Script.Instance.prelude)
@@ -214,10 +227,7 @@ final class DrawScript {
             begin = functions.objectAtIndexedSubscript(0)
             take = functions.objectAtIndexedSubscript(1)
         }
-        Script.limit(context)
-        let started = Date()
-        context.evaluateScript(source)
-        if Date().timeIntervalSince(started) >= Script.timeLimit { failure = Script.tooLong }
+        if watchdog.run({ context.evaluateScript(source) }) { failure = Script.tooLong }
         let function = context.objectForKeyedSubscript("draw")
         draw = function?.isObject == true ? function : nil
         everyFrame = context.objectForKeyedSubscript("everyFrame")?.toBool() ?? false
@@ -234,18 +244,32 @@ final class DrawScript {
         for (key, value) in zip(inputKeys, inputs) {
             arguments.setObject(Script.Instance.object(from: value, in: context), forKeyedSubscript: key as NSString)
         }
-        let started = Date()
-        guard let canvas = begin.call(withArguments: [size.width, size.height]) else { return nil }
-        draw.call(withArguments: [canvas, arguments, ["width": size.width, "height": size.height], time])
-        let cutOff = Date().timeIntervalSince(started) >= Script.timeLimit
-        let written = cutOff ? nil : take.call(withArguments: [])?.toString()
-        guard !cutOff, let written, Date().timeIntervalSince(started) < Script.timeLimit * 2 else {
+        var canvas: JSValue?
+        let beginCutOff = watchdog.run {
+            canvas = begin.call(withArguments: [size.width, size.height])
+        }
+        if beginCutOff {
+            error = Script.tooLong
+            self.draw = nil
+            report?(Script.tooLong, true)
+            return nil
+        }
+        guard let canvas else { return nil }
+        let drawCutOff = watchdog.run {
+            draw.call(withArguments: [canvas, arguments, ["width": size.width, "height": size.height], time])
+        }
+        var written: String?
+        let takeCutOff = drawCutOff ? true : watchdog.run {
+            written = take.call(withArguments: [])?.toString()
+        }
+        guard !drawCutOff, !takeCutOff else {
             // As with a patch: one that ran out of time is not run again.
             error = Script.tooLong
             self.draw = nil
             report?(Script.tooLong, true)
             return nil
         }
+        guard let written else { return nil }
         let id = extensionID
         return DrawCommand.read(written) { name in
             // A picture is one of the extension's own files, and is named so that the
@@ -258,8 +282,22 @@ final class DrawScript {
     /// Nothing is drawn here; every call is written down for the renderer.
     static let canvasPrelude = """
     (function () {
+      var stringify = JSON.stringify;
+      var hasOwn = Object.prototype.hasOwnProperty;
+      var create = Object.create;
+      var isArray = Array.isArray;
+      var pushArr = Array.prototype.push;
+      var popArr = Array.prototype.pop;
+      var sliceArr = Array.prototype.slice;
+      var mapArr = Array.prototype.map;
+      var measure = __measure;
+      delete globalThis.__measure;
       var ops = [], limit = \(Drawing.limit), letters = 0;
-      function push(op) { if (ops.length < limit) ops.push(op); }
+      var defineProp = Object.defineProperty;
+      // An own toJSON, defined rather than assigned, so one the script put on
+      // Array.prototype (or a setter for it there) is never consulted when it is written out.
+      function plainArray(items) { defineProp(items, "toJSON", { value: undefined }); return items; }
+      function push(op) { if (ops.length < limit) { plainArray(op); pushArr.call(ops, op); } }
       function num(value) { value = Number(value); return isFinite(value) ? value : 0; }
       var named = {
         black: "#000000", white: "#FFFFFF", red: "#FF3B30", green: "#34C759", blue: "#007AFF", yellow: "#FFCC00",
@@ -273,7 +311,7 @@ final class DrawScript {
           return typeof value.hex === "string" ? value.hex : "#000000";
         }
         var text = String(value).trim().toLowerCase();
-        if (named[text]) return named[text];
+        if (hasOwn.call(named, text)) return named[text];
         if (text.charAt(0) === "#") {
           var digits = text.slice(1);
           if (digits.length === 3 || digits.length === 4) digits = digits.split("").map(function (c) { return c + c; }).join("");
@@ -290,13 +328,15 @@ final class DrawScript {
       function Gradient(spec) { this.__spec = spec; }
       Gradient.prototype.addColorStop = function (at, color) {
         var stop = paint(color);
-        if (typeof stop === "string" && this.__spec.stops.length < 32) this.__spec.stops.push([num(at), stop]);
+        if (typeof stop === "string" && this.__spec.stops.length < 32) {
+          pushArr.call(this.__spec.stops, plainArray([num(at), stop]));
+        }
       };
       function fresh() {
         return {
           fillStyle: "#000000", strokeStyle: "#000000", lineWidth: 1, lineCap: "butt", lineJoin: "miter",
           globalAlpha: 1, font: "13px sans-serif", textAlign: "left", textBaseline: "alphabetic",
-          shadowColor: "#00000000", shadowBlur: 0, shadowOffsetX: 0, shadowOffsetY: 0, dash: []
+          shadowColor: "#00000000", shadowBlur: 0, shadowOffsetX: 0, shadowOffsetY: 0, dash: plainArray([])
         };
       }
       var keys = Object.keys(fresh());
@@ -307,7 +347,7 @@ final class DrawScript {
       }
       function shadowOf(canvas) {
         var color = paint(canvas.shadowColor);
-        return typeof color === "string" ? [color, num(canvas.shadowBlur), num(canvas.shadowOffsetX), num(canvas.shadowOffsetY)] : null;
+        return typeof color === "string" ? plainArray([color, num(canvas.shadowBlur), num(canvas.shadowOffsetX), num(canvas.shadowOffsetY)]) : null;
       }
       function Canvas(width, height) {
         var start = fresh();
@@ -320,11 +360,11 @@ final class DrawScript {
       p.save = function () {
         var kept = {};
         for (var i = 0; i < keys.length; i++) kept[keys[i]] = this[keys[i]];
-        kept.dash = this.dash.slice();
-        if (this.__stack.length < 64) { this.__stack.push(kept); push(["sv"]); }
+        kept.dash = plainArray(sliceArr.call(this.dash));
+        if (this.__stack.length < 64) { pushArr.call(this.__stack, kept); push(["sv"]); }
       };
       p.restore = function () {
-        var kept = this.__stack.pop();
+        var kept = popArr.call(this.__stack);
         if (!kept) return;
         for (var i = 0; i < keys.length; i++) this[keys[i]] = kept[keys[i]];
         push(["rs"]);
@@ -344,15 +384,15 @@ final class DrawScript {
       p.roundRect = function (x, y, w, h, radius) { push(["rr", num(x), num(y), num(w), num(h), num(radius)]); };
       p.ellipse = function (x, y, rx, ry) { push(["e", num(x), num(y), num(rx), num(ry)]); };
       p.closePath = function () { push(["z"]); };
-      p.setLineDash = function (dash) { this.dash = Array.isArray(dash) ? dash.slice(0, 16).map(num) : []; };
+      p.setLineDash = function (dash) { this.dash = plainArray(isArray(dash) ? mapArr.call(sliceArr.call(dash, 0, 16), num) : []); };
       p.fill = function () { push(["F", paint(this.fillStyle), num(this.globalAlpha), shadowOf(this)]); };
       p.stroke = function () {
-        push(["S", paint(this.strokeStyle), num(this.globalAlpha), shadowOf(this), num(this.lineWidth), String(this.lineCap), String(this.lineJoin), this.dash]);
+        push(["S", paint(this.strokeStyle), num(this.globalAlpha), shadowOf(this), num(this.lineWidth), String(this.lineCap), String(this.lineJoin), plainArray(sliceArr.call(this.dash))]);
       };
       p.clip = function () { push(["C"]); };
       p.fillRect = function (x, y, w, h) { push(["fr", num(x), num(y), num(w), num(h), paint(this.fillStyle), num(this.globalAlpha), shadowOf(this)]); };
       p.strokeRect = function (x, y, w, h) {
-        push(["sr", num(x), num(y), num(w), num(h), paint(this.strokeStyle), num(this.globalAlpha), shadowOf(this), num(this.lineWidth), String(this.lineCap), String(this.lineJoin), this.dash]);
+        push(["sr", num(x), num(y), num(w), num(h), paint(this.strokeStyle), num(this.globalAlpha), shadowOf(this), num(this.lineWidth), String(this.lineCap), String(this.lineJoin), plainArray(sliceArr.call(this.dash))]);
       };
       p.clearRect = function (x, y, w, h) { push(["cr", num(x), num(y), num(w), num(h)]); };
       p.fillText = function (text, x, y) {
@@ -366,18 +406,22 @@ final class DrawScript {
       };
       p.measureText = function (text) {
         var font = fontOf(this);
-        return { width: __measure(String(text).slice(0, \(Drawing.longestText)), font[0], font[1]) };
+        return { width: measure(String(text).slice(0, \(Drawing.longestText)), font[0], font[1]) };
       };
       p.drawImage = function (name, x, y, w, h) { push(["i", String(name), num(x), num(y), num(w), num(h), num(this.globalAlpha)]); };
       p.createLinearGradient = function (x0, y0, x1, y1) {
-        return new Gradient({ kind: "linear", x0: num(x0), y0: num(y0), x1: num(x1), y1: num(y1), stops: [] });
+        var spec = create(null);
+        spec.kind = "linear"; spec.x0 = num(x0); spec.y0 = num(y0); spec.x1 = num(x1); spec.y1 = num(y1); spec.stops = plainArray([]);
+        return new Gradient(spec);
       };
       p.createRadialGradient = function (x0, y0, r0, x1, y1, r1) {
-        return new Gradient({ kind: "radial", x0: num(x0), y0: num(y0), r0: num(r0), x1: num(x1), y1: num(y1), r1: num(r1), stops: [] });
+        var spec = create(null);
+        spec.kind = "radial"; spec.x0 = num(x0); spec.y0 = num(y0); spec.r0 = num(r0); spec.x1 = num(x1); spec.y1 = num(y1); spec.r1 = num(r1); spec.stops = plainArray([]);
+        return new Gradient(spec);
       };
       return [
         function (width, height) { ops = []; letters = 0; return new Canvas(width, height); },
-        function () { var taken = JSON.stringify(ops); ops = []; return taken; }
+        function () { plainArray(ops); var taken = stringify(ops); ops = []; return taken; }
       ];
     })()
     """
@@ -397,7 +441,6 @@ public final class ViewPainter {
     private var scripts: [String: DrawScript] = [:]
     private var sources: [String: String] = [:]
     private var painted: [ResolvedLayer.Hit: Painted] = [:]
-    private var stamp = 0
 
     public init() {}
 
@@ -438,8 +481,8 @@ public final class ViewPainter {
                 if let known, !script.everyFrame, known.inputs == inputs, known.size == size, known.source == source {
                     layer.drawing = known.drawing
                 } else if let commands = script.run(inputs: inputs, size: size, time: time) {
-                    stamp += 1
-                    let drawing = Drawing(commands: commands, stamp: stamp)
+                    // A stamp no other painter gave, so drawings from two never pass for one.
+                    let drawing = Drawing(commands: commands, stamp: Drawing.nextStamp())
                     painted[key] = Painted(inputs: inputs, size: size, source: source, drawing: drawing)
                     layer.drawing = drawing
                 } else {

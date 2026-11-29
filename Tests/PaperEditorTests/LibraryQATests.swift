@@ -2,6 +2,7 @@ import AppKit
 import Foundation
 import Testing
 import PaperEngine
+import PaperGallery
 import PaperModel
 import PaperRender
 @testable import PaperEditor
@@ -12,7 +13,6 @@ import PaperRender
 ///
 /// `TANGO_LIBRARY_QA_FULL=1 swift test --filter LibraryQATests` runs every odd input
 /// of every component, which takes a minute; without it, one in eight.
-@MainActor
 @Suite struct LibraryQATests {
     func makeStore() -> (DocumentStore, UndoManager) {
         let store = DocumentStore()

@@ -49,24 +49,41 @@ public struct DocumentPackage: Sendable {
         }
         extensions = [:]
         for (id, wrapper) in files[DocumentPackage.extensionsDirectoryName]?.fileWrappers ?? [:]
-        where wrapper.isDirectory && ExtensionManifest.isExtensionID(id) {
+        where wrapper.isDirectory && !wrapper.isSymbolicLink && ExtensionManifest.isExtensionID(id) {
             var found: [String: Data] = [:]
             var total = 0
+            var oversized = false
             func read(_ folder: FileWrapper, prefix: String) {
                 for (name, child) in folder.fileWrappers ?? [:] where !name.hasPrefix(".") {
+                    guard !oversized else { return }
+                    if child.isSymbolicLink { continue }
                     if child.isDirectory {
                         read(child, prefix: prefix + name + "/")
-                    } else if child.isRegularFile, let contents = child.regularFileContents {
-                        // A link is not followed, and a copy that is too large is cut short
-                        // rather than read whole; it then fails to be an extension.
+                    } else if child.isRegularFile {
+                        guard found.count < PaperExtension.mostFiles else {
+                            oversized = true
+                            return
+                        }
+                        let remaining = PaperExtension.largestSize - total
+                        // Check file size metadata before calling `regularFileContents` so
+                        // an oversized extension file is rejected without loading it into RAM.
+                        if let reported = (child.fileAttributes[FileAttributeKey.size.rawValue] as? NSNumber)?.intValue,
+                           reported > remaining {
+                            oversized = true
+                            return
+                        }
+                        guard let contents = child.regularFileContents else { continue }
+                        guard contents.count <= remaining else {
+                            oversized = true
+                            return
+                        }
                         total += contents.count
-                        guard found.count < PaperExtension.mostFiles, total <= PaperExtension.largestSize else { continue }
                         found[prefix + name] = contents
                     }
                 }
             }
             read(wrapper, prefix: "")
-            if !found.isEmpty { extensions[id] = found }
+            if !oversized, !found.isEmpty { extensions[id] = found }
         }
     }
 
@@ -97,7 +114,8 @@ public struct DocumentPackage: Sendable {
     }
 
     public init(contentsOf url: URL) throws {
-        try self.init(fileWrapper: FileWrapper(url: url, options: .immediate))
+        // Avoid `.immediate` so extension file sizes can be verified before reading contents into RAM.
+        try self.init(fileWrapper: FileWrapper(url: url, options: []))
     }
 
     public func write(to url: URL) throws {

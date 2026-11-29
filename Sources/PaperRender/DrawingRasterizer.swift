@@ -16,6 +16,7 @@ enum DrawingRasterizer {
     static func image(_ drawing: Drawing, size: CGSize, scale: CGFloat, images: @escaping (String) -> CGImage?) -> CGImage? {
         // A view's size can be anything a cable or a document gives it. It is checked as
         // the number it is: making a whole number of one that is too large stops the app.
+        guard scale.isFinite, scale > 0, size.width.isFinite, size.height.isFinite, size.width > 0, size.height > 0 else { return nil }
         let wide = (size.width * scale).rounded(.up), high = (size.height * scale).rounded(.up)
         guard wide.isFinite, high.isFinite, wide >= 1, high >= 1,
               wide <= Double(largestSide), high <= Double(largestSide) else { return nil }
@@ -100,9 +101,10 @@ enum DrawingRasterizer {
                 context.clear(CGRect(x: x, y: y, width: w, height: h).standardized)
             case let .text(text, x, y, style, font): draw(text, x, y, style, font)
             case let .image(name, x, y, w, h, alpha):
-                guard let image = images(name), w != 0, h != 0 else { return }
+                guard let image = images(name),
+                      x.isFinite, y.isFinite, w.isFinite, h.isFinite, w != 0, h != 0 else { return }
                 context.saveGState()
-                context.setAlpha(alpha)
+                context.setAlpha(alpha.isFinite ? min(max(alpha, 0), 1) : 1)
                 // A picture is drawn the right way up in a space where y is down.
                 context.translateBy(x: x, y: y + h)
                 context.scaleBy(x: 1, y: -1)
@@ -111,30 +113,41 @@ enum DrawingRasterizer {
             }
         }
 
+        private static func isFinite(_ t: CGAffineTransform) -> Bool {
+            t.a.isFinite && t.b.isFinite && t.c.isFinite && t.d.isFinite && t.tx.isFinite && t.ty.isFinite
+        }
+
         private mutating func concatenate(_ change: CGAffineTransform) {
-            guard change.a.isFinite, change.d.isFinite else { return }
+            guard Self.isFinite(change) else { return }
+            let next = change.concatenating(transform)
+            guard Self.isFinite(next) else { return }
             context.concatenate(change)
-            transform = change.concatenating(transform)
+            transform = next
         }
 
         private func rounded(_ x: Double, _ y: Double, _ w: Double, _ h: Double, _ radius: Double) -> CGPath {
+            guard x.isFinite, y.isFinite, w.isFinite, h.isFinite else { return CGMutablePath() }
             let rect = CGRect(x: x, y: y, width: w, height: h).standardized
-            let corner = min(radius, rect.width / 2, rect.height / 2)
+            let corner = radius.isFinite ? min(radius, rect.width / 2, rect.height / 2) : 0
             guard corner > 0 else { return CGPath(rect: rect, transform: nil) }
             return CGPath(roundedRect: rect, cornerWidth: corner, cornerHeight: corner, transform: nil)
         }
 
         /// Runs `body` with the picture's own points in force, where the kept path is.
         private func inBaseSpace(_ body: () -> Void) {
-            guard abs(transform.a * transform.d - transform.b * transform.c) > 1e-12 else { return }
-            context.concatenate(transform.inverted())
+            let det = abs(transform.a * transform.d - transform.b * transform.c)
+            guard det.isFinite, det > 1e-12 else { return }
+            let inverted = transform.inverted()
+            guard Self.isFinite(inverted) else { return }
+            context.concatenate(inverted)
             body()
             context.concatenate(transform)
         }
 
         private func apply(_ style: DrawCommand.Style) {
-            context.setAlpha(style.alpha)
-            if let shadow = style.shadow {
+            context.setAlpha(style.alpha.isFinite ? min(max(style.alpha, 0), 1) : 1)
+            if let shadow = style.shadow,
+               shadow.offset.x.isFinite, shadow.offset.y.isFinite, shadow.blur.isFinite, shadow.blur >= 0 {
                 // A shadow's offset is in the picture's pixels, where y still grows upward.
                 context.setShadow(
                     offset: CGSize(width: shadow.offset.x * scale, height: -shadow.offset.y * scale),
@@ -157,16 +170,23 @@ enum DrawingRasterizer {
         }
 
         private func stroke(_ shape: CGPath, _ style: DrawCommand.Style, _ line: DrawCommand.Line, placed: Bool) {
-            guard !shape.isEmpty, line.width > 0 else { return }
+            guard !shape.isEmpty, line.width.isFinite, line.width > 0 else { return }
             // The width is in the script's points; the kept path is in the picture's.
-            let grown = placed ? sqrt(abs(transform.a * transform.d - transform.b * transform.c)) : 1
+            let det = abs(transform.a * transform.d - transform.b * transform.c)
+            let grown = placed ? sqrt(det) : 1
+            guard grown.isFinite, grown > 0 else { return }
+            let strokeWidth = line.width * grown
+            guard strokeWidth.isFinite, strokeWidth > 0 else { return }
             let cap: CGLineCap = line.cap == "round" ? .round : line.cap == "square" ? .square : .butt
             let join: CGLineJoin = line.join == "round" ? .round : line.join == "bevel" ? .bevel : .miter
             var outline = shape
-            if !line.dash.isEmpty, line.dash.contains(where: { $0 > 0 }) {
-                outline = outline.copy(dashingWithPhase: 0, lengths: line.dash.map { CGFloat($0) * grown })
+            if !line.dash.isEmpty, line.dash.allSatisfy({ $0.isFinite && $0 >= 0 }) {
+                let lengths = line.dash.map { CGFloat($0) * grown }
+                if lengths.allSatisfy({ $0.isFinite && $0 >= 0 }), lengths.contains(where: { $0 > 0 }) {
+                    outline = outline.copy(dashingWithPhase: 0, lengths: lengths)
+                }
             }
-            outline = outline.copy(strokingWithWidth: line.width * grown, lineCap: cap, lineJoin: join, miterLimit: 10)
+            outline = outline.copy(strokingWithWidth: strokeWidth, lineCap: cap, lineJoin: join, miterLimit: 10)
             fill(outline, style, placed: placed)
         }
 

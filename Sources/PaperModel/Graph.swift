@@ -225,9 +225,14 @@ public struct Graph: Codable, Hashable, Sendable {
 
     public init(nodes: [PatchNode] = [], connections: [Connection] = []) {
         self.nodes = nodes
-        self.connections = []
-        for connection in connections {
-            connect(from: connection.from, to: connection.to)
+        // An input takes one cable, the last one given into it, as `connect` has it; the
+        // ones kept stay in the order given. In one pass: replacing as `connect` does was
+        // a search of every cable for each one.
+        var last: [PortRef: Int] = [:]
+        last.reserveCapacity(connections.count)
+        for (index, connection) in connections.enumerated() { last[connection.to] = index }
+        self.connections = connections.indices.compactMap { index in
+            last[connections[index].to] == index ? connections[index] : nil
         }
     }
 

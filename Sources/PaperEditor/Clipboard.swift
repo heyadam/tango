@@ -68,7 +68,20 @@ extension DocumentStore {
     /// Cables from patches outside the fragment are kept when those patches exist here.
     @discardableResult
     public func insert(_ fragment: DocumentFragment, actionName: String = "Paste") -> Bool {
-        guard !fragment.isEmpty else { return false }
+        guard let copied = insertCopy(fragment, into: containerForNewViews.id, home: openView, actionName: actionName) else { return false }
+        if !copied.layers.isEmpty { selectedLayers = Set(copied.layers) }
+        if !copied.nodes.isEmpty { selectedNodes = Set(copied.nodes) }
+        return true
+    }
+
+    /// Adds a copy of `fragment` with fresh ids, selecting nothing, and says what was made:
+    /// the copies of its top views and of its patches. A view whose original is here lands
+    /// beside it; one from elsewhere goes into `container`, and a patch kept nowhere in the
+    /// fragment is kept in `home`. One undo step.
+    func insertCopy(
+        _ fragment: DocumentFragment, into container: LayerID, home: LayerID?, actionName: String
+    ) -> (layers: [LayerID], nodes: [NodeID])? {
+        guard !fragment.isEmpty else { return nil }
         let screen = document.screen
         var layerIDs: [LayerID: LayerID] = [:]
         func copy(_ layer: Layer) -> Layer {
@@ -87,7 +100,7 @@ extension DocumentStore {
             let position = clone.value(.position).pointValue
             clone.set(.position, .point(Point2(x: position.x + nudge, y: position.y + nudge)))
             // One from elsewhere goes where new views go; a screen stays a screen.
-            placements.append((clone, parent?.id ?? (layer.isPage ? screen.id : containerForNewViews.id)))
+            placements.append((clone, parent?.id ?? (layer.isPage ? screen.id : container)))
         }
 
         var nodeIDs: [NodeID: NodeID] = [:]
@@ -100,7 +113,7 @@ extension DocumentStore {
                 guard let mapped = layerIDs[layer] else { continue }
                 clone.layerID = mapped
             }
-            if node.layerID == nil { clone.home = node.home.flatMap { layerIDs[$0] } ?? openView }
+            if node.layerID == nil { clone.home = node.home.flatMap { layerIDs[$0] } ?? home }
             clone.position = Point2(x: node.position.x + 24, y: node.position.y + 24)
             nodeIDs[node.id] = clone.id
             nodes.append(clone)
@@ -127,7 +140,7 @@ extension DocumentStore {
             )
         }
         let usable = fragment.components.filter(canInsert)
-        guard usable.count == fragment.components.count else { return false }
+        guard usable.count == fragment.components.count else { return nil }
 
         apply(actionName) { document in
             for component in usable { document.adopt(component) }
@@ -135,9 +148,7 @@ extension DocumentStore {
             for node in nodes { document.graph.add(node) }
             for connection in connections { document.graph.connect(from: connection.from, to: connection.to) }
         }
-        if !placements.isEmpty { selectedLayers = Set(placements.map(\.layer.id)) }
-        if !nodes.isEmpty { selectedNodes = Set(nodes.map(\.id)) }
-        return true
+        return (placements.map(\.layer.id), nodes.map(\.id))
     }
 
     public func duplicateSelectedLayers() { insert(fragmentOfSelectedLayers(), actionName: "Duplicate") }

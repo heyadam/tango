@@ -1,5 +1,6 @@
 import AppKit
 import PaperEngine
+import PaperGallery
 import PaperModel
 
 /// Holds a picture of the real thing against a picture of ours: where each one's content

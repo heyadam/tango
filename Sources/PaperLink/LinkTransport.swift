@@ -38,6 +38,47 @@ public enum LinkTransport {
     }
 }
 
+/// Buffers incoming bytes from a socket and parses complete frames using a read cursor,
+/// compacting at most once per read batch instead of copying the tail after every frame.
+struct LinkReadBuffer {
+    private(set) var storage = Data()
+    private(set) var offset = 0
+    /// How many times `compact()` copied remaining unread bytes; for tests.
+    private(set) var compactions = 0
+
+    var unreadCount: Int { storage.count - offset }
+
+    mutating func append(_ data: Data) {
+        guard !data.isEmpty else { return }
+        storage.append(data)
+    }
+
+    mutating func next() -> LinkFrame.Parsed {
+        guard offset < storage.count else { return .incomplete }
+        let parsed = LinkFrame.parse(storage[offset...])
+        if case let .frame(_, length) = parsed {
+            offset += length
+        }
+        return parsed
+    }
+
+    mutating func compact() {
+        guard offset > 0 else { return }
+        if offset >= storage.count {
+            storage = Data()
+        } else {
+            storage = Data(storage[offset...])
+            compactions += 1
+        }
+        offset = 0
+    }
+
+    mutating func clear() {
+        storage = Data()
+        offset = 0
+    }
+}
+
 /// One end of the link. Frames in, frames out.
 @MainActor
 public final class LinkConnection {
@@ -49,7 +90,11 @@ public final class LinkConnection {
     }
 
     private let connection: NWConnection
-    private var buffer = Data()
+    private var buffer = LinkReadBuffer()
+    private var waitingWork: DispatchWorkItem?
+    private var isReading = false
+    /// How long to allow a transient `.waiting` state before closing the connection.
+    var waitingTimeout: TimeInterval = 5
     public private(set) var state = State.connecting
     public var onState: ((State) -> Void)?
     public var onFrame: ((LinkFrame) -> Void)?
@@ -62,22 +107,76 @@ public final class LinkConnection {
         self.init(NWConnection(to: endpoint, using: LinkTransport.parameters(key: key)))
     }
 
+    isolated deinit {
+        waitingWork?.cancel()
+        connection.cancel()
+    }
+
     public func start() {
         connection.stateUpdateHandler = { [weak self] state in
             MainActor.assumeIsolated {
                 guard let self else { return }
                 switch state {
                 case .ready:
+                    self.cancelWaitingTimer()
+                    let shouldRead = !self.isReading
+                    self.isReading = true
                     self.set(.ready)
-                    self.read()
-                case let .failed(error): self.finish(error.localizedDescription)
-                case let .waiting(error): self.finish(error.localizedDescription)
-                case .cancelled: self.finish(nil)
+                    if shouldRead { self.read() }
+                case let .failed(error):
+                    self.finish(error.localizedDescription)
+                case let .waiting(error):
+                    self.handleWaiting(error)
+                case .cancelled:
+                    self.finish(nil)
                 default: break
                 }
             }
         }
         connection.start(queue: .main)
+    }
+
+    private func handleWaiting(_ error: NWError) {
+        if case .closed = state { return }
+        guard Self.isTransientWaiting(error) else {
+            finish(error.localizedDescription)
+            return
+        }
+        cancelWaitingTimer()
+        let work = DispatchWorkItem { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self, self.state == .connecting else { return }
+                self.finish(error.localizedDescription)
+            }
+        }
+        waitingWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + waitingTimeout, execute: work)
+    }
+
+    private func cancelWaitingTimer() {
+        waitingWork?.cancel()
+        waitingWork = nil
+    }
+
+    static func isTransientWaiting(_ error: NWError) -> Bool {
+        switch error {
+        case .tls:
+            return false
+        case let .posix(code):
+            switch code {
+            case .ENETDOWN, .ENETUNREACH, .ENETRESET, .EHOSTDOWN, .EHOSTUNREACH, .EADDRNOTAVAIL, .EAGAIN:
+                return true
+            default:
+                return false
+            }
+        case let .dns(code):
+            // kDNSServiceErr_PolicyDenied (-65570) means local network permission was refused.
+            return code != -65570
+        case .wifiAware:
+            return true
+        @unknown default:
+            return false
+        }
     }
 
     private func set(_ new: State) {
@@ -87,6 +186,8 @@ public final class LinkConnection {
     }
 
     private func finish(_ reason: String?) {
+        cancelWaitingTimer()
+        buffer.clear()
         if case .closed = state { return }
         set(.closed(reason))
         connection.cancel()
@@ -100,17 +201,17 @@ public final class LinkConnection {
         connection.receive(minimumIncompleteLength: 1, maximumLength: 1 << 20) { [weak self] data, _, isComplete, error in
             MainActor.assumeIsolated {
                 guard let self else { return }
+                if case .closed = self.state { return }
                 if let data { self.buffer.append(data) }
+                defer { self.buffer.compact() }
                 while true {
-                    switch LinkFrame.parse(self.buffer) {
+                    switch self.buffer.next() {
                     case .incomplete:
                         if isComplete || error != nil { return self.finish(error?.localizedDescription) }
                         return self.read()
                     case .invalid:
                         return self.finish("The other side sent something that is not tango's.")
-                    case let .frame(frame, length):
-                        self.buffer.removeFirst(length)
-                        self.buffer = Data(self.buffer)
+                    case let .frame(frame, _):
                         self.onFrame?(frame)
                         if case .closed = self.state { return }
                     }
@@ -119,15 +220,31 @@ public final class LinkConnection {
         }
     }
 
-    public func send(_ frame: LinkFrame) {
-        guard state == .ready, let data = try? frame.encoded() else { return }
+    /// Encodes and sends a frame. If encoding fails (for example `LinkError.tooLarge`), the
+    /// connection closes with a reason so neither side deadlocks waiting for an unsent frame,
+    /// and the error is returned to the caller.
+    @discardableResult
+    public func send(_ frame: LinkFrame) -> (any Error)? {
+        guard state == .ready else { return nil }
+        let data: Data
+        do {
+            data = try frame.encoded()
+        } catch {
+            let reason = (error as? LinkError) == .tooLarge
+                ? "A frame was too large to send."
+                : error.localizedDescription
+            finish(reason)
+            return error
+        }
         connection.send(content: data, completion: .contentProcessed { [weak self] error in
             guard let error else { return }
             MainActor.assumeIsolated { self?.finish(error.localizedDescription) }
         })
+        return nil
     }
 
-    public func send(_ message: LinkMessage) {
+    @discardableResult
+    public func send(_ message: LinkMessage) -> (any Error)? {
         send(LinkFrame(message))
     }
 }
@@ -143,12 +260,17 @@ public final class LinkServer {
     }
 
     private var listener: NWListener?
+    var hasListener: Bool { listener != nil }
     public private(set) var state = State.stopped
     public var onState: ((State) -> Void)?
     /// A phone with the key connected. It is not started yet: set its callbacks, then `start()`.
     public var onConnection: ((LinkConnection) -> Void)?
 
     public init() {}
+
+    isolated deinit {
+        listener?.cancel()
+    }
 
     /// `advertises` puts the Mac on the local network under `name` for phones to find. Off
     /// in tests, which connect by port and must not make macOS ask about the network.
@@ -171,8 +293,11 @@ public final class LinkServer {
                     guard let self, self.listener === listener else { return }
                     switch state {
                     case .ready: self.set(.listening(port: listener?.port?.rawValue ?? 0))
-                    case let .failed(error): self.set(.failed(error.localizedDescription))
-                    case let .waiting(error): self.set(.failed(error.localizedDescription))
+                    case let .failed(error): self.fail(error.localizedDescription)
+                    case let .waiting(error): self.fail(error.localizedDescription)
+                    case .cancelled:
+                        self.listener = nil
+                        self.set(.stopped)
                     default: break
                     }
                 }
@@ -190,9 +315,17 @@ public final class LinkServer {
         }
     }
 
-    public func stop() {
-        listener?.cancel()
+    private func fail(_ reason: String) {
+        let old = listener
         listener = nil
+        old?.cancel()
+        set(.failed(reason))
+    }
+
+    public func stop() {
+        let old = listener
+        listener = nil
+        old?.cancel()
         set(.stopped)
     }
 
@@ -209,7 +342,12 @@ public final class LinkBrowser {
     public struct Found: Identifiable, Equatable, Sendable {
         public let name: String
         public let endpoint: NWEndpoint
-        public var id: String { name }
+        public var id: NWEndpoint { endpoint }
+
+        public init(name: String, endpoint: NWEndpoint) {
+            self.name = name
+            self.endpoint = endpoint
+        }
     }
 
     private var browser: NWBrowser?
@@ -217,6 +355,10 @@ public final class LinkBrowser {
     public var onChange: (([Found]) -> Void)?
 
     public init() {}
+
+    isolated deinit {
+        browser?.cancel()
+    }
 
     public func start() {
         stop()
@@ -236,13 +378,13 @@ public final class LinkBrowser {
                 }
             }
         }
-        browser.browseResultsChangedHandler = { [weak self] results, _ in
+        browser.browseResultsChangedHandler = { [weak self, weak browser] results, _ in
             MainActor.assumeIsolated {
-                guard let self else { return }
+                guard let self, self.browser === browser else { return }
                 self.found = results.compactMap { result in
                     guard case let .service(name, _, _, _) = result.endpoint else { return nil }
                     return Found(name: name, endpoint: result.endpoint)
-                }.sorted { $0.name < $1.name }
+                }.sorted { ($0.name, $0.endpoint.debugDescription) < ($1.name, $1.endpoint.debugDescription) }
                 self.onChange?(self.found)
             }
         }
@@ -251,8 +393,10 @@ public final class LinkBrowser {
     }
 
     public func stop() {
-        browser?.cancel()
+        let old = browser
         browser = nil
+        old?.cancel()
         found = []
+        onChange?([])
     }
 }

@@ -2,12 +2,12 @@ import AppKit
 import Foundation
 import Testing
 import PaperEngine
+import PaperGallery
 import PaperModel
 @testable import PaperEditor
 
 /// The scratch pad for code: a sketch remembers where it started and where each view came
 /// from, and says what changed since in terms an agent can write into code.
-@MainActor
 @Suite struct SketchTests {
     @discardableResult
     private func edit(_ store: DocumentStore, _ operations: [[String: Any]]) -> [String] {

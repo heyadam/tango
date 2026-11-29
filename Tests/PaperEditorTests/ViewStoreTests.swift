@@ -1,11 +1,11 @@
 import Foundation
 import Testing
 import PaperEngine
+import PaperGallery
 import PaperModel
 @testable import PaperEditor
 
 /// Every view is one patch in the graph (spec 6.5), whatever made or removed the view.
-@MainActor
 @Suite struct ViewStoreTests {
     func makeStore() -> (DocumentStore, UndoManager) {
         let store = DocumentStore()

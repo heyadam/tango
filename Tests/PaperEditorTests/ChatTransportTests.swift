@@ -6,10 +6,9 @@ import PaperModel
 
 /// The assistant's line to a model that is not Claude: what it sends, how it reads a
 /// streamed answer, and that a chat over it builds as one over Claude's does.
-@MainActor
 @Suite struct ChatTransportTests {
     /// Answers each request with the next scripted stream, and keeps what was asked.
-    @MainActor final class Server {
+    final class Server {
         var answers: [(status: Int, lines: [String])]
         var requests: [URLRequest] = []
         /// When set, a stream stays open after its lines until the request is given up.
@@ -69,7 +68,7 @@ import PaperModel
     }
 
     private func finished(_ session: AssistantSession) async {
-        for _ in 0..<2000 where session.isWorking { try? await Task.sleep(for: .milliseconds(2)) }
+        await eventually { !session.isWorking }
     }
 
     // MARK: What is sent
@@ -306,7 +305,7 @@ import PaperModel
         server.holdsOpen = true
         let (_, session) = session(server)
         await session.send("Make something big")
-        for _ in 0..<500 where session.entries.last?.kind != .assistant { try? await Task.sleep(for: .milliseconds(2)) }
+        await eventually { session.entries.last?.kind == .assistant }
         #expect(session.isWorking)
         session.stop()
         await finished(session)
@@ -335,9 +334,7 @@ import PaperModel
     }
 
     private func wait(for type: String, in heard: () -> [[String: Any]]) async {
-        for _ in 0..<1000 where !heard().contains(where: { $0["type"] as? String == type }) {
-            try? await Task.sleep(for: .milliseconds(2))
-        }
+        await eventually { heard().contains(where: { $0["type"] as? String == type }) }
     }
 
     @Test func stoppedWhileAToolIsAwaitedTheConversationStaysWhole() async throws {
@@ -550,6 +547,38 @@ import PaperModel
         #expect(ProcessTransport.outgoing(start, apiKey: "sk-ant")["apiKey"] as? String == "sk-ant")
         // Only the first message carries it.
         #expect(ProcessTransport.outgoing(["type": "user", "text": "Hi"], apiKey: "sk-ant")["apiKey"] == nil)
+    }
+
+    /// The Node program has no tools of its own: `start` carries the four the assistant has,
+    /// the schemas outside agents are given, without the ones only they have.
+    @Test func claudeIsSentTheAssistantsToolsInStart() throws {
+        let start = ProcessTransport.outgoing(["type": "start", "systemPrompt": "p"], apiKey: nil)
+        let tools = try #require(start["tools"] as? [[String: Any]])
+        #expect(tools.compactMap { $0["name"] as? String } == ["get_document", "edit_document", "view_prototype", "interact_prototype"])
+        let outsideOnly = Set(AgentServer.tools.compactMap { $0["name"] as? String }).subtracting(tools.compactMap { $0["name"] as? String })
+        #expect(outsideOnly == ["get_reference", "list_documents", "undo", "redo", "mark_baseline", "get_changes", "compare_prototype"])
+        for tool in tools {
+            let schema = try #require(tool["inputSchema"] as? [String: Any])
+            #expect(schema["type"] as? String == "object")
+            #expect((schema["properties"] as? [String: Any])?["document"] == nil)
+            #expect(!(tool["description"] as? String ?? "").contains("get_reference"))
+        }
+        let edit = try #require(tools.first { $0["name"] as? String == "edit_document" }?["inputSchema"] as? [String: Any])
+        #expect(edit["required"] as? [String] == ["operations"])
+        #expect(JSONSerialization.isValidJSONObject(start))
+        // Only `start` carries them.
+        #expect(ProcessTransport.outgoing(["type": "user", "text": "Hi"], apiKey: nil)["tools"] == nil)
+        // And the line still carries them as JSON the sidecar reads (`TANGO_SIDECAR_TOOLS_OUT`
+        // keeps them, to try the sidecar's `shapeOf` against them by hand).
+        if let out = ProcessInfo.processInfo.environment["TANGO_SIDECAR_TOOLS_OUT"] {
+            try JSONSerialization.data(withJSONObject: tools, options: [.prettyPrinted, .sortedKeys]).write(to: URL(fileURLWithPath: out))
+        }
+    }
+
+    @Test func claudesAndOpenAIsModelsAreGenerateTextsOwn() {
+        let claude = [AssistantSession.Model.opus, .sonnet, .haiku].map(\.rawValue)
+        #expect(claude == AIRequest.textModels.filter { AIProvider.of(model: $0) == .anthropic })
+        #expect(AssistantSession.Model.openAI.map(\.rawValue) == AIRequest.textModels.filter { AIProvider.of(model: $0) == .openAI })
     }
 
     @Test func aChatWithClaudeOnAKeyThatIsNotThereSaysSo() async {

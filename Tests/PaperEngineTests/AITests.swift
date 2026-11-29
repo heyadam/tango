@@ -215,6 +215,23 @@ import PaperModel
         #expect(sent.value.last?.id == sent.value[0].id)
     }
 
+    @Test func whatIsInFlightIsCancelledAsTheTaskItIs() {
+        // Restarting: the voice is told to stop as speech, not as text.
+        let (runtime, ai, sent) = setUp("aiSpeech", from: "tap", to: "speak", inputs: ["text": .text("Hello")])
+        tap(runtime)
+        let id = sent.value[0].id
+        runtime.restart()
+        #expect(sent.value.last?.phase == .cancel && sent.value.last?.id == id && sent.value.last?.task == .speech)
+        // Deleting the patch mid-request.
+        runtime.tick(dt: frame)
+        tap(runtime)
+        let again = sent.value.last { $0.phase == .send }!.id
+        var document = runtime.document
+        document.graph.remove(ai)
+        runtime.update(document: document)
+        #expect(sent.value.last?.phase == .cancel && sent.value.last?.id == again && sent.value.last?.task == .speech)
+    }
+
     @Test func deletingAPatchMidRequestStopsWhatItAskedFor() {
         let (runtime, ai, sent) = setUp("aiSpeech", from: "tap", to: "speak", inputs: ["text": .text("Hello")])
         tap(runtime)

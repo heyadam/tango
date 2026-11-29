@@ -247,6 +247,43 @@ public final class AssistantSession: Identifiable {
         holdsQueue = true
     }
 
+    /// Closes the line to the model and stops what it was doing, keeping the transcript: the
+    /// window closed. A message sent afterwards opens a new line, which starts the
+    /// conversation over with the model.
+    public func close() {
+        chat += 1
+        starting?.cancel()
+        starting = nil
+        settleLive()
+        transport?.onMessage = nil
+        transport?.onClose = nil
+        transport?.stop()
+        transport = nil
+        if isWorking {
+            isWorking = false
+            status = ""
+        }
+    }
+
+    /// Only the line is stopped here. A batch still being built is settled by `close` or
+    /// `newChat`, which everything that lets a chat go calls first: settling ends an undo
+    /// step, which must not happen at whatever moment the last reference is let go.
+    isolated deinit { stopLine() }
+
+    /// Whether a batch is being built, holding the store's transaction open.
+    var isBuilding: Bool { liveStart != nil || !liveEdits.isEmpty }
+
+    /// Stops the line to the model and nothing else: no batch is settled and no undo step
+    /// ends. For letting a chat go when `close` was not called first.
+    func stopLine() {
+        starting?.cancel()
+        starting = nil
+        transport?.onMessage = nil
+        transport?.onClose = nil
+        transport?.stop()
+        transport = nil
+    }
+
     /// Forgets the conversation. The document keeps every change made so far.
     public func newChat() {
         chat += 1
@@ -382,9 +419,7 @@ public final class AssistantSession: Identifiable {
             // A call the model wrote that never arrived: what was built from it goes.
             guard let useId = message["useId"] as? String, let live = liveEdits.removeValue(forKey: useId) else { return }
             // Going back to where it began would also take what another chat built meanwhile.
-            if liveEdits.isEmpty, !othersBuilding, store.document != live.startingPoint {
-                store.apply("Revert") { $0 = live.startingPoint }
-            }
+            if liveEdits.isEmpty, !othersBuilding { store.restore(live.startingSnapshot) }
             closeLiveTransaction()
         case "tool_call":
             guard let id = message["id"] as? String, let name = message["name"] as? String else { return }
@@ -475,7 +510,7 @@ public final class AssistantSession: Identifiable {
             for operation in operations.dropFirst(built.count) { toolbox.apply(operation, to: live) }
             result = toolbox.finishEdit(live)
         } else {
-            if store.document != live.startingPoint { store.apply("Revert") { $0 = live.startingPoint } }
+            store.restore(live.startingSnapshot)
             let fresh = toolbox.beginEdit()
             for operation in operations { toolbox.apply(operation, to: fresh) }
             result = toolbox.finishEdit(fresh)
@@ -560,7 +595,7 @@ public final class AssistantSession: Identifiable {
             return
         }
         let script = ProcessTransport.directory.appendingPathComponent("Sign In to Claude.command")
-        let text = "#!/bin/zsh\nclear\n\"\(claude.path)\" auth login\necho\necho \"You can close this window and go back to tango.\"\n"
+        let text = ProcessTransport.signInScript(claude: claude)
         do {
             try text.write(to: script, atomically: true, encoding: .utf8)
             try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: script.path)

@@ -2,6 +2,7 @@ import Foundation
 import Testing
 import PaperModel
 @testable import PaperEngine
+@testable import PaperGallery
 
 @Suite struct StockPickerExampleTests {
     let frame = 1.0 / 60.0

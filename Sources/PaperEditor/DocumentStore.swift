@@ -30,18 +30,35 @@ public enum SidebarMode: Sendable, Hashable {
 /// interactive variants for drags), which is what makes undo and live preview uniform.
 @Observable
 public final class DocumentStore {
-    /// The store of the document window worked in most recently. Menu commands fall back
-    /// to it when the focused window is one that has no document of its own (the Viewer).
-    public nonisolated(unsafe) static weak var current: DocumentStore?
-
     /// The whole document, as saved.
     public private(set) var fullDocument: Document {
         didSet {
             if oldValue.components != fullDocument.components { registryCache = nil }
-            onPackageChange?(package)
-            scheduleWebAssets()
+            documentRevision &+= 1
+            // A step of a drag that only moved values is told of once, when the drag ends.
+            if changesQuietly {
+                packageChangeDeferred = true
+            } else {
+                packageChangeDeferred = false
+                onPackageChange?(package)
+                scheduleWebAssets()
+            }
         }
     }
+
+    /// Counts changes of `fullDocument`, so what is worked out from it is kept until it changes
+    /// without comparing whole documents.
+    @ObservationIgnored private var documentRevision = 0
+    /// Set while a step of a drag that only changed values is stored: saving and keeping web
+    /// assets wait for the end of the drag (`finishSkippedSettling`).
+    @ObservationIgnored private var changesQuietly = false
+    @ObservationIgnored private var packageChangeDeferred = false
+    /// Whether some step of the drag under way was not settled, so its end settles once.
+    @ObservationIgnored private var interactiveSkippedSettling = false
+    /// Settles every step of a drag as every other edit is. Off, a step that only changes
+    /// values settling never touches (`changesOnlyValues`) is stored as it is. For tests
+    /// that compare the two.
+    @ObservationIgnored var settlesEveryInteractiveStep = false
 
     /// The components being edited, outermost first. Empty when editing the document itself.
     public private(set) var scopePath: [ComponentID] = [] {
@@ -62,6 +79,7 @@ public final class DocumentStore {
         didSet {
             // Fonts the document carries are set as themselves before anything is laid out.
             FontBook.register(assets: assets)
+            modelProblems = [:]
             onPackageChange?(package)
         }
     }
@@ -75,6 +93,12 @@ public final class DocumentStore {
     @ObservationIgnored var usedWebAssets: Set<String> = []
     @ObservationIgnored var webAssetsScheduled = false
     @ObservationIgnored var webAssetObserver: NSObjectProtocol?
+
+    isolated deinit {
+        if let webAssetObserver { NotificationCenter.default.removeObserver(webAssetObserver) }
+        pendingEnd?.cancel()
+    }
+
     /// Whether this store fetches what its document uses and keeps it. Off for stores that
     /// only make pictures, and in tests.
     @ObservationIgnored public var keepsWebAssets = false {
@@ -151,9 +175,19 @@ public final class DocumentStore {
 
     /// Whether the canvas is shown above the patch graph.
     public var showsCanvas = UserDefaults.standard.bool(forKey: DocumentStore.showsCanvasKey) {
-        didSet { UserDefaults.standard.set(showsCanvas, forKey: DocumentStore.showsCanvasKey) }
+        didSet { if !showsCanvasQuietly { UserDefaults.standard.set(showsCanvas, forKey: DocumentStore.showsCanvasKey) } }
     }
     public static let showsCanvasKey = "showsCanvas"
+    @ObservationIgnored private var showsCanvasQuietly = false
+
+    /// Shows the canvas in this window without making it what every new window starts with:
+    /// for a document of several screens, which opens with them in sight.
+    public func showCanvasForThisDocument() {
+        guard !showsCanvas else { return }
+        showsCanvasQuietly = true
+        showsCanvas = true
+        showsCanvasQuietly = false
+    }
     public var tool: CanvasTool = .select
     /// Whether the floating Viewer window is open.
     public var showsViewer = true
@@ -239,6 +273,8 @@ public final class DocumentStore {
     @ObservationIgnored private var pendingEnd: Task<Void, Never>?
     @ObservationIgnored private var splitsNextUndo = false
     @ObservationIgnored var propertyDropTargets: [ViewInput: () -> CGRect?] = [:]
+    /// Which marker registered each drop target, so a marker that leaves takes only its own.
+    @ObservationIgnored var propertyDropOwners: [ViewInput: ObjectIdentifier] = [:]
 
     public init(package: DocumentPackage = DocumentPackage(), registry: PatchRegistry = .standard) {
         var document = package.document
@@ -278,12 +314,54 @@ public final class DocumentStore {
     /// The ids of the extensions the document uses. Worked out again only when the
     /// document changed, since the window asks every time it is drawn.
     public var usedExtensionIDs: Set<String> {
-        if let known = usedCache, known.document == fullDocument { return known.ids }
-        let ids = fullDocument.usedExtensionIDs
-        usedCache = (fullDocument, ids)
+        let document = fullDocument
+        if let known = usedCache, known.revision == documentRevision { return known.ids }
+        let ids = document.usedExtensionIDs
+        usedCache = (documentRevision, ids)
         return ids
     }
-    @ObservationIgnored private var usedCache: (document: Document, ids: Set<String>)?
+    @ObservationIgnored private var usedCache: (revision: Int, ids: Set<String>)?
+
+    /// The views that have a touch patch attached (Tap, Interaction and the rest) in what is
+    /// being edited: for the outline's hand on each row, without a scan of the graph per row.
+    public var layersWithTouchPatches: Set<LayerID> {
+        // Read so what shows this is drawn again when the document changes; what is being
+        // edited is worked out only when the answer is not known.
+        _ = fullDocument
+        if let known = touchCache, known.revision == documentRevision, known.scope == scope { return known.layers }
+        let layers = Set(document.graph.nodes.lazy.filter { DocumentStore.touchPatchKinds.contains($0.kind) }.compactMap(\.layerID))
+        touchCache = (documentRevision, scope, layers)
+        return layers
+    }
+    @ObservationIgnored private var touchCache: (revision: Int, scope: ComponentID?, layers: Set<LayerID>)?
+
+    /// How many views anywhere in the document use each component (`useCount(of:)` for every
+    /// one at once), worked out again only when the document changed.
+    public var componentUseCounts: [ComponentID: Int] {
+        let document = fullDocument
+        if let known = useCountCache, known.revision == documentRevision { return known.counts }
+        var counts: [ComponentID: Int] = [:]
+        func count(_ layer: Layer) {
+            if let id = layer.component?.id { counts[id, default: 0] += 1 }
+            for child in layer.children { count(child) }
+        }
+        count(document.screen)
+        for component in document.components { count(component.root) }
+        useCountCache = (documentRevision, counts)
+        return counts
+    }
+    @ObservationIgnored private var useCountCache: (revision: Int, counts: [ComponentID: Int])?
+
+    /// Why a model file a scene names shows nothing, by asset name, for the Inspector: asked
+    /// of a renderer once per file rather than every time the Inspector is drawn. Forgotten
+    /// whenever the assets change.
+    @ObservationIgnored var modelProblems: [String: String?] = [:]
+
+    /// Forgets what a renderer that is gone drew, so its web assets are not kept for it.
+    func forgetDrawnWebAssets(by renderer: ObjectIdentifier) {
+        guard drawnWebAssets.removeValue(forKey: renderer) != nil else { return }
+        scheduleWebAssets()
+    }
 
     /// The copies this document carries of the extensions it uses, to tell the registry
     /// what the patches of one that is not installed look like, and to offer it.
@@ -375,20 +453,41 @@ public final class DocumentStore {
     /// Every edit ends by making the graph agree with the layers again (one view patch per
     /// layer), so a new layer gets its patch, and a deleted one loses it, in the same undo step.
     private func changing(_ full: Document, _ change: (inout Document) -> Void) -> Document {
+        edited(full, change).document
+    }
+
+    /// The same, saying whether the result was settled. With `lightly`, a change that only
+    /// moved values settling never touches (`changesOnlyValues`: a drag's positions, sizes and
+    /// slider values) is left as it is, since settling would change nothing; anything else is
+    /// settled as always.
+    private func edited(
+        _ full: Document, lightly: Bool = false, _ change: (inout Document) -> Void
+    ) -> (document: Document, settled: Bool, changed: Bool) {
         var result: Document
-        if let scope, var view = full.inside(of: scope) {
+        if let scope {
+            // The component being edited is gone (undone away, say): change nothing rather
+            // than apply an edit meant for the component to the screen.
+            guard var view = full.inside(of: scope) else { return (full, true, false) }
             change(&view)
             result = full.merging(inside: view, of: scope)
         } else {
             result = full
             change(&result)
         }
-        if result != full {
-            result.forgetUncabledShaderCode()
-            result.normalize(measure: baseRegistry.with(components: result.components).height)
-            baseRegistry.settlePublished(in: &result)
-        }
-        return result
+        guard result != full else { return (result, true, false) }
+        if lightly, !settlesEveryInteractiveStep, Self.changesOnlyValues(from: full, to: result) { return (result, false, true) }
+        settle(&result)
+        return (result, true, true)
+    }
+
+    /// Makes the graph agree with the layers again and keeps published ports and cables true.
+    private func settle(_ document: inout Document) {
+        document.forgetUncabledShaderCode()
+        // One registry for both: normalizing adds and removes view patches, never a
+        // component's Input or Output patches, so the components' ports stay as they were.
+        let registry = baseRegistry.with(components: document.components)
+        document.normalize(measure: registry.height)
+        registry.settlePublishedKnowingComponents(in: &document)
     }
 
     // MARK: Editing
@@ -399,6 +498,27 @@ public final class DocumentStore {
         let after = changing(before, change)
         guard after != before else { return }
         fullDocument = after
+        pruneSelection()
+        if transactionBase == nil { registerUndo(restoring: before, actionName: actionName) }
+    }
+
+    /// What an edit can be put back to: the whole document, also while a component is open,
+    /// and its files (a component from an extension brings pictures among the assets).
+    public struct Snapshot {
+        fileprivate let document: Document
+        fileprivate let assets: [String: Data]
+    }
+
+    public var snapshot: Snapshot { Snapshot(document: fullDocument, assets: assets) }
+
+    /// Puts the document and its files back as they were in `snapshot`: the library
+    /// components a failed step adopted and the pictures it copied in go too. One undo step,
+    /// or part of the transaction that is open. The selection keeps what is still there.
+    public func restore(_ snapshot: Snapshot, actionName: String = "Revert") {
+        if assets.count != snapshot.assets.count || assets != snapshot.assets { assets = snapshot.assets }
+        guard fullDocument != snapshot.document else { return }
+        let before = fullDocument
+        fullDocument = snapshot.document
         pruneSelection()
         if transactionBase == nil { registerUndo(restoring: before, actionName: actionName) }
     }
@@ -478,16 +598,47 @@ public final class DocumentStore {
 
     public func interactive(_ change: (inout Document) -> Void) {
         beginInteractive()
-        let after = changing(fullDocument, change)
-        if after != fullDocument { fullDocument = after }
+        let (after, settled, changed) = edited(fullDocument, lightly: true, change)
+        guard changed else { return }
+        guard !settled else {
+            // Settling can undo the change: nothing to store then.
+            if after != fullDocument { fullDocument = after }
+            return
+        }
+        // Only values moved, so which extensions are used did not.
+        let used = usedCache?.revision == documentRevision ? usedCache : nil
+        interactiveSkippedSettling = true
+        changesQuietly = true
+        fullDocument = after
+        changesQuietly = false
+        if let used { usedCache = (documentRevision, used.ids) }
+    }
+
+    /// Settles what the drag's steps left unsettled (by then a change of nothing, kept as a
+    /// guard), and tells of the change they kept quiet: once, at the end.
+    private func finishSkippedSettling() {
+        if interactiveSkippedSettling {
+            interactiveSkippedSettling = false
+            var settled = fullDocument
+            settle(&settled)
+            if settled != fullDocument { fullDocument = settled }
+        }
+        if packageChangeDeferred {
+            packageChangeDeferred = false
+            onPackageChange?(package)
+            scheduleWebAssets()
+        }
     }
 
     public func endInteractive(_ actionName: String) {
+        finishSkippedSettling()
         guard let before = interactiveBase else { return }
         interactiveBase = nil
         guard before != fullDocument else { return }
         pruneSelection()
-        registerUndo(restoring: before, actionName: actionName)
+        // A transaction open meanwhile (an assistant's batch) takes this change into its own
+        // step; registering it here as well would undo to a document from inside the batch.
+        if transactionBase == nil { registerUndo(restoring: before, actionName: actionName) }
     }
 
     /// Closes any change still in progress as its own undo step, now. For something that
@@ -495,6 +646,7 @@ public final class DocumentStore {
     public func finishInteractive(_ actionName: String = "Change") {
         pendingEnd?.cancel()
         pendingEnd = nil
+        finishSkippedSettling()
         guard let before = interactiveBase, before != fullDocument else {
             interactiveBase = nil
             return
@@ -629,6 +781,106 @@ public final class DocumentStore {
     }
 }
 
+
+// MARK: Changes settling leaves alone
+
+extension DocumentStore {
+    /// Whether `after` differs from `before`, a settled document, only in stored values that
+    /// settling (`Document.normalize`, `PatchRegistry.settlePublished`) neither reads nor
+    /// changes: so `after` is settled too. That is a view's properties (but for padding,
+    /// which settling splits, and the layout and scrolling that make its type), the inputs of
+    /// its component, shader, scene or drawn view, a patch's place and literals (but for a
+    /// component's Input and Output patches, which make its ports), and a comment's place and
+    /// size; each new value finite. The tree, the patches, the cables and everything else
+    /// stay as they were. Asked for every step of a drag, so it stops at the first difference
+    /// it does not allow.
+    static func changesOnlyValues(from before: Document, to after: Document) -> Bool {
+        guard before.version == after.version, before.sketch == after.sketch,
+              before.components.count == after.components.count,
+              sameShape(before.screen, after.screen), sameShape(before.graph, after.graph) else { return false }
+        for (old, new) in zip(before.components, after.components) {
+            guard old.id == new.id, old.name == new.name, old.library == new.library, old.summary == new.summary,
+                  old.placement == new.placement, sameShape(old.root, new.root), sameShape(old.graph, new.graph) else { return false }
+        }
+        return true
+    }
+
+    /// Properties whose change settling has to see: padding is split into its sides, and
+    /// layout and scrolling make a view another type.
+    private static let settledProperties: Set<LayerProperty> = [.padding, .layout, .scrolls]
+
+    /// Whether only values changed between two dictionaries of them: none went, and each that
+    /// came or changed is finite.
+    private static func onlyValuesChanged<Key: Hashable>(_ old: [Key: Value], _ new: [Key: Value], except: (Key) -> Bool = { _ in false }) -> Bool {
+        guard old != new else { return true }
+        for key in old.keys where new[key] == nil { return false }
+        for (key, value) in new where old[key] != value {
+            guard value.isFinite, !except(key) else { return false }
+        }
+        return true
+    }
+
+    private static func sameShape(_ old: Layer, _ new: Layer) -> Bool {
+        guard old.id == new.id, old.kind == new.kind, old.name == new.name, old.page == new.page, old.source == new.source,
+              old.children.count == new.children.count,
+              onlyValuesChanged(old.properties, new.properties, except: settledProperties.contains) else { return false }
+        if old.component != new.component {
+            guard let a = old.component, let b = new.component, a.id == b.id, onlyValuesChanged(a.inputs, b.inputs) else { return false }
+        }
+        if old.shader != new.shader {
+            guard let a = old.shader, let b = new.shader, a.source == b.source, a.arriving == b.arriving,
+                  onlyValuesChanged(a.inputs, b.inputs) else { return false }
+        }
+        if old.custom != new.custom {
+            guard let a = old.custom, let b = new.custom, a.kind == b.kind, a.inputCount == b.inputCount,
+                  onlyValuesChanged(a.inputs, b.inputs) else { return false }
+        }
+        if old.scene != new.scene {
+            guard let a = old.scene, let b = new.scene, a.objects.count == b.objects.count,
+                  onlyValuesChanged(a.values, b.values) else { return false }
+            for (x, y) in zip(a.objects, b.objects) {
+                guard x.id == y.id, x.name == y.name, x.shape == y.shape, x.model == y.model,
+                      onlyValuesChanged(x.values, y.values) else { return false }
+                // Anything else an object holds is compared whole.
+                var plain = x
+                plain.values = y.values
+                guard plain == y else { return false }
+            }
+        }
+        // Anything else a view holds is compared whole, but for what was allowed above.
+        var plain = old
+        plain.properties = new.properties
+        plain.component = new.component
+        plain.shader = new.shader
+        plain.custom = new.custom
+        plain.scene = new.scene
+        plain.children = new.children
+        guard plain == new else { return false }
+        for (a, b) in zip(old.children, new.children) where !sameShape(a, b) { return false }
+        return true
+    }
+
+    private static func sameShape(_ old: Graph, _ new: Graph) -> Bool {
+        guard old.nodes.count == new.nodes.count, old.comments.count == new.comments.count,
+              old.connections == new.connections else { return false }
+        for (a, b) in zip(old.nodes, new.nodes) where a != b {
+            guard a.id == b.id, a.kind != PatchKind.componentInput, a.kind != PatchKind.componentOutput,
+                  b.position.x.isFinite, b.position.y.isFinite, onlyValuesChanged(a.inputs, b.inputs) else { return false }
+            var plain = a
+            plain.position = b.position
+            plain.inputs = b.inputs
+            guard plain == b else { return false }
+        }
+        for (a, b) in zip(old.comments, new.comments) where a != b {
+            guard b.origin.x.isFinite, b.origin.y.isFinite, b.size.width.isFinite, b.size.height.isFinite else { return false }
+            var plain = a
+            plain.origin = b.origin
+            plain.size = b.size
+            guard plain == b else { return false }
+        }
+        return true
+    }
+}
 
 /// What `AssistantToolbox` batches named with `ref`, by kind of thing.
 public struct AgentRefs: Equatable {

@@ -163,9 +163,14 @@ public enum ShaderSource {
         return open..<close
     }
 
+    /// One member of `Inputs`: its type, its name and what follows `=`. Made once, not for
+    /// every member read.
+    private static let member = try? NSRegularExpression(
+        pattern: #"^(float[234]?|int|bool)\s+([A-Za-z_][A-Za-z0-9_]*)\s*(?:=\s*([\s\S]+))?$"#
+    )
+
     private static func uniform(from declaration: String) -> Uniform? {
-        let pattern = #"^(float[234]?|int|bool)\s+([A-Za-z_][A-Za-z0-9_]*)\s*(?:=\s*([\s\S]+))?$"#
-        guard let regex = try? NSRegularExpression(pattern: pattern),
+        guard let regex = member,
               let match = regex.firstMatch(in: declaration, range: NSRange(declaration.startIndex..., in: declaration)),
               let kindRange = Range(match.range(at: 1), in: declaration),
               let nameRange = Range(match.range(at: 2), in: declaration),

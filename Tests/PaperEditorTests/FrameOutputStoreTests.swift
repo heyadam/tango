@@ -1,12 +1,12 @@
 import Foundation
 import Testing
 import PaperEngine
+import PaperGallery
 import PaperModel
 @testable import PaperEditor
 
 /// A view's frame outputs in the editor and for agents, and the Inspector's commands for a
 /// patch that is not a view.
-@MainActor
 @Suite struct FrameOutputStoreTests {
     func makeStore() -> (DocumentStore, UndoManager) {
         let store = DocumentStore()

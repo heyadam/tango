@@ -29,9 +29,18 @@ public final class PrototypeHost {
 
     private var restartToken: Int
     private var arrivalObserver: NSObjectProtocol?
+    /// Network Request patches' requests still in flight, by request id: a restart or the
+    /// host going away cancels them, so nothing answers a prototype that started over.
+    private var inFlight: [UUID: URLSessionDataTask] = [:]
 
     isolated deinit {
         if let arrivalObserver { NotificationCenter.default.removeObserver(arrivalObserver) }
+        cancelRequests()
+    }
+
+    private func cancelRequests() {
+        for task in inFlight.values { task.cancel() }
+        inFlight.removeAll()
     }
     /// What the screen was last fitted into, and its size then.
     private var fitted: (bounds: CGRect, fills: Bool, backingScale: CGFloat, screen: CGSize)?
@@ -139,7 +148,13 @@ public final class PrototypeHost {
                 self?.finish(id, NetworkResponse(status: 0, error: "Unsplash photos are found only on the Mac, with its access key."))
                 return
             }
-            PrototypeNetwork.send(request) { [weak self] answer in self?.finish(id, answer) }
+            let task = PrototypeNetwork.send(request) { [weak self] answer in
+                // A rejected address is answered at once, before there is a task to keep.
+                // One cancelled by a restart is answered too, and the runtime ignores it.
+                self?.inFlight[id] = nil
+                self?.finish(id, answer)
+            }
+            if let task { self?.inFlight[id] = task }
         }
         runtime.tick(dt: 0)
         renderer.render(runtime.resolved)
@@ -171,6 +186,7 @@ public final class PrototypeHost {
         if let restartToken, restartToken != self.restartToken {
             self.restartToken = restartToken
             runtime.startPage = startScreen
+            cancelRequests()
             runtime.restart()
         }
         onWake?()
@@ -178,6 +194,7 @@ public final class PrototypeHost {
 
     public func restart() {
         apple.stopAll()
+        cancelRequests()
         runtime.restart()
         onWake?()
     }
@@ -186,9 +203,13 @@ public final class PrototypeHost {
 
     public var needsAnotherFrame: Bool { runtime.needsAnotherFrame }
 
-    /// Runs one frame and draws it. Returns whether another is wanted.
+    /// Runs one frame and draws it. Returns whether another is wanted. `waits` off is for
+    /// a display link, whose frames are only shown: the main thread does not wait for the
+    /// GPU to finish drawing scene and shader views (`LayerRenderer.waitsForGPU`).
     @discardableResult
-    public func step(dt: Double) -> Bool {
+    public func step(dt: Double, waits: Bool = true) -> Bool {
+        renderer.waitsForGPU = waits
+        defer { renderer.waitsForGPU = true }
         runtime.tick(dt: dt)
         for effect in runtime.takeEffects() { onEffect?(effect) }
         // An edit gave the device another size: the screen is fitted again, or it would
@@ -271,6 +292,8 @@ public final class PrototypeHost {
         context.scaleBy(x: 1, y: -1)
         #endif
         context.scaleBy(x: scale, y: scale)
+        // A frame a display link drew may still be on the GPU.
+        renderer.finishGPUWork()
         layer.render(in: context)
         return context.makeImage()
     }

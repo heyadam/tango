@@ -6,9 +6,8 @@ import PaperModel
 @testable import PaperEditor
 
 /// Publishing ports from inside a view, as the editor and an agent do it.
-@MainActor
 @Suite struct PublishedPortStoreTests {
-    @MainActor struct Scene {
+    struct Scene {
         let store: DocumentStore
         let undo: UndoManager
         var card: LayerID!

@@ -5,7 +5,6 @@ import PaperEngine
 import PaperModel
 @testable import PaperEditor
 
-@MainActor
 @Suite struct RecordingTouchTests {
     private func event(_ type: NSEvent.EventType, _ x: CGFloat, _ y: CGFloat, _ flags: NSEvent.ModifierFlags = []) -> NSEvent {
         NSEvent.mouseEvent(

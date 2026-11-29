@@ -181,16 +181,15 @@ extension AssistantSession {
         /// Whatever the signed-in Claude account uses when no model is named.
         public static let standard = Model(.claude, "")
         public static let fable = Model(.claude, "claude-fable-5-2")
-        public static let opus = Model(.claude, "claude-opus-5-5")
-        public static let sonnet = Model(.claude, "claude-sonnet-5-5")
-        public static let haiku = Model(.claude, "claude-haiku-5-5")
+        /// Fable is offered to the assistant only; the others are Generate Text's ids.
+        public static let opus = Model(.claude, AIRequest.claudeOpus)
+        public static let sonnet = Model(.claude, AIRequest.claudeSonnet)
+        public static let haiku = Model(.claude, AIRequest.claudeHaiku)
 
         /// The Claude models on offer.
         public static let allCases: [Model] = [.standard, .fable, .opus, .sonnet, .haiku]
         /// OpenAI's are the ones the Generate Text patch offers.
-        public static let openAI: [Model] = AIRequest.textModels
-            .filter { AIProvider.of(model: $0) == .openAI }
-            .map { Model(.openAI, $0) }
+        public static let openAI: [Model] = AIRequest.openAITextModels.map { Model(.openAI, $0) }
         public static let gemini: [Model] = ["gemini-4-argon", "gemini-3.8-flash", "gemini-3.1-flash-lite"]
             .map { Model(.gemini, $0) }
 

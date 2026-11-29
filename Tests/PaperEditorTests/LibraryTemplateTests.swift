@@ -2,11 +2,11 @@ import AppKit
 import Foundation
 import Testing
 import PaperEngine
+import PaperGallery
 import PaperModel
 @testable import PaperEditor
 
 /// Templates from the library: containers that are copied into the document as plain views.
-@MainActor
 @Suite struct LibraryTemplateTests {
     func makeStore() -> (DocumentStore, UndoManager) {
         let store = DocumentStore()

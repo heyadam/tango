@@ -1,10 +1,10 @@
 import CoreGraphics
 import Testing
 import PaperEngine
+import PaperGallery
 import PaperModel
 @testable import PaperEditor
 
-@MainActor
 @Suite struct PatchGridTests {
     @Test func snappingRoundsToTheNearestUnit() {
         #expect(PatchGrid.snap(5) == 0)

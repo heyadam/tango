@@ -414,11 +414,24 @@ enum StandardPatches {
                 ctx.state = DelayState(last: ctx.inputs[0], queue: [])
                 return
             }
-            if state.last != ctx.inputs[0] {
+            let rawDuration = ctx.number(1)
+            let duration = rawDuration.isFinite ? max(rawDuration, 0) : 0
+            if !DelayState.same(state.last, ctx.inputs[0]) {
                 state.last = ctx.inputs[0]
-                state.queue.append(DelayState.Entry(due: ctx.time + max(ctx.number(1), 0), value: ctx.inputs[0]))
+                let due = (ctx.time + duration).clampedFinite
+                let entry = DelayState.Entry(due: due, value: ctx.inputs[0])
+                // Keep the queue ordered by due time so decreasing duration doesn't head-of-line block newer values.
+                if let last = state.queue.last, due < last.due {
+                    let index = state.queue.firstIndex { $0.due > due } ?? state.queue.endIndex
+                    state.queue.insert(entry, at: index)
+                } else {
+                    state.queue.append(entry)
+                }
+                if state.queue.count > DelayState.maxQueue {
+                    state.queue.removeFirst(state.queue.count - DelayState.maxQueue)
+                }
             }
-            while let first = state.queue.first, first.due <= ctx.time {
+            while let first = state.queue.first, !first.due.isFinite || first.due <= ctx.time {
                 ctx.outputs[0] = first.value
                 state.queue.removeFirst()
             }
@@ -428,6 +441,8 @@ enum StandardPatches {
     ]
 
     struct DelayState: Sendable {
+        static let maxQueue = 1024
+
         struct Entry: Sendable {
             var due: Double
             var value: Value
@@ -435,6 +450,25 @@ enum StandardPatches {
 
         var last: Value
         var queue: [Entry]
+
+        /// Compares two values without treating identical NaNs as different on every frame.
+        static func same(_ a: Value, _ b: Value) -> Bool {
+            if a == b { return true }
+            switch (a, b) {
+            case let (.number(x), .number(y)): return x.isNaN && y.isNaN
+            case let (.point(p), .point(q)):
+                return (p.x == q.x || (p.x.isNaN && q.x.isNaN)) && (p.y == q.y || (p.y.isNaN && q.y.isNaN))
+            case let (.size(s), .size(u)):
+                return (s.width == u.width || (s.width.isNaN && u.width.isNaN)) && (s.height == u.height || (s.height.isNaN && u.height.isNaN))
+            case let (.color(c), .color(d)):
+                return (c.red == d.red || (c.red.isNaN && d.red.isNaN))
+                    && (c.green == d.green || (c.green.isNaN && d.green.isNaN))
+                    && (c.blue == d.blue || (c.blue.isNaN && d.blue.isNaN))
+                    && (c.alpha == d.alpha || (c.alpha.isNaN && d.alpha.isNaN))
+            default:
+                return false
+            }
+        }
     }
 
     // MARK: Logic
@@ -651,21 +685,27 @@ enum StandardPatches {
                 PortSpec("animating", "Animating", .bool),
             ]
         ) { ctx in
-            let target = ctx.number(0)
+            let rawTarget = ctx.number(0)
+            let target = rawTarget.isFinite ? rawTarget : 0
             // The first evaluation starts at the target: nothing animates on launch.
             var state = ctx.state(as: SpringState.self) ?? SpringState(position: target, velocity: 0, grabOffset: nil)
+            if !state.position.isFinite || !state.velocity.isFinite {
+                state = SpringState(position: target, velocity: 0, grabOffset: nil)
+            }
             var animating = false
 
             if ctx.bool(3) {
                 // Direct manipulation. The value is grabbed where it is, so catching it
                 // mid-flight does not jump; from then on it moves by exactly as much as
                 // Follow does. Velocity is estimated so the release continues the movement.
-                let offset = state.grabOffset ?? (state.position - ctx.number(4))
+                let follow = ctx.number(4).isFinite ? ctx.number(4) : 0
+                let offset = state.grabOffset ?? (state.position - follow)
                 state.grabOffset = offset
-                let held = ctx.number(4) + offset
-                if ctx.dt > 0 {
+                let held = (follow + offset).clampedFinite
+                if ctx.dt.isFinite, ctx.dt > 0 {
                     let raw = (held - state.position) / ctx.dt
-                    state.velocity = state.velocity * 0.5 + raw * 0.5
+                    let blended = state.velocity * 0.5 + raw * 0.5
+                    state.velocity = blended.isFinite ? blended : 0
                 }
                 state.position = held
                 animating = true
@@ -715,20 +755,34 @@ enum StandardPatches {
                 PortSpec("animating", "Animating", .bool),
             ]
         ) { ctx in
-            let target = ctx.number(0)
+            let rawTarget = ctx.number(0)
+            let target = rawTarget.isFinite ? rawTarget : 0
             var state = ctx.state(as: EasingState.self)
                 ?? EasingState(from: target, to: target, elapsed: 0, value: target)
+            if !state.from.isFinite || !state.to.isFinite || !state.elapsed.isFinite || !state.value.isFinite {
+                state = EasingState(from: target, to: target, elapsed: 0, value: target)
+            }
+            let dt = ctx.dt.isFinite ? max(ctx.dt, 0) : 0
             if state.to != target {
                 // Retarget from wherever the value is now.
                 state = EasingState(from: state.value, to: target, elapsed: 0, value: state.value)
             } else if state.value != state.to {
-                state.elapsed += ctx.dt
+                state.elapsed += dt
             }
 
-            let duration = max(ctx.number(1), 0)
+            let rawDuration = ctx.number(1)
+            let duration = rawDuration.isFinite ? max(rawDuration, 0) : 0
             let curve = EasingCurve(rawValue: ctx.text(2)) ?? .easeInOut
-            let t = duration == 0 ? 1 : min(state.elapsed / duration, 1)
-            state.value = t >= 1 ? state.to : state.from + (state.to - state.from) * curve.apply(t)
+            let t = duration == 0 ? 1 : (state.elapsed / duration).clampedFinite(0...1)
+            if t >= 1 {
+                state.value = state.to
+            } else {
+                let u = curve.apply(t)
+                // The difference of two huge numbers can overflow; the weighted sum cannot.
+                let next = state.from + (state.to - state.from) * u
+                let fallback = state.from * (1 - u) + state.to * u
+                state.value = next.isFinite ? next : fallback.isFinite ? fallback : state.to
+            }
 
             let animating = state.value != state.to
             ctx.wantsNextFrame = animating

@@ -2,6 +2,7 @@ import Foundation
 import Testing
 import PaperModel
 @testable import PaperEngine
+@testable import PaperGallery
 
 @Suite struct GestureTests {
     func scene() -> (Runtime, NodeID) {
@@ -250,6 +251,36 @@ import PaperModel
             url: "https://x.example/?q=1%2B1", method: "GET", body: "", headers: "", query: #"{"lang": "c++", "tag": "a=b;c"}"#
         )
         #expect(request.url == "https://x.example/?q=1%2B1&lang=c%2B%2B&tag=a%3Db%3Bc")
+    }
+
+    @Test func aRequestOfADeletedPatchIsLetGoAndItsAnswerIsNotKept() {
+        var document = Document()
+        let request = document.graph.add(PatchNode(kind: "networkRequest", inputs: ["url": .text("https://example.com/a")]))
+        let runtime = Runtime(document: document)
+        var sent: [NetworkRequest] = []
+        runtime.requestHandler = { sent.append($0) }
+        runtime.advance(seconds: 0.1)
+        #expect(sent.count == 1 && runtime.openRequestCount == 1)
+        document.graph.remove(request)
+        runtime.update(document: document)
+        #expect(runtime.openRequestCount == 0)
+        // The answer that comes late is not kept for a patch that will never take it.
+        runtime.complete(sent[0].id, with: NetworkResponse(status: 200, body: Data("{}".utf8)))
+        #expect(runtime.waitingResponseCount == 0)
+        runtime.advance(seconds: 0.1)
+        #expect(!runtime.needsAnotherFrame)
+    }
+
+    @Test func anAnswerThatIsNotUTF8IsStillText() {
+        var document = Document()
+        let request = document.graph.add(PatchNode(kind: "networkRequest", inputs: ["url": .text("https://example.com/a")]))
+        let runtime = Runtime(document: document)
+        var sent: [NetworkRequest] = []
+        runtime.requestHandler = { sent.append($0) }
+        runtime.advance(seconds: 0.1)
+        runtime.complete(sent[0].id, with: NetworkResponse(status: 200, body: Data([0x4F, 0x4B, 0xFF])))
+        runtime.advance(seconds: 0.1)
+        #expect(runtime.outputValue(PortRef(node: request, port: "text")) == .text("OK\u{FFFD}"))
     }
 
     @Test func anAnswerThatIsNotAPictureClearsTheImage() {

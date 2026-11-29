@@ -60,6 +60,15 @@ extension DocumentStore {
     /// becomes the first screen, so nothing that was built is left outside one.
     @discardableResult
     public func addScreen(name: String? = nil) -> LayerID? {
+        guard let made = makeScreen(name: name) else { return nil }
+        selectedLayers = [made]
+        return made
+    }
+
+    /// Adds a screen after the others, as `addScreen` does, but selects nothing. nil inside
+    /// a component, which has no screens.
+    @discardableResult
+    public func makeScreen(name: String? = nil) -> LayerID? {
         guard scope == nil else { return nil }
         var made: LayerID?
         transaction("Add Screen") {
@@ -75,8 +84,7 @@ extension DocumentStore {
                 document.screen.children.insert(layer, at: index)
             }
         }
-        if let made { selectedLayers = [made] }
-        return made
+        return made.flatMap { document.layer($0) == nil ? nil : $0 }
     }
 
     /// Moves everything in the root into a new first screen, with the root's fill and
@@ -173,13 +181,21 @@ extension DocumentStore {
     /// `target` nil goes back instead.
     @discardableResult
     public func addFlow(from source: LayerID, to target: LayerID?, style: Navigation.Style = .push) -> NodeID? {
+        guard let made = makeFlow(from: source, to: target, style: style) else { return nil }
+        selectedNodes = [made]
+        return made
+    }
+
+    /// Makes a flow as `addFlow` does, selecting nothing, and returns its Navigate (or
+    /// Navigate Back) patch.
+    @discardableResult
+    public func makeFlow(from source: LayerID, to target: LayerID?, style: Navigation.Style = .push) -> NodeID? {
         guard scope == nil, let view = document.layer(source), view.kind != .screen else { return nil }
         if let target { guard isScreen(target), screen(holding: source)?.id != target else { return nil } }
         var made: NodeID?
-        let selection = selectedNodes
         transaction(target == nil ? "Add Back" : "Add Flow") {
             let tap = document.graph.nodes.first { $0.kind == PatchKind.tap && $0.layerID == source }?.id
-                ?? addTouchPatch(PatchKind.tap, for: source, at: freeSpot(inLevel: document.screen.parent(of: source)?.id))
+                ?? attachPatch(PatchKind.tap, to: source, at: freeSpot(inLevel: document.screen.parent(of: source)?.id))
             var node: PatchNode
             if let target {
                 node = PatchNode(kind: PatchKind.navigate, position: freeSpot(inLevel: nil), layerID: target)
@@ -195,7 +211,6 @@ extension DocumentStore {
                 document.graph.connect(from: PortRef(node: tap, port: "tapped"), to: PortRef(node: node.id, port: "go"))
             }
         }
-        selectedNodes = made.map { [$0] } ?? selection
         return made
     }
 

@@ -1,6 +1,7 @@
 import AppKit
 import Foundation
 import PaperEngine
+import PaperGallery
 import PaperModel
 import PaperRender
 
@@ -34,11 +35,6 @@ public struct AssistantToolbox {
         self.store = store
         self.editName = editName
     }
-
-    public static let toolNames = [
-        "get_document", "edit_document", "view_prototype", "interact_prototype", "undo", "redo",
-        "mark_baseline", "get_changes", "compare_prototype",
-    ]
 
     public func call(_ name: String, input: [String: Any]) -> AssistantToolResult {
         // A drag or a color being picked is not an undo step yet. Close it first, so the
@@ -95,6 +91,9 @@ public struct AssistantToolbox {
         case let .object(fields): return fields.mapValues(plain)
         }
     }
+
+    /// A position or size number as JSON can write it: null when it is not finite.
+    static func coordinate(_ n: Double) -> Any { n.isFinite ? n : NSNull() }
 
     /// The document being edited (or the inside of the component being edited) as compact JSON.
     public func describe() -> [String: Any] {
@@ -173,11 +172,12 @@ public struct AssistantToolbox {
         for (property, value) in layer.properties {
             switch property {
             case .position:
-                properties["x"] = value.pointValue.x
-                properties["y"] = value.pointValue.y
+                // A NaN here would make the whole answer unwritable: it would come out as "{}".
+                properties["x"] = Self.coordinate(value.pointValue.x)
+                properties["y"] = Self.coordinate(value.pointValue.y)
             case .size:
-                properties["width"] = value.sizeValue.width
-                properties["height"] = value.sizeValue.height
+                properties["width"] = Self.coordinate(value.sizeValue.width)
+                properties["height"] = Self.coordinate(value.sizeValue.height)
             case .layout where layer.kind != .screen: break
             case .scrolls, .contentOffset: break
             default: properties[property.rawValue] = Self.plain(value)
@@ -423,6 +423,10 @@ public struct AssistantToolbox {
         var homed: Set<NodeID> = []
         var comments: [(text: String, nodes: Set<NodeID>)] = []
         var newLayers: Set<LayerID> = []
+        /// The screen this batch last added or put something on through a command that
+        /// places it (a screen, a component, a template, a group, a touch patch): where a view
+        /// given no parent goes next. The person's selection is never moved to say so.
+        var screen: LayerID?
     }
 
     /// A batch being applied one operation at a time, as the model writes it, so the person
@@ -436,18 +440,21 @@ public struct AssistantToolbox {
         fileprivate let existingNodes: Set<NodeID>
         /// The document (as the store edits it) before the first operation.
         public var startingPoint: Document { before }
+        /// The whole document and its files before the first operation, to go back to.
+        public let startingSnapshot: DocumentStore.Snapshot
         /// The operations applied so far, in order, as they were given.
         public fileprivate(set) var operations: [[String: Any]] = []
 
-        fileprivate init(before: Document) {
+        fileprivate init(before: Document, snapshot: DocumentStore.Snapshot) {
             self.before = before
+            startingSnapshot = snapshot
             existingNodes = Set(before.graph.nodes.map(\.id))
         }
     }
 
     public func beginEdit() -> LiveEdit {
         store.finishInteractive()
-        return LiveEdit(before: store.document)
+        return LiveEdit(before: store.document, snapshot: store.snapshot)
     }
 
     /// Applies the next operation of a batch.
@@ -456,17 +463,22 @@ public struct AssistantToolbox {
         live.operations.append(operation)
         // An operation that fails part way leaves nothing behind, so "failed" means
         // the document is as it was and the same step can simply be tried again.
-        let before = store.document
+        // The whole document and its files: a step inside a component can adopt library
+        // components, and one from an extension's shelf copies pictures into the assets.
+        let before = store.snapshot
+        let screen = live.batch.screen
         do {
             try perform(operation, live.batch)
             // Code cabled into a shader view declares inputs of its own. The next
             // operation may cable to them, so they are found now, not when the Viewer runs.
             store.settleArrivingShaderCode()
         } catch let problem as Problem {
-            if store.document != before { store.apply("Revert") { $0 = before } }
+            store.restore(before)
+            live.batch.screen = screen
             live.errors.append(["index": index, "op": operation["op"] as? String ?? "?", "error": problem.message])
         } catch {
-            if store.document != before { store.apply("Revert") { $0 = before } }
+            store.restore(before)
+            live.batch.screen = screen
             live.errors.append(["index": index, "error": "\(error)"])
         }
     }
@@ -523,8 +535,7 @@ public struct AssistantToolbox {
             if !unhomed.isEmpty { store.apply("Place Patches") { $0.settleHomes(only: unhomed) } }
             arrange(added.subtracting(batch.placed))
             for comment in batch.comments {
-                store.selectedNodes = comment.nodes
-                store.addComment(at: store.freePatchPosition(), text: comment.text)
+                store.addComment(at: store.freePatchPosition(), text: comment.text, around: comment.nodes)
             }
         }
 
@@ -581,13 +592,48 @@ public struct AssistantToolbox {
         return value
     }
 
+    /// A name an agent gives something: text with something in it besides spaces.
+    private func givenName(_ operation: [String: Any], _ key: String = "name") throws -> String {
+        let value = try text(operation, key)
+        guard !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            throw Problem("\"\(key)\" cannot be blank.")
+        }
+        return value
+    }
+
+    /// A whole number that may be left out, but is an error when given as something else:
+    /// a typo should not quietly do what leaving it out does.
+    private func optionalWhole(_ operation: [String: Any], _ key: String) throws -> Int? {
+        guard let raw = operation[key], !(raw is NSNull) else { return nil }
+        guard let value = Self.whole(raw) else {
+            throw Problem("\"\(key)\" must be a whole number between -\(Int(Self.limit)) and \(Int(Self.limit)).")
+        }
+        return value
+    }
+
+    /// A position that may be left out, but is an error when it is not two numbers.
+    private func optionalPosition(_ operation: [String: Any], _ key: String = "position") throws -> Point2? {
+        guard let raw = operation[key], !(raw is NSNull) else { return nil }
+        guard let fields = raw as? [String: Any], let x = Self.number(fields["x"]), let y = Self.number(fields["y"]) else {
+            throw Problem("\"\(key)\" must be {\"x\": number, \"y\": number}.")
+        }
+        return Point2(x: x, y: y)
+    }
+
     /// Where a view goes when an operation names no parent: in the root, or with screens
-    /// the screen the person has selected (or holds what is selected), else the first.
-    /// Something meant to show over every screen names "device" as its parent.
-    private var defaultParent: LayerID {
+    /// the screen this batch last added or placed something on, else the screen the person
+    /// has selected (or holds what is selected), else the first. Something meant to show
+    /// over every screen names "device" as its parent.
+    private func defaultParent(_ batch: Batch) -> LayerID {
         let screens = store.screens
         guard let first = screens.first else { return store.document.screen.id }
+        if let screen = batch.screen, screens.contains(where: { $0.id == screen }) { return screen }
         return store.selectedLayers.lazy.compactMap { self.store.screen(holding: $0)?.id }.first ?? first.id
+    }
+
+    /// Notes the screen a view this batch placed is on, for the views after it given no parent.
+    private func focus(on layer: LayerID, _ batch: Batch) {
+        if let screen = store.screen(holding: layer)?.id { batch.screen = screen }
     }
 
     /// The screen a look at the prototype starts on, from `screen` in its input.
@@ -623,8 +669,12 @@ public struct AssistantToolbox {
 
     private func nodeID(_ any: Any?, _ batch: Batch) throws -> NodeID {
         guard let key = any as? String, !key.isEmpty else { throw Problem("Missing patch.") }
-        if let id = batch.nodes[key] { return id }
         let all = store.document.graph.nodes
+        // A ref can outlive its patch when the same batch deletes it, as with views.
+        if let id = batch.nodes[key] {
+            guard all.contains(where: { $0.id == id }) else { throw Problem("The patch \"\(key)\" was deleted.") }
+            return id
+        }
         if let id = store.agentRefs.nodes[key], all.contains(where: { $0.id == id }) { return id }
         // A name first: a patch called "Add" or "A" is not the start of some other patch's id.
         let byTitle = all.filter { store.title(for: $0) == key }
@@ -823,7 +873,7 @@ public struct AssistantToolbox {
                 throw Problem("\"to\" must be a screen. Add screens with add_view kind screen.")
             }
             if goesBack, store.screen(holding: source) == nil { throw Problem("Only a view on a screen can go back.") }
-            guard let node = store.addFlow(from: source, to: target, style: style) else {
+            guard let node = store.makeFlow(from: source, to: target, style: style) else {
                 throw Problem("A flow starts at a view on one screen and shows another screen.")
             }
             made(node: node)
@@ -833,17 +883,17 @@ public struct AssistantToolbox {
             // A screen of the prototype: a view that fills the device, beside the others.
             if kindName == "screen" {
                 if operation["parent"] != nil { throw Problem("A screen is always directly in the root; leave out \"parent\".") }
-                guard let id = store.addScreen(name: operation["name"] as? String) else {
+                guard let id = store.makeScreen(name: operation["name"] as? String) else {
                     throw Problem("Screens cannot be added inside a component.")
                 }
-                if operation["properties"] != nil {
-                    var layer = store.document.layer(id)!
+                if operation["properties"] != nil || operation["source"] != nil, var layer = store.document.layer(id) {
                     try set(operation["properties"], on: &layer)
-                    let properties = layer.properties
-                    store.apply("Add Screen") { $0.screen.update(id) { $0.properties = properties } }
+                    if let source = operation["source"] as? String { layer.source = source }
+                    let (properties, source) = (layer.properties, layer.source)
+                    store.apply("Add Screen") { $0.screen.update(id) { $0.properties = properties; $0.source = source } }
                 }
-                if let source = operation["source"] as? String { store.apply("Add Screen") { $0.screen.update(id) { $0.source = source } } }
                 made(layer: id)
+                batch.screen = id
                 break
             }
             // A view an extension adds is asked for by its own kind.
@@ -851,14 +901,14 @@ public struct AssistantToolbox {
                 guard view.isAvailable else {
                     throw Problem("\"\(kindName)\" cannot be added: the extension \(view.origin.name) is not installed or is switched off on this Mac.")
                 }
-                let parent = try operation["parent"].map { try layerID($0, batch) } ?? defaultParent
+                let parent = try operation["parent"].map { try layerID($0, batch) } ?? defaultParent(batch)
                 guard store.document.layer(parent)?.kind.canHaveChildren == true else {
                     throw Problem("Only the screen, a view, a stack or a grid can contain views.")
                 }
                 var layer = view.layer(named: (operation["name"] as? String) ?? store.uniqueLayerName(view.name))
                 try set(operation["properties"], on: &layer)
                 layer.source = operation["source"] as? String
-                store.apply("Add \(view.name)") { $0.screen.insert(layer, into: parent) }
+                store.insertView(layer, into: parent, actionName: "Add \(view.name)")
                 made(layer: layer.id)
                 if view.shader != nil {
                     try setShaderInputs(operation["inputs"], of: layer.id)
@@ -871,7 +921,7 @@ public struct AssistantToolbox {
                 let kinds = ViewType.allCases.filter { $0 != .screen && $0 != .component && $0 != .custom }.map(\.rawValue)
                 throw Problem("Unknown kind \"\(kindName)\". Kinds: \(kinds.joined(separator: ", ")). Use insert_component for components.")
             }
-            let parent = try operation["parent"].map { try layerID($0, batch) } ?? defaultParent
+            let parent = try operation["parent"].map { try layerID($0, batch) } ?? defaultParent(batch)
             guard store.document.layer(parent)?.kind.canHaveChildren == true else {
                 throw Problem("Only the screen, a view, a stack or a grid can contain views.")
             }
@@ -886,7 +936,7 @@ public struct AssistantToolbox {
             }
             // A scene that is given its objects starts with only those.
             if type == .scene, operation["objects"] != nil { layer.scene = SceneUse() }
-            store.apply("Add \(type.displayName)") { $0.screen.insert(layer, into: parent) }
+            store.insertView(layer, into: parent, actionName: "Add \(type.displayName)")
             made(layer: layer.id)
             if type == .scene {
                 try setScene(operation, of: layer.id)
@@ -923,12 +973,12 @@ public struct AssistantToolbox {
             if let name = operation["name"] as? String { store.renameLayer(id, to: name) }
 
         case "rename_view":
-            store.renameLayer(try layerID(operation["view"], batch), to: try text(operation, "name"))
+            store.renameLayer(try layerID(operation["view"], batch), to: try givenName(operation))
 
         case "delete_view":
             let id = try layerID(operation["view"], batch)
             guard id != store.document.screen.id else { throw Problem("The screen cannot be deleted.") }
-            store.apply("Delete View") { $0.removeLayer(id) }
+            store.deleteViews([id])
 
         case "move_view":
             let id = try layerID(operation["view"], batch)
@@ -940,11 +990,8 @@ public struct AssistantToolbox {
             guard !moving.contains(parent), store.document.layer(parent)?.kind.canHaveChildren == true else {
                 throw Problem("A view can only move into the screen, or into a view, stack or grid that is not inside it.")
             }
-            let index = Self.whole(operation["index"])
-            store.apply("Move View") { document in
-                guard let layer = document.screen.remove(id) else { return }
-                document.screen.insert(layer, into: parent, at: index)
-            }
+            let index = try optionalWhole(operation, "index")
+            store.moveView(id, toParent: parent, at: index)
 
         case "group_views":
             let ids = try (operation["views"] as? [Any] ?? []).map { try layerID($0, batch) }
@@ -953,12 +1000,11 @@ public struct AssistantToolbox {
             guard parents.count == 1, parents.first != .some(nil) else {
                 throw Problem("Those views cannot be grouped: they must all be directly inside the same view.")
             }
-            store.selectedLayers = Set(ids)
-            store.groupSelectedLayers()
-            guard let group = store.selectedLayers.first, store.document.layer(group)?.kind == .view else {
+            guard let group = store.groupViews(Set(ids), name: operation["name"] as? String),
+                  store.document.layer(group)?.kind == .view else {
                 throw Problem("Those views could not be grouped. They must share a parent.")
             }
-            if let name = operation["name"] as? String { store.renameLayer(group, to: name) }
+            focus(on: group, batch)
             if operation["properties"] != nil, var layer = store.document.layer(group) {
                 try set(operation["properties"], on: &layer)
                 let properties = layer.properties
@@ -973,53 +1019,41 @@ public struct AssistantToolbox {
                 let names = Set(known.map(\.name)).sorted().joined(separator: ", ")
                 throw Problem("No component \"\(wanted)\". Components: \(names).")
             }
-            guard let id = store.insertComponent(definition) else { throw Problem("That component cannot go inside itself.") }
-            // Into the screen it belongs on, unless a parent says otherwise below.
-            if operation["parent"] == nil, store.document.screen.parent(of: id)?.id != defaultParent {
-                let target = defaultParent
-                store.apply("Insert Component") { document in
-                    guard let layer = document.screen.remove(id) else { return }
-                    document.screen.insert(layer, into: target)
-                }
+            // Into the screen it belongs on, or the parent that was named.
+            let target = try operation["parent"].map { try layerID($0, batch) } ?? defaultParent(batch)
+            guard store.document.layer(target)?.kind.canHaveChildren == true else {
+                throw Problem("Only the screen, a view, a stack or a grid can contain views.")
             }
-            if let name = operation["name"] as? String { store.renameLayer(id, to: name) }
-            if let source = operation["source"] as? String { store.apply("Note Source") { $0.screen.update(id) { $0.source = source } } }
-            if operation["properties"] != nil, var layer = store.document.layer(id) {
+            guard store.canInsert(definition) else { throw Problem("That component cannot go inside itself.") }
+            // Named, noted and given its properties as it goes in: one change, not several.
+            let name = (operation["name"] as? String).flatMap { name -> String? in
+                let trimmed = name.trimmingCharacters(in: .whitespaces)
+                return trimmed.isEmpty ? nil : trimmed
+            }
+            let source = operation["source"] as? String
+            guard let id = try store.insertComponent(definition, into: target, configure: { layer in
+                if let name { layer.name = name }
+                if let source { layer.source = source }
                 try set(operation["properties"], on: &layer)
-                let properties = layer.properties
-                store.apply("Change Properties") { $0.screen.update(id) { $0.properties = properties } }
-            }
-            if let parent = operation["parent"] {
-                let parentID = try layerID(parent, batch)
-                guard store.document.layer(parentID)?.kind.canHaveChildren == true else {
-                    throw Problem("Only the screen, a view, a stack or a grid can contain views.")
-                }
-                store.apply("Move View") { document in
-                    guard let layer = document.screen.remove(id) else { return }
-                    document.screen.insert(layer, into: parentID)
-                }
-            }
+            }) else { throw Problem("That component could not be added there.") }
             try setComponentInputs(operation["inputs"], of: id)
             made(layer: id)
+            focus(on: id, batch)
 
         case "insert_template":
             let wanted = try text(operation, "template")
             guard let template = ComponentLibrary.template(wanted) else {
                 throw Problem("No template \"\(wanted)\". Templates: \(ComponentLibrary.templates.map(\.name).joined(separator: ", ")).")
             }
-            guard let id = store.insertTemplate(template) else { throw Problem("That template could not be added here.") }
             // Into the screen it belongs on, or the parent that was named.
-            let target = try operation["parent"].map { try layerID($0, batch) } ?? defaultParent
-            if store.document.screen.parent(of: id)?.id != target {
-                guard store.document.layer(target)?.kind.canHaveChildren == true else {
-                    throw Problem("Only the screen, a view, a stack or a grid can contain views.")
-                }
-                store.apply("Move View") { document in
-                    guard let layer = document.screen.remove(id) else { return }
-                    document.screen.insert(layer, into: target)
-                }
+            let target = try operation["parent"].map { try layerID($0, batch) } ?? defaultParent(batch)
+            guard store.document.layer(target)?.kind.canHaveChildren == true else {
+                throw Problem("Only the screen, a view, a stack or a grid can contain views.")
             }
-            if let name = operation["name"] as? String { store.renameLayer(id, to: name) }
+            guard let id = store.insertTemplate(template, into: target, name: operation["name"] as? String) else {
+                throw Problem("That template could not be added here.")
+            }
+            focus(on: id, batch)
             if operation["properties"] != nil, var layer = store.document.layer(id) {
                 try set(operation["properties"], on: &layer)
                 let properties = layer.properties
@@ -1046,7 +1080,8 @@ public struct AssistantToolbox {
                 if kind == PatchKind.navigate, store.document.layer(layer)?.isPage != true {
                     throw Problem("A navigate patch attaches to the screen it shows. Add screens with add_view kind screen, or use add_flow.")
                 }
-                id = store.addTouchPatch(kind, for: layer)
+                id = store.attachPatch(kind, to: layer)
+                focus(on: layer, batch)
             } else {
                 guard let definition = store.registry.definition(kind) else {
                     throw Problem("Unknown patch kind \"\(kind)\". Use a kind from the patch list.")
@@ -1055,7 +1090,7 @@ public struct AssistantToolbox {
                     let name = definition.origin?.name ?? "its extension"
                     throw Problem("\"\(kind)\" cannot be added: the extension \(name) is not installed or is switched off on this Mac.")
                 }
-                id = store.addPatch(kind)
+                id = store.addPatch(kind, home: store.openView)
             }
             made(node: id)
             if let inside = operation["inside"] {
@@ -1063,17 +1098,18 @@ public struct AssistantToolbox {
                 guard store.document.layer(home)?.kind.canHaveChildren == true, try node(id).layerID == nil else {
                     throw Problem("A patch can be kept inside the screen, a view, a stack or a grid; one attached to a view goes where its view is.")
                 }
-                store.apply("Place Patch") { $0.graph.update(id) { $0.home = home == $0.home ? $0.home : home } }
+                // The screen's level is a home of nil, as `add_view`'s patches have it.
+                let screen = store.document.screen.id
+                store.apply("Place Patch") { $0.graph.update(id) { $0.home = home == screen ? nil : home } }
                 batch.homed.insert(id)
             }
-            if let position = operation["position"] as? [String: Any],
-               let x = Self.number(position["x"]), let y = Self.number(position["y"]) {
-                store.apply("Move Patch") { $0.graph.update(id) { $0.position = PatchGrid.snap(Point2(x: x, y: y)) } }
+            if let position = try optionalPosition(operation) {
+                store.apply("Move Patch") { $0.graph.update(id) { $0.position = PatchGrid.snap(position) } }
                 batch.placed.insert(id)
             }
             if let name = operation["name"] as? String { store.renamePatch(id, to: name) }
             if let type = operation["type"] as? String { try setType(type, of: id) }
-            if let count = Self.whole(operation["input_count"]), let current = store.registry.variableInputCount(for: try node(id)) {
+            if let count = try optionalWhole(operation, "input_count"), let current = store.registry.variableInputCount(for: try node(id)) {
                 store.changeInputCount(of: id, by: count - current.count)
             }
             if let script = operation["script"] as? String {
@@ -1129,12 +1165,10 @@ public struct AssistantToolbox {
             try setScript(try text(operation, "script"), of: id)
 
         case "rename_patch":
-            store.renamePatch(try nodeID(operation["patch"], batch), to: try text(operation, "name"))
+            store.renamePatch(try nodeID(operation["patch"], batch), to: try givenName(operation))
 
         case "delete_patch":
-            let id = try nodeID(operation["patch"], batch)
-            store.selectedNodes = [id]
-            store.deleteSelectedPatches()
+            store.deletePatches([try nodeID(operation["patch"], batch)])
 
         case "connect":
             let (fromKey, outputKey) = try endpoint(operation, "from", "output")
@@ -1146,8 +1180,14 @@ public struct AssistantToolbox {
             let toID = try nodeID(toKey, batch)
             let destination = try node(toID)
             let input = try port(inputKey, in: inputs(of: destination), of: destination, "input")
+            guard fromID != toID else {
+                throw Problem("\(store.title(for: destination)) cannot be cabled into its own input. To use what it gave last frame, go through another patch.")
+            }
             guard store.connect(from: from, to: PortRef(node: toID, port: input.id)) else {
-                throw Problem("A \(output.type.rawValue) output cannot go into the \(input.type.rawValue) input \"\(input.id)\" of \(store.title(for: destination)). Set the patch's type first, or convert the value.")
+                if !Value.canConnect(from: output.type, to: input.type) {
+                    throw Problem("A \(output.type.rawValue) output cannot go into the \(input.type.rawValue) input \"\(input.id)\" of \(store.title(for: destination)). Set the patch's type first, or convert the value.")
+                }
+                throw Problem("\(store.title(for: source)) could not be cabled to the input \"\(input.id)\" of \(store.title(for: destination)). Call get_document and use the ports it lists.")
             }
 
         case "disconnect":
@@ -1191,7 +1231,7 @@ public struct AssistantToolbox {
                 throw Problem("\(store.title(for: patch)) has no published port \"\(wanted)\". It has: \(known.isEmpty ? "none" : known).")
             }
             if name == "rename_port" {
-                let wanted = try text(operation, "name")
+                let wanted = try givenName(operation)
                 guard store.uniquePortName(wanted, on: patch, except: published.id) == wanted else {
                     throw Problem("\(store.title(for: patch)) already has a port called \"\(wanted)\". Give this one another name.")
                 }
@@ -1283,7 +1323,6 @@ public struct AssistantToolbox {
         }
         if let listed = operation["objects"] {
             guard let objects = listed as? [[String: Any]] else { throw Problem("\"objects\" is a list of objects, each with a name and a shape.") }
-            guard scene.objects.count + objects.count <= 200 else { throw Problem("A scene holds at most 200 objects.") }
             for described in objects {
                 let name = (described["name"] as? String)?.trimmingCharacters(in: .whitespaces)
                 var object: SceneObject
@@ -1324,6 +1363,10 @@ public struct AssistantToolbox {
                 if let index = scene.objects.firstIndex(where: { $0.id == object.id }) {
                     scene.objects[index] = object
                 } else {
+                    // Only a new object counts against the limit: changing one of 200 is fine.
+                    guard scene.objects.count < Self.mostSceneObjects else {
+                        throw Problem("A scene holds at most \(Self.mostSceneObjects) objects.")
+                    }
                     scene.objects.append(object)
                 }
             }
@@ -1331,6 +1374,9 @@ public struct AssistantToolbox {
         let changed = scene
         store.setScene(of: id) { $0 = changed }
     }
+
+    /// The most objects an agent may put in one scene.
+    static let mostSceneObjects = 200
 
     /// Sets a shader view's code, and says so when Metal will not compile it.
     private func setShader(_ source: String, of id: LayerID) throws {

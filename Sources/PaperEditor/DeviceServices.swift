@@ -12,10 +12,18 @@ final class DeviceServices: NSObject {
     /// Called after a value arrives, so the Viewer draws a frame.
     var onChange: (() -> Void)?
     private var active: Set<DeviceCapability> = []
+    var activeCapabilities: Set<DeviceCapability> { active }
+    var isClockRunning: Bool { clock != nil }
 
     init(runtime: Runtime) {
         self.runtime = runtime
         super.init()
+    }
+
+    isolated deinit {
+        onChange = nil
+        runtime = nil
+        stop()
     }
 
     /// Starts what the prototype needs and stops what it no longer does.
@@ -181,14 +189,21 @@ final class DeviceServices: NSObject {
 
     private func stopLocation() {
         locator?.stopUpdatingLocation()
+        locator?.delegate = nil
         locator = nil
     }
 
     // MARK: Camera
 
+    /// Serializes `AVCaptureSession.startRunning()` and `stopRunning()` so rapid
+    /// start/stop transitions cannot race across concurrent global queues.
+    private nonisolated static let cameraQueue = DispatchQueue(label: "com.tango.device.camera", qos: .userInitiated)
+    static let maxPhotos = 5
+
     private var session: AVCaptureSession?
     private var photoOutput: AVCapturePhotoOutput?
     private var photos: [String: CGImage] = [:]
+    private var photoOrder: [String] = []
     private var photoCount = 0
     /// The live picture, for Camera views. nil until the camera is running.
     private(set) var previewLayer: AVCaptureVideoPreviewLayer?
@@ -215,9 +230,9 @@ final class DeviceServices: NSObject {
                 self.session = session
                 self.photoOutput = output
                 self.previewLayer = preview
-                // Starting the session blocks, so it happens off the main thread.
-                let starter = SessionBox(session)
-                DispatchQueue.global(qos: .userInitiated).async { starter.session.startRunning() }
+                // Starting the session blocks, so it happens on the dedicated serial camera queue.
+                nonisolated(unsafe) let captureSession = session
+                Self.cameraQueue.async { captureSession.startRunning() }
                 self.set("camera.available", .bool(true))
             }
         }
@@ -225,8 +240,8 @@ final class DeviceServices: NSObject {
 
     private func stopCamera() {
         if let session {
-            let stopper = SessionBox(session)
-            DispatchQueue.global(qos: .utility).async { stopper.session.stopRunning() }
+            nonisolated(unsafe) let captureSession = session
+            Self.cameraQueue.async { captureSession.stopRunning() }
         }
         previewLayer?.removeFromSuperlayer()
         previewLayer = nil
@@ -240,25 +255,29 @@ final class DeviceServices: NSObject {
         photoOutput.capturePhoto(with: AVCapturePhotoSettings(), delegate: self)
     }
 
+    @discardableResult
+    func storePhoto(_ image: CGImage) -> String {
+        photoCount += 1
+        let name = "capture:\(photoCount)"
+        photos[name] = image
+        photoOrder.append(name)
+        // Evict oldest photos first (FIFO) instead of dropping the entire cache.
+        while photoOrder.count > Self.maxPhotos {
+            let oldest = photoOrder.removeFirst()
+            photos.removeValue(forKey: oldest)
+        }
+        return name
+    }
+
     fileprivate func received(photo data: Data) {
         guard let source = CGImageSourceCreateWithData(data as CFData, nil),
               let image = CGImageSourceCreateImageAtIndex(source, 0, nil)
         else { return }
-        photoCount += 1
-        let name = "capture:\(photoCount)"
-        // Only the latest few are kept.
-        if photos.count > 4 { photos.removeAll() }
-        photos[name] = image
+        let name = storePhoto(image)
         runtime?.setDevice("camera.photo", .text(name))
         runtime?.deviceEvent("camera.captured")
         onChange?()
     }
-}
-
-/// Carries a capture session to the background queue that starts or stops it.
-nonisolated private final class SessionBox: @unchecked Sendable {
-    let session: AVCaptureSession
-    init(_ session: AVCaptureSession) { self.session = session }
 }
 
 extension DeviceServices: CLLocationManagerDelegate {

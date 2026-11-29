@@ -2,11 +2,11 @@ import AppKit
 import Foundation
 import Testing
 import PaperEngine
+import PaperGallery
 import PaperModel
 @testable import PaperEditor
 
 /// Pointing the assistant at views, patches, pictures and videos, and the chat around it.
-@MainActor
 @Suite struct AssistantReferenceTests {
     private func cardStore() -> DocumentStore {
         DocumentStore(package: DocumentPackage(document: SampleDocuments.card().document))
@@ -152,7 +152,7 @@ import PaperModel
 
         transport.onMessage?(["type": "done"])
         // The next one goes out by itself.
-        for _ in 0..<50 where transport.sent("user").count < 2 { try await Task.sleep(for: .milliseconds(10)) }
+        await eventually { transport.sent("user").count >= 2 }
         #expect(transport.sent("user").map { $0["text"] as? String } == ["First", "Second"])
         #expect(session.queued.isEmpty && session.isWorking)
     }

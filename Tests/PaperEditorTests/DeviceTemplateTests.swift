@@ -5,7 +5,6 @@ import PaperModel
 @testable import PaperEditor
 
 /// Device templates size the screen for a phone or a desktop window.
-@MainActor
 @Suite struct DeviceTemplateTests {
     @Test func templatesHaveTheirSizes() {
         #expect(DeviceTemplate.iPhone18Pro.size == Size2(width: 402, height: 874))

@@ -23,25 +23,53 @@ nonisolated struct HTTPRequest: Equatable {
 
     static func parse(_ data: Data) -> Parsed {
         let separator = Data("\r\n\r\n".utf8)
-        guard let end = data.range(of: separator) else {
-            return data.count > headerLimit ? .invalid : .incomplete
+        let searchEnd = min(data.endIndex, data.startIndex + headerLimit + separator.count)
+        guard let end = data.range(of: separator, in: data.startIndex..<searchEnd) else {
+            if data.count <= headerLimit { return .incomplete }
+            if data.count < headerLimit + separator.count {
+                let minSuffix = data.count - headerLimit
+                for count in minSuffix..<separator.count where data.suffix(count) == separator.prefix(count) {
+                    return .incomplete
+                }
+            }
+            return .invalid
         }
+        guard end.lowerBound - data.startIndex <= headerLimit else { return .invalid }
         guard let head = String(data: data[data.startIndex..<end.lowerBound], encoding: .utf8) else { return .invalid }
         var lines = head.components(separatedBy: "\r\n")
-        let start = lines.removeFirst().split(separator: " ")
-        guard start.count == 3, start[2].hasPrefix("HTTP/1.") else { return .invalid }
+        let requestLine = lines.removeFirst()
+        guard !requestLine.contains("\r"), !requestLine.contains("\n") else { return .invalid }
+        let start = requestLine.split(separator: " ", omittingEmptySubsequences: false)
+        guard start.count == 3, !start[0].isEmpty, !start[1].isEmpty,
+              start[2] == "HTTP/1.1" || start[2] == "HTTP/1.0" else { return .invalid }
+
         var headers: [String: String] = [:]
+        let singleValuedHeaders: Set<String> = ["content-length", "host", "origin"]
         for line in lines {
+            guard !line.contains("\r"), !line.contains("\n") else { return .invalid }
             guard let colon = line.firstIndex(of: ":") else { return .invalid }
-            headers[line[..<colon].lowercased()] = line[line.index(after: colon)...].trimmingCharacters(in: .whitespaces)
+            let name = line[..<colon].lowercased()
+            guard !name.isEmpty, name.allSatisfy({ let value = $0.asciiValue ?? 0; return value > 0x20 && value < 0x7f }) else {
+                return .invalid
+            }
+            if singleValuedHeaders.contains(name), headers[name] != nil {
+                return .invalid
+            }
+            headers[name] = line[line.index(after: colon)...].trimmingCharacters(in: .whitespaces)
+        }
+
+        if headers["transfer-encoding"] != nil {
+            return .invalid
         }
         var length = 0
         if let stated = headers["content-length"] {
-            guard let count = Int(stated), count >= 0, count <= bodyLimit else { return .invalid }
+            guard !stated.isEmpty,
+                  stated.allSatisfy({ $0 >= "0" && $0 <= "9" }),
+                  let count = Int(stated),
+                  count <= bodyLimit else { return .invalid }
             length = count
-        } else if headers["transfer-encoding"] != nil {
-            return .invalid
         }
+
         let bodyStart = end.upperBound
         guard data.endIndex - bodyStart >= length else { return .incomplete }
         let path = String(start[1].split(separator: "?", maxSplits: 1, omittingEmptySubsequences: false).first ?? "")
@@ -55,23 +83,48 @@ nonisolated struct HTTPRequest: Equatable {
     /// Whether the headers have arrived, the body has not, and the client is waiting to be
     /// told to send it (`Expect: 100-continue`).
     static func awaitsContinue(_ data: Data) -> Bool {
-        guard let end = data.range(of: Data("\r\n\r\n".utf8)),
+        let separator = Data("\r\n\r\n".utf8)
+        let searchEnd = min(data.endIndex, data.startIndex + headerLimit + separator.count)
+        guard let end = data.range(of: separator, in: data.startIndex..<searchEnd),
+              end.lowerBound - data.startIndex <= headerLimit,
               let head = String(data: data[data.startIndex..<end.lowerBound], encoding: .utf8) else { return false }
         return head.lowercased().components(separatedBy: "\r\n").contains {
             $0.hasPrefix("expect:") && $0.contains("100-continue")
         }
     }
 
-    /// Whether `value` (a Host header, or the host part of an Origin) names this Mac itself.
+    /// Whether `value` (a Host header, with optional port) names this Mac itself.
     static func isLoopback(_ value: String) -> Bool {
-        var host = value.lowercased()
-        if let scheme = host.range(of: "://") { host = String(host[scheme.upperBound...]) }
-        if host.hasPrefix("[") {
-            host = String(host.prefix { $0 != "]" }) + "]"
-        } else if let colon = host.lastIndex(of: ":") {
-            host = String(host[..<colon])
+        let lowered = value.lowercased()
+        let host: Substring
+        let port: Substring?
+        if lowered.hasPrefix("[") {
+            guard let close = lowered.firstIndex(of: "]") else { return false }
+            host = lowered[...close]
+            let remainder = lowered[lowered.index(after: close)...]
+            if remainder.isEmpty {
+                port = nil
+            } else if remainder.hasPrefix(":") {
+                port = remainder.dropFirst()
+            } else {
+                return false
+            }
+        } else if let colon = lowered.firstIndex(of: ":") {
+            host = lowered[..<colon]
+            port = lowered[lowered.index(after: colon)...]
+        } else {
+            host = lowered[...]
+            port = nil
         }
-        return ["127.0.0.1", "localhost", "[::1]"].contains(host)
+
+        if let port {
+            guard !port.isEmpty,
+                  port.allSatisfy({ $0 >= "0" && $0 <= "9" }),
+                  let number = UInt16(port),
+                  number > 0 else { return false }
+        }
+
+        return host == "127.0.0.1" || host == "localhost" || host == "[::1]"
     }
 
     /// A web page in a browser can reach a local port; it cannot fake these two headers.
@@ -104,6 +157,8 @@ nonisolated struct HTTPResponse: Equatable {
 /// with JSON. There is no stream from the server, so `GET` is refused, as the protocol allows.
 public final class AgentListener {
     public static let path = "/mcp"
+    public static let defaultMaxConnections = 32
+    public static let defaultIdleTimeout: TimeInterval = 30
 
     public enum State: Equatable {
         case starting
@@ -111,13 +166,178 @@ public final class AgentListener {
         case failed(String)
     }
 
+    private final class ClientConnection: Hashable {
+        let connection: NWConnection
+        private let idleTimeout: TimeInterval
+        private var onClose: ((ClientConnection) -> Void)?
+        var buffer = Data()
+        var toldToContinue = false
+        private var pendingSends = 0
+        private var finishAfterSends = false
+        private var closed = false
+        private var idleTimer: DispatchSourceTimer?
+        private var requestTimer: DispatchSourceTimer?
+
+        init(connection: NWConnection, idleTimeout: TimeInterval, onClose: @escaping (ClientConnection) -> Void) {
+            self.connection = connection
+            self.idleTimeout = idleTimeout
+            self.onClose = onClose
+        }
+
+        nonisolated static func == (lhs: ClientConnection, rhs: ClientConnection) -> Bool {
+            lhs === rhs
+        }
+
+        nonisolated func hash(into hasher: inout Hasher) {
+            hasher.combine(ObjectIdentifier(self))
+        }
+
+        var isClosed: Bool { closed }
+
+        func start() {
+            connection.stateUpdateHandler = { [weak self] state in
+                MainActor.assumeIsolated {
+                    switch state {
+                    case .failed, .cancelled:
+                        self?.close()
+                    default:
+                        break
+                    }
+                }
+            }
+            connection.start(queue: .main)
+            resetIdleTimer()
+        }
+
+        func resetIdleTimer() {
+            guard !closed else { return }
+            if let timer = idleTimer {
+                timer.schedule(deadline: .now() + idleTimeout)
+            } else {
+                let timer = DispatchSource.makeTimerSource(queue: .main)
+                timer.schedule(deadline: .now() + idleTimeout)
+                timer.setEventHandler { [weak self] in
+                    MainActor.assumeIsolated {
+                        self?.close()
+                    }
+                }
+                timer.resume()
+                idleTimer = timer
+            }
+        }
+
+        func resetRequestTimer() {
+            guard !closed else { return }
+            if let timer = requestTimer {
+                timer.schedule(deadline: .now() + idleTimeout)
+            } else {
+                let timer = DispatchSource.makeTimerSource(queue: .main)
+                timer.schedule(deadline: .now() + idleTimeout)
+                timer.setEventHandler { [weak self] in
+                    MainActor.assumeIsolated {
+                        self?.close()
+                    }
+                }
+                timer.resume()
+                requestTimer = timer
+            }
+        }
+
+        func clearRequestTimer() {
+            requestTimer?.cancel()
+            requestTimer = nil
+        }
+
+        func send(_ data: Data) {
+            guard !closed else { return }
+            pendingSends += 1
+            connection.send(content: data, completion: .contentProcessed { [weak self] error in
+                MainActor.assumeIsolated {
+                    guard let self else { return }
+                    self.pendingSends -= 1
+                    if error != nil || (self.finishAfterSends && self.pendingSends == 0) {
+                        self.close()
+                    }
+                }
+            })
+        }
+
+        func sendAndClose(_ data: Data) {
+            guard !closed else { return }
+            finishAfterSends = true
+            clearRequestTimer()
+            resetIdleTimer()
+            pendingSends += 1
+            connection.send(content: data, contentContext: .finalMessage, isComplete: true, completion: .contentProcessed { [weak self] error in
+                MainActor.assumeIsolated {
+                    guard let self else { return }
+                    self.pendingSends -= 1
+                    if error != nil || self.pendingSends == 0 {
+                        self.close()
+                    }
+                }
+            })
+        }
+
+        func finishWhenDrained() {
+            guard !closed else { return }
+            finishAfterSends = true
+            clearRequestTimer()
+            if pendingSends == 0 {
+                close()
+                return
+            }
+            resetIdleTimer()
+            pendingSends += 1
+            connection.send(content: nil, contentContext: .finalMessage, isComplete: true, completion: .contentProcessed { [weak self] error in
+                MainActor.assumeIsolated {
+                    guard let self else { return }
+                    self.pendingSends -= 1
+                    if error != nil || self.pendingSends == 0 {
+                        self.close()
+                    }
+                }
+            })
+        }
+
+        func close() {
+            guard !closed else { return }
+            closed = true
+            idleTimer?.cancel()
+            idleTimer = nil
+            requestTimer?.cancel()
+            requestTimer = nil
+            buffer.removeAll(keepingCapacity: false)
+            connection.stateUpdateHandler = nil
+            connection.cancel()
+            let callback = onClose
+            onClose = nil
+            callback?(self)
+        }
+    }
+
     private let server: AgentServer
+    private let maxConnections: Int
+    private let idleTimeout: TimeInterval
     private var listener: NWListener?
+    private var connections: Set<ClientConnection> = []
     public private(set) var state = State.starting
     public var onState: ((State) -> Void)?
 
-    public init(server: AgentServer) {
+    var activeConnectionCount: Int { connections.count }
+
+    public init(
+        server: AgentServer,
+        maxConnections: Int = AgentListener.defaultMaxConnections,
+        idleTimeout: TimeInterval = AgentListener.defaultIdleTimeout
+    ) {
         self.server = server
+        self.maxConnections = max(1, maxConnections)
+        self.idleTimeout = max(0.01, idleTimeout)
+    }
+
+    isolated deinit {
+        stop()
     }
 
     /// Starts listening on 127.0.0.1. Port 0 lets the system pick one.
@@ -141,8 +361,11 @@ public final class AgentListener {
             }
             listener.newConnectionHandler = { [weak self] connection in
                 MainActor.assumeIsolated {
-                    connection.start(queue: .main)
-                    self?.read(connection, buffer: Data())
+                    guard let self else {
+                        connection.cancel()
+                        return
+                    }
+                    self.accept(connection)
                 }
             }
             self.listener = listener
@@ -156,6 +379,11 @@ public final class AgentListener {
     public func stop() {
         listener?.cancel()
         listener = nil
+        let active = connections
+        connections.removeAll()
+        for client in active {
+            client.close()
+        }
     }
 
     private func set(_ new: State) {
@@ -163,32 +391,68 @@ public final class AgentListener {
         onState?(new)
     }
 
-    private func read(_ connection: NWConnection, buffer: Data, toldToContinue: Bool = false) {
-        connection.receive(minimumIncompleteLength: 1, maximumLength: 1 << 20) { [weak self] data, _, finished, error in
+    private func accept(_ connection: NWConnection) {
+        guard connections.count < maxConnections else {
+            connection.cancel()
+            return
+        }
+        let client = ClientConnection(connection: connection, idleTimeout: idleTimeout) { [weak self] client in
+            self?.connections.remove(client)
+        }
+        connections.insert(client)
+        client.start()
+        read(client)
+    }
+
+    private func read(_ client: ClientConnection) {
+        guard !client.isClosed else { return }
+        client.connection.receive(minimumIncompleteLength: 1, maximumLength: 1 << 20) { [weak self, weak client] data, _, finished, error in
             MainActor.assumeIsolated {
-                guard let self, error == nil else { return connection.cancel() }
-                var buffer = buffer
-                var toldToContinue = toldToContinue
-                if let data { buffer.append(data) }
+                guard let client, !client.isClosed else { return }
+                guard let self, error == nil else {
+                    client.close()
+                    return
+                }
+                let hadIncompleteRequest = !client.buffer.isEmpty
+                if let data { client.buffer.append(data) }
+                var outgoing = Data()
+                var parsedAnyRequest = false
                 while true {
-                    switch HTTPRequest.parse(buffer) {
+                    switch HTTPRequest.parse(client.buffer) {
                     case .incomplete:
-                        if finished { return connection.cancel() }
-                        // curl asks before sending a large body, and waits a second for the answer.
-                        if !toldToContinue, HTTPRequest.awaitsContinue(buffer) {
-                            toldToContinue = true
-                            connection.send(content: Data("HTTP/1.1 100 Continue\r\n\r\n".utf8), completion: .contentProcessed { _ in })
+                        if finished {
+                            if outgoing.isEmpty {
+                                client.finishWhenDrained()
+                            } else {
+                                client.sendAndClose(outgoing)
+                            }
+                            return
                         }
-                        return self.read(connection, buffer: buffer, toldToContinue: toldToContinue)
+                        if !outgoing.isEmpty {
+                            client.send(outgoing)
+                        }
+                        // curl asks before sending a large body, and waits a second for the answer.
+                        if !client.toldToContinue, HTTPRequest.awaitsContinue(client.buffer) {
+                            client.toldToContinue = true
+                            client.send(Data("HTTP/1.1 100 Continue\r\n\r\n".utf8))
+                        }
+                        client.resetIdleTimer()
+                        if client.buffer.isEmpty {
+                            client.clearRequestTimer()
+                        } else if parsedAnyRequest || !hadIncompleteRequest {
+                            client.resetRequestTimer()
+                        }
+                        self.read(client)
+                        return
                     case .invalid:
-                        connection.send(content: HTTPResponse(status: 400).encoded, completion: .contentProcessed { _ in
-                            connection.cancel()
-                        })
+                        outgoing.append(HTTPResponse(status: 400).encoded)
+                        client.sendAndClose(outgoing)
                         return
                     case let .request(request, length):
-                        toldToContinue = false
-                        buffer = Data(buffer.dropFirst(length))
-                        connection.send(content: self.respond(to: request).encoded, completion: .contentProcessed { _ in })
+                        parsedAnyRequest = true
+                        client.toldToContinue = false
+                        client.buffer = length == client.buffer.count ? Data() : Data(client.buffer.dropFirst(length))
+                        outgoing.append(self.respond(to: request).encoded)
                     }
                 }
             }

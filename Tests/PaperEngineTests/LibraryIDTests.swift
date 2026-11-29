@@ -2,6 +2,7 @@ import Foundation
 import Testing
 @testable import PaperEngine
 import PaperModel
+@testable import PaperGallery
 
 /// Documents store the ids of the library components they use and of the ports they cable,
 /// so those must never change. `Tests/Fixtures/library/ids.json` holds every id that has

@@ -316,12 +316,8 @@ struct ComponentInputRow: View {
     var body: some View {
         LabeledContent {
             if isDriven, let patch {
-                let _ = store.liveTick
-                Text(store.runtime?.inputValue(PortRef(node: patch.id, port: port.id))?.summary ?? "–")
-                    .monospacedDigit()
-                    .foregroundStyle(.tint)
-                    .lineLimit(1)
-                    .help("Driven by the patch graph")
+                let ref = PortRef(node: patch.id, port: port.id)
+                LiveValueText(store: store, style: .driven) { [store] in store.runtime?.inputValue(ref)?.summary }
             } else {
                 ValueEditor(value: value, type: port.type, options: port.options, name: port.name) { new, interactive in
                     store.setComponentInput(port.id, of: layer.id, to: new, interactive: interactive)
@@ -499,7 +495,9 @@ struct InputGroupRow: View {
                 if let first = driven.first {
                     store.revealPropertyPatch(first.property, of: layer.id)
                 } else {
-                    for input in inputs { store.setPort(input, of: layer.id, shown: !allShown) }
+                    store.transaction(allShown ? "Hide \(label) Ports" : "Show \(label) Ports") {
+                        for input in inputs { store.setPort(input, of: layer.id, shown: !allShown) }
+                    }
                 }
             } label: {
                 Label(label, systemImage: !driven.isEmpty ? "circle.fill" : allShown ? "circle.inset.filled" : anyShown ? "circle.lefthalf.filled" : "circle")
@@ -543,13 +541,45 @@ struct DrivenValue: View {
     let input: ViewInput
 
     var body: some View {
-        // Reading liveTick re-renders this a few times a second while the prototype runs.
+        LiveValueText(store: store, style: .driven) { [store, layerID, input] in
+            store.liveValue(input.property, of: layerID).map { input.value(from: $0).summary }
+        }
+    }
+}
+
+/// A value read from the running prototype, drawn again a few times a second while it runs.
+/// Only this leaf reads `liveTick`, so the row it is in is not built again with every tick.
+struct LiveValueText: View {
+    enum Style {
+        /// What a cable drives an input with: tinted, a dash while nothing is known.
+        case driven
+        /// What arrives at or leaves a port: secondary, nothing while nothing is known.
+        case flowing(help: String)
+        /// The same, with a dash while nothing is known.
+        case measured(help: String)
+    }
+
+    let store: DocumentStore
+    let style: Style
+    let value: () -> String?
+
+    var body: some View {
         let _ = store.liveTick
-        Text(store.liveValue(input.property, of: layerID).map { input.value(from: $0).summary } ?? "–")
-            .monospacedDigit()
-            .foregroundStyle(.tint)
-            .lineLimit(1)
-            .help("Driven by the patch graph")
+        let text = value()
+        switch style {
+        case .driven:
+            Text(text ?? "–")
+                .monospacedDigit()
+                .foregroundStyle(.tint)
+                .lineLimit(1)
+                .help("Driven by the patch graph")
+        case let .flowing(help):
+            if let text {
+                Text(text).monospacedDigit().foregroundStyle(.secondary).lineLimit(1).help(help)
+            }
+        case let .measured(help):
+            Text(text ?? "–").monospacedDigit().foregroundStyle(.secondary).lineLimit(1).help(help)
+        }
     }
 }
 
@@ -763,6 +793,8 @@ struct DropTargetReporter: NSViewRepresentable {
     final class Marker: NSView {
         var property: ViewInput?
         weak var store: DocumentStore?
+        /// What this marker is registered as, to take back when it leaves or changes.
+        private var registered: (property: ViewInput, store: DocumentStore)?
 
         override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
@@ -772,14 +804,33 @@ struct DropTargetReporter: NSViewRepresentable {
         }
 
         func register() {
-            guard let property, let store else { return }
-            if window == nil {
+            guard let property, let store, window != nil else {
+                unregister()
                 return
             }
+            if let registered, registered.property != property || registered.store !== store { unregister() }
             store.propertyDropTargets[property] = { [weak self] in
+                // Only the part of the row that can be seen takes a drop: a row scrolled out of
+                // the Inspector is not under the pointer, whatever its frame says.
                 guard let self, self.window != nil else { return nil }
-                return self.convert(self.bounds, to: nil)
+                let visible = self.visibleRect
+                return visible.isEmpty ? nil : self.convert(visible, to: nil)
             }
+            store.propertyDropOwners[property] = ObjectIdentifier(self)
+            registered = (property, store)
+        }
+
+        /// Takes back the drop target this marker registered, unless another has since.
+        func unregister() {
+            guard let (property, store) = registered else { return }
+            registered = nil
+            guard store.propertyDropOwners[property] == ObjectIdentifier(self) else { return }
+            store.propertyDropTargets[property] = nil
+            store.propertyDropOwners[property] = nil
+        }
+
+        isolated deinit {
+            unregister()
         }
     }
 
@@ -794,6 +845,10 @@ struct DropTargetReporter: NSViewRepresentable {
         marker.property = input
         marker.store = store
         marker.register()
+    }
+
+    static func dismantleNSView(_ marker: Marker, coordinator: ()) {
+        marker.unregister()
     }
 }
 
@@ -814,12 +869,8 @@ struct CustomInputRow: View {
     var body: some View {
         LabeledContent {
             if isDriven, let patch {
-                let _ = store.liveTick
-                Text(store.runtime?.inputValue(PortRef(node: patch.id, port: portID))?.summary ?? "–")
-                    .monospacedDigit()
-                    .foregroundStyle(.tint)
-                    .lineLimit(1)
-                    .help("Driven by the patch graph")
+                let ref = PortRef(node: patch.id, port: portID)
+                LiveValueText(store: store, style: .driven) { [store] in store.runtime?.inputValue(ref)?.summary }
             } else {
                 ValueEditor(
                     value: layer.custom?.inputs[port.id]?.coerced(to: port.type) ?? port.defaultValue,
@@ -848,12 +899,9 @@ struct FrameOutputRow: View {
         let shown = store.showsOutput(output, of: layer.id)
         LabeledContent {
             VStack(alignment: .trailing, spacing: 2) {
-                let _ = store.liveTick
-                Text(store.liveFrame(output, of: layer.id)?.summary ?? "–")
-                    .monospacedDigit()
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                    .help("Where the running prototype laid this view out")
+                LiveValueText(store: store, style: .measured(help: "Where the running prototype laid this view out")) {
+                    [store, output, id = layer.id] in store.liveFrame(output, of: id)?.summary
+                }
                 CableTargetList(store: store, targets: targets)
             }
         } label: {
@@ -993,10 +1041,8 @@ struct PatchInputRow: View {
             if let source {
                 VStack(alignment: .trailing, spacing: 2) {
                     CableLink(store: store, end: source, word: "from")
-                    let _ = store.liveTick
-                    if let live = PatchPortValue.shown(store.liveInputValues(of: ref), type: port.type) {
-                        Text(live).monospacedDigit().foregroundStyle(.secondary).lineLimit(1)
-                            .help("What arrives while the prototype runs")
+                    LiveValueText(store: store, style: .flowing(help: "What arrives while the prototype runs")) { [store, type = port.type] in
+                        PatchPortValue.shown(store.liveInputValues(of: ref), type: type)
                     }
                 }
             } else {
@@ -1027,10 +1073,8 @@ struct PatchOutputRow: View {
         let targets = store.cableTargets(from: ref)
         LabeledContent {
             VStack(alignment: .trailing, spacing: 2) {
-                let _ = store.liveTick
-                if let live = PatchPortValue.shown(store.liveValues(of: ref), type: port.type) {
-                    Text(live).monospacedDigit().foregroundStyle(.secondary).lineLimit(1)
-                        .help("The value while the prototype runs")
+                LiveValueText(store: store, style: .flowing(help: "The value while the prototype runs")) { [store, type = port.type] in
+                    PatchPortValue.shown(store.liveValues(of: ref), type: type)
                 }
                 if targets.isEmpty {
                     Text("Not connected").foregroundStyle(.tertiary)

@@ -143,7 +143,7 @@ struct ComponentRow: View {
     @State private var draftName = ""
 
     var body: some View {
-        let uses = store.useCount(of: component.id)
+        let uses = store.componentUseCounts[component.id] ?? 0
         HStack {
             Label(component.name, systemImage: "puzzlepiece.extension")
                 .foregroundStyle(store.scope == component.id ? AnyShapeStyle(.tint) : AnyShapeStyle(.primary))
@@ -201,7 +201,7 @@ struct LayerRow: View {
     }
 
     private var hasInteraction: Bool {
-        store.document.graph.nodes.contains { DocumentStore.touchPatchKinds.contains($0.kind) && $0.layerID == layer.id }
+        store.layersWithTouchPatches.contains(layer.id)
     }
 
     var body: some View {
@@ -336,8 +336,8 @@ struct LayerRow: View {
                 Button("Send Backward") { store.reorderLayer(layer.id, by: -1) }
                 Divider()
                 Button("Group Selection") {
-                    if !store.selectedLayers.contains(layer.id) { store.selectedLayers = [layer.id] }
-                    store.groupSelectedLayers()
+                    let members = store.selectedLayers.contains(layer.id) ? store.selectedLayers : [layer.id]
+                    if let group = store.groupViews(members) { store.selectedLayers = [group] }
                 }
                 if layer.kind.canHaveChildren, layer.component == nil {
                     Button("Step Into in Graph") { store.open(layer.id) }
@@ -356,8 +356,10 @@ struct LayerRow: View {
                 }
                 Divider()
                 Button("Delete", role: .destructive) {
-                    if !store.selectedLayers.contains(layer.id) { store.selectedLayers = [layer.id] }
-                    store.deleteSelectedLayers()
+                    // The row clicked, or every selected row when it is one of them.
+                    let doomed = store.selectedLayers.contains(layer.id) ? store.selectedLayers : [layer.id]
+                    if !store.selectedLayers.contains(layer.id) { store.selectedLayers = [] }
+                    store.deleteViews(doomed)
                 }
             }
         }

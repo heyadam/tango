@@ -5,6 +5,7 @@ import Metal
 import PaperEngine
 import PaperModel
 import QuartzCore
+import Synchronization
 import simd
 
 /// What draws scene views: the pipeline, the shapes as the GPU holds them, and the looks
@@ -63,6 +64,8 @@ final class SceneRendering {
     let sampler: MTLSamplerState
     /// What an object with no picture of its own is given to read: white.
     let white: MTLTexture
+    /// One pixel of no light, read where there is no glow: one for every scene view.
+    let dark: MTLTexture
     private var shapes: [SceneObject.Shape: SceneGeometry] = [:]
     /// What reads model files, for every renderer: a file is read once however many
     /// views, screens and windows show it.
@@ -165,7 +168,8 @@ final class SceneRendering {
               let sampler = device.makeSamplerState(descriptor: samplerDescriptor),
               let clampedSampler = device.makeSamplerState(descriptor: clampedDescriptor),
               let noiseSampler = device.makeSamplerState(descriptor: noiseDescriptor),
-              let white = device.makeTexture(descriptor: textureDescriptor) else { return nil }
+              let white = device.makeTexture(descriptor: textureDescriptor),
+              let dark = SceneSurface.black(device: device) else { return nil }
         var pixel: [UInt8] = [255, 255, 255, 255]
         white.replace(region: MTLRegionMake2D(0, 0, 1, 1), mipmapLevel: 0, withBytes: &pixel, bytesPerRow: 4)
         self.depth = depth
@@ -175,6 +179,7 @@ final class SceneRendering {
         self.clampedSampler = clampedSampler
         self.noiseSampler = noiseSampler
         self.white = white
+        self.dark = dark
     }
 
     /// Makes the noise clouds are worn by, on the GPU, once: the same texture every time.
@@ -690,7 +695,10 @@ final class SceneRendering {
         float3 eye = (toBox * float4(scene.camera.xyz, 1.0)).xyz;
         float3 entry = (toBox * float4(in.world, 1.0)).xyz;
         float3 way = normalize(entry - eye);
-        float3 inverse_ = 1.0 / way;
+        // A way along an axis has a zero part, and 1/0 times 0 at the box's face is not a
+        // number (fast math makes even the infinity undefined): a part that small is taken
+        // as a tiny one of its sign, which crosses the box the same way.
+        float3 inverse_ = 1.0 / select(way, copysign(float3(1e-6), way), abs(way) < 1e-6);
         float3 near = (-0.5 - eye) * inverse_, far = (0.5 - eye) * inverse_;
         float3 lowest = min(near, far), highest = max(near, far);
         float enter = max(max(max(lowest.x, lowest.y), lowest.z), 0.0);
@@ -1116,6 +1124,11 @@ final class SceneGeometry {
     let vertices: MTLBuffer
     let indices: MTLBuffer
     let indexCount: Int
+    /// Which geometry this is, never given to another: an object's identity can be, once
+    /// it is let go (a model read again), and the structure rays are sent through must not
+    /// be kept for a new geometry that happens to sit where an old one did.
+    let id: UInt64
+    private static let made = Atomic<UInt64>(0)
     /// For each triangle, the normals at its corners: what a ray reads where it lands.
     let corners: MTLBuffer
     static let cornersStride = 36
@@ -1141,15 +1154,26 @@ final class SceneGeometry {
     }
 
     static func build(_ descriptor: MTLAccelerationStructureDescriptor, on queue: MTLCommandQueue) -> MTLAccelerationStructure? {
-        let device = queue.device
+        guard let buffer = queue.makeCommandBuffer() else { return nil }
+        var scratch: MTLBuffer?
+        let structure = build(descriptor, into: buffer, scratch: &scratch)
+        buffer.commit()
+        return structure
+    }
+
+    /// Encodes the building of a structure into `buffer`, ahead of whatever is encoded
+    /// after it. `scratch` is kept by the caller and grown when too small: it is the GPU's
+    /// alone, so Metal orders its use from one frame to the next.
+    static func build(_ descriptor: MTLAccelerationStructureDescriptor, into buffer: MTLCommandBuffer, scratch: inout MTLBuffer?) -> MTLAccelerationStructure? {
+        let device = buffer.device
         let sizes = device.accelerationStructureSizes(descriptor: descriptor)
-        guard sizes.accelerationStructureSize > 0,
+        let needed = max(sizes.buildScratchBufferSize, 16)
+        if (scratch?.length ?? 0) < needed { scratch = device.makeBuffer(length: needed, options: .storageModePrivate) }
+        guard sizes.accelerationStructureSize > 0, let scratch,
               let structure = device.makeAccelerationStructure(size: sizes.accelerationStructureSize),
-              let scratch = device.makeBuffer(length: max(sizes.buildScratchBufferSize, 16), options: .storageModePrivate),
-              let buffer = queue.makeCommandBuffer(), let encoder = buffer.makeAccelerationStructureCommandEncoder() else { return nil }
+              let encoder = buffer.makeAccelerationStructureCommandEncoder() else { return nil }
         encoder.build(accelerationStructure: structure, descriptor: descriptor, scratchBuffer: scratch, scratchBufferOffset: 0)
         encoder.endEncoding()
-        buffer.commit()
         return structure
     }
 
@@ -1173,6 +1197,7 @@ final class SceneGeometry {
         self.indices = indices
         self.corners = corners
         indexCount = mesh.indices.count
+        id = SceneGeometry.made.add(1, ordering: .relaxed).newValue
     }
 }
 
@@ -1197,8 +1222,8 @@ final class SceneSurface {
     let display = CALayer()
 
     private let rendering: SceneRendering
-    /// Two results, drawn into in turn, as a shader view's are.
-    private var outputs: [(surface: IOSurface, texture: MTLTexture)] = []
+    /// The results, drawn into in turn and shown once finished, as a shader view's are.
+    private lazy var ring = SurfaceRing(showingIn: display)
     /// The scene's light, four samples a pixel, and resolved to one.
     private var samples: MTLTexture?
     private var light: MTLTexture?
@@ -1209,11 +1234,19 @@ final class SceneSurface {
     /// second texture to blur through, and a black one standing in when there is no bloom.
     private var near: (MTLTexture, MTLTexture)?
     private var wide: (MTLTexture, MTLTexture)?
-    private var dark: MTLTexture?
-    private var turn = 0
+    /// Where the structure over the scene is built: kept from one build to the next.
+    private var scratch: MTLBuffer?
     private var pixels = (width: 0, height: 0)
     /// The most pixels a point a scene is drawn with while rays are traced.
     static let tracedScale: CGFloat = 2
+    /// The most pixels a scene is drawn with in all on a phone: every pixel holds four
+    /// samples of light and of depth (48 bytes), and a view filling a large phone at 3x
+    /// with another frame in flight would be much of what iOS lets the app have.
+    #if os(iOS)
+    static let mostPixels: CGFloat = 2048 * 2048
+    #else
+    static let mostPixels: CGFloat = .infinity
+    #endif
     /// What the picture on show was drawn from, so the same scene is not drawn twice.
     private var shown: (scene: SceneUse, size: CGSize, scale: CGFloat, models: Int)?
 
@@ -1226,7 +1259,11 @@ final class SceneSurface {
 
     /// Draws the scene for a view of `size` points. `parts` gives what a model is made of;
     /// `models` changes when what it would give does.
-    func draw(_ scene: SceneUse, size: CGSize, scale: CGFloat, models: Int = 0, parts: (SceneObject) -> [ScenePart] = { _ in [] }) {
+    /// `synchronous` waits for the GPU to finish (see `ShaderCompiler.submit`).
+    func draw(
+        _ scene: SceneUse, size: CGSize, scale: CGFloat, models: Int = 0, synchronous: Bool = true,
+        parts: (SceneObject) -> [ScenePart] = { _ in [] }
+    ) {
         // With rays every pixel costs a few dozen of them, so a traced scene is drawn with at
         // most two pixels a point and shown larger where the screen has three, or the
         // Canvas is zoomed in; four samples a pixel keep its edges clean.
@@ -1235,17 +1272,24 @@ final class SceneSurface {
         if let shown, shown.scene == scene, shown.size == size, shown.scale == scale, shown.models == models { return }
         var width = (size.width * scale).rounded(.up), height = (size.height * scale).rounded(.up)
         guard width.isFinite, height.isFinite, width >= 1, height >= 1 else {
+            // A frame still in flight must not come back on screen after this.
+            ring.settle()
             display.contents = nil
             shown = nil
             return
         }
         width = min(width, ShaderSurface.limit)
         height = min(height, ShaderSurface.limit)
-        guard resize(width: Int(width), height: Int(height)), let samples, let depth, outputs.count == 2 else { return }
-        turn = 1 - turn
-        let output = outputs[turn]
+        if width * height > SceneSurface.mostPixels {
+            let down = (SceneSurface.mostPixels / (width * height)).squareRoot()
+            width = max((width * down).rounded(.down), 1)
+            height = max((height * down).rounded(.down), 1)
+        }
+        guard resize(width: Int(width), height: Int(height)), let samples, let depth, ring.isReady else { return }
+        let output = ring.next()
 
-        guard let light, let near, let wide, let dark else { return }
+        guard let light else { return }
+        let dark = rendering.dark
         let pass = MTLRenderPassDescriptor()
         pass.colorAttachments[0].texture = samples
         pass.colorAttachments[0].resolveTexture = light
@@ -1336,13 +1380,21 @@ final class SceneSurface {
         }
         uniforms.setGlows(glows)
 
-        let rays = scene.value("rayTracing").boolValue ? trace(draws) : nil
+        guard let buffer = rendering.compiler.queue.makeCommandBuffer() else { return }
+        // The structure rays go through, when it is built again, is built in this same
+        // command buffer, ahead of the passes that read it. So the buffer is sent even when
+        // drawing stops short (no encoder is open then): the structure kept for the next
+        // frame must have been built.
+        var submitted = false
+        defer { if !submitted { buffer.commit() } }
+        let rays = scene.value("rayTracing").boolValue ? trace(draws, into: buffer) : nil
         uniforms.settings.y = rays == nil ? 0 : 1
         uniforms.settings.w = draws.contains { !$0.uniforms.isSolid } ? 1 : 0
-        guard let buffer = rendering.compiler.queue.makeCommandBuffer(), let solidDepth else { return }
         // With clouds the solid things are drawn in a pass of their own, whose depth is kept
         // one sample a pixel for the clouds to stop at; the rest are drawn in a second.
         let split = !clouds.isEmpty
+        let solidDepth = split ? solidDepthTexture() : nil
+        if split, solidDepth == nil { return }
         if split {
             pass.colorAttachments[0].resolveTexture = nil
             pass.colorAttachments[0].storeAction = .store
@@ -1451,7 +1503,7 @@ final class SceneSurface {
             encoder.endEncoding()
         }
         func pixel(_ texture: MTLTexture) -> SIMD2<Float> { SIMD2(1 / Float(texture.width), 1 / Float(texture.height)) }
-        if bloom > 0 {
+        if bloom > 0, let (near, wide) = bloomTextures() {
             post(rendering.bright, into: near.0, reading: [light], step: pixel(light), threshold: 1)
             post(rendering.blur, into: near.1, reading: [near.0], step: SIMD2(pixel(near.0).x, 0))
             post(rendering.blur, into: near.0, reading: [near.1], step: SIMD2(0, pixel(near.1).y))
@@ -1462,32 +1514,30 @@ final class SceneSurface {
         } else {
             post(rendering.tone, into: output.texture, reading: [light, dark, dark], step: .zero)
         }
-        buffer.commit()
-        // Pictures and recordings are taken right after a frame, so the result has to be there.
-        buffer.waitUntilCompleted()
-
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        display.contents = output.surface
-        CATransaction.commit()
+        // Pictures and recordings are taken right after a frame, so then the result has to be there.
+        submitted = true
+        ring.submit(buffer, synchronous: synchronous)
         shown = (scene, size, scale, models)
     }
+
+    /// Shows the frame still on the GPU, once it is finished: before a picture is taken.
+    func settle() { ring.settle() }
 
     /// What the shader needs to send rays through the scene: every part as an instance of
     /// its triangles, and beside it what each instance is made of. nil when rays are not
     /// traced here, or there is nothing to hit.
-    private func trace(_ draws: [(part: ScenePart, uniforms: SceneRendering.ObjectUniforms)]) -> (
+    private func trace(_ draws: [(part: ScenePart, uniforms: SceneRendering.ObjectUniforms)], into buffer: MTLCommandBuffer) -> (
         pipeline: MTLRenderPipelineState, structure: MTLAccelerationStructure, instances: MTLBuffer, used: [MTLResource]
     )? {
         guard let pipeline = rendering.traced, !draws.isEmpty else { return nil }
         let queue = rendering.compiler.queue
         var structures: [MTLAccelerationStructure] = []
-        var places: [ObjectIdentifier: Int] = [:]
+        var places: [UInt64: Int] = [:]
         var instances: [MTLAccelerationStructureInstanceDescriptor] = []
         var materials: [SceneSurface.TracedInstance] = []
         for draw in draws {
             guard let structure = draw.part.geometry.structure(on: queue) else { return nil }
-            let key = ObjectIdentifier(draw.part.geometry)
+            let key = draw.part.geometry.id
             let place = places[key] ?? structures.count
             if places[key] == nil {
                 places[key] = place
@@ -1513,7 +1563,7 @@ final class SceneSurface {
         guard let made = device.makeBuffer(bytes: materials, length: materials.count * MemoryLayout<TracedInstance>.stride) else { return nil }
         // Where things stand changes less often than how they are seen: while only the
         // camera, the light or a color moves, the structure over them is the last one built.
-        let standing = draws.map { Standing(geometry: ObjectIdentifier($0.part.geometry), model: $0.uniforms.model, isSolid: $0.uniforms.isSolid) }
+        let standing = draws.map { Standing(geometry: $0.part.geometry.id, model: $0.uniforms.model, isSolid: $0.uniforms.isSolid) }
         let whole: MTLAccelerationStructure
         if let built, built.standing == standing {
             whole = built.structure
@@ -1523,7 +1573,7 @@ final class SceneSurface {
             descriptor.instancedAccelerationStructures = structures
             descriptor.instanceCount = instances.count
             descriptor.instanceDescriptorBuffer = described
-            guard let fresh = SceneGeometry.build(descriptor, on: queue) else { return nil }
+            guard let fresh = SceneGeometry.build(descriptor, into: buffer, scratch: &scratch) else { return nil }
             built = (standing, fresh)
             whole = fresh
         }
@@ -1532,7 +1582,8 @@ final class SceneSurface {
 
     /// One thing as rays find it: which triangles, and where.
     private struct Standing: Equatable {
-        var geometry: ObjectIdentifier
+        /// `SceneGeometry.id`: never another geometry's, as an `ObjectIdentifier` can be.
+        var geometry: UInt64
         var model: simd_float4x4
         /// Which rays find it: baked into the structure as its mask.
         var isSolid: Bool
@@ -1551,43 +1602,31 @@ final class SceneSurface {
     }
 
     private func resize(width: Int, height: Int) -> Bool {
-        if pixels == (width, height), outputs.count == 2 { return true }
+        if pixels == (width, height), ring.isReady { return true }
         let device = rendering.compiler.device
-        guard let first = SceneSurface.makeOutput(width: width, height: height, device: device),
-              let second = SceneSurface.makeOutput(width: width, height: height, device: device) else { return false }
+        var outputs: [SurfaceRing.Output] = []
+        for _ in 0..<SurfaceRing.count {
+            guard let output = ShaderCompiler.makeOutput(width: width, height: height, device: device) else { return false }
+            outputs.append(output)
+        }
         let color = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: SceneRendering.lightFormat, width: width, height: height, mipmapped: false)
         color.textureType = .type2DMultisample
         color.sampleCount = SceneRendering.samples
         color.usage = .renderTarget
         color.storageMode = .private
-        func plain(_ width: Int, _ height: Int) -> MTLTexture? {
-            let descriptor = MTLTextureDescriptor.texture2DDescriptor(
-                pixelFormat: SceneRendering.lightFormat, width: max(width, 1), height: max(height, 1), mipmapped: false
-            )
-            descriptor.usage = [.renderTarget, .shaderRead]
-            descriptor.storageMode = .private
-            return device.makeTexture(descriptor: descriptor)
-        }
         let deep = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .depth32Float, width: width, height: height, mipmapped: false)
         deep.textureType = .type2DMultisample
         deep.sampleCount = SceneRendering.samples
         deep.usage = .renderTarget
         deep.storageMode = .private
-        let single = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .depth32Float, width: width, height: height, mipmapped: false)
-        single.usage = [.renderTarget, .shaderRead]
-        single.storageMode = .private
         guard let samples = device.makeTexture(descriptor: color), let depth = device.makeTexture(descriptor: deep),
-              let solidDepth = device.makeTexture(descriptor: single),
-              let light = plain(width, height),
-              let near0 = plain((width + 3) / 4, (height + 3) / 4), let near1 = plain((width + 3) / 4, (height + 3) / 4),
-              let wide0 = plain((width + 7) / 8, (height + 7) / 8), let wide1 = plain((width + 7) / 8, (height + 7) / 8),
-              let dark = SceneSurface.black(device: device) else { return false }
-        outputs = [first, second]
+              let light = SceneSurface.plain(width, height, device: device) else { return false }
+        ring.replace(with: outputs)
         self.light = light
-        self.solidDepth = solidDepth
-        near = (near0, near1)
-        wide = (wide0, wide1)
-        self.dark = dark
+        // Made again at this size only if a scene with clouds or bloom asks.
+        solidDepth = nil
+        near = nil
+        wide = nil
         self.samples = samples
         self.depth = depth
         pixels = (width, height)
@@ -1604,19 +1643,41 @@ final class SceneSurface {
         return texture
     }
 
-    /// A texture a layer can show: it is backed by an IOSurface, as a shader view's result is.
-    static func makeOutput(width: Int, height: Int, device: MTLDevice) -> (surface: IOSurface, texture: MTLTexture)? {
-        guard let surface = IOSurface(properties: [
-            .width: width, .height: height, .bytesPerElement: 4, .pixelFormat: kCVPixelFormatType_32BGRA,
-        ]) else { return nil }
-        if let space = ShaderSurface.colorSpace.copyPropertyList() {
-            IOSurfaceSetValue(unsafeBitCast(surface, to: IOSurfaceRef.self), kIOSurfaceColorSpace, space)
-        }
-        let descriptor = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm, width: width, height: height, mipmapped: false)
+    /// A picture of light, read by the passes after the scene.
+    static func plain(_ width: Int, _ height: Int, device: MTLDevice) -> MTLTexture? {
+        let descriptor = MTLTextureDescriptor.texture2DDescriptor(
+            pixelFormat: SceneRendering.lightFormat, width: max(width, 1), height: max(height, 1), mipmapped: false
+        )
         descriptor.usage = [.renderTarget, .shaderRead]
-        guard let texture = device.makeTexture(
-            descriptor: descriptor, iosurface: unsafeBitCast(surface, to: IOSurfaceRef.self), plane: 0
-        ) else { return nil }
-        return (surface, texture)
+        descriptor.storageMode = .private
+        return device.makeTexture(descriptor: descriptor)
     }
+
+    /// The solid things' depth one sample a pixel, made the first time a scene at this
+    /// size has clouds.
+    private func solidDepthTexture() -> MTLTexture? {
+        if let solidDepth { return solidDepth }
+        let single = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .depth32Float, width: pixels.width, height: pixels.height, mipmapped: false)
+        single.usage = [.renderTarget, .shaderRead]
+        single.storageMode = .private
+        solidDepth = rendering.compiler.device.makeTexture(descriptor: single)
+        return solidDepth
+    }
+
+    /// The glow's four pictures, made the first time a scene at this size blooms.
+    private func bloomTextures() -> (near: (MTLTexture, MTLTexture), wide: (MTLTexture, MTLTexture))? {
+        if let near, let wide { return (near, wide) }
+        let device = rendering.compiler.device
+        let (width, height) = pixels
+        guard let near0 = SceneSurface.plain((width + 3) / 4, (height + 3) / 4, device: device),
+              let near1 = SceneSurface.plain((width + 3) / 4, (height + 3) / 4, device: device),
+              let wide0 = SceneSurface.plain((width + 7) / 8, (height + 7) / 8, device: device),
+              let wide1 = SceneSurface.plain((width + 7) / 8, (height + 7) / 8, device: device) else { return nil }
+        near = (near0, near1)
+        wide = (wide0, wide1)
+        return ((near0, near1), (wide0, wide1))
+    }
+
+    /// Which of the pictures made only when asked for are there now; for tests.
+    var madeOnDemand: (solidDepth: Bool, bloom: Bool) { (solidDepth != nil, near != nil) }
 }

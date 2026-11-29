@@ -2,7 +2,6 @@ import Testing
 import PaperModel
 @testable import PaperEditor
 
-@MainActor
 struct InspectorLayoutTests {
     /// Every row names real inputs, a letter for each, and no input appears twice.
     @Test func everyRowNamesRealInputsOnce() {

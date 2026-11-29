@@ -1,0 +1,251 @@
+import AppKit
+import Foundation
+import PaperEngine
+import PaperModel
+@testable import PaperRender
+import QuartzCore
+import Testing
+@testable import PaperEditor
+
+/// How scene and shader views reach the GPU: what is kept from one frame to the next, what
+/// is made only when asked for, and frames that do not wait for the GPU.
+@Suite struct GPUFrameTests {
+    static func picture(_ renderer: LayerRenderer, size: CGSize) -> Data? {
+        let rep = NSBitmapImageRep(
+            bitmapDataPlanes: nil, pixelsWide: Int(size.width), pixelsHigh: Int(size.height), bitsPerSample: 8,
+            samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0
+        )
+        guard let rep, let context = NSGraphicsContext(bitmapImageRep: rep) else { return nil }
+        renderer.rootLayer.render(in: context.cgContext)
+        return rep.representation(using: .png, properties: [:])
+    }
+
+    static func render(_ document: PaperModel.Document, waits: Bool, frames: Int = 1) -> Data? {
+        let runtime = Runtime(document: document)
+        let renderer = LayerRenderer()
+        renderer.contentsScale = 1
+        renderer.rootLayer.bounds = CGRect(x: 0, y: 0, width: 200, height: 200)
+        renderer.waitsForGPU = waits
+        for _ in 0..<frames {
+            runtime.tick(dt: 1.0 / 60)
+            renderer.render(runtime.resolved)
+        }
+        if !waits { renderer.finishGPUWork() }
+        return picture(renderer, size: CGSize(width: 200, height: 200))
+    }
+
+    // MARK: Frames that do not wait
+
+    /// A frame that did not wait is shown only once the GPU has finished it, and the surface
+    /// handed out to draw into is never the one on screen, nor the one shown just before it
+    /// (which Core Animation may still be showing until its transaction is committed).
+    @Test func aSurfaceIsNeverDrawnIntoWhileItIsShownOrUnfinished() throws {
+        let compiler = try #require(ShaderCompiler.shared)
+        let display = CALayer()
+        let ring = SurfaceRing(showingIn: display)
+        var outputs: [SurfaceRing.Output] = []
+        for _ in 0..<SurfaceRing.count {
+            outputs.append(try #require(ShaderCompiler.makeOutput(width: 4, height: 4, device: compiler.device)))
+        }
+        ring.replace(with: outputs)
+        func shown() -> IOSurface? { display.contents.map { $0 as! IOSurface } }
+        var previous: IOSurface?
+        for frame in 0..<12 {
+            let before = shown()
+            let output = ring.next()
+            // Next settled the frame before: it is on show now, and finished.
+            #expect(output.surface !== shown(), "frame \(frame)")
+            #expect(output.surface !== before, "frame \(frame)")
+            if let previous { #expect(output.surface !== previous, "frame \(frame)") }
+            previous = shown()
+            let buffer = try #require(compiler.queue.makeCommandBuffer())
+            ring.submit(buffer, synchronous: frame % 4 == 3)
+            if frame % 4 == 3 {
+                // Waiting, it is shown at once.
+                #expect(shown() === output.surface)
+            }
+        }
+        ring.settle()
+        #expect(shown() != nil)
+    }
+
+    @Test func aFrameThatDidNotWaitIsTheSamePictureOnceTheGPUHasFinished() throws {
+        try #require(LayerRenderer.drawsScenes)
+        let ball = SceneViewTests.ball("ball", SceneViewTests.red)
+        let scene = SceneViewTests.document([ball])
+        #expect(Self.render(scene, waits: false) == Self.render(scene, waits: true))
+        let shader = ShaderViewTests.document("float4 shader(Frame frame, Inputs in) { return float4(frame.uv, 0.5, 1); }")
+        #expect(Self.render(shader, waits: false, frames: 3) == Self.render(shader, waits: true, frames: 3))
+    }
+
+    @Test func glassOverAShaderStillReadsTheShadersPictureWhenFramesDoNotWait() throws {
+        try #require(ShaderCompiler.shared != nil)
+        // A red shader view under a view that shows what is behind it: the glass reads the
+        // shader's result back on the CPU, so that result has to be finished first.
+        var under = Layer.new(.shader, name: "Under")
+        under.shader = ShaderUse(source: "float4 shader(Frame frame, Inputs in) { return float4(1, 0, 0, 1); }")
+        under.properties[.position] = .point(Point2(x: 20, y: 20))
+        under.properties[.size] = .size(Size2(width: 100, height: 100))
+        var glass = Layer.new(.shader, name: "Glass")
+        glass.shader = ShaderUse(source: "float4 shader(Frame frame, Inputs in) { return behind(frame, frame.position); }")
+        glass.properties[.position] = .point(Point2(x: 40, y: 40))
+        glass.properties[.size] = .size(Size2(width: 40, height: 40))
+        var screen = Layer.new(.screen)
+        screen.properties[.size] = .size(Size2(width: 200, height: 200))
+        screen.children = [under, glass]
+        let document = PaperModel.Document(screen: screen)
+        #expect(Self.render(document, waits: false) == Self.render(document, waits: true))
+    }
+
+    // MARK: What a shader reads behind it with nothing there
+
+    @Test func aShaderReadingBehindItWithNoPictureOfItReadsNothingNotItsOwnContent() throws {
+        try #require(ShaderCompiler.shared != nil)
+        // Inside another shader view there is no picture of what is behind: the inner view
+        // reads nothing there, where it used to read its own red square back through itself.
+        var square = Layer.new(.view, name: "Square")
+        square.properties[.fill] = .color(SceneViewTests.red)
+        square.properties[.size] = .size(Size2(width: 60, height: 60))
+        var inner = Layer.new(.shader, name: "Inner")
+        inner.shader = ShaderUse(source: "float4 shader(Frame frame, Inputs in) { return behind(frame, frame.position); }")
+        inner.properties[.size] = .size(Size2(width: 60, height: 60))
+        inner.children = [square]
+        let passThrough = "float4 shader(Frame frame, Inputs in) { return content(frame, frame.position); }"
+        let document = ShaderViewTests.document(passThrough, fill: ColorValue(red: 0, green: 0, blue: 1), children: [inner])
+        let picture = ViewerSnapshot.bitmap(of: document)
+        let middle = ShaderViewTests.color(picture, 50, 50)
+        #expect(ShaderViewTests.near(middle, [0, 0, 255]), "\(middle)")
+    }
+
+    // MARK: Compiling
+
+    @Test func shadersThatDoNotCompileNeverPushOutOnesThatDo() throws {
+        let compiler = try #require(ShaderCompiler.shared)
+        compiler.programLimit = 4
+        defer { compiler.programLimit = ShaderCompiler.mostPrograms }
+        let good = "float4 shader(Frame frame, Inputs in) { return float4(0.25, 0.5, 0.75, 1); } // kept"
+        #expect(compiler.program(for: good) != nil)
+        let compiles = compiler.compiles
+        // Someone typing: a source that does not compile with nearly every key, more of
+        // them than compiled shaders are kept.
+        for index in 0..<(compiler.programLimit + 6) {
+            #expect(ShaderCompiler.error(in: "float4 shader(Frame frame, Inputs in) { return \(index) }") != nil)
+        }
+        let afterTyping = compiler.compiles
+        #expect(compiler.program(for: good) != nil)
+        #expect(compiler.compiles == afterTyping, "the one that compiled was compiled again")
+        #expect(afterTyping > compiles)
+        // A failure is remembered too, so a broken source is not compiled every frame.
+        let broken = "float4 shader(Frame frame, Inputs in) { return nothing; }"
+        #expect(ShaderCompiler.error(in: broken) != nil)
+        let once = compiler.compiles
+        #expect(ShaderCompiler.error(in: broken) != nil)
+        #expect(compiler.compiles == once)
+    }
+
+    @Test func compiledShadersAreHeldToTheirLimitOneAtATime() throws {
+        let compiler = try #require(ShaderCompiler.shared)
+        compiler.programLimit = 4
+        defer { compiler.programLimit = ShaderCompiler.mostPrograms }
+        for index in 0..<(compiler.programLimit + 5) {
+            #expect(compiler.program(for: "float4 shader(Frame frame, Inputs in) { return float4(\(index) * 0.001, 0, 0, 1); }") != nil)
+        }
+        #expect(compiler.programCount == compiler.programLimit)
+        // The newest is still there.
+        let compiles = compiler.compiles
+        let newest = compiler.programLimit + 4
+        #expect(compiler.program(for: "float4 shader(Frame frame, Inputs in) { return float4(\(newest) * 0.001, 0, 0, 1); }") != nil)
+        #expect(compiler.compiles == compiles)
+    }
+
+    // MARK: Scenes
+
+    @Test func everyGeometryHasAnIdOfItsOwnThatIsNeverGivenAgain() throws {
+        let device = try #require(ShaderCompiler.shared?.device)
+        let mesh = try #require(SceneMesh.shape(.box))
+        var seen: Set<UInt64> = []
+        // Made and let go in turn, as a model read again is: the memory of one is often the
+        // next one's, and with it its ObjectIdentifier, which the structure was kept by.
+        for _ in 0..<20 {
+            let geometry = try #require(SceneGeometry(mesh, device: device))
+            #expect(seen.insert(geometry.id).inserted)
+        }
+    }
+
+    @Test func picturesOnlyCloudsAndBloomNeedAreMadeOnlyWhenTheyAreThere() throws {
+        let rendering = try #require(SceneRendering.shared)
+        let size = CGSize(width: 64, height: 48)
+        let plain = SceneSurface(rendering: rendering)
+        plain.draw(SceneUse(objects: [SceneViewTests.ball("ball", SceneViewTests.red)]), size: size, scale: 1)
+        #expect(plain.madeOnDemand == (false, false))
+        let cloudy = SceneSurface(rendering: rendering)
+        cloudy.draw(SceneUse(objects: [SceneObject(id: "puff", name: "Puff", shape: .cloud)]), size: size, scale: 1)
+        #expect(cloudy.madeOnDemand == (true, false))
+        let glowing = SceneSurface(rendering: rendering)
+        glowing.draw(SceneUse(objects: [SceneViewTests.ball("ball", SceneViewTests.red)], values: ["bloom": .number(1)]), size: size, scale: 1)
+        #expect(glowing.madeOnDemand == (false, true))
+    }
+
+    @Test func aCloudSeenStraightAlongAnAxisHasNoSeamWhereTheWayIsZero() throws {
+        try #require(LayerRenderer.drawsScenes)
+        // Camera square on to the cloud, and an odd number of pixels, so the middle column
+        // and row look exactly along the axes: there a part of the way is zero, and the
+        // march into its box divided by it.
+        let puff = SceneObject(id: "puff", name: "Puff", shape: .cloud, values: [
+            "scaleX": .number(1.6), "scaleY": .number(1.1), "scaleZ": .number(1), "color": .color(.white), "coverage": .number(0.65),
+        ])
+        var view = Layer.new(.scene, name: "Scene")
+        view.scene = SceneUse(objects: [puff], values: ["cameraPitch": .number(0), "cameraYaw": .number(0), "rayTracing": .bool(false)])
+        view.properties[.fill] = .color(ColorValue(red: 0.1, green: 0.2, blue: 0.6))
+        view.properties[.size] = .size(Size2(width: 101, height: 101))
+        var screen = Layer.new(.screen)
+        screen.properties[.size] = .size(Size2(width: 101, height: 101))
+        screen.children = [view]
+        let picture = try #require(ViewerSnapshot.bitmap(of: PaperModel.Document(screen: screen)))
+        func brightness(_ x: Int, _ y: Int) -> Int { ShaderViewTests.color(picture, x, y).reduce(0, +) }
+        // The middle column and row are as bright as the vapor on either side of them.
+        for along in 30...70 {
+            let column = brightness(50, along), beside = (brightness(49, along) + brightness(51, along)) / 2
+            #expect(abs(column - beside) < 90, "column at \(along): \(column) against \(beside)")
+            let row = brightness(along, 50), around = (brightness(along, 49) + brightness(along, 51)) / 2
+            #expect(abs(row - around) < 90, "row at \(along): \(row) against \(around)")
+        }
+    }
+
+    // MARK: Icons
+
+    @Test func drawnIconsAreHeldToTheirLimitWithoutLettingGoOfEveryOne() throws {
+        let renderer = LayerRenderer()
+        renderer.contentsScale = 1
+        var screen = Layer.new(.screen)
+        screen.properties[.size] = .size(Size2(width: 400, height: 400))
+        // More sizes of one icon than are kept, a frame each, as a cable that grows it does.
+        for size in 1...450 {
+            var icon = Layer.new(.symbol, name: "Icon")
+            icon.properties[.symbol] = .text("lucide:heart")
+            icon.properties[.size] = .size(Size2(width: Double(size % 300 + 8), height: Double(size % 300 + 8)))
+            screen.children = [icon]
+            renderer.render(ResolvedLayer(screen))
+        }
+        let use = renderer.symbolCacheUse
+        #expect(use.entries > 100 && use.entries <= 400, "\(use)")
+        #expect(use.bytes <= LayerRenderer.mostSymbolBytes)
+    }
+
+    @Test func theFacesARendererHasHeardOfAreHeldToALimit() {
+        let renderer = LayerRenderer()
+        var heard = 0
+        renderer.onFont = { _, _, _ in heard += 1 }
+        var screen = Layer.new(.screen)
+        screen.properties[.size] = .size(Size2(width: 200, height: 200))
+        for index in 0..<(LayerRenderer.mostReportedFonts + 50) {
+            var text = Layer.new(.text)
+            text.properties[.text] = .text("Hi")
+            text.properties[.fontFamily] = .text("Family \(index)")
+            screen.children = [text]
+            renderer.render(ResolvedLayer(screen))
+        }
+        #expect(heard == LayerRenderer.mostReportedFonts + 50)
+        #expect(renderer.reportedFontCount <= LayerRenderer.mostReportedFonts)
+    }
+}

@@ -68,6 +68,7 @@ public final class PatchEditorView: NSView, NSTextFieldDelegate {
     private var popover: NSPopover?
     private var lastMouseGraphPoint = CGPoint(x: 60, y: 60)
     private var gridPicture: (key: GridKey, image: NSImage)?
+    private var gridPictureCount = 0
     private var shadowPictures: [String: (image: NSImage, pad: CGFloat)] = [:]
 
     public init(store: DocumentStore) {
@@ -80,6 +81,10 @@ public final class PatchEditorView: NSView, NSTextFieldDelegate {
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
 
+    isolated deinit {
+        releaseColorPanel()
+    }
+
     public override var isFlipped: Bool { true }
     public override var acceptsFirstResponder: Bool { true }
 
@@ -87,6 +92,7 @@ public final class PatchEditorView: NSView, NSTextFieldDelegate {
         super.viewDidMoveToWindow()
         if window == nil {
             store.removeFrameObserver(self)
+            releaseColorPanel()
         } else {
             store.addFrameObserver(self) { [weak self] in self?.frameDidTick() }
         }
@@ -94,11 +100,37 @@ public final class PatchEditorView: NSView, NSTextFieldDelegate {
 
     // MARK: Updates
 
-    func update(graph: Graph, selection: Set<NodeID>, reveal: NodeID?) {
+    /// What the patches were last laid out from, so an update that changes none of it (a
+    /// selection, a drag on the Canvas) does not lay them all out again.
+    private var laidOutFrom: (graph: Graph, layers: Layer?, components: [ComponentDefinition], registry: Int)?
+
+    /// `layers` and `components` are what the patches are drawn from besides the graph: view
+    /// names and ports, and the ports of components. Without them the patches are laid out
+    /// again on every update.
+    func update(
+        graph: Graph, selection: Set<NodeID>, reveal: NodeID?,
+        layers: Layer? = nil, components: [ComponentDefinition] = [], registryRevision: Int = 0
+    ) {
+        let graphChanged = graph != self.graph
+        let selectionChanged = selection != self.selection
+        let source = (graph: graph, layers: layers, components: components, registry: registryRevision)
+        let relayout = layers == nil || laidOutFrom.map {
+            $0.graph != source.graph || $0.layers != source.layers || $0.components != source.components || $0.registry != source.registry
+        } ?? true
+        // A color being picked for a patch that was let go of, or that is gone, is let go of too.
+        if let target = colorTarget, graph.node(target.node) == nil || (selectionChanged && !selection.contains(target.node)) {
+            releaseColorPanel()
+        }
         self.graph = graph
         self.selection = selection
-        rebuildLayouts()
-        trace = selection.count == 1 ? store.upstream(of: selection.first!) : nil
+        if relayout {
+            rebuildLayouts()
+            laidOutFrom = layers == nil ? nil : source
+        }
+        if graphChanged { forgetValuesOfGoneOutputs() }
+        if relayout || selectionChanged {
+            trace = selection.count == 1 ? store.upstream(of: selection.first!) : nil
+        }
         if let reveal, let layout = layouts[reveal] {
             scrollToShow(layout.frame)
             DispatchQueue.main.async { [store] in
@@ -107,6 +139,38 @@ public final class PatchEditorView: NSView, NSTextFieldDelegate {
         }
         needsDisplay = true
     }
+
+    /// Lets go of what was remembered of outputs whose patch is no longer shown.
+    private func forgetValuesOfGoneOutputs() {
+        let shown = Set(graph.nodes.map(\.id))
+        pulseTimes = pulseTimes.filter { shown.contains($0.key.node) }
+        lastValues = lastValues.filter { shown.contains($0.key.node) }
+        changeTimes = changeTimes.filter { shown.contains($0.key.node) }
+        fadingSources = fadingSources.filter { shown.contains($0.node) }
+    }
+
+    /// Where a patch is laid out, and how many inputs it shows: for tests.
+    func layoutFrame(of node: NodeID) -> CGRect? { layouts[node]?.frame }
+    func shownInputCount(of node: NodeID) -> Int? { layouts[node]?.ports.inputs.count }
+    func shownOutputCount(of node: NodeID) -> Int? { layouts[node]?.ports.outputs.count }
+    /// Where the graph's origin is in the view: for tests.
+    var panOffset: CGPoint {
+        get { pan }
+        set {
+            pan = newValue
+            needsDisplay = true
+        }
+    }
+
+    /// The middle of an input's value on its patch, in the view's coordinates: for tests.
+    func valuePoint(_ ref: PortRef) -> CGPoint? {
+        guard let layout = layouts[ref.node], let index = layout.ports.inputs.firstIndex(where: { $0.id == ref.port }) else { return nil }
+        let rect = viewRect(layout.inputValueRect(index))
+        return CGPoint(x: rect.midX, y: rect.midY)
+    }
+
+    /// How many outputs' values are remembered: for tests.
+    var rememberedOutputs: Int { Set(pulseTimes.keys).union(lastValues.keys).union(changeTimes.keys).count }
 
     private func rebuildLayouts() {
         layouts = [:]
@@ -490,24 +554,28 @@ public final class PatchEditorView: NSView, NSTextFieldDelegate {
     private func drawGrid() {
         var spacing = CGFloat(PatchGrid.unit) * 2 * zoom
         while spacing < 14 { spacing *= 4 }
-        let key = GridKey(size: bounds.size, pan: pan, spacing: spacing, appearance: effectiveAppearance.name)
+        // The pattern repeats every fourth dot, where the larger ones are. The picture is one
+        // such repeat larger than the view, with a larger dot in its corner, and is drawn moved
+        // back by however far the pan is into a repeat: panning draws it in another place
+        // rather than making it again.
+        let period = spacing * 4
+        let phase = CGPoint(x: pan.x - (pan.x / period).rounded(.down) * period, y: pan.y - (pan.y / period).rounded(.down) * period)
+        let key = GridKey(size: bounds.size, spacing: spacing, appearance: effectiveAppearance.name)
         if gridPicture?.key != key {
-            let size = bounds.size, pan = pan
+            let size = CGSize(width: bounds.width + period, height: bounds.height + period)
             let image = NSImage(size: size, flipped: true) { _ in
                 guard let context = NSGraphicsContext.current?.cgContext else { return false }
                 let minorColor = NSColor.labelColor.withAlphaComponent(0.13).cgColor
                 let majorColor = NSColor.labelColor.withAlphaComponent(0.26).cgColor
-                let firstColumn = (-pan.x / spacing).rounded(.down)
-                let firstRow = (-pan.y / spacing).rounded(.down)
-                var row = firstRow
-                while pan.y + row * spacing < size.height {
-                    var column = firstColumn
-                    while pan.x + column * spacing < size.width {
-                        let isMajor = Int(column) % 4 == 0 && Int(row) % 4 == 0
+                var row = 0
+                while CGFloat(row) * spacing < size.height + spacing {
+                    var column = 0
+                    while CGFloat(column) * spacing < size.width + spacing {
+                        let isMajor = column % 4 == 0 && row % 4 == 0
                         let radius: CGFloat = isMajor ? 1.25 : 1
                         context.setFillColor(isMajor ? majorColor : minorColor)
                         context.fillEllipse(in: CGRect(
-                            x: pan.x + column * spacing - radius, y: pan.y + row * spacing - radius,
+                            x: CGFloat(column) * spacing - radius, y: CGFloat(row) * spacing - radius,
                             width: radius * 2, height: radius * 2
                         ))
                         column += 1
@@ -517,13 +585,17 @@ public final class PatchEditorView: NSView, NSTextFieldDelegate {
                 return true
             }
             gridPicture = (key, image)
+            gridPictureCount += 1
         }
-        gridPicture?.image.draw(in: bounds)
+        guard let image = gridPicture?.image else { return }
+        image.draw(in: CGRect(origin: CGPoint(x: phase.x - period, y: phase.y - period), size: image.size))
     }
+
+    /// How many times the grid's picture has been made: for tests.
+    var gridPicturesMade: Int { gridPictureCount }
 
     private struct GridKey: Equatable {
         var size: CGSize
-        var pan: CGPoint
         var spacing: CGFloat
         var appearance: NSAppearance.Name
     }
@@ -1074,8 +1146,11 @@ public final class PatchEditorView: NSView, NSTextFieldDelegate {
                 if target == rerouting { return }
                 if !store.connect(from: source, to: target, replacing: rerouting) { NSSound.beep() }
             } else if let input = propertyDropTarget(for: event, source: source), let layer = store.selectedLayer {
-                if let rerouting { store.disconnect(input: rerouting) }
-                store.connect(from: source, to: input, of: layer.id)
+                // Moving a cable onto an Inspector row is one step, and the cable stays where
+                // it was when it cannot go there.
+                let target = store.viewNode(for: layer.id).map { PortRef(node: $0.id, port: input.id) }
+                if target == rerouting { return }
+                if target.map({ !store.connect(from: source, to: $0, replacing: rerouting) }) ?? true { NSSound.beep() }
             } else if let rerouting {
                 store.disconnect(input: rerouting)
             }
@@ -1459,8 +1534,31 @@ public final class PatchEditorView: NSView, NSTextFieldDelegate {
         panel.color = NSColor(srgbRed: current.red, green: current.green, blue: current.blue, alpha: current.alpha)
         panel.setTarget(self)
         panel.setAction(#selector(colorPanelChanged(_:)))
+        PatchEditorView.colorPanelHolder = ObjectIdentifier(self)
         panel.orderFront(nil)
     }
+
+    /// Stops the shared color panel from sending its colors here, if it does. It outlives
+    /// this view and every window, and would otherwise go on setting a patch that was let go
+    /// of, or call a view that is gone.
+    func releaseColorPanel() {
+        let picking = colorTarget != nil
+        colorTarget = nil
+        // The panel cannot be asked whom it sends to; this view knows it was the last to
+        // set it, and while it is picking nobody else has since (they would have to go
+        // through a panel this view's picking keeps showing).
+        guard picking, PatchEditorView.colorPanelHolder == ObjectIdentifier(self) else { return }
+        PatchEditorView.colorPanelHolder = nil
+        NSColorPanel.shared.setTarget(nil)
+        NSColorPanel.shared.setAction(nil)
+    }
+
+    /// The Patch Editor that last made the shared color panel send to it. Not a weak
+    /// reference, which is already empty while the view is let go of (`deinit`).
+    private static var colorPanelHolder: ObjectIdentifier?
+
+    /// The patch and input the color panel is setting, if any: for tests.
+    var colorPanelTarget: (node: NodeID, port: String)? { colorTarget }
 
     @objc private func colorPanelChanged(_ panel: NSColorPanel) {
         guard let target = colorTarget, graph.node(target.node) != nil,
@@ -1554,6 +1652,8 @@ struct PatchEditorRepresentable: NSViewRepresentable {
     let reveal: NodeID?
     /// Layer names appear on patches, so layer edits must redraw the graph too.
     let layers: Layer
+    /// And the ports of component uses come from their definitions.
+    var components: [ComponentDefinition] = []
     let libraryRequest: Int
     let fitRequest: Int
     /// Patches are drawn from their definitions, so a change of those redraws the graph too.
@@ -1567,6 +1667,9 @@ struct PatchEditorRepresentable: NSViewRepresentable {
     func makeCoordinator() -> Coordinator {
         let coordinator = Coordinator()
         coordinator.libraryRequest = libraryRequest
+        // A fit asked for before the graph was shown is not done again when it first is: the
+        // graph frames itself then.
+        coordinator.fitRequest = fitRequest
         return coordinator
     }
 
@@ -1575,7 +1678,10 @@ struct PatchEditorRepresentable: NSViewRepresentable {
     }
 
     func updateNSView(_ view: PatchEditorView, context: Context) {
-        view.update(graph: graph, selection: selection, reveal: reveal)
+        view.update(
+            graph: graph, selection: selection, reveal: reveal,
+            layers: layers, components: components, registryRevision: registryRevision
+        )
         if context.coordinator.libraryRequest != libraryRequest {
             context.coordinator.libraryRequest = libraryRequest
             view.showLibrary()

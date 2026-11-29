@@ -8,7 +8,6 @@ import PaperRender
 
 /// A view's Background Blur: what is behind the view shows through it, blurred, the same
 /// in a picture with no window as in the Viewer.
-@MainActor
 @Suite struct BackgroundBlurTests {
     static let red = ColorValue(hex: "#FF0000")!, green = ColorValue(hex: "#00FF00")!
     static let blue = ColorValue(hex: "#0000FF")!, yellow = ColorValue(hex: "#FFFF00")!

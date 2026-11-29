@@ -32,20 +32,20 @@ A good gallery example:
 
 | File | Why |
 |---|---|
-| `AGENTS.md`, the sections "Views are patches", "How the engine works" and "Screens and flows" | the model. Skip the rest unless a section below sends you there |
-| `Sources/PaperEngine/ExampleStyle.swift` | the shared look: sizes, palette, `text`, `symbol`, `header`, `hint`, `button`, `roundButton`, `avatar`, `scene` |
-| `Sources/PaperEngine/Samples.swift`, lines 1–130 | `SampleDocuments.Builder`: `add`, `attach`, `interaction`, `view`, `property`, `connect`, `note` |
-| `Sources/PaperEngine/Patterns.swift`, `signIn()` and `screenFlow()`, then `Gallery.items` at the end | two finished examples to copy the shape of, and the list you add to |
+| `AGENTS.md` ("Views are patches", "How the engine works"), then `docs/engine-and-patches.md` (the same two sections, continued, and "Gallery examples") and `docs/screens-and-flows.md` | the model. Skip the rest unless a section below sends you there |
+| `Sources/PaperGallery/ExampleStyle.swift` | the shared look: sizes, palette, `text`, `symbol`, `header`, `hint`, `button`, `roundButton`, `avatar`, `scene` |
+| `Sources/PaperGallery/Samples.swift`, lines 1–130 | `SampleDocuments.Builder`: `add`, `attach`, `interaction`, `view`, `property`, `connect`, `note` |
+| `Sources/PaperGallery/Patterns.swift`, `signIn()` and `screenFlow()`, then `Gallery.items` at the end | two finished examples to copy the shape of, and the list you add to |
 | `Tests/PaperEngineTests/ShowcaseTests.swift`, the first 50 lines | how a test plays an example |
 | The output of `swift run papertool reference` | **every patch kind with its exact port ids, every view property, every shelf component and template, icons and fonts.** Save it to a file and search it, rather than guessing a port name |
 
 Read more only when your idea needs it:
 
-- iOS components (Toggle, Tab Bar, List Row, Sheet…): `Sources/PaperEngine/Samples.swift`,
+- iOS components (Toggle, Tab Bar, List Row, Sheet…): `Sources/PaperGallery/Samples.swift`,
   `controls()`, and `Builder.place` / `Builder.wire` in `Library/ComponentLibrary.swift`.
-- A JavaScript patch: `nowPlaying()` in `Sources/PaperEngine/MarqueeSamples.swift` (search
+- A JavaScript patch: `nowPlaying()` in `Sources/PaperGallery/MarqueeSamples.swift` (search
   `PatchKind.javascript`).
-- A shader or glass: AGENTS.md "Shader views", and `Sources/PaperEngine/ShaderSamples.swift`.
+- A shader or glass: "Shader views" in `docs/rendering.md`, and `Sources/PaperGallery/ShaderSamples.swift`.
 
 Do **not** read or change the engine, the renderer, the editor or other examples to make
 yours work. If the engine cannot do what you want, change the idea, or stop and report the
@@ -95,13 +95,14 @@ repeat an existing idea.
 
 ### 2. Write the builder in its own file
 
-`Sources/PaperEngine/<Name>Sample.swift`, as an extension of `SampleDocuments`. It returns a
+`Sources/PaperGallery/<Name>Sample.swift`, as an extension of `SampleDocuments`. It returns a
 small struct with the document and the ids your test needs. A skeleton, a heart that pops
 and turns rose when tapped:
 
 ```swift
 import Foundation
 import PaperModel
+import PaperEngine
 
 extension SampleDocuments {
     public struct LikeButton {
@@ -154,7 +155,7 @@ before you rely on it: that list is the truth.)
 
 ### 3. Add it to the gallery
 
-Append a `GalleryItem` to `Gallery.items` in `Sources/PaperEngine/Patterns.swift`, in its
+Append a `GalleryItem` to `Gallery.items` in `Sources/PaperGallery/Patterns.swift`, in its
 section's group:
 
 ```swift
@@ -176,6 +177,7 @@ import Foundation
 import Testing
 import PaperModel
 @testable import PaperEngine
+@testable import PaperGallery
 
 @Suite struct LikeButtonExampleTests {
     @Test func aTapPopsTheHeartAndTintsIt() {
@@ -322,7 +324,7 @@ That rewrites **every** file in `Examples/` with new ids. Keep only your new fil
 - Metal needs `max(x, 1.0)`, not `max(x, 1)`.
 - Do not change `ExampleStyle`, the Builder, other examples, or any test you did not write.
   A change there changes every example.
-- Do not add files to `Sources/PaperEngine/Media` or assets to the item unless the idea is
+- Do not add files to `Sources/PaperGallery/Media` or assets to the item unless the idea is
   about media; examples draw their pictures with views.
 - Keep the example offline: no `networkRequest` to a real address, no AI patches that need a
   key. (`apple-on-device` models are allowed only in showcase items, and need a test that

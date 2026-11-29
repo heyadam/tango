@@ -200,12 +200,12 @@ public final class Runtime {
     /// What the host reported, by request, handed to the patch at its next turn.
     var aiUpdates: [UUID: [AIUpdate]] = [:]
     /// AI requests a patch still waits on. Reports about any other are ignored.
-    var openAIRequests: Set<UUID> = []
+    var openAIRequests: [UUID: AIRequest.Task] = [:]
 
     /// Reports progress or the outcome of a request passed to `aiHandler`. The host
     /// should then tick the runtime again.
     public func update(ai id: UUID, _ update: AIUpdate) {
-        guard openAIRequests.contains(id) else { return }
+        guard openAIRequests[id] != nil else { return }
         // Each partial holds the whole answer so far: only the newest is worth keeping.
         if case .partial = update, case .partial? = aiUpdates[id]?.last {
             aiUpdates[id]![aiUpdates[id]!.count - 1] = update
@@ -213,9 +213,9 @@ public final class Runtime {
             aiUpdates[id, default: []].append(update)
         }
         switch update {
-        case .failed: openAIRequests.remove(id)
+        case .failed: openAIRequests[id] = nil
         case .finished: break
-        case .playing(false): openAIRequests.remove(id)
+        case .playing(false): openAIRequests[id] = nil
         default: break
         }
         needsFrame = true
@@ -434,6 +434,27 @@ public final class Runtime {
     private var arena = GestureArena()
     /// The patch that stands for each scroll view in the arena: the first that scrolls it.
     private var scrollOwners: [LayerID: Int] = [:]
+    /// The scroll views of `resolved`, each the first of its layer as `find` would give
+    /// it, found in one walk when first asked for: let go when `resolved` is laid out
+    /// again or the scroll views change.
+    private var shownScrollViews: [LayerID: ResolvedLayer]?
+
+    /// A scroll view as it was last laid out.
+    private func shownScrollView(_ layer: LayerID) -> ResolvedLayer? {
+        if let shownScrollViews { return shownScrollViews[layer] }
+        var found: [LayerID: ResolvedLayer] = [:]
+        var done = false
+        func walk(_ node: ResolvedLayer) {
+            if scrollOwners[node.id] != nil, found[node.id] == nil {
+                found[node.id] = node
+                if found.count == scrollOwners.count { done = true }
+            }
+            for child in node.children where !done { walk(child) }
+        }
+        if !scrollOwners.isEmpty { walk(resolved) }
+        shownScrollViews = found
+        return found[layer]
+    }
 
     /// Two taps on a layer within this many seconds are a double tap.
     public static let doubleTapInterval = GestureMetrics.doubleTapInterval
@@ -530,8 +551,9 @@ public final class Runtime {
         responses = [:]
         scriptRequests = [:]
         scriptReplies = [:]
-        for id in openAIRequests { aiHandler?(AIRequest(id: id, task: .text, phase: .cancel, model: "")) }
-        openAIRequests = []
+        // Each is cancelled as the task it is, so the host stops the right thing.
+        for (id, task) in openAIRequests { aiHandler?(AIRequest(id: id, task: task, phase: .cancel, model: "")) }
+        openAIRequests = [:]
         aiUpdates = [:]
         effects = []
         pendingDeviceEvents = []
@@ -709,6 +731,7 @@ public final class Runtime {
         })
         laidOut = frames(in: resolved)
         scrollOwners = [:]
+        shownScrollViews = nil
         for (index, node) in nodes.enumerated() {
             switch node.role {
             case let .view(layer, _, true), let .scroll(layer):
@@ -718,7 +741,7 @@ public final class Runtime {
         }
 
         capabilities = Set(nodes.compactMap { registry.definition($0.kind)?.capability })
-        if expanded.screen.flattened.contains(where: { $0.kind == .camera }) { capabilities.insert(.camera) }
+        if layersByID.values.contains(where: { $0.kind == .camera }) { capabilities.insert(.camera) }
 
         outputs = nodes.map { [$0.ports.outputs.map(\.defaultValue)] }
         states = nodes.map { _ in [nil] }
@@ -754,19 +777,32 @@ public final class Runtime {
         }
         // A script that starts over is not waiting for what its old self asked.
         forgetScriptRequests { !kept.contains($0.node) }
-        // Nor is an AI patch that was deleted or replaced: what it asked for is stopped
-        // (a voice speaking, a microphone recording, a stream still coming).
+        // Nor is an AI patch that was deleted or replaced: what it asked for is stopped (a
+        // voice speaking, a microphone recording, a stream still coming), as the task it
+        // is. A Network Request's answer, when it comes, is let go rather than kept for ever.
         for (old, node) in previousNodes.enumerated() where !kept.contains(node.id) {
             for state in previousStates[old] {
-                guard let ai = state as? AIState else { continue }
-                for id in ai.waitingOn where openAIRequests.contains(id) {
-                    openAIRequests.remove(id)
-                    aiUpdates[id] = nil
-                    aiHandler?(AIRequest(id: id, task: .text, phase: .cancel, model: ""))
+                if let ai = state as? AIState {
+                    for id in ai.waitingOn {
+                        guard let task = openAIRequests.removeValue(forKey: id) else { continue }
+                        aiUpdates[id] = nil
+                        aiHandler?(AIRequest(id: id, task: task, phase: .cancel, model: ""))
+                    }
+                } else if let network = state as? NetworkState, let pending = network.pending {
+                    openRequests.remove(pending)
+                    responses[pending] = nil
                 }
             }
         }
+        // What was played and typed in views that are gone is forgotten with them.
+        videos = videos.filter { layersByID[$0.key.layer] != nil }
+        fieldText = fieldText.filter { layersByID[$0.key.layer] != nil }
     }
+
+    /// Requests sent for Network Request patches and scripts that are still waited on: for tests.
+    var openRequestCount: Int { openRequests.count }
+    /// Answers that arrived and wait for their patch: for tests.
+    var waitingResponseCount: Int { responses.count }
 
     /// Stops waiting for the scripts' requests that `gone` picks out; a late answer to one
     /// is then ignored.
@@ -856,7 +892,7 @@ public final class Runtime {
             case let .rotation(layer): listen(layer, .rotation)
             case let .view(layer, _, true):
                 guard scrollOwners[layer] == index else { break }
-                targets.scrolls[layer] = (index, resolved.find(layer)?.value(.axis).textValue == "Horizontal")
+                targets.scrolls[layer] = (index, shownScrollView(layer)?.value(.axis).textValue == "Horizontal")
             case let .scroll(layer):
                 guard scrollOwners[layer] == index else { break }
                 targets.scrolls[layer] = (index, setting(index, 0)?.textValue == "Horizontal")
@@ -918,7 +954,7 @@ public final class Runtime {
         var seen: Set<LayerID> = []
         var caught = false
         for hit in hits {
-            let holdsTarget = target.map { hit == $0 || (hit.layer != $0.layer && expanded.screen.find(hit.layer)?.contains($0.layer) == true) }
+            let holdsTarget = target.map { hit == $0 || (hit.layer != $0.layer && layersByID[hit.layer]?.contains($0.layer) == true) }
             for gesture in targets.gestures[hit.layer] ?? [] {
                 guard gesture.kind == .touch ? hit == touched : holdsTarget == true else { continue }
                 candidates.append(GestureArena.Candidate(owner: gesture.owner, hit: hit, kind: gesture.kind))
@@ -954,12 +990,12 @@ public final class Runtime {
     }
 
     private func isTextField(_ hit: ResolvedLayer.Hit) -> Bool {
-        expanded.screen.find(hit.layer)?.kind == .textField
+        layersByID[hit.layer]?.kind == .textField
     }
 
     /// What a text field holds: what was typed, or the text it starts with.
     private func text(of hit: ResolvedLayer.Hit) -> String {
-        fieldText[hit] ?? expanded.screen.find(hit.layer)?.value(.text).textValue ?? ""
+        fieldText[hit] ?? layersByID[hit.layer]?.value(.text).textValue ?? ""
     }
 
     /// Hands an event to the swipe back from the edge, if it is that swipe's. Returns
@@ -1154,7 +1190,7 @@ public final class Runtime {
                 if scrolls {
                     // How far it can move comes from the last layout: content longer than
                     // the view scrolls by the difference.
-                    let shown = resolved.find(layer)
+                    let shown = shownScrollView(layer)
                     let axis = shown?.value(.axis) ?? .text("Vertical")
                     let size = shown?.size ?? .zero
                     let room = (axis.textValue == "Horizontal" ? size.width : size.height) - (shown?.contentLength ?? 0)
@@ -1306,10 +1342,10 @@ public final class Runtime {
                     self.aiUpdates.removeValue(forKey: id) ?? []
                 }, send: { request in
                     if request.phase == .cancel {
-                        self.openAIRequests.remove(request.id)
+                        self.openAIRequests[request.id] = nil
                         self.aiUpdates[request.id] = nil
                     } else {
-                        self.openAIRequests.insert(request.id)
+                        self.openAIRequests[request.id] = request.task
                     }
                     if let handler = self.aiHandler {
                         handler(request)
@@ -1319,7 +1355,7 @@ public final class Runtime {
                 })
                 // A request the patch no longer waits on is forgotten: what comes for it is ignored.
                 for id in waitedOn.subtracting(state.waitingOn) {
-                    openAIRequests.remove(id)
+                    openAIRequests[id] = nil
                     aiUpdates[id] = nil
                 }
                 outputs[index] = [row]
@@ -1430,6 +1466,8 @@ public final class Runtime {
             // The field went away.
             self.focus = nil
         }
+        // The tree is final for this frame: scroll views are found in it again when asked.
+        shownScrollViews = nil
         // A loop that changed length changes how many values looped Interactions report.
         let counts = resolved.instanceCounts()
         if counts != instanceCounts {
@@ -1848,7 +1886,8 @@ public final class Runtime {
             openRequests.remove(pending)
             row[0] = .bool(false)
             row[7] = .number(Double(response.status))
-            let text = String(data: response.body, encoding: .utf8) ?? ""
+            // Bytes that are not UTF-8 still read as text, with what cannot be read marked.
+            let text = String(decoding: response.body, as: UTF8.self)
             let failure = response.error ?? ((200..<300).contains(response.status) ? nil : "The server answered \(response.status).")
             if let failure {
                 if row.count > 8 { row[8] = .text("") }
@@ -1878,13 +1917,18 @@ public final class Runtime {
     /// friction on release and spring back if the content was left past an end.
     private func evaluateScroll(at index: Int, layer: LayerID, inputs: [Value], dt: Double) {
         // Inputs: axis, min, max, page size. Outputs: offset, velocity, dragging.
-        let page = inputs.count > 3 ? inputs[3].numberValue : 0
+        let rawPage = inputs.count > 3 ? inputs[3].numberValue : 0
+        let page = rawPage.isFinite && rawPage > 0 ? rawPage : 0
         var state = states[index].first as? ScrollState ?? ScrollState()
         let horizontal = inputs[0].textValue == "Horizontal"
-        let low = min(inputs[1].numberValue, inputs[2].numberValue)
-        let high = max(inputs[1].numberValue, inputs[2].numberValue)
+        let boundA = inputs[1].numberValue.isFinite ? inputs[1].numberValue : 0
+        let boundB = inputs[2].numberValue.isFinite ? inputs[2].numberValue : 0
+        let low = min(boundA, boundB)
+        let high = max(boundA, boundB)
         state.low = low
         state.high = high
+        if !state.offset.isFinite { state.offset = min(max(0, low), high) }
+        if !state.velocity.isFinite { state.velocity = 0 }
 
         func rubber(_ distance: Double) -> Double { (1 - 1 / (distance * 0.55 / 500 + 1)) * 500 }
         func banded(_ value: Double) -> Double {
@@ -1899,22 +1943,28 @@ public final class Runtime {
         var moving = false
         if let finger, finger.isActive {
             let travel = finger.translation
-            let distance = horizontal ? travel.x : travel.y
+            let rawDistance = horizontal ? travel.x : travel.y
+            let distance = rawDistance.isFinite ? rawDistance : 0
             // The travel is counted from where the scrolling began, so the content starts
             // from where it was.
             let grab = state.grab ?? state.offset
             state.grab = grab
             state.pageTarget = nil
-            state.raw = grab + distance
+            state.raw = (grab + distance).clampedFinite
             let next = banded(state.raw)
-            if dt > 0 { state.velocity = state.velocity * 0.5 + (next - state.offset) / dt * 0.5 }
-            state.offset = next
+            if dt.isFinite, dt > 0 {
+                let blended = state.velocity * 0.5 + (next - state.offset) / dt * 0.5
+                state.velocity = blended.isFinite ? blended : 0
+            }
+            state.offset = next.isFinite ? next : state.offset
             moving = true
         } else {
             state.grab = nil
             if page > 0 {
                 // Paging: pick the page the flick was heading for, once, and spring to it.
-                let target = state.pageTarget ?? min(max(((state.offset + state.velocity * 0.18) / page).rounded() * page, low), high)
+                let computed = ((state.offset + state.velocity * 0.18) / page).rounded() * page
+                let candidate = computed.isFinite ? min(max(computed, low), high) : min(max(state.offset, low), high)
+                let target = state.pageTarget.flatMap { $0.isFinite ? min(max($0, low), high) : nil } ?? candidate
                 state.pageTarget = target
                 let next = Spring.step(
                     position: state.offset, velocity: state.velocity, target: target,
@@ -1943,9 +1993,16 @@ public final class Runtime {
                     moving = true
                 }
             } else if abs(state.velocity) > 4 {
-                state.velocity *= pow(0.998, dt * 1000)
-                state.offset += state.velocity * dt
-                moving = true
+                let step = dt.isFinite ? max(dt, 0) : 0
+                let nextVelocity = state.velocity * pow(0.998, step * 1000)
+                let nextOffset = state.offset + nextVelocity * step
+                if nextVelocity.isFinite, nextOffset.isFinite {
+                    state.velocity = nextVelocity
+                    state.offset = nextOffset
+                    moving = true
+                } else {
+                    state.velocity = 0
+                }
             } else {
                 state.velocity = 0
             }

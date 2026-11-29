@@ -2,6 +2,7 @@ import Foundation
 import Testing
 import PaperModel
 @testable import PaperEngine
+@testable import PaperGallery
 
 private func copies(_ runtime: Runtime, _ id: LayerID) -> [ResolvedLayer] {
     var found: [ResolvedLayer] = []

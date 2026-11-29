@@ -2,6 +2,7 @@ import Foundation
 import Testing
 import PaperModel
 @testable import PaperEngine
+@testable import PaperGallery
 
 /// The Ski Track 3D example fulfills its two-screen promise: orbit the mountain in the
 /// card, tap a run to morph into the full-bleed 3D explorer, scrub the elevation curve or

@@ -2,6 +2,7 @@ import Foundation
 import Testing
 import PaperModel
 @testable import PaperEngine
+@testable import PaperGallery
 
 /// What a frame of the runtime costs while a prototype is busy: every gallery example
 /// under a finger that keeps dragging. `ENGINE_PERF=1` prints microseconds a tick for each;

@@ -1,0 +1,69 @@
+# Every pull request and every push to main: the package's tests, and the iOS player built
+# for the simulator (swift test never compiles its UIKit code). No secrets: nothing is signed.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: swift test
+    runs-on: xcode-27   # as release.yml: GitHub's Xcode 27 image (public preview)
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Pick Xcode 27
+        run: |
+          XCODE="$(ls -d /Applications/Xcode_27*.app 2>/dev/null | grep -v beta | sort -V | tail -1)"
+          if [[ -z "$XCODE" ]]; then echo "No Xcode 27 on this runner"; ls /Applications; exit 1; fi
+          sudo xcode-select -s "$XCODE"
+          xcodebuild -version
+          swift --version
+
+      # One test at a time: the runner is a small VM with a paravirtual GPU. In parallel,
+      # pixel tests there hold the main actor for minutes, so tests waiting on the main
+      # queue (the assistant's pipes, web assets, the device link) give up, and contended
+      # cores push even a one-line script past Script.timeLimit (0.25 s). Locally about
+      # 30 s slower than parallel.
+      - name: Test
+        run: swift test --no-parallel
+
+  player:
+    name: TangoPlayer (iOS Simulator)
+    runs-on: xcode-27
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Pick Xcode 27
+        run: |
+          XCODE="$(ls -d /Applications/Xcode_27*.app 2>/dev/null | grep -v beta | sort -V | tail -1)"
+          if [[ -z "$XCODE" ]]; then echo "No Xcode 27 on this runner"; ls /Applications; exit 1; fi
+          sudo xcode-select -s "$XCODE"
+          xcodebuild -version
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate the project
+        run: xcodegen generate
+
+      # A generic simulator destination, so the job does not depend on which devices the image has.
+      - name: Build the player
+        run: |
+          xcodebuild -project Tango.xcodeproj -scheme TangoPlayer \
+            -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            build

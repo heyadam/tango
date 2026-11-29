@@ -2,11 +2,11 @@ import AppKit
 import Foundation
 import Testing
 import PaperEngine
+import PaperGallery
 import PaperModel
 import PaperRender
 @testable import PaperEditor
 
-@MainActor
 @Suite struct TextAndGalleryTests {
     private func call(_ store: DocumentStore, _ name: String, _ input: [String: Any]) -> AssistantToolResult {
         AssistantToolbox(store: store).call(name, input: input)

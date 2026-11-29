@@ -162,6 +162,45 @@ import PaperModel
         #expect(!runtime.needsAnotherFrame)
     }
 
+    @Test func aDeepNestOfStacksThatFitTheirContentIsSizedFromTheInsideOut() {
+        // Each level fits what is in it: a box it places, one placed by nobody (absolute),
+        // and the next level. Every stack's wanted size is asked once a layout, however
+        // deep, and children past one that is left out of the flow are still found.
+        let depth = 120
+        var level = box(10, 10)
+        for index in 0..<depth {
+            var stack = Layer.new(.stack)
+            stack.set(.axis, .text(index % 2 == 0 ? "Vertical" : "Horizontal"))
+            stack.set(.widthMode, .text("Auto"))
+            stack.set(.heightMode, .text("Auto"))
+            stack.set(.paddingHorizontal, .number(1))
+            stack.set(.paddingVertical, .number(1))
+            stack.set(.spacing, .number(0))
+            stack.children = [box(500, 500, [.absolute: .bool(true)]), level, box(2, 2)]
+            level = stack
+        }
+        let clock = ContinuousClock()
+        var laid = ResolvedLayer(Layer(kind: .screen, children: [level])).laidOut().children[0]
+        let elapsed = clock.measure { _ = ResolvedLayer(Layer(kind: .screen, children: [level])).laidOut() }
+        #expect(elapsed < .seconds(2))
+        // Working outwards by hand: a level adds its box (2) along its axis, takes the larger
+        // across, and a point of padding on each side.
+        var size = Size2(width: 10, height: 10)
+        var sizes: [Size2] = []
+        for index in 0..<depth {
+            size = index % 2 == 0
+                ? Size2(width: max(size.width, 2) + 2, height: size.height + 2 + 2)
+                : Size2(width: size.width + 2 + 2, height: max(size.height, 2) + 2)
+            sizes.append(size)
+        }
+        for expected in sizes.reversed() {
+            #expect(laid.size == expected)
+            #expect(laid.children[0].size == Size2(width: 500, height: 500))
+            laid = laid.children[1]
+        }
+        #expect(laid.size == Size2(width: 10, height: 10))
+    }
+
     @Test func aPlainStacksPatchHasNoScrolling() {
         var stack = Layer.new(.stack)
         stack.set(.size, .size(Size2(width: 200, height: 200)))

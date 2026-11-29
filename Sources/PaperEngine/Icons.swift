@@ -1,5 +1,6 @@
 import CoreGraphics
 import Foundation
+import Synchronization
 
 /// The sets of icons a Symbol view can show. Its `symbol` names one: a plain name is an
 /// SF Symbol (`heart.fill`), as it always was; any other set is named before a colon
@@ -112,9 +113,9 @@ public struct VectorGlyph: @unchecked Sendable {
 
     public init(box: CGRect, stroked: CGPath? = nil, lineWidth: Double = 0, filled: CGPath? = nil) {
         self.box = box
-        self.stroked = stroked
+        self.stroked = stroked?.copy()
         self.lineWidth = lineWidth
-        self.filled = filled
+        self.filled = filled?.copy()
     }
 
     /// Draws the glyph in one color, fitted into `width` × `height` pixels and centered,
@@ -180,20 +181,27 @@ public enum LucideIcons {
         return min(max(weight / 200, 0.5), 4.5)
     }
 
-    private static let lock = NSLock()
-    nonisolated(unsafe) private static var paths: [String: (stroked: CGPath?, filled: CGPath?)] = [:]
+    private struct BuiltPaths: @unchecked Sendable {
+        let stroked: CGPath?
+        let filled: CGPath?
+    }
+
+    private static let paths = Mutex<[String: BuiltPaths]>([:])
 
     /// The icon `name` drawn at a weight, or nil when Lucide has no such icon.
     public static func glyph(_ name: String, weight: Double = 400) -> VectorGlyph? {
-        lock.lock()
-        defer { lock.unlock() }
-        let built: (stroked: CGPath?, filled: CGPath?)
-        if let known = paths[name] {
+        let built: BuiltPaths
+        if let known = paths.withLock({ $0[name] }) {
             built = known
         } else {
             guard let shapes = shapes[name] else { return nil }
-            built = build(shapes)
-            paths[name] = built
+            let created = build(shapes)
+            let entry = BuiltPaths(stroked: created.stroked, filled: created.filled)
+            built = paths.withLock { cache in
+                if let existing = cache[name] { return existing }
+                cache[name] = entry
+                return entry
+            }
         }
         return VectorGlyph(
             box: CGRect(x: 0, y: 0, width: 24, height: 24),
@@ -242,7 +250,7 @@ public enum LucideIcons {
             default: continue
             }
         }
-        return (stroked.isEmpty ? nil : stroked, filled.isEmpty ? nil : filled)
+        return (stroked.isEmpty ? nil : stroked.copy(), filled.isEmpty ? nil : filled.copy())
     }
 }
 
@@ -310,7 +318,7 @@ public enum MaterialSymbols {
             if let d = attribute("d", in: rest[..<end]), let path = SVGPath.parse(d) { filled.addPath(path) }
             rest = rest[end...]
         }
-        return filled.isEmpty ? nil : VectorGlyph(box: box, filled: filled)
+        return filled.isEmpty ? nil : VectorGlyph(box: box, filled: filled.copy())
     }
 
     private static func attribute(_ name: String, in text: Substring) -> String? {

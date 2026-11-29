@@ -195,7 +195,9 @@ public final class PlayerStore {
                 showIfReady(to: connection)
             } catch {
                 guard let waiting else { break }
-                let reason = "It is too large for this iPhone."
+                let reason = (error as? LinkError) == .tooLarge
+                    ? "It is too large for this iPhone."
+                    : "A file arrived damaged."
                 notice = "“\(waiting.name)” was not shown. \(reason)"
                 connection.send(.refused(prototype: waiting.prototype, revision: waiting.revision, reason: reason))
             }

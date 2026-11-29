@@ -1,12 +1,12 @@
 import Foundation
 import Testing
 import PaperEngine
+import PaperGallery
 import PaperModel
 @testable import PaperEditor
 
 /// Stands in for the process that talks to Claude: records what the app sends and lets a
 /// test play the other side.
-@MainActor
 final class FakeTransport: AssistantTransport {
     var onMessage: (([String: Any]) -> Void)?
     var onClose: ((String?) -> Void)?
@@ -24,7 +24,6 @@ final class FakeTransport: AssistantTransport {
     func sent(_ type: String) -> [[String: Any]] { sent.filter { $0["type"] as? String == type } }
 }
 
-@MainActor
 @Suite struct AssistantSessionTests {
     private func make(_ store: DocumentStore = DocumentStore()) -> (AssistantSession, FakeTransport) {
         let transport = FakeTransport()
@@ -161,7 +160,6 @@ final class FakeTransport: AssistantTransport {
 }
 
 /// While the model writes a tool call the status line says what it is planning.
-@MainActor
 @Suite struct AssistantProgressTests {
     @Test func theStatusFollowsACallWhileItIsWritten() async throws {
         let store = DocumentStore()

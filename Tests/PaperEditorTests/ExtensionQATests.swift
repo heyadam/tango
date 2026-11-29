@@ -7,7 +7,6 @@ import PaperModel
 
 /// Things found by reviewing and by trying to break extensions: each test is a way one
 /// went wrong, or a thing a hostile or careless extension might do.
-@MainActor
 @Suite struct ExtensionQATests {
     static let kind = "com.example.charts/bar"
 

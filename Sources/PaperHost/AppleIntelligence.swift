@@ -24,10 +24,42 @@ public final class AppleIntelligence {
     /// Set while the prototype is out of sight: speech that arrives then is not played.
     public var hidden = false
 
-    private var tasks: [UUID: Task<Void, Never>] = [:]
+    /// What runs for each request, with a token of its own: a request sent again under the
+    /// same id replaces the run, and the run it replaced must not clear the new one when it ends.
+    private var tasks: [UUID: (token: UUID, task: Task<Void, Never>)] = [:]
     private var voices: [UUID: Voice] = [:]
+    #if os(iOS)
+    /// Whether speech made the audio session active, so only speech hands it back.
+    private var activatedAudio = false
+    #endif
 
     public init() {}
+
+    isolated deinit {
+        for run in tasks.values { run.task.cancel() }
+        for voice in voices.values { voice.synthesizer.stopSpeaking(at: .immediate) }
+        voices = [:]
+        releaseAudio()
+    }
+
+    /// Runs `body` for `id`, cancelling whatever ran for it before. The entry is cleared when
+    /// `body` ends however it ends, unless a newer run has taken its place.
+    func run(_ id: UUID, _ body: @escaping @MainActor () async -> Void) {
+        cancel(id)
+        let token = UUID()
+        let task = Task { [weak self] in
+            await body()
+            self?.finished(id, token: token)
+        }
+        tasks[id] = (token, task)
+    }
+
+    private func finished(_ id: UUID, token: UUID) {
+        if tasks[id]?.token == token { tasks[id] = nil }
+    }
+
+    /// Whether something runs for `id`.
+    func isRunning(_ id: UUID) -> Bool { tasks[id] != nil || voices[id] != nil }
 
     /// Starts a request sent to an Apple model, or cancels one.
     public func handle(_ request: AIRequest) {
@@ -44,8 +76,11 @@ public final class AppleIntelligence {
     }
 
     public func cancel(_ id: UUID) {
-        tasks.removeValue(forKey: id)?.cancel()
-        if let voice = voices.removeValue(forKey: id) { voice.synthesizer.stopSpeaking(at: .immediate) }
+        tasks.removeValue(forKey: id)?.task.cancel()
+        if let voice = voices.removeValue(forKey: id) {
+            voice.synthesizer.stopSpeaking(at: .immediate)
+            voicesChanged()
+        }
     }
 
     /// Stops everything: the prototype restarted or closed.
@@ -60,6 +95,7 @@ public final class AppleIntelligence {
             voices.removeValue(forKey: id)?.synthesizer.stopSpeaking(at: .immediate)
             deliver(id, .playing(false))
         }
+        voicesChanged()
     }
 
     public var isBusy: Bool { !tasks.isEmpty || !voices.isEmpty }
@@ -123,7 +159,7 @@ public final class AppleIntelligence {
         }
         let session = LanguageModelSession(transcript: Self.transcript(instructions: request.instructions, history: request.conversation))
         let deliver = self.deliver
-        tasks[id] = Task { [weak self] in
+        run(id) {
             do {
                 let stream = Self.stream(session, prompt: request.prompt, image: image)
                 var text = ""
@@ -137,7 +173,6 @@ public final class AppleIntelligence {
             } catch {
                 if !Task.isCancelled { deliver(id, .failed(Self.words(for: error))) }
             }
-            self?.tasks[id] = nil
         }
     }
 
@@ -180,10 +215,14 @@ public final class AppleIntelligence {
             return deliver(id, .failed("Fields could not be made into a schema: \(error.localizedDescription)"))
         }
         let image = request.picture.isEmpty ? nil : picture(request.picture)
+        // As for text: a picture that is not there is only an error when it was all there was.
+        if !request.picture.isEmpty, image == nil, request.prompt.isEmpty {
+            return deliver(id, .failed("The picture in Image could not be found."))
+        }
         let session = LanguageModelSession(transcript: Self.transcript(instructions: request.instructions, history: []))
         let words = request.prompt.isEmpty ? "Fill these in from the picture." : request.prompt
         let deliver = self.deliver
-        tasks[id] = Task { [weak self] in
+        run(id) {
             do {
                 let stream = if let image {
                     session.streamResponse(schema: schema) { Attachment(image); words }
@@ -201,7 +240,6 @@ public final class AppleIntelligence {
             } catch {
                 if !Task.isCancelled { deliver(id, .failed(Self.words(for: error))) }
             }
-            self?.tasks[id] = nil
         }
     }
 
@@ -235,8 +273,7 @@ public final class AppleIntelligence {
         let id = request.id
         guard !request.target.isEmpty else { return deliver(id, .failed("Say which language to translate into in To.")) }
         let deliver = self.deliver
-        tasks[id] = Task { [weak self] in
-            defer { self?.tasks[id] = nil }
+        run(id) {
             let target = Locale.Language(identifier: request.target)
             var sourceCode = request.source
             if sourceCode.isEmpty {
@@ -293,6 +330,25 @@ public final class AppleIntelligence {
         nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) {
             Task { @MainActor in self.done() }
         }
+        /// Stopped by the system rather than by `cancel` (which forgets the voice first, so
+        /// `done` then does nothing): the speech is over all the same.
+        nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didCancel utterance: AVSpeechUtterance) {
+            Task { @MainActor in self.done() }
+        }
+    }
+
+    /// Hands the audio session back once nothing speaks, so music the person was playing
+    /// comes back up instead of staying ducked.
+    private func voicesChanged() {
+        if voices.isEmpty { releaseAudio() }
+    }
+
+    private func releaseAudio() {
+        #if os(iOS)
+        guard activatedAudio else { return }
+        activatedAudio = false
+        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        #endif
     }
 
     private func speak(_ request: AIRequest) {
@@ -303,13 +359,16 @@ public final class AppleIntelligence {
         #if os(iOS)
         // The player's session would follow the ring switch; speech is what was asked for.
         try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .spokenAudio, options: [.duckOthers])
-        try? AVAudioSession.sharedInstance().setActive(true)
+        if (try? AVAudioSession.sharedInstance().setActive(true)) != nil { activatedAudio = true }
         #endif
         let utterance = AVSpeechUtterance(string: request.prompt)
         utterance.voice = Self.voice(named: request.voice)
+        // The same id speaking again replaces what it was saying.
+        if let earlier = voices.removeValue(forKey: id) { earlier.synthesizer.stopSpeaking(at: .immediate) }
         let voice = Voice { [weak self] in
             guard let self, self.voices.removeValue(forKey: id) != nil else { return }
             self.deliver(id, .playing(false))
+            self.voicesChanged()
         }
         voices[id] = voice
         voice.synthesizer.speak(utterance)
@@ -334,11 +393,8 @@ public final class AppleIntelligence {
     /// `.failed`) for `id` and calls `done` so the host can delete the file.
     public func transcribe(_ file: URL, for id: UUID, done: @escaping () -> Void = {}) {
         let deliver = self.deliver
-        tasks[id] = Task { [weak self] in
-            defer {
-                done()
-                self?.tasks[id] = nil
-            }
+        run(id) {
+            defer { done() }
             do {
                 let heard = try await Self.words(in: file)
                 if Task.isCancelled { return }
@@ -366,10 +422,22 @@ public final class AppleIntelligence {
             for try await result in transcriber.results { text += String(result.text.characters) }
             return text
         }
-        if let end = try await analyzer.analyzeSequence(from: audio) {
-            try await analyzer.finalizeAndFinish(through: end)
-        } else {
+        do {
+            try await withTaskCancellationHandler {
+                if let end = try await analyzer.analyzeSequence(from: audio) {
+                    try await analyzer.finalizeAndFinish(through: end)
+                } else {
+                    await analyzer.cancelAndFinishNow()
+                }
+            } onCancel: {
+                collected.cancel()
+            }
+            try Task.checkCancellation()
+        } catch {
+            // Neither the analyzer nor the task reading its results is left running.
+            collected.cancel()
             await analyzer.cancelAndFinishNow()
+            throw error
         }
         return try await collected.value.trimmingCharacters(in: .whitespacesAndNewlines)
     }

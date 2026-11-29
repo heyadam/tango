@@ -2,14 +2,8 @@ import AVFoundation
 import CoreVideo
 import Foundation
 import QuartzCore
+import Synchronization
 
-/// Holds what a piece of asynchronous work produced, for a caller that waits for it.
-private nonisolated final class Outcome<T>: @unchecked Sendable {
-    var value: T?
-}
-
-/// Runs AVFoundation's asynchronous loading and waits for it, at most `timeout` seconds.
-/// The loading happens on AVFoundation's own queues, so waiting on the main thread is safe.
 /// A time in seconds as a `CMTime`, kept to a range a 64-bit count of 1/600 s can hold:
 /// a cabled time of 1e20 must not stop the app.
 func videoTime(_ seconds: Double) -> CMTime {
@@ -17,15 +11,79 @@ func videoTime(_ seconds: Double) -> CMTime {
     return CMTime(value: CMTimeValue((kept * 600).rounded()), timescale: 600)
 }
 
-private func waitFor<T>(timeout: Double = 3, _ work: @escaping @Sendable () async throws -> T) -> T? {
-    let outcome = Outcome<T>()
+/// Runs AVFoundation's asynchronous loading and waits for it, at most `timeout` seconds.
+/// The loading happens on AVFoundation's own queues, so waiting on the main thread is safe.
+/// Cancels the background task if it exceeds `timeout`.
+private func waitFor<T: Sendable>(timeout: Double = 3, _ work: @escaping @Sendable () async throws -> T) -> T? {
+    let outcome = Mutex<T?>(nil)
     let done = DispatchSemaphore(value: 0)
-    Task.detached {
-        outcome.value = try? await work()
+    let task = Task.detached {
+        let value = try? await work()
+        outcome.withLock { $0 = value }
         done.signal()
     }
-    guard done.wait(timeout: .now() + timeout) == .success else { return nil }
-    return outcome.value
+    guard done.wait(timeout: .now() + timeout) == .success else {
+        task.cancel()
+        return nil
+    }
+    return outcome.withLock { $0 }
+}
+
+/// Serializes access to a single `AVAssetImageGenerator` across async suspension points so
+/// a timed-out frame request cannot race with the next request on the same generator.
+private actor StillGenerator {
+    private nonisolated final class Box: @unchecked Sendable {
+        let generator: AVAssetImageGenerator
+        init(_ generator: AVAssetImageGenerator) { self.generator = generator }
+    }
+
+    private let box: Box
+    private var busy = false
+    private var waiters: [CheckedContinuation<Void, Never>] = []
+
+    init(asset: AVURLAsset) {
+        let generator = AVAssetImageGenerator(asset: asset)
+        generator.appliesPreferredTrackTransform = true
+        generator.requestedTimeToleranceBefore = .zero
+        generator.requestedTimeToleranceAfter = .zero
+        generator.maximumSize = CGSize(width: 2048, height: 2048)
+        box = Box(generator)
+    }
+
+    private func acquire() async throws {
+        if !busy {
+            busy = true
+            return
+        }
+        await withCheckedContinuation { continuation in
+            waiters.append(continuation)
+        }
+        if Task.isCancelled {
+            release()
+            throw CancellationError()
+        }
+    }
+
+    private func release() {
+        if !waiters.isEmpty {
+            let next = waiters.removeFirst()
+            next.resume()
+        } else {
+            busy = false
+        }
+    }
+
+    func image(at time: CMTime) async throws -> CGImage {
+        try Task.checkCancellation()
+        try await acquire()
+        defer { release() }
+        let box = self.box
+        return try await withTaskCancellationHandler {
+            try await box.generator.image(at: time).image
+        } onCancel: {
+            box.generator.cancelAllCGImageGeneration()
+        }
+    }
 }
 
 /// Pictures of local video files at exact times, made at once. This is how a video is drawn
@@ -36,10 +94,10 @@ public final class VideoStills {
     public static let shared = VideoStills()
 
     private final class Entry {
-        let generator: AVAssetImageGenerator
+        let generator: StillGenerator
         let duration: Double?
 
-        init(generator: AVAssetImageGenerator, duration: Double?) {
+        init(generator: StillGenerator, duration: Double?) {
             self.generator = generator
             self.duration = duration
         }
@@ -55,11 +113,7 @@ public final class VideoStills {
         if let known = entries[url] { return known }
         let asset = AVURLAsset(url: url)
         let seconds = waitFor { try await asset.load(.duration).seconds }
-        let generator = AVAssetImageGenerator(asset: asset)
-        generator.appliesPreferredTrackTransform = true
-        generator.requestedTimeToleranceBefore = .zero
-        generator.requestedTimeToleranceAfter = .zero
-        generator.maximumSize = CGSize(width: 2048, height: 2048)
+        let generator = StillGenerator(asset: asset)
         let entry = Entry(generator: generator, duration: seconds.flatMap { $0.isFinite && $0 > 0 ? $0 : nil })
         if entries.count > 40 { entries.removeAll() }
         entries[url] = entry
@@ -68,6 +122,14 @@ public final class VideoStills {
 
     /// How long the video in a file is, or nil when it cannot be read.
     public func duration(of url: URL) -> Double? { entry(for: url)?.duration }
+
+    /// A previously decoded frame for `url` at `time` if already in memory, without blocking.
+    func cachedPicture(of url: URL, at time: Double) -> CGImage? {
+        guard url.isFileURL, time.isFinite, let entry = entries[url] else { return nil }
+        let last = max((entry.duration ?? .infinity) - 1.0 / 600, 0)
+        let at = videoTime(min(time, last))
+        return pictures["\(url.path)|\(at.value)"]
+    }
 
     /// The frame showing at `time` seconds. A time past the end shows the last frame.
     public func picture(of url: URL, at time: Double) -> CGImage? {
@@ -79,8 +141,8 @@ public final class VideoStills {
         if let known = pictures[key] { return known }
         // A frame that could not be made is not tried again on every render.
         if missing.contains(key) { return nil }
-        nonisolated(unsafe) let generator = entry.generator
-        guard let image = waitFor(timeout: 2, { try await generator.image(at: at).image }) else {
+        let generator = entry.generator
+        guard let image = waitFor(timeout: 2, { try await generator.image(at: at) }) else {
             if missing.count > 200 { missing.removeAll() }
             missing.insert(key)
             return nil
@@ -110,6 +172,7 @@ final class VideoPlayer {
     private let player: AVPlayer
     private let output: AVPlayerItemVideoOutput
     private var observation: NSKeyValueObservation?
+    private var stopped = false
     private var target = 0.0
     private var playing = false
     private var rate = 1.0
@@ -139,9 +202,16 @@ final class VideoPlayer {
         observation = item.observe(\.status, options: [.initial], changeHandler: changed)
     }
 
+    isolated deinit {
+        stop()
+    }
+
     var isReady: Bool { item.status == .readyToPlay }
+    var isStopped: Bool { stopped }
+    var activePollTimer: Timer? { poll }
 
     private func statusChanged() {
+        guard !stopped else { return }
         if item.status == .failed { onFailure?() }
         guard item.status == .readyToPlay else { return }
         let seconds = item.duration.seconds
@@ -152,9 +222,10 @@ final class VideoPlayer {
 
     /// Follows the runtime's playhead for this frame.
     func follow(time: Double, playing: Bool, rate: Double, muted: Bool, volume: Double) {
-        target = time
+        guard !stopped else { return }
+        target = time.isFinite ? max(time, 0) : 0
         self.playing = playing
-        self.rate = rate
+        self.rate = rate.isFinite ? rate : 1
         player.isMuted = muted
         player.volume = Float(min(max(volume.isFinite ? volume : 1, 0), 1))
         guard isReady else { return }
@@ -176,6 +247,7 @@ final class VideoPlayer {
     }
 
     private func seek(to time: Double) {
+        guard !stopped else { return }
         if seeking {
             wanted = time
             return
@@ -186,7 +258,7 @@ final class VideoPlayer {
         let at = videoTime(time)
         player.seek(to: at, toleranceBefore: .zero, toleranceAfter: .zero) { [weak self] _ in
             Task { @MainActor in
-                guard let self else { return }
+                guard let self, !self.stopped else { return }
                 self.seeking = false
                 if let next = self.wanted {
                     self.wanted = nil
@@ -200,17 +272,28 @@ final class VideoPlayer {
 
     /// Looks for a frame each sixtieth of a second for half a second: after a seek or once
     /// loaded the picture changes while the prototype itself may be asking for no frames.
-    private func showSoon() {
+    func showSoon() {
+        guard !stopped else { return }
         poll?.invalidate()
         tries = 0
-        poll = Timer.scheduledTimer(withTimeInterval: 1.0 / 60, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated { self?.tryShowing() }
+        poll = Timer.scheduledTimer(withTimeInterval: 1.0 / 60, repeats: true) { [weak self] timer in
+            let keepGoing = MainActor.assumeIsolated { () -> Bool in
+                guard let self, !self.stopped else { return false }
+                self.tryShowing()
+                return self.poll != nil
+            }
+            if !keepGoing { timer.invalidate() }
         }
     }
 
     private var tries = 0
 
     private func tryShowing() {
+        guard !stopped else {
+            poll?.invalidate()
+            poll = nil
+            return
+        }
         tries += 1
         if pullFrame() || tries >= 30 {
             poll?.invalidate()
@@ -237,9 +320,17 @@ final class VideoPlayer {
     }
 
     func stop() {
+        guard !stopped else { return }
+        stopped = true
         poll?.invalidate()
         poll = nil
+        observation?.invalidate()
         observation = nil
+        wanted = nil
+        seeking = false
+        held.removeAll()
+        onDuration = nil
+        onFailure = nil
         player.pause()
         player.replaceCurrentItem(with: nil)
     }

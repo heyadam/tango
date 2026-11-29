@@ -1,5 +1,6 @@
 import Foundation
 import PaperEngine
+import PaperGallery
 import PaperModel
 
 /// What the assistant is told before the conversation starts: how the app works, and a
@@ -226,7 +227,7 @@ public enum AssistantPrompt {
 
         - `add_view` {kind, name?, parent?, properties?, ref?}. Kind `screen` adds one of the \
         prototype's screens (no `parent`).
-        - `add_flow` {from: view, to: screen, style?: Push | Modal | Fade | Switch, ref?} makes a tap \
+        - `add_flow` {from: view, to: screen, style?: Push | Modal | Fade | Instant | Morph, ref?} makes a tap \
         on the view show that screen; {from: view, back: true} makes it go back. The ref names \
         the Navigate patch it adds.
         - `set_properties` {view, properties, name?}

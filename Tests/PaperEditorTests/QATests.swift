@@ -2,12 +2,12 @@ import AppKit
 import Foundation
 import Testing
 import PaperEngine
+import PaperGallery
 import PaperHost
 import PaperModel
 @testable import PaperEditor
 
 /// Defects found in the QA pass, each pinned by a test.
-@MainActor
 @Suite struct QATests {
     private func call(_ store: DocumentStore, _ name: String, _ input: [String: Any] = [:]) -> AssistantToolResult {
         AssistantToolbox(store: store).call(name, input: input)

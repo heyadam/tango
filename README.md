@@ -32,7 +32,7 @@ To run it on your own iPhone, make `Player/Signing.local.xcconfig` with your tea
 ## Where to read more
 
 - `tango-product-spec.md`: what the product is for
-- `AGENTS.md`: how the code is laid out and how it works
+- `AGENTS.md`: how the code is laid out and the rules every change follows; `docs/` has how each part works
 - `Extensions/README.md`: writing an extension
 - `Integrations/claude-code`: a Claude Code plugin for sketching screens from code
 

@@ -98,6 +98,25 @@ public final class AssistantChats {
         }
     }
 
+    /// Closes every chat's line to its model: the window closed. The transcripts stay.
+    public func closeAll() {
+        for chat in chats { chat.close() }
+    }
+
+    /// Closing settles a batch still being built, which ends an undo step and lets go of the
+    /// store's transaction, and that must not happen at whatever moment the last reference
+    /// is let go (undo would be registered outside any group). So the chats are closed on
+    /// the next turn of the main run loop, which has its undo group, and are kept alive
+    /// until then. A chat with nothing being built only has its line stopped, at once.
+    isolated deinit {
+        let building = chats.filter(\.isBuilding)
+        for chat in chats where !chat.isBuilding { chat.stopLine() }
+        guard !building.isEmpty else { return }
+        DispatchQueue.main.async {
+            MainActor.assumeIsolated { for chat in building { chat.close() } }
+        }
+    }
+
     /// Steps to the chat before or after the one shown, in the order they are listed.
     public func step(by offset: Int) {
         guard let index = chats.firstIndex(where: { $0.id == currentID }), chats.count > 1 else { return }

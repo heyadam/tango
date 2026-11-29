@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 import PaperEngine
+import PaperGallery
 import PaperLink
 import PaperModel
 @testable import PaperPlayer

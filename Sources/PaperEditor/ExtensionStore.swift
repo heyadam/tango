@@ -15,7 +15,7 @@ public final class ExtensionStore {
         ExtensionLog.shared.observe { Task { @MainActor in store.logRevision += 1 } }
         // An extension that is being written is read again as its files are saved.
         store.watcher = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { _ in
-            Task { @MainActor in store.refreshLinked() }
+            Task { @MainActor in await store.refreshLinkedInBackground() }
         }
         return store
     }()
@@ -105,10 +105,22 @@ public final class ExtensionStore {
     private func load() {
         let (read, problem) = stateFile.read([String: Record].self)
         records = read ?? [:]
-        if let problem { stateProblem = "Extensions: \(problem.localizedDescription)" }
+        stateProblem = problem.map { "Extensions: \($0.localizedDescription)" }
         var found: [Installed] = []
         var failed: [Broken] = []
-        let children = (try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles])) ?? []
+        let children: [URL]
+        do {
+            children = try FileManager.default.contentsOfDirectory(
+                at: directory, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles]
+            )
+        } catch let error as CocoaError where error.code == .fileReadNoSuchFile {
+            children = []
+        } catch let error as NSError where error.domain == NSPOSIXErrorDomain && error.code == Int(ENOENT) {
+            children = []
+        } catch {
+            stateProblem = "Extensions: \(error.localizedDescription)"
+            return
+        }
         // Settings files that could not be read were kept here, to be looked at or removed.
         for child in children.sorted(by: { $0.lastPathComponent < $1.lastPathComponent }) where SettingsFile.isSetAside(child) {
             failed.append(Broken(name: child.lastPathComponent, message: "Settings that could not be read, kept in case they are wanted. The app no longer uses this file.", url: child))
@@ -153,9 +165,19 @@ public final class ExtensionStore {
 
     /// What the linked folders hold, in a form that changes when any file in them does.
     private func signatureOfLinked() -> String {
+        Self.signature(of: linkedFolders)
+    }
+
+    /// The linked folders, by extension id, in the order their signature lists them.
+    private var linkedFolders: [(id: String, path: String)] {
+        records.sorted(by: { $0.key < $1.key }).compactMap { id, record in record.linked.map { (id, $0) } }
+    }
+
+    /// The signature of linked folders, read from the disk only: so it can be worked out away
+    /// from the main thread.
+    nonisolated static func signature(of folders: [(id: String, path: String)]) -> String {
         var parts: [String] = []
-        for (id, record) in records.sorted(by: { $0.key < $1.key }) {
-            guard let path = record.linked else { continue }
+        for (id, path) in folders {
             parts.append(id)
             let root = URL(fileURLWithPath: path)
             let keys: [URLResourceKey] = [.contentModificationDateKey, .fileSizeKey, .isRegularFileKey]
@@ -175,24 +197,61 @@ public final class ExtensionStore {
     /// once a second while it runs.
     public func refreshLinked() {
         guard records.values.contains(where: { $0.linked != nil }), signatureOfLinked() != linkedSignature else { return }
+        reloadLinked()
+    }
+
+    private func reloadLinked() {
         load()
         for entry in installed where entry.isLinked { keys.settle(for: entry.package) }
         revision += 1
     }
 
+    /// The same, with the folders walked away from the main thread: what the app's timer
+    /// does, so a large linked folder never holds up the editor. One walk at a time; the
+    /// extensions are read again on the main thread only when something changed, and only
+    /// if the folders linked are still the ones that were walked.
+    public func refreshLinkedInBackground() async {
+        let folders = linkedFolders
+        guard !folders.isEmpty, !scanningLinked else { return }
+        scanningLinked = true
+        defer { scanningLinked = false }
+        let signature = await Task.detached(priority: .utility) { ExtensionStore.signature(of: folders) }.value
+        guard signature != linkedSignature, linkedFolders.elementsEqual(folders, by: { $0 == $1 }) else { return }
+        reloadLinked()
+    }
+    @ObservationIgnored private var scanningLinked = false
+
     /// Uses the extension in `folder` from where it is, for writing one: nothing is
     /// copied, and what is saved there is what runs. A copy of it installed before is
-    /// replaced by the link.
+    /// replaced by the link. When `expected` is provided (from a review sheet), linking
+    /// fails if the folder's manifest changed since it was reviewed.
     @discardableResult
-    public func link(_ folder: URL) throws -> Installed {
+    public func link(_ folder: URL, matching expected: ExtensionManifest? = nil) throws -> Installed {
         let package = try PaperExtension(contentsOf: folder)
-        let copy = self.folder(for: package.id)
-        if FileManager.default.fileExists(atPath: copy.path) { try FileManager.default.removeItem(at: copy) }
+        if let expected, package.manifest != expected {
+            throw ExtensionProblem("The extension changed while you were reviewing it. Open it again to review the new version.")
+        }
+        let previousRecords = records
         var record = records[package.id] ?? Record()
         record.linked = folder.standardizedFileURL.path
         record.source = nil
         records[package.id] = record
-        save()
+        do {
+            try save()
+        } catch {
+            records = previousRecords
+            throw error
+        }
+        let copy = self.folder(for: package.id)
+        if FileManager.default.fileExists(atPath: copy.path) {
+            do {
+                try FileManager.default.removeItem(at: copy)
+            } catch {
+                records = previousRecords
+                try? save()
+                throw error
+            }
+        }
         load()
         updates[package.id] = nil
         keys.settle(for: package)
@@ -210,7 +269,7 @@ public final class ExtensionStore {
         )
     }
 
-    private func save() {
+    private func save() throws {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         do {
@@ -218,6 +277,7 @@ public final class ExtensionStore {
             stateProblem = nil
         } catch {
             stateProblem = "Extensions: \(error.localizedDescription)"
+            throw error
         }
     }
 
@@ -230,13 +290,22 @@ public final class ExtensionStore {
     @discardableResult
     public func install(_ package: PaperExtension, from source: URL? = nil) throws -> Installed {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        try package.write(to: folder(for: package.id))
+        let target = folder(for: package.id)
+        let hadExisting = FileManager.default.fileExists(atPath: target.path)
+        let previousRecords = records
+        try package.write(to: target)
         var record = records[package.id] ?? Record()
         // Installing a copy ends a link: from here on the copy is what runs.
         record.linked = nil
         if let source { record.source = source.standardizedFileURL.path }
         records[package.id] = record
-        save()
+        do {
+            try save()
+        } catch {
+            records = previousRecords
+            if !hadExisting { try? FileManager.default.removeItem(at: target) }
+            throw error
+        }
         load()
         if let known = updates[package.id], known.version <= package.version { updates[package.id] = nil }
         // A key entered for an earlier version is not passed on to one that would send it
@@ -255,15 +324,29 @@ public final class ExtensionStore {
 
     public func uninstall(_ id: String) throws {
         guard ExtensionManifest.isExtensionID(id) else { return }
-        let folder = folder(for: id)
-        if FileManager.default.fileExists(atPath: folder.path) { try FileManager.default.removeItem(at: folder) }
+        let previousRecords = records
         records[id] = nil
-        save()
+        do {
+            try save()
+        } catch {
+            records = previousRecords
+            throw error
+        }
+        let folder = folder(for: id)
+        if FileManager.default.fileExists(atPath: folder.path) {
+            do {
+                try FileManager.default.removeItem(at: folder)
+            } catch {
+                records = previousRecords
+                try? save()
+                throw error
+            }
+        }
         load()
         ExtensionLog.shared.clear(id)
         updates[id] = nil
-        keys.removeAll(of: id)
         revision += 1
+        try keys.removeAll(of: id)
     }
 
     /// Clears away something that could not be read. For a link that is the link alone:
@@ -271,24 +354,37 @@ public final class ExtensionStore {
     /// the installed ones it is the folder, which is this app's own copy.
     public func remove(_ item: Broken) throws {
         if let id = item.linkedID {
+            let previousRecords = records
             records[id] = nil
-            keys.removeAll(of: id)
-            save()
+            do {
+                try save()
+            } catch {
+                records = previousRecords
+                throw error
+            }
+            load()
+            revision += 1
+            try keys.removeAll(of: id)
         } else if item.url.deletingLastPathComponent().standardizedFileURL == directory.standardizedFileURL {
             try FileManager.default.removeItem(at: item.url)
+            load()
+            revision += 1
         }
-        load()
-        revision += 1
     }
 
     public func setEnabled(_ id: String, _ enabled: Bool) {
         guard let index = installed.firstIndex(where: { $0.id == id }), installed[index].isEnabled != enabled else { return }
+        let previousRecords = records
         var record = records[id] ?? Record()
         record.enabled = enabled
         records[id] = record
-        save()
-        installed[index].isEnabled = enabled
-        revision += 1
+        do {
+            try save()
+            installed[index].isEnabled = enabled
+            revision += 1
+        } catch {
+            records = previousRecords
+        }
     }
 
     // MARK: Making components for an extension

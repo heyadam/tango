@@ -49,6 +49,26 @@ import Testing
         #expect(graph.connection(into: input)?.from.node == b)
     }
 
+    @Test func aGraphMadeFromCablesKeepsTheLastIntoEachInputInOrder() {
+        let a = PortRef(node: UUID(), port: "value")
+        let b = PortRef(node: UUID(), port: "value")
+        let x = PortRef(node: UUID(), port: "a")
+        let y = PortRef(node: UUID(), port: "b")
+        let given = [
+            Connection(from: a, to: x), Connection(from: a, to: y), Connection(from: b, to: x),
+            Connection(from: b, to: y), Connection(from: a, to: x),
+        ]
+        // As one `connect` after another would leave it.
+        var connected = Graph()
+        for cable in given { connected.connect(from: cable.from, to: cable.to) }
+        let made = Graph(connections: given)
+        #expect(made.connections == connected.connections)
+        #expect(made.connections == [Connection(from: b, to: y), Connection(from: a, to: x)])
+        // Thousands of cables are read in one pass.
+        let many = (0..<20_000).map { _ in Connection(from: a, to: PortRef(node: UUID(), port: "a")) }
+        #expect(Graph(connections: many).connections == many)
+    }
+
     @Test func removingAPatchRemovesItsCables() {
         var graph = Graph()
         let a = graph.add(PatchNode(kind: "value"))
@@ -112,5 +132,75 @@ import Testing
         #expect(document.layer(inner)?.value(.opacity) == .number(0))
         // Stored values are sparse: defaults are not written.
         #expect(document.layer(inner)?.properties.keys.sorted { $0.rawValue < $1.rawValue } == [.cornerRadius, .opacity])
+    }
+}
+
+@Suite struct DocumentPackageExtensionTests {
+    @Test func oversizedExtensionInPackageIsRejectedWithoutReadingItWhole() throws {
+        let temp = FileManager.default.temporaryDirectory.appendingPathComponent("doc-pkg-test-\(UUID().uuidString).tango")
+        defer { try? FileManager.default.removeItem(at: temp) }
+
+        let base = DocumentPackage(document: Document())
+        try base.write(to: temp)
+
+        let extDir = temp
+            .appendingPathComponent(DocumentPackage.extensionsDirectoryName, isDirectory: true)
+            .appendingPathComponent("com.example.huge", isDirectory: true)
+        try FileManager.default.createDirectory(at: extDir, withIntermediateDirectories: true)
+        let manifest = """
+        {
+          "format": 1, "id": "com.example.huge", "name": "Huge", "version": "1.0.0",
+          "patches": [{ "id": "p", "name": "P", "script": "p.js" }]
+        }
+        """
+        try Data(manifest.utf8).write(to: extDir.appendingPathComponent(ExtensionManifest.fileName))
+        try Data("function evaluate() {}".utf8).write(to: extDir.appendingPathComponent("p.js"))
+
+        // Create a sparse file larger than PaperExtension.largestSize (consumes ~0 disk blocks).
+        let hugeURL = extDir.appendingPathComponent("huge.bin")
+        FileManager.default.createFile(atPath: hugeURL.path, contents: nil)
+        let handle = try FileHandle(forWritingTo: hugeURL)
+        try handle.truncate(atOffset: UInt64(PaperExtension.largestSize + 1_000_000))
+        try handle.close()
+
+        let read = try DocumentPackage(contentsOf: temp)
+        #expect(read.extensions["com.example.huge"] == nil)
+        #expect(read.carried.isEmpty)
+    }
+
+    @Test func paperExtensionRejectsOversizedSparseFileAndReplacesAtomically() throws {
+        let temp = FileManager.default.temporaryDirectory.appendingPathComponent("ext-test-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: temp) }
+        try FileManager.default.createDirectory(at: temp, withIntermediateDirectories: true)
+
+        let extDir = temp.appendingPathComponent("com.example.demo.paperextension", isDirectory: true)
+        let manifest = """
+        {
+          "format": 1, "id": "com.example.demo", "name": "Demo", "version": "1.0.0",
+          "patches": [{ "id": "p", "name": "P", "script": "p.js" }]
+        }
+        """
+        let v1 = try PaperExtension(files: [
+            ExtensionManifest.fileName: Data(manifest.utf8),
+            "p.js": Data("function evaluate() { return 1; }".utf8),
+        ])
+        try v1.write(to: extDir)
+        #expect(try PaperExtension(contentsOf: extDir).text("p.js") == "function evaluate() { return 1; }")
+
+        // Atomic overwrite via replaceItemAt.
+        let v2 = try PaperExtension(files: [
+            ExtensionManifest.fileName: Data(manifest.utf8),
+            "p.js": Data("function evaluate() { return 2; }".utf8),
+        ])
+        try v2.write(to: extDir)
+        #expect(try PaperExtension(contentsOf: extDir).text("p.js") == "function evaluate() { return 2; }")
+
+        // Adding a sparse file past largestSize must be rejected.
+        let hugeURL = extDir.appendingPathComponent("huge.bin")
+        FileManager.default.createFile(atPath: hugeURL.path, contents: nil)
+        let handle = try FileHandle(forWritingTo: hugeURL)
+        try handle.truncate(atOffset: UInt64(PaperExtension.largestSize + 1_000_000))
+        try handle.close()
+        #expect(throws: ExtensionProblem.self) { try PaperExtension(contentsOf: extDir) }
     }
 }
