@@ -30,10 +30,6 @@ public enum SidebarMode: Sendable, Hashable {
 /// interactive variants for drags), which is what makes undo and live preview uniform.
 @Observable
 public final class DocumentStore {
-    /// The store of the document window worked in most recently. Menu commands fall back
-    /// to it when the focused window is one that has no document of its own (the Viewer).
-    public nonisolated(unsafe) static weak var current: DocumentStore?
-
     /// The whole document, as saved.
     public private(set) var fullDocument: Document {
         didSet {
@@ -75,6 +71,12 @@ public final class DocumentStore {
     @ObservationIgnored var usedWebAssets: Set<String> = []
     @ObservationIgnored var webAssetsScheduled = false
     @ObservationIgnored var webAssetObserver: NSObjectProtocol?
+
+    isolated deinit {
+        if let webAssetObserver { NotificationCenter.default.removeObserver(webAssetObserver) }
+        pendingEnd?.cancel()
+    }
+
     /// Whether this store fetches what its document uses and keeps it. Off for stores that
     /// only make pictures, and in tests.
     @ObservationIgnored public var keepsWebAssets = false {
@@ -376,7 +378,10 @@ public final class DocumentStore {
     /// layer), so a new layer gets its patch, and a deleted one loses it, in the same undo step.
     private func changing(_ full: Document, _ change: (inout Document) -> Void) -> Document {
         var result: Document
-        if let scope, var view = full.inside(of: scope) {
+        if let scope {
+            // The component being edited is gone (undone away, say): change nothing rather
+            // than apply an edit meant for the component to the screen.
+            guard var view = full.inside(of: scope) else { return full }
             change(&view)
             result = full.merging(inside: view, of: scope)
         } else {
@@ -487,7 +492,9 @@ public final class DocumentStore {
         interactiveBase = nil
         guard before != fullDocument else { return }
         pruneSelection()
-        registerUndo(restoring: before, actionName: actionName)
+        // A transaction open meanwhile (an assistant's batch) takes this change into its own
+        // step; registering it here as well would undo to a document from inside the batch.
+        if transactionBase == nil { registerUndo(restoring: before, actionName: actionName) }
     }
 
     /// Closes any change still in progress as its own undo step, now. For something that

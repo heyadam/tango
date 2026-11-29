@@ -219,16 +219,21 @@ struct SketchChanges {
     private func properties(_ before: Layer, _ after: Layer) -> [String: Any] {
         var out: [String: Any] = [:]
         func note(_ key: String, _ from: Any, _ to: Any) { out[key] = ["from": from, "to": to] }
+        // A number JSON can write, and one that changed (two NaNs have not).
+        func note(_ key: String, _ from: Double, _ to: Double) {
+            guard from != to, !(from.isNaN && to.isNaN) else { return }
+            note(key, AssistantToolbox.coordinate(from) as Any, AssistantToolbox.coordinate(to) as Any)
+        }
         for property in Set(before.properties.keys).union(after.properties.keys) {
             let (from, to) = (before.value(property), after.value(property))
             guard from != to else { continue }
             switch property {
             case .position:
-                if from.pointValue.x != to.pointValue.x { note("x", from.pointValue.x, to.pointValue.x) }
-                if from.pointValue.y != to.pointValue.y { note("y", from.pointValue.y, to.pointValue.y) }
+                note("x", from.pointValue.x, to.pointValue.x)
+                note("y", from.pointValue.y, to.pointValue.y)
             case .size:
-                if from.sizeValue.width != to.sizeValue.width { note("width", from.sizeValue.width, to.sizeValue.width) }
-                if from.sizeValue.height != to.sizeValue.height { note("height", from.sizeValue.height, to.sizeValue.height) }
+                note("width", from.sizeValue.width, to.sizeValue.width)
+                note("height", from.sizeValue.height, to.sizeValue.height)
             case .contentOffset, .scrolls: break
             case .layout where after.kind != .screen: break
             default: note(property.rawValue, AssistantToolbox.plain(from), AssistantToolbox.plain(to))

@@ -472,7 +472,7 @@ struct EditorCommands: Commands {
 
     /// The document the commands act on: the focused one, or while the Viewer has focus,
     /// the one it belongs to.
-    private var store: DocumentStore? { focusedStore ?? DocumentStore.current }
+    private var store: DocumentStore? { focusedStore ?? OpenDocuments.shared.front?.store }
 
     var body: some Commands {
         CommandGroup(after: .appSettings) {

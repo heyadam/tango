@@ -499,7 +499,9 @@ struct InputGroupRow: View {
                 if let first = driven.first {
                     store.revealPropertyPatch(first.property, of: layer.id)
                 } else {
-                    for input in inputs { store.setPort(input, of: layer.id, shown: !allShown) }
+                    store.transaction(allShown ? "Hide \(label) Ports" : "Show \(label) Ports") {
+                        for input in inputs { store.setPort(input, of: layer.id, shown: !allShown) }
+                    }
                 }
             } label: {
                 Label(label, systemImage: !driven.isEmpty ? "circle.fill" : allShown ? "circle.inset.filled" : anyShown ? "circle.lefthalf.filled" : "circle")

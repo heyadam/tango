@@ -52,7 +52,8 @@ public enum AssistantProgress {
             return "Connecting \(from) → \(to)"
         case "disconnect": return "Removing a cable"
         case "set_properties", "change_view": return "Styling" + named("view")
-        case "set_inputs", "set_component_inputs": return "Setting inputs" + named("patch")
+        case "set_inputs": return "Setting inputs" + named("patch")
+        case "set_component_inputs": return "Setting inputs" + named("view")
         case "set_shader": return "Writing a shader" + named("view")
         case "set_scene": return "Arranging a scene" + named("view")
         case "set_script": return "Writing a script" + named("patch")

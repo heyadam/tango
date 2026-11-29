@@ -156,7 +156,6 @@ final class ViewerPanelController: NSObject, NSWindowDelegate {
         let center = NotificationCenter.default
         if let old = host { center.removeObserver(self, name: nil, object: old) }
         host = window
-        if window?.isMainWindow == true || DocumentStore.current == nil { DocumentStore.current = store }
         if let window {
             // The Viewer belongs to one document: it shows while that document's window
             // is the one being worked in.
@@ -172,7 +171,7 @@ final class ViewerPanelController: NSObject, NSWindowDelegate {
     }
 
     @objc private func hostStateChanged(_ notification: Notification) {
-        if notification.name == NSWindow.didBecomeMainNotification { DocumentStore.current = store }
+        if notification.name == NSWindow.didBecomeMainNotification { OpenDocuments.shared.bringToFront(store) }
         if notification.name == NSWindow.willCloseNotification {
             hide()
             return
