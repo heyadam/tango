@@ -4,7 +4,6 @@ import PaperHost
 import PaperModel
 import PaperRender
 import QuartzCore
-import SwiftUI
 
 /// The second finger the Viewer adds while Option is held: the mirror image of the mouse
 /// through a pivot, as in the iOS Simulator. Points are view points.
@@ -17,33 +16,45 @@ nonisolated enum TwoFingerGesture {
 
 /// Runs the prototype. The mouse is one finger; holding Option adds a second, mirrored
 /// through the middle of the screen, as in the iOS Simulator.
+///
+/// The prototype itself (its runtime, renderer, pictures, videos, fetched fonts and icons,
+/// network requests and Apple's models) is a `PrototypeHost`, as on the phone. This view
+/// adds what only the Mac has: the mouse, keys and trackpad, the display link, recording,
+/// the assistant's replays, this Mac's hardware (`DeviceServices`), and the person's keys
+/// for cloud AI (`AIService`), Unsplash and extensions.
 public final class ViewerView: NSView {
     private let store: DocumentStore
-    private let renderer = LayerRenderer()
-    /// The pictures the prototype shows: the document's, and those it fetched or made.
-    private let pictures = PictureStore()
-    public let runtime: Runtime
+    /// The running prototype and everything it needs that is not this view.
+    let host: PrototypeHost
+    public var runtime: Runtime { host.runtime }
     private var link: CADisplayLink?
     private var lastTimestamp: CFTimeInterval?
-    private var scale: CGFloat = 1
-    private var origin: CGPoint = .zero
+    private var scale: CGFloat { host.scale }
+    private var origin: CGPoint { host.origin }
     private var restartToken: Int
-    /// Makes the calls of AI patches with the person's keys.
-    let ai = AIService()
+    /// Makes the calls of AI patches with the person's keys. Apple's models are the host's.
+    let ai: AIService
+
+    /// What is behind the prototype where it does not fill the Viewer.
+    static let backdrop = NSColor(white: 0.12, alpha: 1).cgColor
 
     /// `sendsRequests` off makes a Viewer whose Network Request patches never get an answer
     /// and send nothing, for pictures. It has to be decided here: the prototype's first
     /// frame, which may already ask for something, runs before this returns.
     public init(store: DocumentStore, sendsRequests: Bool = true) {
         self.store = store
-        runtime = Runtime(document: store.runtimeDocument, registry: store.runtimeRegistry)
-        runtime.startPage = store.previewScreen
-        if store.previewScreen != nil { runtime.restart() }
+        // On the screen the person asked to preview from, or the first.
+        host = PrototypeHost(
+            package: DocumentPackage(document: store.runtimeDocument, assets: store.assets),
+            registry: store.runtimeRegistry, sendsRequests: sendsRequests,
+            startScreen: store.previewScreen, restartToken: store.restartToken, startsAtOnce: false
+        )
+        ai = AIService(apple: host.apple)
         restartToken = store.restartToken
         super.init(frame: .zero)
         wantsLayer = true
-        layer?.backgroundColor = NSColor(white: 0.12, alpha: 1).cgColor
-        layer?.addSublayer(renderer.rootLayer)
+        layer?.backgroundColor = Self.backdrop
+        layer?.addSublayer(host.layer)
         secondFinger.isHidden = true
         secondFinger.borderWidth = 1
         secondFinger.zPosition = 10
@@ -52,53 +63,23 @@ public final class ViewerView: NSView {
         firstFinger.borderWidth = 1
         firstFinger.zPosition = 10
         layer?.addSublayer(firstFinger)
-        services = DeviceServices(runtime: runtime)
-        renderer.cameraLayerProvider = { [weak self] in self?.services?.previewLayer }
+        let services = DeviceServices(runtime: host.runtime)
+        self.services = services
+        // The document's assets change as the person adds pictures: read them from the store.
+        host.assetSource = { [weak store] in store?.assets ?? [:] }
+        host.renderer.cameraLayerProvider = { [weak self] in self?.services?.previewLayer }
         // Photos taken by the Camera patch live with the Viewer, not in the document; so
         // do pictures a Network Request fetched. `PictureStore` tells them apart by name.
-        pictures.captured = { [weak self] name in self?.services?.photo(named: name) }
-        renderer.imageProvider = { [weak store, pictures] name in
-            pictures.picture(named: name, assets: store?.assets ?? [:], registry: store?.runtimeRegistry)
-        }
-        // A video plays from the document's assets or the web. How long it is reaches the
-        // runtime from whoever loaded it: the player here, or at once from the file when
-        // nothing plays it (a picture, a test).
-        renderer.videoURL = { [weak store] source in VideoFiles.url(for: source, assets: store?.assets ?? [:]) }
-        renderer.modelURL = { [weak store] name in VideoFiles.assetURL(for: name, assets: store?.assets ?? [:]) }
-        // Material glyphs and Google fonts: the document's, else fetched (never for a picture).
-        WebAssetClient(
-            assets: { [weak store] in store?.assets ?? [:] }, fetches: sendsRequests,
-            drawn: { [weak store] in store?.setDrawnWebAssets($1, by: $0) }
-        ).attach(to: renderer)
-        if sendsRequests {
-            arrivalObserver = NotificationCenter.default.addObserver(forName: WebAssets.didArrive, object: nil, queue: .main) { [weak self] note in
-                let name = note.object as? String ?? ""
-                MainActor.assumeIsolated {
-                    guard let self, self.store.usesWebAsset(name) else { return }
-                    self.runtime.setNeedsFrame()
-                    self.wake()
-                }
-            }
-        }
-        renderer.onVideoDuration = { [weak self] source, seconds in
-            guard let self, self.runtime.videoDuration(of: source) != seconds else { return }
-            self.runtime.setVideoDuration(seconds, for: source)
-            self.wake()
-        }
-        renderer.onVideoFailure = { [weak self] source in
-            guard let self, self.runtime.videoDuration(of: source) == nil else { return }
-            self.runtime.setVideoUnplayable(source)
-            self.wake()
-        }
-        store.runtime = runtime
-        // What the assistant does to its own copy of the prototype is shown here.
-        store.onReplay = { [weak self] steps, start in self?.replay(steps, from: start) }
-        // An extension that was installed, updated or switched off changes what patches do.
-        store.onRegistryChange = { [weak self, weak store] in
-            guard let self, let store else { return }
-            self.runtime.update(registry: store.runtimeRegistry)
-            self.syncDevice()
-            self.wake()
+        host.pictures.captured = { [weak self] name in self?.services?.photo(named: name) }
+        // The fetched fonts and icons it drew are kept in the document; an arrival needs a
+        // frame only when it is one of them.
+        let renderer = ObjectIdentifier(host.renderer)
+        host.renderer.onDrawnWebAssets = { [weak store] in store?.setDrawnWebAssets($0, by: renderer) }
+        host.usesWebAsset = { [weak store] name in store?.usesWebAsset(name) ?? false }
+        host.onWake = { [weak self] in self?.wake() }
+        host.onEffect = { [weak self] effect in
+            guard let self, self.usesDevice else { return }
+            self.services?.perform(effect)
         }
         for finger in agentFingers + [agentRest] {
             finger.isHidden = true
@@ -112,11 +93,11 @@ public final class ViewerView: NSView {
             self?.runtime.update(ai: id, update)
             self?.wake()
         }
-        ai.picture = { [weak self] name in self?.renderer.imageProvider?(name) }
-        ai.keep = { [pictures] name, picture in pictures.keep(picture, named: name) }
+        ai.picture = { [weak self] name in self?.host.renderer.imageProvider?(name) }
+        ai.keep = { [weak self] name, picture in self?.host.pictures.keep(picture, named: name) }
         ai.ask = { [weak self] provider, answer in self?.askToUseKey(provider, answer) ?? answer(false) }
-        runtime.aiHandler = { [weak self] request in
-            guard sendsRequests, let self else { return }
+        host.handlesAI = { [weak self] request in
+            guard let self else { return }
             // The assistant showing what it did is not the person using the prototype: it
             // must not spend their credit, speak, or open the microphone.
             if self.isReplaying, request.phase == .send || request.phase == .startRecording {
@@ -125,25 +106,12 @@ public final class ViewerView: NSView {
             }
             self.ai.handle(request)
         }
-        // The prototype's network requests go out through the system's URL loading.
-        runtime.requestHandler = { [weak self] request in
-            guard sendsRequests else { return }
-            if let origin = request.origin {
-                // A request from an extension's script: what it may reach and carry is
-                // decided by the extension's manifest, not by the script.
-                self?.sendForExtension(request, origin)
-                return
-            }
-            if request.service == Unsplash.service {
-                self?.sendToUnsplash(request)
-                return
-            }
-            let id = request.id
-            PrototypeNetwork.send(request) { [weak self] answer in self?.finish(id, answer) }
-        }
-        services?.onChange = { [weak self] in self?.wake() }
-        runtime.tick(dt: 0)
-        renderer.render(runtime.resolved)
+        // The prototype's own requests go out through the host; those of an extension's
+        // script and Unsplash's need what only this Mac has.
+        host.forwardsRequest = { [weak self] request in self?.forward(request) }
+        services.onChange = { [weak self] in self?.wake() }
+        store.attach(self)
+        host.start()
     }
 
     /// Looks up the key an extension's request names. Set by the app; a Viewer made for
@@ -152,9 +120,22 @@ public final class ViewerView: NSView {
     /// Sends what `ExtensionNetwork` has prepared; replaced in tests.
     var extensionTransport: ExtensionNetwork.Transport = ExtensionNetwork.send
 
+    /// What a request the host cannot send by itself becomes: nil once it is answered or
+    /// will be, else the request to send.
+    private func forward(_ request: NetworkRequest) -> NetworkRequest? {
+        if let origin = request.origin {
+            // A request from an extension's script: what it may reach and carry is
+            // decided by the extension's manifest, not by the script.
+            sendForExtension(request, origin)
+            return nil
+        }
+        if request.service == Unsplash.service { return signedForUnsplash(request) }
+        return request
+    }
+
     private func sendForExtension(_ request: NetworkRequest, _ origin: String) {
         guard let member = store.runtimeRegistry.extensions.member(origin), member.isAvailable else {
-            finish(request.id, NetworkResponse(status: 0, error: "The extension that asked is not installed."))
+            host.answer(request.id, with: NetworkResponse(status: 0, error: "The extension that asked is not installed."))
             return
         }
         let manifest = member.package.manifest
@@ -166,7 +147,7 @@ public final class ViewerView: NSView {
                 request, for: manifest, key: { lookup?(origin, $0) }, transport: transport
             )
             // A script gets no Image output, so a picture it fetched is not kept.
-            self?.finish(id, answer, keepsPicture: false)
+            self?.host.answer(id, with: answer, keepsPicture: false)
         }
     }
 
@@ -174,26 +155,26 @@ public final class ViewerView: NSView {
     var unsplashKey: () -> String? = { AIKeys.shared.key(account: AIKeys.unsplash) }
 
     /// A request of the Unsplash Photo patch: to Unsplash's API only, with the person's key.
-    private func sendToUnsplash(_ request: NetworkRequest) {
+    private func signedForUnsplash(_ request: NetworkRequest) -> NetworkRequest? {
         guard let key = unsplashKey() else {
-            return finish(request.id, NetworkResponse(status: 0, error: "Add an Unsplash access key in Settings > AI to find photos."))
+            host.answer(request.id, with: NetworkResponse(status: 0, error: "Add an Unsplash access key in Settings > AI to find photos."))
+            return nil
         }
         guard var signed = Unsplash.signed(request, key: key) else {
-            return finish(request.id, NetworkResponse(status: 0, error: "Only Unsplash's own API can be asked."))
+            host.answer(request.id, with: NetworkResponse(status: 0, error: "Only Unsplash's own API can be asked."))
+            return nil
         }
         signed.service = nil
-        let id = request.id
-        PrototypeNetwork.send(signed) { [weak self] answer in self?.finish(id, answer) }
+        return signed
     }
 
     private var services: DeviceServices?
-    private var arrivalObserver: NSObjectProtocol?
     private var isActive = true
 
     var hasDisplayLink: Bool { link != nil }
     var hasModifierMonitor: Bool { modifierMonitor != nil }
     var hasOcclusionObserver: Bool { occlusionObserver != nil }
-    var hasArrivalObserver: Bool { arrivalObserver != nil }
+    var hasArrivalObserver: Bool { host.listensForWebAssets }
     var activeDeviceCapabilities: Set<DeviceCapability> { services?.activeCapabilities ?? [] }
 
     isolated deinit {
@@ -214,6 +195,13 @@ public final class ViewerView: NSView {
         services?.sync(usesDevice && isVisibleOnScreen ? runtime.capabilities : [])
     }
 
+    /// An extension was installed, updated or switched off: what patches do changed.
+    func registryChanged() {
+        host.update(registry: store.runtimeRegistry)
+        syncDevice()
+        wake()
+    }
+
     /// Suspends or resumes live hardware, timers and video while the Viewer stays in its
     /// window (for example when the floating Viewer panel hides or shows).
     public func setActive(_ active: Bool) {
@@ -225,9 +213,9 @@ public final class ViewerView: NSView {
             ai.quiet()
             stopDisplayLink()
             removeModifierMonitor()
-            if renderer.playsVideo {
-                renderer.playsVideo = false
-                renderer.render(runtime.resolved)
+            if host.playsVideo {
+                host.playsVideo = false
+                host.renderer.render(runtime.resolved)
             }
         } else {
             syncVisibility()
@@ -236,12 +224,14 @@ public final class ViewerView: NSView {
     }
 
     /// Tears down all live resources owned by this Viewer: hardware services, AI calls,
-    /// display link, active recording, event monitors and observers.
+    /// requests in flight, display link, active recording, event monitors and observers.
+    /// The store's live values and replays pass to the Viewer opened before it, if any.
     public func stop() {
         isActive = false
         releasePressedKeys()
         services?.stop()
         ai.stopAll()
+        host.stop()
         stopDisplayLink()
         if let activeRecorder = recorder {
             recorder = nil
@@ -257,11 +247,7 @@ public final class ViewerView: NSView {
             NotificationCenter.default.removeObserver(occlusionObserver)
             self.occlusionObserver = nil
         }
-        if let arrivalObserver {
-            NotificationCenter.default.removeObserver(arrivalObserver)
-            self.arrivalObserver = nil
-        }
-        renderer.playsVideo = false
+        store.detach(ObjectIdentifier(self), runtime: host.runtime, renderer: ObjectIdentifier(host.renderer))
     }
 
     @available(*, unavailable)
@@ -281,15 +267,15 @@ public final class ViewerView: NSView {
     public func update(document: PaperModel.Document, restartToken: Int) {
         if restartToken != self.restartToken {
             self.restartToken = restartToken
-            // Starting over is the person's call: what the assistant was showing ends.
+            // Starting over is the person's call: what the assistant was showing ends, and
+            // so does what AI patches were doing (an answer, speech, a recording).
             cancelReplay()
-            runtime.update(document: document)
-            // On the screen the person asked to preview from, or the first.
-            runtime.startPage = store.previewScreen
-            runtime.restart()
-        } else {
-            runtime.update(document: document)
+            queuedTouches = []
+            ai.stopAll()
         }
+        // On a new token the host starts over, on the screen the person asked to preview
+        // from or the first, and cancels the requests still in flight.
+        host.update(document: document, restartToken: restartToken, startScreen: store.previewScreen)
         syncDevice()
         needsLayout = true
         wake()
@@ -299,24 +285,11 @@ public final class ViewerView: NSView {
 
     public override func layout() {
         super.layout()
-        let screen = runtime.resolved.size
-        guard let fit = Viewport.fit(
-            screen: CGSize(width: screen.width, height: screen.height), in: bounds, fills: fillsWindow
-        ) else { return }
-        scale = fit.scale
-        origin = fit.origin
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        renderer.rootLayer.frame = bounds
-        CATransaction.commit()
-        // Changing the pixel density redraws every text and symbol layer. While the window
-        // is being dragged to a new size that would happen on each step, so the density
-        // stays put until the drag ends and the picture is only scaled.
-        if !inLiveResize {
-            renderer.contentsScale = (window?.backingScaleFactor ?? 2) * max(scale, 0.5)
-        }
-        renderer.setViewport(scale: scale, offset: origin)
-        renderer.render(runtime.resolved)
+        // While the window is being dragged to a new size the pixel density stays put until
+        // the drag ends and the picture is only scaled.
+        host.layout(
+            in: bounds, fills: fillsWindow, backingScale: window?.backingScaleFactor ?? 2, keepsDensity: inLiveResize
+        )
         placeAgentBadge()
     }
 
@@ -346,7 +319,7 @@ public final class ViewerView: NSView {
             services?.stop()
             ai.stopAll()
             stopDisplayLink()
-            renderer.playsVideo = false
+            host.playsVideo = false
         }
     }
 
@@ -389,21 +362,15 @@ public final class ViewerView: NSView {
             releasePressedKeys()
             removeModifierMonitor()
         }
-        if renderer.playsVideo != shown {
+        if host.playsVideo != shown {
             // Out of sight, nothing speaks or listens.
             if shown { ai.hidden = false } else { ai.quiet() }
-            renderer.playsVideo = shown
-            renderer.render(runtime.resolved)
+            host.playsVideo = shown
+            host.renderer.render(runtime.resolved)
         } else if !shown {
             ai.quiet()
         }
         if shown { wake() }
-    }
-
-    private func finish(_ id: UUID, _ response: NetworkResponse, keepsPicture: Bool = true) {
-        // An answer that is a picture is kept for the patch's Image output to name.
-        runtime.complete(id, with: pictures.settle(response, for: id, keepsPicture: keepsPicture))
-        wake()
     }
 
     /// Asks, once per provider while this Viewer is open, whether the prototype may use the
@@ -454,29 +421,29 @@ public final class ViewerView: NSView {
         lastTimestamp = link.targetTimestamp
         // A frame the display link draws is only shown: the main thread does not wait for
         // the GPU to finish it, unless it is being recorded, which reads it back at once.
-        renderer.waitsForGPU = recorder != nil
-        advance(by: dt, recordingAt: CACurrentMediaTime() - recordingStart)
-        renderer.waitsForGPU = true
+        advance(by: dt, recordingAt: CACurrentMediaTime() - recordingStart, waits: recorder != nil)
         // A touch that just lifted is still fading out of the recording.
-        if !runtime.needsAnotherFrame, lifted == nil, !isReplaying, agentFade == nil {
+        if !runtime.needsAnotherFrame, lifted == nil, !isReplaying, agentFade == nil, queuedTouches.isEmpty {
             link.isPaused = true
         }
     }
 
-    /// Advances the prototype and draws the result. Also used for snapshots and tests.
-    /// A recording normally runs on the wall clock, so pauses in the prototype are pauses
-    /// in the movie. Without `recordingAt` it runs on the prototype's own time instead.
-    public func advance(by dt: Double, recordingAt: Double? = nil) {
+    /// Advances the prototype and draws the result. Also used for tests and `papertool
+    /// record`. A recording normally runs on the wall clock, so pauses in the prototype are
+    /// pauses in the movie. Without `recordingAt` it runs on the prototype's own time
+    /// instead. A screen whose size changed (an edit, a patch) is fitted again.
+    public func advance(by dt: Double, recordingAt: Double? = nil, waits: Bool = true) {
         // A replay runs the prototype on its own clock, a sixtieth at a time, exactly as the
         // run it shows did. Otherwise time is what has passed on the display.
         if let ticks = playReplay(dt) {
-            for _ in 0..<ticks { runtime.tick(dt: ViewerSnapshot.frameLength) }
+            host.step(frames: ticks, of: ViewerSnapshot.frameLength, waits: waits)
         } else {
-            runtime.tick(dt: dt)
+            host.step(dt: dt, waits: waits)
         }
-        for effect in runtime.takeEffects() where usesDevice { services?.perform(effect) }
-        renderer.render(runtime.resolved)
-        store.frameDidTick()
+        // What a `tap(at:)` has still to send, seen on the next frame.
+        if !queuedTouches.isEmpty { runtime.send(queuedTouches.removeFirst()) }
+        // Only the Viewer whose runtime the store shows feeds the patch graph its frames.
+        if store.runtime === runtime { store.frameDidTick() }
         if let recorder, let layer {
             recordedTime += dt
             // On screen the pointer's finger is a cursor, which no movie contains, and its
@@ -570,11 +537,19 @@ public final class ViewerView: NSView {
         lifted = (positions, Self.touchLinger)
     }
 
+    /// Touches `tap(at:)` has yet to send, one after each frame.
+    private var queuedTouches: [InputEvent] = []
+
     /// A tap that did not come from the mouse (a script or `papertool`), shown in a movie
-    /// like any other.
+    /// like any other. The finger is down for one frame and lifts on the next, as in
+    /// `ViewerSnapshot`, so a tap here does what the assistant's tap did there.
     public func tap(at point: Point2) {
-        runtime.send(.touchDown(point))
-        runtime.send(.touchUp(point))
+        if queuedTouches.isEmpty {
+            runtime.send(.touchDown(point))
+        } else {
+            queuedTouches.append(.touchDown(point))
+        }
+        queuedTouches.append(.touchUp(point))
         fingersLifted([viewPoint(point)])
         wake()
     }
@@ -1173,20 +1148,6 @@ public final class ViewerView: NSView {
         guard let key = keyName(event), pressedKeys.remove(key) != nil else { return }
         runtime.send(.keyUp(key))
         wake()
-    }
-}
-
-struct ViewerRepresentable: NSViewRepresentable {
-    let store: DocumentStore
-    let document: PaperModel.Document
-    let restartToken: Int
-
-    func makeNSView(context: Context) -> ViewerView {
-        ViewerView(store: store)
-    }
-
-    func updateNSView(_ view: ViewerView, context: Context) {
-        view.update(document: document, restartToken: restartToken)
     }
 }
 

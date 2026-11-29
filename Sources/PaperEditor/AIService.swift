@@ -112,7 +112,8 @@ final class AIKeys {
 /// models go to `apple`, on this Mac, with no key and no question.
 final class AIService {
     let keys: AIKeys
-    let apple = AppleIntelligence()
+    /// The prototype host's, in the Viewer, so a restart or a hidden Viewer stops it once.
+    let apple: AppleIntelligence
     /// Hands an update to the runtime, then draws a frame.
     var deliver: (UUID, AIUpdate) -> Void = { _, _ in } {
         didSet { apple.deliver = deliver }
@@ -144,8 +145,9 @@ final class AIService {
     private var playerEnds: [UUID: PlayerEnd] = [:]
     private var recorders: [UUID: AVAudioRecorder] = [:]
 
-    init(keys: AIKeys = .shared) {
+    init(keys: AIKeys = .shared, apple: AppleIntelligence = AppleIntelligence()) {
         self.keys = keys
+        self.apple = apple
     }
 
     func handle(_ request: AIRequest) {

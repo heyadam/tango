@@ -423,7 +423,18 @@ import PaperModel
             colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0
         )!
         view.layer?.render(in: NSGraphicsContext(bitmapImageRep: shown)!.cgContext)
-        #expect(hidden?.representation(using: .png, properties: [:]) == shown.representation(using: .png, properties: [:]))
+        // The pixels, not the files: the hidden run's picture is sRGB, this one the device's.
+        #expect(hidden.flatMap(pixels) == pixels(shown))
+    }
+
+    /// A picture's pixels as sRGB bytes, whatever space it is in.
+    private func pixels(_ bitmap: NSBitmapImageRep) -> Data? {
+        guard let image = bitmap.cgImage, let context = CGContext(
+            data: nil, width: image.width, height: image.height, bitsPerComponent: 8, bytesPerRow: image.width * 4,
+            space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ) else { return nil }
+        context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+        return context.makeImage()?.dataProvider?.data as Data?
     }
 
     @Test func theReplayIsInStepWithTheHiddenRunEvenMidAnimation() throws {

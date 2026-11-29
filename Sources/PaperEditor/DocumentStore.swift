@@ -214,8 +214,35 @@ public final class DocumentStore {
     public private(set) var assistantFocusRequest = 0
     public func requestAssistantFocus() { assistantFocusRequest += 1 }
 
-    /// Set by the Viewer: plays steps on the prototype for the person to watch.
+    /// Plays steps on the prototype for the person to watch, in place of the newest Viewer:
+    /// for tests that only count what was handed over.
     @ObservationIgnored var onReplay: (([ViewerSnapshot.Step], LayerID?) -> Void)?
+
+    /// The Viewers running this document, oldest first. The newest is the one whose runtime
+    /// feeds the patch graph its live values (`runtime`) and plays the assistant's replays;
+    /// when it closes, the one before takes over, so a second Viewer never leaves the first
+    /// cut off. Every one hears of new patch definitions.
+    @ObservationIgnored private var viewers: [(id: ObjectIdentifier, view: WeakViewer)] = []
+    struct WeakViewer { weak var view: ViewerView? }
+
+    /// A Viewer started running this document.
+    func attach(_ viewer: ViewerView) {
+        let id = ObjectIdentifier(viewer)
+        viewers.removeAll { $0.id == id || $0.view.view == nil }
+        viewers.append((id, WeakViewer(view: viewer)))
+        runtime = viewer.runtime
+    }
+
+    /// A Viewer closed. Takes its runtime, which outlives it a moment in `deinit`, and the
+    /// renderer whose drawn fonts and icons it reported.
+    func detach(_ id: ObjectIdentifier, runtime closed: Runtime, renderer: ObjectIdentifier) {
+        viewers.removeAll { $0.id == id || $0.view.view == nil }
+        if runtime === closed { runtime = viewers.last?.view.view?.runtime }
+        setDrawnWebAssets([], by: renderer)
+    }
+
+    /// The Viewers that run this document now, oldest first.
+    var runningViewers: [ViewerView] { viewers.compactMap(\.view.view) }
 
     /// Shows in the Viewer what an agent just did to its own copy of the prototype. Only
     /// when there is something to watch: the Viewer is open, the setting is on, and the
@@ -229,7 +256,8 @@ public final class DocumentStore {
             }
         }
         guard touches, showsViewer, ViewerView.showsAssistantTouches else { return }
-        onReplay?(steps, start)
+        if let onReplay { return onReplay(steps, start) }
+        runningViewers.last?.replay(steps, from: start)
     }
 
     /// Bumped a few times a second while the prototype runs, so views showing live values refresh.
@@ -250,8 +278,6 @@ public final class DocumentStore {
     /// Counts changes of the patch definitions themselves, as when an extension is
     /// installed or switched off, so what shows them is drawn again.
     public private(set) var registryRevision = 0
-    /// Tells the Viewer that the definitions changed.
-    @ObservationIgnored var onRegistryChange: (() -> Void)?
     /// The patch definitions, plus the ports of this document's components.
     public var registry: PatchRegistry {
         _ = registryRevision
@@ -277,15 +303,21 @@ public final class DocumentStore {
     @ObservationIgnored var propertyDropOwners: [ViewInput: ObjectIdentifier] = [:]
 
     public init(package: DocumentPackage = DocumentPackage(), registry: PatchRegistry = .standard) {
-        var document = package.document
-        document.normalize(measure: registry.with(components: document.components).height)
-        registry.settlePublished(in: &document)
-        self.fullDocument = document
+        self.fullDocument = Self.settled(package.document, registry: registry)
         self.assets = package.assets
         self.baseRegistry = registry
         self.copies = package.extensions
         FontBook.register(assets: package.assets)
         remember(registry.extensions)
+    }
+
+    /// A document as a store holds it, normalized and with its published ports settled:
+    /// what a prototype of it runs, for one run without a store (`ViewerSnapshot`).
+    static func settled(_ document: Document, registry: PatchRegistry) -> Document {
+        var document = document
+        document.normalize(measure: registry.with(components: document.components).height)
+        registry.settlePublished(in: &document)
+        return document
     }
 
     /// The best copy known of each extension, by id: the one the document came with, or
@@ -391,7 +423,7 @@ public final class DocumentStore {
         baseRegistry = registry
         registryCache = nil
         registryRevision += 1
-        onRegistryChange?()
+        for viewer in runningViewers { viewer.registryChanged() }
     }
 
     // MARK: Editing inside a component
