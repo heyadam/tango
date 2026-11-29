@@ -53,8 +53,8 @@ Status legend: `[ ]` Todo · `[~]` In Progress · `[x]` Done · `[-]` Deferred
 | **W3.3** | 3 | Parameterize `DocumentCommands` & Eliminate Selection-Hijacking in `AssistantToolbox` | `[x]` | W3.1, W3.4–W3.5 | After W2.5 — merged `655f763` (full suite + 300 seeds pass) |
 | **W3.4** | 3 | Consolidate AI HTTP/SSE Stacks & Canonicalize `sidecar.mjs` Tool Schemas | `[x]` | W3.1, W3.3, W3.5 | After W1.1 & W2.1 — merged `d82a82a` (1,106 tests pass) |
 | **W3.5** | 3 | Build, Test Isolation, Performance Test Hygiene & GitHub CI | `[x]` | W3.1, W3.3–W3.4 | After W3.2 — merged `7cd8c72` (1,122 tests, both schemes build; CI unrun) |
-| **W4.1** | 4 | Unify `ViewerSnapshot` & `ViewerView` onto `PrototypeHost` | `[ ]` | W4.2 | After W1.5, W2.4 |
-| **W4.2** | 4 | Extract `.metal` Shaders out of `SceneRenderer.swift` for Compile-Time Checking | `[ ]` | W4.1 | After W2.4 |
+| **W4.1** | 4 | Unify `ViewerSnapshot` & `ViewerView` onto `PrototypeHost` | `[~]` | W4.2 | branch `wave-4`, Claude subagent |
+| **W4.2** | 4 | Extract `.metal` Shaders out of `SceneRenderer.swift` for Compile-Time Checking | `[~]` | W4.1 | branch `wave-4`, Claude subagent |
 | **W4.3** | 4 | iOS `PaperPlayer` Lifecycle, Backgrounding, Main-Thread Jank & Missing Features | `[ ]` | W4.2 | After W4.1 |
 
 ---
