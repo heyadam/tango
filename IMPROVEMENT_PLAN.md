@@ -50,7 +50,7 @@ Status legend: `[ ]` Todo · `[~]` In Progress · `[x]` Done · `[-]` Deferred
 | **W2.5** | 2 | `AssistantToolbox` Bugfixes & `DocumentStore` Transaction/Leak Fixes | `[x]` | W2.1–W2.4 | Merged `1b63076` (full suite pass) |
 | **W3.1** | 3 | Slim `AGENTS.md` (176 KB → <15 KB + `docs/*.md`) | `[ ]` | W3.2–W3.5 | |
 | **W3.2** | 3 | Extract `PaperGallery` out of `PaperEngine` + Move `PatchGuide` & `Reference*` | `[x]` | W3.1 | Run alone for `Package.swift` — merged `ea7072b` (1,116 tests, Tango + TangoPlayer builds pass) |
-| **W3.3** | 3 | Parameterize `DocumentCommands` & Eliminate Selection-Hijacking in `AssistantToolbox` | `[~]` | W3.1, W3.4–W3.5 | After W2.5 — Claude subagent running |
+| **W3.3** | 3 | Parameterize `DocumentCommands` & Eliminate Selection-Hijacking in `AssistantToolbox` | `[x]` | W3.1, W3.4–W3.5 | After W2.5 — merged `655f763` (full suite + 300 seeds pass) |
 | **W3.4** | 3 | Consolidate AI HTTP/SSE Stacks & Canonicalize `sidecar.mjs` Tool Schemas | `[x]` | W3.1, W3.3, W3.5 | After W1.1 & W2.1 — merged `d82a82a` (1,106 tests pass) |
 | **W3.5** | 3 | Build, Test Isolation, Performance Test Hygiene & GitHub CI | `[~]` | W3.1, W3.3–W3.4 | After W3.2 — Claude subagent running |
 | **W4.1** | 4 | Unify `ViewerSnapshot` & `ViewerView` onto `PrototypeHost` | `[ ]` | W4.2 | After W1.5, W2.4 |
@@ -338,9 +338,9 @@ All 6 packages in Wave 1 touch mostly disjoint files and can be executed in para
 ### W3.3 — Parameterize `DocumentCommands` & Eliminate Selection-Hijacking
 **Files:** `Sources/PaperEditor/DocumentCommands.swift`, `Sources/PaperEditor/AssistantToolbox.swift`, `Sources/PaperEditor/CanvasView.swift`, `Sources/PaperEditor/LayerListView.swift`, `Sources/PaperEditor/Screens.swift`
 
-- [ ] Add explicit-ID overloads on `DocumentStore` (`groupViews(_ ids:)`, `deleteViews(_ ids:)`, `deletePatches(_ ids:)`, `addView(_:into:at:...)`, `moveView(_:toParent:at:)`, `insertComponent(_:into:at:...)`) and have the selection-based UI commands delegate to them.
-- [ ] Update `AssistantToolbox` (`group_views`, `delete_patch`, `add_view`, `move_view`, `insert_component`, `insert_template`), `CanvasView`, and `LayerListView` to call the explicit-ID commands directly — never mutating `store.selectedLayers`/`selectedNodes`/`openView` as an implicit parameter, and collapsing multi-pass insert-remove-reinsert sequences into a single `apply`/`normalize` pass.
-- [ ] Deduplicate `freePatchPosition()` / `freeSpot(inLevel:)` and ensure rollback in `AssistantToolbox.apply` restores `fullDocument` cleanly (including any adopted library components/assets).
+- [x] Add explicit-ID overloads on `DocumentStore` (`groupViews(_ ids:)`, `deleteViews(_ ids:)`, `deletePatches(_ ids:)`, `addView(_:into:at:...)`, `moveView(_:toParent:at:)`, `insertComponent(_:into:at:...)`) and have the selection-based UI commands delegate to them.
+- [x] Update `AssistantToolbox` (`group_views`, `delete_patch`, `add_view`, `move_view`, `insert_component`, `insert_template`), `CanvasView`, and `LayerListView` to call the explicit-ID commands directly — never mutating `store.selectedLayers`/`selectedNodes`/`openView` as an implicit parameter, and collapsing multi-pass insert-remove-reinsert sequences into a single `apply`/`normalize` pass.
+- [x] Deduplicate `freePatchPosition()` / `freeSpot(inLevel:)` and ensure rollback in `AssistantToolbox.apply` restores `fullDocument` cleanly (including any adopted library components/assets).
 
 ---
 
@@ -425,3 +425,4 @@ _Subagents: append a one-line entry here whenever a Work Package completes._
 | 2026-11-29 | Wave 2 | Combined at `3d94632` + merge fix (W2.5's missing-scope early return vs W2.2's new `edited` return type): `swift test` 1,116 tests, `TANGO_RANDOM_SEEDS=300` RandomizedTests, TangoPlayer iOS build all pass. |
 | 2026-11-29 | W3.4 | `d82a82a`: shared `EventStream` for AIService + ChatTransport (Generate Text now sends OpenAI effort), sidecar tools built from `AgentServer.tools` sent in `start` (checked against installed zod/SDK without calling Claude), AIKeys drops hints only when the keychain says the key is gone, text model ids live only in `AIRequest`; 5 new tests, full suite pass. |
 | 2026-11-29 | W3.2 | `ea7072b`: new `PaperGallery` target (examples, iOS shelf `Library/`, Reference cases, `Media/Sunset.mov`); `PatchGuide` → PaperEditor; PaperRender/PaperHost don't depend on it; `Catalogs/` and `ComponentShelf` stay in PaperEngine; LibraryIDTests unchanged, full suite + both Xcode builds pass. |
+| 2026-11-29 | W3.3 | `655f763`: explicit-id store commands (UI commands delegate, same selection), toolbox never moves selection/open view except `open_view`, `insert_component` is one change, `DocumentStore.Snapshot` rollback restores components + assets. Behaviour: parentless views in a batch go to the batch's last-used screen. `insertTemplate`'s second apply kept (layout positions). 5 new tests. |
