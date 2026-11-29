@@ -79,15 +79,18 @@ final class SceneModels {
             let count = mesh.vertexCount
             guard buffer.length >= count * SceneGeometry.stride else { continue }
             var base = SceneMesh()
-            let bytes = buffer.map().bytes
-            base.positions.reserveCapacity(count)
-            for index in 0..<count {
-                let numbers = bytes.advanced(by: index * SceneGeometry.stride).assumingMemoryBound(to: Float.self)
-                var normal = SIMD3(numbers[3], numbers[4], numbers[5])
-                let length = simd_length(normal)
-                normal = length.isFinite && length > 1e-6 ? normal / length : SIMD3(0, 1, 0)
-                // A picture's rows run downwards and a model's coordinates upwards.
-                base.add(SIMD3(numbers[0], numbers[1], numbers[2]), normal, SIMD2(numbers[6], 1 - numbers[7]))
+            let vertexMap = buffer.map()
+            withExtendedLifetime(vertexMap) {
+                let bytes = vertexMap.bytes
+                base.positions.reserveCapacity(count)
+                for index in 0..<count {
+                    let numbers = bytes.advanced(by: index * SceneGeometry.stride).assumingMemoryBound(to: Float.self)
+                    var normal = SIMD3(numbers[3], numbers[4], numbers[5])
+                    let length = simd_length(normal)
+                    normal = length.isFinite && length > 1e-6 ? normal / length : SIMD3(0, 1, 0)
+                    // A picture's rows run downwards and a model's coordinates upwards.
+                    base.add(SIMD3(numbers[0], numbers[1], numbers[2]), normal, SIMD2(numbers[6], 1 - numbers[7]))
+                }
             }
             let transform = MDLTransform.globalTransform(with: mesh, atTime: 0)
             for case let submesh as MDLSubmesh in mesh.submeshes ?? [] where submesh.geometryType == .triangles {
@@ -98,21 +101,26 @@ final class SceneModels {
                 guard triangles <= SceneModels.mostTriangles else { return Model(problem: "The model has too many triangles for a scene.") }
                 // A part holds only the points its own triangles use: a mesh cut into many
                 // parts is not copied whole into each.
-                let numbers = UnsafeBufferPointer(start: indices.map().bytes.assumingMemoryBound(to: UInt32.self), count: indexCount)
-                guard numbers.allSatisfy({ Int($0) < count }) else { continue }
-                var part = SceneMesh()
-                var moved: [UInt32: UInt32] = [:]
-                part.indices.reserveCapacity(indexCount)
-                for index in numbers {
-                    if let known = moved[index] {
-                        part.indices.append(known)
-                    } else {
-                        let place = Int(index)
-                        let new = part.add(base.positions[place], base.normals[place], base.uvs[place])
-                        moved[index] = new
-                        part.indices.append(new)
+                let indexMap = indices.map()
+                let part: SceneMesh? = withExtendedLifetime(indexMap) {
+                    let numbers = UnsafeBufferPointer(start: indexMap.bytes.assumingMemoryBound(to: UInt32.self), count: indexCount)
+                    guard numbers.allSatisfy({ Int($0) < count }) else { return nil }
+                    var part = SceneMesh()
+                    var moved: [UInt32: UInt32] = [:]
+                    part.indices.reserveCapacity(indexCount)
+                    for index in numbers {
+                        if let known = moved[index] {
+                            part.indices.append(known)
+                        } else {
+                            let place = Int(index)
+                            let new = part.add(base.positions[place], base.normals[place], base.uvs[place])
+                            moved[index] = new
+                            part.indices.append(new)
+                        }
                     }
+                    return part
                 }
+                guard let part else { continue }
                 points += part.positions.count
                 guard points <= SceneModels.mostPoints else { return Model(problem: "The model has too many points for a scene.") }
                 guard part.isSound else { continue }
