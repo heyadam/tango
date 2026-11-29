@@ -18,6 +18,9 @@ final class ViewerPanelController: NSObject, NSWindowDelegate {
     private var artboardSize = Size2(width: 390, height: 844)
     private var hasPlaced = false
 
+    var viewerView: ViewerView { viewer }
+    var viewerPanel: NSPanel { panel }
+
     private static let autosaveName = "TangoViewer"
 
     init(store: DocumentStore, keys: ExtensionKeys? = nil) {
@@ -26,6 +29,7 @@ final class ViewerPanelController: NSObject, NSWindowDelegate {
         // The Viewer the person watches is the one whose requests may carry their keys.
         viewer.keyLookup = keys?.lookup
         viewer.fillsWindow = true
+        viewer.setActive(false)
         viewer.usesDevice = true
         panel = NSPanel(
             contentRect: CGRect(x: 0, y: 0, width: 300, height: 650),
@@ -81,8 +85,17 @@ final class ViewerPanelController: NSObject, NSWindowDelegate {
                 _ = panel
                 save.begin { response in
                     if response == .OK, let destination = save.url {
-                        try? FileManager.default.removeItem(at: destination)
-                        try? FileManager.default.moveItem(at: movie, to: destination)
+                        do {
+                            try Self.exportRecording(from: movie, to: destination)
+                        } catch {
+                            try? FileManager.default.removeItem(at: movie)
+                            let alert = NSAlert()
+                            alert.alertStyle = .warning
+                            alert.messageText = "Could not save recording"
+                            alert.informativeText = error.localizedDescription
+                            alert.addButton(withTitle: "OK")
+                            alert.runModal()
+                        }
                     } else {
                         try? FileManager.default.removeItem(at: movie)
                     }
@@ -96,6 +109,44 @@ final class ViewerPanelController: NSObject, NSWindowDelegate {
                 store.isRecording = true
             } catch {
                 NSSound.beep()
+            }
+        }
+    }
+
+    /// Moves a recorded movie into `destination` atomically, preserving any existing file at
+    /// `destination` if replacement fails and falling back to staging+copy across volumes.
+    static func exportRecording(from source: URL, to destination: URL, fileManager: FileManager = .default) throws {
+        guard source.standardizedFileURL != destination.standardizedFileURL else { return }
+        let parent = destination.deletingLastPathComponent()
+        if fileManager.fileExists(atPath: destination.path) {
+            do {
+                _ = try fileManager.replaceItemAt(destination, withItemAt: source)
+                return
+            } catch {
+                let staging = parent.appendingPathComponent(".\(destination.lastPathComponent).\(UUID().uuidString)")
+                do {
+                    try fileManager.copyItem(at: source, to: staging)
+                    _ = try fileManager.replaceItemAt(destination, withItemAt: staging)
+                    try? fileManager.removeItem(at: source)
+                    return
+                } catch {
+                    try? fileManager.removeItem(at: staging)
+                    throw error
+                }
+            }
+        } else {
+            do {
+                try fileManager.moveItem(at: source, to: destination)
+            } catch {
+                let staging = parent.appendingPathComponent(".\(destination.lastPathComponent).\(UUID().uuidString)")
+                do {
+                    try fileManager.copyItem(at: source, to: staging)
+                    try fileManager.moveItem(at: staging, to: destination)
+                    try? fileManager.removeItem(at: source)
+                } catch {
+                    try? fileManager.removeItem(at: staging)
+                    throw error
+                }
             }
         }
     }
@@ -123,17 +174,24 @@ final class ViewerPanelController: NSObject, NSWindowDelegate {
     @objc private func hostStateChanged(_ notification: Notification) {
         if notification.name == NSWindow.didBecomeMainNotification { DocumentStore.current = store }
         if notification.name == NSWindow.willCloseNotification {
-            panel.orderOut(nil)
+            hide()
             return
         }
         // Let the change of main window finish before looking at it.
         DispatchQueue.main.async { [weak self] in self?.syncVisibility() }
     }
 
+    func hide() {
+        if panel.isVisible { panel.orderOut(nil) }
+        viewer.setActive(false)
+    }
+
     func close() {
         NotificationCenter.default.removeObserver(self)
         panel.delegate = nil
         panel.orderOut(nil)
+        viewer.stop()
+        panel.contentView = nil
     }
 
     /// The window keeps the screen's proportions, so the prototype always fills it.
@@ -168,7 +226,7 @@ final class ViewerPanelController: NSObject, NSWindowDelegate {
 
     private func syncVisibility() {
         guard let host, wantsShown, !host.isMiniaturized else {
-            if panel.isVisible { panel.orderOut(nil) }
+            hide()
             return
         }
         guard host.isVisible else {
@@ -178,14 +236,16 @@ final class ViewerPanelController: NSObject, NSWindowDelegate {
         // Another document in front has its own Viewer.
         let mainWindow = NSApp.mainWindow
         if let mainWindow, mainWindow !== host {
-            if panel.isVisible { panel.orderOut(nil) }
+            hide()
             return
         }
         place(over: host)
         if !panel.isVisible { panel.orderFront(nil) }
+        viewer.setActive(true)
     }
 
     func windowWillClose(_ notification: Notification) {
+        viewer.setActive(false)
         store.showsViewer = false
     }
 }

@@ -534,6 +534,12 @@ public struct PaperExtension: Hashable, Sendable, Identifiable {
     /// Reads the folder at `url`. Hidden files are left out; a link to somewhere else is
     /// refused, since it would be copied into every document that uses the extension.
     public init(contentsOf url: URL) throws {
+        // Check the root URL itself without following a trailing slash or resolving symlinks.
+        let rootCheck = URL(fileURLWithPath: url.path, isDirectory: false)
+        if let rootInfo = try? rootCheck.resourceValues(forKeys: [.isSymbolicLinkKey]),
+           rootInfo.isSymbolicLink == true {
+            throw ExtensionProblem("\"\(url.lastPathComponent)\" is a link. An extension holds only its own files.")
+        }
         var files: [String: Data] = [:]
         var total = 0
         func read(_ directory: URL, prefix: String) throws {
@@ -551,13 +557,25 @@ public struct PaperExtension: Hashable, Sendable, Identifiable {
                 if info.isDirectory == true {
                     try read(child, prefix: name + "/")
                 } else if info.isRegularFile == true {
-                    // Its size is asked for first: a folder with one enormous file in it is
-                    // refused without that file being read.
-                    total += info.fileSize ?? 0
-                    guard files.count < PaperExtension.mostFiles, total <= PaperExtension.largestSize else {
+                    guard files.count < PaperExtension.mostFiles else {
                         throw ExtensionProblem("This folder is too large to be an extension.")
                     }
-                    files[name] = try Data(contentsOf: child)
+                    let remaining = PaperExtension.largestSize - total
+                    // Its size is asked for first: a folder with one enormous file in it is
+                    // refused without that file being read.
+                    if let reported = info.fileSize, reported > remaining {
+                        throw ExtensionProblem("This folder is too large to be an extension.")
+                    }
+                    // Also enforce the byte cap against actual bytes read so a file that
+                    // grows after stat cannot bypass the limit or exhaust memory.
+                    let handle = try FileHandle(forReadingFrom: child)
+                    defer { try? handle.close() }
+                    let data = try handle.read(upToCount: remaining + 1) ?? Data()
+                    total += data.count
+                    guard total <= PaperExtension.largestSize else {
+                        throw ExtensionProblem("This folder is too large to be an extension.")
+                    }
+                    files[name] = data
                 }
             }
         }
@@ -568,7 +586,9 @@ public struct PaperExtension: Hashable, Sendable, Identifiable {
     /// Writes the extension as a folder at `url`, replacing what is there.
     public func write(to url: URL) throws {
         let manager = FileManager.default
-        let staging = url.deletingLastPathComponent().appendingPathComponent(".\(url.lastPathComponent).\(UUID().uuidString)")
+        let parent = url.deletingLastPathComponent()
+        try manager.createDirectory(at: parent, withIntermediateDirectories: true)
+        let staging = parent.appendingPathComponent(".\(url.lastPathComponent).\(UUID().uuidString)")
         try manager.createDirectory(at: staging, withIntermediateDirectories: true)
         do {
             for (path, data) in files {
@@ -576,8 +596,13 @@ public struct PaperExtension: Hashable, Sendable, Identifiable {
                 try manager.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
                 try data.write(to: file)
             }
-            if manager.fileExists(atPath: url.path) { try manager.removeItem(at: url) }
-            try manager.moveItem(at: staging, to: url)
+            if manager.fileExists(atPath: url.path) {
+                _ = try manager.replaceItemAt(url, withItemAt: staging)
+                // The staging folder is moved into place; anything left of it is removed.
+                if manager.fileExists(atPath: staging.path) { try? manager.removeItem(at: staging) }
+            } else {
+                try manager.moveItem(at: staging, to: url)
+            }
         } catch {
             try? manager.removeItem(at: staging)
             throw error

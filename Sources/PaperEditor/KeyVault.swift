@@ -8,8 +8,17 @@ import Synchronization
 /// written down beside it, in `ExtensionKeys`.
 public nonisolated protocol KeyVault: Sendable {
     func value(for account: String) -> String?
+    /// Reads the value for `account`, returning `nil` only when no item exists and throwing
+    /// on keychain authentication, lock, or I/O errors.
+    func readValue(for account: String) throws -> String?
     func set(_ value: String, for account: String) throws
     func remove(_ account: String) throws
+}
+
+public extension KeyVault {
+    nonisolated func readValue(for account: String) throws -> String? {
+        value(for: account)
+    }
 }
 
 /// The Mac's keychain: one generic password per key, in the login keychain, for this app.
@@ -24,9 +33,25 @@ public nonisolated struct KeychainVault: KeyVault {
     public let service: String
     public let label: String
 
+    struct Operations: Sendable {
+        var copyMatching: @Sendable (CFDictionary, UnsafeMutablePointer<CFTypeRef?>?) -> OSStatus = SecItemCopyMatching
+        var update: @Sendable (CFDictionary, CFDictionary) -> OSStatus = SecItemUpdate
+        var add: @Sendable (CFDictionary, UnsafeMutablePointer<CFTypeRef?>?) -> OSStatus = SecItemAdd
+        var delete: @Sendable (CFDictionary) -> OSStatus = SecItemDelete
+    }
+
+    private let ops: Operations
+
     public init(service: String = KeychainVault.service, label: String = "tango extension key") {
         self.service = service
         self.label = label
+        self.ops = Operations()
+    }
+
+    init(service: String = KeychainVault.service, label: String = "tango extension key", operations: Operations) {
+        self.service = service
+        self.label = label
+        self.ops = operations
     }
 
     private func query(_ account: String) -> [String: Any] {
@@ -37,38 +62,65 @@ public nonisolated struct KeychainVault: KeyVault {
         ]
     }
 
-    public func value(for account: String) -> String? {
+    public func readValue(for account: String) throws -> String? {
         var query = query(account)
         query[kSecReturnData as String] = true
         query[kSecMatchLimit as String] = kSecMatchLimitOne
         var found: CFTypeRef?
-        guard SecItemCopyMatching(query as CFDictionary, &found) == errSecSuccess, let data = found as? Data else { return nil }
-        return String(data: data, encoding: .utf8)
+        let status = ops.copyMatching(query as CFDictionary, &found)
+        if status == errSecItemNotFound { return nil }
+        guard status == errSecSuccess else { throw KeyProblem(status, action: "read") }
+        guard let data = found as? Data, let text = String(data: data, encoding: .utf8) else {
+            throw KeyProblem(errSecDecode, action: "read")
+        }
+        return text
+    }
+
+    public func value(for account: String) -> String? {
+        try? readValue(for: account)
     }
 
     public func set(_ value: String, for account: String) throws {
-        SecItemDelete(query(account) as CFDictionary)
-        var item = query(account)
-        item[kSecValueData as String] = Data(value.utf8)
-        item[kSecAttrLabel as String] = label
+        let base = query(account)
+        let attributes: [String: Any] = [
+            kSecValueData as String: Data(value.utf8),
+            kSecAttrLabel as String: label,
+            kSecAttrAccessible as String: kSecAttrAccessibleWhenUnlockedThisDeviceOnly,
+        ]
+        // Update in place first so a failed write never deletes an existing key.
+        let updated = ops.update(base as CFDictionary, attributes as CFDictionary)
+        if updated == errSecSuccess { return }
+        guard updated == errSecItemNotFound else { throw KeyProblem(updated) }
+        var item = base
+        for (key, val) in attributes { item[key] = val }
         // This Mac only: a key entered here is not carried to other devices.
         item[kSecAttrSynchronizable as String] = false
-        let status = SecItemAdd(item as CFDictionary, nil)
-        guard status == errSecSuccess else { throw KeyProblem(status) }
+        let added = ops.add(item as CFDictionary, nil)
+        guard added == errSecSuccess else { throw KeyProblem(added) }
     }
 
     public func remove(_ account: String) throws {
-        let status = SecItemDelete(query(account) as CFDictionary)
-        guard status == errSecSuccess || status == errSecItemNotFound else { throw KeyProblem(status) }
+        let status = ops.delete(query(account) as CFDictionary)
+        guard status == errSecSuccess || status == errSecItemNotFound else { throw KeyProblem(status, action: "remove") }
     }
 }
 
-public struct KeyProblem: LocalizedError, Sendable {
+public struct KeyProblem: LocalizedError, Sendable, Equatable {
+    public let status: OSStatus
     public let message: String
-    init(_ status: OSStatus) {
-        let said = SecCopyErrorMessageString(status, nil) as String?
-        message = "The keychain did not take the key" + (said.map { ": \($0)" } ?? ".")
+
+    /// Whether the failure indicates keychain authentication denial or a locked keychain,
+    /// rather than a missing item.
+    public var isAuthOrLockError: Bool {
+        status == errSecAuthFailed || status == errSecInteractionNotAllowed || status == errSecUserCanceled
     }
+
+    init(_ status: OSStatus, action: String = "take") {
+        self.status = status
+        let said = SecCopyErrorMessageString(status, nil) as String?
+        message = "The keychain did not \(action) the key" + (said.map { ": \($0)" } ?? ".")
+    }
+
     public var errorDescription: String? { message }
 }
 
@@ -123,7 +175,7 @@ public final class ExtensionKeys {
             guard let entry = entry(extensionID, secret.id), Set(secret.hosts).isSubset(of: entry.hosts) else { return nil }
             if let known = state.withLock({ $0.values[entry.account] }) { return known }
             // Read from the keychain once in a launch, and only when a request needs it.
-            guard let value = vault.value(for: entry.account) else { return nil }
+            guard let value = try? vault.readValue(for: entry.account) else { return nil }
             state.withLock { $0.values[entry.account] = value }
             return value
         }
@@ -155,17 +207,17 @@ public final class ExtensionKeys {
         return decoder
     }()
 
-    private func save() {
-        core.state.withLock { $0.entries = entries }
+    private func save(_ updatedEntries: [Entry]) throws {
         guard let file else { return }
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .iso8601
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         do {
-            try file.write(entries, encoder: encoder)
+            try file.write(updatedEntries, encoder: encoder)
             problem = nil
         } catch {
             problem = "Keys: \(error.localizedDescription)"
+            throw error
         }
     }
 
@@ -211,24 +263,62 @@ public final class ExtensionKeys {
     public func set(_ value: String, for secret: ExtensionManifest.Secret, of extensionID: String) throws {
         let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
-        let account = entry(for: secret, of: extensionID)?.account ?? UUID().uuidString
+        let existing = entry(for: secret, of: extensionID)
+        let account = existing?.account ?? UUID().uuidString
+        let previousValue = existing.flatMap { current in
+            core.state.withLock { $0.values[current.account] } ?? (try? core.vault.readValue(for: current.account))
+        }
         try core.vault.set(trimmed, for: account)
-        core.state.withLock { $0.values[account] = trimmed }
-        entries.removeAll { $0.account == account }
-        entries.append(Entry(extensionID: extensionID, secretID: secret.id, hosts: secret.hosts, savedAt: Date(), account: account))
-        save()
+        var updatedEntries = entries
+        updatedEntries.removeAll { $0.account == account }
+        updatedEntries.append(Entry(extensionID: extensionID, secretID: secret.id, hosts: secret.hosts, savedAt: Date(), account: account))
+        do {
+            try save(updatedEntries)
+        } catch {
+            // Roll back the vault write so a failed metadata save does not orphan a keychain item.
+            if let previousValue {
+                try? core.vault.set(previousValue, for: account)
+            } else if existing == nil {
+                try? core.vault.remove(account)
+            }
+            throw error
+        }
+        entries = updatedEntries
+        core.state.withLock {
+            $0.entries = updatedEntries
+            $0.values[account] = trimmed
+        }
     }
 
-    public func remove(_ entry: Entry) {
-        try? core.vault.remove(entry.account)
-        core.state.withLock { $0.values[entry.account] = nil }
-        entries.removeAll { $0.account == entry.account }
-        save()
+    public func remove(_ entry: Entry) throws {
+        let previousEntries = entries
+        var updatedEntries = previousEntries
+        updatedEntries.removeAll { $0.account == entry.account }
+        try save(updatedEntries)
+        do {
+            try core.vault.remove(entry.account)
+        } catch {
+            try? save(previousEntries)
+            throw error
+        }
+        entries = updatedEntries
+        core.state.withLock {
+            $0.entries = updatedEntries
+            $0.values[entry.account] = nil
+        }
     }
 
     /// Removes every key of an extension, as when it is uninstalled.
-    public func removeAll(of extensionID: String) {
-        for entry in entries where entry.extensionID == extensionID { remove(entry) }
+    public func removeAll(of extensionID: String) throws {
+        var firstError: (any Error)?
+        for entry in entries where entry.extensionID == extensionID {
+            do {
+                try remove(entry)
+            } catch {
+                if firstError == nil { firstError = error }
+            }
+        }
+        if let firstError { throw firstError }
     }
 
     /// Called when a version of an extension is installed: a key the new version no longer
@@ -236,7 +326,11 @@ public final class ExtensionKeys {
     public func settle(for package: PaperExtension) {
         for entry in entries where entry.extensionID == package.id {
             guard let secret = package.manifest.secret(entry.secretID), Set(secret.hosts).isSubset(of: entry.hosts) else {
-                remove(entry)
+                do {
+                    try remove(entry)
+                } catch {
+                    problem = "Keys: \(error.localizedDescription)"
+                }
                 continue
             }
         }

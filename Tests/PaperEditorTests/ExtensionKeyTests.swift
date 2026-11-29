@@ -58,7 +58,7 @@ import PaperModel
         try keys.set("second", for: secret, of: package.id)
         #expect(keys.entries.count == 1)
         #expect(keys.lookup(package.id, secret) == "second")
-        keys.remove(keys.entries[0])
+        try keys.remove(keys.entries[0])
         #expect(keys.lookup(package.id, secret) == nil)
         #expect(vault.isEmpty)
     }
@@ -232,5 +232,138 @@ import PaperModel
         }
         #expect(found.count == 50)
         #expect(found.allSatisfy { $0 == Self.value })
+    }
+
+    @Test func keychainVaultUpdatesInPlaceAndSetsAccessibility() throws {
+        struct State: Sendable {
+            var stored: [String: Data] = [:]
+            var accessible: [String: String] = [:]
+            var calls: [String] = []
+            var updateError: OSStatus?
+        }
+        let state = Shared(State())
+        let ops = KeychainVault.Operations(
+            copyMatching: { query, out in
+                let dict = query as NSDictionary
+                let account = dict[kSecAttrAccount as String] as? String ?? ""
+                return state.withLock { s in
+                    s.calls.append("copy")
+                    guard let data = s.stored[account] else { return errSecItemNotFound }
+                    out?.pointee = data as CFData
+                    return errSecSuccess
+                }
+            },
+            update: { query, attrs in
+                let q = query as NSDictionary
+                let a = attrs as NSDictionary
+                let account = q[kSecAttrAccount as String] as? String ?? ""
+                return state.withLock { s in
+                    s.calls.append("update")
+                    if let err = s.updateError { return err }
+                    guard s.stored[account] != nil else { return errSecItemNotFound }
+                    if let data = a[kSecValueData as String] as? Data { s.stored[account] = data }
+                    if let acc = a[kSecAttrAccessible as String] as? String { s.accessible[account] = acc }
+                    return errSecSuccess
+                }
+            },
+            add: { attrs, _ in
+                let a = attrs as NSDictionary
+                let account = a[kSecAttrAccount as String] as? String ?? ""
+                return state.withLock { s in
+                    s.calls.append("add")
+                    guard s.stored[account] == nil else { return errSecDuplicateItem }
+                    if let data = a[kSecValueData as String] as? Data { s.stored[account] = data }
+                    if let acc = a[kSecAttrAccessible as String] as? String { s.accessible[account] = acc }
+                    return errSecSuccess
+                }
+            },
+            delete: { query in
+                let q = query as NSDictionary
+                let account = q[kSecAttrAccount as String] as? String ?? ""
+                return state.withLock { s in
+                    s.calls.append("delete")
+                    return s.stored.removeValue(forKey: account) == nil ? errSecItemNotFound : errSecSuccess
+                }
+            }
+        )
+        let vault = KeychainVault(service: "com.tango.test", operations: ops)
+
+        // First set: SecItemUpdate returns errSecItemNotFound, falls back to SecItemAdd.
+        try vault.set("first-secret", for: "acct1")
+        #expect(state.withLock { $0.calls } == ["update", "add"])
+        #expect(state.withLock { $0.accessible["acct1"] } == (kSecAttrAccessibleWhenUnlockedThisDeviceOnly as String))
+        #expect(try vault.readValue(for: "acct1") == "first-secret")
+
+        // Second set: updates in place without deleting or adding.
+        state.withLock { $0.calls.removeAll() }
+        try vault.set("second-secret", for: "acct1")
+        #expect(state.withLock { $0.calls } == ["update"])
+        #expect(try vault.readValue(for: "acct1") == "second-secret")
+
+        // If SecItemUpdate fails with a keychain lock/auth error, existing item is preserved and never deleted.
+        state.withLock {
+            $0.calls.removeAll()
+            $0.updateError = errSecInteractionNotAllowed
+        }
+        #expect(throws: KeyProblem.self) { try vault.set("third-secret", for: "acct1") }
+        #expect(state.withLock { $0.calls } == ["update"])
+        state.withLock { $0.updateError = nil }
+        #expect(try vault.readValue(for: "acct1") == "second-secret")
+    }
+
+    @Test func keychainVaultDistinguishesNotFoundFromAuthAndLockErrors() throws {
+        let missingVault = KeychainVault(
+            service: "com.tango.test",
+            operations: KeychainVault.Operations(copyMatching: { _, _ in errSecItemNotFound })
+        )
+        #expect(try missingVault.readValue(for: "absent") == nil)
+
+        for status in [errSecAuthFailed, errSecInteractionNotAllowed, errSecUserCanceled] {
+            let lockedVault = KeychainVault(
+                service: "com.tango.test",
+                operations: KeychainVault.Operations(copyMatching: { _, _ in status })
+            )
+            do {
+                _ = try lockedVault.readValue(for: "acct")
+                Issue.record("Expected KeyProblem for status \(status)")
+            } catch let problem as KeyProblem {
+                #expect(problem.status == status)
+                #expect(problem.isAuthOrLockError)
+            }
+        }
+    }
+
+    @Test func removingKeyPropagatesVaultFailureWithoutOrphaningMetadata() throws {
+        final class FailingRemoveVault: KeyVault {
+            let inner = MemoryVault()
+            let shouldFail = Shared(false)
+            func value(for account: String) -> String? { inner.value(for: account) }
+            func set(_ value: String, for account: String) throws { try inner.set(value, for: account) }
+            func remove(_ account: String) throws {
+                if shouldFail.withLock({ $0 }) { throw KeyProblem(errSecInteractionNotAllowed, action: "remove") }
+                try inner.remove(account)
+            }
+        }
+        let folder = Fixture.Folder()
+        let file = folder.url.appendingPathComponent("keys.json")
+        let vault = FailingRemoveVault()
+        let keys = ExtensionKeys(vault: vault, file: file)
+        let secret = try Self.package().manifest.secrets[0]
+        try keys.set("secret-1", for: secret, of: "com.example.net")
+        #expect(keys.entries.count == 1)
+
+        // When Keychain removal fails, remove throws and metadata is restored on disk and in memory.
+        vault.shouldFail.withLock { $0 = true }
+        #expect(throws: KeyProblem.self) { try keys.remove(keys.entries[0]) }
+        #expect(keys.entries.count == 1)
+        #expect(ExtensionKeys(vault: vault, file: file).entries.count == 1)
+        #expect(keys.lookup("com.example.net", secret) == "secret-1")
+
+        // Once vault works again, remove succeeds cleanly.
+        vault.shouldFail.withLock { $0 = false }
+        try keys.remove(keys.entries[0])
+        #expect(keys.entries.isEmpty)
+        #expect(vault.inner.isEmpty)
+        #expect(ExtensionKeys(vault: vault, file: file).entries.isEmpty)
     }
 }

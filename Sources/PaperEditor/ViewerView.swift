@@ -188,9 +188,16 @@ public final class ViewerView: NSView {
 
     private var services: DeviceServices?
     private var arrivalObserver: NSObjectProtocol?
+    private var isActive = true
+
+    var hasDisplayLink: Bool { link != nil }
+    var hasModifierMonitor: Bool { modifierMonitor != nil }
+    var hasOcclusionObserver: Bool { occlusionObserver != nil }
+    var hasArrivalObserver: Bool { arrivalObserver != nil }
+    var activeDeviceCapabilities: Set<DeviceCapability> { services?.activeCapabilities ?? [] }
 
     isolated deinit {
-        if let arrivalObserver { NotificationCenter.default.removeObserver(arrivalObserver) }
+        stop()
     }
     /// Whether this Viewer may use the Mac's camera, microphone and so on. Off for
     /// snapshots and tests, which must not prompt for access.
@@ -198,8 +205,62 @@ public final class ViewerView: NSView {
         didSet { syncDevice() }
     }
 
+    private var isVisibleOnScreen: Bool {
+        guard isActive, let window else { return false }
+        return window.occlusionState.contains(.visible)
+    }
+
     private func syncDevice() {
-        services?.sync(usesDevice && window != nil ? runtime.capabilities : [])
+        services?.sync(usesDevice && isVisibleOnScreen ? runtime.capabilities : [])
+    }
+
+    /// Suspends or resumes live hardware, timers and video while the Viewer stays in its
+    /// window (for example when the floating Viewer panel hides or shows).
+    public func setActive(_ active: Bool) {
+        guard isActive != active else { return }
+        isActive = active
+        if !active {
+            releasePressedKeys()
+            services?.stop()
+            ai.quiet()
+            stopDisplayLink()
+            removeModifierMonitor()
+            if renderer.playsVideo {
+                renderer.playsVideo = false
+                renderer.render(runtime.resolved)
+            }
+        } else {
+            syncVisibility()
+        }
+    }
+
+    /// Tears down all live resources owned by this Viewer: hardware services, AI calls,
+    /// display link, active recording, event monitors and observers.
+    public func stop() {
+        isActive = false
+        releasePressedKeys()
+        services?.stop()
+        ai.stopAll()
+        stopDisplayLink()
+        if let activeRecorder = recorder {
+            recorder = nil
+            lifted = nil
+            store.isRecording = false
+            Task {
+                _ = await activeRecorder.finish()
+                try? FileManager.default.removeItem(at: activeRecorder.url)
+            }
+        }
+        removeModifierMonitor()
+        if let occlusionObserver {
+            NotificationCenter.default.removeObserver(occlusionObserver)
+            self.occlusionObserver = nil
+        }
+        if let arrivalObserver {
+            NotificationCenter.default.removeObserver(arrivalObserver)
+            self.arrivalObserver = nil
+        }
+        renderer.playsVideo = false
     }
 
     @available(*, unavailable)
@@ -265,11 +326,7 @@ public final class ViewerView: NSView {
 
     public override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
-        syncDevice()
-        if let modifierMonitor {
-            NSEvent.removeMonitor(modifierMonitor)
-            self.modifierMonitor = nil
-        }
+        removeModifierMonitor()
         if let occlusionObserver {
             NotificationCenter.default.removeObserver(occlusionObserver)
             self.occlusionObserver = nil
@@ -278,36 +335,62 @@ public final class ViewerView: NSView {
             occlusionObserver = NotificationCenter.default.addObserver(
                 forName: NSWindow.didChangeOcclusionStateNotification, object: window, queue: .main
             ) { [weak self] _ in
-                MainActor.assumeIsolated { self?.syncVideo() }
+                MainActor.assumeIsolated { self?.syncVisibility() }
             }
-        }
-        syncVideo()
-        if window == nil {
-            link?.invalidate()
-            link = nil
-            ai.stopAll()
+            syncVisibility()
         } else {
-            wake()
-            // Option can go down or up while the pointer rests over the Viewer.
-            modifierMonitor = NSEvent.addLocalMonitorForEvents(matching: .flagsChanged) { [weak self] event in
-                self?.modifiersChanged(event.modifierFlags)
-                return event
-            }
+            releasePressedKeys()
+            services?.stop()
+            ai.stopAll()
+            stopDisplayLink()
+            renderer.playsVideo = false
         }
     }
 
     private var occlusionObserver: NSObjectProtocol?
 
-    /// Only a Viewer on screen plays video, with its sound: a hidden one falls silent. One
-    /// without a window, as for a picture, draws each video's frame at its playhead from
-    /// the file, the same every time.
-    private func syncVideo() {
-        let shown = window.map { $0.occlusionState.contains(.visible) } ?? false
-        guard renderer.playsVideo != shown else { return }
-        // Out of sight, nothing speaks or listens.
-        if shown { ai.hidden = false } else { ai.quiet() }
-        renderer.playsVideo = shown
-        renderer.render(runtime.resolved)
+    private func installModifierMonitorIfNeeded() {
+        guard modifierMonitor == nil else { return }
+        // Option can go down or up while the pointer rests over the Viewer.
+        modifierMonitor = NSEvent.addLocalMonitorForEvents(matching: .flagsChanged) { [weak self] event in
+            self?.modifiersChanged(event.modifierFlags)
+            return event
+        }
+    }
+
+    private func removeModifierMonitor() {
+        if let modifierMonitor {
+            NSEvent.removeMonitor(modifierMonitor)
+            self.modifierMonitor = nil
+        }
+    }
+
+    private func stopDisplayLink() {
+        link?.invalidate()
+        link = nil
+        lastTimestamp = nil
+    }
+
+    /// Keeps hardware, AI speech/recording, video playback, event monitors and the display
+    /// link aligned with whether this Viewer is actually visible on screen.
+    private func syncVisibility() {
+        let shown = isVisibleOnScreen
+        syncDevice()
+        if shown {
+            installModifierMonitorIfNeeded()
+        } else {
+            releasePressedKeys()
+            stopDisplayLink()
+            removeModifierMonitor()
+        }
+        if renderer.playsVideo != shown {
+            // Out of sight, nothing speaks or listens.
+            if shown { ai.hidden = false } else { ai.quiet() }
+            renderer.playsVideo = shown
+            renderer.render(runtime.resolved)
+        } else if !shown {
+            ai.quiet()
+        }
         if shown { wake() }
     }
 
@@ -331,10 +414,23 @@ public final class ViewerView: NSView {
 
     // MARK: Frame clock
 
+    /// Weak target proxy so `CADisplayLink` does not create a strong retain cycle with `ViewerView`.
+    private final class DisplayLinkProxy: NSObject {
+        weak var viewer: ViewerView?
+        init(_ viewer: ViewerView) { self.viewer = viewer }
+        @objc func step(_ link: CADisplayLink) {
+            guard let viewer else {
+                link.invalidate()
+                return
+            }
+            viewer.step(link)
+        }
+    }
+
     private func wake() {
-        guard window != nil else { return }
+        guard isVisibleOnScreen else { return }
         if link == nil {
-            let created = displayLink(target: self, selector: #selector(step(_:)))
+            let created = displayLink(target: DisplayLinkProxy(self), selector: #selector(DisplayLinkProxy.step(_:)))
             created.add(to: .main, forMode: .common)
             link = created
         }
@@ -342,7 +438,7 @@ public final class ViewerView: NSView {
         link?.isPaused = false
     }
 
-    @objc private func step(_ link: CADisplayLink) {
+    private func step(_ link: CADisplayLink) {
         let dt: Double
         if let last = lastTimestamp {
             dt = min(max(link.targetTimestamp - last, 0), 1.0 / 20.0)
@@ -1039,6 +1135,16 @@ public final class ViewerView: NSView {
         wake()
     }
 
+    /// Keys for which `keyDown` actually emitted `.keyDown` to the runtime (excluding keys
+    /// consumed by text editing or command shortcuts) so `keyUp` never emits orphan events.
+    private var pressedKeys: Set<String> = []
+
+    private func releasePressedKeys() {
+        guard !pressedKeys.isEmpty else { return }
+        for key in pressedKeys.sorted() { runtime.send(.keyUp(key)) }
+        pressedKeys.removeAll()
+    }
+
     public override func keyDown(with event: NSEvent) {
         cancelReplay()
         if type(event) { return }
@@ -1046,12 +1152,15 @@ public final class ViewerView: NSView {
             super.keyDown(with: event)
             return
         }
-        if !event.isARepeat { runtime.send(.keyDown(key)) }
+        if !event.isARepeat {
+            pressedKeys.insert(key)
+            runtime.send(.keyDown(key))
+        }
         wake()
     }
 
     public override func keyUp(with event: NSEvent) {
-        guard let key = keyName(event) else { return }
+        guard let key = keyName(event), pressedKeys.remove(key) != nil else { return }
         runtime.send(.keyUp(key))
         wake()
     }

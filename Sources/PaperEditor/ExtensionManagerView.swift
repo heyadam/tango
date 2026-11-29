@@ -9,6 +9,28 @@ extension UTType {
     public nonisolated static let paperExtension = UTType(exportedAs: "com.tango.extension", conformingTo: .package)
 }
 
+/// Holds security-scoped access to a user-selected URL from when it is picked until the
+/// review sheet finishes or is dismissed.
+final class SecurityScopedAccess {
+    private let url: URL
+    private var active: Bool
+
+    init(_ url: URL) {
+        self.url = url
+        self.active = url.startAccessingSecurityScopedResource()
+    }
+
+    func release() {
+        guard active else { return }
+        active = false
+        url.stopAccessingSecurityScopedResource()
+    }
+
+    isolated deinit {
+        release()
+    }
+}
+
 /// An extension someone is about to install or update, for the sheet that asks first.
 struct ExtensionReview: Identifiable {
     let package: PaperExtension
@@ -18,6 +40,8 @@ struct ExtensionReview: Identifiable {
     var fromDocument = false
     /// Set to use the extension from its folder instead of copying it, for writing one.
     var links = false
+    /// Security-scoped access held while the sheet is open so linking can still read `source`.
+    var scopedAccess: SecurityScopedAccess?
 
     var id: String { "\(package.id) \(package.version)" }
 }
@@ -249,6 +273,7 @@ public struct ExtensionReviewSheet: View {
             HStack {
                 Spacer()
                 Button("Cancel", role: .cancel) {
+                    review.scopedAccess?.release()
                     done(nil)
                     dismiss()
                 }
@@ -256,10 +281,11 @@ public struct ExtensionReviewSheet: View {
                 Button(action) {
                     do {
                         let entry = if review.links, let folder = review.source {
-                            try extensions.link(folder)
+                            try extensions.link(folder, matching: review.package.manifest)
                         } else {
                             try extensions.install(review.package, from: review.source)
                         }
+                        review.scopedAccess?.release()
                         done(entry)
                         dismiss()
                     } catch {
@@ -270,6 +296,7 @@ public struct ExtensionReviewSheet: View {
             }
             .padding(16)
         }
+        .onDisappear { review.scopedAccess?.release() }
         .frame(width: 540, height: 600)
     }
 }
@@ -440,11 +467,12 @@ public struct ExtensionManagerView: View {
 
     /// Reads the folder at `url` and asks before installing it or linking it.
     private func open(_ url: URL, links: Bool) {
-        let scoped = url.startAccessingSecurityScopedResource()
-        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        let access = SecurityScopedAccess(url)
         do {
-            review = ExtensionReview(package: try PaperExtension(contentsOf: url), source: url, links: links)
+            let package = try PaperExtension(contentsOf: url)
+            review = ExtensionReview(package: package, source: url, links: links, scopedAccess: access)
         } catch {
+            access.release()
             failure = error.localizedDescription
         }
     }
@@ -657,7 +685,14 @@ private struct KeyRow: View {
                     Text("Saved \(date.formatted(date: .abbreviated, time: .omitted))").foregroundStyle(.secondary)
                     Button("Replace…") { isReplacing = true }
                     Button("Remove", role: .destructive) {
-                        if let entry = keys.entry(for: secret, of: extensionID) { keys.remove(entry) }
+                        if let entry = keys.entry(for: secret, of: extensionID) {
+                            do {
+                                try keys.remove(entry)
+                                failure = nil
+                            } catch {
+                                failure = error.localizedDescription
+                            }
+                        }
                     }
                 }
             }
@@ -721,6 +756,7 @@ private struct KeyRow: View {
 /// and a button to remove it.
 private struct AllKeysView: View {
     let extensions: ExtensionStore
+    @State private var failure: String?
 
     var body: some View {
         let entries = extensions.keys.entries.sorted { $0.savedAt > $1.savedAt }
@@ -732,11 +768,23 @@ private struct AllKeysView: View {
                 )
             } else {
                 Form {
+                    if let failure {
+                        Section {
+                            Label(failure, systemImage: "xmark.octagon").foregroundStyle(.red)
+                        }
+                    }
                     Section {
                         ForEach(entries) { entry in
                             let package = extensions.installed(entry.extensionID)?.package
                             LabeledContent {
-                                Button("Remove", role: .destructive) { extensions.keys.remove(entry) }
+                                Button("Remove", role: .destructive) {
+                                    do {
+                                        try extensions.keys.remove(entry)
+                                        failure = nil
+                                    } catch {
+                                        failure = error.localizedDescription
+                                    }
+                                }
                             } label: {
                                 Label {
                                     VStack(alignment: .leading, spacing: 2) {

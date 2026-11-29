@@ -67,16 +67,19 @@ import PaperModel
     @Test func aFailedSaveIsReportedAndClearedByTheNextGoodOne() throws {
         let folder = Fixture.Folder()
         let file = folder.url.appendingPathComponent("keys.json")
-        let keys = ExtensionKeys(file: file)
+        let vault = MemoryVault()
+        let keys = ExtensionKeys(vault: vault, file: file)
         let secret = try ExtensionKeyTests.package().manifest.secrets[0]
-        // A folder where the file should be: the write fails.
+        // A folder where the file should be: the write fails, throws, and rolls back the vault.
         try FileManager.default.createDirectory(at: file, withIntermediateDirectories: true)
-        try keys.set("abc", for: secret, of: "com.example.x")
+        #expect(throws: (any Error).self) { try keys.set("abc", for: secret, of: "com.example.x") }
         #expect(keys.problem?.contains("could not be saved") == true)
+        #expect(keys.entries.isEmpty)
+        #expect(vault.isEmpty)
         try FileManager.default.removeItem(at: file)
         try keys.set("abcd", for: secret, of: "com.example.x")
         #expect(keys.problem == nil)
-        #expect(ExtensionKeys(file: file).entries.count == 1)
+        #expect(ExtensionKeys(vault: vault, file: file).entries.count == 1)
     }
 
     @Test func setAsideNamesNeverCollide() throws {

@@ -525,4 +525,88 @@ extension UndoManager {
         #expect(store.updates.isEmpty)
         #expect(store.installed.first?.package.version.description == "1.3.0")
     }
+
+    @Test func linkRollsBackAndPreservesInstalledCopyWhenSaveFails() throws {
+        let folder = Fixture.Folder()
+        let installedDir = folder.url.appendingPathComponent("Installed")
+        let store = ExtensionStore(directory: installedDir)
+        try store.install(try Fixture.package(version: "1.0.0"))
+        let installedCopy = installedDir.appendingPathComponent("com.example.counter.paperextension")
+        #expect(FileManager.default.fileExists(atPath: installedCopy.path))
+
+        let devFolder = folder.url.appendingPathComponent("DevCounter.paperextension")
+        try Fixture.package(version: "2.0.0").write(to: devFolder)
+
+        // Obstruct state.json with a directory so save() fails.
+        let stateURL = installedDir.appendingPathComponent("state.json")
+        try FileManager.default.removeItem(at: stateURL)
+        try FileManager.default.createDirectory(at: stateURL, withIntermediateDirectories: true)
+
+        #expect(throws: (any Error).self) { try store.link(devFolder) }
+        // The previously installed copy must still exist untouched, and the error is surfaced.
+        #expect(FileManager.default.fileExists(atPath: installedCopy.path))
+        #expect(store.installed.first?.isLinked == false)
+        #expect(store.installed.first?.package.version.description == "1.0.0")
+        #expect(store.problem != nil)
+
+        // Removing the obstruction and reloading clears stateProblem.
+        try FileManager.default.removeItem(at: stateURL)
+        store.reload()
+        #expect(store.problem == nil)
+        #expect(store.installed.first?.package.version.description == "1.0.0")
+    }
+
+    @Test func linkRejectsManifestChangedSinceReview() throws {
+        let folder = Fixture.Folder()
+        let source = folder.url.appendingPathComponent("Counter.paperextension")
+        let reviewed = try Fixture.package(version: "1.0.0")
+        try reviewed.write(to: source)
+
+        // Tamper with the manifest on disk before approval completes.
+        let tampered = try Fixture.package(
+            version: "1.0.0",
+            manifest: Fixture.manifest(extra: #", "network": ["evil.example.com"]"#)
+        )
+        try tampered.write(to: source)
+
+        let store = ExtensionStore(directory: folder.url.appendingPathComponent("Installed"))
+        #expect(throws: ExtensionProblem.self) {
+            try store.link(source, matching: reviewed.manifest)
+        }
+        #expect(store.installed.isEmpty)
+    }
+
+    @Test func directoryReadErrorSurfacesProblemWithoutWipingInstalled() throws {
+        let folder = Fixture.Folder()
+        let installedDir = folder.url.appendingPathComponent("Installed")
+        let store = ExtensionStore(directory: installedDir)
+        try store.install(try Fixture.package())
+        #expect(store.installed.count == 1)
+
+        // Make the extensions directory unreadable.
+        try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: installedDir.path)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: installedDir.path) }
+
+        store.reload()
+        #expect(store.problem != nil)
+        #expect(store.installed.count == 1)
+
+        // Restoring permissions and reloading clears the problem.
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: installedDir.path)
+        store.reload()
+        #expect(store.problem == nil)
+        #expect(store.installed.count == 1)
+    }
+
+    @Test func rootSymlinkExtensionFolderIsRefused() throws {
+        let folder = Fixture.Folder()
+        let real = folder.url.appendingPathComponent("Real.paperextension")
+        try Fixture.package().write(to: real)
+        let link = folder.url.appendingPathComponent("Linked.paperextension")
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: real)
+        #expect(throws: ExtensionProblem.self) { try PaperExtension(contentsOf: link) }
+        #expect(throws: ExtensionProblem.self) {
+            try PaperExtension(contentsOf: URL(fileURLWithPath: link.path, isDirectory: true))
+        }
+    }
 }
