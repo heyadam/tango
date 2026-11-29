@@ -54,7 +54,7 @@ Status legend: `[ ]` Todo · `[~]` In Progress · `[x]` Done · `[-]` Deferred
 | **W3.4** | 3 | Consolidate AI HTTP/SSE Stacks & Canonicalize `sidecar.mjs` Tool Schemas | `[x]` | W3.1, W3.3, W3.5 | After W1.1 & W2.1 — merged `d82a82a` (1,106 tests pass) |
 | **W3.5** | 3 | Build, Test Isolation, Performance Test Hygiene & GitHub CI | `[x]` | W3.1, W3.3–W3.4 | After W3.2 — merged `7cd8c72` (1,122 tests, both schemes build; CI unrun) |
 | **W4.1** | 4 | Unify `ViewerSnapshot` & `ViewerView` onto `PrototypeHost` | `[~]` | W4.2 | branch `wave-4`, Claude subagent |
-| **W4.2** | 4 | Extract `.metal` Shaders out of `SceneRenderer.swift` for Compile-Time Checking | `[~]` | W4.1 | branch `wave-4`, Claude subagent |
+| **W4.2** | 4 | Extract `.metal` Shaders out of `SceneRenderer.swift` for Compile-Time Checking | `[x]` | W4.1 | Merged `6d987d2` (1,134 tests; Tango + TangoPlayer builds; zero pixel diff) |
 | **W4.3** | 4 | iOS `PaperPlayer` Lifecycle, Backgrounding, Main-Thread Jank & Missing Features | `[ ]` | W4.2 | After W4.1 |
 
 ---
@@ -381,8 +381,8 @@ All 6 packages in Wave 1 touch mostly disjoint files and can be executed in para
 ### W4.2 — Extract `.metal` Shaders out of `SceneRenderer.swift`
 **Files:** `Sources/PaperRender/SceneRenderer.swift`, `Sources/PaperRender/Shaders/*.metal` (new), `Package.swift`
 
-- [ ] Move the 727 lines of embedded MSL strings (`SceneRenderer.swift:381-1107`) into `.metal` source files compiled by SwiftPM/Xcode so syntax/type errors are caught at build time instead of runtime `assertionFailure`s.
-- [ ] Keep `SceneSurface` / `SceneRendering` clean and eliminate the synchronous MainActor `cloud_noise` `waitUntilCompleted()` stall on first scene render.
+- [x] Move the 727 lines of embedded MSL strings (`SceneRenderer.swift:381-1107`) into `.metal` source files compiled by SwiftPM/Xcode so syntax/type errors are caught at build time instead of runtime `assertionFailure`s.
+- [x] Keep `SceneSurface` / `SceneRendering` clean and eliminate the synchronous MainActor `cloud_noise` `waitUntilCompleted()` stall on first scene render.
 
 ---
 
@@ -433,3 +433,4 @@ _Subagents: append a one-line entry here whenever a Work Package completes._
 | 2026-11-29 | PR #18 | Second CI run: timing tests failed intermittently (assistant pipes, web assets, device link, chat transport, a script tripping the 0.25 s limit) — the VM runner's slow GPU tests hold the main actor while parallel tests wait, and its few cores are contended. CI now runs `swift test --no-parallel` (locally 89 s vs 62 s). |
 | 2026-11-29 | PR #18 | Review fixes. (1) W2.4's non-waiting frames could show a shader/scene surface before the GPU finished it and draw into one still on screen (two surfaces, contents set at submit): new `SurfaceRing` — three surfaces, shown only when finished, the next frame first settles the one in flight; `finishGPUWork` settles before pictures. (2) `AssistantChats`' deinit closed chats mid-batch, registering undo outside any group (reproduced: NSInternalInconsistencyException); now chats building a batch are closed on the next run-loop turn, the rest only stop their line. (3) W1.5 stopped the Viewer's display link whenever out of sight, and the panel `hidesOnDeactivate`, so the prototype and the patch graph's live values froze whenever another app was in front; occlusion now gates only hardware, AI audio, video and keys, and an explicit hide still stops it. 3 new tests; full suite (1,131) + iOS build pass. |
 | 2026-11-29 | PR #18 | Fourth CI run (serial): everything passed but `aGoogleFamilyIsSetInTheSystemFontUntilItsFileIsRegistered` — ABeeZee at weight 800 came back as the system font. Likely a 'no such face' answer cached while Core Text had not yet matched a font being registered; that cache is cleared only when a new font registers. `FontBook.face` no longer keeps a nil answer for a family registered here (unregistered families still cache it). Not reproduced locally. |
+| 2026-11-29 | W4.2 | `6d987d2`: scene MSL moved to `Sources/PaperRender/Shaders/{Scene,SceneTraced,ScenePost}.metal`, compiled into `default.metallib` by SwiftPM and Xcode (checked: a typo fails `swift build`; Tango and TangoPlayer apps carry the library); `SceneTraced.metal` includes `Scene.metal` with `TANGO_TRACED`. `cloud_noise` no longer waits on the main actor (same queue, tracked hazards). Pipeline setup 440–520 ms cold → 2.2 ms. CI/release install the Metal Toolchain when missing. `ShaderRenderer`'s prelude/wrapper stay in Swift (only compiled around user code). Pixels identical for product/forecast/ski; new SceneShaderTests. |
