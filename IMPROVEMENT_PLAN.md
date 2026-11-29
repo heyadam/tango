@@ -48,11 +48,11 @@ Status legend: `[ ]` Todo · `[~]` In Progress · `[x]` Done · `[-]` Deferred
 | **W2.3** | 2 | Engine `Layout`, `Graph` & `Runtime` Performance & State Leaks | `[x]` | W2.1–W2.2, W2.4–W2.5 | Merged `fb9453d` (1052 tests, 300 random seeds, iOS build pass) |
 | **W2.4** | 2 | Host Caches (`VideoFiles`, `WebAssets`, `PictureStore`) & GPU Stalls/Thrashing | `[x]` | W2.1–W2.3, W2.5 | Merged `5cf8cac` (1066 tests + iOS build pass; TLAS refit & persistent buffers deferred) |
 | **W2.5** | 2 | `AssistantToolbox` Bugfixes & `DocumentStore` Transaction/Leak Fixes | `[x]` | W2.1–W2.4 | Merged `1b63076` (full suite pass) |
-| **W3.1** | 3 | Slim `AGENTS.md` (176 KB → <15 KB + `docs/*.md`) | `[ ]` | W3.2–W3.5 | |
+| **W3.1** | 3 | Slim `AGENTS.md` (176 KB → <15 KB + `docs/*.md`) | `[~]` | W3.2–W3.5 | Run last so it reflects Waves 1–3 — Claude subagent running |
 | **W3.2** | 3 | Extract `PaperGallery` out of `PaperEngine` + Move `PatchGuide` & `Reference*` | `[x]` | W3.1 | Run alone for `Package.swift` — merged `ea7072b` (1,116 tests, Tango + TangoPlayer builds pass) |
 | **W3.3** | 3 | Parameterize `DocumentCommands` & Eliminate Selection-Hijacking in `AssistantToolbox` | `[x]` | W3.1, W3.4–W3.5 | After W2.5 — merged `655f763` (full suite + 300 seeds pass) |
 | **W3.4** | 3 | Consolidate AI HTTP/SSE Stacks & Canonicalize `sidecar.mjs` Tool Schemas | `[x]` | W3.1, W3.3, W3.5 | After W1.1 & W2.1 — merged `d82a82a` (1,106 tests pass) |
-| **W3.5** | 3 | Build, Test Isolation, Performance Test Hygiene & GitHub CI | `[~]` | W3.1, W3.3–W3.4 | After W3.2 — Claude subagent running |
+| **W3.5** | 3 | Build, Test Isolation, Performance Test Hygiene & GitHub CI | `[x]` | W3.1, W3.3–W3.4 | After W3.2 — merged `7cd8c72` (1,122 tests, both schemes build; CI unrun) |
 | **W4.1** | 4 | Unify `ViewerSnapshot` & `ViewerView` onto `PrototypeHost` | `[ ]` | W4.2 | After W1.5, W2.4 |
 | **W4.2** | 4 | Extract `.metal` Shaders out of `SceneRenderer.swift` for Compile-Time Checking | `[ ]` | W4.1 | After W2.4 |
 | **W4.3** | 4 | iOS `PaperPlayer` Lifecycle, Backgrounding, Main-Thread Jank & Missing Features | `[ ]` | W4.2 | After W4.1 |
@@ -357,13 +357,13 @@ All 6 packages in Wave 1 touch mostly disjoint files and can be executed in para
 ### W3.5 — Build, Test Isolation, Performance Test Hygiene & GitHub CI
 **Files:** `Package.swift`, `project.yml`, `Tests/PaperRenderTests/*`, `Tests/PaperEditorTests/*`, `.github/workflows/ci.yml` (new)
 
-- [ ] Add `swiftSettings: [.defaultIsolation(MainActor.self)]` to `PaperRenderTests` and `PaperEditorTests` in `Package.swift` (matching `PaperPlayerTests` and `PaperHostTests`) and remove redundant per-suite `@MainActor` boilerplate.
-- [ ] Align `SWIFT_VERSION` in `project.yml` with `Package.swift` (`6.4` / Swift 6).
-- [ ] Fix `ScenePerformanceTests.swift:56-119`:
+- [x] Add `swiftSettings: [.defaultIsolation(MainActor.self)]` to `PaperRenderTests` and `PaperEditorTests` in `Package.swift` (matching `PaperPlayerTests` and `PaperHostTests`) and remove redundant per-suite `@MainActor` boilerplate.
+- [x] Align `SWIFT_VERSION` in `project.yml` with `Package.swift` (`6.4` / Swift 6).
+- [x] Fix `ScenePerformanceTests.swift:56-119`:
   - Add `defer` cleanup for `weather-perf-<UUID>` temp directories.
   - Gate the 555-frame heavy ray-traced benchmark behind an env var (e.g. `SCENE_PERF=1`, matching `ENGINE_PERF=1`) while keeping a fast smoke test in default `swift test`.
-- [ ] Replace `Task.sleep` polling loops in tests with deterministic expectations/continuations where practical.
-- [ ] Add `.github/workflows/ci.yml` running `swift test` and iOS Simulator `TangoPlayer` build on PRs and pushes to `main`.
+- [x] _(count-based polls replaced by `Eventually`; sleeps that assert something does not happen, or that pace the code under test, kept)_ Replace `Task.sleep` polling loops in tests with deterministic expectations/continuations where practical.
+- [x] Add `.github/workflows/ci.yml` running `swift test` and iOS Simulator `TangoPlayer` build on PRs and pushes to `main`.
 
 ---
 
@@ -426,3 +426,4 @@ _Subagents: append a one-line entry here whenever a Work Package completes._
 | 2026-11-29 | W3.4 | `d82a82a`: shared `EventStream` for AIService + ChatTransport (Generate Text now sends OpenAI effort), sidecar tools built from `AgentServer.tools` sent in `start` (checked against installed zod/SDK without calling Claude), AIKeys drops hints only when the keychain says the key is gone, text model ids live only in `AIRequest`; 5 new tests, full suite pass. |
 | 2026-11-29 | W3.2 | `ea7072b`: new `PaperGallery` target (examples, iOS shelf `Library/`, Reference cases, `Media/Sunset.mov`); `PatchGuide` → PaperEditor; PaperRender/PaperHost don't depend on it; `Catalogs/` and `ComponentShelf` stay in PaperEngine; LibraryIDTests unchanged, full suite + both Xcode builds pass. |
 | 2026-11-29 | W3.3 | `655f763`: explicit-id store commands (UI commands delegate, same selection), toolbox never moves selection/open view except `open_view`, `insert_component` is one change, `DocumentStore.Snapshot` rollback restores components + assets. Behaviour: parentless views in a batch go to the batch's last-used screen. `insertTemplate`'s second apply kept (layout positions). 5 new tests. |
+| 2026-11-29 | W3.5 | `7cd8c72`: MainActor default isolation for PaperRenderTests/PaperEditorTests, SWIFT_VERSION 6.4 in project.yml, scene benchmarks behind `SCENE_PERF=1` with a smoke test, `Eventually` helper, new `.github/workflows/ci.yml` (swift test + TangoPlayer build; not yet run on GitHub). Default `swift test` 64.8 → 62.0 s. |
