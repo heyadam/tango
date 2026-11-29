@@ -1,0 +1,5662 @@
+{
+  "components" : [
+
+  ],
+  "graph" : {
+    "comments" : [
+      {
+        "id" : "CAE155A6-4DBD-4949-976A-37976D5F4359",
+        "origin" : {
+          "x" : 24,
+          "y" : 48
+        },
+        "size" : {
+          "height" : 264,
+          "width" : 528
+        },
+        "text" : "Scan · Tapping the pass morphs it full-screen"
+      },
+      {
+        "home" : "0879736B-A291-4DC1-9191-AED1F3E30DDE",
+        "id" : "775FEA56-11C5-47B6-AF81-870C792DCAB5",
+        "origin" : {
+          "x" : 24,
+          "y" : 336
+        },
+        "size" : {
+          "height" : 216,
+          "width" : 528
+        },
+        "text" : "Return · Done morphs back to flight summary"
+      }
+    ],
+    "connections" : [
+      {
+        "from" : {
+          "node" : "2031DA1E-8A86-4EC3-A20D-A2526600B772",
+          "port" : "tapped"
+        },
+        "to" : {
+          "node" : "2482AF62-F349-45B6-9478-47BC48EFC2E1",
+          "port" : "go"
+        }
+      },
+      {
+        "from" : {
+          "node" : "B4394563-28BD-4446-9610-52D373625E7D",
+          "port" : "tapped"
+        },
+        "to" : {
+          "node" : "3483A643-F0A9-4798-A634-BEDED880FBF7",
+          "port" : "go"
+        }
+      }
+    ],
+    "nodes" : [
+      {
+        "id" : "E8F1738D-8607-4D65-871A-C311D83428F5",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "F3F8A04E-F714-4863-89A2-1FE7B55A62A9",
+        "position" : {
+          "x" : 624,
+          "y" : 96
+        }
+      },
+      {
+        "id" : "666EF65F-D413-486E-A593-ADC193356321",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "63A56D6D-6CF5-45BE-B289-5B0A88E99D16",
+        "position" : {
+          "x" : 912,
+          "y" : 96
+        }
+      },
+      {
+        "id" : "C2D23259-4FE2-492C-9351-6C905C2BDA27",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "2F1948FC-6F4A-4D83-A0E6-763E16A71D41",
+        "position" : {
+          "x" : 336,
+          "y" : 96
+        }
+      },
+      {
+        "id" : "7A4A6B66-93D6-40E6-AF38-0C1C5FD1B41C",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "9F650F3C-6C70-4F59-B5AA-4358292885ED",
+        "position" : {
+          "x" : 336,
+          "y" : 240
+        }
+      },
+      {
+        "id" : "EE048C34-80D1-4D63-B75E-82E1DE491B15",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "0FA342AE-A3D3-4D88-979A-4D3C1C2443D1",
+        "position" : {
+          "x" : 336,
+          "y" : 384
+        }
+      },
+      {
+        "id" : "F8CD8477-3B2C-46BD-AD1F-980F94670FC8",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "4D2E4733-2C68-48F4-AAE3-B81A3D4AFC11",
+        "position" : {
+          "x" : 48,
+          "y" : 48
+        }
+      },
+      {
+        "id" : "6D1AEC88-6D0F-472B-A7ED-36C6793A0530",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "6CFEF918-BD54-4DD6-9D40-FF7075EDB17C",
+        "position" : {
+          "x" : 48,
+          "y" : 192
+        }
+      },
+      {
+        "id" : "C3AFDEA8-D9AE-40CC-AE18-E3B5B508203C",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "80D1D000-88F3-41E0-9FA9-4B3A367A985F",
+        "position" : {
+          "x" : 336,
+          "y" : 576
+        }
+      },
+      {
+        "id" : "35960978-BBF5-4C15-A703-DEBF220C46EA",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "46F226E1-9F5F-4D41-9773-0BC347A00C4E",
+        "position" : {
+          "x" : 48,
+          "y" : 48
+        }
+      },
+      {
+        "id" : "55C248D2-310F-4437-BC9E-552AEFB83943",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "C4EBA9E6-2FDC-4A57-8EA4-64BA0A11795A",
+        "position" : {
+          "x" : 48,
+          "y" : 192
+        }
+      },
+      {
+        "id" : "DF8B8B31-4F12-4861-A123-55EDC3D7E922",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "9C772D3C-B8B5-4B6F-9514-9744D8B655BD",
+        "position" : {
+          "x" : 48,
+          "y" : 336
+        }
+      },
+      {
+        "id" : "7A85D373-2040-4D40-AF8A-C6C1FDE583FA",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "BF0F442E-A058-429B-928E-DE6BD5BF19AA",
+        "position" : {
+          "x" : 48,
+          "y" : 480
+        }
+      },
+      {
+        "id" : "1BD7818D-4F2D-469F-BD88-0D46C00FC5BC",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "2DD972E1-AC67-47E1-9C20-3EC696555205",
+        "position" : {
+          "x" : 48,
+          "y" : 624
+        }
+      },
+      {
+        "id" : "6E54D0DF-7A33-449A-9774-637C694CA4D1",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "F6B4EF09-3FB4-46D6-9034-AC1F72DE7E0B",
+        "position" : {
+          "x" : 48,
+          "y" : 768
+        }
+      },
+      {
+        "id" : "A97E334A-AB21-4892-A954-1949CF17F76E",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "E937952E-3A5E-4829-96A2-60B148F9CA34",
+        "position" : {
+          "x" : 288,
+          "y" : 48
+        }
+      },
+      {
+        "id" : "CC64FAB5-34FE-4B4A-90E4-FF915EA1E1DD",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "84E5F3CB-ECFD-474C-9DB8-4DED1607A5E0",
+        "position" : {
+          "x" : 288,
+          "y" : 192
+        }
+      },
+      {
+        "id" : "BECC5A2D-2AA5-49A2-8F84-B877A863EE4C",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "1215A40B-6309-482F-A532-633663243D3F",
+        "position" : {
+          "x" : 288,
+          "y" : 384
+        }
+      },
+      {
+        "id" : "3E2CDFF2-9023-4465-ABCD-BC75C127A129",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "1B0B551F-DAE3-4603-975D-7398B879D830",
+        "position" : {
+          "x" : 288,
+          "y" : 528
+        }
+      },
+      {
+        "id" : "568D41B8-628E-4456-906B-37529E8A1A7D",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "578CB26C-91C7-415A-B211-F06B89CB3721",
+        "position" : {
+          "x" : 288,
+          "y" : 672
+        }
+      },
+      {
+        "id" : "AF4F19B6-2B05-4AFC-B998-E08D5A625B1E",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "7692FC3B-D4F2-4129-9AEC-647BBF865795",
+        "position" : {
+          "x" : 288,
+          "y" : 816
+        }
+      },
+      {
+        "id" : "9351DA45-6746-4DF5-A0FB-F489476126C3",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "ACB78DEE-9C9F-4AE7-8E30-840B8FF0BE11",
+        "position" : {
+          "x" : 528,
+          "y" : 48
+        }
+      },
+      {
+        "id" : "CCD494D9-EB5F-4F83-8702-86FAD8B89C29",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "F523E506-BA17-468F-86B8-D468BC173E37",
+        "position" : {
+          "x" : 528,
+          "y" : 192
+        }
+      },
+      {
+        "id" : "23362A82-8675-402C-A78F-1FDC3B7EA77B",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "406CC2F3-3DDB-431E-B1E4-34259AF16233",
+        "position" : {
+          "x" : 528,
+          "y" : 336
+        }
+      },
+      {
+        "id" : "5D88DC0C-43C2-4713-9824-D096F935D9EB",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "6695F802-4A76-4A38-BE34-68B31ECE913B",
+        "position" : {
+          "x" : 48,
+          "y" : 48
+        }
+      },
+      {
+        "id" : "E4160E00-4D3A-4DE5-9658-38D2A6BE4334",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "088A5F15-2D66-4362-9B5C-85304462952F",
+        "position" : {
+          "x" : 48,
+          "y" : 192
+        }
+      },
+      {
+        "id" : "9C41F107-4B7F-48E7-A039-1E27029A59B3",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "86E602AC-155C-4CAD-B46B-FABCDB212331",
+        "position" : {
+          "x" : 48,
+          "y" : 48
+        }
+      },
+      {
+        "id" : "248EAA24-04FC-4323-8DAB-EB1692BC0964",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "4A179600-0745-4315-86BD-1036D610BC08",
+        "position" : {
+          "x" : 48,
+          "y" : 240
+        }
+      },
+      {
+        "id" : "522C70FC-585D-43B8-83E5-D1E138C6E991",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "0DC66711-6C90-45A4-B92F-4FBF8C5C0514",
+        "position" : {
+          "x" : 48,
+          "y" : 432
+        }
+      },
+      {
+        "id" : "DC273EF8-0DBD-42AA-9473-675ED5431D09",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "2FE89291-095F-4B07-A273-C32EE20D619D",
+        "position" : {
+          "x" : 48,
+          "y" : 624
+        }
+      },
+      {
+        "id" : "091BDC94-3ECD-441B-8E67-CF6C269E536C",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "6ED2B0A7-FBCB-47D9-BC3A-1381E65893E0",
+        "position" : {
+          "x" : 48,
+          "y" : 816
+        }
+      },
+      {
+        "id" : "D8C937B1-618F-4ECB-A9F8-3AF0202A1799",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "227D91A8-30B2-46B5-A23C-33B87BEA8D50",
+        "position" : {
+          "x" : 288,
+          "y" : 48
+        }
+      },
+      {
+        "id" : "DA5F3375-1EDC-42CB-B414-3F1064E11DB2",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "AF2E77EA-9886-4D9E-9B5B-0C792AEBD0B3",
+        "position" : {
+          "x" : 288,
+          "y" : 240
+        }
+      },
+      {
+        "id" : "7895C9F8-31E1-4F13-AEA7-73DD97037AAD",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "C6D51338-C2C9-4F20-9CC0-47CD62C6C083",
+        "position" : {
+          "x" : 288,
+          "y" : 432
+        }
+      },
+      {
+        "id" : "0CB9A86E-3628-40C8-B659-C5E8326A7770",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "CD98337D-2A25-4D5C-8BBE-3B4F4A8B8F58",
+        "position" : {
+          "x" : 288,
+          "y" : 624
+        }
+      },
+      {
+        "id" : "81ECE4E3-1260-4068-B4EA-690C3D267D28",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "5C282772-EA28-4177-B3A1-282B836527B1",
+        "position" : {
+          "x" : 288,
+          "y" : 816
+        }
+      },
+      {
+        "id" : "43DFDDD4-CE92-4613-9358-BA592E70FABA",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "CF3A1B1A-9EE8-4E2F-A3D8-718091E1B602",
+        "position" : {
+          "x" : 528,
+          "y" : 48
+        }
+      },
+      {
+        "id" : "1F935BFF-F7D1-4A8D-9FC6-405760FB19D2",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "F95BBF8C-8791-4454-A622-66A4D4193FEA",
+        "position" : {
+          "x" : 528,
+          "y" : 240
+        }
+      },
+      {
+        "id" : "0E4EFDA2-5F63-44F5-8647-58B36C65794F",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "E19365B4-CD93-4886-8498-80952057C4A1",
+        "position" : {
+          "x" : 528,
+          "y" : 432
+        }
+      },
+      {
+        "id" : "5FC28B92-F9DE-431A-AE7D-019BF39D8552",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "F605F9E8-B2C2-4B55-995C-E9408310DF74",
+        "position" : {
+          "x" : 528,
+          "y" : 624
+        }
+      },
+      {
+        "id" : "A0B85740-11F7-46A9-97BE-8C43CFA0D1CC",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "76CCC1D0-03EF-4E35-9118-FE320F7D4A7A",
+        "position" : {
+          "x" : 528,
+          "y" : 816
+        }
+      },
+      {
+        "id" : "17FE459D-D95A-455C-B03D-D2A4870AC699",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "14E8F428-0DB9-4314-BBE4-AAE5137D2B2E",
+        "position" : {
+          "x" : 768,
+          "y" : 48
+        }
+      },
+      {
+        "id" : "5040B3B0-1116-4878-AB49-32F65A6C10F9",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "914D78ED-0B6D-42E6-B1CA-E2B42F843707",
+        "position" : {
+          "x" : 768,
+          "y" : 240
+        }
+      },
+      {
+        "id" : "F3046101-46CF-46D4-B7EA-8DF038DBE67E",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "02172F00-6F55-4380-AC8A-73A6A094A5C9",
+        "position" : {
+          "x" : 768,
+          "y" : 432
+        }
+      },
+      {
+        "id" : "FD64FABA-5114-4F47-A257-60B4A18A0596",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "6EC852D1-A7FD-4744-B74B-5D39D5F2FA7E",
+        "position" : {
+          "x" : 768,
+          "y" : 624
+        }
+      },
+      {
+        "id" : "DCC88282-8D1D-4AAE-86FD-D121DC2CBBE2",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "007B1BFF-C4E0-4208-9AA9-06495D0C1FAA",
+        "position" : {
+          "x" : 768,
+          "y" : 816
+        }
+      },
+      {
+        "id" : "93D80090-3916-4498-8B20-FFE582644559",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "CCDDAA7D-4850-489F-BA2D-BD881599AA73",
+        "position" : {
+          "x" : 1008,
+          "y" : 48
+        }
+      },
+      {
+        "id" : "A3945025-442A-4D81-8802-37CF42DE259E",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "D735958D-3BB0-4FF5-BA87-FA2E9C1CF367",
+        "position" : {
+          "x" : 1008,
+          "y" : 240
+        }
+      },
+      {
+        "id" : "C96487D3-32E8-4811-B5BB-664EA29E05D9",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "C37A7A30-6D45-4558-9EEA-8CF25CC75513",
+        "position" : {
+          "x" : 1008,
+          "y" : 432
+        }
+      },
+      {
+        "id" : "BD4390BB-88E9-432A-9A9A-5948B43E37B6",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "DCD8A090-1E53-4C13-BA11-F2C6C024CAA9",
+        "position" : {
+          "x" : 1008,
+          "y" : 624
+        }
+      },
+      {
+        "id" : "F8BBA586-C0A4-4852-AB1B-3D950AA19CC1",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "9F64D029-88B5-4883-AC63-A091BC65CD7C",
+        "position" : {
+          "x" : 1008,
+          "y" : 816
+        }
+      },
+      {
+        "id" : "F5B87ED1-189E-4E2E-B19B-E0A715FEBC7D",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "DFF3249E-FA53-4B45-8A77-9F27B3E0E092",
+        "position" : {
+          "x" : 48,
+          "y" : 384
+        }
+      },
+      {
+        "id" : "4DD38118-0E2C-4821-8E2E-6237712B86F2",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "F8326B5D-407B-4958-991B-3E062688539D",
+        "position" : {
+          "x" : 336,
+          "y" : 768
+        }
+      },
+      {
+        "id" : "92A8B115-7E16-4C55-997D-BC59F04E6EB8",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "B6331D49-CB4D-4883-B5E9-463DB6542438",
+        "position" : {
+          "x" : 48,
+          "y" : 48
+        }
+      },
+      {
+        "id" : "5603D42F-FEE6-4A9A-8CA1-4C048301E761",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "1239580E-093A-44D3-8B48-193BDF4BE10E",
+        "position" : {
+          "x" : 48,
+          "y" : 192
+        }
+      },
+      {
+        "id" : "FC30E6C5-8BD4-4C80-B37F-88183A382AB8",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "4F5744D5-037A-4FFE-B201-7A46CDB494B9",
+        "position" : {
+          "x" : 48,
+          "y" : 336
+        }
+      },
+      {
+        "id" : "9ABC6013-55CB-4B39-8E48-CF23D190A85E",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "A7CE2139-7AE8-4840-A809-CBDFDB4CC295",
+        "position" : {
+          "x" : 576,
+          "y" : 96
+        }
+      },
+      {
+        "id" : "0DD2C10B-84C0-43FD-B2EE-DB85139C0A38",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "AD31A288-FDCC-4456-A810-2644C3F83856",
+        "position" : {
+          "x" : 48,
+          "y" : 48
+        }
+      },
+      {
+        "id" : "C729971B-4DBC-4316-9AB6-B4F4BC9B6454",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "C817360A-7B0B-41C2-B294-99205C307E26",
+        "position" : {
+          "x" : 48,
+          "y" : 48
+        }
+      },
+      {
+        "id" : "4FFE81BB-DBC5-42B5-B191-FC9FA88EEC41",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "695B663C-CAD6-4E5F-A61C-54D2BC996480",
+        "position" : {
+          "x" : 48,
+          "y" : 192
+        }
+      },
+      {
+        "id" : "D61D4B7D-65C6-4236-8EAA-5979F081A4DB",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "0879736B-A291-4DC1-9191-AED1F3E30DDE",
+        "position" : {
+          "x" : 912,
+          "y" : 192
+        }
+      },
+      {
+        "id" : "CA6C33DF-9100-44C0-8A25-DD80E185C5C0",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "774AFC8E-3AED-4C94-88A2-8A93AF862ECE",
+        "position" : {
+          "x" : 336,
+          "y" : 384
+        }
+      },
+      {
+        "id" : "C237EE8E-1CF4-45E7-B96E-1CDC0213636E",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "E422C634-2931-4E94-96DC-BE9F6D82F122",
+        "position" : {
+          "x" : 336,
+          "y" : 528
+        }
+      },
+      {
+        "id" : "3E3CC430-C493-4E17-B5CD-04C7347597E3",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "B9F9C4E4-E2D4-49E4-913A-319F3A245E0F",
+        "position" : {
+          "x" : 48,
+          "y" : 48
+        }
+      },
+      {
+        "id" : "6F171FB1-5ECF-44AA-93A4-865E98A6D80F",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "A2CC534C-32F8-4682-ADAD-3E558AC38065",
+        "position" : {
+          "x" : 336,
+          "y" : 720
+        }
+      },
+      {
+        "id" : "ACE08DEC-8119-4C50-A83E-6227FE34B9CF",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "61A94327-8AD9-4855-BDD6-2FBFE41ED4AA",
+        "position" : {
+          "x" : 48,
+          "y" : 48
+        }
+      },
+      {
+        "id" : "327CCC4F-2DD7-4ADF-B4DF-AF086D8FEE0F",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "687A7D42-F436-4EA2-9AD8-86965FDD48FA",
+        "position" : {
+          "x" : 48,
+          "y" : 48
+        }
+      },
+      {
+        "id" : "DFA73822-BA05-4D86-8570-FFAF47D16F28",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "055904D2-F23B-4AF2-B57F-2215E3673E93",
+        "position" : {
+          "x" : 48,
+          "y" : 192
+        }
+      },
+      {
+        "id" : "F997A95C-57BC-460A-9280-0968B4D277F0",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "76E649A2-AB9B-4E00-A044-70E257E2AD63",
+        "position" : {
+          "x" : 48,
+          "y" : 336
+        }
+      },
+      {
+        "id" : "4120EFFA-0043-4268-94C6-7317BE4D5782",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "D842A801-BECF-4F98-A0A4-158A53545399",
+        "position" : {
+          "x" : 48,
+          "y" : 240
+        }
+      },
+      {
+        "id" : "1F2895B3-C622-4B57-AA40-E3F923D54355",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "67F3928D-AB25-43EF-9A01-59883337B511",
+        "position" : {
+          "x" : 48,
+          "y" : 384
+        }
+      },
+      {
+        "id" : "BFE8F9EF-0E2B-411E-BD53-62F03CBE0D9C",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "E2BCAB51-004B-4FFC-B4E0-84A1F445E75A",
+        "position" : {
+          "x" : 48,
+          "y" : 48
+        }
+      },
+      {
+        "id" : "25433356-3CC8-4BBD-AC1A-49E0209C6FB2",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "6766FDEF-2EB1-4D4C-9082-9F25DE12FCD9",
+        "position" : {
+          "x" : 48,
+          "y" : 240
+        }
+      },
+      {
+        "id" : "E91714E6-4EC8-4DF2-8248-40732F79FED4",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "2BB5B96B-A79D-4BB6-AC1E-603F0715BA71",
+        "position" : {
+          "x" : 48,
+          "y" : 432
+        }
+      },
+      {
+        "id" : "F6497323-CF55-43B8-B64E-B5C416A4FD4D",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "FF9F87C5-16E8-4776-A78E-0E8B6671C30C",
+        "position" : {
+          "x" : 48,
+          "y" : 624
+        }
+      },
+      {
+        "id" : "D18C5DEB-E6EF-4064-A136-5B697999F4F3",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "2FFF0390-6A3F-46FE-B096-CA7533ACF1CC",
+        "position" : {
+          "x" : 48,
+          "y" : 816
+        }
+      },
+      {
+        "id" : "B5F09D55-D6B4-4EDE-8895-AEA767697C02",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "78C66B72-80C4-40C6-8B38-B82A5AEC5065",
+        "position" : {
+          "x" : 288,
+          "y" : 48
+        }
+      },
+      {
+        "id" : "F46727F5-E508-4334-B5F6-541D25271542",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "7FC29644-2BF1-4AD4-B5E3-CE7A013022EB",
+        "position" : {
+          "x" : 288,
+          "y" : 240
+        }
+      },
+      {
+        "id" : "3911F0F9-978A-4431-9E48-A8F9583921C5",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "B62B1483-E6E7-4FAC-8C42-A5ABF5D436E0",
+        "position" : {
+          "x" : 288,
+          "y" : 432
+        }
+      },
+      {
+        "id" : "1F16A7A1-6BFE-483B-A803-6FA848F9B07B",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "22AA7E6D-E449-49E5-AD11-298786B067C9",
+        "position" : {
+          "x" : 288,
+          "y" : 624
+        }
+      },
+      {
+        "id" : "4BAF3237-3352-4D29-AD5A-798AE0FBD871",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "1629C939-7C37-4B80-9EFC-02FF97893D20",
+        "position" : {
+          "x" : 288,
+          "y" : 816
+        }
+      },
+      {
+        "id" : "FA1EFD2A-2233-4645-99E6-F91EE90F9527",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "FCD66D46-00FD-4902-B8DB-5B7EC60D4FE2",
+        "position" : {
+          "x" : 528,
+          "y" : 48
+        }
+      },
+      {
+        "id" : "241CF425-CEA1-40B9-BB60-B6E5EB31BB4C",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "F0953A83-ED61-4D31-9EF2-BD2E327BD15B",
+        "position" : {
+          "x" : 528,
+          "y" : 240
+        }
+      },
+      {
+        "id" : "B81C1FA3-3494-46AA-8E3A-DB7E66B6AA1E",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "F860087C-F213-49C0-95BD-6BB55DAE9F39",
+        "position" : {
+          "x" : 528,
+          "y" : 432
+        }
+      },
+      {
+        "id" : "AB42710E-61D7-4782-B123-5D3E4360D46A",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "73497518-DA3B-4992-9BCD-6D31BD67D5CA",
+        "position" : {
+          "x" : 528,
+          "y" : 624
+        }
+      },
+      {
+        "id" : "4780749A-3099-431B-8B58-B137592D0CF2",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "A61DEDEA-67DE-470C-82E1-E6C474781F12",
+        "position" : {
+          "x" : 528,
+          "y" : 816
+        }
+      },
+      {
+        "id" : "2E769697-431A-4A76-8B14-7AAFCC6A94D0",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "B1A78809-06D9-4003-A7AE-7DE342E56306",
+        "position" : {
+          "x" : 768,
+          "y" : 48
+        }
+      },
+      {
+        "id" : "B627F976-A6C2-4AB3-B986-EF83603B3D36",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "0DF2363E-EE66-470C-B027-C2EA9F329893",
+        "position" : {
+          "x" : 768,
+          "y" : 240
+        }
+      },
+      {
+        "id" : "C2691895-CCF4-4BBC-A619-54C2B8DBE3F8",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "31A88E22-FA6E-475A-A246-9EA0B38BEE3C",
+        "position" : {
+          "x" : 768,
+          "y" : 432
+        }
+      },
+      {
+        "id" : "9057CA25-A473-4918-885C-4444BFC1981C",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "321AD346-924D-4761-9289-37BF8C07A879",
+        "position" : {
+          "x" : 768,
+          "y" : 624
+        }
+      },
+      {
+        "id" : "C5ADBD28-7C08-47F4-95C7-779D7D2040BC",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "737C3BDD-8E66-489E-BD0B-01DF981CD686",
+        "position" : {
+          "x" : 768,
+          "y" : 816
+        }
+      },
+      {
+        "id" : "85BE1756-5209-4CB1-A2C7-B931544C6616",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "E510114D-FC8A-49D4-9C51-B7D6C5BB525F",
+        "position" : {
+          "x" : 1008,
+          "y" : 48
+        }
+      },
+      {
+        "id" : "999A2E4F-04A2-4166-9AA7-3AC2FB1F8A65",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "A261E4E6-5A1E-4C9F-8650-532F8A2D8F53",
+        "position" : {
+          "x" : 1008,
+          "y" : 240
+        }
+      },
+      {
+        "id" : "287C60B1-C6E8-4B01-A79B-7BF808B77ACA",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "E553E088-5608-4DEE-8FF9-9D922E724C58",
+        "position" : {
+          "x" : 1008,
+          "y" : 432
+        }
+      },
+      {
+        "id" : "312CE98B-B17E-42CE-AF4B-F39248B019E8",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "A2ED9011-B0BC-4893-A1EE-65426AC922FA",
+        "position" : {
+          "x" : 1008,
+          "y" : 624
+        }
+      },
+      {
+        "id" : "BCBB1FCF-58D3-4CC0-B28F-BBABC6E049A8",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "1CCB66A6-3D78-4C31-A369-EE40D0CF4FD1",
+        "position" : {
+          "x" : 1008,
+          "y" : 816
+        }
+      },
+      {
+        "id" : "51D9B1C0-8B85-4A93-AA7B-E69200778F01",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "53F5E119-E111-47CD-AA84-80AC9B760FDA",
+        "position" : {
+          "x" : 48,
+          "y" : 576
+        }
+      },
+      {
+        "id" : "7C8AAEE6-3D1D-4CEF-8878-1DE5774039BD",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "0175E50E-7B03-4086-9959-A72C61E75C4B",
+        "position" : {
+          "x" : 48,
+          "y" : 720
+        }
+      },
+      {
+        "id" : "C8ADD601-4D51-4269-812A-9C45540519B7",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "71182EBA-334E-42D2-A375-889208E60A88",
+        "position" : {
+          "x" : 48,
+          "y" : 48
+        }
+      },
+      {
+        "id" : "466D6402-6A94-48A9-B956-691F1E89DD0D",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "993922C1-4FF2-406F-8EEA-B6761BB6916A",
+        "position" : {
+          "x" : 48,
+          "y" : 192
+        }
+      },
+      {
+        "id" : "A4C34184-0662-4609-A98B-30B315752408",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "2ECDF275-32ED-4A92-9BE4-7D29438DCF66",
+        "position" : {
+          "x" : 336,
+          "y" : 912
+        }
+      },
+      {
+        "id" : "96FD805E-4587-409B-91AA-CCF92CFBC37E",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "FEA4D399-00D1-41D5-A2D4-26A7EDCE6C79",
+        "position" : {
+          "x" : 48,
+          "y" : 48
+        }
+      },
+      {
+        "id" : "7F2C2FBA-7871-4CEB-A9E9-69ACD2328260",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "C5F7C7B1-11EA-422C-9ACE-17805C655BEF",
+        "position" : {
+          "x" : 48,
+          "y" : 48
+        }
+      },
+      {
+        "id" : "6853D45A-0FCB-4513-8899-08F4DDC17A86",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "EDAD7030-46D1-4538-9B63-D270D97355FC",
+        "position" : {
+          "x" : 48,
+          "y" : 192
+        }
+      },
+      {
+        "id" : "2031DA1E-8A86-4EC3-A20D-A2526600B772",
+        "inputs" : {
+
+        },
+        "kind" : "tap",
+        "layerID" : "80D1D000-88F3-41E0-9FA9-4B3A367A985F",
+        "position" : {
+          "x" : 48,
+          "y" : 96
+        }
+      },
+      {
+        "id" : "2482AF62-F349-45B6-9478-47BC48EFC2E1",
+        "inputs" : {
+          "response" : {
+            "type" : "number",
+            "value" : 0.42
+          },
+          "style" : {
+            "type" : "text",
+            "value" : "Morph"
+          }
+        },
+        "kind" : "navigate",
+        "layerID" : "0879736B-A291-4DC1-9191-AED1F3E30DDE",
+        "position" : {
+          "x" : 336,
+          "y" : 96
+        }
+      },
+      {
+        "id" : "B4394563-28BD-4446-9610-52D373625E7D",
+        "inputs" : {
+
+        },
+        "kind" : "tap",
+        "layerID" : "E422C634-2931-4E94-96DC-BE9F6D82F122",
+        "position" : {
+          "x" : 48,
+          "y" : 384
+        }
+      },
+      {
+        "home" : "0879736B-A291-4DC1-9191-AED1F3E30DDE",
+        "id" : "3483A643-F0A9-4798-A634-BEDED880FBF7",
+        "inputs" : {
+          "response" : {
+            "type" : "number",
+            "value" : 0.42
+          }
+        },
+        "kind" : "navigateBack",
+        "position" : {
+          "x" : 336,
+          "y" : 384
+        }
+      }
+    ]
+  },
+  "screen" : {
+    "children" : [
+      {
+        "children" : [
+          {
+            "children" : [
+
+            ],
+            "id" : "2F1948FC-6F4A-4D83-A0E6-763E16A71D41",
+            "kind" : "text",
+            "name" : "Kicker",
+            "properties" : {
+              "fontSize" : {
+                "type" : "number",
+                "value" : 13
+              },
+              "fontWeight" : {
+                "type" : "number",
+                "value" : 600
+              },
+              "heightMode" : {
+                "type" : "text",
+                "value" : "Auto"
+              },
+              "position" : {
+                "type" : "point",
+                "value" : {
+                  "x" : 20,
+                  "y" : 76
+                }
+              },
+              "text" : {
+                "type" : "text",
+                "value" : "UPCOMING FLIGHT"
+              },
+              "textColor" : {
+                "type" : "color",
+                "value" : {
+                  "alpha" : 1,
+                  "blue" : 0.4588235294117647,
+                  "green" : 0.4235294117647059,
+                  "red" : 0.43137254901960786
+                }
+              },
+              "widthMode" : {
+                "type" : "text",
+                "value" : "Auto"
+              }
+            }
+          },
+          {
+            "children" : [
+
+            ],
+            "id" : "9F650F3C-6C70-4F59-B5AA-4358292885ED",
+            "kind" : "text",
+            "name" : "Title",
+            "properties" : {
+              "fontSize" : {
+                "type" : "number",
+                "value" : 34
+              },
+              "fontWeight" : {
+                "type" : "number",
+                "value" : 700
+              },
+              "heightMode" : {
+                "type" : "text",
+                "value" : "Auto"
+              },
+              "position" : {
+                "type" : "point",
+                "value" : {
+                  "x" : 20,
+                  "y" : 96
+                }
+              },
+              "text" : {
+                "type" : "text",
+                "value" : "Tokyo"
+              },
+              "textColor" : {
+                "type" : "color",
+                "value" : {
+                  "alpha" : 1,
+                  "blue" : 0.11372549019607843,
+                  "green" : 0.09411764705882353,
+                  "red" : 0.09411764705882353
+                }
+              },
+              "widthMode" : {
+                "type" : "text",
+                "value" : "Auto"
+              }
+            }
+          },
+          {
+            "children" : [
+              {
+                "children" : [
+
+                ],
+                "id" : "4D2E4733-2C68-48F4-AAE3-B81A3D4AFC11",
+                "kind" : "symbol",
+                "name" : "Dot",
+                "properties" : {
+                  "fill" : {
+                    "type" : "color",
+                    "value" : {
+                      "alpha" : 1,
+                      "blue" : 0.2901960784313726,
+                      "green" : 0.6392156862745098,
+                      "red" : 0.08627450980392157
+                    }
+                  },
+                  "position" : {
+                    "type" : "point",
+                    "value" : {
+                      "x" : 0,
+                      "y" : 0
+                    }
+                  },
+                  "size" : {
+                    "type" : "size",
+                    "value" : {
+                      "height" : 14,
+                      "width" : 14
+                    }
+                  },
+                  "symbol" : {
+                    "type" : "text",
+                    "value" : "checkmark.circle.fill"
+                  }
+                }
+              },
+              {
+                "children" : [
+
+                ],
+                "id" : "6CFEF918-BD54-4DD6-9D40-FF7075EDB17C",
+                "kind" : "text",
+                "name" : "Status",
+                "properties" : {
+                  "fontSize" : {
+                    "type" : "number",
+                    "value" : 12
+                  },
+                  "fontWeight" : {
+                    "type" : "number",
+                    "value" : 700
+                  },
+                  "heightMode" : {
+                    "type" : "text",
+                    "value" : "Auto"
+                  },
+                  "position" : {
+                    "type" : "point",
+                    "value" : {
+                      "x" : 0,
+                      "y" : 0
+                    }
+                  },
+                  "text" : {
+                    "type" : "text",
+                    "value" : "On Time · Gate G92"
+                  },
+                  "textColor" : {
+                    "type" : "color",
+                    "value" : {
+                      "alpha" : 1,
+                      "blue" : 0.2901960784313726,
+                      "green" : 0.6392156862745098,
+                      "red" : 0.08627450980392157
+                    }
+                  },
+                  "widthMode" : {
+                    "type" : "text",
+                    "value" : "Auto"
+                  }
+                }
+              }
+            ],
+            "id" : "0FA342AE-A3D3-4D88-979A-4D3C1C2443D1",
+            "kind" : "view",
+            "name" : "Status Badge",
+            "properties" : {
+              "alignment" : {
+                "type" : "text",
+                "value" : "Center"
+              },
+              "axis" : {
+                "type" : "text",
+                "value" : "Horizontal"
+              },
+              "cornerRadius" : {
+                "type" : "number",
+                "value" : 15
+              },
+              "distribution" : {
+                "type" : "text",
+                "value" : "Center"
+              },
+              "fill" : {
+                "type" : "color",
+                "value" : {
+                  "alpha" : 1,
+                  "blue" : 0.9254901960784314,
+                  "green" : 0.9686274509803922,
+                  "red" : 0.9019607843137255
+                }
+              },
+              "layout" : {
+                "type" : "text",
+                "value" : "Stack"
+              },
+              "position" : {
+                "type" : "point",
+                "value" : {
+                  "x" : 20,
+                  "y" : 152
+                }
+              },
+              "size" : {
+                "type" : "size",
+                "value" : {
+                  "height" : 30,
+                  "width" : 152
+                }
+              },
+              "spacing" : {
+                "type" : "number",
+                "value" : 6
+              }
+            }
+          },
+          {
+            "children" : [
+              {
+                "children" : [
+
+                ],
+                "id" : "46F226E1-9F5F-4D41-9773-0BC347A00C4E",
+                "kind" : "text",
+                "name" : "Airline",
+                "properties" : {
+                  "fontFamily" : {
+                    "type" : "text",
+                    "value" : "SF Mono"
+                  },
+                  "fontSize" : {
+                    "type" : "number",
+                    "value" : 12
+                  },
+                  "fontWeight" : {
+                    "type" : "number",
+                    "value" : 700
+                  },
+                  "heightMode" : {
+                    "type" : "text",
+                    "value" : "Auto"
+                  },
+                  "position" : {
+                    "type" : "point",
+                    "value" : {
+                      "x" : 24,
+                      "y" : 24
+                    }
+                  },
+                  "text" : {
+                    "type" : "text",
+                    "value" : "ANA · FLIGHT NH 7"
+                  },
+                  "textColor" : {
+                    "type" : "color",
+                    "value" : {
+                      "alpha" : 0.65,
+                      "blue" : 1,
+                      "green" : 1,
+                      "red" : 1
+                    }
+                  },
+                  "widthMode" : {
+                    "type" : "text",
+                    "value" : "Auto"
+                  }
+                }
+              },
+              {
+                "children" : [
+
+                ],
+                "id" : "C4EBA9E6-2FDC-4A57-8EA4-64BA0A11795A",
+                "kind" : "text",
+                "name" : "Cabin",
+                "properties" : {
+                  "fontFamily" : {
+                    "type" : "text",
+                    "value" : "SF Mono"
+                  },
+                  "fontSize" : {
+                    "type" : "number",
+                    "value" : 12
+                  },
+                  "fontWeight" : {
+                    "type" : "number",
+                    "value" : 700
+                  },
+                  "heightMode" : {
+                    "type" : "text",
+                    "value" : "Auto"
+                  },
+                  "position" : {
+                    "type" : "point",
+                    "value" : {
+                      "x" : 238,
+                      "y" : 24
+                    }
+                  },
+                  "size" : {
+                    "type" : "size",
+                    "value" : {
+                      "height" : 15.600000000000001,
+                      "width" : 100
+                    }
+                  },
+                  "text" : {
+                    "type" : "text",
+                    "value" : "BUSINESS"
+                  },
+                  "textAlignment" : {
+                    "type" : "text",
+                    "value" : "Right"
+                  },
+                  "textColor" : {
+                    "type" : "color",
+                    "value" : {
+                      "alpha" : 1,
+                      "blue" : 1,
+                      "green" : 0.9098039215686274,
+                      "red" : 0.8627450980392157
+                    }
+                  },
+                  "widthMode" : {
+                    "type" : "text",
+                    "value" : "Fixed"
+                  }
+                }
+              },
+              {
+                "children" : [
+
+                ],
+                "id" : "9C772D3C-B8B5-4B6F-9514-9744D8B655BD",
+                "kind" : "text",
+                "name" : "From",
+                "properties" : {
+                  "fontSize" : {
+                    "type" : "number",
+                    "value" : 44
+                  },
+                  "fontWeight" : {
+                    "type" : "number",
+                    "value" : 800
+                  },
+                  "heightMode" : {
+                    "type" : "text",
+                    "value" : "Auto"
+                  },
+                  "position" : {
+                    "type" : "point",
+                    "value" : {
+                      "x" : 24,
+                      "y" : 66
+                    }
+                  },
+                  "text" : {
+                    "type" : "text",
+                    "value" : "SFO"
+                  },
+                  "textColor" : {
+                    "type" : "color",
+                    "value" : {
+                      "alpha" : 1,
+                      "blue" : 1,
+                      "green" : 1,
+                      "red" : 1
+                    }
+                  },
+                  "widthMode" : {
+                    "type" : "text",
+                    "value" : "Auto"
+                  }
+                }
+              },
+              {
+                "children" : [
+
+                ],
+                "id" : "BF0F442E-A058-429B-928E-DE6BD5BF19AA",
+                "kind" : "symbol",
+                "name" : "Plane",
+                "properties" : {
+                  "fill" : {
+                    "type" : "color",
+                    "value" : {
+                      "alpha" : 1,
+                      "blue" : 1,
+                      "green" : 0.9098039215686274,
+                      "red" : 0.8627450980392157
+                    }
+                  },
+                  "position" : {
+                    "type" : "point",
+                    "value" : {
+                      "x" : 167,
+                      "y" : 78
+                    }
+                  },
+                  "size" : {
+                    "type" : "size",
+                    "value" : {
+                      "height" : 28,
+                      "width" : 28
+                    }
+                  },
+                  "symbol" : {
+                    "type" : "text",
+                    "value" : "airplane"
+                  }
+                }
+              },
+              {
+                "children" : [
+
+                ],
+                "id" : "2DD972E1-AC67-47E1-9C20-3EC696555205",
+                "kind" : "text",
+                "name" : "To",
+                "properties" : {
+                  "fontSize" : {
+                    "type" : "number",
+                    "value" : 44
+                  },
+                  "fontWeight" : {
+                    "type" : "number",
+                    "value" : 800
+                  },
+                  "heightMode" : {
+                    "type" : "text",
+                    "value" : "Auto"
+                  },
+                  "position" : {
+                    "type" : "point",
+                    "value" : {
+                      "x" : 218,
+                      "y" : 66
+                    }
+                  },
+                  "size" : {
+                    "type" : "size",
+                    "value" : {
+                      "height" : 57.2,
+                      "width" : 120
+                    }
+                  },
+                  "text" : {
+                    "type" : "text",
+                    "value" : "HND"
+                  },
+                  "textAlignment" : {
+                    "type" : "text",
+                    "value" : "Right"
+                  },
+                  "textColor" : {
+                    "type" : "color",
+                    "value" : {
+                      "alpha" : 1,
+                      "blue" : 1,
+                      "green" : 1,
+                      "red" : 1
+                    }
+                  },
+                  "widthMode" : {
+                    "type" : "text",
+                    "value" : "Fixed"
+                  }
+                }
+              },
+              {
+                "children" : [
+
+                ],
+                "id" : "F6B4EF09-3FB4-46D6-9034-AC1F72DE7E0B",
+                "kind" : "text",
+                "name" : "From City",
+                "properties" : {
+                  "fontSize" : {
+                    "type" : "number",
+                    "value" : 13
+                  },
+                  "fontWeight" : {
+                    "type" : "number",
+                    "value" : 400
+                  },
+                  "heightMode" : {
+                    "type" : "text",
+                    "value" : "Auto"
+                  },
+                  "position" : {
+                    "type" : "point",
+                    "value" : {
+                      "x" : 24,
+                      "y" : 118
+                    }
+                  },
+                  "text" : {
+                    "type" : "text",
+                    "value" : "San Francisco"
+                  },
+                  "textColor" : {
+                    "type" : "color",
+                    "value" : {
+                      "alpha" : 0.65,
+                      "blue" : 1,
+                      "green" : 1,
+                      "red" : 1
+                    }
+                  },
+                  "widthMode" : {
+                    "type" : "text",
+                    "value" : "Auto"
+                  }
+                }
+              },
+              {
+                "children" : [
+
+                ],
+                "id" : "E937952E-3A5E-4829-96A2-60B148F9CA34",
+                "kind" : "text",
+                "name" : "To City",
+                "properties" : {
+                  "fontSize" : {
+                    "type" : "number",
+                    "value" : 13
+                  },
+                  "fontWeight" : {
+                    "type" : "number",
+                    "value" : 400
+                  },
+                  "heightMode" : {
+                    "type" : "text",
+                    "value" : "Auto"
+                  },
+                  "position" : {
+                    "type" : "point",
+                    "value" : {
+                      "x" : 218,
+                      "y" : 118
+                    }
+                  },
+                  "size" : {
+                    "type" : "size",
+                    "value" : {
+                      "height" : 16.900000000000002,
+                      "width" : 120
+                    }
+                  },
+                  "text" : {
+                    "type" : "text",
+                    "value" : "Tokyo Haneda"
+                  },
+                  "textAlignment" : {
+                    "type" : "text",
+                    "value" : "Right"
+                  },
+                  "textColor" : {
+                    "type" : "color",
+                    "value" : {
+                      "alpha" : 0.65,
+                      "blue" : 1,
+                      "green" : 1,
+                      "red" : 1
+                    }
+                  },
+                  "widthMode" : {
+                    "type" : "text",
+                    "value" : "Fixed"
+                  }
+                }
+              },
+              {
+                "children" : [
+
+                ],
+                "id" : "84E5F3CB-ECFD-474C-9DB8-4DED1607A5E0",
+                "kind" : "view",
+                "name" : "Divider",
+                "properties" : {
+                  "fill" : {
+                    "type" : "color",
+                    "value" : {
+                      "alpha" : 0.16,
+                      "blue" : 1,
+                      "green" : 1,
+                      "red" : 1
+                    }
+                  },
+                  "position" : {
+                    "type" : "point",
+                    "value" : {
+                      "x" : 24,
+                      "y" : 158
+                    }
+                  },
+                  "size" : {
+                    "type" : "size",
+                    "value" : {
+                      "height" : 1,
+                      "width" : 314
+                    }
+                  }
+                }
+              },
+              {
+                "children" : [
+
+                ],
+                "id" : "1215A40B-6309-482F-A532-633663243D3F",
+                "kind" : "text",
+                "name" : "Boarding Label",
+                "properties" : {
+                  "fontFamily" : {
+                    "type" : "text",
+                    "value" : "SF Mono"
+                  },
+                  "fontSize" : {
+                    "type" : "number",
+                    "value" : 11
+                  },
+                  "fontWeight" : {
+                    "type" : "number",
+                    "value" : 700
+                  },
+                  "heightMode" : {
+                    "type" : "text",
+                    "value" : "Auto"
+                  },
+                  "position" : {
+                    "type" : "point",
+                    "value" : {
+                      "x" : 24,
+                      "y" : 180
+                    }
+                  },
+                  "text" : {
+                    "type" : "text",
+                    "value" : "BOARDING"
+                  },
+                  "textColor" : {
+                    "type" : "color",
+                    "value" : {
+                      "alpha" : 0.55,
+                      "blue" : 1,
+                      "green" : 1,
+                      "red" : 1
+                    }
+                  },
+                  "widthMode" : {
+                    "type" : "text",
+                    "value" : "Auto"
+                  }
+                }
+              },
+              {
+                "children" : [
+
+                ],
+                "id" : "1B0B551F-DAE3-4603-975D-7398B879D830",
+                "kind" : "text",
+                "name" : "Boarding Value",
+                "properties" : {
+                  "fontSize" : {
+                    "type" : "number",
+                    "value" : 22
+                  },
+                  "fontWeight" : {
+                    "type" : "number",
+                    "value" : 700
+                  },
+                  "heightMode" : {
+                    "type" : "text",
+                    "value" : "Auto"
+                  },
+                  "position" : {
+                    "type" : "point",
+                    "value" : {
+                      "x" : 24,
+                      "y" : 198
+                    }
+                  },
+                  "text" : {
+                    "type" : "text",
+                    "value" : "11:40"
+                  },
+                  "textColor" : {
+                    "type" : "color",
+                    "value" : {
+                      "alpha" : 1,
+                      "blue" : 1,
+                      "green" : 1,
+                      "red" : 1
+                    }
+                  },
+                  "widthMode" : {
+                    "type" : "text",
+                    "value" : "Auto"
+                  }
+                }
+              },
+              {
+                "children" : [
+
+                ],
+                "id" : "578CB26C-91C7-415A-B211-F06B89CB3721",
+                "kind" : "text",
+                "name" : "Gate Label",
+                "properties" : {
+                  "fontFamily" : {
+                    "type" : "text",
+                    "value" : "SF Mono"
+                  },
+                  "fontSize" : {
+                    "type" : "number",
+                    "value" : 11
+                  },
+                  "fontWeight" : {
+                    "type" : "number",
+                    "value" : 700
+                  },
+                  "heightMode" : {
+                    "type" : "text",
+                    "value" : "Auto"
+                  },
+                  "position" : {
+                    "type" : "point",
+                    "value" : {
+                      "x" : 148,
+                      "y" : 180
+                    }
+                  },
+                  "text" : {
+                    "type" : "text",
+                    "value" : "GATE"
+                  },
+                  "textColor" : {
+                    "type" : "color",
+                    "value" : {
+                      "alpha" : 0.55,
+                      "blue" : 1,
+                      "green" : 1,
+                      "red" : 1
+                    }
+                  },
+                  "widthMode" : {
+                    "type" : "text",
+                    "value" : "Auto"
+                  }
+                }
+              },
+              {
+                "children" : [
+
+                ],
+                "id" : "7692FC3B-D4F2-4129-9AEC-647BBF865795",
+                "kind" : "text",
+                "name" : "Gate Value",
+                "properties" : {
+                  "fontSize" : {
+                    "type" : "number",
+                    "value" : 22
+                  },
+                  "fontWeight" : {
+                    "type" : "number",
+                    "value" : 700
+                  },
+                  "heightMode" : {
+                    "type" : "text",
+                    "value" : "Auto"
+                  },
+                  "position" : {
+                    "type" : "point",
+                    "value" : {
+                      "x" : 148,
+                      "y" : 198
+                    }
+                  },
+                  "text" : {
+                    "type" : "text",
+                    "value" : "G92"
+                  },
+                  "textColor" : {
+                    "type" : "color",
+                    "value" : {
+                      "alpha" : 1,
+                      "blue" : 1,
+                      "green" : 1,
+                      "red" : 1
+                    }
+                  },
+                  "widthMode" : {
+                    "type" : "text",
+                    "value" : "Auto"
+                  }
+                }
+              },
+              {
+                "children" : [
+
+                ],
+                "id" : "ACB78DEE-9C9F-4AE7-8E30-840B8FF0BE11",
+                "kind" : "text",
+                "name" : "Seat Label",
+                "properties" : {
+                  "fontFamily" : {
+                    "type" : "text",
+                    "value" : "SF Mono"
+                  },
+                  "fontSize" : {
+                    "type" : "number",
+                    "value" : 11
+                  },
+                  "fontWeight" : {
+                    "type" : "number",
+                    "value" : 700
+                  },
+                  "heightMode" : {
+                    "type" : "text",
+                    "value" : "Auto"
+                  },
+                  "position" : {
+                    "type" : "point",
+                    "value" : {
+                      "x" : 264,
+                      "y" : 180
+                    }
+                  },
+                  "text" : {
+                    "type" : "text",
+                    "value" : "SEAT"
+                  },
+                  "textColor" : {
+                    "type" : "color",
+                    "value" : {
+                      "alpha" : 0.55,
+                      "blue" : 1,
+                      "green" : 1,
+                      "red" : 1
+                    }
+                  },
+                  "widthMode" : {
+                    "type" : "text",
+                    "value" : "Auto"
+                  }
+                }
+              },
+              {
+                "children" : [
+
+                ],
+                "id" : "F523E506-BA17-468F-86B8-D468BC173E37",
+                "kind" : "text",
+                "name" : "Seat Value",
+                "properties" : {
+                  "fontSize" : {
+                    "type" : "number",
+                    "value" : 22
+                  },
+                  "fontWeight" : {
+                    "type" : "number",
+                    "value" : 700
+                  },
+                  "heightMode" : {
+                    "type" : "text",
+                    "value" : "Auto"
+                  },
+                  "position" : {
+                    "type" : "point",
+                    "value" : {
+                      "x" : 264,
+                      "y" : 198
+                    }
+                  },
+                  "text" : {
+                    "type" : "text",
+                    "value" : "14A"
+                  },
+                  "textColor" : {
+                    "type" : "color",
+                    "value" : {
+                      "alpha" : 1,
+                      "blue" : 1,
+                      "green" : 0.9098039215686274,
+                      "red" : 0.8627450980392157
+                    }
+                  },
+                  "widthMode" : {
+                    "type" : "text",
+                    "value" : "Auto"
+                  }
+                }
+              },
+              {
+                "children" : [
+                  {
+                    "children" : [
+
+                    ],
+                    "id" : "6695F802-4A76-4A38-BE34-68B31ECE913B",
+                    "kind" : "text",
+                    "name" : "Passenger",
+                    "properties" : {
+                      "fontSize" : {
+                        "type" : "number",
+                        "value" : 11
+                      },
+                      "fontWeight" : {
+                        "type" : "number",
+                        "value" : 700
+                      },
+                      "heightMode" : {
+                        "type" : "text",
+                        "value" : "Auto"
+                      },
+                      "position" : {
+                        "type" : "point",
+                        "value" : {
+                          "x" : 16,
+                          "y" : 14
+                        }
+                      },
+                      "text" : {
+                        "type" : "text",
+                        "value" : "KENJI SATO · GROUP 1"
+                      },
+                      "textColor" : {
+                        "type" : "color",
+                        "value" : {
+                          "alpha" : 1,
+                          "blue" : 0.4588235294117647,
+                          "green" : 0.4235294117647059,
+                          "red" : 0.43137254901960786
+                        }
+                      },
+                      "widthMode" : {
+                        "type" : "text",
+                        "value" : "Auto"
+                      }
+                    }
+                  },
+                  {
+                    "children" : [
+                      {
+                        "children" : [
+
+                        ],
+                        "id" : "86E602AC-155C-4CAD-B46B-FABCDB212331",
+                        "kind" : "view",
+                        "name" : "Bar 1",
+                        "properties" : {
+                          "cornerRadius" : {
+                            "type" : "number",
+                            "value" : 1
+                          },
+                          "fill" : {
+                            "type" : "color",
+                            "value" : {
+                              "alpha" : 1,
+                              "blue" : 0.11372549019607843,
+                              "green" : 0.09411764705882353,
+                              "red" : 0.09411764705882353
+                            }
+                          },
+                          "position" : {
+                            "type" : "point",
+                            "value" : {
+                              "x" : 0,
+                              "y" : 0
+                            }
+                          },
+                          "size" : {
+                            "type" : "size",
+                            "value" : {
+                              "height" : 56,
+                              "width" : 9.122448979591837
+                            }
+                          }
+                        }
+                      },
+                      {
+                        "children" : [
+
+                        ],
+                        "id" : "4A179600-0745-4315-86BD-1036D610BC08",
+                        "kind" : "view",
+                        "name" : "Bar 2",
+                        "properties" : {
+                          "cornerRadius" : {
+                            "type" : "number",
+                            "value" : 1
+                          },
+                          "fill" : {
+                            "type" : "color",
+                            "value" : {
+                              "alpha" : 1,
+                              "blue" : 0.11372549019607843,
+                              "green" : 0.09411764705882353,
+                              "red" : 0.09411764705882353
+                            }
+                          },
+                          "position" : {
+                            "type" : "point",
+                            "value" : {
+                              "x" : 15.204081632653061,
+                              "y" : 0
+                            }
+                          },
+                          "size" : {
+                            "type" : "size",
+                            "value" : {
+                              "height" : 56,
+                              "width" : 3.0408163265306123
+                            }
+                          }
+                        }
+                      },
+                      {
+                        "children" : [
+
+                        ],
+                        "id" : "0DC66711-6C90-45A4-B92F-4FBF8C5C0514",
+                        "kind" : "view",
+                        "name" : "Bar 3",
+                        "properties" : {
+                          "cornerRadius" : {
+                            "type" : "number",
+                            "value" : 1
+                          },
+                          "fill" : {
+                            "type" : "color",
+                            "value" : {
+                              "alpha" : 1,
+                              "blue" : 0.11372549019607843,
+                              "green" : 0.09411764705882353,
+                              "red" : 0.09411764705882353
+                            }
+                          },
+                          "position" : {
+                            "type" : "point",
+                            "value" : {
+                              "x" : 27.367346938775512,
+                              "y" : 0
+                            }
+                          },
+                          "size" : {
+                            "type" : "size",
+                            "value" : {
+                              "height" : 56,
+                              "width" : 6.081632653061225
+                            }
+                          }
+                        }
+                      },
+                      {
+                        "children" : [
+
+                        ],
+                        "id" : "2FE89291-095F-4B07-A273-C32EE20D619D",
+                        "kind" : "view",
+                        "name" : "Bar 4",
+                        "properties" : {
+                          "cornerRadius" : {
+                            "type" : "number",
+                            "value" : 1
+                          },
+                          "fill" : {
+                            "type" : "color",
+                            "value" : {
+                              "alpha" : 1,
+                              "blue" : 0.11372549019607843,
+                              "green" : 0.09411764705882353,
+                              "red" : 0.09411764705882353
+                            }
+                          },
+                          "position" : {
+                            "type" : "point",
+                            "value" : {
+                              "x" : 36.48979591836735,
+                              "y" : 0
+                            }
+                          },
+                          "size" : {
+                            "type" : "size",
+                            "value" : {
+                              "height" : 56,
+                              "width" : 12.16326530612245
+                            }
+                          }
+                        }
+                      },
+                      {
+                        "children" : [
+
+                        ],
+                        "id" : "6ED2B0A7-FBCB-47D9-BC3A-1381E65893E0",
+                        "kind" : "view",
+                        "name" : "Bar 5",
+                        "properties" : {
+                          "cornerRadius" : {
+                            "type" : "number",
+                            "value" : 1
+                          },
+                          "fill" : {
+                            "type" : "color",
+                            "value" : {
+                              "alpha" : 1,
+                              "blue" : 0.11372549019607843,
+                              "green" : 0.09411764705882353,
+                              "red" : 0.09411764705882353
+                            }
+                          },
+                          "position" : {
+                            "type" : "point",
+                            "value" : {
+                              "x" : 54.734693877551024,
+                              "y" : 0
+                            }
+                          },
+                          "size" : {
+                            "type" : "size",
+                            "value" : {
+                              "height" : 56,
+                              "width" : 3.0408163265306123
+                            }
+                          }
+                        }
+                      },
+                      {
+                        "children" : [
+
+                        ],
+                        "id" : "227D91A8-30B2-46B5-A23C-33B87BEA8D50",
+                        "kind" : "view",
+                        "name" : "Bar 6",
+                        "properties" : {
+                          "cornerRadius" : {
+                            "type" : "number",
+                            "value" : 1
+                          },
+                          "fill" : {
+                            "type" : "color",
+                            "value" : {
+                              "alpha" : 1,
+                              "blue" : 0.11372549019607843,
+                              "green" : 0.09411764705882353,
+                              "red" : 0.09411764705882353
+                            }
+                          },
+                          "position" : {
+                            "type" : "point",
+                            "value" : {
+                              "x" : 63.85714285714286,
+                              "y" : 0
+                            }
+                          },
+                          "size" : {
+                            "type" : "size",
+                            "value" : {
+                              "height" : 56,
+                              "width" : 6.081632653061225
+                            }
+                          }
+                        }
+                      },
+                      {
+                        "children" : [
+
+                        ],
+                        "id" : "AF2E77EA-9886-4D9E-9B5B-0C792AEBD0B3",
+                        "kind" : "view",
+                        "name" : "Bar 7",
+                        "properties" : {
+                          "cornerRadius" : {
+                            "type" : "number",
+                            "value" : 1
+                          },
+                          "fill" : {
+                            "type" : "color",
+                            "value" : {
+                              "alpha" : 1,
+                              "blue" : 0.11372549019607843,
+                              "green" : 0.09411764705882353,
+                              "red" : 0.09411764705882353
+                            }
+                          },
+                          "position" : {
+                            "type" : "point",
+                            "value" : {
+                              "x" : 72.9795918367347,
+                              "y" : 0
+                            }
+                          },
+                          "size" : {
+                            "type" : "size",
+                            "value" : {
+                              "height" : 56,
+                              "width" : 3.0408163265306123
+                            }
+                          }
+                        }
+                      },
+                      {
+                        "children" : [
+
+                        ],
+                        "id" : "C6D51338-C2C9-4F20-9CC0-47CD62C6C083",
+                        "kind" : "view",
+                        "name" : "Bar 8",
+                        "properties" : {
+                          "cornerRadius" : {
+                            "type" : "number",
+                            "value" : 1
+                          },
+                          "fill" : {
+                            "type" : "color",
+                            "value" : {
+                              "alpha" : 1,
+                              "blue" : 0.11372549019607843,
+                              "green" : 0.09411764705882353,
+                              "red" : 0.09411764705882353
+                            }
+                          },
+                          "position" : {
+                            "type" : "point",
+                            "value" : {
+                              "x" : 85.14285714285715,
+                              "y" : 0
+                            }
+                          },
+                          "size" : {
+                            "type" : "size",
+                            "value" : {
+                              "height" : 56,
+                              "width" : 9.122448979591837
+                            }
+                          }
+                        }
+                      },
+                      {
+                        "children" : [
+
+                        ],
+                        "id" : "CD98337D-2A25-4D5C-8BBE-3B4F4A8B8F58",
+                        "kind" : "view",
+                        "name" : "Bar 9",
+                        "properties" : {
+                          "cornerRadius" : {
+                            "type" : "number",
+                            "value" : 1
+                          },
+                          "fill" : {
+                            "type" : "color",
+                            "value" : {
+                              "alpha" : 1,
+                              "blue" : 0.11372549019607843,
+                              "green" : 0.09411764705882353,
+                              "red" : 0.09411764705882353
+                            }
+                          },
+                          "position" : {
+                            "type" : "point",
+                            "value" : {
+                              "x" : 100.34693877551021,
+                              "y" : 0
+                            }
+                          },
+                          "size" : {
+                            "type" : "size",
+                            "value" : {
+                              "height" : 56,
+                              "width" : 6.081632653061225
+                            }
+                          }
+                        }
+                      },
+                      {
+                        "children" : [
+
+                        ],
+                        "id" : "5C282772-EA28-4177-B3A1-282B836527B1",
+                        "kind" : "view",
+                        "name" : "Bar 10",
+                        "properties" : {
+                          "cornerRadius" : {
+                            "type" : "number",
+                            "value" : 1
+                          },
+                          "fill" : {
+                            "type" : "color",
+                            "value" : {
+                              "alpha" : 1,
+                              "blue" : 0.11372549019607843,
+                              "green" : 0.09411764705882353,
+                              "red" : 0.09411764705882353
+                            }
+                          },
+                          "position" : {
+                            "type" : "point",
+                            "value" : {
+                              "x" : 109.46938775510205,
+                              "y" : 0
+                            }
+                          },
+                          "size" : {
+                            "type" : "size",
+                            "value" : {
+                              "height" : 56,
+                              "width" : 3.0408163265306123
+                            }
+                          }
+                        }
+                      },
+                      {
+                        "children" : [
+
+                        ],
+                        "id" : "CF3A1B1A-9EE8-4E2F-A3D8-718091E1B602",
+                        "kind" : "view",
+                        "name" : "Bar 11",
+                        "properties" : {
+                          "cornerRadius" : {
+                            "type" : "number",
+                            "value" : 1
+                          },
+                          "fill" : {
+                            "type" : "color",
+                            "value" : {
+                              "alpha" : 1,
+                              "blue" : 0.11372549019607843,
+                              "green" : 0.09411764705882353,
+                              "red" : 0.09411764705882353
+                            }
+                          },
+                          "position" : {
+                            "type" : "point",
+                            "value" : {
+                              "x" : 121.6326530612245,
+                              "y" : 0
+                            }
+                          },
+                          "size" : {
+                            "type" : "size",
+                            "value" : {
+                              "height" : 56,
+                              "width" : 12.16326530612245
+                            }
+                          }
+                        }
+                      },
+                      {
+                        "children" : [
+
+                        ],
+                        "id" : "F95BBF8C-8791-4454-A622-66A4D4193FEA",
+                        "kind" : "view",
+                        "name" : "Bar 12",
+                        "properties" : {
+                          "cornerRadius" : {
+                            "type" : "number",
+                            "value" : 1
+                          },
+                          "fill" : {
+                            "type" : "color",
+                            "value" : {
+                              "alpha" : 1,
+                              "blue" : 0.11372549019607843,
+                              "green" : 0.09411764705882353,
+                              "red" : 0.09411764705882353
+                            }
+                          },
+                          "position" : {
+                            "type" : "point",
+                            "value" : {
+                              "x" : 139.8775510204082,
+                              "y" : 0
+                            }
+                          },
+                          "size" : {
+                            "type" : "size",
+                            "value" : {
+                              "height" : 56,
+                              "width" : 6.081632653061225
+                            }
+                          }
+                        }
+                      },
+                      {
+                        "children" : [
+
+                        ],
+                        "id" : "E19365B4-CD93-4886-8498-80952057C4A1",
+                        "kind" : "view",
+                        "name" : "Bar 13",
+                        "properties" : {
+                          "cornerRadius" : {
+                            "type" : "number",
+                            "value" : 1
+                          },
+                          "fill" : {
+                            "type" : "color",
+                            "value" : {
+                              "alpha" : 1,
+                              "blue" : 0.11372549019607843,
+                              "green" : 0.09411764705882353,
+                              "red" : 0.09411764705882353
+                            }
+                          },
+                          "position" : {
+                            "type" : "point",
+                            "value" : {
+                              "x" : 149.00000000000003,
+                              "y" : 0
+                            }
+                          },
+                          "size" : {
+                            "type" : "size",
+                            "value" : {
+                              "height" : 56,
+                              "width" : 3.0408163265306123
+                            }
+                          }
+                        }
+                      },
+                      {
+                        "children" : [
+
+                        ],
+                        "id" : "F605F9E8-B2C2-4B55-995C-E9408310DF74",
+                        "kind" : "view",
+                        "name" : "Bar 14",
+                        "properties" : {
+                          "cornerRadius" : {
+                            "type" : "number",
+                            "value" : 1
+                          },
+                          "fill" : {
+                            "type" : "color",
+                            "value" : {
+                              "alpha" : 1,
+                              "blue" : 0.11372549019607843,
+                              "green" : 0.09411764705882353,
+                              "red" : 0.09411764705882353
+                            }
+                          },
+                          "position" : {
+                            "type" : "point",
+                            "value" : {
+                              "x" : 158.12244897959187,
+                              "y" : 0
+                            }
+                          },
+                          "size" : {
+                            "type" : "size",
+                            "value" : {
+                              "height" : 56,
+                              "width" : 9.122448979591837
+                            }
+                          }
+                        }
+                      },
+                      {
+                        "children" : [
+
+                        ],
+                        "id" : "76CCC1D0-03EF-4E35-9118-FE320F7D4A7A",
+                        "kind" : "view",
+                        "name" : "Bar 15",
+                        "properties" : {
+                          "cornerRadius" : {
+                            "type" : "number",
+                            "value" : 1
+                          },
+                          "fill" : {
+                            "type" : "color",
+                            "value" : {
+                              "alpha" : 1,
+                              "blue" : 0.11372549019607843,
+                              "green" : 0.09411764705882353,
+                              "red" : 0.09411764705882353
+                            }
+                          },
+                          "position" : {
+                            "type" : "point",
+                            "value" : {
+                              "x" : 173.32653061224494,
+                              "y" : 0
+                            }
+                          },
+                          "size" : {
+                            "type" : "size",
+                            "value" : {
+                              "height" : 56,
+                              "width" : 3.0408163265306123
+                            }
+                          }
+                        }
+                      },
+                      {
+                        "children" : [
+
+                        ],
+                        "id" : "14E8F428-0DB9-4314-BBE4-AAE5137D2B2E",
+                        "kind" : "view",
+                        "name" : "Bar 16",
+                        "properties" : {
+                          "cornerRadius" : {
+                            "type" : "number",
+                            "value" : 1
+                          },
+                          "fill" : {
+                            "type" : "color",
+                            "value" : {
+                              "alpha" : 1,
+                              "blue" : 0.11372549019607843,
+                              "green" : 0.09411764705882353,
+                              "red" : 0.09411764705882353
+                            }
+                          },
+                          "position" : {
+                            "type" : "point",
+                            "value" : {
+                              "x" : 185.48979591836738,
+                              "y" : 0
+                            }
+                          },
+                          "size" : {
+                            "type" : "size",
+                            "value" : {
+                              "height" : 56,
+                              "width" : 6.081632653061225
+                            }
+                          }
+                        }
+                      },
+                      {
+                        "children" : [
+
+                        ],
+                        "id" : "914D78ED-0B6D-42E6-B1CA-E2B42F843707",
+                        "kind" : "view",
+                        "name" : "Bar 17",
+                        "properties" : {
+                          "cornerRadius" : {
+                            "type" : "number",
+                            "value" : 1
+                          },
+                          "fill" : {
+                            "type" : "color",
+                            "value" : {
+                              "alpha" : 1,
+                              "blue" : 0.11372549019607843,
+                              "green" : 0.09411764705882353,
+                              "red" : 0.09411764705882353
+                            }
+                          },
+                          "position" : {
+                            "type" : "point",
+                            "value" : {
+                              "x" : 194.61224489795921,
+                              "y" : 0
+                            }
+                          },
+                          "size" : {
+                            "type" : "size",
+                            "value" : {
+                              "height" : 56,
+                              "width" : 9.122448979591837
+                            }
+                          }
+                        }
+                      },
+                      {
+                        "children" : [
+
+                        ],
+                        "id" : "02172F00-6F55-4380-AC8A-73A6A094A5C9",
+                        "kind" : "view",
+                        "name" : "Bar 18",
+                        "properties" : {
+                          "cornerRadius" : {
+                            "type" : "number",
+                            "value" : 1
+                          },
+                          "fill" : {
+                            "type" : "color",
+                            "value" : {
+                              "alpha" : 1,
+                              "blue" : 0.11372549019607843,
+                              "green" : 0.09411764705882353,
+                              "red" : 0.09411764705882353
+                            }
+                          },
+                          "position" : {
+                            "type" : "point",
+                            "value" : {
+                              "x" : 209.8163265306123,
+                              "y" : 0
+                            }
+                          },
+                          "size" : {
+                            "type" : "size",
+                            "value" : {
+                              "height" : 56,
+                              "width" : 3.0408163265306123
+                            }
+                          }
+                        }
+                      },
+                      {
+                        "children" : [
+
+                        ],
+                        "id" : "6EC852D1-A7FD-4744-B74B-5D39D5F2FA7E",
+                        "kind" : "view",
+                        "name" : "Bar 19",
+                        "properties" : {
+                          "cornerRadius" : {
+                            "type" : "number",
+                            "value" : 1
+                          },
+                          "fill" : {
+                            "type" : "color",
+                            "value" : {
+                              "alpha" : 1,
+                              "blue" : 0.11372549019607843,
+                              "green" : 0.09411764705882353,
+                              "red" : 0.09411764705882353
+                            }
+                          },
+                          "position" : {
+                            "type" : "point",
+                            "value" : {
+                              "x" : 218.93877551020412,
+                              "y" : 0
+                            }
+                          },
+                          "size" : {
+                            "type" : "size",
+                            "value" : {
+                              "height" : 56,
+                              "width" : 6.081632653061225
+                            }
+                          }
+                        }
+                      },
+                      {
+                        "children" : [
+
+                        ],
+                        "id" : "007B1BFF-C4E0-4208-9AA9-06495D0C1FAA",
+                        "kind" : "view",
+                        "name" : "Bar 20",
+                        "properties" : {
+                          "cornerRadius" : {
+                            "type" : "number",
+                            "value" : 1
+                          },
+                          "fill" : {
+                            "type" : "color",
+                            "value" : {
+                              "alpha" : 1,
+                              "blue" : 0.11372549019607843,
+                              "green" : 0.09411764705882353,
+                              "red" : 0.09411764705882353
+                            }
+                          },
+                          "position" : {
+                            "type" : "point",
+                            "value" : {
+                              "x" : 228.06122448979596,
+                              "y" : 0
+                            }
+                          },
+                          "size" : {
+                            "type" : "size",
+                            "value" : {
+                              "height" : 56,
+                              "width" : 12.16326530612245
+                            }
+                          }
+                        }
+                      },
+                      {
+                        "children" : [
+
+                        ],
+                        "id" : "CCDDAA7D-4850-489F-BA2D-BD881599AA73",
+                        "kind" : "view",
+                        "name" : "Bar 21",
+                        "properties" : {
+                          "cornerRadius" : {
+                            "type" : "number",
+                            "value" : 1
+                          },
+                          "fill" : {
+                            "type" : "color",
+                            "value" : {
+                              "alpha" : 1,
+                              "blue" : 0.11372549019607843,
+                              "green" : 0.09411764705882353,
+                              "red" : 0.09411764705882353
+                            }
+                          },
+                          "position" : {
+                            "type" : "point",
+                            "value" : {
+                              "x" : 246.30612244897964,
+                              "y" : 0
+                            }
+                          },
+                          "size" : {
+                            "type" : "size",
+                            "value" : {
+                              "height" : 56,
+                              "width" : 3.0408163265306123
+                            }
+                          }
+                        }
+                      },
+                      {
+                        "children" : [
+
+                        ],
+                        "id" : "D735958D-3BB0-4FF5-BA87-FA2E9C1CF367",
+                        "kind" : "view",
+                        "name" : "Bar 22",
+                        "properties" : {
+                          "cornerRadius" : {
+                            "type" : "number",
+                            "value" : 1
+                          },
+                          "fill" : {
+                            "type" : "color",
+                            "value" : {
+                              "alpha" : 1,
+                              "blue" : 0.11372549019607843,
+                              "green" : 0.09411764705882353,
+                              "red" : 0.09411764705882353
+                            }
+                          },
+                          "position" : {
+                            "type" : "point",
+                            "value" : {
+                              "x" : 258.4693877551021,
+                              "y" : 0
+                            }
+                          },
+                          "size" : {
+                            "type" : "size",
+                            "value" : {
+                              "height" : 56,
+                              "width" : 6.081632653061225
+                            }
+                          }
+                        }
+                      },
+                      {
+                        "children" : [
+
+                        ],
+                        "id" : "C37A7A30-6D45-4558-9EEA-8CF25CC75513",
+                        "kind" : "view",
+                        "name" : "Bar 23",
+                        "properties" : {
+                          "cornerRadius" : {
+                            "type" : "number",
+                            "value" : 1
+                          },
+                          "fill" : {
+                            "type" : "color",
+                            "value" : {
+                              "alpha" : 1,
+                              "blue" : 0.11372549019607843,
+                              "green" : 0.09411764705882353,
+                              "red" : 0.09411764705882353
+                            }
+                          },
+                          "position" : {
+                            "type" : "point",
+                            "value" : {
+                              "x" : 267.59183673469397,
+                              "y" : 0
+                            }
+                          },
+                          "size" : {
+                            "type" : "size",
+                            "value" : {
+                              "height" : 56,
+                              "width" : 9.122448979591837
+                            }
+                          }
+                        }
+                      },
+                      {
+                        "children" : [
+
+                        ],
+                        "id" : "DCD8A090-1E53-4C13-BA11-F2C6C024CAA9",
+                        "kind" : "view",
+                        "name" : "Bar 24",
+                        "properties" : {
+                          "cornerRadius" : {
+                            "type" : "number",
+                            "value" : 1
+                          },
+                          "fill" : {
+                            "type" : "color",
+                            "value" : {
+                              "alpha" : 1,
+                              "blue" : 0.11372549019607843,
+                              "green" : 0.09411764705882353,
+                              "red" : 0.09411764705882353
+                            }
+                          },
+                          "position" : {
+                            "type" : "point",
+                            "value" : {
+                              "x" : 282.79591836734704,
+                              "y" : 0
+                            }
+                          },
+                          "size" : {
+                            "type" : "size",
+                            "value" : {
+                              "height" : 56,
+                              "width" : 3.0408163265306123
+                            }
+                          }
+                        }
+                      },
+                      {
+                        "children" : [
+
+                        ],
+                        "id" : "9F64D029-88B5-4883-AC63-A091BC65CD7C",
+                        "kind" : "view",
+                        "name" : "Bar 25",
+                        "properties" : {
+                          "cornerRadius" : {
+                            "type" : "number",
+                            "value" : 1
+                          },
+                          "fill" : {
+                            "type" : "color",
+                            "value" : {
+                              "alpha" : 1,
+                              "blue" : 0.11372549019607843,
+                              "green" : 0.09411764705882353,
+                              "red" : 0.09411764705882353
+                            }
+                          },
+                          "position" : {
+                            "type" : "point",
+                            "value" : {
+                              "x" : 291.9183673469389,
+                              "y" : 0
+                            }
+                          },
+                          "size" : {
+                            "type" : "size",
+                            "value" : {
+                              "height" : 56,
+                              "width" : 6.081632653061225
+                            }
+                          }
+                        }
+                      }
+                    ],
+                    "id" : "088A5F15-2D66-4362-9B5C-85304462952F",
+                    "kind" : "view",
+                    "name" : "Barcode",
+                    "properties" : {
+                      "position" : {
+                        "type" : "point",
+                        "value" : {
+                          "x" : 16,
+                          "y" : 40
+                        }
+                      },
+                      "size" : {
+                        "type" : "size",
+                        "value" : {
+                          "height" : 56,
+                          "width" : 298
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "children" : [
+
+                    ],
+                    "id" : "DFF3249E-FA53-4B45-8A77-9F27B3E0E092",
+                    "kind" : "text",
+                    "name" : "Code",
+                    "properties" : {
+                      "fontFamily" : {
+                        "type" : "text",
+                        "value" : "SF Mono"
+                      },
+                      "fontSize" : {
+                        "type" : "number",
+                        "value" : 10
+                      },
+                      "fontWeight" : {
+                        "type" : "number",
+                        "value" : 700
+                      },
+                      "heightMode" : {
+                        "type" : "text",
+                        "value" : "Auto"
+                      },
+                      "position" : {
+                        "type" : "point",
+                        "value" : {
+                          "x" : 16,
+                          "y" : 102
+                        }
+                      },
+                      "text" : {
+                        "type" : "text",
+                        "value" : "NH007 · SFOHND · 14A"
+                      },
+                      "textColor" : {
+                        "type" : "color",
+                        "value" : {
+                          "alpha" : 1,
+                          "blue" : 0.6823529411764706,
+                          "green" : 0.6509803921568628,
+                          "red" : 0.6588235294117647
+                        }
+                      },
+                      "widthMode" : {
+                        "type" : "text",
+                        "value" : "Auto"
+                      }
+                    }
+                  }
+                ],
+                "id" : "406CC2F3-3DDB-431E-B1E4-34259AF16233",
+                "kind" : "view",
+                "name" : "Ticket Footer",
+                "properties" : {
+                  "cornerRadius" : {
+                    "type" : "number",
+                    "value" : 20
+                  },
+                  "fill" : {
+                    "type" : "color",
+                    "value" : {
+                      "alpha" : 1,
+                      "blue" : 1,
+                      "green" : 1,
+                      "red" : 1
+                    }
+                  },
+                  "position" : {
+                    "type" : "point",
+                    "value" : {
+                      "x" : 16,
+                      "y" : 256
+                    }
+                  },
+                  "size" : {
+                    "type" : "size",
+                    "value" : {
+                      "height" : 124,
+                      "width" : 330
+                    }
+                  }
+                }
+              }
+            ],
+            "id" : "80D1D000-88F3-41E0-9FA9-4B3A367A985F",
+            "kind" : "view",
+            "name" : "Pass Card",
+            "properties" : {
+              "clips" : {
+                "type" : "bool",
+                "value" : true
+              },
+              "cornerRadius" : {
+                "type" : "number",
+                "value" : 30
+              },
+              "fill" : {
+                "type" : "color",
+                "value" : {
+                  "alpha" : 1,
+                  "blue" : 0.24705882352941178,
+                  "green" : 0.10980392156862745,
+                  "red" : 0.058823529411764705
+                }
+              },
+              "position" : {
+                "type" : "point",
+                "value" : {
+                  "x" : 20,
+                  "y" : 204
+                }
+              },
+              "shadowColor" : {
+                "type" : "color",
+                "value" : {
+                  "alpha" : 0.26,
+                  "blue" : 0.28,
+                  "green" : 0.1,
+                  "red" : 0.05
+                }
+              },
+              "shadowOffset" : {
+                "type" : "point",
+                "value" : {
+                  "x" : 0,
+                  "y" : 12
+                }
+              },
+              "shadowRadius" : {
+                "type" : "number",
+                "value" : 24
+              },
+              "size" : {
+                "type" : "size",
+                "value" : {
+                  "height" : 396,
+                  "width" : 362
+                }
+              }
+            }
+          },
+          {
+            "children" : [
+              {
+                "children" : [
+
+                ],
+                "id" : "B6331D49-CB4D-4883-B5E9-463DB6542438",
+                "kind" : "symbol",
+                "name" : "Walk",
+                "properties" : {
+                  "fill" : {
+                    "type" : "color",
+                    "value" : {
+                      "alpha" : 1,
+                      "blue" : 0.9411764705882353,
+                      "green" : 0.3607843137254902,
+                      "red" : 0.29411764705882354
+                    }
+                  },
+                  "position" : {
+                    "type" : "point",
+                    "value" : {
+                      "x" : 18,
+                      "y" : 22
+                    }
+                  },
+                  "size" : {
+                    "type" : "size",
+                    "value" : {
+                      "height" : 24,
+                      "width" : 24
+                    }
+                  },
+                  "symbol" : {
+                    "type" : "text",
+                    "value" : "figure.walk"
+                  }
+                }
+              },
+              {
+                "children" : [
+
+                ],
+                "id" : "1239580E-093A-44D3-8B48-193BDF4BE10E",
+                "kind" : "text",
+                "name" : "Walk Title",
+                "properties" : {
+                  "fontSize" : {
+                    "type" : "number",
+                    "value" : 15
+                  },
+                  "fontWeight" : {
+                    "type" : "number",
+                    "value" : 600
+                  },
+                  "heightMode" : {
+                    "type" : "text",
+                    "value" : "Auto"
+                  },
+                  "position" : {
+                    "type" : "point",
+                    "value" : {
+                      "x" : 54,
+                      "y" : 15
+                    }
+                  },
+                  "text" : {
+                    "type" : "text",
+                    "value" : "8 min walk to Gate G92"
+                  },
+                  "textColor" : {
+                    "type" : "color",
+                    "value" : {
+                      "alpha" : 1,
+                      "blue" : 0.11372549019607843,
+                      "green" : 0.09411764705882353,
+                      "red" : 0.09411764705882353
+                    }
+                  },
+                  "widthMode" : {
+                    "type" : "text",
+                    "value" : "Auto"
+                  }
+                }
+              },
+              {
+                "children" : [
+
+                ],
+                "id" : "4F5744D5-037A-4FFE-B201-7A46CDB494B9",
+                "kind" : "text",
+                "name" : "Walk Sub",
+                "properties" : {
+                  "fontSize" : {
+                    "type" : "number",
+                    "value" : 13
+                  },
+                  "fontWeight" : {
+                    "type" : "number",
+                    "value" : 400
+                  },
+                  "heightMode" : {
+                    "type" : "text",
+                    "value" : "Auto"
+                  },
+                  "position" : {
+                    "type" : "point",
+                    "value" : {
+                      "x" : 54,
+                      "y" : 37
+                    }
+                  },
+                  "text" : {
+                    "type" : "text",
+                    "value" : "International Terminal · Concourse G"
+                  },
+                  "textColor" : {
+                    "type" : "color",
+                    "value" : {
+                      "alpha" : 1,
+                      "blue" : 0.4588235294117647,
+                      "green" : 0.4235294117647059,
+                      "red" : 0.43137254901960786
+                    }
+                  },
+                  "widthMode" : {
+                    "type" : "text",
+                    "value" : "Auto"
+                  }
+                }
+              }
+            ],
+            "id" : "F8326B5D-407B-4958-991B-3E062688539D",
+            "kind" : "view",
+            "name" : "Departure Note",
+            "properties" : {
+              "cornerRadius" : {
+                "type" : "number",
+                "value" : 20
+              },
+              "fill" : {
+                "type" : "color",
+                "value" : {
+                  "alpha" : 1,
+                  "blue" : 1,
+                  "green" : 1,
+                  "red" : 1
+                }
+              },
+              "position" : {
+                "type" : "point",
+                "value" : {
+                  "x" : 20,
+                  "y" : 626
+                }
+              },
+              "shadowColor" : {
+                "type" : "color",
+                "value" : {
+                  "alpha" : 0.12,
+                  "blue" : 0.2,
+                  "green" : 0.08,
+                  "red" : 0.1
+                }
+              },
+              "shadowOffset" : {
+                "type" : "point",
+                "value" : {
+                  "x" : 0,
+                  "y" : 2
+                }
+              },
+              "shadowRadius" : {
+                "type" : "number",
+                "value" : 8
+              },
+              "size" : {
+                "type" : "size",
+                "value" : {
+                  "height" : 68,
+                  "width" : 362
+                }
+              }
+            }
+          },
+          {
+            "children" : [
+              {
+                "children" : [
+                  {
+                    "children" : [
+
+                    ],
+                    "id" : "C817360A-7B0B-41C2-B294-99205C307E26",
+                    "kind" : "symbol",
+                    "name" : "Glyph",
+                    "properties" : {
+                      "fill" : {
+                        "type" : "color",
+                        "value" : {
+                          "alpha" : 1,
+                          "blue" : 0.9411764705882353,
+                          "green" : 0.3607843137254902,
+                          "red" : 0.29411764705882354
+                        }
+                      },
+                      "position" : {
+                        "type" : "point",
+                        "value" : {
+                          "x" : 0,
+                          "y" : 0
+                        }
+                      },
+                      "size" : {
+                        "type" : "size",
+                        "value" : {
+                          "height" : 15,
+                          "width" : 15
+                        }
+                      },
+                      "symbol" : {
+                        "type" : "text",
+                        "value" : "hand.tap.fill"
+                      }
+                    }
+                  },
+                  {
+                    "children" : [
+
+                    ],
+                    "id" : "695B663C-CAD6-4E5F-A61C-54D2BC996480",
+                    "kind" : "text",
+                    "name" : "Words",
+                    "properties" : {
+                      "fontSize" : {
+                        "type" : "number",
+                        "value" : 14
+                      },
+                      "fontWeight" : {
+                        "type" : "number",
+                        "value" : 600
+                      },
+                      "heightMode" : {
+                        "type" : "text",
+                        "value" : "Auto"
+                      },
+                      "position" : {
+                        "type" : "point",
+                        "value" : {
+                          "x" : 0,
+                          "y" : 0
+                        }
+                      },
+                      "text" : {
+                        "type" : "text",
+                        "value" : "Tap the pass to scan at gate"
+                      },
+                      "textColor" : {
+                        "type" : "color",
+                        "value" : {
+                          "alpha" : 1,
+                          "blue" : 0.11372549019607843,
+                          "green" : 0.09411764705882353,
+                          "red" : 0.09411764705882353
+                        }
+                      },
+                      "widthMode" : {
+                        "type" : "text",
+                        "value" : "Auto"
+                      }
+                    }
+                  }
+                ],
+                "id" : "AD31A288-FDCC-4456-A810-2644C3F83856",
+                "kind" : "view",
+                "name" : "Pill",
+                "properties" : {
+                  "alignment" : {
+                    "type" : "text",
+                    "value" : "Center"
+                  },
+                  "axis" : {
+                    "type" : "text",
+                    "value" : "Horizontal"
+                  },
+                  "cornerRadius" : {
+                    "type" : "number",
+                    "value" : 18
+                  },
+                  "fill" : {
+                    "type" : "color",
+                    "value" : {
+                      "alpha" : 0.92,
+                      "blue" : 1,
+                      "green" : 1,
+                      "red" : 1
+                    }
+                  },
+                  "layout" : {
+                    "type" : "text",
+                    "value" : "Stack"
+                  },
+                  "paddingHorizontal" : {
+                    "type" : "number",
+                    "value" : 16
+                  },
+                  "paddingVertical" : {
+                    "type" : "number",
+                    "value" : 0
+                  },
+                  "shadowColor" : {
+                    "type" : "color",
+                    "value" : {
+                      "alpha" : 0.12,
+                      "blue" : 0.2,
+                      "green" : 0.08,
+                      "red" : 0.1
+                    }
+                  },
+                  "shadowOffset" : {
+                    "type" : "point",
+                    "value" : {
+                      "x" : 0,
+                      "y" : 4
+                    }
+                  },
+                  "shadowRadius" : {
+                    "type" : "number",
+                    "value" : 12
+                  },
+                  "size" : {
+                    "type" : "size",
+                    "value" : {
+                      "height" : 36,
+                      "width" : 100
+                    }
+                  },
+                  "spacing" : {
+                    "type" : "number",
+                    "value" : 8
+                  },
+                  "strokeColor" : {
+                    "type" : "color",
+                    "value" : {
+                      "alpha" : 1,
+                      "blue" : 0.8549019607843137,
+                      "green" : 0.8862745098039215,
+                      "red" : 0.9019607843137255
+                    }
+                  },
+                  "strokeWidth" : {
+                    "type" : "number",
+                    "value" : 1
+                  },
+                  "widthMode" : {
+                    "type" : "text",
+                    "value" : "Auto"
+                  }
+                }
+              }
+            ],
+            "id" : "A7CE2139-7AE8-4840-A809-CBDFDB4CC295",
+            "kind" : "view",
+            "name" : "Hint",
+            "properties" : {
+              "alignment" : {
+                "type" : "text",
+                "value" : "Center"
+              },
+              "axis" : {
+                "type" : "text",
+                "value" : "Horizontal"
+              },
+              "distribution" : {
+                "type" : "text",
+                "value" : "Center"
+              },
+              "layout" : {
+                "type" : "text",
+                "value" : "Stack"
+              },
+              "position" : {
+                "type" : "point",
+                "value" : {
+                  "x" : 0,
+                  "y" : 744
+                }
+              },
+              "size" : {
+                "type" : "size",
+                "value" : {
+                  "height" : 36,
+                  "width" : 402
+                }
+              }
+            }
+          }
+        ],
+        "id" : "63A56D6D-6CF5-45BE-B289-5B0A88E99D16",
+        "kind" : "view",
+        "name" : "Summary",
+        "page" : true,
+        "properties" : {
+          "clips" : {
+            "type" : "bool",
+            "value" : true
+          },
+          "fill" : {
+            "type" : "color",
+            "value" : {
+              "alpha" : 1,
+              "blue" : 0.9333333333333333,
+              "green" : 0.9490196078431372,
+              "red" : 0.9568627450980393
+            }
+          }
+        }
+      },
+      {
+        "children" : [
+          {
+            "children" : [
+
+            ],
+            "id" : "774AFC8E-3AED-4C94-88A2-8A93AF862ECE",
+            "kind" : "text",
+            "name" : "Scanner Title",
+            "properties" : {
+              "fontSize" : {
+                "type" : "number",
+                "value" : 20
+              },
+              "fontWeight" : {
+                "type" : "number",
+                "value" : 700
+              },
+              "heightMode" : {
+                "type" : "text",
+                "value" : "Auto"
+              },
+              "position" : {
+                "type" : "point",
+                "value" : {
+                  "x" : 20,
+                  "y" : 70
+                }
+              },
+              "text" : {
+                "type" : "text",
+                "value" : "Gate Pass"
+              },
+              "textColor" : {
+                "type" : "color",
+                "value" : {
+                  "alpha" : 1,
+                  "blue" : 1,
+                  "green" : 1,
+                  "red" : 1
+                }
+              },
+              "widthMode" : {
+                "type" : "text",
+                "value" : "Auto"
+              }
+            }
+          },
+          {
+            "children" : [
+              {
+                "children" : [
+
+                ],
+                "id" : "B9F9C4E4-E2D4-49E4-913A-319F3A245E0F",
+                "kind" : "text",
+                "name" : "Label",
+                "properties" : {
+                  "fontSize" : {
+                    "type" : "number",
+                    "value" : 15
+                  },
+                  "fontWeight" : {
+                    "type" : "number",
+                    "value" : 600
+                  },
+                  "heightMode" : {
+                    "type" : "text",
+                    "value" : "Auto"
+                  },
+                  "position" : {
+                    "type" : "point",
+                    "value" : {
+                      "x" : 0,
+                      "y" : 0
+                    }
+                  },
+                  "text" : {
+                    "type" : "text",
+                    "value" : "Done"
+                  },
+                  "textColor" : {
+                    "type" : "color",
+                    "value" : {
+                      "alpha" : 1,
+                      "blue" : 1,
+                      "green" : 1,
+                      "red" : 1
+                    }
+                  },
+                  "widthMode" : {
+                    "type" : "text",
+                    "value" : "Auto"
+                  }
+                }
+              }
+            ],
+            "id" : "E422C634-2931-4E94-96DC-BE9F6D82F122",
+            "kind" : "view",
+            "name" : "Done",
+            "properties" : {
+              "alignment" : {
+                "type" : "text",
+                "value" : "Center"
+              },
+              "axis" : {
+                "type" : "text",
+                "value" : "Horizontal"
+              },
+              "cornerRadius" : {
+                "type" : "number",
+                "value" : 18
+              },
+              "distribution" : {
+                "type" : "text",
+                "value" : "Center"
+              },
+              "fill" : {
+                "type" : "color",
+                "value" : {
+                  "alpha" : 0.16,
+                  "blue" : 1,
+                  "green" : 1,
+                  "red" : 1
+                }
+              },
+              "layout" : {
+                "type" : "text",
+                "value" : "Stack"
+              },
+              "position" : {
+                "type" : "point",
+                "value" : {
+                  "x" : 306,
+                  "y" : 66
+                }
+              },
+              "size" : {
+                "type" : "size",
+                "value" : {
+                  "height" : 36,
+                  "width" : 76
+                }
+              }
+            }
+          },
+          {
+            "children" : [
+              {
+                "children" : [
+                  {
+                    "children" : [
+
+                    ],
+                    "id" : "687A7D42-F436-4EA2-9AD8-86965FDD48FA",
+                    "kind" : "text",
+                    "name" : "Airline",
+                    "properties" : {
+                      "fontFamily" : {
+                        "type" : "text",
+                        "value" : "SF Mono"
+                      },
+                      "fontSize" : {
+                        "type" : "number",
+                        "value" : 12
+                      },
+                      "fontWeight" : {
+                        "type" : "number",
+                        "value" : 700
+                      },
+                      "heightMode" : {
+                        "type" : "text",
+                        "value" : "Auto"
+                      },
+                      "position" : {
+                        "type" : "point",
+                        "value" : {
+                          "x" : 24,
+                          "y" : 24
+                        }
+                      },
+                      "text" : {
+                        "type" : "text",
+                        "value" : "ANA · FLIGHT NH 7 · GROUP 1"
+                      },
+                      "textColor" : {
+                        "type" : "color",
+                        "value" : {
+                          "alpha" : 0.7,
+                          "blue" : 1,
+                          "green" : 1,
+                          "red" : 1
+                        }
+                      },
+                      "widthMode" : {
+                        "type" : "text",
+                        "value" : "Auto"
+                      }
+                    }
+                  },
+                  {
+                    "children" : [
+
+                    ],
+                    "id" : "055904D2-F23B-4AF2-B57F-2215E3673E93",
+                    "kind" : "text",
+                    "name" : "Route",
+                    "properties" : {
+                      "fontSize" : {
+                        "type" : "number",
+                        "value" : 36
+                      },
+                      "fontWeight" : {
+                        "type" : "number",
+                        "value" : 800
+                      },
+                      "heightMode" : {
+                        "type" : "text",
+                        "value" : "Auto"
+                      },
+                      "position" : {
+                        "type" : "point",
+                        "value" : {
+                          "x" : 24,
+                          "y" : 54
+                        }
+                      },
+                      "text" : {
+                        "type" : "text",
+                        "value" : "SFO → HND"
+                      },
+                      "textColor" : {
+                        "type" : "color",
+                        "value" : {
+                          "alpha" : 1,
+                          "blue" : 1,
+                          "green" : 1,
+                          "red" : 1
+                        }
+                      },
+                      "widthMode" : {
+                        "type" : "text",
+                        "value" : "Auto"
+                      }
+                    }
+                  },
+                  {
+                    "children" : [
+
+                    ],
+                    "id" : "76E649A2-AB9B-4E00-A044-70E257E2AD63",
+                    "kind" : "text",
+                    "name" : "Passenger",
+                    "properties" : {
+                      "fontSize" : {
+                        "type" : "number",
+                        "value" : 15
+                      },
+                      "fontWeight" : {
+                        "type" : "number",
+                        "value" : 600
+                      },
+                      "heightMode" : {
+                        "type" : "text",
+                        "value" : "Auto"
+                      },
+                      "position" : {
+                        "type" : "point",
+                        "value" : {
+                          "x" : 24,
+                          "y" : 108
+                        }
+                      },
+                      "text" : {
+                        "type" : "text",
+                        "value" : "Kenji Sato · Seat 14A · Gate G92"
+                      },
+                      "textColor" : {
+                        "type" : "color",
+                        "value" : {
+                          "alpha" : 1,
+                          "blue" : 1,
+                          "green" : 0.9098039215686274,
+                          "red" : 0.8627450980392157
+                        }
+                      },
+                      "widthMode" : {
+                        "type" : "text",
+                        "value" : "Auto"
+                      }
+                    }
+                  }
+                ],
+                "id" : "61A94327-8AD9-4855-BDD6-2FBFE41ED4AA",
+                "kind" : "view",
+                "name" : "Top Strip",
+                "properties" : {
+                  "fill" : {
+                    "type" : "color",
+                    "value" : {
+                      "alpha" : 1,
+                      "blue" : 0.24705882352941178,
+                      "green" : 0.10980392156862745,
+                      "red" : 0.058823529411764705
+                    }
+                  },
+                  "position" : {
+                    "type" : "point",
+                    "value" : {
+                      "x" : 0,
+                      "y" : 0
+                    }
+                  },
+                  "size" : {
+                    "type" : "size",
+                    "value" : {
+                      "height" : 156,
+                      "width" : 362
+                    }
+                  }
+                }
+              },
+              {
+                "children" : [
+
+                ],
+                "id" : "D842A801-BECF-4F98-A0A4-158A53545399",
+                "kind" : "text",
+                "name" : "Scan Prompt",
+                "properties" : {
+                  "fontSize" : {
+                    "type" : "number",
+                    "value" : 12
+                  },
+                  "fontWeight" : {
+                    "type" : "number",
+                    "value" : 700
+                  },
+                  "heightMode" : {
+                    "type" : "text",
+                    "value" : "Auto"
+                  },
+                  "position" : {
+                    "type" : "point",
+                    "value" : {
+                      "x" : 0,
+                      "y" : 196
+                    }
+                  },
+                  "size" : {
+                    "type" : "size",
+                    "value" : {
+                      "height" : 15.600000000000001,
+                      "width" : 362
+                    }
+                  },
+                  "text" : {
+                    "type" : "text",
+                    "value" : "HOLD NEAR GATE READER"
+                  },
+                  "textAlignment" : {
+                    "type" : "text",
+                    "value" : "Center"
+                  },
+                  "textColor" : {
+                    "type" : "color",
+                    "value" : {
+                      "alpha" : 1,
+                      "blue" : 0.4588235294117647,
+                      "green" : 0.4235294117647059,
+                      "red" : 0.43137254901960786
+                    }
+                  },
+                  "widthMode" : {
+                    "type" : "text",
+                    "value" : "Fixed"
+                  }
+                }
+              },
+              {
+                "children" : [
+                  {
+                    "children" : [
+
+                    ],
+                    "id" : "E2BCAB51-004B-4FFC-B4E0-84A1F445E75A",
+                    "kind" : "view",
+                    "name" : "Bar 1",
+                    "properties" : {
+                      "cornerRadius" : {
+                        "type" : "number",
+                        "value" : 1
+                      },
+                      "fill" : {
+                        "type" : "color",
+                        "value" : {
+                          "alpha" : 1,
+                          "blue" : 0.11372549019607843,
+                          "green" : 0.09411764705882353,
+                          "red" : 0.09411764705882353
+                        }
+                      },
+                      "position" : {
+                        "type" : "point",
+                        "value" : {
+                          "x" : 0,
+                          "y" : 0
+                        }
+                      },
+                      "size" : {
+                        "type" : "size",
+                        "value" : {
+                          "height" : 186,
+                          "width" : 9.36734693877551
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "children" : [
+
+                    ],
+                    "id" : "6766FDEF-2EB1-4D4C-9082-9F25DE12FCD9",
+                    "kind" : "view",
+                    "name" : "Bar 2",
+                    "properties" : {
+                      "cornerRadius" : {
+                        "type" : "number",
+                        "value" : 1
+                      },
+                      "fill" : {
+                        "type" : "color",
+                        "value" : {
+                          "alpha" : 1,
+                          "blue" : 0.11372549019607843,
+                          "green" : 0.09411764705882353,
+                          "red" : 0.09411764705882353
+                        }
+                      },
+                      "position" : {
+                        "type" : "point",
+                        "value" : {
+                          "x" : 15.612244897959185,
+                          "y" : 0
+                        }
+                      },
+                      "size" : {
+                        "type" : "size",
+                        "value" : {
+                          "height" : 186,
+                          "width" : 3.122448979591837
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "children" : [
+
+                    ],
+                    "id" : "2BB5B96B-A79D-4BB6-AC1E-603F0715BA71",
+                    "kind" : "view",
+                    "name" : "Bar 3",
+                    "properties" : {
+                      "cornerRadius" : {
+                        "type" : "number",
+                        "value" : 1
+                      },
+                      "fill" : {
+                        "type" : "color",
+                        "value" : {
+                          "alpha" : 1,
+                          "blue" : 0.11372549019607843,
+                          "green" : 0.09411764705882353,
+                          "red" : 0.09411764705882353
+                        }
+                      },
+                      "position" : {
+                        "type" : "point",
+                        "value" : {
+                          "x" : 28.102040816326532,
+                          "y" : 0
+                        }
+                      },
+                      "size" : {
+                        "type" : "size",
+                        "value" : {
+                          "height" : 186,
+                          "width" : 6.244897959183674
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "children" : [
+
+                    ],
+                    "id" : "FF9F87C5-16E8-4776-A78E-0E8B6671C30C",
+                    "kind" : "view",
+                    "name" : "Bar 4",
+                    "properties" : {
+                      "cornerRadius" : {
+                        "type" : "number",
+                        "value" : 1
+                      },
+                      "fill" : {
+                        "type" : "color",
+                        "value" : {
+                          "alpha" : 1,
+                          "blue" : 0.11372549019607843,
+                          "green" : 0.09411764705882353,
+                          "red" : 0.09411764705882353
+                        }
+                      },
+                      "position" : {
+                        "type" : "point",
+                        "value" : {
+                          "x" : 37.46938775510204,
+                          "y" : 0
+                        }
+                      },
+                      "size" : {
+                        "type" : "size",
+                        "value" : {
+                          "height" : 186,
+                          "width" : 12.489795918367347
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "children" : [
+
+                    ],
+                    "id" : "2FFF0390-6A3F-46FE-B096-CA7533ACF1CC",
+                    "kind" : "view",
+                    "name" : "Bar 5",
+                    "properties" : {
+                      "cornerRadius" : {
+                        "type" : "number",
+                        "value" : 1
+                      },
+                      "fill" : {
+                        "type" : "color",
+                        "value" : {
+                          "alpha" : 1,
+                          "blue" : 0.11372549019607843,
+                          "green" : 0.09411764705882353,
+                          "red" : 0.09411764705882353
+                        }
+                      },
+                      "position" : {
+                        "type" : "point",
+                        "value" : {
+                          "x" : 56.20408163265306,
+                          "y" : 0
+                        }
+                      },
+                      "size" : {
+                        "type" : "size",
+                        "value" : {
+                          "height" : 186,
+                          "width" : 3.122448979591837
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "children" : [
+
+                    ],
+                    "id" : "78C66B72-80C4-40C6-8B38-B82A5AEC5065",
+                    "kind" : "view",
+                    "name" : "Bar 6",
+                    "properties" : {
+                      "cornerRadius" : {
+                        "type" : "number",
+                        "value" : 1
+                      },
+                      "fill" : {
+                        "type" : "color",
+                        "value" : {
+                          "alpha" : 1,
+                          "blue" : 0.11372549019607843,
+                          "green" : 0.09411764705882353,
+                          "red" : 0.09411764705882353
+                        }
+                      },
+                      "position" : {
+                        "type" : "point",
+                        "value" : {
+                          "x" : 65.57142857142857,
+                          "y" : 0
+                        }
+                      },
+                      "size" : {
+                        "type" : "size",
+                        "value" : {
+                          "height" : 186,
+                          "width" : 6.244897959183674
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "children" : [
+
+                    ],
+                    "id" : "7FC29644-2BF1-4AD4-B5E3-CE7A013022EB",
+                    "kind" : "view",
+                    "name" : "Bar 7",
+                    "properties" : {
+                      "cornerRadius" : {
+                        "type" : "number",
+                        "value" : 1
+                      },
+                      "fill" : {
+                        "type" : "color",
+                        "value" : {
+                          "alpha" : 1,
+                          "blue" : 0.11372549019607843,
+                          "green" : 0.09411764705882353,
+                          "red" : 0.09411764705882353
+                        }
+                      },
+                      "position" : {
+                        "type" : "point",
+                        "value" : {
+                          "x" : 74.93877551020408,
+                          "y" : 0
+                        }
+                      },
+                      "size" : {
+                        "type" : "size",
+                        "value" : {
+                          "height" : 186,
+                          "width" : 3.122448979591837
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "children" : [
+
+                    ],
+                    "id" : "B62B1483-E6E7-4FAC-8C42-A5ABF5D436E0",
+                    "kind" : "view",
+                    "name" : "Bar 8",
+                    "properties" : {
+                      "cornerRadius" : {
+                        "type" : "number",
+                        "value" : 1
+                      },
+                      "fill" : {
+                        "type" : "color",
+                        "value" : {
+                          "alpha" : 1,
+                          "blue" : 0.11372549019607843,
+                          "green" : 0.09411764705882353,
+                          "red" : 0.09411764705882353
+                        }
+                      },
+                      "position" : {
+                        "type" : "point",
+                        "value" : {
+                          "x" : 87.42857142857143,
+                          "y" : 0
+                        }
+                      },
+                      "size" : {
+                        "type" : "size",
+                        "value" : {
+                          "height" : 186,
+                          "width" : 9.36734693877551
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "children" : [
+
+                    ],
+                    "id" : "22AA7E6D-E449-49E5-AD11-298786B067C9",
+                    "kind" : "view",
+                    "name" : "Bar 9",
+                    "properties" : {
+                      "cornerRadius" : {
+                        "type" : "number",
+                        "value" : 1
+                      },
+                      "fill" : {
+                        "type" : "color",
+                        "value" : {
+                          "alpha" : 1,
+                          "blue" : 0.11372549019607843,
+                          "green" : 0.09411764705882353,
+                          "red" : 0.09411764705882353
+                        }
+                      },
+                      "position" : {
+                        "type" : "point",
+                        "value" : {
+                          "x" : 103.04081632653062,
+                          "y" : 0
+                        }
+                      },
+                      "size" : {
+                        "type" : "size",
+                        "value" : {
+                          "height" : 186,
+                          "width" : 6.244897959183674
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "children" : [
+
+                    ],
+                    "id" : "1629C939-7C37-4B80-9EFC-02FF97893D20",
+                    "kind" : "view",
+                    "name" : "Bar 10",
+                    "properties" : {
+                      "cornerRadius" : {
+                        "type" : "number",
+                        "value" : 1
+                      },
+                      "fill" : {
+                        "type" : "color",
+                        "value" : {
+                          "alpha" : 1,
+                          "blue" : 0.11372549019607843,
+                          "green" : 0.09411764705882353,
+                          "red" : 0.09411764705882353
+                        }
+                      },
+                      "position" : {
+                        "type" : "point",
+                        "value" : {
+                          "x" : 112.40816326530613,
+                          "y" : 0
+                        }
+                      },
+                      "size" : {
+                        "type" : "size",
+                        "value" : {
+                          "height" : 186,
+                          "width" : 3.122448979591837
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "children" : [
+
+                    ],
+                    "id" : "FCD66D46-00FD-4902-B8DB-5B7EC60D4FE2",
+                    "kind" : "view",
+                    "name" : "Bar 11",
+                    "properties" : {
+                      "cornerRadius" : {
+                        "type" : "number",
+                        "value" : 1
+                      },
+                      "fill" : {
+                        "type" : "color",
+                        "value" : {
+                          "alpha" : 1,
+                          "blue" : 0.11372549019607843,
+                          "green" : 0.09411764705882353,
+                          "red" : 0.09411764705882353
+                        }
+                      },
+                      "position" : {
+                        "type" : "point",
+                        "value" : {
+                          "x" : 124.89795918367348,
+                          "y" : 0
+                        }
+                      },
+                      "size" : {
+                        "type" : "size",
+                        "value" : {
+                          "height" : 186,
+                          "width" : 12.489795918367347
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "children" : [
+
+                    ],
+                    "id" : "F0953A83-ED61-4D31-9EF2-BD2E327BD15B",
+                    "kind" : "view",
+                    "name" : "Bar 12",
+                    "properties" : {
+                      "cornerRadius" : {
+                        "type" : "number",
+                        "value" : 1
+                      },
+                      "fill" : {
+                        "type" : "color",
+                        "value" : {
+                          "alpha" : 1,
+                          "blue" : 0.11372549019607843,
+                          "green" : 0.09411764705882353,
+                          "red" : 0.09411764705882353
+                        }
+                      },
+                      "position" : {
+                        "type" : "point",
+                        "value" : {
+                          "x" : 143.6326530612245,
+                          "y" : 0
+                        }
+                      },
+                      "size" : {
+                        "type" : "size",
+                        "value" : {
+                          "height" : 186,
+                          "width" : 6.244897959183674
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "children" : [
+
+                    ],
+                    "id" : "F860087C-F213-49C0-95BD-6BB55DAE9F39",
+                    "kind" : "view",
+                    "name" : "Bar 13",
+                    "properties" : {
+                      "cornerRadius" : {
+                        "type" : "number",
+                        "value" : 1
+                      },
+                      "fill" : {
+                        "type" : "color",
+                        "value" : {
+                          "alpha" : 1,
+                          "blue" : 0.11372549019607843,
+                          "green" : 0.09411764705882353,
+                          "red" : 0.09411764705882353
+                        }
+                      },
+                      "position" : {
+                        "type" : "point",
+                        "value" : {
+                          "x" : 153,
+                          "y" : 0
+                        }
+                      },
+                      "size" : {
+                        "type" : "size",
+                        "value" : {
+                          "height" : 186,
+                          "width" : 3.122448979591837
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "children" : [
+
+                    ],
+                    "id" : "73497518-DA3B-4992-9BCD-6D31BD67D5CA",
+                    "kind" : "view",
+                    "name" : "Bar 14",
+                    "properties" : {
+                      "cornerRadius" : {
+                        "type" : "number",
+                        "value" : 1
+                      },
+                      "fill" : {
+                        "type" : "color",
+                        "value" : {
+                          "alpha" : 1,
+                          "blue" : 0.11372549019607843,
+                          "green" : 0.09411764705882353,
+                          "red" : 0.09411764705882353
+                        }
+                      },
+                      "position" : {
+                        "type" : "point",
+                        "value" : {
+                          "x" : 162.3673469387755,
+                          "y" : 0
+                        }
+                      },
+                      "size" : {
+                        "type" : "size",
+                        "value" : {
+                          "height" : 186,
+                          "width" : 9.36734693877551
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "children" : [
+
+                    ],
+                    "id" : "A61DEDEA-67DE-470C-82E1-E6C474781F12",
+                    "kind" : "view",
+                    "name" : "Bar 15",
+                    "properties" : {
+                      "cornerRadius" : {
+                        "type" : "number",
+                        "value" : 1
+                      },
+                      "fill" : {
+                        "type" : "color",
+                        "value" : {
+                          "alpha" : 1,
+                          "blue" : 0.11372549019607843,
+                          "green" : 0.09411764705882353,
+                          "red" : 0.09411764705882353
+                        }
+                      },
+                      "position" : {
+                        "type" : "point",
+                        "value" : {
+                          "x" : 177.9795918367347,
+                          "y" : 0
+                        }
+                      },
+                      "size" : {
+                        "type" : "size",
+                        "value" : {
+                          "height" : 186,
+                          "width" : 3.122448979591837
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "children" : [
+
+                    ],
+                    "id" : "B1A78809-06D9-4003-A7AE-7DE342E56306",
+                    "kind" : "view",
+                    "name" : "Bar 16",
+                    "properties" : {
+                      "cornerRadius" : {
+                        "type" : "number",
+                        "value" : 1
+                      },
+                      "fill" : {
+                        "type" : "color",
+                        "value" : {
+                          "alpha" : 1,
+                          "blue" : 0.11372549019607843,
+                          "green" : 0.09411764705882353,
+                          "red" : 0.09411764705882353
+                        }
+                      },
+                      "position" : {
+                        "type" : "point",
+                        "value" : {
+                          "x" : 190.46938775510205,
+                          "y" : 0
+                        }
+                      },
+                      "size" : {
+                        "type" : "size",
+                        "value" : {
+                          "height" : 186,
+                          "width" : 6.244897959183674
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "children" : [
+
+                    ],
+                    "id" : "0DF2363E-EE66-470C-B027-C2EA9F329893",
+                    "kind" : "view",
+                    "name" : "Bar 17",
+                    "properties" : {
+                      "cornerRadius" : {
+                        "type" : "number",
+                        "value" : 1
+                      },
+                      "fill" : {
+                        "type" : "color",
+                        "value" : {
+                          "alpha" : 1,
+                          "blue" : 0.11372549019607843,
+                          "green" : 0.09411764705882353,
+                          "red" : 0.09411764705882353
+                        }
+                      },
+                      "position" : {
+                        "type" : "point",
+                        "value" : {
+                          "x" : 199.83673469387756,
+                          "y" : 0
+                        }
+                      },
+                      "size" : {
+                        "type" : "size",
+                        "value" : {
+                          "height" : 186,
+                          "width" : 9.36734693877551
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "children" : [
+
+                    ],
+                    "id" : "31A88E22-FA6E-475A-A246-9EA0B38BEE3C",
+                    "kind" : "view",
+                    "name" : "Bar 18",
+                    "properties" : {
+                      "cornerRadius" : {
+                        "type" : "number",
+                        "value" : 1
+                      },
+                      "fill" : {
+                        "type" : "color",
+                        "value" : {
+                          "alpha" : 1,
+                          "blue" : 0.11372549019607843,
+                          "green" : 0.09411764705882353,
+                          "red" : 0.09411764705882353
+                        }
+                      },
+                      "position" : {
+                        "type" : "point",
+                        "value" : {
+                          "x" : 215.44897959183675,
+                          "y" : 0
+                        }
+                      },
+                      "size" : {
+                        "type" : "size",
+                        "value" : {
+                          "height" : 186,
+                          "width" : 3.122448979591837
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "children" : [
+
+                    ],
+                    "id" : "321AD346-924D-4761-9289-37BF8C07A879",
+                    "kind" : "view",
+                    "name" : "Bar 19",
+                    "properties" : {
+                      "cornerRadius" : {
+                        "type" : "number",
+                        "value" : 1
+                      },
+                      "fill" : {
+                        "type" : "color",
+                        "value" : {
+                          "alpha" : 1,
+                          "blue" : 0.11372549019607843,
+                          "green" : 0.09411764705882353,
+                          "red" : 0.09411764705882353
+                        }
+                      },
+                      "position" : {
+                        "type" : "point",
+                        "value" : {
+                          "x" : 224.81632653061226,
+                          "y" : 0
+                        }
+                      },
+                      "size" : {
+                        "type" : "size",
+                        "value" : {
+                          "height" : 186,
+                          "width" : 6.244897959183674
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "children" : [
+
+                    ],
+                    "id" : "737C3BDD-8E66-489E-BD0B-01DF981CD686",
+                    "kind" : "view",
+                    "name" : "Bar 20",
+                    "properties" : {
+                      "cornerRadius" : {
+                        "type" : "number",
+                        "value" : 1
+                      },
+                      "fill" : {
+                        "type" : "color",
+                        "value" : {
+                          "alpha" : 1,
+                          "blue" : 0.11372549019607843,
+                          "green" : 0.09411764705882353,
+                          "red" : 0.09411764705882353
+                        }
+                      },
+                      "position" : {
+                        "type" : "point",
+                        "value" : {
+                          "x" : 234.18367346938777,
+                          "y" : 0
+                        }
+                      },
+                      "size" : {
+                        "type" : "size",
+                        "value" : {
+                          "height" : 186,
+                          "width" : 12.489795918367347
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "children" : [
+
+                    ],
+                    "id" : "E510114D-FC8A-49D4-9C51-B7D6C5BB525F",
+                    "kind" : "view",
+                    "name" : "Bar 21",
+                    "properties" : {
+                      "cornerRadius" : {
+                        "type" : "number",
+                        "value" : 1
+                      },
+                      "fill" : {
+                        "type" : "color",
+                        "value" : {
+                          "alpha" : 1,
+                          "blue" : 0.11372549019607843,
+                          "green" : 0.09411764705882353,
+                          "red" : 0.09411764705882353
+                        }
+                      },
+                      "position" : {
+                        "type" : "point",
+                        "value" : {
+                          "x" : 252.9183673469388,
+                          "y" : 0
+                        }
+                      },
+                      "size" : {
+                        "type" : "size",
+                        "value" : {
+                          "height" : 186,
+                          "width" : 3.122448979591837
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "children" : [
+
+                    ],
+                    "id" : "A261E4E6-5A1E-4C9F-8650-532F8A2D8F53",
+                    "kind" : "view",
+                    "name" : "Bar 22",
+                    "properties" : {
+                      "cornerRadius" : {
+                        "type" : "number",
+                        "value" : 1
+                      },
+                      "fill" : {
+                        "type" : "color",
+                        "value" : {
+                          "alpha" : 1,
+                          "blue" : 0.11372549019607843,
+                          "green" : 0.09411764705882353,
+                          "red" : 0.09411764705882353
+                        }
+                      },
+                      "position" : {
+                        "type" : "point",
+                        "value" : {
+                          "x" : 265.40816326530614,
+                          "y" : 0
+                        }
+                      },
+                      "size" : {
+                        "type" : "size",
+                        "value" : {
+                          "height" : 186,
+                          "width" : 6.244897959183674
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "children" : [
+
+                    ],
+                    "id" : "E553E088-5608-4DEE-8FF9-9D922E724C58",
+                    "kind" : "view",
+                    "name" : "Bar 23",
+                    "properties" : {
+                      "cornerRadius" : {
+                        "type" : "number",
+                        "value" : 1
+                      },
+                      "fill" : {
+                        "type" : "color",
+                        "value" : {
+                          "alpha" : 1,
+                          "blue" : 0.11372549019607843,
+                          "green" : 0.09411764705882353,
+                          "red" : 0.09411764705882353
+                        }
+                      },
+                      "position" : {
+                        "type" : "point",
+                        "value" : {
+                          "x" : 274.7755102040816,
+                          "y" : 0
+                        }
+                      },
+                      "size" : {
+                        "type" : "size",
+                        "value" : {
+                          "height" : 186,
+                          "width" : 9.36734693877551
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "children" : [
+
+                    ],
+                    "id" : "A2ED9011-B0BC-4893-A1EE-65426AC922FA",
+                    "kind" : "view",
+                    "name" : "Bar 24",
+                    "properties" : {
+                      "cornerRadius" : {
+                        "type" : "number",
+                        "value" : 1
+                      },
+                      "fill" : {
+                        "type" : "color",
+                        "value" : {
+                          "alpha" : 1,
+                          "blue" : 0.11372549019607843,
+                          "green" : 0.09411764705882353,
+                          "red" : 0.09411764705882353
+                        }
+                      },
+                      "position" : {
+                        "type" : "point",
+                        "value" : {
+                          "x" : 290.3877551020408,
+                          "y" : 0
+                        }
+                      },
+                      "size" : {
+                        "type" : "size",
+                        "value" : {
+                          "height" : 186,
+                          "width" : 3.122448979591837
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "children" : [
+
+                    ],
+                    "id" : "1CCB66A6-3D78-4C31-A369-EE40D0CF4FD1",
+                    "kind" : "view",
+                    "name" : "Bar 25",
+                    "properties" : {
+                      "cornerRadius" : {
+                        "type" : "number",
+                        "value" : 1
+                      },
+                      "fill" : {
+                        "type" : "color",
+                        "value" : {
+                          "alpha" : 1,
+                          "blue" : 0.11372549019607843,
+                          "green" : 0.09411764705882353,
+                          "red" : 0.09411764705882353
+                        }
+                      },
+                      "position" : {
+                        "type" : "point",
+                        "value" : {
+                          "x" : 299.75510204081627,
+                          "y" : 0
+                        }
+                      },
+                      "size" : {
+                        "type" : "size",
+                        "value" : {
+                          "height" : 186,
+                          "width" : 6.244897959183674
+                        }
+                      }
+                    }
+                  }
+                ],
+                "id" : "67F3928D-AB25-43EF-9A01-59883337B511",
+                "kind" : "view",
+                "name" : "Barcode",
+                "properties" : {
+                  "position" : {
+                    "type" : "point",
+                    "value" : {
+                      "x" : 28,
+                      "y" : 236
+                    }
+                  },
+                  "size" : {
+                    "type" : "size",
+                    "value" : {
+                      "height" : 186,
+                      "width" : 306
+                    }
+                  }
+                }
+              },
+              {
+                "children" : [
+
+                ],
+                "id" : "53F5E119-E111-47CD-AA84-80AC9B760FDA",
+                "kind" : "text",
+                "name" : "Serial",
+                "properties" : {
+                  "fontFamily" : {
+                    "type" : "text",
+                    "value" : "SF Mono"
+                  },
+                  "fontSize" : {
+                    "type" : "number",
+                    "value" : 11
+                  },
+                  "fontWeight" : {
+                    "type" : "number",
+                    "value" : 700
+                  },
+                  "heightMode" : {
+                    "type" : "text",
+                    "value" : "Auto"
+                  },
+                  "position" : {
+                    "type" : "point",
+                    "value" : {
+                      "x" : 24,
+                      "y" : 442
+                    }
+                  },
+                  "size" : {
+                    "type" : "size",
+                    "value" : {
+                      "height" : 14.3,
+                      "width" : 314
+                    }
+                  },
+                  "text" : {
+                    "type" : "text",
+                    "value" : "M1SATO\/KENJI   E7K9P2 SFOHNDNH 0007 332C014A"
+                  },
+                  "textAlignment" : {
+                    "type" : "text",
+                    "value" : "Center"
+                  },
+                  "textColor" : {
+                    "type" : "color",
+                    "value" : {
+                      "alpha" : 1,
+                      "blue" : 0.4588235294117647,
+                      "green" : 0.4235294117647059,
+                      "red" : 0.43137254901960786
+                    }
+                  },
+                  "widthMode" : {
+                    "type" : "text",
+                    "value" : "Fixed"
+                  }
+                }
+              },
+              {
+                "children" : [
+                  {
+                    "children" : [
+
+                    ],
+                    "id" : "71182EBA-334E-42D2-A375-889208E60A88",
+                    "kind" : "symbol",
+                    "name" : "Bright",
+                    "properties" : {
+                      "fill" : {
+                        "type" : "color",
+                        "value" : {
+                          "alpha" : 1,
+                          "blue" : 0.9411764705882353,
+                          "green" : 0.3607843137254902,
+                          "red" : 0.29411764705882354
+                        }
+                      },
+                      "position" : {
+                        "type" : "point",
+                        "value" : {
+                          "x" : 0,
+                          "y" : 0
+                        }
+                      },
+                      "size" : {
+                        "type" : "size",
+                        "value" : {
+                          "height" : 20,
+                          "width" : 20
+                        }
+                      },
+                      "symbol" : {
+                        "type" : "text",
+                        "value" : "sun.max.fill"
+                      }
+                    }
+                  },
+                  {
+                    "children" : [
+
+                    ],
+                    "id" : "993922C1-4FF2-406F-8EEA-B6761BB6916A",
+                    "kind" : "text",
+                    "name" : "Note",
+                    "properties" : {
+                      "fontSize" : {
+                        "type" : "number",
+                        "value" : 14
+                      },
+                      "fontWeight" : {
+                        "type" : "number",
+                        "value" : 600
+                      },
+                      "heightMode" : {
+                        "type" : "text",
+                        "value" : "Auto"
+                      },
+                      "position" : {
+                        "type" : "point",
+                        "value" : {
+                          "x" : 0,
+                          "y" : 0
+                        }
+                      },
+                      "text" : {
+                        "type" : "text",
+                        "value" : "Maximum screen brightness active"
+                      },
+                      "textColor" : {
+                        "type" : "color",
+                        "value" : {
+                          "alpha" : 1,
+                          "blue" : 0.11372549019607843,
+                          "green" : 0.09411764705882353,
+                          "red" : 0.09411764705882353
+                        }
+                      },
+                      "widthMode" : {
+                        "type" : "text",
+                        "value" : "Auto"
+                      }
+                    }
+                  }
+                ],
+                "id" : "0175E50E-7B03-4086-9959-A72C61E75C4B",
+                "kind" : "view",
+                "name" : "Brightness Note",
+                "properties" : {
+                  "alignment" : {
+                    "type" : "text",
+                    "value" : "Center"
+                  },
+                  "axis" : {
+                    "type" : "text",
+                    "value" : "Horizontal"
+                  },
+                  "cornerRadius" : {
+                    "type" : "number",
+                    "value" : 16
+                  },
+                  "distribution" : {
+                    "type" : "text",
+                    "value" : "Center"
+                  },
+                  "fill" : {
+                    "type" : "color",
+                    "value" : {
+                      "alpha" : 1,
+                      "blue" : 0.9725490196078431,
+                      "green" : 0.9568627450980393,
+                      "red" : 0.9490196078431372
+                    }
+                  },
+                  "layout" : {
+                    "type" : "text",
+                    "value" : "Stack"
+                  },
+                  "position" : {
+                    "type" : "point",
+                    "value" : {
+                      "x" : 24,
+                      "y" : 492
+                    }
+                  },
+                  "size" : {
+                    "type" : "size",
+                    "value" : {
+                      "height" : 64,
+                      "width" : 314
+                    }
+                  },
+                  "spacing" : {
+                    "type" : "number",
+                    "value" : 10
+                  }
+                }
+              }
+            ],
+            "id" : "A2CC534C-32F8-4682-ADAD-3E558AC38065",
+            "kind" : "view",
+            "name" : "Pass Card",
+            "properties" : {
+              "clips" : {
+                "type" : "bool",
+                "value" : true
+              },
+              "cornerRadius" : {
+                "type" : "number",
+                "value" : 32
+              },
+              "fill" : {
+                "type" : "color",
+                "value" : {
+                  "alpha" : 1,
+                  "blue" : 1,
+                  "green" : 1,
+                  "red" : 1
+                }
+              },
+              "position" : {
+                "type" : "point",
+                "value" : {
+                  "x" : 20,
+                  "y" : 126
+                }
+              },
+              "shadowColor" : {
+                "type" : "color",
+                "value" : {
+                  "alpha" : 0.3,
+                  "blue" : 0,
+                  "green" : 0,
+                  "red" : 0
+                }
+              },
+              "shadowOffset" : {
+                "type" : "point",
+                "value" : {
+                  "x" : 0,
+                  "y" : 12
+                }
+              },
+              "shadowRadius" : {
+                "type" : "number",
+                "value" : 24
+              },
+              "size" : {
+                "type" : "size",
+                "value" : {
+                  "height" : 590,
+                  "width" : 362
+                }
+              }
+            }
+          },
+          {
+            "children" : [
+              {
+                "children" : [
+                  {
+                    "children" : [
+
+                    ],
+                    "id" : "C5F7C7B1-11EA-422C-9ACE-17805C655BEF",
+                    "kind" : "symbol",
+                    "name" : "Glyph",
+                    "properties" : {
+                      "fill" : {
+                        "type" : "color",
+                        "value" : {
+                          "alpha" : 1,
+                          "blue" : 1,
+                          "green" : 1,
+                          "red" : 1
+                        }
+                      },
+                      "position" : {
+                        "type" : "point",
+                        "value" : {
+                          "x" : 0,
+                          "y" : 0
+                        }
+                      },
+                      "size" : {
+                        "type" : "size",
+                        "value" : {
+                          "height" : 15,
+                          "width" : 15
+                        }
+                      },
+                      "symbol" : {
+                        "type" : "text",
+                        "value" : "arrow.uturn.backward"
+                      }
+                    }
+                  },
+                  {
+                    "children" : [
+
+                    ],
+                    "id" : "EDAD7030-46D1-4538-9B63-D270D97355FC",
+                    "kind" : "text",
+                    "name" : "Words",
+                    "properties" : {
+                      "fontSize" : {
+                        "type" : "number",
+                        "value" : 14
+                      },
+                      "fontWeight" : {
+                        "type" : "number",
+                        "value" : 600
+                      },
+                      "heightMode" : {
+                        "type" : "text",
+                        "value" : "Auto"
+                      },
+                      "position" : {
+                        "type" : "point",
+                        "value" : {
+                          "x" : 0,
+                          "y" : 0
+                        }
+                      },
+                      "text" : {
+                        "type" : "text",
+                        "value" : "Tap Done to return"
+                      },
+                      "textColor" : {
+                        "type" : "color",
+                        "value" : {
+                          "alpha" : 1,
+                          "blue" : 1,
+                          "green" : 1,
+                          "red" : 1
+                        }
+                      },
+                      "widthMode" : {
+                        "type" : "text",
+                        "value" : "Auto"
+                      }
+                    }
+                  }
+                ],
+                "id" : "FEA4D399-00D1-41D5-A2D4-26A7EDCE6C79",
+                "kind" : "view",
+                "name" : "Pill",
+                "properties" : {
+                  "alignment" : {
+                    "type" : "text",
+                    "value" : "Center"
+                  },
+                  "axis" : {
+                    "type" : "text",
+                    "value" : "Horizontal"
+                  },
+                  "cornerRadius" : {
+                    "type" : "number",
+                    "value" : 18
+                  },
+                  "fill" : {
+                    "type" : "color",
+                    "value" : {
+                      "alpha" : 0.16,
+                      "blue" : 1,
+                      "green" : 1,
+                      "red" : 1
+                    }
+                  },
+                  "layout" : {
+                    "type" : "text",
+                    "value" : "Stack"
+                  },
+                  "paddingHorizontal" : {
+                    "type" : "number",
+                    "value" : 16
+                  },
+                  "paddingVertical" : {
+                    "type" : "number",
+                    "value" : 0
+                  },
+                  "shadowColor" : {
+                    "type" : "color",
+                    "value" : {
+                      "alpha" : 0,
+                      "blue" : 0,
+                      "green" : 0,
+                      "red" : 0
+                    }
+                  },
+                  "shadowOffset" : {
+                    "type" : "point",
+                    "value" : {
+                      "x" : 0,
+                      "y" : 4
+                    }
+                  },
+                  "shadowRadius" : {
+                    "type" : "number",
+                    "value" : 12
+                  },
+                  "size" : {
+                    "type" : "size",
+                    "value" : {
+                      "height" : 36,
+                      "width" : 100
+                    }
+                  },
+                  "spacing" : {
+                    "type" : "number",
+                    "value" : 8
+                  },
+                  "strokeColor" : {
+                    "type" : "color",
+                    "value" : {
+                      "alpha" : 0.22,
+                      "blue" : 1,
+                      "green" : 1,
+                      "red" : 1
+                    }
+                  },
+                  "strokeWidth" : {
+                    "type" : "number",
+                    "value" : 1
+                  },
+                  "widthMode" : {
+                    "type" : "text",
+                    "value" : "Auto"
+                  }
+                }
+              }
+            ],
+            "id" : "2ECDF275-32ED-4A92-9BE4-7D29438DCF66",
+            "kind" : "view",
+            "name" : "Hint",
+            "properties" : {
+              "alignment" : {
+                "type" : "text",
+                "value" : "Center"
+              },
+              "axis" : {
+                "type" : "text",
+                "value" : "Horizontal"
+              },
+              "distribution" : {
+                "type" : "text",
+                "value" : "Center"
+              },
+              "layout" : {
+                "type" : "text",
+                "value" : "Stack"
+              },
+              "position" : {
+                "type" : "point",
+                "value" : {
+                  "x" : 0,
+                  "y" : 756
+                }
+              },
+              "size" : {
+                "type" : "size",
+                "value" : {
+                  "height" : 36,
+                  "width" : 402
+                }
+              }
+            }
+          }
+        ],
+        "id" : "0879736B-A291-4DC1-9191-AED1F3E30DDE",
+        "kind" : "view",
+        "name" : "Gate Scanner",
+        "page" : true,
+        "properties" : {
+          "clips" : {
+            "type" : "bool",
+            "value" : true
+          },
+          "fill" : {
+            "type" : "color",
+            "value" : {
+              "alpha" : 1,
+              "blue" : 0.24705882352941178,
+              "green" : 0.10980392156862745,
+              "red" : 0.058823529411764705
+            }
+          }
+        }
+      }
+    ],
+    "id" : "F3F8A04E-F714-4863-89A2-1FE7B55A62A9",
+    "kind" : "screen",
+    "name" : "Device",
+    "properties" : {
+      "fill" : {
+        "type" : "color",
+        "value" : {
+          "alpha" : 1,
+          "blue" : 0.9333333333333333,
+          "green" : 0.9490196078431372,
+          "red" : 0.9568627450980393
+        }
+      },
+      "size" : {
+        "type" : "size",
+        "value" : {
+          "height" : 874,
+          "width" : 402
+        }
+      }
+    }
+  },
+  "version" : 4
+}
