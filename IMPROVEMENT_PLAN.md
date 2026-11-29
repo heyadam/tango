@@ -48,7 +48,7 @@ Status legend: `[ ]` Todo · `[~]` In Progress · `[x]` Done · `[-]` Deferred
 | **W2.3** | 2 | Engine `Layout`, `Graph` & `Runtime` Performance & State Leaks | `[x]` | W2.1–W2.2, W2.4–W2.5 | Merged `fb9453d` (1052 tests, 300 random seeds, iOS build pass) |
 | **W2.4** | 2 | Host Caches (`VideoFiles`, `WebAssets`, `PictureStore`) & GPU Stalls/Thrashing | `[x]` | W2.1–W2.3, W2.5 | Merged `5cf8cac` (1066 tests + iOS build pass; TLAS refit & persistent buffers deferred) |
 | **W2.5** | 2 | `AssistantToolbox` Bugfixes & `DocumentStore` Transaction/Leak Fixes | `[x]` | W2.1–W2.4 | Merged `1b63076` (full suite pass) |
-| **W3.1** | 3 | Slim `AGENTS.md` (176 KB → <15 KB + `docs/*.md`) | `[~]` | W3.2–W3.5 | Run last so it reflects Waves 1–3 — Claude subagent running |
+| **W3.1** | 3 | Slim `AGENTS.md` (176 KB → <15 KB + `docs/*.md`) | `[x]` | W3.2–W3.5 | merged `5acc043` (AGENTS.md 17 KB + 7 docs files; coverage script: no line lost) |
 | **W3.2** | 3 | Extract `PaperGallery` out of `PaperEngine` + Move `PatchGuide` & `Reference*` | `[x]` | W3.1 | Run alone for `Package.swift` — merged `ea7072b` (1,116 tests, Tango + TangoPlayer builds pass) |
 | **W3.3** | 3 | Parameterize `DocumentCommands` & Eliminate Selection-Hijacking in `AssistantToolbox` | `[x]` | W3.1, W3.4–W3.5 | After W2.5 — merged `655f763` (full suite + 300 seeds pass) |
 | **W3.4** | 3 | Consolidate AI HTTP/SSE Stacks & Canonicalize `sidecar.mjs` Tool Schemas | `[x]` | W3.1, W3.3, W3.5 | After W1.1 & W2.1 — merged `d82a82a` (1,106 tests pass) |
@@ -306,19 +306,19 @@ All 6 packages in Wave 1 touch mostly disjoint files and can be executed in para
 ### W3.1 — Slim `AGENTS.md` (176 KB → <15 KB + `docs/*.md`)
 **Files:** `AGENTS.md`, `docs/*.md`
 
-- [ ] Keep `AGENTS.md` under ~15 KB containing:
+- [x] Keep `AGENTS.md` under ~15 KB containing _(17.0 KB: Build/test/run + Layout alone are ~9.5 KB and both are on the keep-list)_:
   - Build/test/run commands (`swift test`, `xcodegen`, `TangoPlayer`, `papertool`, release notes)
   - Module layout & one-way dependency diagram
   - Core invariants ("Views are patches", deterministic runtime, conventions, gotchas)
   - An index table pointing to `docs/<topic>.md` with clear triggers for when to read each file
-- [ ] Move deep subsystem narratives into `docs/`:
+- [x] Move deep subsystem narratives into `docs/`:
   - `docs/engine-and-patches.md` (Engine, Network, AI patches, Screens & flows)
   - `docs/rendering.md` (Shader views, Scene views, Icons/fonts/photos, Video views, Background blur)
   - `docs/ios-shelf-and-player.md` (iOS shelf, SwiftUI reference comparisons, Device player & live link)
   - `docs/editor-and-assistant.md` (Editor architecture, Assistant, MCP outside agents, Code scratch pad)
   - `docs/extensions.md` (Extensions architecture & security)
   - `docs/spec-status.md` (Status against `tango-product-spec.md`)
-- [ ] Verify no links or agent rules are lost, and `CLAUDE.md` (`@AGENTS.md`) remains unchanged.
+- [x] Verify no links or agent rules are lost, and `CLAUDE.md` (`@AGENTS.md`) remains unchanged.
 
 ---
 
@@ -427,3 +427,5 @@ _Subagents: append a one-line entry here whenever a Work Package completes._
 | 2026-11-29 | W3.2 | `ea7072b`: new `PaperGallery` target (examples, iOS shelf `Library/`, Reference cases, `Media/Sunset.mov`); `PatchGuide` → PaperEditor; PaperRender/PaperHost don't depend on it; `Catalogs/` and `ComponentShelf` stay in PaperEngine; LibraryIDTests unchanged, full suite + both Xcode builds pass. |
 | 2026-11-29 | W3.3 | `655f763`: explicit-id store commands (UI commands delegate, same selection), toolbox never moves selection/open view except `open_view`, `insert_component` is one change, `DocumentStore.Snapshot` rollback restores components + assets. Behaviour: parentless views in a batch go to the batch's last-used screen. `insertTemplate`'s second apply kept (layout positions). 5 new tests. |
 | 2026-11-29 | W3.5 | `7cd8c72`: MainActor default isolation for PaperRenderTests/PaperEditorTests, SWIFT_VERSION 6.4 in project.yml, scene benchmarks behind `SCENE_PERF=1` with a smoke test, `Eventually` helper, new `.github/workflows/ci.yml` (swift test + TangoPlayer build; not yet run on GitHub). Default `swift test` 64.8 → 62.0 s. |
+| 2026-11-29 | W3.1 | `5acc043`: AGENTS.md 176 KB → 17 KB index; moved verbatim into `docs/` (engine-and-patches, screens-and-flows, rendering, ios-shelf-and-player, editor-and-assistant, extensions, spec-status); a coverage script found every old line in exactly one file except 5 deliberate corrections. The "Cables go around patches" section was false: no branch has ever had `CableRoutingTests` or the routing it described, so it now describes the plain curve. |
+| 2026-11-29 | Wave 3 | Combined at `3b2c984` (code) + `5acc043` (docs): `swift test` 1,127 tests, `TANGO_RANDOM_SEEDS=300`, Tango and TangoPlayer Xcode builds all pass. `.github/workflows/ci.yml` not yet run on GitHub. |
