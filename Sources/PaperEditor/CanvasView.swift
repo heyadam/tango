@@ -1502,10 +1502,7 @@ public final class CanvasView: NSView, NSTextFieldDelegate {
                 }
                 menu.addItem(.separator())
             }
-            item("Delete Flow") {
-                store.selectedNodes = [node]
-                store.deleteSelectedPatches()
-            }
+            item("Delete Flow") { store.deletePatches([node]) }
         case let .view(id, _):
             guard let layer = shown.layer(id) else { return nil }
             if !store.selectedLayers.contains(id) { store.selectedLayers = [id] }
@@ -1563,7 +1560,7 @@ public final class CanvasView: NSView, NSTextFieldDelegate {
             item("Duplicate") { store.duplicateSelectedLayers() }
             menu.addItem(.separator())
             item("Add Screen") { store.addScreen() }
-            item("Delete Screen") { store.deleteSelectedLayers() }
+            item("Delete Screen") { store.deleteViews([frame.id]) }
         case .room, .outside, .addScreen, .flowHandle, .resize:
             guard store.scope == nil else { return nil }
             item("Add Screen") { store.addScreen() }

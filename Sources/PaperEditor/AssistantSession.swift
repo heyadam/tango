@@ -410,9 +410,7 @@ public final class AssistantSession: Identifiable {
             // A call the model wrote that never arrived: what was built from it goes.
             guard let useId = message["useId"] as? String, let live = liveEdits.removeValue(forKey: useId) else { return }
             // Going back to where it began would also take what another chat built meanwhile.
-            if liveEdits.isEmpty, !othersBuilding, store.document != live.startingPoint {
-                store.apply("Revert") { $0 = live.startingPoint }
-            }
+            if liveEdits.isEmpty, !othersBuilding { store.restore(live.startingSnapshot) }
             closeLiveTransaction()
         case "tool_call":
             guard let id = message["id"] as? String, let name = message["name"] as? String else { return }
@@ -503,7 +501,7 @@ public final class AssistantSession: Identifiable {
             for operation in operations.dropFirst(built.count) { toolbox.apply(operation, to: live) }
             result = toolbox.finishEdit(live)
         } else {
-            if store.document != live.startingPoint { store.apply("Revert") { $0 = live.startingPoint } }
+            store.restore(live.startingSnapshot)
             let fresh = toolbox.beginEdit()
             for operation in operations { toolbox.apply(operation, to: fresh) }
             result = toolbox.finishEdit(fresh)

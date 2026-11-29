@@ -74,7 +74,21 @@ extension DocumentStore {
     /// where its patch goes in the graph; without it the patch goes under its neighbor's.
     @discardableResult
     public func addView(_ type: ViewType, name: String? = nil, patchAt: Point2? = nil) -> LayerID {
-        let parent = containerForNewViews
+        let layer = newView(type, name: name, in: containerForNewViews)
+        return insert(layer, named: type.displayName, centered: type != .scrollView, patchAt: patchAt)
+    }
+
+    /// Adds a view of a type inside `parent`, selecting nothing: the selection and the open
+    /// view are the person's, and a command told its container needs neither.
+    @discardableResult
+    public func addView(_ type: ViewType, name: String? = nil, into parent: LayerID, patchAt: Point2? = nil) -> LayerID? {
+        guard let container = document.layer(parent), container.kind.canHaveChildren else { return nil }
+        return place(newView(type, name: name, in: container), into: container, named: type.displayName,
+                     centered: type != .scrollView, patchAt: patchAt)
+    }
+
+    /// A new view of a type, sized for what it goes into.
+    private func newView(_ type: ViewType, name: String?, in parent: Layer) -> Layer {
         let room = parent.value(.size).sizeValue
         var layer = Layer.new(type, name: name ?? uniqueLayerName(type.displayName))
         switch type {
@@ -83,13 +97,29 @@ extension DocumentStore {
         case .scrollView: layer.set(.size, .size(room))
         default: break
         }
-        return insert(layer, named: type.displayName, centered: type != .scrollView, patchAt: patchAt)
+        return layer
+    }
+
+    /// Puts a view that is already made inside `parent` as it is, in one undo step, selecting
+    /// nothing. What an agent builds goes in this way. nil when `parent` holds no views.
+    @discardableResult
+    public func insertView(_ layer: Layer, into parent: LayerID, at index: Int? = nil, actionName: String) -> LayerID? {
+        guard document.layer(parent)?.kind.canHaveChildren == true else { return nil }
+        apply(actionName) { $0.screen.insert(layer, into: parent, at: index) }
+        return document.layer(layer.id) == nil ? nil : layer.id
     }
 
     /// Puts a new view inside the open view and selects it.
     private func insert(_ made: Layer, named name: String, centered: Bool, patchAt: Point2?) -> LayerID {
+        let id = place(made, into: containerForNewViews, named: name, centered: centered, patchAt: patchAt)
+        selectedLayers = [id]
+        return id
+    }
+
+    /// Puts a new view inside `parent`: in the middle of one that leaves its children where
+    /// they are put, with its patch at `patchAt` when one is given. Selects nothing.
+    private func place(_ made: Layer, into parent: Layer, named name: String, centered: Bool, patchAt: Point2?) -> LayerID {
         var layer = made
-        let parent = containerForNewViews
         let room = parent.value(.size).sizeValue
         // In the middle of a container that leaves its children where they are put.
         let size = layer.value(.size).sizeValue
@@ -104,7 +134,6 @@ extension DocumentStore {
                 document.graph.add(.view(of: layer.id, position: PatchGrid.snap(patchAt)))
             }
         }
-        selectedLayers = [layer.id]
         return layer.id
     }
 
@@ -187,8 +216,11 @@ extension DocumentStore {
         return "\(base) \(index)"
     }
 
-    public func deleteSelectedLayers() {
-        let ids = selectedLayers.filter { $0 != document.screen.id }
+    public func deleteSelectedLayers() { deleteViews(selectedLayers) }
+
+    /// Deletes views (never the screen) with what is attached to and kept in them. One undo step.
+    public func deleteViews(_ given: Set<LayerID>) {
+        let ids = given.filter { $0 != document.screen.id && document.layer($0) != nil }
         guard !ids.isEmpty else { return }
         apply(ids.count == 1 ? "Delete View" : "Delete Views") { document in
             for id in ids { document.removeLayer(id) }
@@ -455,20 +487,28 @@ extension DocumentStore {
         }
     }
 
-    /// Wraps the selected sibling layers in a new group that covers them.
+    /// Wraps the selected sibling layers in a new group that covers them, and selects it.
     public func groupSelectedLayers() {
+        if let group = groupViews(selectedLayers) { selectedLayers = [group] }
+    }
+
+    /// Wraps sibling views in a new group that covers them and returns it, selecting nothing.
+    /// nil when they are not all directly in the same view.
+    @discardableResult
+    public func groupViews(_ ids: Set<LayerID>, name: String? = nil) -> LayerID? {
         let screen = document.screen
-        let chosen = selectedLayers.filter { $0 != screen.id }
-        guard let first = chosen.first, let parent = screen.parent(of: first) else { return }
+        let chosen = ids.filter { $0 != screen.id }
+        guard let first = chosen.first, let parent = screen.parent(of: first) else { return nil }
         let members = parent.children.filter { chosen.contains($0.id) }
         // Only siblings can be grouped. Grouping some of a mixed selection would be a surprise.
-        guard members.count == chosen.count else { return }
-        guard !members.isEmpty, let topIndex = parent.children.lastIndex(where: { chosen.contains($0.id) }) else { return }
+        guard members.count == chosen.count else { return nil }
+        guard !members.isEmpty, let topIndex = parent.children.lastIndex(where: { chosen.contains($0.id) }) else { return nil }
 
         let bounds = members
             .map { ResolvedLayer($0).frame }
             .reduce(CGRect.null) { $0.union($1) }
-        var group = Layer(name: uniqueLayerName("Group"), kind: .view)
+        let given = name?.trimmingCharacters(in: .whitespaces) ?? ""
+        var group = Layer(name: given.isEmpty ? uniqueLayerName("Group") : given, kind: .view)
         group.set(.position, .point(Point2(x: bounds.minX, y: bounds.minY)))
         group.set(.size, .size(Size2(width: bounds.width, height: bounds.height)))
         group.children = members.map { member in
@@ -502,7 +542,22 @@ extension DocumentStore {
             document.graph.update(through.id) { $0.published = carried }
             document.graph.update(outer.id) { $0.published = ports }
         }
-        selectedLayers = [group.id]
+        return document.layer(group.id) == nil ? nil : group.id
+    }
+
+    /// Moves a view into another container, at `index` among its children (on top without
+    /// one), keeping its patch, cables and children. One undo step; selects nothing.
+    /// False when it cannot go there: into itself, into what is inside it, or into a view
+    /// that holds no others.
+    @discardableResult
+    public func moveView(_ id: LayerID, toParent parent: LayerID, at index: Int? = nil) -> Bool {
+        guard id != document.screen.id, let moving = document.layer(id), !moving.contains(parent),
+              document.layer(parent)?.kind.canHaveChildren == true else { return false }
+        apply("Move View") { document in
+            guard let layer = document.screen.remove(id) else { return }
+            document.screen.insert(layer, into: parent, at: index)
+        }
+        return true
     }
 
     /// Replaces a group with its children, keeping them where they appear.
@@ -559,29 +614,26 @@ extension DocumentStore {
 
     // MARK: Patches
 
-    /// A spot for a new patch: below everything already in the graph.
-    func freePatchPosition() -> Point2 {
-        guard !levelGraph.nodes.isEmpty else { return Point2(x: 60, y: 60) }
-        return PatchGrid.snap(freeSpotBelowGraph())
-    }
+    /// A spot for a new patch in the open level: below everything already there.
+    func freePatchPosition() -> Point2 { freeSpot(inLevel: openView) }
 
-    private func freeSpotBelowGraph() -> Point2 {
-        let nodes = levelGraph.nodes
-        let left = nodes.map(\.position.x).min() ?? 60
-        let bottom = nodes.map { node in
-            node.position.y + PatchLayout(node: node, ports: visiblePorts(for: node)).size.height
-        }.max() ?? 60
-        return Point2(x: left, y: bottom + 24)
-    }
-
+    /// Adds a patch kept in the view whose level is open, and selects it.
     @discardableResult
     public func addPatch(_ kind: String, at position: Point2? = nil) -> NodeID {
-        var node = PatchNode(kind: kind, position: PatchGrid.snap(position ?? freePatchPosition()))
-        // It is kept in the view whose level is open.
-        node.home = openView
+        let id = addPatch(kind, at: position, home: openView)
+        selectedNodes = [id]
+        return id
+    }
+
+    /// Adds a patch kept in `home`'s level (nil or the screen: the top level), under what is
+    /// there unless it is placed. Selects nothing.
+    @discardableResult
+    public func addPatch(_ kind: String, at position: Point2? = nil, home: LayerID?) -> NodeID {
+        let level = home == document.screen.id ? nil : home
+        var node = PatchNode(kind: kind, position: PatchGrid.snap(position ?? freeSpot(inLevel: level)))
+        node.home = level
         if kind == PatchKind.javascript { node.script = Script.template }
         apply("Add Patch") { $0.graph.add(node) }
-        selectedNodes = [node.id]
         return node.id
     }
 
@@ -618,11 +670,19 @@ extension DocumentStore {
     /// Adds a patch that attaches to a layer: an Interaction, a gesture, a Hover.
     @discardableResult
     public func addTouchPatch(_ kind: String, for layer: LayerID, at position: Point2? = nil) -> NodeID {
+        let id = attachPatch(kind, to: layer, at: position)
+        // The view stays selected with it, so another patch can be attached straight away.
+        selectedNodes = Set([id] + (viewNode(for: layer).map { [$0.id] } ?? []))
+        revealNode = id
+        return id
+    }
+
+    /// Adds a patch attached to a view, selecting nothing. Without a position it goes under
+    /// what is in the open level.
+    @discardableResult
+    public func attachPatch(_ kind: String, to layer: LayerID, at position: Point2? = nil) -> NodeID {
         let node = PatchNode(kind: kind, position: PatchGrid.snap(position ?? freePatchPosition()), layerID: layer)
         apply("Add \(registry.defaultTitle(for: node))") { $0.graph.add(node) }
-        // The view stays selected with it, so another patch can be attached straight away.
-        selectedNodes = Set([node.id] + (viewNode(for: layer).map { [$0.id] } ?? []))
-        revealNode = node.id
         return node.id
     }
 
@@ -644,8 +704,11 @@ extension DocumentStore {
     }
 
     /// Deletes the selected patches. A view's patch is the view, so the view goes too.
-    public func deleteSelectedPatches() {
-        let ids = selectedNodes
+    public func deleteSelectedPatches() { deletePatches(selectedNodes) }
+
+    /// Deletes patches. A view's patch is the view, so the view goes too. One undo step.
+    public func deletePatches(_ given: Set<NodeID>) {
+        let ids = given.filter { document.graph.node($0) != nil }
         guard !ids.isEmpty else { return }
         apply(ids.count == 1 ? "Delete Patch" : "Delete Patches") { document in
             for id in ids {
@@ -1009,7 +1072,22 @@ extension DocumentStore {
     /// component is copied into the document the first time it is used.
     @discardableResult
     public func insertComponent(_ definition: ComponentDefinition, at position: Point2? = nil) -> LayerID? {
-        guard canInsert(definition) else { return nil }
+        // Into the view one is in, as other new views go.
+        guard let id = insertComponent(definition, into: containerForNewViews.id, at: position, configure: { _ in }) else { return nil }
+        selectedLayers = [id]
+        return id
+    }
+
+    /// Places a component in `parent`, selecting nothing: in the middle of the screen, or a
+    /// bar at its edge. `configure` sees the new use before it goes in, so a name or
+    /// properties given with it are part of the same one change. A library component is
+    /// copied into the document the first time it is used. nil when it cannot go here.
+    @discardableResult
+    public func insertComponent(
+        _ definition: ComponentDefinition, into parent: LayerID, at position: Point2? = nil,
+        configure: (inout Layer) throws -> Void
+    ) rethrows -> LayerID? {
+        guard canInsert(definition), document.layer(parent)?.kind.canHaveChildren == true else { return nil }
         var known = fullDocument.component(definition.id) ?? definition
         // A component that comes from a library brings what it is made of: the library
         // components inside it, and from an extension the pictures it shows.
@@ -1033,8 +1111,7 @@ extension DocumentStore {
                 }
             }
         }
-        // Into the view one is in, as other new views go; placed as on the whole screen.
-        let parent = containerForNewViews.id
+        // Placed as on the whole screen.
         let board = document.screen.value(.size).sizeValue
         let size = known.root.value(.size).sizeValue
         var layer = known.instance(name: uniqueLayerName(known.name), at: position ?? Point2(
@@ -1047,33 +1124,41 @@ extension DocumentStore {
             layer.set(.size, .size(Size2(width: board.width, height: edge == .fill ? board.height : size.height)))
             layer.set(.position, .point(Point2(x: 0, y: barEdge(edge, in: parent, board: board, height: size.height))))
         }
+        try configure(&layer)
+        let use = layer
         apply("Add \(known.name)") { document in
             for other in others { document.adopt(other) }
             document.adopt(known)
-            document.screen.insert(layer, into: parent)
+            document.screen.insert(use, into: parent)
         }
-        selectedLayers = [layer.id]
-        return layer.id
+        return document.layer(use.id) == nil ? nil : use.id
     }
 
     /// Adds a copy of a library template where new views go and selects it. A template
     /// that spans an edge is given the screen's width there; any other lands in the middle.
     @discardableResult
     public func insertTemplate(_ template: ViewTemplate) -> LayerID? {
+        guard let made = insertTemplate(template, into: containerForNewViews.id) else { return nil }
+        selectedLayers = [made]
+        return made
+    }
+
+    /// Adds a copy of a library template inside `parent`, selecting nothing, and returns its
+    /// root. Its patches are kept in it, so they go with it.
+    @discardableResult
+    public func insertTemplate(_ template: ViewTemplate, into parent: LayerID, name given: String? = nil) -> LayerID? {
+        guard document.layer(parent)?.kind.canHaveChildren == true else { return nil }
         let fragment = DocumentFragment(
             layers: [template.root], nodes: template.nodes, connections: template.connections, components: template.components
         )
         let board = document.screen.value(.size).sizeValue
         let size = template.root.value(.size).sizeValue
         var made: LayerID?
-        let name = uniqueLayerName(template.name)
+        let trimmed = given?.trimmingCharacters(in: .whitespaces) ?? ""
+        let name = trimmed.isEmpty ? uniqueLayerName(template.name) : trimmed
         transaction("Add \(template.name)") {
-            // The copy's root is the one new view whose parent was here before.
-            let before = Set(document.screen.flattened.map(\.id))
-            guard insert(fragment, actionName: "Add \(template.name)"),
-                  let id = document.screen.flattened.first(where: { layer in
-                      !before.contains(layer.id) && document.screen.parent(of: layer.id).map { before.contains($0.id) } == true
-                  })?.id else { return }
+            guard let copied = insertCopy(fragment, into: parent, home: openView, actionName: "Add \(template.name)"),
+                  let id = copied.layers.first, document.layer(id) != nil else { return }
             made = id
             let frame: (position: Point2, size: Size2) = switch template.placement {
             case .top: (.zero, Size2(width: board.width, height: size.height))
@@ -1096,7 +1181,6 @@ extension DocumentStore {
                 document.arrangeViews(of: [id], measure: measure)
             }
         }
-        if let made { selectedLayers = [made] }
         return made
     }
 
@@ -1482,7 +1566,14 @@ extension DocumentStore {
     /// appears at `point`.
     @discardableResult
     public func addComment(at point: Point2, text: String = "Comment") -> UUID {
-        let frames = document.graph.nodes.filter { selectedNodes.contains($0.id) }.map {
+        addComment(at: point, text: text, around: selectedNodes)
+    }
+
+    /// Adds a comment in the open level drawn round `nodes` (at `point` when none of them
+    /// is there). Selects nothing.
+    @discardableResult
+    public func addComment(at point: Point2, text: String, around nodes: Set<NodeID>) -> UUID {
+        let frames = document.graph.nodes.filter { nodes.contains($0.id) }.map {
             PatchLayout(node: $0, ports: visiblePorts(for: $0)).frame
         }
         var comment = GraphComment(text: text, origin: point, size: Size2(width: 320, height: 200))

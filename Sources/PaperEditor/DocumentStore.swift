@@ -502,6 +502,27 @@ public final class DocumentStore {
         if transactionBase == nil { registerUndo(restoring: before, actionName: actionName) }
     }
 
+    /// What an edit can be put back to: the whole document, also while a component is open,
+    /// and its files (a component from an extension brings pictures among the assets).
+    public struct Snapshot {
+        fileprivate let document: Document
+        fileprivate let assets: [String: Data]
+    }
+
+    public var snapshot: Snapshot { Snapshot(document: fullDocument, assets: assets) }
+
+    /// Puts the document and its files back as they were in `snapshot`: the library
+    /// components a failed step adopted and the pictures it copied in go too. One undo step,
+    /// or part of the transaction that is open. The selection keeps what is still there.
+    public func restore(_ snapshot: Snapshot, actionName: String = "Revert") {
+        if assets.count != snapshot.assets.count || assets != snapshot.assets { assets = snapshot.assets }
+        guard fullDocument != snapshot.document else { return }
+        let before = fullDocument
+        fullDocument = snapshot.document
+        pruneSelection()
+        if transactionBase == nil { registerUndo(restoring: before, actionName: actionName) }
+    }
+
     /// Makes the document as it is now the starting point of a sketch: what `SketchChanges`
     /// later compares against. It is about the whole document, also while a component is open.
     public func markBaseline(source: String? = nil) {

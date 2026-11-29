@@ -112,6 +112,40 @@ import PaperModel
         #expect(store.fullDocument.components[0].root.flattened.contains { $0.properties[.image] == .text("dot 2.png") })
     }
 
+    /// An agent's step that fails after the component brought its pictures takes the pictures
+    /// out again with the components it adopted: a failed step leaves nothing behind.
+    @Test func aFailedAgentInsertLeavesNoPictureOrComponentBehind() throws {
+        let (document, base) = try source()
+        let folder = Fixture.Folder()
+        let extensionFolder = folder.url.appendingPathComponent("Kit.paperextension")
+        try base.write(to: extensionFolder)
+        _ = try ExtensionStore.export(component: "Card", of: document, to: extensionFolder)
+        try Data(Self.manifest.utf8).write(to: extensionFolder.appendingPathComponent(ExtensionManifest.fileName))
+        let package = try PaperExtension(contentsOf: extensionFolder)
+        let (store, undo) = Fixture.store(registry: Fixture.registry(package))
+        var result: AssistantToolResult!
+        undo.step {
+            result = AssistantToolbox(store: store).call("edit_document", input: ["operations": [
+                ["op": "insert_component", "component": "Card", "properties": ["nonsense": 1]],
+            ]])
+        }
+        #expect(result.isError)
+        #expect(store.fullDocument.components.isEmpty)
+        #expect(store.assets.isEmpty)
+        #expect(store.document.screen.children.isEmpty)
+
+        // The same step done right brings both.
+        undo.step {
+            result = AssistantToolbox(store: store).call("edit_document", input: ["operations": [
+                ["op": "insert_component", "component": "Card", "name": "Hero"],
+            ]])
+        }
+        #expect(!result.isError, "\(result.text)")
+        #expect(Set(store.fullDocument.components.map(\.name)) == ["Card", "Badge", "Button"])
+        #expect(store.assets["dot.png"] == Data([1, 2, 3]))
+        #expect(store.document.screen.children.map(\.name) == ["Hero"])
+    }
+
     @Test func aComponentFileThatCannotBeReadIsAProblemNotACrash() throws {
         let broken = try Fixture.package(
             manifest: Fixture.manifest(id: "com.example.kit", extra: #", "components": ["components/Bad.json"]"#),
