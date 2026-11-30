@@ -14,6 +14,10 @@ public struct ExpandedDocument: Sendable {
 public enum ComponentExpansion {
     /// How deep components may nest. Also stops a component that contains itself.
     static let depthLimit = 8
+    /// How many instances one document may expand to in all. Components that each hold
+    /// several of the next multiply: ten of ten of ten, eight deep, would never finish.
+    /// Past this, an instance shows as an empty view.
+    static let mostInstances = 10_000
 
     public static func expand(_ document: Document) -> ExpandedDocument {
         var expander = Expander(document: document)
@@ -60,6 +64,8 @@ public enum ComponentExpansion {
         var aliases: [PortRef: PortRef] = [:]
         /// Per expanded instance layer: published port id → the patch standing for it.
         var instancePorts: [LayerID: [String: NodeID]] = [:]
+        /// How many instances have been expanded so far.
+        var instancesExpanded = 0
         /// The component nesting each Broadcast and Receive sits in, outermost first.
         var variableScopes: [NodeID: [String]] = [:]
 
@@ -138,7 +144,8 @@ public enum ComponentExpansion {
         private mutating func expand(layer: Layer, map: (UUID) -> UUID, scope: [String], depth: Int) -> Layer {
             let id = map(layer.id)
             guard layer.kind == .component, let use = layer.component,
-                  let definition = document.component(use.id), depth < ComponentExpansion.depthLimit
+                  let definition = document.component(use.id), depth < ComponentExpansion.depthLimit,
+                  instancesExpanded < ComponentExpansion.mostInstances
             else {
                 var copy = layer
                 copy.id = id
@@ -148,6 +155,7 @@ public enum ComponentExpansion {
 
             // Inside the instance every id is derived from the instance's own id; the
             // component's root layer becomes the instance layer itself.
+            instancesExpanded += 1
             let rootID = definition.root.id
             let inner: (UUID) -> UUID = { $0 == rootID ? id : ComponentExpansion.derive(id, $0) }
             let firstNode = nodes.count

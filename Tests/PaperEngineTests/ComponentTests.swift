@@ -807,4 +807,16 @@ import PaperModel
         runtime.tick(dt: 1 / 60)
         #expect(runtime.resolved.instanceCounts().values.reduce(0, +) < 40)
     }
+
+    /// Ten of itself in each: eight deep, a hundred million copies. Expansion stops at a
+    /// budget instead.
+    @Test func aComponentThatMultipliesItselfStopsAtABudget() {
+        var definition = ComponentDefinition(name: "Many", root: Layer(name: "Many", kind: .view))
+        definition.root.children = (0..<10).map { _ in definition.instance() }
+        var document = Document()
+        document.components = [definition]
+        document.screen.children = [definition.instance()]
+        let expanded = ComponentExpansion.expand(document)
+        #expect(expanded.screen.flattened.count < 200_000)
+    }
 }

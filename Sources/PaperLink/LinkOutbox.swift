@@ -158,7 +158,7 @@ public struct LinkInbox: Sendable {
     }
 
     /// The most a prototype's files may come to on a phone.
-    public static let mostBytes = 2 << 30
+    public static let mostBytes = 1 << 30
 
     /// A file arrived. One that nobody asked for is dropped. One that is not what its
     /// hash says, or that would make the files more than a phone should hold, throws, and
