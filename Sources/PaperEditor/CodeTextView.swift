@@ -113,12 +113,12 @@ enum ShaderHighlighter {
         let text = storage.string
         let whole = NSRange(location: 0, length: storage.length)
         storage.beginEditing()
-        storage.setAttributes([.font: font, .foregroundColor: NSColor.labelColor], range: whole)
+        storage.setAttributes([.font: font, .foregroundColor: EditorColors.Text.primary], range: whole)
         for token in tokens(in: text) {
             storage.addAttribute(.foregroundColor, value: token.kind.color, range: token.range)
         }
         if let errorLine, let range = range(ofLine: errorLine, in: text) {
-            storage.addAttribute(.backgroundColor, value: NSColor.systemRed.withAlphaComponent(0.2), range: range)
+            storage.addAttribute(.backgroundColor, value: EditorColors.Feedback.errorHighlight, range: range)
         }
         storage.endEditing()
     }

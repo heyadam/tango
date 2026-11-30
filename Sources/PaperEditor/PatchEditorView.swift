@@ -70,6 +70,8 @@ public final class PatchEditorView: NSView, NSTextFieldDelegate {
     private var gridPicture: (key: GridKey, image: NSImage)?
     private var gridPictureCount = 0
     private var shadowPictures: [String: (image: NSImage, pad: CGFloat)] = [:]
+    /// Each view patch's icon, found when the patches are laid out.
+    private var viewSymbols: [NodeID: String] = [:]
 
     public init(store: DocumentStore) {
         self.store = store
@@ -174,8 +176,20 @@ public final class PatchEditorView: NSView, NSTextFieldDelegate {
 
     private func rebuildLayouts() {
         layouts = [:]
+        viewSymbols = [:]
+        // Looked up once per layout, not on every frame: a view's icon follows its layer.
+        var layers: [LayerID: Layer]?
         for node in graph.nodes {
             layouts[node.id] = PatchLayout(node: node, ports: store.visiblePorts(for: node))
+            if node.kind == PatchKind.view, node.componentID == nil, let layerID = node.layerID {
+                if layers == nil {
+                    layers = Dictionary(store.document.screen.flattened.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+                }
+                if let layer = layers?[layerID] {
+                    let holdsViews = !layer.children.isEmpty && layer.id != store.openContainer.id
+                    viewSymbols[node.id] = LayerRow.symbol(for: layer, holdsViews: holdsViews)
+                }
+            }
         }
     }
 
@@ -357,7 +371,7 @@ public final class PatchEditorView: NSView, NSTextFieldDelegate {
 
     public override func draw(_ dirtyRect: NSRect) {
         guard let context = NSGraphicsContext.current?.cgContext else { return }
-        NSColor.underPageBackgroundColor.setFill()
+        PatchStyle.canvasBackground.setFill()
         bounds.fill()
         drawGrid()
 
@@ -414,11 +428,12 @@ public final class PatchEditorView: NSView, NSTextFieldDelegate {
             let resting = values.count == 1 && (values[0] == .bool(false) || values[0] == .pulse(false))
             // Only what is in the part being drawn again is drawn; what fades is still noted.
             if !cable.path.bounds.insetBy(dx: -110, dy: -20).intersects(drawn) { continue }
+            let wire = traced ? EditorColors.Patch.activeWire : PatchStyle.wireColor(for: type, looped: values.count > 1)
             drawCable(
-                cable, color: PatchStyle.color(for: type), dimmed: dimmed, emphasized: traced,
+                cable, color: wire, dimmed: dimmed, emphasized: traced,
                 flash: flash, flow: flow, resting: resting, time: now
             )
-            if label > 0 { labels.append((cable.point(at: 0.5), values, PatchStyle.color(for: type), label)) }
+            if label > 0 { labels.append((cable.point(at: 0.5), values, wire, label)) }
         }
         for label in labels { drawFlowLabel(label.values, at: label.point, color: label.color, alpha: label.alpha) }
 
@@ -441,22 +456,23 @@ public final class PatchEditorView: NSView, NSTextFieldDelegate {
         switch drag {
         case let .cable(source, point, _):
             if let from = layouts[source.node]?.outputPortCenter(id: source.port),
-               let type = port(source, output: true)?.type {
-                drawCable(Cable(from: from, to: point), color: PatchStyle.color(for: type), dimmed: false, emphasized: true)
+               port(source, output: true) != nil {
+                drawCable(Cable(from: from, to: point), color: EditorColors.Patch.activeWire, dimmed: false, emphasized: true)
             }
         case let .cableFromInput(input, point):
             if let to = layouts[input.node]?.inputPortCenter(id: input.port),
-               let type = port(input, output: false)?.type {
-                drawCable(Cable(from: point, to: to), color: PatchStyle.color(for: type), dimmed: false, emphasized: true)
+               port(input, output: false) != nil {
+                drawCable(Cable(from: point, to: to), color: EditorColors.Patch.activeWire, dimmed: false, emphasized: true)
             }
         case let .marquee(start, current, _):
             let rect = CGRect(x: min(start.x, current.x), y: min(start.y, current.y), width: abs(start.x - current.x), height: abs(start.y - current.y))
-            NSColor.controlAccentColor.withAlphaComponent(0.12).setFill()
-            NSBezierPath(rect: rect).fill()
-            NSColor.controlAccentColor.withAlphaComponent(0.7).setStroke()
-            let outline = NSBezierPath(rect: rect)
-            outline.lineWidth = 1 / zoom
-            outline.stroke()
+            let radius = 4 / zoom
+            let box = NSBezierPath(roundedRect: rect, xRadius: radius, yRadius: radius)
+            NSColor.controlAccentColor.withAlphaComponent(0.10).setFill()
+            box.fill()
+            NSColor.controlAccentColor.withAlphaComponent(0.65).setStroke()
+            box.lineWidth = 1 / zoom
+            box.stroke()
         default:
             break
         }
@@ -489,24 +505,40 @@ public final class PatchEditorView: NSView, NSTextFieldDelegate {
     private func shadowPicture(selected: Bool) -> (image: NSImage, pad: CGFloat) {
         let key = "\(selected) \(effectiveAppearance.name.rawValue)"
         if let kept = shadowPictures[key] { return kept }
-        let blur: CGFloat = selected ? 14 : 8
-        let drop: CGFloat = selected ? 5 : 2
-        let pad = blur + drop + 2
+        let isDark = PatchStyle.isDarkAppearance(effectiveAppearance)
+        let ambientBlur: CGFloat = selected ? 20 : 12
+        let ambientDrop: CGFloat = selected ? 7 : 3.5
+        let contactBlur: CGFloat = selected ? 4 : 2.5
+        let contactDrop: CGFloat = selected ? 1.5 : 1
+        let pad = ambientBlur + ambientDrop + 2
         let radius = PatchLayout.cornerRadius
         let side = (pad + radius) * 2 + 2
         let appearance = effectiveAppearance
         let image = NSImage(size: NSSize(width: side, height: side), flipped: true) { _ in
             appearance.performAsCurrentDrawingAppearance {
-                let shadow = NSShadow()
-                shadow.shadowColor = NSColor.black.withAlphaComponent(selected ? 0.3 : 0.16)
-                shadow.shadowBlurRadius = blur
-                shadow.shadowOffset = NSSize(width: 0, height: -drop)
-                shadow.set()
-                NSColor.controlBackgroundColor.setFill()
-                NSBezierPath(
+                let shape = NSBezierPath(
                     roundedRect: CGRect(x: pad, y: pad, width: side - pad * 2, height: side - pad * 2),
                     xRadius: radius, yRadius: radius
-                ).fill()
+                )
+                NSGraphicsContext.saveGraphicsState()
+                let ambient = NSShadow()
+                ambient.shadowColor = NSColor.black.withAlphaComponent(isDark ? (selected ? 0.50 : 0.34) : (selected ? 0.18 : 0.10))
+                ambient.shadowBlurRadius = ambientBlur
+                ambient.shadowOffset = NSSize(width: 0, height: -ambientDrop)
+                ambient.set()
+                PatchStyle.neutralBodyBottom.setFill()
+                shape.fill()
+                NSGraphicsContext.restoreGraphicsState()
+
+                NSGraphicsContext.saveGraphicsState()
+                let contact = NSShadow()
+                contact.shadowColor = NSColor.black.withAlphaComponent(isDark ? (selected ? 0.55 : 0.40) : (selected ? 0.14 : 0.08))
+                contact.shadowBlurRadius = contactBlur
+                contact.shadowOffset = NSSize(width: 0, height: -contactDrop)
+                contact.set()
+                PatchStyle.neutralBodyBottom.setFill()
+                shape.fill()
+                NSGraphicsContext.restoreGraphicsState()
             }
             return true
         }
@@ -519,30 +551,40 @@ public final class PatchEditorView: NSView, NSTextFieldDelegate {
 
     private func drawComment(_ comment: GraphComment) {
         let frame = frame(of: comment)
-        let tint = NSColor.systemYellow
-        let body = NSBezierPath(roundedRect: frame, xRadius: 12, yRadius: 12)
-        tint.withAlphaComponent(0.07).setFill()
+        let radius: CGFloat = 11
+        let body = NSBezierPath(roundedRect: frame, xRadius: radius, yRadius: radius)
+        PatchStyle.commentBody.setFill()
         body.fill()
+
         NSGraphicsContext.saveGraphicsState()
         body.addClip()
-        tint.withAlphaComponent(0.3).setFill()
-        CGRect(x: frame.minX, y: frame.minY, width: frame.width, height: Self.commentTitleHeight).fill()
+        let header = CGRect(x: frame.minX, y: frame.minY, width: frame.width, height: Self.commentTitleHeight)
+        PatchStyle.commentHeader.setFill()
+        header.fill()
+        PatchStyle.commentTopHighlight.setFill()
+        CGRect(x: frame.minX, y: frame.minY, width: frame.width, height: 1).fill()
+        PatchStyle.nodeDivider.setFill()
+        CGRect(x: frame.minX, y: header.maxY - 0.5, width: frame.width, height: 0.5).fill()
         NSGraphicsContext.restoreGraphicsState()
-        tint.withAlphaComponent(0.45).setStroke()
+
+        PatchStyle.commentBorder.setStroke()
         body.lineWidth = 1
         body.stroke()
+
         PatchStyle.draw(
             comment.text,
-            in: CGRect(x: frame.minX + 10, y: frame.minY + 6, width: frame.width - 20, height: Self.commentTitleHeight - 8),
-            font: PatchStyle.titleFont, color: .labelColor
+            in: CGRect(x: frame.minX + 12, y: frame.minY, width: max(0, frame.width - 24), height: Self.commentTitleHeight),
+            font: PatchStyle.commentTitleFont, color: NSColor.labelColor.withAlphaComponent(0.90)
         )
         // Resize grip.
         let grip = NSBezierPath()
-        for inset in [5.0, 9.0] {
-            grip.move(to: CGPoint(x: frame.maxX - inset, y: frame.maxY - 3))
-            grip.line(to: CGPoint(x: frame.maxX - 3, y: frame.maxY - inset))
+        grip.lineCapStyle = .round
+        grip.lineWidth = 1.25
+        for inset in [5.5, 9.5] {
+            grip.move(to: CGPoint(x: frame.maxX - inset, y: frame.maxY - 3.5))
+            grip.line(to: CGPoint(x: frame.maxX - 3.5, y: frame.maxY - inset))
         }
-        tint.withAlphaComponent(0.6).setStroke()
+        PatchStyle.commentGrip.setStroke()
         grip.stroke()
     }
 
@@ -563,24 +605,27 @@ public final class PatchEditorView: NSView, NSTextFieldDelegate {
         let key = GridKey(size: bounds.size, spacing: spacing, appearance: effectiveAppearance.name)
         if gridPicture?.key != key {
             let size = CGSize(width: bounds.width + period, height: bounds.height + period)
+            let appearance = effectiveAppearance
             let image = NSImage(size: size, flipped: true) { _ in
-                guard let context = NSGraphicsContext.current?.cgContext else { return false }
-                let minorColor = NSColor.labelColor.withAlphaComponent(0.13).cgColor
-                let majorColor = NSColor.labelColor.withAlphaComponent(0.26).cgColor
-                var row = 0
-                while CGFloat(row) * spacing < size.height + spacing {
-                    var column = 0
-                    while CGFloat(column) * spacing < size.width + spacing {
-                        let isMajor = column % 4 == 0 && row % 4 == 0
-                        let radius: CGFloat = isMajor ? 1.25 : 1
-                        context.setFillColor(isMajor ? majorColor : minorColor)
-                        context.fillEllipse(in: CGRect(
-                            x: CGFloat(column) * spacing - radius, y: CGFloat(row) * spacing - radius,
-                            width: radius * 2, height: radius * 2
-                        ))
-                        column += 1
+                appearance.performAsCurrentDrawingAppearance {
+                    guard let context = NSGraphicsContext.current?.cgContext else { return }
+                    let minorColor = PatchStyle.gridDotMinor.cgColor
+                    let majorColor = PatchStyle.gridDotMajor.cgColor
+                    var row = 0
+                    while CGFloat(row) * spacing < size.height + spacing {
+                        var column = 0
+                        while CGFloat(column) * spacing < size.width + spacing {
+                            let isMajor = column % 4 == 0 && row % 4 == 0
+                            let radius: CGFloat = isMajor ? 1.15 : 0.8
+                            context.setFillColor(isMajor ? majorColor : minorColor)
+                            context.fillEllipse(in: CGRect(
+                                x: CGFloat(column) * spacing - radius, y: CGFloat(row) * spacing - radius,
+                                width: radius * 2, height: radius * 2
+                            ))
+                            column += 1
+                        }
+                        row += 1
                     }
-                    row += 1
                 }
                 return true
             }
@@ -664,28 +709,52 @@ public final class PatchEditorView: NSView, NSTextFieldDelegate {
         flash: CGFloat = 0, flow: CGFloat = 0, resting: Bool = false, time: CFTimeInterval = 0
     ) {
         let path = cable.path
-        // A casing in the background color keeps crossing cables apart.
-        NSColor.underPageBackgroundColor.withAlphaComponent(dimmed ? 0.3 : 0.9).setStroke()
-        path.lineWidth = 5
+        let active = emphasized || flash > 0 || flow > 0
+        // Idle cables blend refined system gray with port type color so data types stay readable
+        // without overpowering the cards; active, traced, or flowing cables illuminate fully.
+        let strokeColor = active
+            ? color
+            : EditorColors.blend(PatchStyle.cableNeutral, toward: color, fraction: 0.58)
+
+        // A translucent contrast halo separates crossing cables without carving opaque trenches over comments.
+        let haloAlpha: CGFloat = dimmed ? 0.18 : (resting && !active ? 0.45 : 0.80)
+        PatchStyle.cableHalo.withAlphaComponent(haloAlpha).setStroke()
+        path.lineWidth = emphasized ? 5.2 : 4.2
         path.stroke()
+
         if flash > 0 {
-            color.withAlphaComponent(0.35 * flash).setStroke()
-            path.lineWidth = 2 + 7 * flash
+            color.withAlphaComponent(0.32 * flash).setStroke()
+            path.lineWidth = 3 + 8 * flash
+            path.stroke()
+        } else if !dimmed, active {
+            let glow = max(flow, emphasized ? 0.85 : 0)
+            color.withAlphaComponent(0.20 * glow).setStroke()
+            path.lineWidth = 5 + flow * 2
             path.stroke()
         }
-        let strength: CGFloat = dimmed ? 0.22 : (resting && flow == 0 && flash == 0 ? 0.5 : 0.95)
-        color.withAlphaComponent(strength).setStroke()
-        path.lineWidth = (emphasized ? 2.5 : 2) + flow * 0.75
+
+        let strength: CGFloat = dimmed ? 0.18 : (resting && !active ? 0.55 : (active ? 0.96 : 0.88))
+        strokeColor.withAlphaComponent(strength).setStroke()
+        path.lineWidth = (emphasized ? 2.3 : 1.8) + flow * 0.65
         path.stroke()
+
+        // Delicate specular core sheen on active cables.
+        if !dimmed, !resting || active {
+            NSColor.white.withAlphaComponent((active ? 0.26 : 0.14) + flow * 0.16).setStroke()
+            path.lineWidth = 0.65
+            path.stroke()
+        }
 
         guard flow > 0, !dimmed, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return }
         let spacing: CGFloat = 30
         let travelled = CGFloat((time * 110).truncatingRemainder(dividingBy: Double(spacing)))
         for point in cable.points(every: spacing, offset: travelled) {
+            color.withAlphaComponent(0.26 * flow).setFill()
+            NSBezierPath(ovalIn: CGRect(x: point.x - 4.5, y: point.y - 4.5, width: 9, height: 9)).fill()
             color.withAlphaComponent(flow).setFill()
-            NSBezierPath(ovalIn: CGRect(x: point.x - 3.5, y: point.y - 3.5, width: 7, height: 7)).fill()
-            NSColor.white.withAlphaComponent(0.9 * flow).setFill()
-            NSBezierPath(ovalIn: CGRect(x: point.x - 1.5, y: point.y - 1.5, width: 3, height: 3)).fill()
+            NSBezierPath(ovalIn: CGRect(x: point.x - 2.75, y: point.y - 2.75, width: 5.5, height: 5.5)).fill()
+            NSColor.white.withAlphaComponent(0.95 * flow).setFill()
+            NSBezierPath(ovalIn: CGRect(x: point.x - 1.2, y: point.y - 1.2, width: 2.4, height: 2.4)).fill()
         }
     }
 
@@ -707,25 +776,46 @@ public final class PatchEditorView: NSView, NSTextFieldDelegate {
         var text = name
         if text.count > 20 { text = String(text.prefix(19)) + "…" }
         let direction: CGFloat = isInput ? -1 : 1
-        let tail = CGPoint(x: point.x + direction * 30, y: point.y)
+        let tail = CGPoint(x: point.x + direction * 14, y: point.y)
+        let wireColor = EditorColors.blend(PatchStyle.cableNeutral, toward: color, fraction: 0.45)
         let line = NSBezierPath()
         line.move(to: point)
         line.line(to: tail)
-        line.lineWidth = 2
-        line.setLineDash([4, 3], count: 2, phase: 0)
-        color.withAlphaComponent(0.8).setStroke()
+        line.lineWidth = 1.5
+        line.lineCapStyle = .round
+        line.setLineDash([3, 2.5], count: 2, phase: 0)
+        wireColor.withAlphaComponent(0.8).setStroke()
         line.stroke()
 
-        let attributes: [NSAttributedString.Key: Any] = [.font: PatchStyle.valueFont]
-        let width = ceil((text as NSString).size(withAttributes: attributes).width) + 14
-        let rect = CGRect(x: isInput ? tail.x - width : tail.x, y: point.y - 9, width: width, height: 18)
-        let capsule = NSBezierPath(roundedRect: rect, xRadius: 9, yRadius: 9)
-        NSColor.controlBackgroundColor.setFill()
+        let attributes: [NSAttributedString.Key: Any] = [.font: PatchStyle.compactValueFont]
+        let textWidth = ceil((text as NSString).size(withAttributes: attributes).width)
+        let dotSpace: CGFloat = 7
+        let width = textWidth + 11 + dotSpace
+        let height: CGFloat = 16.5
+        let rect = CGRect(x: isInput ? tail.x - width : tail.x, y: point.y - height / 2, width: width, height: height)
+        let capsule = NSBezierPath(roundedRect: rect, xRadius: height / 2, yRadius: height / 2)
+        PatchStyle.capsuleFill.setFill()
         capsule.fill()
-        color.withAlphaComponent(0.7).setStroke()
-        capsule.lineWidth = 1
+        NSColor.labelColor.withAlphaComponent(0.14).setStroke()
+        capsule.lineWidth = 0.75
         capsule.stroke()
-        PatchStyle.draw(text, in: rect.insetBy(dx: 7, dy: 2), font: PatchStyle.valueFont, color: .secondaryLabelColor, alignment: .center)
+
+        let dotDiameter: CGFloat = 4
+        let dotX = isInput ? rect.maxX - 6 - dotDiameter : rect.minX + 6
+        let dotRect = CGRect(x: dotX, y: rect.midY - dotDiameter / 2, width: dotDiameter, height: dotDiameter)
+        color.withAlphaComponent(0.92).setFill()
+        NSBezierPath(ovalIn: dotRect).fill()
+
+        let textRect = CGRect(
+            x: isInput ? rect.minX + 5.5 : rect.minX + 5.5 + dotSpace,
+            y: rect.minY,
+            width: textWidth + 1,
+            height: rect.height
+        )
+        PatchStyle.draw(
+            text, in: textRect, font: PatchStyle.compactValueFont,
+            color: NSColor.labelColor.withAlphaComponent(0.88), alignment: .center
+        )
     }
 
     /// A small capsule on a cable naming what it carries right now.
@@ -737,13 +827,19 @@ public final class PatchEditorView: NSView, NSTextFieldDelegate {
         if values.count == 1, case let .color(value) = first { swatch = value }
         let attributes: [NSAttributedString.Key: Any] = [.font: PatchStyle.valueFont]
         let textWidth = swatch == nil ? ceil((text as NSString).size(withAttributes: attributes).width) : 18
-        let rect = CGRect(x: point.x - textWidth / 2 - 7, y: point.y - 9, width: textWidth + 14, height: 18)
-        let capsule = NSBezierPath(roundedRect: rect, xRadius: 9, yRadius: 9)
+        let height: CGFloat = 18
+        let rect = CGRect(x: point.x - textWidth / 2 - 7, y: point.y - height / 2, width: textWidth + 14, height: height)
+        let capsule = NSBezierPath(roundedRect: rect, xRadius: height / 2, yRadius: height / 2)
         NSGraphicsContext.current?.cgContext.setAlpha(alpha)
-        NSColor.controlBackgroundColor.setFill()
+        let shadowRect = rect.offsetBy(dx: 0, dy: 1)
+        NSColor.black.withAlphaComponent(0.20).setFill()
+        NSBezierPath(roundedRect: shadowRect, xRadius: height / 2, yRadius: height / 2).fill()
+        PatchStyle.capsuleFill.setFill()
         capsule.fill()
-        color.withAlphaComponent(0.7).setStroke()
-        capsule.lineWidth = 1
+        color.withAlphaComponent(0.10).setFill()
+        capsule.fill()
+        color.withAlphaComponent(0.55).setStroke()
+        capsule.lineWidth = 0.85
         capsule.stroke()
         if let swatch {
             drawSwatch(swatch, in: rect.insetBy(dx: 5, dy: 4))
@@ -753,73 +849,136 @@ public final class PatchEditorView: NSView, NSTextFieldDelegate {
         NSGraphicsContext.current?.cgContext.setAlpha(1)
     }
 
+    private func nodeSymbol(for node: PatchNode, category: PatchCategory, missing: String?) -> String {
+        if missing != nil { return "puzzlepiece.extension" }
+        if node.kind == PatchKind.view {
+            if node.componentID != nil { return PatchCategory.component.symbolName }
+            return viewSymbols[node.id] ?? PatchCategory.layer.symbolName
+        }
+        return patchSymbol(node.kind, category: category)
+    }
+
     private func drawNode(_ node: PatchNode, _ layout: PatchLayout) {
         let frame = layout.frame
         let isSelected = selection.contains(node.id)
         let inTrace = trace?.nodes.contains(node.id) ?? false
         let category = PatchStyle.category(of: node, in: store.registry)
+        let isDark = PatchStyle.isDarkAppearance(effectiveAppearance)
         let radius = PatchLayout.cornerRadius
         let body = NSBezierPath(roundedRect: frame, xRadius: radius, yRadius: radius)
         // A patch whose extension is missing or off keeps its place, ports and cables,
         // and is drawn as the placeholder it is.
         let missing = store.missingExtension(for: node)
+        let tone: PatchStyle.NodeTone = missing == nil ? PatchStyle.tone(for: node, category: category) : .neutral
+        let onColored = tone != .neutral
 
         // Shadow and body. A selected patch lifts a little.
         // The shadow is one picture made once and stretched, since blurring each patch's
         // shape again on every frame a value moves is most of what drawing the graph costs.
         let shade = shadowPicture(selected: isSelected)
         shade.image.draw(in: frame.insetBy(dx: -shade.pad, dy: -shade.pad))
-        NSColor.controlBackgroundColor.setFill()
-        body.fill()
 
-        // Header tint, clipped to the rounded body.
+        // Surface fill, header band, specular inner rim, and hairline divider clipped to body.
         NSGraphicsContext.saveGraphicsState()
         body.addClip()
-        (missing == nil ? PatchStyle.color(for: category) : NSColor.secondaryLabelColor).withAlphaComponent(0.22).setFill()
-        layout.headerRect.fill()
-        NSColor.separatorColor.setFill()
+        // Processing patches are plain gray: a card's color says its role, the icon its kind.
+        PatchStyle.drawNodeSurface(tone: tone, in: frame, header: layout.headerRect)
+
+        let innerRim = NSBezierPath(roundedRect: frame.insetBy(dx: 0.5, dy: 0.5), xRadius: radius - 0.5, yRadius: radius - 0.5)
+        (onColored ? PatchStyle.coloredInnerRim : PatchStyle.nodeInnerRim).setStroke()
+        innerRim.lineWidth = 1
+        innerRim.stroke()
+
+        (onColored ? PatchStyle.coloredTopSpecular : PatchStyle.nodeTopSpecular).setFill()
+        CGRect(x: frame.minX, y: frame.minY, width: frame.width, height: 1).fill()
+
+        (onColored ? PatchStyle.coloredDivider : PatchStyle.nodeDivider).setFill()
         CGRect(x: frame.minX, y: layout.headerRect.maxY - 0.5, width: frame.width, height: 0.5).fill()
         NSGraphicsContext.restoreGraphicsState()
 
+        // Outer border, selection focus ring, or upstream trace ring.
         if isSelected {
-            NSColor.controlAccentColor.setStroke()
-            body.lineWidth = 2
+            let glow = NSBezierPath(roundedRect: frame.insetBy(dx: -1.5, dy: -1.5), xRadius: radius + 1.5, yRadius: radius + 1.5)
+            let ringColor: NSColor = onColored ? .white : .controlAccentColor
+            ringColor.withAlphaComponent(0.28).setStroke()
+            glow.lineWidth = 3.5
+            glow.stroke()
+            ringColor.setStroke()
+            body.lineWidth = 1.75
+            body.stroke()
         } else if inTrace {
-            NSColor.controlAccentColor.withAlphaComponent(0.55).setStroke()
-            body.lineWidth = 1.5
-        } else {
-            NSColor.separatorColor.setStroke()
+            let halo = NSBezierPath(roundedRect: frame.insetBy(dx: -0.75, dy: -0.75), xRadius: radius + 0.75, yRadius: radius + 0.75)
+            NSColor.controlAccentColor.withAlphaComponent(0.18).setStroke()
+            halo.lineWidth = 2.5
+            halo.stroke()
+            NSColor.controlAccentColor.withAlphaComponent(0.65).setStroke()
+            body.lineWidth = 1.25
+            body.stroke()
+        } else if missing != nil {
+            NSColor.secondaryLabelColor.withAlphaComponent(0.65).setStroke()
             body.lineWidth = 1
-        }
-        if missing != nil, !isSelected {
-            NSColor.secondaryLabelColor.setStroke()
+            body.lineCapStyle = .round
             body.setLineDash([4, 3], count: 2, phase: 0)
+            body.stroke()
+        } else {
+            (onColored ? PatchStyle.coloredOuterBorder : PatchStyle.nodeOuterBorder).setStroke()
+            body.lineWidth = 1
+            body.stroke()
         }
-        body.stroke()
 
-        // Title and what the patch is attached to.
-        let titleRect = CGRect(x: frame.minX + 10, y: frame.minY, width: frame.width - 20, height: PatchLayout.titleHeight)
-        if let subtitle = store.subtitle(for: node) {
-            PatchStyle.draw(store.title(for: node), in: titleRect.offsetBy(dx: 0, dy: 1), font: PatchStyle.titleFont, color: .labelColor)
-            PatchStyle.draw(
-                subtitle,
-                in: CGRect(x: titleRect.minX, y: titleRect.maxY - 4, width: titleRect.width, height: PatchLayout.subtitleHeight),
-                font: PatchStyle.subtitleFont, color: .secondaryLabelColor
-            )
-        } else if let missing {
-            // The name on the left, what it needs on the right.
+        // Centered Origami-inspired header with role icon tucked cleanly at the edge.
+        let header = layout.headerRect
+        let symbol = nodeSymbol(for: node, category: category, missing: missing)
+        let titleColor: NSColor = onColored ? .white : (missing == nil ? .labelColor : .secondaryLabelColor)
+        let subtitleColor: NSColor = onColored ? NSColor.white.withAlphaComponent(0.76) : .secondaryLabelColor
+        let iconColor: NSColor = onColored
+            ? NSColor.white.withAlphaComponent(0.84)
+            : .secondaryLabelColor
+
+        let iconOnRight = tone == .consumer
+        let iconSize: CGFloat = layout.hasSubtitle ? 13 : 11
+        let iconX = iconOnRight ? frame.maxX - 9 - iconSize : frame.minX + 9
+        let iconRect = CGRect(x: iconX, y: header.midY - iconSize / 2, width: iconSize, height: iconSize)
+        PatchStyle.drawSymbol(symbol, in: iconRect, pointSize: layout.hasSubtitle ? 11 : 9.5, weight: .semibold, color: iconColor)
+
+        if let missing {
+            let titleArea = CGRect(x: frame.minX + 26, y: header.minY, width: frame.width - 36, height: header.height)
             let need = "Needs \(missing)"
-            let needWidth = min((need as NSString).size(withAttributes: [.font: PatchStyle.subtitleFont]).width + 2, titleRect.width * 0.62)
+            let needWidth = min((need as NSString).size(withAttributes: [.font: PatchStyle.subtitleFont]).width + 8, titleArea.width * 0.56)
             PatchStyle.draw(
-                store.title(for: node), in: CGRect(x: titleRect.minX, y: titleRect.minY, width: titleRect.width - needWidth - 6, height: titleRect.height),
+                store.title(for: node),
+                in: CGRect(x: titleArea.minX, y: titleArea.minY, width: max(0, titleArea.width - needWidth - 6), height: titleArea.height),
                 font: PatchStyle.titleFont, color: .secondaryLabelColor
             )
+            let badgeRect = CGRect(x: titleArea.maxX - needWidth, y: header.midY - 7.5, width: needWidth, height: 15)
+            let badge = NSBezierPath(roundedRect: badgeRect, xRadius: 7.5, yRadius: 7.5)
+            NSColor.secondaryLabelColor.withAlphaComponent(0.14).setFill()
+            badge.fill()
             PatchStyle.draw(
-                need, in: CGRect(x: titleRect.maxX - needWidth, y: titleRect.minY, width: needWidth, height: titleRect.height),
-                font: PatchStyle.subtitleFont, color: .secondaryLabelColor, alignment: .right
+                need, in: badgeRect.insetBy(dx: 4, dy: 0),
+                font: PatchStyle.subtitleFont, color: .secondaryLabelColor, alignment: .center
             )
         } else {
-            PatchStyle.draw(store.title(for: node), in: titleRect, font: PatchStyle.titleFont, color: .labelColor)
+            let textInset: CGFloat = 24
+            let textWidth = max(0, frame.width - textInset * 2)
+            if let subtitle = store.subtitle(for: node), layout.hasSubtitle {
+                PatchStyle.draw(
+                    store.title(for: node),
+                    in: CGRect(x: frame.minX + textInset, y: header.minY + 4, width: textWidth, height: 15),
+                    font: PatchStyle.titleFont, color: titleColor, alignment: .center
+                )
+                PatchStyle.draw(
+                    subtitle,
+                    in: CGRect(x: frame.minX + textInset, y: header.minY + 19, width: textWidth, height: 13),
+                    font: PatchStyle.subtitleFont, color: subtitleColor, alignment: .center
+                )
+            } else {
+                PatchStyle.draw(
+                    store.title(for: node),
+                    in: CGRect(x: frame.minX + textInset, y: header.minY, width: textWidth, height: header.height),
+                    font: PatchStyle.titleFont, color: titleColor, alignment: .center
+                )
+            }
         }
 
         let runtime = store.runtime
@@ -828,29 +987,41 @@ public final class PatchEditorView: NSView, NSTextFieldDelegate {
             let ref = PortRef(node: node.id, port: port.id)
             let row = layout.inputRow(index)
             let connected = isConnected(input: ref)
-            drawPort(at: layout.inputPort(index), type: port.type, filled: connected)
+            let dualSided = layout.hasOutputs
+            let shared = layout.isSharedRow(index)
+            let valueRect = layout.inputValueRect(index)
+            let loopedIn = connected && (runtime?.inputValues(ref).count ?? 1) > 1
+            drawPort(at: layout.inputPort(index), type: port.type, filled: connected, onColoredCard: onColored, looped: loopedIn)
+            let labelColor: NSColor = onColored
+                ? NSColor.white.withAlphaComponent(connected ? 0.92 : 0.76)
+                : NSColor.labelColor.withAlphaComponent(connected ? 0.90 : 0.66)
+            let labelFont = dualSided ? PatchStyle.compactLabelFont : PatchStyle.labelFont
+            let labelStart = row.minX + (dualSided ? 8.5 : 10)
+            let hasValue = connected || port.type != .pulse
+            let labelEnd = hasValue ? (valueRect.minX - (dualSided ? 2 : 6)) : (shared ? row.midX - 4 : row.maxX - 10)
             PatchStyle.draw(
                 port.name,
-                in: CGRect(x: row.minX + 12, y: row.minY, width: row.width - PatchLayout.valueWidth - 26, height: row.height),
-                font: PatchStyle.labelFont, color: .labelColor
+                in: CGRect(x: labelStart, y: row.minY, width: max(0, labelEnd - labelStart), height: row.height),
+                font: labelFont, color: labelColor
             )
-            let valueRect = layout.inputValueRect(index)
             if connected {
                 if let values = runtime?.inputValues(ref), values.count != 1 {
                     // A loop arrives here: show how long it is rather than one of its values.
                     PatchStyle.draw(
-                        "×\(values.count)", in: valueRect.insetBy(dx: 4, dy: 2), font: PatchStyle.valueFont,
-                        color: .secondaryLabelColor, alignment: .right
+                        "×\(values.count)", in: valueRect.insetBy(dx: 2, dy: 2),
+                        font: dualSided ? PatchStyle.compactValueReadoutFont : PatchStyle.valueReadoutFont,
+                        color: onColored ? NSColor.white.withAlphaComponent(0.85) : .secondaryLabelColor,
+                        alignment: dualSided ? .left : .right
                     )
                 } else if let value = runtime?.inputValue(ref) {
-                    drawValue(value, in: valueRect, editable: false)
+                    drawValue(value, in: valueRect, editable: false, type: port.type, onColoredCard: onColored, leading: dualSided)
                 }
             } else if port.type != .pulse {
                 // On a view's patch this is the view's own value: editing it here is the
                 // same as editing it in the Inspector.
                 drawValue(
                     node.kind == PatchKind.view && port.id == ShaderUse.codePort ? .text("Edit…") : store.literal(for: port, of: node),
-                    in: valueRect, editable: isEditable(node, port)
+                    in: valueRect, editable: isEditable(node, port), type: port.type, onColoredCard: onColored, leading: dualSided
                 )
             }
         }
@@ -859,80 +1030,182 @@ public final class PatchEditorView: NSView, NSTextFieldDelegate {
             let ref = PortRef(node: node.id, port: port.id)
             let row = layout.outputRow(index)
             let connected = !graph.connections(from: ref).isEmpty
-            drawPort(at: layout.outputPort(index), type: port.type, filled: connected)
-            PatchStyle.draw(
-                port.name,
-                in: CGRect(x: row.midX - 8, y: row.minY, width: row.width / 2 - 4, height: row.height),
-                font: PatchStyle.labelFont, color: .labelColor, alignment: .right
+            let shared = index < layout.ports.inputs.count
+            drawPort(
+                at: layout.outputPort(index), type: port.type, filled: connected, onColoredCard: onColored,
+                looped: (runtime?.outputValues(ref).count ?? 1) > 1
             )
+            let labelColor: NSColor = onColored
+                ? NSColor.white.withAlphaComponent(connected ? 0.92 : 0.76)
+                : NSColor.labelColor.withAlphaComponent(connected ? 0.90 : 0.66)
+            let labelFont = shared ? PatchStyle.compactLabelFont : PatchStyle.labelFont
+            let valFont = shared ? PatchStyle.compactValueFont : PatchStyle.valueFont
+            let maxLabelWidth: CGFloat = shared ? 52 : (row.width / 2 - 4)
+            let measured = ceil((port.name as NSString).size(withAttributes: [.font: labelFont]).width) + 1
+            let labelWidth = min(measured, maxLabelWidth)
+            let labelRect = CGRect(x: row.maxX - 9 - labelWidth, y: row.minY, width: labelWidth, height: row.height)
+            PatchStyle.draw(port.name, in: labelRect, font: labelFont, color: labelColor, alignment: .right)
+
+            let valueLeft = shared ? (row.midX - PatchLayout.sharedValueOffset + PatchLayout.sharedValueWidth + 3) : (row.minX + 10)
+            let valueRight = labelRect.minX - (shared ? 4 : 8)
+            let rect = CGRect(x: valueLeft, y: row.minY + 2, width: max(0, valueRight - valueLeft), height: row.height - 4)
+            let valueAlignment: NSTextAlignment = shared ? .right : .left
             let loop = runtime?.outputValues(ref) ?? []
-            let rect = CGRect(x: row.minX + 10, y: row.minY + 2, width: row.width / 2 - 20, height: row.height - 4)
             if loop.count != 1, runtime != nil {
                 let active = loop.contains { $0 == .pulse(true) || $0 == .bool(true) }
-                PatchStyle.draw(
-                    "×\(loop.count)", in: rect, font: PatchStyle.valueFont,
-                    color: active ? PatchStyle.color(for: port.type) : .secondaryLabelColor
-                )
-            } else if let value = runtime?.outputValue(ref) {
+                let color: NSColor = onColored
+                    ? NSColor.white.withAlphaComponent(active ? 1 : 0.80)
+                    : (active ? PatchStyle.color(for: port.type) : NSColor.labelColor.withAlphaComponent(0.75))
+                PatchStyle.draw("×\(loop.count)", in: rect, font: valFont, color: color, alignment: valueAlignment)
+            } else if let value = runtime?.outputValue(ref), rect.width > 8 {
                 // A pulse is there for one frame; the rest of the time there is nothing to say.
                 if value == .pulse(false) { continue }
                 if case let .color(color) = value {
-                    drawSwatch(color, in: CGRect(x: rect.minX, y: rect.minY + 2, width: 22, height: rect.height - 4))
+                    let swatchW = min(22, rect.width)
+                    let swatchX = shared ? rect.maxX - swatchW : rect.minX
+                    drawSwatch(color, in: CGRect(x: swatchX, y: rect.minY + 2.5, width: swatchW, height: rect.height - 5))
+                } else if case let .bool(flag) = value {
+                    PatchStyle.drawCheckbox(checked: flag, in: rect, onColoredCard: onColored, editable: false, leading: !shared)
                 } else {
-                    let active = value == .pulse(true) || value == .bool(true)
-                    PatchStyle.draw(
-                        value.summary, in: rect, font: PatchStyle.valueFont,
-                        color: active ? PatchStyle.color(for: port.type) : .secondaryLabelColor
-                    )
+                    let active = value == .pulse(true)
+                    let color: NSColor = onColored
+                        ? NSColor.white.withAlphaComponent(active ? 1 : 0.90)
+                        : (active ? PatchStyle.color(for: port.type) : NSColor.labelColor.withAlphaComponent(0.84))
+                    PatchStyle.draw(value.summary, in: rect, font: valFont, color: color, alignment: valueAlignment)
                 }
             }
         }
     }
 
-    private func drawPort(at center: CGPoint, type: PortType, filled: Bool) {
+    private func drawPort(at center: CGPoint, type: PortType, filled: Bool, onColoredCard: Bool, looped: Bool = false) {
         let radius = PatchLayout.portRadius
         let circle = NSBezierPath(ovalIn: CGRect(x: center.x - radius, y: center.y - radius, width: radius * 2, height: radius * 2))
-        if filled {
-            // A ring in the patch's own color sets a connected port apart from its cable.
-            NSColor.controlBackgroundColor.setFill()
-            NSBezierPath(ovalIn: CGRect(x: center.x - radius - 2, y: center.y - radius - 2, width: radius * 2 + 4, height: radius * 2 + 4)).fill()
-            PatchStyle.color(for: type).setFill()
-            circle.fill()
+        if onColoredCard {
+            // A white collar keeps the port's type color readable on a colored card.
+            let collar = radius + 1.35
+            NSColor.white.withAlphaComponent(filled ? 0.98 : 0.85).setFill()
+            NSBezierPath(ovalIn: CGRect(x: center.x - collar, y: center.y - collar, width: collar * 2, height: collar * 2)).fill()
+            let dotColor = PatchStyle.wireColor(for: type, looped: looped)
+            if filled {
+                dotColor.setFill()
+                circle.fill()
+            } else {
+                NSColor.white.setFill()
+                circle.fill()
+                dotColor.setStroke()
+                circle.lineWidth = 1.35
+                circle.stroke()
+            }
         } else {
-            NSColor.controlBackgroundColor.setFill()
-            circle.fill()
-            PatchStyle.color(for: type).setStroke()
-            circle.lineWidth = 1.5
-            circle.stroke()
+            let collar = radius + 1.35
+            PatchStyle.neutralBodyTop.setFill()
+            NSBezierPath(ovalIn: CGRect(x: center.x - collar, y: center.y - collar, width: collar * 2, height: collar * 2)).fill()
+            let dotColor = PatchStyle.wireColor(for: type, looped: looped)
+            if filled {
+                let halo = radius + 0.65
+                dotColor.withAlphaComponent(0.24).setFill()
+                NSBezierPath(ovalIn: CGRect(x: center.x - halo, y: center.y - halo, width: halo * 2, height: halo * 2)).fill()
+                dotColor.setFill()
+                circle.fill()
+                let core = radius * 0.40
+                NSColor.white.withAlphaComponent(0.78).setFill()
+                NSBezierPath(ovalIn: CGRect(x: center.x - core, y: center.y - core, width: core * 2, height: core * 2)).fill()
+            } else {
+                PatchStyle.canvasBackground.setFill()
+                circle.fill()
+                dotColor.withAlphaComponent(0.85).setStroke()
+                circle.lineWidth = 1.35
+                circle.stroke()
+            }
         }
     }
 
     private func drawSwatch(_ color: ColorValue, in rect: CGRect) {
-        let swatch = NSBezierPath(roundedRect: rect, xRadius: 3, yRadius: 3)
+        let swatch = NSBezierPath(roundedRect: rect, xRadius: 4, yRadius: 4)
+        NSGraphicsContext.saveGraphicsState()
+        swatch.addClip()
+        if color.alpha < 0.99 {
+            NSColor.white.withAlphaComponent(0.85).setFill()
+            rect.fill()
+            NSColor.black.withAlphaComponent(0.14).setFill()
+            let tile: CGFloat = 4
+            var y = rect.minY
+            var row = 0
+            while y < rect.maxY {
+                var x = rect.minX + (row.isMultiple(of: 2) ? 0 : tile)
+                while x < rect.maxX {
+                    CGRect(x: x, y: y, width: tile, height: tile).fill()
+                    x += tile * 2
+                }
+                y += tile
+                row += 1
+            }
+        }
         NSColor(srgbRed: color.red, green: color.green, blue: color.blue, alpha: color.alpha).setFill()
-        swatch.fill()
-        NSColor.separatorColor.setStroke()
-        swatch.lineWidth = 1
+        rect.fill()
+        NSGraphicsContext.restoreGraphicsState()
+
+        let inner = NSBezierPath(roundedRect: rect.insetBy(dx: 0.5, dy: 0.5), xRadius: 3.5, yRadius: 3.5)
+        NSColor.white.withAlphaComponent(0.28).setStroke()
+        inner.lineWidth = 0.5
+        inner.stroke()
+
+        NSColor.black.withAlphaComponent(0.30).setStroke()
+        swatch.lineWidth = 0.75
         swatch.stroke()
     }
 
-    private func drawValue(_ value: Value, in rect: CGRect, editable: Bool) {
+    private func drawValue(
+        _ value: Value, in rect: CGRect, editable: Bool,
+        type: PortType? = nil, onColoredCard: Bool = false, leading: Bool = false
+    ) {
         // A pulse that is not firing has no value to show.
         if value == .pulse(false) { return }
-        if editable {
-            NSColor.labelColor.withAlphaComponent(0.07).setFill()
-            NSBezierPath(roundedRect: rect, xRadius: 4, yRadius: 4).fill()
-        }
-        if case let .color(color) = value {
-            drawSwatch(color, in: rect.insetBy(dx: 4, dy: 3))
+        if case let .bool(flag) = value {
+            PatchStyle.drawCheckbox(checked: flag, in: rect, onColoredCard: onColoredCard, editable: editable, leading: leading)
             return
         }
+        let pillRect = rect.insetBy(dx: 0, dy: 1.5)
+        if case let .color(color) = value {
+            let swatchRect = leading
+                ? CGRect(x: pillRect.minX, y: pillRect.minY + 2, width: min(30, pillRect.width), height: pillRect.height - 4)
+                : pillRect.insetBy(dx: 2, dy: 2)
+            drawSwatch(color, in: swatchRect)
+            return
+        }
+        let font = editable
+            ? (leading ? PatchStyle.compactValueFont : PatchStyle.valueFont)
+            : (leading ? PatchStyle.compactValueReadoutFont : PatchStyle.valueReadoutFont)
+        let summary = value.summary
+        let targetRect: CGRect
+        if leading {
+            // Fit the subtle editable pill cleanly around the text, left-aligned on the column.
+            let textW = ceil((summary as NSString).size(withAttributes: [.font: font]).width)
+            let pillW = min(pillRect.width, max(22, textW + 10))
+            targetRect = CGRect(x: pillRect.minX, y: pillRect.minY, width: pillW, height: pillRect.height)
+        } else {
+            targetRect = pillRect
+        }
+        if editable {
+            let field = NSBezierPath(roundedRect: targetRect, xRadius: 4.5, yRadius: 4.5)
+            (onColoredCard ? PatchStyle.coloredValueFieldFill : PatchStyle.valueFieldFill).setFill()
+            field.fill()
+        }
+        let color: NSColor
+        if onColoredCard {
+            color = NSColor.white.withAlphaComponent(editable ? 0.98 : 0.84)
+        } else if !editable, value == .pulse(true), let type {
+            color = PatchStyle.color(for: type)
+        } else {
+            color = editable ? NSColor.labelColor.withAlphaComponent(0.95) : NSColor.labelColor.withAlphaComponent(0.74)
+        }
+        let textInset: CGFloat = leading ? (editable ? 5 : 1) : 5
         PatchStyle.draw(
-            value.summary,
-            in: rect.insetBy(dx: 5, dy: 0),
-            font: PatchStyle.valueFont,
-            color: editable ? .labelColor : .secondaryLabelColor,
-            alignment: .right
+            summary,
+            in: targetRect.insetBy(dx: textInset, dy: 0),
+            font: font,
+            color: color,
+            alignment: leading ? .left : .right
         )
     }
 
@@ -1443,7 +1716,8 @@ public final class PatchEditorView: NSView, NSTextFieldDelegate {
         case let .size(size): initial = "\(Value.format(size.width)), \(Value.format(size.height))"
         default: initial = literal.summary
         }
-        beginEditing(in: layout.inputValueRect(index), text: initial, alignment: .right) { [store] text in
+        // A patch with outputs draws its values from the left of their column.
+        beginEditing(in: layout.inputValueRect(index), text: initial, alignment: layout.hasOutputs ? .left : .right) { [store] text in
             guard let value = PatchEditorView.parse(text, as: port.type) else {
                 NSSound.beep()
                 return
@@ -1454,8 +1728,9 @@ public final class PatchEditorView: NSView, NSTextFieldDelegate {
 
     private func beginRename(_ nodeID: NodeID) {
         guard let node = graph.node(nodeID), let layout = layouts[nodeID] else { return }
-        let rect = CGRect(x: layout.frame.minX + 6, y: layout.frame.minY + 3, width: layout.frame.width - 12, height: 20)
-        beginEditing(in: rect, text: store.title(for: node), alignment: .left) { [store] text in
+        // Over the centered title, as it is drawn.
+        let rect = CGRect(x: layout.frame.minX + 24, y: layout.frame.minY + 3, width: layout.frame.width - 48, height: 20)
+        beginEditing(in: rect, text: store.title(for: node), alignment: .center) { [store] text in
             store.renamePatch(nodeID, to: text)
         }
     }

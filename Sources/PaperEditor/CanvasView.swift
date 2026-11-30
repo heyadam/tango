@@ -330,27 +330,27 @@ public final class CanvasView: NSView, NSTextFieldDelegate {
     public override var wantsUpdateLayer: Bool { true }
 
     public override func updateLayer() {
-        layer?.backgroundColor = NSColor.underPageBackgroundColor.cgColor
-        let accent = NSColor.controlAccentColor.cgColor
+        layer?.backgroundColor = EditorColors.Canvas.background.cgColor
+        let accent = EditorColors.Canvas.accent.cgColor
         for shape in [outlineLayer, handleLayer, previewLayer, chosenFlowLayer, relatedFlowLayer, relatedBackFlowLayer, dropLayer] { shape.strokeColor = accent }
-        backFlowLayer.strokeColor = NSColor.secondaryLabelColor.cgColor
+        backFlowLayer.strokeColor = EditorColors.Canvas.flow.cgColor
         flowHandleLayer.strokeColor = nil
         flowHandleLayer.fillColor = accent
-        flowHandleGlyphLayer.strokeColor = NSColor.white.cgColor
+        flowHandleGlyphLayer.strokeColor = EditorColors.Text.onColorPrimary.cgColor
         startMarkLayer.strokeColor = nil
-        hoverLayer.strokeColor = NSColor.controlAccentColor.withAlphaComponent(0.7).cgColor
+        hoverLayer.strokeColor = EditorColors.Canvas.accent.withAlphaComponent(0.7).cgColor
         relatedHeadLayer.fillColor = accent
         relatedHeadLayer.strokeColor = nil
-        paperLayer.fillColor = NSColor.white.cgColor
-        paperLayer.shadowColor = NSColor.black.cgColor
-        frameEdgeLayer.strokeColor = NSColor.separatorColor.cgColor
-        scrimLayer.fillColor = NSColor.underPageBackgroundColor.withAlphaComponent(0.4).cgColor
+        paperLayer.fillColor = EditorColors.Canvas.paper.cgColor
+        paperLayer.shadowColor = EditorColors.Canvas.shadow.cgColor
+        frameEdgeLayer.strokeColor = EditorColors.Canvas.frameEdge.cgColor
+        scrimLayer.fillColor = EditorColors.Canvas.scrim.cgColor
         scrimLayer.strokeColor = nil
-        addSlotLayer.strokeColor = NSColor.tertiaryLabelColor.cgColor
-        levelLayer.strokeColor = NSColor.controlAccentColor.withAlphaComponent(0.6).cgColor
-        guideLayer.strokeColor = NSColor.systemPink.cgColor
-        flowLayer.strokeColor = NSColor.secondaryLabelColor.cgColor
-        flowHeadLayer.fillColor = NSColor.secondaryLabelColor.cgColor
+        addSlotLayer.strokeColor = EditorColors.Canvas.addSlot.cgColor
+        levelLayer.strokeColor = EditorColors.Canvas.accent.withAlphaComponent(0.6).cgColor
+        guideLayer.strokeColor = EditorColors.Canvas.guide.cgColor
+        flowLayer.strokeColor = EditorColors.Canvas.flow.cgColor
+        flowHeadLayer.fillColor = EditorColors.Canvas.flow.cgColor
         flowHeadLayer.strokeColor = nil
         drawOverlays()
     }
