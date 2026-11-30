@@ -283,7 +283,8 @@ public final class ExtensionStore {
         return Installed(
             package: package, isEnabled: record.enabled,
             source: record.source.map { URL(fileURLWithPath: $0) },
-            problems: package.problems()
+            // A script is run to see that it loads only once the extension is switched on.
+            problems: package.problems(runningScripts: record.enabled)
         )
     }
 
@@ -399,6 +400,8 @@ public final class ExtensionStore {
         do {
             try save()
             installed[index].isEnabled = enabled
+            // Switched off, its scripts were never run to check them: now they may be.
+            if enabled { installed[index].problems = installed[index].package.problems() }
             revision += 1
         } catch {
             records = previousRecords

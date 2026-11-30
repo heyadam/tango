@@ -58,8 +58,18 @@ nonisolated struct HTTPRequest: Equatable {
             headers[name] = line[line.index(after: colon)...].trimmingCharacters(in: .whitespaces)
         }
 
-        if headers["transfer-encoding"] != nil {
-            return .invalid
+        let path = String(start[1].split(separator: "?", maxSplits: 1, omittingEmptySubsequences: false).first ?? "")
+        if let encoding = headers["transfer-encoding"] {
+            // Only chunked, and never with a length too: a request that says both is how one
+            // request is smuggled inside another.
+            guard encoding.lowercased() == "chunked", headers["content-length"] == nil else { return .invalid }
+            switch decodeChunks(data, from: end.upperBound) {
+            case .incomplete: return .incomplete
+            case .invalid: return .invalid
+            case let .body(body, next):
+                let request = HTTPRequest(method: String(start[0]), path: path, headers: headers, body: body)
+                return .request(request, length: next - data.startIndex)
+            }
         }
         var length = 0
         if let stated = headers["content-length"] {
@@ -72,12 +82,60 @@ nonisolated struct HTTPRequest: Equatable {
 
         let bodyStart = end.upperBound
         guard data.endIndex - bodyStart >= length else { return .incomplete }
-        let path = String(start[1].split(separator: "?", maxSplits: 1, omittingEmptySubsequences: false).first ?? "")
         let request = HTTPRequest(
             method: String(start[0]), path: path, headers: headers,
             body: Data(data[bodyStart..<bodyStart + length])
         )
         return .request(request, length: bodyStart + length - data.startIndex)
+    }
+
+    enum Chunked: Equatable {
+        case incomplete
+        case invalid
+        /// The body put back together, and the index just past the request.
+        case body(Data, next: Int)
+    }
+
+    /// The longest chunk-size line (with any extensions) or trailer line read.
+    static let chunkLineLimit = 4096
+
+    /// Reads a `Transfer-Encoding: chunked` body that begins at `start`: chunks of a size in
+    /// hex, each on its own line, ending with a chunk of size 0 and any trailers (ignored),
+    /// then an empty line. The body together is held to `bodyLimit`, as a stated length is.
+    static func decodeChunks(_ data: Data, from start: Int) -> Chunked {
+        let crlf = Data("\r\n".utf8)
+        var body = Data()
+        var position = start
+        while true {
+            let searchEnd = min(data.endIndex, position + chunkLineLimit + crlf.count)
+            guard let lineEnd = data.range(of: crlf, in: position..<searchEnd) else {
+                return data.endIndex - position > chunkLineLimit ? .invalid : .incomplete
+            }
+            guard let line = String(data: data[position..<lineEnd.lowerBound], encoding: .ascii) else { return .invalid }
+            let digits = line.split(separator: ";", maxSplits: 1, omittingEmptySubsequences: false)[0]
+                .trimmingCharacters(in: CharacterSet(charactersIn: " \t"))
+            guard !digits.isEmpty, digits.count <= 8, digits.allSatisfy(\.isHexDigit),
+                  let size = Int(digits, radix: 16), size <= bodyLimit - body.count else { return .invalid }
+            position = lineEnd.upperBound
+            if size == 0 {
+                // Trailers, one a line, end with an empty line.
+                let trailersStart = position
+                var line = position
+                while true {
+                    let searchEnd = min(data.endIndex, line + chunkLineLimit + crlf.count)
+                    guard let end = data.range(of: crlf, in: line..<searchEnd) else {
+                        return data.endIndex - line > chunkLineLimit ? .invalid : .incomplete
+                    }
+                    if end.lowerBound == line { return .body(body, next: end.upperBound) }
+                    line = end.upperBound
+                    guard line - trailersStart <= headerLimit else { return .invalid }
+                }
+            }
+            guard data.endIndex - position >= size + crlf.count else { return .incomplete }
+            guard data[(position + size)..<(position + size + crlf.count)] == crlf else { return .invalid }
+            body.append(data[position..<(position + size)])
+            position += size + crlf.count
+        }
     }
 
     /// Whether the headers have arrived, the body has not, and the client is waiting to be
@@ -344,7 +402,6 @@ public final class AgentListener {
     public func start(port: UInt16) {
         stop()
         let parameters = NWParameters.tcp
-        parameters.allowLocalEndpointReuse = true
         parameters.requiredLocalEndpoint = .hostPort(host: .ipv4(.loopback), port: NWEndpoint.Port(rawValue: port) ?? .any)
         do {
             let listener = try NWListener(using: parameters)
@@ -485,10 +542,25 @@ public final class AgentService {
     public private(set) var state: AgentListener.State?
     @ObservationIgnored private var listener: AgentListener?
     @ObservationIgnored private var attempt: UInt16 = 0
+    /// The port tried first, and how many after it are tried when it is taken.
+    private let basePort: UInt16
+    private let retries: UInt16
 
     private init() {
+        basePort = Self.firstPort
+        retries = 9
         isEnabled = UserDefaults.standard.object(forKey: Self.enabledKey) as? Bool ?? true
     }
+
+    /// A service of its own, for tests: on, and never written to the defaults.
+    init(firstPort: UInt16, retries: UInt16) {
+        basePort = firstPort
+        self.retries = retries
+        isEnabled = true
+    }
+
+    /// Whether a listener is held: none once every port was tried and failed.
+    var hasListener: Bool { listener != nil }
 
     public var port: UInt16? {
         if case let .listening(port) = state { return port }
@@ -511,18 +583,26 @@ public final class AgentService {
 
     private func listen() {
         let listener = AgentListener(server: AgentServer())
-        listener.onState = { [weak self] state in
-            guard let self else { return }
+        listener.onState = { [weak self, weak listener] state in
+            guard let self, let listener, self.listener === listener else { return }
+            guard case .failed = state else {
+                self.state = state
+                return
+            }
+            // A listener that could not take its port may wait for it for ever: let it go.
+            listener.onState = nil
+            listener.stop()
             // Another copy of the app, or anything else, may hold the port: try the next few.
-            if case .failed = state, self.attempt < 9 {
+            if self.attempt < self.retries {
                 self.attempt += 1
                 self.listen()
             } else {
+                self.listener = nil
                 self.state = state
             }
         }
         self.listener = listener
-        listener.start(port: Self.firstPort + attempt)
+        listener.start(port: basePort &+ attempt)
     }
 
     private func stop() {

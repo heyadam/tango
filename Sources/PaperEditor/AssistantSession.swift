@@ -122,6 +122,11 @@ public final class AssistantSession: Identifiable {
     /// Tests give a transport of their own; otherwise the model's provider says which.
     @ObservationIgnored private let makeTransport: (() -> AssistantTransport)?
     @ObservationIgnored private var transport: AssistantTransport?
+    /// How the model's credentials stand now (`AssistantProvider.credentials`); tests give
+    /// their own. Nil means the line never needs restarting for them.
+    @ObservationIgnored private let credentials: (Model) -> String?
+    /// What `credentials` said when the open line was made.
+    @ObservationIgnored private var transportCredentials: String?
     @ObservationIgnored private var starting: Task<Bool, Never>?
     /// Counts conversations, so work begun for an earlier one can tell it is stale.
     @ObservationIgnored private var chat = 0
@@ -151,11 +156,14 @@ public final class AssistantSession: Identifiable {
 
     public init(
         store: DocumentStore, model: Model = .standard,
-        makeTransport: (() -> AssistantTransport)? = nil
+        makeTransport: (() -> AssistantTransport)? = nil,
+        credentials: ((Model) -> String?)? = nil
     ) {
         self.model = model
         self.store = store
         self.makeTransport = makeTransport
+        // A test's own transport answers on no credentials unless the test says it does.
+        self.credentials = credentials ?? (makeTransport == nil ? { AssistantProvider.credentials(for: $0) } : { _ in nil })
     }
 
     // MARK: Talking
@@ -352,10 +360,24 @@ public final class AssistantSession: Identifiable {
     // MARK: The line to the model
 
     private func connect() async -> Bool {
-        if transport != nil, starting == nil { return true }
+        if transport != nil, starting == nil {
+            guard credentials(model) != transportCredentials else { return true }
+            // Settings changed how Claude signs in, or its key, since the line opened: the
+            // Node program holds what it started with, so it is replaced, and the model
+            // starts the conversation over.
+            transport?.onMessage = nil
+            transport?.onClose = nil
+            transport?.stop()
+            transport = nil
+            entries.insert(
+                Entry(kind: .notice, text: "Claude's sign-in changed in Settings, so Claude starts this conversation over."),
+                at: max(entries.count - 1, 0)
+            )
+        }
         if let starting { return await starting.value }
         let transport = makeTransport?() ?? AssistantProvider.transport(for: model)
         self.transport = transport
+        transportCredentials = credentials(model)
         transport.onMessage = { [weak self] message in self?.receive(message) }
         transport.onClose = { [weak self, weak transport] problem in
             guard let self, self.transport === transport else { return }
@@ -578,9 +600,21 @@ public final class AssistantSession: Identifiable {
         }
     }
 
-    private func report(_ problem: String) {
+    /// Whether what went wrong is Claude refusing who is asking: signed out, or a key it does
+    /// not take (`authentication_error`, `invalid x-api-key`, a 401).
+    static func isSignInProblem(_ problem: String) -> Bool {
         let lowered = problem.lowercased()
-        let signedOut = ["auth login", "/login", "authenticate", "invalid api key", "not logged in"].contains { lowered.contains($0) }
+        let phrases = [
+            "auth login", "/login", "authenticate", "authentication_error", "invalid api key",
+            "invalid x-api-key", "not logged in", "unauthorized",
+        ]
+        if phrases.contains(where: { lowered.contains($0) }) { return true }
+        // A 401 status, not any number with 401 in it.
+        return lowered.firstMatch(of: /(^|[^0-9])401([^0-9]|$)/) != nil
+    }
+
+    private func report(_ problem: String) {
+        let signedOut = Self.isSignInProblem(problem)
         if signedOut, model.provider == .claude, AssistantSettings.claudeUsesKey() {
             entries.append(Entry(kind: .problem, text: "Claude refused the API key. Check it in Settings (Command-comma)."))
             // The line was opened with that key: the next message opens one with whatever

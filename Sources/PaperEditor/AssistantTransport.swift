@@ -259,35 +259,6 @@ public final class ProcessTransport: AssistantTransport {
         return environment
     }
 
-    /// Looks on the PATH this process has. An app started from the Finder does not have
-    /// the shell's PATH, so then a login shell is asked where Node is, and last the usual places.
-    static func findNode() async throws -> URL {
-        // Started from a shell, the PATH is already the shell's.
-        for directory in (ProcessInfo.processInfo.environment["PATH"] ?? "").split(separator: ":") {
-            let path = "\(directory)/node"
-            if FileManager.default.isExecutableFile(atPath: path) { return URL(fileURLWithPath: path) }
-        }
-        // An interactive shell started under a terminal tries to take the terminal over and
-        // is stopped for it, for good. So it is only asked when there is no terminal.
-        let terminal = open("/dev/tty", O_RDONLY | O_NOCTTY)
-        if terminal >= 0 { close(terminal) }
-        if terminal < 0,
-           let found = try? await run(URL(fileURLWithPath: "/bin/zsh"), ["-lic", "command -v node"], in: nil, environment: nil, timeout: shellTimeout) {
-            for line in found.split(separator: "\n").reversed() {
-                let path = line.trimmingCharacters(in: .whitespaces)
-                if path.hasPrefix("/"), FileManager.default.isExecutableFile(atPath: path) { return URL(fileURLWithPath: path) }
-            }
-        }
-        var candidates = ["/opt/homebrew/bin/node", "/usr/local/bin/node"]
-        let nvm = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".nvm/versions/node")
-        let versions = (try? FileManager.default.contentsOfDirectory(atPath: nvm.path)) ?? []
-        candidates += versions.sorted().reversed().map { nvm.appendingPathComponent("\($0)/bin/node").path }
-        if let path = candidates.first(where: { FileManager.default.isExecutableFile(atPath: $0) }) {
-            return URL(fileURLWithPath: path)
-        }
-        throw AssistantSetupError(message: "The assistant needs Node.js, which was not found. Install it from nodejs.org or with `brew install node`, then try again.")
-    }
-
     /// How long a login shell has to say where Node is: a slow or broken profile must not
     /// leave the assistant waiting for ever.
     static let shellTimeout: TimeInterval = 10

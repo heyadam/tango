@@ -188,6 +188,71 @@ final class FakeTransport: AssistantTransport {
         #expect(session.entries.last?.text == "node: bad things")
         #expect(!session.isWorking)
     }
+
+    // MARK: Signing in
+
+    @Test func everyWayClaudeRefusesAKeyIsASignInProblem() {
+        for problem in [
+            #"{"type":"error","error":{"type":"authentication_error","message":"invalid x-api-key"}}"#,
+            "Invalid API key · Fix external API key",
+            "API Error: 401 Unauthorized",
+            "Request failed with status 401",
+            "Not logged in · Please run /login",
+        ] {
+            #expect(AssistantSession.isSignInProblem(problem), "\(problem)")
+        }
+        for problem in ["The assistant stopped (code 1).", "Overloaded", "line 4012 of sidecar.mjs", "rate_limit_error"] {
+            #expect(!AssistantSession.isSignInProblem(problem), "\(problem)")
+        }
+    }
+
+    @Test func aKeyClaudeRefusesOffersSignIn() async {
+        let (session, transport) = make()
+        await session.send("Hi")
+        transport.onClose?(#"{"type":"error","error":{"type":"authentication_error","message":"invalid x-api-key"}}"#)
+        #expect(session.entries.last?.kind == .signIn || session.entries.last?.kind == .problem)
+        #expect(session.entries.last?.text.contains("authentication_error") == false)
+    }
+
+    @Test func changingHowClaudeSignsInStartsANewLine() async {
+        var made: [FakeTransport] = []
+        var credentials = "account"
+        let session = AssistantSession(store: DocumentStore(), makeTransport: {
+            let transport = FakeTransport()
+            made.append(transport)
+            return transport
+        }, credentials: { _ in credentials })
+        await session.send("Hi")
+        made[0].onMessage?(["type": "done"])
+        await session.send("Again")
+        #expect(made.count == 1)
+        made[0].onMessage?(["type": "done"])
+
+        // Settings now answers on a key: the line opened on the login is replaced.
+        credentials = "key:1234"
+        await session.send("With the key")
+        #expect(made.count == 2)
+        #expect(made[0].stopped)
+        #expect(made[1].sent("start").count == 1)
+        #expect(made[1].sent("user").first?["text"] as? String == "With the key")
+        #expect(session.entries.contains { $0.kind == .notice })
+        #expect(session.entries.last?.text == "With the key")
+        made[1].onMessage?(["type": "done"])
+
+        // The same key again keeps the line.
+        await session.send("Still")
+        #expect(made.count == 2)
+    }
+
+    @Test func onlyWebLinksAreFollowedInMarkdown() throws {
+        let styled = AssistantMarkdown.inline("[site](https://example.com) [file](file:///etc/passwd) [app](x-apple-script://run) [plain](http://example.com)")
+        let links = styled.runs.compactMap(\.link)
+        #expect(links == [URL(string: "https://example.com")!, URL(string: "http://example.com")!])
+        #expect(String(styled.characters).contains("file"))
+        #expect(AssistantMarkdown.opens(URL(string: "HTTPS://example.com")!))
+        #expect(!AssistantMarkdown.opens(URL(string: "mailto:a@example.com")!))
+        #expect(!AssistantMarkdown.opens(URL(fileURLWithPath: "/Applications/Calculator.app")))
+    }
 }
 
 /// While the model writes a tool call the status line says what it is planning.
