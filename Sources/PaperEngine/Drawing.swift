@@ -227,10 +227,24 @@ final class DrawScript {
             begin = functions.objectAtIndexedSubscript(0)
             take = functions.objectAtIndexedSubscript(1)
         }
-        if watchdog.run({ context.evaluateScript(source) }) { failure = Script.tooLong }
-        let function = context.objectForKeyedSubscript("draw")
+        // Cut off at its top, or while what it declared is read (a getter can run), it is
+        // never entered again.
+        var function: JSValue?
+        var frames = false
+        var cutOff = watchdog.run({ context.evaluateScript(source) })
+        if !cutOff {
+            cutOff = watchdog.run {
+                function = context.objectForKeyedSubscript("draw")
+                frames = context.objectForKeyedSubscript("everyFrame")?.toBool() ?? false
+            }
+        }
+        if cutOff {
+            failure = Script.tooLong
+            function = nil
+            frames = false
+        }
         draw = function?.isObject == true ? function : nil
-        everyFrame = context.objectForKeyedSubscript("everyFrame")?.toBool() ?? false
+        everyFrame = frames
         if failure == nil, draw == nil { failure = "The script needs a function named draw." }
         error = failure
         if let failure { report?(failure, true) }

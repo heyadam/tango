@@ -1709,7 +1709,8 @@ public final class Runtime {
             context.replies = (scriptReplies.removeValue(forKey: node) ?? []).map(\.reply)
             evaluateLoop(&context)
             for asked in context.requests { send(asked, for: definition, node: node, row: 0) }
-            outputs[index] = context.outputs
+            let defaults = nodes[index].ports.outputs.map(\.defaultValue)
+            outputs[index] = context.outputs.map { Self.fitted($0, to: defaults) }
             states[index] = [context.state]
             wantsFrame[index] = context.wantsNextFrame
             return
@@ -1748,13 +1749,21 @@ public final class Runtime {
             definition.evaluate(&context)
             effects.append(contentsOf: context.effects)
             for asked in context.requests { send(asked, for: definition, node: node, row: row) }
-            rows[row] = context.outputs
+            // A patch hands back one value per output it was compiled with, whatever it did
+            // (a script can declare other outputs on another run): every reader indexes them.
+            rows[row] = Self.fitted(context.outputs, to: defaults)
             rowStates[row] = context.state
             wants = wants || context.wantsNextFrame
         }
         outputs[index] = rows
         states[index] = rowStates
         wantsFrame[index] = wants
+    }
+
+    /// `row` with exactly as many values as `defaults`: the missing ones are the defaults.
+    static func fitted(_ row: [Value], to defaults: [Value]) -> [Value] {
+        guard row.count != defaults.count else { return row }
+        return defaults.indices.map { $0 < row.count ? row[$0] : defaults[$0] }
     }
 
     /// Hands a patch's request to the host, remembering whose it is for the answer.

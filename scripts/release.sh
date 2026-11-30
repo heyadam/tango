@@ -83,8 +83,11 @@ EOF
 
   step "Checking the signature"
   codesign --verify --deep --strict --verbose=2 "$APP"
-  codesign -d --entitlements - "$APP" 2>/dev/null | grep -q device.camera \
-    || { echo "The app lost its entitlements" >&2; exit 1; }
+  ENTITLEMENTS="$(codesign -d --entitlements - "$APP" 2>/dev/null)"
+  for entitlement in device.camera device.audio-input cs.allow-jit; do
+    grep -q "$entitlement" <<<"$ENTITLEMENTS" \
+      || { echo "The app lost its $entitlement entitlement" >&2; exit 1; }
+  done
 fi
 
 step "Making the DMG"

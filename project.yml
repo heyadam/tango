@@ -32,6 +32,7 @@ targets:
         NSCameraUsageDescription: A prototype you are running shows the camera or takes a photo.
         NSMicrophoneUsageDescription: A prototype you are running reacts to how loud it is, or listens to what you say.
         NSLocationWhenInUseUsageDescription: A prototype you are running uses your location.
+        NSSpeechRecognitionUsageDescription: A prototype you are running turns what you say into text, on this Mac.
         CFBundleDocumentTypes:
           - CFBundleTypeName: tango Prototype
             CFBundleTypeRole: Editor
@@ -62,6 +63,8 @@ targets:
         com.apple.security.device.camera: true
         com.apple.security.device.audio-input: true
         com.apple.security.personal-information.location: true
+        # JavaScript patches, drawn views and extensions run in JavaScriptCore, which compiles.
+        com.apple.security.cs.allow-jit: true
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.heyadam.tango
@@ -108,6 +111,7 @@ targets:
         NSLocalNetworkUsageDescription: tango looks for your Mac nearby to play the prototypes you make on it.
         NSBonjourServices: [_tango._tcp]
         NSCameraUsageDescription: tango uses the camera to scan the code your Mac shows, which pairs the two.
+        NSSpeechRecognitionUsageDescription: A prototype you are playing turns what you say into text, on this iPhone.
         # A .tango package, which the Mac app exports, opened from Files or AirDrop.
         CFBundleDocumentTypes:
           - CFBundleTypeName: tango Prototype

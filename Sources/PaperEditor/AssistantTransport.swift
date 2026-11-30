@@ -1,3 +1,5 @@
+import AppKit
+import CryptoKit
 import Foundation
 
 /// The line to whatever talks to the model: the Node program for Claude (`ProcessTransport`)
@@ -117,6 +119,7 @@ public final class ProcessTransport: AssistantTransport {
         // Writing to a helper that has just died must be an error, not the end of the app.
         signal(SIGPIPE, SIG_IGN)
         try process.run()
+        Self.track(process)
         self.process = process
         self.stdout = stdout
         self.stderr = stderr
@@ -186,13 +189,55 @@ public final class ProcessTransport: AssistantTransport {
 
     /// Asks a program to stop and kills it if it has not after `grace` seconds: an
     /// interactive shell ignores SIGTERM, and a Node stuck in a loop never gets to it.
+    /// A program started by `Process` leads a process group of its own, and the signals go
+    /// to the whole group: the Claude program Node starts goes with it.
     nonisolated static func end(_ process: Process, grace: TimeInterval) {
         guard process.isRunning else { return }
-        process.terminate()
         let pid = process.processIdentifier
+        guard pid > 0 else { return }
+        signalGroup(of: pid, SIGTERM)
         DispatchQueue.global().asyncAfter(deadline: .now() + grace) {
-            if process.isRunning, process.processIdentifier == pid { kill(pid, SIGKILL) }
+            // The group may outlive its leader: what Node started is killed even then.
+            signalGroup(of: pid, SIGKILL)
         }
+    }
+
+    /// Sends `signal` to the group `pid` leads, or to `pid` alone if it leads none.
+    nonisolated static func signalGroup(of pid: pid_t, _ signal: Int32) {
+        if getpgid(pid) == pid || getpgid(pid) == -1 {
+            if kill(-pid, signal) == 0 { return }
+        }
+        kill(pid, signal)
+    }
+
+    /// The assistant programs running now, so quitting the app ends them.
+    private static var running: [pid_t] = []
+    private static var quitObserver: NSObjectProtocol?
+
+    private static func track(_ process: Process) {
+        let pid = process.processIdentifier
+        running.removeAll { kill($0, 0) != 0 && kill(-$0, 0) != 0 }
+        running.append(pid)
+        guard quitObserver == nil else { return }
+        quitObserver = NotificationCenter.default.addObserver(
+            forName: NSApplication.willTerminateNotification, object: nil, queue: nil
+        ) { _ in
+            MainActor.assumeIsolated { endAll() }
+        }
+    }
+
+    /// Ends every assistant program, now: asked to stop, then killed after a moment.
+    /// For quitting, when nothing after this runs.
+    static func endAll(grace: TimeInterval = 0.5) {
+        let groups = running
+        running = []
+        guard !groups.isEmpty else { return }
+        for pid in groups { signalGroup(of: pid, SIGTERM) }
+        let deadline = Date().addingTimeInterval(grace)
+        while Date() < deadline, groups.contains(where: { kill(-$0, 0) == 0 || kill($0, 0) == 0 }) {
+            usleep(20_000)
+        }
+        for pid in groups { signalGroup(of: pid, SIGKILL) }
     }
 
     /// The Terminal script that signs in to Claude with the program at `claude`. The path is
@@ -299,28 +344,56 @@ public final class ProcessTransport: AssistantTransport {
         }
         let files = FileManager.default
         try files.createDirectory(at: directory, withIntermediateDirectories: true)
-        var needsInstall = !files.fileExists(atPath: directory.appendingPathComponent("node_modules/@anthropic-ai/claude-agent-sdk").path)
         // The lockfile pins every package and its hash, so each Mac installs exactly what
         // was tested and nothing published later.
         for name in ["package.json", "package-lock.json", "sidecar.mjs"] {
             let fresh = try Data(contentsOf: source.appendingPathComponent(name))
             let target = directory.appendingPathComponent(name)
-            if (try? Data(contentsOf: target)) != fresh {
-                try fresh.write(to: target)
-                if name != "sidecar.mjs" { needsInstall = true }
-            }
+            if (try? Data(contentsOf: target)) != fresh { try fresh.write(to: target, options: .atomic) }
         }
-        guard needsInstall else { return }
+        // What was installed is known only once `npm ci` has finished: a marker written then
+        // says for which package files. An install cut short, or one that failed, leaves none
+        // (or an old one), so the next start installs again.
+        let marker = directory.appendingPathComponent(installedMarker)
+        let wanted = try installStamp(in: directory)
+        guard needsInstall(in: directory) else { return }
+        try? files.removeItem(at: marker)
         progress("Setting up the assistant. This takes a minute the first time.")
         let npm = node.deletingLastPathComponent().appendingPathComponent("npm")
         guard files.isExecutableFile(atPath: npm.path) else {
             throw AssistantSetupError(message: "npm was not found next to Node at \(node.path).")
         }
         do {
-            _ = try await run(npm, ["ci", "--no-audit", "--no-fund"], in: directory, environment: environment(node: node))
+            _ = try await run(
+                npm, ["ci", "--no-audit", "--no-fund"], in: directory, environment: environment(node: node), timeout: installTimeout
+            )
         } catch {
             throw AssistantSetupError(message: "Could not install the assistant: \(error.localizedDescription)")
         }
+        try wanted.write(to: marker, atomically: true, encoding: .utf8)
+    }
+
+    /// The file whose contents say which package files the installed dependencies are for.
+    static let installedMarker = ".installed"
+    /// How long `npm ci` may take before it is given up on.
+    static let installTimeout: TimeInterval = 600
+
+    /// Whether `directory` lacks a finished install of the package files it holds.
+    static func needsInstall(in directory: URL) -> Bool {
+        let files = FileManager.default
+        guard let wanted = try? installStamp(in: directory),
+              (try? String(contentsOf: directory.appendingPathComponent(installedMarker), encoding: .utf8)) == wanted
+        else { return true }
+        return !files.fileExists(atPath: directory.appendingPathComponent("node_modules/@anthropic-ai/claude-agent-sdk").path)
+    }
+
+    /// A digest of the package files in `directory`: what the marker holds after an install.
+    static func installStamp(in directory: URL) throws -> String {
+        var hash = SHA256()
+        for name in ["package.json", "package-lock.json"] {
+            hash.update(data: try Data(contentsOf: directory.appendingPathComponent(name)))
+        }
+        return hash.finalize().map { String(format: "%02x", $0) }.joined()
     }
 
     /// Runs a program to the end and returns what it printed. With `timeout`, one that has
@@ -328,6 +401,43 @@ public final class ProcessTransport: AssistantTransport {
     static func run(
         _ executable: URL, _ arguments: [String], in directory: URL?, environment: [String: String]?,
         timeout: TimeInterval? = nil
+    ) async throws -> String {
+        let holder = RunningProcess()
+        return try await withTaskCancellationHandler {
+            try Task.checkCancellation()
+            return try await runToEnd(executable, arguments, in: directory, environment: environment, timeout: timeout, holder: holder)
+        } onCancel: {
+            holder.cancel()
+        }
+    }
+
+    /// The process `run` started, for whoever cancels it from another thread.
+    nonisolated final class RunningProcess: @unchecked Sendable {
+        private let lock = NSLock()
+        private var process: Process?
+        private var cancelled = false
+
+        /// Keeps `process`, or ends it at once when the run was cancelled before it started.
+        func hold(_ process: Process) {
+            lock.lock()
+            self.process = process
+            let ended = cancelled
+            lock.unlock()
+            if ended { ProcessTransport.end(process, grace: 1) }
+        }
+
+        func cancel() {
+            lock.lock()
+            cancelled = true
+            let process = self.process
+            lock.unlock()
+            if let process { ProcessTransport.end(process, grace: 1) }
+        }
+    }
+
+    private static func runToEnd(
+        _ executable: URL, _ arguments: [String], in directory: URL?, environment: [String: String]?,
+        timeout: TimeInterval?, holder: RunningProcess
     ) async throws -> String {
         try await withCheckedThrowingContinuation { continuation in
             let process = Process()
@@ -373,6 +483,7 @@ public final class ProcessTransport: AssistantTransport {
                 continuation.resume(throwing: error)
                 return
             }
+            holder.hold(process)
             if let timeout {
                 DispatchQueue.global().asyncAfter(deadline: .now() + timeout) {
                     if process.isRunning { end(process, grace: 1) }

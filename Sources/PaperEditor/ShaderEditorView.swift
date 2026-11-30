@@ -68,7 +68,10 @@ struct ShaderEditorPane: View {
         }
         .onDisappear {
             pending?.cancel()
+            // Closing the editor ends the edit now: a step left to end later is lost when the
+            // window goes.
             if text != sent { commit(text) }
+            store.endInteractive("Edit Shader")
         }
     }
 

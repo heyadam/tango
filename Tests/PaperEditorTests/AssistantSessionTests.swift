@@ -14,8 +14,21 @@ final class FakeTransport: AssistantTransport {
     var startError: Error?
     var stopped = false
 
+    /// While set, `start` waits for `finishStarting`, as a first install does.
+    var startsSlowly = false
+    private var waiting: CheckedContinuation<Void, Never>?
+    private var released = false
+    var isStarting: Bool { waiting != nil }
+
     func start(progress: @escaping (String) -> Void) async throws {
+        if startsSlowly, !released { await withCheckedContinuation { waiting = $0 } }
         if let startError { throw startError }
+    }
+
+    func finishStarting() {
+        released = true
+        waiting?.resume()
+        waiting = nil
     }
 
     func send(_ message: [String: Any]) { sent.append(message) }
@@ -147,6 +160,24 @@ final class FakeTransport: AssistantTransport {
         session.newChat()
         #expect(session.entries.isEmpty)
         #expect(transport.stopped)
+    }
+
+    /// Stop while the line is still being set up (Node found, packages installed) stops at
+    /// once, and the message never goes when the setup finishes.
+    @Test func stoppingWhileSettingUpNeverSendsTheMessage() async throws {
+        let (session, transport) = make()
+        transport.startsSlowly = true
+        let sending = Task { await session.send("Hi") }
+        await eventually(within: 10) { transport.isStarting }
+        #expect(session.isWorking)
+        session.stop()
+        #expect(!session.isWorking)
+        #expect(transport.stopped)
+        transport.finishStarting()
+        await sending.value
+        #expect(transport.sent("user").isEmpty)
+        #expect(transport.sent("start").isEmpty)
+        #expect(!session.isWorking)
     }
 
     @Test func aProcessThatDiesMidAnswerIsReported() async {

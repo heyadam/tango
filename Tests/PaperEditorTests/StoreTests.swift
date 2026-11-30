@@ -3,6 +3,7 @@ import Testing
 import PaperEngine
 import PaperGallery
 import PaperModel
+import Synchronization
 @testable import PaperEditor
 
 @MainActor
@@ -32,6 +33,61 @@ import PaperModel
         #expect(store.selectedLayers.isEmpty)
         undo.redo()
         #expect(store.document.layer(id) != nil)
+    }
+
+    /// A control with no "finished" event (the color picker) ends its change a moment
+    /// after the last value. An edit in that moment once landed under it in the undo stack.
+    @Test func anEditWhileAChangeEndsSoonIsUndoneFirst() {
+        let (store, undo) = makeStore()
+        var id: LayerID!
+        step(undo) { id = store.addLayer(.view, frame: CGRect(x: 0, y: 0, width: 10, height: 10)) }
+        step(undo) {
+            store.setProperty(.opacity, of: id, to: .number(0.5), interactive: true)
+            store.endInteractiveSoon("Change Opacity")
+        }
+        step(undo) { store.setProperty(.cornerRadius, of: id, to: .number(9)) }
+        #expect(undo.undoActionName == "Change Corner Radius" || undo.canUndo)
+        undo.undo()
+        #expect(store.document.layer(id)?.value(.cornerRadius) != .number(9))
+        #expect(store.document.layer(id)?.value(.opacity) == .number(0.5))
+        undo.undo()
+        #expect(store.document.layer(id)?.value(.opacity) != .number(0.5))
+        #expect(store.document.layer(id) != nil)
+    }
+
+    /// Undo in that moment undoes the change itself, and nothing comes after it.
+    @Test func undoWhileAChangeEndsSoonUndoesItCleanly() async throws {
+        let (store, undo) = makeStore()
+        var id: LayerID!
+        step(undo) { id = store.addLayer(.view, frame: CGRect(x: 0, y: 0, width: 10, height: 10)) }
+        step(undo) {
+            store.setProperty(.opacity, of: id, to: .number(0.25), interactive: true)
+            store.endInteractiveSoon("Change Opacity")
+        }
+        undo.undo()
+        #expect(store.document.layer(id)?.value(.opacity) != .number(0.25))
+        try await Task.sleep(for: .milliseconds(600))
+        // The timer did not register a step on top: redo brings the change back, once.
+        #expect(undo.canRedo)
+        undo.redo()
+        #expect(store.document.layer(id)?.value(.opacity) == .number(0.25))
+        #expect(!undo.canRedo)
+    }
+
+    /// Saving at once after a value from such a control saves that value, and the document
+    /// is edited from its first value (closing asks to save).
+    @Test func aChangeThatEndsSoonIsSavedAndEditedAtOnce() {
+        let (store, undo) = makeStore()
+        let saved = Mutex<DocumentPackage?>(nil)
+        store.onPackageChange = { package in saved.withLock { $0 = package } }
+        var id: LayerID!
+        step(undo) { id = store.addLayer(.view, frame: CGRect(x: 0, y: 0, width: 10, height: 10)) }
+        step(undo) {
+            store.setProperty(.opacity, of: id, to: .number(0.3), interactive: true)
+            store.endInteractiveSoon("Change Opacity")
+        }
+        #expect(saved.withLock { $0 }?.document.layer(id)?.value(.opacity) == .number(0.3))
+        #expect(undo.undoActionName == "Change Opacity")
     }
 
     @Test func aDragIsOneUndoStep() {

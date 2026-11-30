@@ -80,14 +80,17 @@ struct GalleryView: View {
         }
     }
 
-    /// Opens a fresh copy of a gallery prototype as its own document.
+    /// Opens a fresh copy of a gallery prototype as its own untitled document, named after
+    /// the example: saving it asks where to keep it, and it never shows in Open Recent.
     static func open(_ item: GalleryItem) {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("Gallery-\(UUID().uuidString.prefix(8))")
         let url = folder.appendingPathComponent("\(item.title).\(DocumentPackage.fileExtension)")
+        defer { try? FileManager.default.removeItem(at: folder) }
         do {
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
             try item.package().write(to: url)
-            NSDocumentController.shared.openDocument(withContentsOf: url, display: true) { _, _, _ in }
+            // Read in whole here, so the staged copy can go at once.
+            _ = try NSDocumentController.shared.duplicateDocument(withContentsOf: url, copying: false, displayName: item.title)
         } catch {
             NSApp.presentError(error)
         }

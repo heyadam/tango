@@ -347,8 +347,16 @@ lines.on("line", (line) => {
       break;
   }
 });
-lines.on("close", () => {
+// Ending, for whatever reason, ends the Claude program the SDK started too, rather than
+// leaving it running with no one to talk to.
+function shutDown(code) {
   closed = true;
   wake?.();
-  exit(0);
-});
+  try {
+    conversation?.close();
+  } catch {}
+  exit(code);
+}
+lines.on("close", () => shutDown(0));
+process.on("SIGTERM", () => shutDown(0));
+process.on("SIGHUP", () => shutDown(0));

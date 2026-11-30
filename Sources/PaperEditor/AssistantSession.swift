@@ -242,9 +242,22 @@ public final class AssistantSession: Identifiable {
     /// Stops the answer in progress.
     public func stop() {
         guard isWorking else { return }
+        holdsQueue = true
+        if starting != nil {
+            // Still finding Node or installing: nothing has gone to the model yet, and the
+            // message waiting for the line must not go once it opens.
+            starting?.cancel()
+            starting = nil
+            transport?.onMessage = nil
+            transport?.onClose = nil
+            transport?.stop()
+            transport = nil
+            isWorking = false
+            status = ""
+            return
+        }
         transport?.send(["type": "interrupt"])
         status = "Stopping…"
-        holdsQueue = true
     }
 
     /// Closes the line to the model and stops what it was doing, keeping the transcript: the
