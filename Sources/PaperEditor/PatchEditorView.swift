@@ -1395,8 +1395,7 @@ public final class PatchEditorView: NSView, NSTextFieldDelegate {
     }
 
     @objc func cut(_ sender: Any?) {
-        copy(sender)
-        store.deleteSelectedPatches()
+        if !store.cutSelectedPatches() { NSSound.beep() }
     }
 
     @objc func paste(_ sender: Any?) {
@@ -1505,7 +1504,7 @@ public final class PatchEditorView: NSView, NSTextFieldDelegate {
     public func controlTextDidEndEditing(_ notification: Notification) {
         guard notification.object as? NSTextField === fieldEditor else { return }
         endEditing(commit: true)
-        window?.makeFirstResponder(self)
+        if CanvasView.endedByKey(notification) { window?.makeFirstResponder(self) }
     }
 
     public func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {

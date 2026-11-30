@@ -357,10 +357,19 @@ public final class CanvasView: NSView, NSTextFieldDelegate {
 
     // MARK: Updates
 
+    /// The open level the overlays were last drawn for.
+    private var shownOpenView: LayerID?
+
     func update(
         document: PaperModel.Document, selection: Set<LayerID>, selectedNodes: Set<NodeID> = [],
-        tool: CanvasTool, registryRevision: Int = 0, fitRequest: Int = 0, viewerScreen: LayerID? = nil, startScreen: LayerID? = nil
+        tool: CanvasTool, registryRevision: Int = 0, fitRequest: Int = 0, viewerScreen: LayerID? = nil, startScreen: LayerID? = nil,
+        openView: LayerID? = nil
     ) {
+        // Stepping into or out of a view dims and marks another level.
+        if openView != self.shownOpenView {
+            self.shownOpenView = openView
+            needsOverlays = true
+        }
         if startScreen != self.startScreen {
             self.startScreen = startScreen
             needsOverlays = true
@@ -1074,6 +1083,12 @@ public final class CanvasView: NSView, NSTextFieldDelegate {
         default:
             return nil
         }
+    }
+
+    /// Whether a field's editing ended with Return, Tab or Escape rather than a click elsewhere.
+    static func endedByKey(_ notification: Notification) -> Bool {
+        guard let movement = notification.userInfo?["NSTextMovement"] as? Int else { return false }
+        return movement != NSTextMovement.other.rawValue
     }
 
     /// A number for the drag badge: whole ones without a point, however large.
@@ -1877,7 +1892,7 @@ public final class CanvasView: NSView, NSTextFieldDelegate {
         field.frame = CGRect(x: box.minX, y: bounds.height - box.minY - height, width: width, height: height)
     }
 
-    func endTextEditing(commit: Bool) {
+    func endTextEditing(commit: Bool, refocus: Bool = true) {
         guard let field = textField, let id = editedText ?? editedName else { return }
         let renames = editedName != nil
         textField = nil
@@ -1893,11 +1908,13 @@ public final class CanvasView: NSView, NSTextFieldDelegate {
         } else if commit, shown.layer(id)?.value(.text).textValue != text {
             store.setInput(ViewInput(.text), of: id, to: .text(text))
         }
-        window?.makeFirstResponder(self)
+        if refocus { window?.makeFirstResponder(self) }
     }
 
     public func controlTextDidEndEditing(_ notification: Notification) {
-        endTextEditing(commit: true)
+        // Return or Tab gives the keys back to the canvas; a click elsewhere (the Inspector,
+        // the assistant) keeps them where it went.
+        endTextEditing(commit: true, refocus: Self.endedByKey(notification))
     }
 
     public func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
@@ -2093,7 +2110,7 @@ struct CanvasRepresentable: NSViewRepresentable {
         view.update(
             document: document, selection: selection, selectedNodes: selectedNodes, tool: tool,
             registryRevision: registryRevision, fitRequest: fitRequest, viewerScreen: viewerScreen,
-            startScreen: startScreen
+            startScreen: startScreen, openView: openView
         )
     }
 }

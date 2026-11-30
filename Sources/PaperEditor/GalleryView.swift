@@ -69,14 +69,9 @@ struct GalleryView: View {
         .help("Open a copy of \(item.title)")
         .task {
             guard pictures[item.id] == nil else { return }
-            // One at a time, so the window stays responsive while the pictures fill in.
-            await Task.yield()
-            let package = item.package()
-            if let bitmap = ViewerSnapshot.bitmap(of: package.document, assets: package.assets) {
-                let image = NSImage(size: bitmap.size)
-                image.addRepresentation(bitmap)
-                pictures[item.id] = image
-            }
+            // Made once a run and kept, shared with the Welcome window: opening the gallery
+            // again does not draw every example again.
+            pictures[item.id] = await WelcomeThumbnails.shared.picture(for: .example(item))
         }
     }
 

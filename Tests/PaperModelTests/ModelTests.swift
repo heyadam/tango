@@ -108,6 +108,13 @@ import Testing
         }
     }
 
+    @Test func loadErrorsSayWhatHappenedInWords() {
+        let newer: Error = Document.LoadError.unsupportedVersion(99)
+        #expect(newer.localizedDescription.contains("newer version of tango"))
+        let damaged: Error = DocumentPackage.PackageError.missingDocument
+        #expect(!damaged.localizedDescription.contains("PaperModel"))
+    }
+
     @Test func removingALayerRemovesPatchesBoundToItsDescendants() {
         var (document, group, _) = sample()
         document.removeLayer(group)

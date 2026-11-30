@@ -22,6 +22,24 @@ import PaperModel
         undo.endUndoGrouping()
     }
 
+    /// A screen is never grouped, made a component, ungrouped or changed to another view.
+    @Test func aScreenStaysAScreen() throws {
+        let store = DocumentStore()
+        let first = try #require(store.addScreen())
+        let second = try #require(store.addScreen())
+        store.addLayer(.view, frame: CGRect(x: 0, y: 0, width: 10, height: 10))
+        let before = store.document
+        store.selectedLayers = [first, second]
+        #expect(store.selectionHasScreen)
+        #expect(store.groupViews([first, second]) == nil)
+        #expect(store.createComponentFromSelection() == nil)
+        store.ungroup(first)
+        store.convert(first, to: .stack)
+        #expect(store.document.screen.pages.map(\.id) == before.screen.pages.map(\.id))
+        #expect(store.document.layer(first)?.type == before.layer(first)?.type)
+        #expect(store.document.components.isEmpty)
+    }
+
     @Test func theFirstAddedScreenTakesInWhatTheRootHeld() {
         let (store, undo) = makeStore()
         var button: LayerID!

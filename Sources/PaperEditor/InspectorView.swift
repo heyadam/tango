@@ -697,9 +697,11 @@ struct NumberField: View {
             }
             .frame(width: width)
             .onAppear { draft = Value.format(value) }
-            .onChange(of: value) { _, newValue in
-                if !focused { draft = Value.format(newValue) }
-            }
+            // Changed from elsewhere (undo, a drag on the canvas): the box shows it, also
+            // while it has focus, so leaving it never puts back what was undone.
+            .onChange(of: value) { _, newValue in draft = Value.format(newValue) }
+            // The selection moved on with a number half typed: it still counts.
+            .onDisappear { if focused { apply() } }
     }
 
     private func apply() {
@@ -729,9 +731,8 @@ struct TextValueField: View {
                 if !isFocused, draft != text { commit(draft) }
             }
             .onAppear { draft = text }
-            .onChange(of: text) { _, newValue in
-                if !focused { draft = newValue }
-            }
+            .onChange(of: text) { _, newValue in draft = newValue }
+            .onDisappear { if focused, draft != text { commit(draft) } }
     }
 }
 
@@ -756,7 +757,7 @@ struct ImageField: View {
         let panel = NSOpenPanel()
         panel.allowedContentTypes = [.image]
         panel.allowsMultipleSelection = false
-        guard panel.runModal() == .OK, let url = panel.url, let data = try? Data(contentsOf: url) else { return }
+        guard panel.runModal() == .OK, let url = panel.url, let data = AssetImport.read(url) else { return }
         store.setProperty(.image, of: layer.id, to: .text(store.addAsset(data, named: url.lastPathComponent)))
     }
 }
@@ -779,7 +780,7 @@ struct VideoField: View {
         let panel = NSOpenPanel()
         panel.allowedContentTypes = VideoFiles.types
         panel.allowsMultipleSelection = false
-        guard panel.runModal() == .OK, let url = panel.url, let data = try? Data(contentsOf: url) else { return }
+        guard panel.runModal() == .OK, let url = panel.url, let data = AssetImport.read(url) else { return }
         store.setProperty(.video, of: layer.id, to: .text(store.addAsset(data, named: url.lastPathComponent)))
     }
 }

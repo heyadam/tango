@@ -128,7 +128,7 @@ struct LayerSidebar: View {
                 Button("Group", systemImage: "folder.badge.plus") {
                     store.groupSelectedLayers()
                 }
-                .disabled(store.selectedLayers.subtracting([store.document.screen.id]).isEmpty)
+                .disabled(store.selectedLayers.subtracting([store.document.screen.id]).isEmpty || store.selectionHasScreen)
                 .help("Put the selected views in a new view")
             }
         }
@@ -339,11 +339,12 @@ struct LayerRow: View {
                     let members = store.selectedLayers.contains(layer.id) ? store.selectedLayers : [layer.id]
                     if let group = store.groupViews(members) { store.selectedLayers = [group] }
                 }
+                .disabled(layer.isPage)
                 if layer.kind.canHaveChildren, layer.component == nil {
                     Button("Step Into in Graph") { store.open(layer.id) }
                         .disabled(store.openContainer.id == layer.id)
                 }
-                if layer.kind == .view {
+                if layer.kind == .view, !layer.isPage {
                     Menu("Change To") {
                         ForEach(DocumentStore.convertibleTypes, id: \.self) { type in
                             Button(type.displayName) { store.convert(layer.id, to: type) }

@@ -163,11 +163,24 @@ extension DocumentStore {
 
     // MARK: Pasteboard
 
-    func copyToPasteboard(_ fragment: DocumentFragment) {
-        guard !fragment.isEmpty, let data = try? JSONEncoder().encode(fragment) else { return }
+    /// Puts `fragment` on the pasteboard. False when there was nothing to put there.
+    @discardableResult
+    func copyToPasteboard(_ fragment: DocumentFragment) -> Bool {
+        guard !fragment.isEmpty, let data = try? JSONEncoder().encode(fragment) else { return false }
         let pasteboard = NSPasteboard.general
         pasteboard.clearContents()
         pasteboard.setData(data, forType: Self.pasteboardType)
+        return true
+    }
+
+    /// Cut: copies the selected patches and deletes them, but only when something was
+    /// copied. A patch bound to a view (an Interaction) cannot be copied without its view,
+    /// and is not deleted as if it had been. False when nothing happened.
+    @discardableResult
+    func cutSelectedPatches() -> Bool {
+        guard copyToPasteboard(fragmentOfSelectedPatches()) else { return false }
+        deleteSelectedPatches()
+        return true
     }
 
     @discardableResult

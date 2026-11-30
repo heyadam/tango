@@ -14,6 +14,9 @@ public struct EditorScene: Scene {
     public var body: some Scene {
         DocumentGroup(newDocument: { PaperDocument(package: DocumentPackage(document: .blank())) }) { file in
             EditorView(store: file.document.store, fileURL: file.fileURL)
+                // Revert To gives the document a new store: everything bound to the old one
+                // (canvas, graph, Viewer, assistant) is made again for it.
+                .id(ObjectIdentifier(file.document.store))
                 .keepsWindowOpener()
         }
         .defaultSize(width: 1440, height: 900)
@@ -230,6 +233,9 @@ public struct EditorView: View {
         )) {
             if let id = store.editingScript, let node = store.document.graph.node(id) {
                 ScriptEditor(store: store, node: node)
+            } else {
+                // The patch went (undo, the assistant) while its script was open.
+                Color.clear.frame(width: 1, height: 1).onAppear { store.editingScript = nil }
             }
         }
         .onAppear {
@@ -333,9 +339,9 @@ struct ScriptEditor: View {
         let interface = Script.interface(of: source)
         VStack(alignment: .leading, spacing: 12) {
             Text(store.title(for: node)).font(.headline)
-            TextEditor(text: $source)
-                .font(.system(.body, design: .monospaced))
-                .autocorrectionDisabled()
+            // The code editor the shader editor uses: no smart quotes or dashes, which
+            // would turn code into something JavaScript cannot read.
+            CodeTextView(text: $source)
                 .frame(minWidth: 560, minHeight: 340)
                 .border(.separator)
             if let error = interface.error {
@@ -461,7 +467,7 @@ struct ComponentMenu: View {
             }
             Divider()
             Button("Create Component from Selection") { store.createComponentFromSelection() }
-                .disabled(store.selectedLayers.subtracting([store.document.screen.id]).isEmpty)
+                .disabled(store.selectedLayers.subtracting([store.document.screen.id]).isEmpty || store.selectionHasScreen)
         }
         .help("Add a component: iOS controls, those of extensions, or your own")
     }
@@ -526,7 +532,13 @@ struct EditorCommands: Commands {
 
     /// The document the commands act on: the focused one, or while the Viewer has focus,
     /// the one it belongs to.
-    private var store: DocumentStore? { focusedStore ?? OpenDocuments.shared.front?.store }
+    private var store: DocumentStore? {
+        if let focusedStore { return focusedStore }
+        // Only the Viewer stands in for its document. With the Welcome, Gallery or
+        // Extensions window (or Settings) in front, the commands act on no document.
+        guard NSApp.keyWindow?.identifier == ViewerPanelController.panelIdentifier else { return nil }
+        return OpenDocuments.shared.front?.store
+    }
 
     var body: some Commands {
         CommandGroup(after: .appSettings) {
@@ -599,10 +611,10 @@ struct EditorCommands: Commands {
                     }
                 }
             }
-            .disabled(store?.selectedLayer?.kind != .view || store?.selectedLayer?.id == store?.document.screen.id)
+            .disabled(store?.selectedLayer?.kind != .view || store?.selectedLayer?.id == store?.document.screen.id || store?.selectedLayer?.isPage == true)
             Button("Group Selection") { store?.groupSelectedLayers() }
                 .keyboardShortcut("g", modifiers: .command)
-                .disabled(store == nil)
+                .disabled(store == nil || store?.selectionHasScreen == true)
             Divider()
             Button("Step Into View") {
                 if let store, let layer = store.selectedLayer { store.open(layer.id) }
@@ -639,7 +651,7 @@ struct EditorCommands: Commands {
             }
             Button("Create Component from Selection") { store?.createComponentFromSelection() }
                 .keyboardShortcut("k", modifiers: [.command, .option])
-                .disabled(store == nil)
+                .disabled(store == nil || store?.selectionHasScreen == true)
             Divider()
             Button("Edit Selected Component") {
                 if let use = store?.selectedLayer?.component { store?.enterComponent(use.id) }

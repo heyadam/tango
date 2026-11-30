@@ -352,6 +352,7 @@ struct WelcomeRow: View {
 @MainActor final class WelcomeThumbnails {
     static let shared = WelcomeThumbnails()
     private var cache: [String: NSImage] = [:]
+    static let mostPictures = 200
 
     func picture(for entry: WelcomeEntry) async -> NSImage? {
         let key: String
@@ -364,7 +365,10 @@ struct WelcomeRow: View {
         let package: DocumentPackage
         switch entry {
         case .recent(let recent):
-            guard let read = try? DocumentPackage(contentsOf: recent.url) else { return nil }
+            // Read off the main thread: a package with movies in it is large.
+            let url = recent.url
+            guard let read = await Task.detached(priority: .utility, operation: { try? DocumentPackage(contentsOf: url) }).value
+            else { return nil }
             package = read
         case .example(let item):
             package = item.package()
@@ -375,6 +379,10 @@ struct WelcomeRow: View {
         ) else { return nil }
         let image = NSImage(size: bitmap.size)
         image.addRepresentation(bitmap)
+        // A file saved again has a new picture; the old ones for it go.
+        let prefix = entry.id + "@"
+        if key.hasPrefix(prefix) { cache = cache.filter { !$0.key.hasPrefix(prefix) } }
+        if cache.count >= Self.mostPictures { cache.removeAll() }
         cache[key] = image
         return image
     }

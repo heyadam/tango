@@ -444,6 +444,25 @@ import Synchronization
         #expect(selected.contains { $0.kind == PatchKind.view && $0.layerID == clone.id })
     }
 
+    /// A patch bound to a view cannot be copied alone; cutting it once deleted it anyway.
+    @Test func cuttingWhatCannotBeCopiedDeletesNothing() {
+        let store = DocumentStore()
+        let bound = store.addInteraction(for: store.addLayer(.view, frame: CGRect(x: 0, y: 0, width: 10, height: 10)))
+        store.selectedNodes = [bound]
+        #expect(!store.cutSelectedPatches())
+        #expect(store.document.graph.node(bound) != nil)
+    }
+
+    /// The script editor open on a patch that goes (undo, the assistant) closes.
+    @Test func anEditorOnSomethingGoneCloses() {
+        let store = DocumentStore()
+        let script = store.addPatch(PatchKind.javascript)
+        store.editingScript = script
+        store.selectedNodes = [script]
+        store.deleteSelectedPatches()
+        #expect(store.editingScript == nil)
+    }
+
     @Test func duplicatingPatchesKeepsTheCablesBetweenThem() {
         let store = DocumentStore()
         let a = store.addPatch("add")

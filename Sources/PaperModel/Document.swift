@@ -61,8 +61,20 @@ public struct Document: Codable, Hashable, Sendable {
 
     // MARK: Serialization
 
-    public enum LoadError: Error, Equatable {
+    public enum LoadError: Error, Equatable, LocalizedError {
         case unsupportedVersion(Int)
+
+        public var errorDescription: String? {
+            switch self {
+            case .unsupportedVersion: "This prototype was made with a newer version of tango."
+            }
+        }
+
+        public var recoverySuggestion: String? {
+            switch self {
+            case .unsupportedVersion: "Update tango to open it."
+            }
+        }
     }
 
     public func encoded() throws -> Data {

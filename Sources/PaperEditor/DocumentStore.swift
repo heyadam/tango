@@ -762,6 +762,9 @@ public final class DocumentStore {
         if let openView, document.container(openView).id != openView { self.openView = nil }
         let nodeIDs = Set(document.graph.nodes.map(\.id))
         if !selectedNodes.isSubset(of: nodeIDs) { selectedNodes.formIntersection(nodeIDs) }
+        // An editor open on something that is gone closes.
+        if let script = editingScript, !nodeIDs.contains(script) { editingScript = nil }
+        if let shader = editingShader, document.layer(shader) == nil { editingShader = nil }
     }
 
     // MARK: Live preview plumbing

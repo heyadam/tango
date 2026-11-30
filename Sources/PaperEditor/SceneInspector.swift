@@ -93,7 +93,7 @@ struct SceneSections: View {
         let panel = NSOpenPanel()
         panel.allowedContentTypes = modelTypes
         panel.allowsMultipleSelection = false
-        guard panel.runModal() == .OK, let url = panel.url, let data = try? Data(contentsOf: url) else { return }
+        guard panel.runModal() == .OK, let url = panel.url, let data = AssetImport.read(url) else { return }
         store.transaction("Add Model") {
             let name = store.addAsset(data, named: url.lastPathComponent)
             if let object {

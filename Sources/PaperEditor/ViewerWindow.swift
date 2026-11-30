@@ -27,6 +27,8 @@ final class ViewerPanelController: NSObject, NSWindowDelegate {
     var viewerPanel: NSPanel { panel }
 
     private static let autosaveName = "TangoViewer"
+    /// Marks the Viewer's window, so the menus know it stands for its document.
+    static let panelIdentifier = NSUserInterfaceItemIdentifier("TangoViewerPanel")
 
     init(store: DocumentStore, keys: ExtensionKeys? = nil) {
         self.store = store
@@ -43,6 +45,7 @@ final class ViewerPanelController: NSObject, NSWindowDelegate {
         )
         super.init()
         panel.title = "Viewer"
+        panel.identifier = Self.panelIdentifier
         panel.isReleasedWhenClosed = false
         panel.isFloatingPanel = true
         panel.hidesOnDeactivate = true

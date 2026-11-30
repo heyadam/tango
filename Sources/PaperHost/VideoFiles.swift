@@ -21,6 +21,14 @@ public enum VideoFiles {
     }
 
     private static var known: [String: Known] = [:]
+    /// The last few files found, by the bytes' storage rather than the name: two documents
+    /// open at once each ask with their own assets, and forgetting one's names for the other
+    /// must not mean hashing a whole movie again every frame. Holding `data` keeps the storage
+    /// from being used again for other bytes. Few, as each holds a movie in memory.
+    private static var recent: [Known] = []
+    static let mostRecent = 8
+    /// How many times bytes were hashed, for tests.
+    private(set) static var hashes = 0
     /// The names whose bytes are held, for tests.
     static var knownNames: Set<String> { Set(known.keys) }
     /// The files written in this run, by the digest of their bytes: the same bytes under
@@ -75,6 +83,12 @@ public enum VideoFiles {
         if let seen = known[name], sameStorage(seen.data, data), FileManager.default.fileExists(atPath: seen.url.path) {
             return seen.url
         }
+        if let seen = recent.first(where: { sameStorage($0.data, data) }), FileManager.default.fileExists(atPath: seen.url.path) {
+            if known.count >= mostKnown, known[name] == nil { known.removeAll() }
+            known[name] = seen
+            return seen.url
+        }
+        hashes += 1
         let digest = SHA256.hash(data: data).prefix(16).map { String(format: "%02x", $0) }.joined()
         let key = fileName(digest: digest, for: name)
         let url: URL
@@ -99,6 +113,8 @@ public enum VideoFiles {
         }
         if known.count >= mostKnown, known[name] == nil { known.removeAll() }
         known[name] = Known(data: data, url: url)
+        recent.append(Known(data: data, url: url))
+        if recent.count > mostRecent { recent.removeFirst(recent.count - mostRecent) }
         return url
     }
 
@@ -120,6 +136,8 @@ public enum VideoFiles {
     /// Forgets what this run wrote and pruned; for tests.
     static func forget() {
         known.removeAll()
+        recent.removeAll()
+        hashes = 0
         written.removeAll()
         pruned = false
     }
