@@ -694,6 +694,8 @@ public final class LayerRenderer {
             layer.cornerCurve = .continuous
             layer.masksToBounds = true
             if let live = cameraLayerProvider?() {
+                // The glyph shown until the camera came would stay under the picture.
+                if layer.contents != nil { layer.contents = nil }
                 if live.superlayer !== layer {
                     live.removeFromSuperlayer()
                     layer.sublayers = [live]

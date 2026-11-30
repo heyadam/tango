@@ -108,6 +108,9 @@ public final class VideoStills {
     private var entries: [URL: Entry] = [:]
     private var pictures: [String: CGImage] = [:]
     private var order: [String] = []
+    private var bytes = 0
+    /// How much memory the frames kept may take.
+    static let mostBytes = 128 << 20
     private var missing: Set<String> = []
 
     private func entry(for url: URL) -> Entry? {
@@ -151,7 +154,11 @@ public final class VideoStills {
         }
         pictures[key] = image
         order.append(key)
-        if order.count > 90 { pictures[order.removeFirst()] = nil }
+        bytes += image.bytesPerRow * image.height
+        // Held by memory, not count: ninety frames of a 4K movie are gigabytes.
+        while order.count > 90 || (bytes > Self.mostBytes && order.count > 1) {
+            if let gone = pictures.removeValue(forKey: order.removeFirst()) { bytes -= gone.bytesPerRow * gone.height }
+        }
         return image
     }
 }

@@ -8,7 +8,12 @@ import PaperModel
 /// points with y down, as a script writes them; the picture has its first row at the top.
 enum DrawingRasterizer {
     /// The most pixels a picture may have on a side.
+    /// Smaller on a phone, where a picture of 8192 on a side is a quarter of a gigabyte.
+    #if os(iOS)
+    static let largestSide = 4096
+    #else
     static let largestSide = 8192
+    #endif
     /// How long one picture may take to make. A script is stopped when it runs too long;
     /// what it asked to have drawn is held to the same, and is cut short where time ran out.
     static let timeLimit = 0.25

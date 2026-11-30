@@ -197,8 +197,9 @@ public final class ProcessTransport: AssistantTransport {
         guard pid > 0 else { return }
         signalGroup(of: pid, SIGTERM)
         DispatchQueue.global().asyncAfter(deadline: .now() + grace) {
-            // The group may outlive its leader: what Node started is killed even then.
-            signalGroup(of: pid, SIGKILL)
+            // Only while the leader is still running: once it has exited its number may be
+            // another program's already. What it started had the SIGTERM above.
+            if process.isRunning, process.processIdentifier == pid { signalGroup(of: pid, SIGKILL) }
         }
     }
 
