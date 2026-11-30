@@ -82,13 +82,56 @@ public enum FontBook {
     /// have not arrived) is set in the system font at the same weight until they do.
     public static func font(family: String, size: Double, weight: Double, italic: Bool = false) -> CTFont {
         let size = size.isFinite ? size.clampedFinite(sizes) : 17
+        // Every text asks for its font on every frame it is drawn, and making one is dear:
+        // the one made for the same question is given again, until fonts are registered.
+        let asked = FontAsked(family: family, size: size.bitPattern, weight: weight.bitPattern, italic: italic)
+        let fonts = generation
+        if let known = made.withLock({ $0.generation == fonts ? $0.fonts[asked] : nil }) { return known.font }
         let family = family.trimmingCharacters(in: .whitespaces)
-        if isSystemDesign(family) { return system(size: size, weight: weight, italic: italic, design: designs[family]) }
-        if let face = face(family: family, weight: weight, italic: italic) {
-            return CTFontCreateWithFontDescriptor(face, size, nil)
+        let font: CTFont
+        if isSystemDesign(family) {
+            font = system(size: size, weight: weight, italic: italic, design: designs[family])
+        } else if let face = face(family: family, weight: weight, italic: italic) {
+            font = CTFontCreateWithFontDescriptor(face, size, nil)
+        } else {
+            // Not kept under the family's name: its files may arrive, or Core Text may find
+            // it a moment later (`face`), with no registration in between to say so.
+            return self.font(family: "", size: size, weight: weight, italic: italic)
         }
-        return system(size: size, weight: weight, italic: italic, design: nil)
+        made.withLock { made in
+            // A registration since the question was asked: the answer may be the old one.
+            guard made.generation <= fonts else { return }
+            if made.generation < fonts || made.fonts.count >= mostFonts { made.fonts.removeAll(keepingCapacity: true) }
+            made.generation = fonts
+            made.fonts[asked] = MadeFont(font: font)
+        }
+        return font
     }
+
+    /// What a font was asked for by: the family as it was written, and the size and weight bit for bit.
+    private struct FontAsked: Hashable {
+        var family: String
+        var size: UInt64
+        var weight: UInt64
+        var italic: Bool
+    }
+
+    private struct MadeFont: @unchecked Sendable {
+        let font: CTFont
+    }
+
+    private struct Made: Sendable {
+        /// The registrations there had been when these were made.
+        var generation = 0
+        var fonts: [FontAsked: MadeFont] = [:]
+    }
+
+    private static let made = Mutex(Made())
+    /// The most fonts kept; past it they are all let go, since a size that changes every
+    /// frame (text that grows) would otherwise fill it for ever.
+    static let mostFonts = 512
+    /// How many fonts are kept now; for tests.
+    static var madeFontCount: Int { made.withLock(\.fonts.count) }
 
     /// Whether `family` can be set as itself on this device now: the system's, an installed
     /// family, or a fetched one that has been registered.
