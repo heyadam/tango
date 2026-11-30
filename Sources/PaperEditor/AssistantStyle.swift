@@ -8,16 +8,16 @@ enum AssistantStyle {
     // the same wherever it is drawn.
 
     /// What is read: messages and answers.
-    static let text = Color.primary.opacity(0.92)
+    static let text = EditorColors.Assistant.text
     /// What steps back: what the assistant did, captions, icons at rest.
-    static let dim = Color.primary.opacity(0.55)
+    static let dim = EditorColors.Assistant.dim
     /// What is not available.
-    static let faint = Color.primary.opacity(0.3)
+    static let faint = EditorColors.Assistant.faint
     /// Behind a box: a message, the composer, code.
-    static let fill = Color.primary.opacity(0.06)
+    static let fill = EditorColors.Assistant.fill
     /// Behind something small that sits on a box or is under the pointer: a chip, a button.
-    static let raised = Color.primary.opacity(0.09)
-    static let line = Color.primary.opacity(0.12)
+    static let raised = EditorColors.Assistant.raised
+    static let line = EditorColors.Assistant.line
 
     // MARK: Sizes
 

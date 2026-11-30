@@ -291,6 +291,12 @@ extension Document {
         return placer.take(spot, height: height)
     }
 
+    /// How tall the placer takes a patch to be: for tests, which hold it to what is drawn.
+    func placedHeight(of node: PatchNode) -> Double {
+        Placer(root: screen, level: screen, graph: graph, components: components, measure: nil, ignoring: Set(graph.nodes.map(\.id)))
+            .height(node)
+    }
+
     /// Finds room for patches among the ones one level of a graph already has.
     private struct Placer {
         static let columnHeight = 960.0
@@ -322,22 +328,26 @@ extension Document {
                 return PatchGrid.nodeHeight(rows: 1, subtitle: true)
             }
             let cabled = Set(graph.connections.filter { $0.to.node == node.id }.map(\.to.port))
-            var rows = layer.shownInputs(chosen: node.shownPorts, cabled: cabled).count
+            var inputRows = layer.shownInputs(chosen: node.shownPorts, cabled: cabled).count
             let cabledOut = Set(graph.connections.filter { $0.from.node == node.id }.map(\.from.port))
-            rows += ViewOutput.shown(chosen: node.shownPorts, cabled: cabledOut).count
+            var outputRows = ViewOutput.shown(chosen: node.shownPorts, cabled: cabledOut).count
             if let use = layer.component, let definition = components.first(where: { $0.id == use.id }) {
-                rows += definition.inputs.count + definition.outputs.count
+                inputRows += definition.inputs.count
+                outputRows += definition.outputs.count
             } else if layer.arrangement == .scrollView {
-                rows += 3
+                outputRows += 3
             }
-            rows += node.published?.count ?? 0
-            rows += layer.shader.map { $0.inputCount + 1 } ?? 0
-            rows += layer.custom?.inputCount ?? 0
+            if let published = node.published {
+                inputRows += published.filter { !$0.isOutput }.count
+                outputRows += published.filter(\.isOutput).count
+            }
+            inputRows += layer.shader.map { $0.inputCount + 1 } ?? 0
+            inputRows += layer.custom?.inputCount ?? 0
             if layer.scene != nil {
                 let shown = Set(node.shownPorts ?? layer.preset).union(cabled)
-                rows += shown.filter { SceneUse.key(port: $0) != nil }.count
+                inputRows += shown.filter { SceneUse.key(port: $0) != nil }.count
             }
-            return PatchGrid.nodeHeight(rows: rows, subtitle: true)
+            return PatchGrid.nodeHeight(rows: max(inputRows, outputRows), subtitle: true)
         }
 
         /// The top of a new column to the right of every patch in the level.

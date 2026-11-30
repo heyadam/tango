@@ -173,7 +173,7 @@ public struct PatchRegistry: Sendable {
     /// How tall a patch that is not a view is drawn, for finding room beside it.
     public func height(of node: PatchNode) -> Double {
         let ports = ports(for: node)
-        return PatchGrid.nodeHeight(rows: ports.inputs.count + ports.outputs.count, subtitle: node.layerID != nil)
+        return PatchGrid.nodeHeight(rows: max(ports.inputs.count, ports.outputs.count), subtitle: node.layerID != nil)
     }
 
     /// The name shown on a patch that has no custom name.

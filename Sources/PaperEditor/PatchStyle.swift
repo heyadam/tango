@@ -2,48 +2,191 @@ import AppKit
 import PaperEngine
 import PaperModel
 
-/// Colors and fonts shared by the Patch Editor's drawing code.
+/// Fonts, surface helpers, and semantic color lookups for the Patch Editor, backed by `EditorColors`.
 enum PatchStyle {
-    static let titleFont = NSFont.systemFont(ofSize: 12, weight: .semibold)
-    static let subtitleFont = NSFont.systemFont(ofSize: 10, weight: .regular)
+    static let titleFont = NSFont.systemFont(ofSize: 11.5, weight: .semibold)
+    static let subtitleFont = NSFont.systemFont(ofSize: 9.5, weight: .medium)
     static let labelFont = NSFont.systemFont(ofSize: 11, weight: .regular)
-    static let valueFont = NSFont.monospacedDigitSystemFont(ofSize: 10.5, weight: .regular)
+    static let compactLabelFont = NSFont.systemFont(ofSize: 10.5, weight: .regular)
+    static let valueFont = NSFont.monospacedDigitSystemFont(ofSize: 10.5, weight: .medium)
+    static let compactValueFont = NSFont.monospacedDigitSystemFont(ofSize: 10, weight: .medium)
+    static let valueReadoutFont = NSFont.monospacedDigitSystemFont(ofSize: 10.5, weight: .regular)
+    static let compactValueReadoutFont = NSFont.monospacedDigitSystemFont(ofSize: 10, weight: .regular)
+    static let commentTitleFont = NSFont.systemFont(ofSize: 11.5, weight: .medium)
+
+    /// A patch's role, which its card's color says (Origami's scheme): gray processing,
+    /// purple providers that bring values in, blue consumers that send them out to views
+    /// or out of a component, green loops.
+    enum NodeTone {
+        case neutral
+        case provider
+        case consumer
+        case loop
+    }
+
+    static func tone(for node: PatchNode, category: PatchCategory) -> NodeTone {
+        if node.kind == PatchKind.view || node.kind == PatchKind.componentOutput { return .consumer }
+        if category == .input || node.kind == PatchKind.componentInput { return .provider }
+        if category == .loop { return .loop }
+        return .neutral
+    }
+
+    /// A cable's or port's color: how its value is evaluated (`EditorColors.Patch.wire`).
+    static func wireColor(for type: PortType, looped: Bool) -> NSColor {
+        EditorColors.Patch.wire(type, looped: looped)
+    }
+
+    // MARK: Token aliases
+
+    static let canvasBackground = EditorColors.Surface.canvas
+    static let gridDotMinor = EditorColors.Graph.gridDotMinor
+    static let gridDotMajor = EditorColors.Graph.gridDotMajor
+
+    static let neutralBodyTop = EditorColors.Surface.cardBodyTop
+    static let neutralBodyBottom = EditorColors.Surface.cardBodyBottom
+
+    static let nodeOuterBorder = EditorColors.Border.cardOuter
+    static let coloredOuterBorder = EditorColors.Border.coloredOuter
+    static let nodeInnerRim = EditorColors.Border.cardInnerRim
+    static let coloredInnerRim = EditorColors.Border.coloredInnerRim
+    static let nodeTopSpecular = EditorColors.Border.cardTopSpecular
+    static let coloredTopSpecular = EditorColors.Border.coloredTopSpecular
+    static let nodeDivider = EditorColors.Border.cardDivider
+    static let coloredDivider = EditorColors.Border.coloredDivider
+
+    static let valueFieldFill = EditorColors.Surface.fieldFill
+    static let coloredValueFieldFill = EditorColors.Surface.fieldFillOnColor
+
+    static let cableNeutral = EditorColors.Graph.cableNeutral
+    static let cableHalo = EditorColors.Graph.cableHalo
+    static let capsuleFill = EditorColors.Surface.capsule
+
+    static let commentBody = EditorColors.Surface.commentBody
+    static let commentHeader = EditorColors.Surface.commentHeader
+    static let commentBorder = EditorColors.Border.comment
+    static let commentTopHighlight = EditorColors.Border.commentTopHighlight
+    static let commentGrip = EditorColors.Graph.commentGrip
 
     static func color(for type: PortType) -> NSColor {
-        switch type {
-        case .number: .systemBlue
-        case .bool: .systemGreen
-        case .pulse: .systemOrange
-        case .text: .systemPurple
-        case .color: .systemPink
-        case .point: .systemTeal
-        case .size: .systemIndigo
-        case .array: .systemBrown
-        case .json: .systemYellow
-        }
+        EditorColors.Patch.port(type)
     }
 
     static func color(for category: PatchCategory) -> NSColor {
-        switch category {
-        case .input: .systemOrange
-        case .state: .systemGreen
-        case .logic: .systemPurple
-        case .math: .systemBlue
-        case .animation: .systemPink
-        case .loop: .systemYellow
-        case .data: .systemCyan
-        case .ai: .systemIndigo
-        case .media: .systemBrown
-        case .device: .systemRed
-        case .utility: .systemGray
-        case .component: .systemMint
-        case .layer: .systemTeal
-        }
+        EditorColors.Patch.category(category)
     }
 
     static func category(of node: PatchNode, in registry: PatchRegistry) -> PatchCategory {
         if node.kind == PatchKind.view { return node.componentID == nil ? .layer : .component }
         return registry.definition(node.kind)?.category ?? .utility
+    }
+
+    static func isDarkAppearance(_ appearance: NSAppearance) -> Bool {
+        EditorColors.isDark(appearance)
+    }
+
+    /// Smooth vertical gradient fill inside `rect` (top to bottom in a flipped view).
+    static func drawVerticalGradient(top: NSColor, bottom: NSColor, in rect: CGRect) {
+        guard let gradient = NSGradient(starting: top, ending: bottom) else {
+            top.setFill()
+            rect.fill()
+            return
+        }
+        gradient.draw(in: rect, angle: 90)
+    }
+
+    static func shade(for tone: NodeTone) -> EditorColors.Patch.CardShade {
+        switch tone {
+        case .neutral: EditorColors.Patch.neutral
+        case .provider: EditorColors.Patch.provider
+        case .consumer: EditorColors.Patch.consumer
+        case .loop: EditorColors.Patch.loop
+        }
+    }
+
+    static func drawNodeSurface(tone: NodeTone, in frame: CGRect, header: CGRect) {
+        let card = shade(for: tone)
+        drawVerticalGradient(top: card.bodyTop, bottom: card.bodyBottom, in: frame)
+        drawVerticalGradient(top: card.headerTop, bottom: card.headerBottom, in: header)
+    }
+
+    /// Draws a crisp Origami-inspired rounded-square checkbox for boolean values.
+    static func drawCheckbox(checked: Bool, in rect: CGRect, onColoredCard: Bool, editable: Bool, leading: Bool = false) {
+        let side: CGFloat = 12
+        let x = leading ? rect.minX : rect.maxX - side - 1
+        let boxRect = CGRect(x: x, y: rect.midY - side / 2, width: side, height: side)
+        let box = NSBezierPath(roundedRect: boxRect, xRadius: 3.25, yRadius: 3.25)
+        if checked {
+            if onColoredCard {
+                EditorColors.Text.onColorPrimary.withAlphaComponent(0.94).setFill()
+            } else {
+                EditorColors.Palette.accent.setFill()
+            }
+            box.fill()
+
+            let check = NSBezierPath()
+            check.lineWidth = 1.6
+            check.lineCapStyle = .round
+            check.lineJoinStyle = .round
+            check.move(to: CGPoint(x: boxRect.minX + 2.9, y: boxRect.midY + 0.3))
+            check.line(to: CGPoint(x: boxRect.minX + 5.1, y: boxRect.maxY - 3.1))
+            check.line(to: CGPoint(x: boxRect.maxX - 2.7, y: boxRect.minY + 3.3))
+            if onColoredCard {
+                NSColor.black.withAlphaComponent(0.65).setStroke()
+            } else {
+                EditorColors.Text.onColorPrimary.setStroke()
+            }
+            check.stroke()
+        } else {
+            if onColoredCard {
+                EditorColors.Text.onColorPrimary.withAlphaComponent(editable ? 0.22 : 0.14).setFill()
+                box.fill()
+                EditorColors.Text.onColorPrimary.withAlphaComponent(editable ? 0.42 : 0.26).setStroke()
+            } else {
+                valueFieldFill.setFill()
+                box.fill()
+                EditorColors.Text.primary.withAlphaComponent(editable ? 0.24 : 0.16).setStroke()
+            }
+            box.lineWidth = 0.85
+            box.stroke()
+        }
+    }
+
+    private static var symbolImages: [String: NSImage] = [:]
+
+    /// Draws an SF Symbol centered inside `rect`, preserving its natural aspect ratio.
+    static func drawSymbol(
+        _ name: String,
+        in rect: CGRect,
+        pointSize: CGFloat,
+        weight: NSFont.Weight = .semibold,
+        color: NSColor
+    ) {
+        // Kept once made: the graph is drawn on every frame a value moves. A dynamic color's
+        // description names it, not its appearance, so the image still follows the appearance.
+        let key = "\(name)|\(pointSize)|\(weight.rawValue)|\(color)"
+        let image: NSImage
+        if let kept = symbolImages[key] {
+            image = kept
+        } else {
+            guard let base = NSImage(systemSymbolName: name, accessibilityDescription: nil) else { return }
+            let config = NSImage.SymbolConfiguration(pointSize: pointSize, weight: weight)
+                .applying(.init(paletteColors: [color]))
+            image = base.withSymbolConfiguration(config) ?? base
+            if symbolImages.count > 512 { symbolImages = [:] }
+            symbolImages[key] = image
+        }
+        let size = image.size
+        guard size.width > 0, size.height > 0 else { return }
+        let scale = min(1, min(rect.width / size.width, rect.height / size.height))
+        let width = size.width * scale
+        let height = size.height * scale
+        let target = CGRect(
+            x: rect.midX - width / 2,
+            y: rect.midY - height / 2,
+            width: width,
+            height: height
+        )
+        image.draw(in: target, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
     }
 
     static func draw(
