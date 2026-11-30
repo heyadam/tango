@@ -248,9 +248,11 @@ public struct EditorView: View {
         }
         .onDisappear {
             OpenDocuments.shared.close(store)
-            // No chat goes on answering, or keeps its Node program, for a window that is gone.
-            assistant.closeAll()
         }
+        // No chat goes on answering, or keeps its Node program, for a window that is gone.
+        // Only when it closes: a window tab put behind another disappears too, and its chats
+        // go on.
+        .background(WindowCloseWatcher { [assistant] in assistant.closeAll() })
         .onChange(of: documentName) { _, name in OpenDocuments.shared.open(store, name: name) }
         .onChange(of: appearsActive) { _, active in
             if active { OpenDocuments.shared.bringToFront(store) }
@@ -741,4 +743,36 @@ struct DevicePicker: View {
         .fixedSize()
         .help("The device the screen is sized for")
     }
+}
+
+/// Calls `closed` when the window this sits in closes, and at no other time.
+struct WindowCloseWatcher: NSViewRepresentable {
+    let closed: () -> Void
+
+    final class Watcher: NSView {
+        var closed: (() -> Void)?
+        private var observer: NSObjectProtocol?
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            guard let window, observer == nil else { return }
+            observer = NotificationCenter.default.addObserver(
+                forName: NSWindow.willCloseNotification, object: window, queue: .main
+            ) { [weak self] _ in
+                MainActor.assumeIsolated { self?.closed?() }
+            }
+        }
+
+        isolated deinit {
+            if let observer { NotificationCenter.default.removeObserver(observer) }
+        }
+    }
+
+    func makeNSView(context: Context) -> Watcher {
+        let watcher = Watcher()
+        watcher.closed = closed
+        return watcher
+    }
+
+    func updateNSView(_ watcher: Watcher, context: Context) { watcher.closed = closed }
 }

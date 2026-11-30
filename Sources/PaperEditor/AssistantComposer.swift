@@ -222,10 +222,12 @@ struct AssistantComposer: View {
                 .help("How hard it thinks before answering: \(session.effort.title). Applies from your next message.")
             }
 
-            if session.isWorking, !canSend {
+            // Stop stays in reach while a follow-up is typed; Queue sits beside it then.
+            if session.isWorking {
                 roundButton("Stop", symbol: "stop.fill", iconSize: 9, isOn: true, color: AnyShapeStyle(AssistantStyle.text), icon: Color(nsColor: .windowBackgroundColor)) { session.stop() }
-                    .help("Stop the answer in progress")
-            } else {
+                    .help(session.status == AssistantSession.stopping ? "Stop now, ending the conversation's line" : "Stop the answer in progress")
+            }
+            if !session.isWorking || canSend {
                 roundButton(session.isWorking ? "Queue" : "Send", symbol: "arrow.up", iconSize: 12, isOn: canSend, color: AnyShapeStyle(.tint), action: send)
                     .disabled(!canSend)
                     .help(session.isWorking ? "Send when the answer in progress is finished (Return)" : "Send (Return)")

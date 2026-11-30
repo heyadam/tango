@@ -510,6 +510,12 @@ public final class AgentListener {
                         client.toldToContinue = false
                         client.buffer = length == client.buffer.count ? Data() : Data(client.buffer.dropFirst(length))
                         outgoing.append(self.respond(to: request).encoded)
+                        // A client that said it closes after this answer gets it, then the end.
+                        if request.headers["connection"]?.lowercased().contains("close") == true {
+                            client.buffer = Data()
+                            client.sendAndClose(outgoing)
+                            return
+                        }
                     }
                 }
             }

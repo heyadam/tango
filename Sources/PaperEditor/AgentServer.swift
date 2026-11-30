@@ -104,7 +104,8 @@ public final class AgentServer {
             // The advice for outside agents comes first: the reference is long, and a client
             // that saves a long answer to a file may have its agent read only the start.
             return reply(Self.pacingGuide + "\n\n" + AssistantPrompt.reference(
-                registry: store?.registry ?? .standard, components: store?.fullDocument.components ?? []
+                // With no document open, the patches the installed extensions add are still known.
+                registry: store?.registry ?? ExtensionStore.shared.registry(), components: store?.fullDocument.components ?? []
             ) + "\n\n" + Self.sketchGuide)
         default:
             do {

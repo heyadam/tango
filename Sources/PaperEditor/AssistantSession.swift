@@ -264,9 +264,24 @@ public final class AssistantSession: Identifiable {
             status = ""
             return
         }
+        // Asked twice: the model did not stop when asked, so the line is closed. The
+        // transcript stays; the next message opens a new line.
+        if status == Self.stopping {
+            settleLive()
+            transport?.onMessage = nil
+            transport?.onClose = nil
+            transport?.stop()
+            transport = nil
+            isWorking = false
+            status = ""
+            return
+        }
         transport?.send(["type": "interrupt"])
-        status = "Stopping…"
+        status = Self.stopping
     }
+
+    static let stopping = "Stopping…"
+
 
     /// Closes the line to the model and stops what it was doing, keeping the transcript: the
     /// window closed. A message sent afterwards opens a new line, which starts the
@@ -383,7 +398,9 @@ public final class AssistantSession: Identifiable {
             guard let self, self.transport === transport else { return }
             self.transport = nil
             self.settleLive()
-            if let problem { self.report(problem) }
+            // The program's own error came first: its exit code adds nothing to it.
+            let onlyTheExit = problem?.hasPrefix("The assistant stopped (code") == true && self.entries.last?.kind == .problem
+            if let problem, !onlyTheExit { self.report(problem) }
             if self.isWorking, problem == nil { self.report("The assistant stopped before it finished.") }
             self.isWorking = false
             self.status = ""

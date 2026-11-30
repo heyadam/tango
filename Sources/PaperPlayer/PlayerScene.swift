@@ -108,7 +108,8 @@ struct PlayerRoot: View {
                 }
                 ForEach(GalleryItem.Section.allCases, id: \.self) { section in
                     Section(section.rawValue) {
-                        ForEach(Gallery.items.filter { $0.section == section }) { item in
+                        // What needs a pointer that hovers is left out: a touch screen has none.
+                        ForEach(Gallery.items.filter { $0.section == section && !$0.needsHoveringPointer }) { item in
                             Button {
                                 play(item)
                             } label: {

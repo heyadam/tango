@@ -117,3 +117,17 @@ import Testing
         #expect(parseError(network: ["api.example.com"], secretHosts: ["api.example.com"]) == nil)
     }
 }
+
+@Suite struct ManifestTextTests {
+    /// `$` also matched before a final newline, so an id with one was taken.
+    @Test func aTrailingNewlineIsNotPartOfAnID() {
+        #expect(ExtensionManifest.isExtensionID("com.example.ok"))
+        #expect(!ExtensionManifest.isExtensionID("com.example.ok\n"))
+        #expect(!ExtensionManifest.isPortID("count\n"))
+    }
+
+    @Test func anIPv6HostMatchesWithOrWithoutBrackets() {
+        #expect(ExtensionManifest.host("[::1]", matches: "::1"))
+        #expect(ExtensionManifest.host("::1", matches: "[::1]"))
+    }
+}
