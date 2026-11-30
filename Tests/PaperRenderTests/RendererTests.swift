@@ -301,3 +301,19 @@ import PaperModel
         }
     }
 }
+
+@MainActor
+@Suite struct ShaderUniformTests {
+    /// A whole number past 32 bits once stopped the app as it went into an `int` uniform.
+    @Test(arguments: [1e15, -1e15, 3e9, -3e9, Double.nan, Double.infinity])
+    func anIntUniformTakesAnyNumber(number: Double) {
+        var bytes = [UInt8](repeating: 0, count: 8)
+        ShaderSurface.write(.number(number), as: .int, into: &bytes, at: 0)
+        let read = bytes.withUnsafeBytes { $0.load(as: Int32.self) }
+        if number.isFinite {
+            #expect(read == (number > 0 ? Int32.max : Int32.min))
+        } else {
+            #expect(read == 0)
+        }
+    }
+}

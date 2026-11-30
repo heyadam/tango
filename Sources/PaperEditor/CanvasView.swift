@@ -1076,6 +1076,12 @@ public final class CanvasView: NSView, NSTextFieldDelegate {
         }
     }
 
+    /// A number for the drag badge: whole ones without a point, however large.
+    static func badgeNumber(_ value: Double) -> String {
+        guard value.isFinite else { return "–" }
+        return value == value.rounded() ? String(value.whole) : String(format: "%.1f", value)
+    }
+
     /// A small label under the view being dragged: its size while it is resized, where it
     /// is while it moves. At rest there is none, so it never covers what is below the view;
     /// the Inspector says both.
@@ -1085,7 +1091,7 @@ public final class CanvasView: NSView, NSTextFieldDelegate {
         guard selection.count == 1, let id = selection.first, !(id == shown.screen.id && board.frames.first?.isPage == true),
               let rect = boardRect(of: id),
               let layer = trees[frameIndex(of: id)].find(id) else { return }
-        func whole(_ value: Double) -> String { value == value.rounded() ? String(Int(value.clampedFinite)) : String(format: "%.1f", value) }
+        func whole(_ value: Double) -> String { CanvasView.badgeNumber(value) }
         let text: String
         switch drag {
         case .move, .reorder:

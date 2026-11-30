@@ -204,3 +204,28 @@ import Testing
         #expect(throws: ExtensionProblem.self) { try PaperExtension(contentsOf: extDir) }
     }
 }
+
+@Suite struct PatchPlacementTests {
+    /// A patch off the grid (Option-dragged, or from an old file) once kept a new view's
+    /// patch moving onto the same line below it forever: the line nearest the patch's
+    /// bottom can be above it.
+    @Test(arguments: [100.0, 101, 105, 7, 1e17, -1e17])
+    func placingANewViewBelowAPatchOffTheGridFinishes(y: Double) {
+        let first = Layer(name: "First", kind: .view)
+        var document = Document(screen: Layer(kind: .screen, children: [first]))
+        let firstPatch = document.graph.viewNode(layer: first.id)!.id
+        document.graph.update(firstPatch) { $0.position = Point2(x: 300, y: y) }
+        document.graph.add(PatchNode(kind: "switch", position: Point2(x: 301, y: y + 150.5)))
+        for index in 0..<3 {
+            let inserted = document.screen.insert(Layer(name: "View \(index)", kind: .view), into: document.screen.id)
+            #expect(inserted)
+            document.normalize()
+        }
+        let views = document.graph.nodes.filter { $0.kind == PatchKind.view }
+        #expect(views.count == 5)
+        #expect(views.allSatisfy { $0.position.x.isFinite && $0.position.y.isFinite })
+        // The patches placed now sit at different places from one another.
+        let placed = views.filter { $0.layerID != first.id && $0.layerID != document.screen.id }.map(\.position)
+        #expect(Set(placed.map { "\($0.x),\($0.y)" }).count == placed.count)
+    }
+}

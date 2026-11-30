@@ -77,6 +77,23 @@ import PaperModel
         window.contentView = nil
     }
 
+    /// A document window that is not on screen (the app hidden, or a tab behind another)
+    /// once had the Viewer look again on every turn of the main queue, forever.
+    @Test func aHostThatIsNotOnScreenDoesNotSpin() async throws {
+        let store = DocumentStore()
+        let controller = ViewerPanelController(store: store)
+        controller.viewerView.usesDevice = false
+        let host = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 400, height: 300), styleMask: [.titled], backing: .buffered, defer: true)
+        host.isReleasedWhenClosed = false
+        #expect(!host.isVisible)
+        controller.hostChanged(host)
+        for _ in 0..<40 { try await Task.sleep(for: .milliseconds(5)) }
+        #expect(controller.visibilityRetries == ViewerPanelController.visibilityRetryLimit)
+        #expect(!controller.viewerPanel.isVisible)
+        #expect(!controller.viewerView.hasDisplayLink)
+        controller.close()
+    }
+
     @Test func viewerViewStopAndPanelControllerCloseCleanUpAndDeallocate() async throws {
         let store = DocumentStore()
         weak var weakViewer: ViewerView?

@@ -370,6 +370,24 @@ import PaperModel
         #expect(after.graph.nodes.filter { node in node.layerID.map { inside.contains($0) } == true }.count == bound.count)
     }
 
+    /// Duplicating a view with views inside once selected every patch it copied, the
+    /// inner views' too, so the Inspector went blank and a drag moved the inner views twice.
+    @Test func duplicatingAContainerSelectsOnlyTheCopyAtThisLevel() throws {
+        let example = SampleDocuments.card()
+        let store = DocumentStore(package: DocumentPackage(document: example.document))
+        let before = Set(store.document.screen.children.map(\.id))
+        #expect(!(store.document.layer(example.card)?.children.isEmpty ?? true))
+        store.selectedLayers = [example.card]
+        store.duplicateSelectedLayers()
+        let clone = try #require(store.document.screen.children.first { !before.contains($0.id) })
+        #expect(store.selectedLayers == [clone.id])
+        let document = store.document
+        let level = store.openContainer
+        let selected = document.graph.nodes.filter { store.selectedNodes.contains($0.id) }
+        #expect(selected.allSatisfy { document.shows($0, in: level) })
+        #expect(selected.contains { $0.kind == PatchKind.view && $0.layerID == clone.id })
+    }
+
     @Test func duplicatingPatchesKeepsTheCablesBetweenThem() {
         let store = DocumentStore()
         let a = store.addPatch("add")
@@ -412,5 +430,16 @@ import PaperModel
         #expect(ports.outputs.map(\.type) == [.text])
         // The cable into `a` survives; the one from the vanished `result` does not.
         #expect(store.document.graph.connections.map(\.to) == [PortRef(node: script, port: "a")])
+    }
+}
+
+@MainActor
+@Suite struct CanvasBadgeTests {
+    @Test func theDragBadgeFormatsAnyNumber() {
+        #expect(CanvasView.badgeNumber(12) == "12")
+        #expect(CanvasView.badgeNumber(1.25) == "1.2" || CanvasView.badgeNumber(1.25) == "1.3")
+        #expect(CanvasView.badgeNumber(1e300) == "1000000000000000")
+        #expect(CanvasView.badgeNumber(-.greatestFiniteMagnitude) == "-1000000000000000")
+        #expect(CanvasView.badgeNumber(.nan) == "–")
     }
 }

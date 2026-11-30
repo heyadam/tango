@@ -69,8 +69,15 @@ extension DocumentStore {
     @discardableResult
     public func insert(_ fragment: DocumentFragment, actionName: String = "Paste") -> Bool {
         guard let copied = insertCopy(fragment, into: containerForNewViews.id, home: openView, actionName: actionName) else { return false }
-        if !copied.layers.isEmpty { selectedLayers = Set(copied.layers) }
-        if !copied.nodes.isEmpty { selectedNodes = Set(copied.nodes) }
+        // Only what shows at this level is selected: the copied views (not the views
+        // inside them) and the patches kept here, never those kept inside a copied view.
+        let tops = Set(copied.layers)
+        let made = Set(copied.nodes)
+        let document = self.document
+        let level = openContainer
+        let shown = document.graph.nodes.filter { made.contains($0.id) && document.shows($0, in: level) }
+        if !tops.isEmpty { selectedLayers = tops }
+        if !shown.isEmpty { selectedNodes = Set(shown.map(\.id)) }
         return true
     }
 

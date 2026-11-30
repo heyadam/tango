@@ -489,7 +489,7 @@ final class ShaderSurface {
         return true
     }
 
-    private static func write(_ value: Value, as kind: ShaderSource.Kind, into bytes: inout [UInt8], at offset: Int) {
+    static func write(_ value: Value, as kind: ShaderSource.Kind, into bytes: inout [UInt8], at offset: Int) {
         func put(_ numbers: [Double]) {
             for (index, number) in numbers.enumerated() {
                 var float = Float(number.isFinite ? number : 0)
@@ -508,7 +508,7 @@ final class ShaderSurface {
             let color = value.colorValue
             put([color.red, color.green, color.blue, color.alpha])
         case .int:
-            var whole = Int32(value.numberValue.whole)
+            var whole = Int32(clamping: value.numberValue.whole)
             guard offset + 4 <= bytes.count else { return }
             withUnsafeBytes(of: &whole) { bytes.replaceSubrange(offset..<offset + 4, with: $0) }
         case .bool:
