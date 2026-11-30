@@ -306,7 +306,12 @@ public final class AssistantSession: Identifiable {
                 let parts = stops == self.stops ? self.handOver(team, [run]) : [:]
                 self.answer(call, Self.report([run], parts: parts))
             }
-            Task { await team.message(run, text) }
+            Task {
+                // Stopped or closed since it was reserved: the call is answered, and the
+                // follow-up must not go out after all.
+                guard run.state == .working else { return }
+                await team.message(run, text)
+            }
             return
         }
         let briefs = (input["agents"] as? [[String: Any]] ?? []).compactMap { item -> AgentTeam.Brief? in

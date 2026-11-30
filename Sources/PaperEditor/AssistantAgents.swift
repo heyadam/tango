@@ -27,6 +27,8 @@ public final class AgentRun: Identifiable {
     /// Its copy as it was handed over, which is what it has changed or not.
     @ObservationIgnored private let started: PaperModel.Document
     @ObservationIgnored private var wasStopped = false
+    /// Its line was let go with its chat: nothing more is sent to it.
+    @ObservationIgnored private var isClosed = false
     /// Called when it stops working, however that came about.
     @ObservationIgnored var onIdle: (() -> Void)?
 
@@ -62,6 +64,7 @@ public final class AgentRun: Identifiable {
     }
 
     func send(_ text: String) async {
+        guard !isClosed else { return }
         wasStopped = false
         state = .working
         await session.send(text, references: [])
@@ -79,6 +82,7 @@ public final class AgentRun: Identifiable {
     }
 
     func close() {
+        isClosed = true
         session.onIdle = nil
         session.onProgress = nil
         if state == .working { state = .stopped }
@@ -346,6 +350,10 @@ public final class AgentTeam: Identifiable, Equatable {
     private static func rename(_ names: [String: String], in layer: inout Layer) {
         for (property, value) in layer.properties {
             if case let .text(text) = value, let name = names[text] { layer.properties[property] = .text(name) }
+        }
+        // What a use of a component gives its inputs, which goes over the component's own.
+        for (port, value) in layer.component?.inputs ?? [:] {
+            if case let .text(text) = value, let name = names[text] { layer.component?.inputs[port] = .text(name) }
         }
         for index in layer.children.indices { rename(names, in: &layer.children[index]) }
     }

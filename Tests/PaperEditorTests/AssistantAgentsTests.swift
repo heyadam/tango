@@ -444,6 +444,11 @@ import Testing
         edit(transports()[0], add("Card"))
         let card = try #require(team.runs[0].store.document.screen.children.first?.id)
         team.runs[0].store.apply("Picture") { $0.screen.update(card) { $0.properties[.image] = .text("logo.png") } }
+        // A use of a component names the same file through one of its inputs.
+        team.runs[0].store.selectedLayers = [card]
+        let made = try #require(team.runs[0].store.createComponentFromSelection(named: "Card"))
+        let use = try #require(team.runs[0].store.document.screen.children.first { $0.component?.id == made }?.id)
+        team.runs[0].store.apply("Input") { $0.screen.update(use) { $0.component?.inputs["picture"] = .text("logo.png") } }
         store.addAsset(Data("photo".utf8), named: "photo.png")
         store.addAsset(Data("person".utf8), named: "logo.png")
         let before = store.fullDocument
@@ -455,7 +460,8 @@ import Testing
         // own, which its view now shows.
         #expect(store.assets["photo.png"] == Data("photo".utf8) && store.assets["logo.png"] == Data("person".utf8))
         #expect(store.assets["logo 2.png"] == Data("agent".utf8) && store.assets["texture.png"] == Data("texture".utf8))
-        #expect(store.document.screen.children.first?.properties[.image] == .text("logo 2.png"))
+        #expect(store.fullDocument.components.first?.root.flattened.contains { $0.properties[.image] == .text("logo 2.png") } == true)
+        #expect(store.document.screen.children.first?.component?.inputs["picture"] == .text("logo 2.png"))
         #expect(team.applied == "agent-1" && team.isApplied(team.runs[0]))
 
         undo.undo()
@@ -533,6 +539,27 @@ import Testing
         let answers = transports()[0].sent("tool_result").filter { $0["id"] as? String == "call-2" }
         #expect(answers.count == 1 && answers.first?["isError"] as? Bool == false)
         #expect(transports()[1].sent("user").count == 2)
+    }
+
+    @Test func aFollowUpStoppedOrClosedBeforeItGoesOutNeverGoesOut() async throws {
+        let (lead, transports) = make()
+        await lead.send("A take")
+        transports()[0].onMessage?(["type": "tool_call", "id": "call-1", "name": "run_agents", "input": ["agents": [["name": "A", "brief": "a"]]]])
+        await eventually { transports().count == 2 && transports()[1].sent("user").count == 1 }
+        edit(transports()[1], add("A"))
+        transports()[0].onMessage?(["type": "tool_call", "id": "call-2", "name": "message_agent", "input": ["id": "agent-1", "message": "Rounder"]])
+        // Stop before the follow-up has been sent.
+        lead.stop()
+        let answered = try #require(transports()[0].sent("tool_result").first { $0["id"] as? String == "call-2" })
+        #expect((answered["text"] as? String)?.contains("stopped") == true)
+        for _ in 0..<20 { await Task.yield() }
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(transports()[1].sent("user").count == 1 && lead.teams[0].runs[0].state == .stopped)
+
+        // And a chat that was closed sends its agents nothing more.
+        lead.close()
+        await lead.teams[0].message(lead.teams[0].runs[0], "Again")
+        #expect(transports()[1].sent("user").count == 1 && transports().count == 2)
     }
 
     @Test func theLeadDoesNotAdoptOverChangesMadeSinceTheAgentsBegan() async throws {
