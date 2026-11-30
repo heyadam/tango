@@ -12,6 +12,8 @@ public enum AssistantProgress {
         case "edit_document": "Planning changes…"
         case "view_prototype": "Getting ready to look…"
         case "interact_prototype": "Planning how to use the prototype…"
+        case AgentTools.run: "Briefing agents…"
+        case AgentTools.message: "Writing to an agent…"
         default: "Working…"
         }
     }
@@ -20,6 +22,11 @@ public enum AssistantProgress {
     /// `resolve` turns a ref or id the model wrote into the name a person knows it by.
     public static func line(tool: String, item: [String: Any], count: Int,
                             resolve: (String) -> String? = { _ in nil }) -> String {
+        // An item of run_agents is an agent's brief, not a change to the document.
+        if tool == AgentTools.run {
+            let name = (item["name"] as? String).flatMap { $0.isEmpty ? nil : " “\($0)”" } ?? ""
+            return "\(count == 1 ? "1 agent" : "\(count) agents") briefed · Briefing\(name)…"
+        }
         let what = tool == "interact_prototype" ? touch(item) : operation(item, resolve: resolve)
         let tally = tool == "interact_prototype"
             ? (count == 1 ? "1 step" : "\(count) steps")
@@ -117,6 +124,8 @@ public struct AssistantTiming: Equatable {
         case looking
         /// The app doing anything else the model asked (applying the rest of a batch).
         case applying
+        /// Agents the model handed work to, building on their copies.
+        case agents
 
         var label: String {
             switch self {
@@ -127,6 +136,7 @@ public struct AssistantTiming: Equatable {
             case .planning: "planning"
             case .looking: "using the prototype"
             case .applying: "applying"
+            case .agents: "agents working"
             }
         }
     }

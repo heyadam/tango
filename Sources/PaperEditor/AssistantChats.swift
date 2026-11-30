@@ -13,19 +13,22 @@ public final class AssistantChats {
     /// while another was shown can say so.
     private var seenAnswers: [AssistantSession.ID: Int] = [:]
 
-    @ObservationIgnored private let make: (AssistantSession.Model, AssistantSession.Effort) -> AssistantSession
+    @ObservationIgnored private let make: (AssistantSession.Model, AssistantSession?) -> AssistantSession
 
-    /// `make` builds a chat with a model and a thinking level; tests give it a fake transport.
+    /// `make` builds a chat with a model, set as another chat is (its thinking level, whether
+    /// it answers fast); tests give it a fake transport.
     public init(
-        store: DocumentStore, model: AssistantSession.Model = .standard,
+        store: DocumentStore, model: AssistantSession.Model = .standard, fast: Bool = false, agents: Bool = false,
         makeTransport: (() -> AssistantTransport)? = nil
     ) {
-        let make: (AssistantSession.Model, AssistantSession.Effort) -> AssistantSession = { model, effort in
+        let make: (AssistantSession.Model, AssistantSession?) -> AssistantSession = { model, like in
             let session = AssistantSession(store: store, model: model, makeTransport: makeTransport)
-            session.effort = effort
+            session.effort = like?.effort ?? .standard
+            session.fast = like?.fast ?? fast
+            session.agents = like?.agents ?? agents
             return session
         }
-        let first = make(model, .standard)
+        let first = make(model, nil)
         self.make = make
         chats = [first]
         currentID = first.id
@@ -44,7 +47,7 @@ public final class AssistantChats {
     public func newChat() -> AssistantSession {
         let shown = current
         if shown.isEmpty { return shown }
-        let made = make(shown.model, shown.effort)
+        let made = make(shown.model, shown)
         chats.insert(made, at: 0)
         select(made.id)
         return made
@@ -75,7 +78,7 @@ public final class AssistantChats {
         chats.remove(at: index)
         seenAnswers[id] = nil
         if chats.isEmpty {
-            let made = make(closing.model, closing.effort)
+            let made = make(closing.model, closing)
             chats = [made]
             currentID = made.id
         } else if currentID == id {
@@ -92,7 +95,23 @@ public final class AssistantChats {
         if shown.isEmpty {
             shown.model = model
         } else {
-            let made = make(model, shown.effort)
+            let made = make(model, shown)
+            chats.insert(made, at: 0)
+            select(made.id)
+        }
+    }
+
+    /// Whether the chat shown may hand work to agents. Like the model, that is settled when a
+    /// conversation starts (the model is told its tools then), so a chat that has begun keeps
+    /// its own and a new chat beside it gets the change.
+    public func setAgents(_ agents: Bool) {
+        let shown = current
+        guard agents != shown.agents else { return }
+        if shown.isEmpty {
+            shown.agents = agents
+        } else {
+            let made = make(shown.model, shown)
+            made.agents = agents
             chats.insert(made, at: 0)
             select(made.id)
         }

@@ -155,7 +155,7 @@ public final class ProcessTransport: AssistantTransport {
     static func outgoing(_ message: [String: Any], apiKey: String?) -> [String: Any] {
         guard message["type"] as? String == "start" else { return message }
         var start = message
-        start["tools"] = ChatRequest.sidecarTools
+        start["tools"] = ChatRequest.sidecarTools(agents: message["agents"] as? Bool ?? false)
         if let apiKey { start["apiKey"] = apiKey }
         return start
     }

@@ -414,6 +414,52 @@ import PaperModel
         ]
     }
 
+    @Test func fastAsksOpenAIForItsFastTierAndNoOneElse() throws {
+        func body(_ config: ChatTransport.Config, fast: Bool) throws -> [String: Any] {
+            let request = ChatRequest.build(config, effort: nil, fast: fast, system: "", messages: [], withTools: false)
+            return try #require(try JSONSerialization.jsonObject(with: request.httpBody ?? Data()) as? [String: Any])
+        }
+        var openAI = config()
+        openAI.dialect = .responses
+        openAI.sendsFast = true
+        #expect(try body(openAI, fast: true)["service_tier"] as? String == "fast")
+        // Off is said outright, or a project whose own default is Fast would still be billed for it.
+        #expect(try body(openAI, fast: false)["service_tier"] as? String == "default")
+        // Gemini and local servers have no such tier: nothing they might refuse is sent.
+        #expect(try body(config(), fast: true)["service_tier"] == nil)
+        var other = config()
+        other.dialect = .responses
+        #expect(try body(other, fast: true)["service_tier"] == nil)
+
+        let made = try #require(AssistantProvider.chatTransport(for: .init(.openAI, "gpt-6.2-sol"), key: "k") as? ChatTransport)
+        #expect(made.config.sendsFast)
+        let gemini = try #require(AssistantProvider.chatTransport(for: .init(.gemini, "g"), key: "k") as? ChatTransport)
+        #expect(!gemini.config.sendsFast)
+    }
+
+    @Test func anAnswerThatCameAtTheUsualSpeedSaysSo() async throws {
+        var config = config()
+        config.dialect = .responses
+        config.sendsFast = true
+        func completed(_ tier: String) -> String {
+            Self.event(["type": "response.completed", "response": ["status": "completed", "service_tier": tier]])
+        }
+        let server = Server([
+            (200, Self.responseWords("Hello.") + [completed("default")]),
+            (200, Self.responseWords("Again.") + [completed("priority")]),
+        ])
+        let (_, session) = session(server, config: config)
+        session.fast = true
+        await session.send("Hi")
+        await finished(session)
+        #expect(server.bodies.first?["service_tier"] as? String == "fast")
+        #expect(session.fastState == .init(isOn: false, reason: "tier:default"))
+        #expect(session.fastNotice?.contains("usual speed") == true)
+        await session.send("And again")
+        await finished(session)
+        #expect(session.fastState == .init(isOn: true, reason: nil) && session.fastNotice == nil)
+    }
+
     @Test func openAIIsAskedThroughResponses() throws {
         var config = config()
         config.dialect = .responses

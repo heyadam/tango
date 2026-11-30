@@ -7,7 +7,7 @@ import PaperModel
 /// reference of every view, property, patch and component generated from the code, so it
 /// never goes stale.
 public enum AssistantPrompt {
-    public static func system(registry: PatchRegistry, components: [ComponentDefinition]) -> String {
+    public static func system(registry: PatchRegistry, components: [ComponentDefinition], agents: Bool = false) -> String {
         """
         You are the assistant inside tango, a macOS app for designing interactive mobile \
         prototypes. The person you work with is a designer looking at the app right now. You build \
@@ -26,7 +26,7 @@ public enum AssistantPrompt {
         reproduce: work out what moves, from where to where, how long it takes and whether it \
         springs or eases, then build that with patches and check it with `interact_prototype`, \
         looking at the same moments.
-
+        \(agents ? "\n" + AgentTools.prompt + "\n" : "")
         \(reference(registry: registry, components: components))
         """
     }

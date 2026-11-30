@@ -20,6 +20,8 @@ public final class AssistantSession: Identifiable {
             case notice
             /// What a finished answer changed in the document, with a way to take it back.
             case changes
+            /// Agents working at once on copies of the document, with what each made.
+            case agents
         }
 
         public let id = UUID()
@@ -32,6 +34,7 @@ public final class AssistantSession: Identifiable {
         /// What the assistant saw, when the action was a look at the prototype.
         public var picture: Data?
         public var changes: Changes?
+        public var team: AgentTeam?
         /// Where the time of the answer went, on the answer's last entry.
         public var timing: String?
     }
@@ -50,6 +53,8 @@ public final class AssistantSession: Identifiable {
         public var text: String
         public var references: [AssistantReference]
         public var chips: [AssistantReference.Chip]
+        /// How many variations it asks for (`AssistantSession.variations`).
+        public var variations = 0
     }
 
     /// How hard the model thinks before it answers. The raw value is what the Agent SDK
@@ -91,7 +96,31 @@ public final class AssistantSession: Identifiable {
         return line.count > 60 ? String(line.prefix(60)).trimmingCharacters(in: .whitespaces) + "…" : line
     }
     /// True from sending a message until the assistant has finished answering it.
-    public private(set) var isWorking = false
+    public private(set) var isWorking = false {
+        didSet {
+            guard oldValue, !isWorking else { return }
+            // The answer is over, however it ended (finished, stopped, the line lost, a key
+            // refused): agents it left working have nobody to report to, so they stop, and
+            // nothing they made is handed over or answered into a later conversation.
+            answersEnded &+= 1
+            for team in teams where team.isWorking { team.stopAll() }
+            onIdle?()
+        }
+    }
+    /// Called when an answer ends, however it ends, and after each tool call: how an agent's
+    /// run follows the conversation it owns.
+    @ObservationIgnored var onIdle: (() -> Void)?
+    @ObservationIgnored var onProgress: (() -> Void)?
+    /// The teams of agents this chat started, oldest first.
+    public private(set) var teams: [AgentTeam] = []
+    @ObservationIgnored private var agentsMade = 0
+    /// Counts presses of Stop, so work handed to agents before one knows it came.
+    @ObservationIgnored private var stops = 0
+    /// Counts answers that have ended, so a call left waiting on agents knows its answer has.
+    @ObservationIgnored private var answersEnded = 0
+    /// Whether a message says what is selected. An agent's does not: nobody is looking at
+    /// its copy, and what its last batch left selected is not something anyone pointed at.
+    @ObservationIgnored private var notesSelection = true
     /// What the assistant is busy with, shown while it works.
     public private(set) var status = ""
     /// The model that is actually answering, once it has said so. This is how the
@@ -115,6 +144,56 @@ public final class AssistantSession: Identifiable {
             // Before the conversation has started, `start` carries it instead.
             guard effort != oldValue, transport != nil, starting == nil else { return }
             transport?.send(["type": "effort", "effort": effort == .standard ? NSNull() : effort.rawValue])
+        }
+    }
+
+    /// Whether answers are asked for fast: the same model, quicker, at a premium (Claude's
+    /// fast mode, OpenAI's Fast tier). Like the thinking level it can change mid-conversation.
+    public var fast = false {
+        didSet {
+            guard fast != oldValue else { return }
+            fastState = nil
+            guard transport != nil, starting == nil else { return }
+            transport?.send(["type": "fast", "on": fast])
+        }
+    }
+
+    /// Whether the model may hand work to agents (`AgentTools`). It is told its tools when the
+    /// conversation starts, so a change here is for the next one.
+    public var agents = false
+    /// How many variations the next message asks for: the app then tells the model to fan out
+    /// to that many agents. Zero leaves it to the model. Used up by the message it goes with.
+    public var variations = 0
+
+    /// What the line last said about fast answers: whether they are on, and why not.
+    public private(set) var fastState: FastState?
+
+    public struct FastState: Equatable {
+        public var isOn: Bool
+        /// Why not, in the line's own word: the Agent SDK's reason, `cooldown`, or `tier:<name>`.
+        public var reason: String?
+    }
+
+    /// What to tell the person when fast answers were asked for and are not what they get.
+    public var fastNotice: String? {
+        guard fast else { return nil }
+        switch model.provider {
+        case .gemini: return "Gemini has no fast mode here, so it answers at its usual speed."
+        case .local: return nil
+        case .claude, .openAI: break
+        }
+        guard let state = fastState, !state.isOn else { return nil }
+        switch state.reason {
+        case "pending": return nil
+        case "model_not_allowed": return "This model has no fast mode, so it answers at its usual speed. Opus and Fable have one."
+        case "extra_usage_disabled": return "Fast mode is billed as extra usage, which is off for this Claude account."
+        case "free": return "Fast mode is not part of this Claude plan."
+        case "cooldown": return "Fast mode is resting after a rate limit. Answers come at the usual speed for now."
+        case "network_error": return "Claude could not check fast mode, so it answers at its usual speed."
+        case let reason? where reason.hasPrefix("tier:"):
+            return "OpenAI answered at its usual speed, not fast."
+        case let reason?: return "Fast mode is not available (\(reason.replacingOccurrences(of: "_", with: " "))), so answers come at the usual speed."
+        case nil: return "Fast mode is not available, so answers come at the usual speed."
         }
     }
 
@@ -168,6 +247,204 @@ public final class AssistantSession: Identifiable {
         self.credentials = credentials ?? (makeTransport == nil ? { AssistantProvider.credentials(for: $0) } : { _ in nil })
     }
 
+    // MARK: Agents
+
+    /// A conversation set as this one is (its model, how hard it thinks, how fast, the line
+    /// it talks over), about another store: an agent's, on its copy of the document.
+    func child(store: DocumentStore) -> AssistantSession {
+        let session = AssistantSession(store: store, model: model, makeTransport: makeTransport, credentials: credentials)
+        session.effort = effort
+        session.fast = fast
+        session.notesSelection = false
+        return session
+    }
+
+    /// Starts agents on copies of the document as it is now, one for each brief (at most
+    /// `AgentTeam.most`), and shows them in the chat. They are on their way when this returns.
+    @discardableResult
+    public func startTeam(
+        _ briefs: [AgentTeam.Brief], mode: AgentTeam.Mode = .variations, whenIdle: ((AgentTeam) -> Void)? = nil
+    ) async -> AgentTeam {
+        let team = makeTeam(briefs, mode: mode, whenIdle: whenIdle)
+        await team.start()
+        return team
+    }
+
+    /// Makes a team and shows it, without starting it: from here on Stop reaches it.
+    private func makeTeam(
+        _ briefs: [AgentTeam.Brief], mode: AgentTeam.Mode, whenIdle: ((AgentTeam) -> Void)?
+    ) -> AgentTeam {
+        let team = AgentTeam(parent: store, lead: self, briefs: briefs, mode: mode, firstNumber: agentsMade + 1)
+        // Listening before any of them starts: they can all stop before the last has begun.
+        if let whenIdle { team.onIdle = { [weak team] in team.map(whenIdle) } }
+        agentsMade += team.runs.count
+        teams.append(team)
+        let names = team.runs.count == 1 ? "1 agent" : "\(team.runs.count) agents"
+        entries.append(Entry(kind: .agents, text: "Started \(names)", team: team))
+        return team
+    }
+
+    /// A call that hands work to agents: starts it, and answers the call when they finish.
+    private func delegate(_ name: String, input: [String: Any], call: String) {
+        func refuse(_ text: String) {
+            entries.append(Entry(kind: .problem, text: text))
+            answer(call, AssistantToolResult(text: text, isError: true, summary: text))
+        }
+        let chat = self.chat
+        if name == AgentTools.message {
+            guard let id = input["id"] as? String, let (team, run) = agent(id) else {
+                return refuse("There is no agent with the id \(input["id"] as? String ?? "").")
+            }
+            guard run.state != .working else { return refuse("\(run.name) is still working.") }
+            // Its part is a component of the document now, placed perhaps and cabled: what
+            // the agent did next on its copy would not reach it.
+            if let part = team.parts[run.id] {
+                return refuse("\(run.name)'s part is already the component \"\(part)\" in the document. Change it there with edit_document (open_view steps into a component), or start a new agent.")
+            }
+            let text = (input["message"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !text.isEmpty else { return refuse("message_agent needs a message.") }
+            status = "\(run.name) is working…"
+            let stops = self.stops
+            let ended = answersEnded
+            // Busy from now, not from when its message goes out: a second follow-up sent with
+            // this one is refused instead of taking this one's answer.
+            run.reserve()
+            run.onIdle = { [weak self, weak team, weak run] in
+                guard let self, let team, let run else { return }
+                team.watch(run)
+                guard chat == self.chat, ended == self.answersEnded else { return }
+                // A part that could not be handed over before may be ready now.
+                let parts = stops == self.stops ? self.handOver(team, [run]) : [:]
+                self.answer(call, Self.report([run], parts: parts))
+            }
+            Task {
+                // Stopped or closed since it was reserved: the call is answered, and the
+                // follow-up must not go out after all.
+                guard run.state == .working else { return }
+                await team.message(run, text)
+            }
+            return
+        }
+        let briefs = (input["agents"] as? [[String: Any]] ?? []).compactMap { item -> AgentTeam.Brief? in
+            let brief = (item["brief"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            return brief.isEmpty ? nil : AgentTeam.Brief(name: item["name"] as? String ?? "", brief: brief)
+        }
+        guard !briefs.isEmpty else { return refuse("run_agents needs at least one agent with a brief.") }
+        status = briefs.count == 1 ? "1 agent is working…" : "\(min(briefs.count, AgentTeam.most)) agents are working…"
+        let stops = self.stops
+        let ended = answersEnded
+        var answered = false
+        let finish = { [weak self] (team: AgentTeam) in
+            guard let self, !answered else { return }
+            answered = true
+            team.onIdle = nil
+            guard chat == self.chat, ended == self.answersEnded else { return }
+            // Stopped, nothing more goes into the document: what was built stays on the cards.
+            let parts = stops == self.stops ? self.handOver(team, team.runs) : [:]
+            var report = Self.report(team.runs, parts: parts)
+            if briefs.count > team.runs.count {
+                report.text += "\nOnly \(AgentTeam.most) agents work at once: the other briefs were not started."
+            }
+            self.answer(call, report)
+        }
+        let mode = AgentTeam.Mode(rawValue: input["mode"] as? String ?? "") ?? .variations
+        // Made now, so a Stop that comes before the agents have begun still finds them.
+        let team = makeTeam(briefs, mode: mode, whenIdle: finish)
+        Task {
+            await team.start()
+            // None of them may ever have got going, as when no line could open.
+            if !team.isWorking { finish(team) }
+        }
+    }
+
+    /// What agents made, for the lead: each one's id, state and own account, then their
+    /// pictures in the same order.
+    /// Adds each finished agent's part to the document as a component, as one change of the
+    /// answer in progress. What became of each, by the agent's id; empty for variations.
+    private func handOver(_ team: AgentTeam, _ runs: [AgentRun]) -> [AgentRun.ID: String] {
+        guard team.mode == .parts else { return [:] }
+        var said: [AgentRun.ID: String] = [:]
+        let before = store.fullDocument
+        store.holdTransaction()
+        for run in runs where run.state == .done {
+            do {
+                let name = try team.merge(run)
+                said[run.id] = "Its part is now the component \"\(name)\" in the document: place it with insert_component."
+            } catch {
+                said[run.id] = "Its part was not added to the document: \(error.text)."
+            }
+        }
+        store.releaseTransaction(AssistantToolbox(store: store).editName)
+        if store.fullDocument != before {
+            if turnBefore == nil { turnBefore = before }
+            turnSteps += 1
+        }
+        return said
+    }
+
+    static func report(_ runs: [AgentRun], parts: [AgentRun.ID: String] = [:]) -> AssistantToolResult {
+        var lines: [String] = []
+        var images: [Data] = []
+        for run in runs {
+            var line = "\(run.id) \"\(run.name)\": \(run.state.rawValue)"
+            if run.state == .failed, let problem = run.problem { line += " (\(problem))" }
+            if !run.hasChanges { line += ", changed nothing" }
+            if let picture = run.picture, run.hasChanges {
+                images.append(picture)
+                line += ". Picture \(images.count)."
+            }
+            if !run.summary.isEmpty { line += "\n  " + run.summary.replacingOccurrences(of: "\n", with: "\n  ") }
+            if let part = parts[run.id] { line += "\n  " + part }
+            lines.append(line)
+        }
+        let done = runs.count { $0.state == .done }
+        let summary = runs.count == 1 ? "\(runs[0].name) \(runs[0].state == .done ? "finished" : runs[0].state.rawValue)"
+            : "\(done) of \(runs.count) agents finished"
+        return AssistantToolResult(text: lines.joined(separator: "\n"), images: images, isError: done == 0, summary: summary)
+    }
+
+    /// Puts an agent's prototype in place of the document, for the lead.
+    private func adopt(_ input: [String: Any]) -> AssistantToolResult {
+        guard let id = input["id"] as? String, let (team, run) = agent(id) else {
+            let text = "There is no agent with the id \(input["id"] as? String ?? "")."
+            return AssistantToolResult(text: text, isError: true, summary: text)
+        }
+        guard run.state != .working else {
+            return AssistantToolResult(text: "\(run.name) is still working.", isError: true, summary: "\(run.name) is still working")
+        }
+        // Adopting replaces the whole document. What the person, or another chat, changed
+        // since the agents took their copies would go with it, and nobody asked for that.
+        guard !team.documentMoved else {
+            let text = "The document has changed since the agents took their copies, so adopting \(run.name) would discard those changes. Do not adopt: tell the person, who can press Apply on its card if that is what they want."
+            return AssistantToolResult(text: text, isError: true, summary: "Did not adopt \(run.name): the document has changed since")
+        }
+        team.apply(run, actionName: AssistantToolbox(store: store).editName)
+        return AssistantToolResult(
+            text: "The document is now \(run.id)'s prototype. Read it with get_document before editing it: its ids are not the ones you knew.",
+            summary: "Adopted \(run.name)"
+        )
+    }
+
+    /// Answers a call the line is waiting on.
+    private func answer(_ call: String, _ result: AssistantToolResult) {
+        if !result.isError || entries.last?.text != result.summary {
+            entries.append(Entry(kind: result.isError ? .problem : .action, text: result.summary, symbol: "person.2"))
+        }
+        var answer: [String: Any] = ["type": "tool_result", "id": call, "text": result.text, "isError": result.isError]
+        if !result.images.isEmpty { answer["images"] = result.images.map { $0.base64EncodedString() } }
+        transport?.send(answer)
+        timing.enter(.waiting, at: now())
+        if isWorking { status = "Working…" }
+    }
+
+    /// The agent the lead or the person means by an id such as `agent-2`.
+    func agent(_ id: String) -> (team: AgentTeam, run: AgentRun)? {
+        for team in teams.reversed() {
+            if let run = team.run(id) { return (team, run) }
+        }
+        return nil
+    }
+
     // MARK: Talking
 
     /// Sends what the person typed, with what they pointed at (by default everything held in
@@ -179,7 +456,11 @@ public final class AssistantSession: Identifiable {
         guard !trimmed.isEmpty else { return }
         if references == nil { store.assistantReferences = [] }
         composerNotice = nil
-        queued.append(Queued(text: trimmed, references: attached, chips: attached.compactMap { $0.chip(in: store) }))
+        queued.append(Queued(
+            text: trimmed, references: attached, chips: attached.compactMap { $0.chip(in: store) },
+            variations: agents ? min(max(variations, 0), AgentTeam.most) : 0
+        ))
+        variations = 0
         holdsQueue = false
         await sendNext()
     }
@@ -190,7 +471,7 @@ public final class AssistantSession: Identifiable {
         let next = queued.removeFirst()
         holdsQueue = false
         // Written now, so it names what is selected as the message goes out.
-        let message = AssistantMessage.make(next.text, references: next.references, store: store)
+        let message = AssistantMessage.make(next.text, references: next.references, selection: notesSelection, store: store)
         entries.append(Entry(kind: .user, text: next.text, chips: next.chips))
         isWorking = true
         status = "Thinking…"
@@ -211,7 +492,8 @@ public final class AssistantSession: Identifiable {
             return
         }
         guard chat == self.chat, send == sends else { return }
-        var sent: [String: Any] = ["type": "user", "text": message.text]
+        let text = next.variations > 1 ? AgentTools.directive(variations: next.variations) + "\n" + message.text : message.text
+        var sent: [String: Any] = ["type": "user", "text": text]
         if !message.pictures.isEmpty {
             sent["images"] = message.pictures.map {
                 ["label": $0.label, "data": $0.data.base64EncodedString(), "mediaType": "image/jpeg"]
@@ -254,6 +536,8 @@ public final class AssistantSession: Identifiable {
 
     /// Stops the answer in progress.
     public func stop() {
+        stops &+= 1
+        for team in teams { team.stopAll() }
         guard isWorking else { return }
         holdsQueue = true
         if starting != nil {
@@ -292,6 +576,7 @@ public final class AssistantSession: Identifiable {
     /// window closed. A message sent afterwards opens a new line, which starts the
     /// conversation over with the model.
     public func close() {
+        for team in teams { team.close() }
         chat += 1
         starting?.cancel()
         starting = nil
@@ -317,6 +602,7 @@ public final class AssistantSession: Identifiable {
     /// Stops the line to the model and nothing else: no batch is settled and no undo step
     /// ends. For letting a chat go when `close` was not called first.
     func stopLine() {
+        for team in teams { team.close() }
         starting?.cancel()
         starting = nil
         transport?.onMessage = nil
@@ -327,6 +613,8 @@ public final class AssistantSession: Identifiable {
 
     /// Forgets the conversation. The document keeps every change made so far.
     public func newChat() {
+        for team in teams { team.close() }
+        teams = []
         chat += 1
         starting?.cancel()
         starting = nil
@@ -340,6 +628,7 @@ public final class AssistantSession: Identifiable {
         isWorking = false
         status = ""
         answeringModel = nil
+        fastState = nil
         turnBefore = nil
         turnSteps = 0
     }
@@ -410,7 +699,8 @@ public final class AssistantSession: Identifiable {
             self.isWorking = false
             self.status = ""
         }
-        let prompt = AssistantPrompt.system(registry: store.registry, components: store.fullDocument.components)
+        let leads = agents
+        let prompt = AssistantPrompt.system(registry: store.registry, components: store.fullDocument.components, agents: leads)
         let model = self.model.rawValue
         let task = Task { [weak self] in
             do {
@@ -422,6 +712,8 @@ public final class AssistantSession: Identifiable {
                 if !model.isEmpty { start["model"] = model }
                 // Read now, not when connecting began: it may have been changed meanwhile.
                 if self.effort != .standard { start["effort"] = self.effort.rawValue }
+                if self.fast { start["fast"] = true }
+                if leads { start["agents"] = true }
                 transport.send(start)
                 self.status = "Thinking…"
                 return true
@@ -482,6 +774,12 @@ public final class AssistantSession: Identifiable {
             guard let id = message["id"] as? String, let name = message["name"] as? String else { return }
             let input = message["input"] as? [String: Any] ?? [:]
             timing.enter(["view_prototype", "interact_prototype"].contains(name) ? .looking : .applying, at: now())
+            // Work handed to agents is answered when they have finished, not now.
+            if agents, name == AgentTools.run || name == AgentTools.message {
+                timing.enter(.agents, at: now())
+                delegate(name, input: input, call: id)
+                return
+            }
             let result: AssistantToolResult
             if name == "edit_document", let useId = message["useId"] as? String,
                let live = liveEdits.removeValue(forKey: useId) {
@@ -491,7 +789,8 @@ public final class AssistantSession: Identifiable {
                 // Held like a batch built as it streams, so a chat building meanwhile
                 // knows this one changed the document too.
                 store.holdTransaction()
-                result = withOwnRefs { AssistantToolbox(store: store).call(name, input: input) }
+                result = agents && name == AgentTools.adopt
+                    ? adopt(input) : withOwnRefs { AssistantToolbox(store: store).call(name, input: input) }
                 store.releaseTransaction(AssistantToolbox(store: store).editName)
                 if store.fullDocument != before {
                     if turnBefore == nil { turnBefore = before }
@@ -510,8 +809,11 @@ public final class AssistantSession: Identifiable {
             transport?.send(answer)
             timing.enter(.waiting, at: now())
             status = "Working…"
+            onProgress?()
         case "model":
             answeringModel = (message["model"] as? String).map(Model.name(of:))
+        case "fast":
+            fastState = FastState(isOn: message["state"] as? String == "on", reason: message["reason"] as? String)
         case "error":
             report(message["message"] as? String ?? "Something went wrong.")
         case "done":

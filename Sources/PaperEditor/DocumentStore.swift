@@ -319,6 +319,12 @@ public final class DocumentStore {
         remember(registry.extensions)
     }
 
+    /// A store of its own holding this document as it is now, with the same patches and
+    /// extensions and no window or undo: what an agent builds on without touching this one.
+    public func privateCopy() -> DocumentStore {
+        DocumentStore(package: DocumentPackage(document: fullDocument, assets: assets, extensions: copies), registry: baseRegistry)
+    }
+
     /// A document as a store holds it, normalized and with its published ports settled:
     /// what a prototype of it runs, for one run without a store (`ViewerSnapshot`).
     static func settled(_ document: Document, registry: PatchRegistry) -> Document {

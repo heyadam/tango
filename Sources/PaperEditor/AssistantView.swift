@@ -48,7 +48,8 @@ struct AssistantView: View {
                 }
                 AssistantComposer(
                     session: session, draft: Binding(get: { session.draft }, set: { session.draft = $0 }),
-                    typing: $typing, isDropTarget: isDropTarget, changeModel: { chats.setModel($0) }
+                    typing: $typing, isDropTarget: isDropTarget, changeModel: { chats.setModel($0) },
+                    changeAgents: { chats.setAgents($0) }
                 )
             }
             .padding(.horizontal, AssistantStyle.margin)
@@ -317,6 +318,8 @@ private struct AssistantEntryRow: View {
                 }
             }
             .buttonStyle(.link)
+        case .agents:
+            if let team = entry.team { AgentTeamView(team: team) }
         case .signIn:
             AssistantRow(symbol: "person.crop.circle.badge.exclamationmark") {
                 VStack(alignment: .leading, spacing: AssistantStyle.iconGap) {

@@ -241,6 +241,37 @@ import PaperModel
         #expect(other.sent("start").first?["effort"] == nil)
     }
 
+    @Test func fastIsSentAtTheStartCanChangeMidChatAndSaysWhenItIsNotServed() async throws {
+        let (session, transport) = make(DocumentStore())
+        session.fast = true
+        #expect(transport.sent.isEmpty)
+        await session.send("Hi")
+        #expect(transport.sent("start").first?["fast"] as? Bool == true)
+        #expect(session.fastNotice == nil)
+
+        // Asking is not getting: the line says what it is served.
+        transport.onMessage?(["type": "fast", "state": "off", "reason": "model_not_allowed"])
+        #expect(session.fastNotice?.contains("no fast mode") == true)
+        transport.onMessage?(["type": "fast", "state": "cooldown", "reason": "cooldown"])
+        #expect(session.fastNotice?.contains("rate limit") == true)
+        transport.onMessage?(["type": "fast", "state": "on", "reason": NSNull()])
+        #expect(session.fastState == .init(isOn: true, reason: nil) && session.fastNotice == nil)
+
+        transport.onMessage?(["type": "done"])
+        session.fast = false
+        session.fast = true
+        #expect(transport.sent("fast").map { $0["on"] as? Bool } == [false, true])
+        // What was said of the old setting is forgotten with it.
+        #expect(session.fastState == nil && !transport.stopped)
+
+        let (plain, other) = make(DocumentStore())
+        await plain.send("Hi")
+        #expect(other.sent("start").first?["fast"] == nil)
+        // Said of a line that was not asked for fast answers, it is nothing to tell.
+        other.onMessage?(["type": "fast", "state": "off", "reason": "preference"])
+        #expect(plain.fastNotice == nil)
+    }
+
     @Test func typingAtFindsViewsAndPatchesByName() throws {
         #expect(AssistantMention.query(in: "Make @Ca") == "Ca")
         #expect(AssistantMention.query(in: "@") == "")

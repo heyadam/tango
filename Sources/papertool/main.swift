@@ -94,8 +94,8 @@ guard let command = arguments.first else {
       papertool viewer <document> <out.png> [--tap x,y] [--seconds t]
       papertool record <document> <out.mov> [--tap x,y] [--seconds t] [--no-touches]
       papertool record <document> out.mov --replay '<steps as JSON>'
-      papertool editor <document> out.png --assistant "<request>" [--chat "<earlier chat>"] [--attach picture-or-video,…] [--queue "<request>"]
-      papertool assistant <document> "<request>" [--out result.tango] [--model fable|opus|sonnet|haiku] [--effort low|medium|high|xhigh|max] [--attach picture-or-video,…]
+      papertool editor <document> out.png --assistant "<request>" [--chat "<earlier chat>"] [--attach picture-or-video,…] [--queue "<request>"] [--agents]
+      papertool assistant <document> "<request>" [--out result.tango] [--model fable|opus|sonnet|haiku] [--effort low|medium|high|xhigh|max] [--fast] [--agents] [--variations n] [--attach picture-or-video,…]
       papertool editor <document> <out.png> [--width w] [--height h] [--select-layer name] [--select-patch name]
       papertool extension validate <folder> | install <folder> | list | uninstall <id>
       papertool redline <pictures of the real thing> <out folder> [case…] | redline --cases | redline --motions
@@ -393,6 +393,17 @@ case "editor":
             if let attached = option("--attach", in: arguments) {
                 await made.attach(attached.split(separator: ",").map { URL(fileURLWithPath: String($0)) })
             }
+            // --agents shows a team of three, each played by the same stand-in on its own copy.
+            if arguments.contains("--agents") {
+                made.agents = true
+                made.fast = true
+                let team = await made.startTeam([
+                    AgentTeam.Brief(name: "Bold Editorial", brief: "Set it like a magazine page."),
+                    AgentTeam.Brief(name: "Soft Glass", brief: "A drifting gradient behind glass."),
+                    AgentTeam.Brief(name: "Playful Avatar", brief: "An avatar that reacts to the name."),
+                ])
+                while team.isWorking { try? await Task.sleep(for: .milliseconds(20)) }
+            }
             if let queued = option("--queue", in: arguments) {
                 await made.send("Now check it once more")
                 await made.send(queued)
@@ -432,8 +443,16 @@ case "assistant":
     }
     let session = AssistantSession(store: store, model: chosen, makeTransport: papertoolTransport(for: chosen, arguments: arguments))
     if let effort = option("--effort", in: arguments).flatMap(AssistantSession.Effort.init(rawValue:)) { session.effort = effort }
+    session.fast = arguments.contains("--fast")
+    // --agents lets it hand work to agents on copies of the document; --variations N asks
+    // for N of them, and --out is then a folder that gets each agent's prototype.
+    let variations = option("--variations", in: arguments).flatMap { Int($0) } ?? 0
+    session.agents = arguments.contains("--agents") || variations > 1
+    session.variations = variations
+    var saidAgents: [String: String] = [:]
     var printed = 0
     var lastStatus = ""
+    var saidFast: AssistantSession.FastState?
     func printNew() {
         // The last entry may still be growing, so hold it back until the turn is over.
         let ready = session.isWorking ? max(session.entries.count - 1, printed) : session.entries.count
@@ -443,11 +462,21 @@ case "assistant":
             case .assistant: print(entry.text)
             case .action: print("  * \(entry.text)")
             case .problem, .signIn: print("  ! \(entry.text)")
-            case .notice, .changes: print("  - \(entry.text)")
+            case .notice, .changes, .agents: print("  - \(entry.text)")
             }
             if let timing = entry.timing { print("  ⏱ \(timing)") }
         }
         printed = ready
+        for run in session.teams.flatMap(\.runs) {
+            let said = run.state == .working ? (run.session.status.isEmpty ? "working" : run.session.status) : run.state.rawValue
+            guard saidAgents[run.id] != said else { continue }
+            saidAgents[run.id] = said
+            print("  ◦ \(run.id) \(run.name): \(said)")
+        }
+        if session.fast, let state = session.fastState, state != saidFast {
+            saidFast = state
+            print("  ⚡ \(state.isOn ? "Fast mode is on" : session.fastNotice ?? "Fast mode is off")")
+        }
         // What the status line says, with what the document holds at that moment, so a run
         // shows the prototype being built while the model writes.
         if session.isWorking, session.status != lastStatus {
@@ -470,7 +499,19 @@ case "assistant":
         printNew()
         if let out = option("--out", in: arguments) {
             do {
-                try store.package.write(to: URL(fileURLWithPath: out))
+                let runs = session.teams.flatMap(\.runs)
+                if variations > 1 || (session.agents && !runs.isEmpty && !out.hasSuffix(".tango")) {
+                    let folder = URL(fileURLWithPath: out)
+                    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+                    for run in runs {
+                        let file = folder.appendingPathComponent("\(run.id).tango")
+                        try run.store.package.write(to: file)
+                        print("Wrote \(file.path) (\(run.name), \(run.state.rawValue))")
+                    }
+                    try store.package.write(to: folder.appendingPathComponent("document.tango"))
+                } else {
+                    try store.package.write(to: URL(fileURLWithPath: out))
+                }
                 print("Wrote \(out)")
             } catch {
                 fail("Could not write \(out): \(error)")
