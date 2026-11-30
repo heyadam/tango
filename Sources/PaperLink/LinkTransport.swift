@@ -303,9 +303,11 @@ public final class LinkServer {
             listener.stateUpdateHandler = { [weak self, weak listener] state in
                 MainActor.assumeIsolated { self?.listenerChanged(state, from: listener) }
             }
-            listener.newConnectionHandler = { [weak self] connection in
+            listener.newConnectionHandler = { [weak self, weak listener] connection in
                 MainActor.assumeIsolated {
-                    guard let self else { return connection.cancel() }
+                    // Only from the listener running now: one stopped (Play on iPhone turned
+                    // off, the pairing key changed) may still have a connection queued.
+                    guard let self, let listener, self.listener === listener else { return connection.cancel() }
                     self.onConnection?(LinkConnection(connection))
                 }
             }

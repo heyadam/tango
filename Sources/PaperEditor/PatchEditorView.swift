@@ -939,6 +939,8 @@ public final class PatchEditorView: NSView, NSTextFieldDelegate {
     // MARK: Mouse
 
     public override func mouseDown(with event: NSEvent) {
+        // A change still ending (the color picker's) is its own step, not part of this drag.
+        store.beginGesture()
         // AppKit can re-deliver a press late, after its release was already handled.
         // Acting on it would start a second, phantom interaction.
         guard event.timestamp > lastMouseUp else { return }

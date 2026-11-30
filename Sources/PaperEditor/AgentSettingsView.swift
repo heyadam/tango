@@ -345,7 +345,8 @@ struct LocalModelsSection: View {
         // A new address or preset replaces the check of the one before.
         connecting?.cancel()
         connecting = Task {
-            defer { if AssistantSettings.url(from: address) == base { checking = false } }
+            // The spinner stops when this check ends, unless a newer one replaced it.
+            defer { if !Task.isCancelled { checking = false } }
             do {
                 let found = try await ChatTransport.models(base: base, key: keys.key(account: AIKeys.local))
                 // Still the address that was asked: an answer for an earlier one is not this one's.

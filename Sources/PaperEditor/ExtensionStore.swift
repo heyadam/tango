@@ -8,9 +8,9 @@ import PaperModel
 /// or removing one here changes it for every document.
 @Observable
 public final class ExtensionStore {
-    /// An extension package opened from the Finder, waiting for the Extensions window to
-    /// ask whether to install it.
-    public var pendingOpen: URL?
+    /// Extension packages opened from the Finder, waiting for the Extensions window to ask
+    /// about each in turn.
+    public var pendingOpens: [URL] = []
 
     /// The app's own: the folder in Application Support.
     public static let shared: ExtensionStore = {

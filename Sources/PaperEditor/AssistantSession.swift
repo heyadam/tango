@@ -128,6 +128,8 @@ public final class AssistantSession: Identifiable {
     /// What `credentials` said when the open line was made.
     @ObservationIgnored private var transportCredentials: String?
     @ObservationIgnored private var starting: Task<Bool, Never>?
+    /// Counts messages sent, so the end of one's setup never touches a later one's.
+    @ObservationIgnored private var sends = 0
     /// Counts conversations, so work begun for an earlier one can tell it is stale.
     @ObservationIgnored private var chat = 0
     /// The document before the first edit of the answer in progress, and its undo steps.
@@ -197,15 +199,18 @@ public final class AssistantSession: Identifiable {
         turnBefore = nil
         turnSteps = 0
         let chat = self.chat
+        sends &+= 1
+        let send = sends
         guard await connect() else {
-            // A new chat may have begun, and be working, while this one was still starting.
-            if chat == self.chat {
+            // A new chat may have begun, and be working, while this one was still starting;
+            // or, stopped while starting, a message sent since is on its way.
+            if chat == self.chat, send == sends {
                 isWorking = false
                 status = ""
             }
             return
         }
-        guard chat == self.chat else { return }
+        guard chat == self.chat, send == sends else { return }
         var sent: [String: Any] = ["type": "user", "text": message.text]
         if !message.pictures.isEmpty {
             sent["images"] = message.pictures.map {

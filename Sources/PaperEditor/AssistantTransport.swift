@@ -48,7 +48,9 @@ public final class ProcessTransport: AssistantTransport {
     }
 
     /// The Claude Code program that came with the Agent SDK, used for signing in.
-    public static var claudeExecutable: URL? {
+    public static var claudeExecutable: URL? { claudeExecutable(in: directory) }
+
+    static func claudeExecutable(in directory: URL) -> URL? {
         let modules = directory.appendingPathComponent("node_modules/@anthropic-ai")
         let names = (try? FileManager.default.contentsOfDirectory(atPath: modules.path)) ?? []
         for name in names where name.hasPrefix("claude-agent-sdk-darwin") {
@@ -196,11 +198,48 @@ public final class ProcessTransport: AssistantTransport {
         guard process.isRunning else { return }
         let pid = process.processIdentifier
         guard pid > 0 else { return }
+        // Who is in the group now, each known by when it started: after the grace, only
+        // those still the same programs are killed, also when the leader has exited (a child
+        // that ignores SIGTERM) and its number may be someone else's.
+        let members = groupMembers(of: pid)
         signalGroup(of: pid, SIGTERM)
         DispatchQueue.global().asyncAfter(deadline: .now() + grace) {
-            // Only while the leader is still running: once it has exited its number may be
-            // another program's already. What it started had the SIGTERM above.
-            if process.isRunning, process.processIdentifier == pid { signalGroup(of: pid, SIGKILL) }
+            killSurvivors(members)
+        }
+    }
+
+    /// A program in a process group, and when it started: together they say it is still
+    /// the same program, which its number alone does not.
+    struct GroupMember: Hashable, Sendable {
+        let pid: pid_t
+        let started: UInt64
+    }
+
+    /// The programs in the group `pgid` leads, the leader among them.
+    nonisolated static func groupMembers(of pgid: pid_t) -> [GroupMember] {
+        let capacity = 256
+        var pids = [pid_t](repeating: 0, count: capacity)
+        let bytes = pids.withUnsafeMutableBytes { buffer in
+            proc_listpids(UInt32(PROC_PGRP_ONLY), UInt32(pgid), buffer.baseAddress, Int32(buffer.count))
+        }
+        let count = max(0, Int(bytes) / MemoryLayout<pid_t>.size)
+        var found = pids.prefix(count).filter { $0 > 0 }
+        if !found.contains(pgid) { found.append(pgid) }
+        return found.compactMap { pid in startTime(of: pid).map { GroupMember(pid: pid, started: $0) } }
+    }
+
+    /// When `pid` started, in microseconds, or nil when there is no such program.
+    nonisolated static func startTime(of pid: pid_t) -> UInt64? {
+        var info = proc_bsdinfo()
+        let size = Int32(MemoryLayout<proc_bsdinfo>.size)
+        guard proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &info, size) == size else { return nil }
+        return UInt64(info.pbi_start_tvsec) * 1_000_000 + UInt64(info.pbi_start_tvusec)
+    }
+
+    /// SIGKILL to each of `members` still running as the program it was.
+    nonisolated static func killSurvivors(_ members: [GroupMember]) {
+        for member in members where startTime(of: member.pid) == member.started {
+            kill(member.pid, SIGKILL)
         }
     }
 
@@ -236,10 +275,11 @@ public final class ProcessTransport: AssistantTransport {
         let live = running.filter(\.isRunning)
         running = []
         guard !live.isEmpty else { return }
+        let members = live.flatMap { groupMembers(of: $0.processIdentifier) }
         for process in live { signalGroup(of: process.processIdentifier, SIGTERM) }
         let deadline = Date().addingTimeInterval(grace)
-        while Date() < deadline, live.contains(where: \.isRunning) { usleep(20_000) }
-        for process in live where process.isRunning { signalGroup(of: process.processIdentifier, SIGKILL) }
+        while Date() < deadline, members.contains(where: { startTime(of: $0.pid) == $0.started }) { usleep(20_000) }
+        killSurvivors(members)
     }
 
     /// The Terminal script that signs in to Claude with the program at `claude`. The path is
@@ -357,7 +397,10 @@ public final class ProcessTransport: AssistantTransport {
         guard let wanted = try? installStamp(in: directory),
               (try? String(contentsOf: directory.appendingPathComponent(installedMarker), encoding: .utf8)) == wanted
         else { return true }
+        // The Claude program comes in an optional package: an install that left it out
+        // (npm told to skip optional ones) is not finished, whatever the marker says.
         return !files.fileExists(atPath: directory.appendingPathComponent("node_modules/@anthropic-ai/claude-agent-sdk").path)
+            || claudeExecutable(in: directory) == nil
     }
 
     /// A digest of the package files in `directory`: what the marker holds after an install.
@@ -457,6 +500,8 @@ public final class ProcessTransport: AssistantTransport {
                 return
             }
             holder.hold(process)
+            // `npm ci` and the shell asked for Node are ended on quit too.
+            track(process)
             if let timeout {
                 DispatchQueue.global().asyncAfter(deadline: .now() + timeout) {
                     if process.isRunning { end(process, grace: 1) }

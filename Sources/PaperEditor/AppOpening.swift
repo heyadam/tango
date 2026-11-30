@@ -24,11 +24,11 @@ public final class TangoAppDelegate: NSObject, NSApplicationDelegate {
 @MainActor
 enum AppWindows {
     static var openWindow: OpenWindowAction? {
-        didSet { if openWindow != nil, ExtensionStore.shared.pendingOpen != nil { showExtensions() } }
+        didSet { if openWindow != nil, !ExtensionStore.shared.pendingOpens.isEmpty { showExtensions() } }
     }
 
     static func openExtension(_ url: URL) {
-        ExtensionStore.shared.pendingOpen = url
+        ExtensionStore.shared.pendingOpens.append(url)
         showExtensions()
     }
 

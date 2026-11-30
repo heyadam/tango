@@ -635,6 +635,12 @@ public final class DocumentStore {
         if interactiveBase == nil { interactiveBase = fullDocument }
     }
 
+    /// A gesture (a drag on the canvas or in the graph) starts: a change from a control
+    /// still waiting to end is ended now, so the two are undone apart.
+    public func beginGesture() {
+        if pendingEnd != nil { finishInteractive() }
+    }
+
     public func interactive(_ change: (inout Document) -> Void) {
         beginInteractive()
         let (after, settled, changed) = edited(fullDocument, lightly: true, change)

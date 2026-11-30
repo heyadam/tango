@@ -44,6 +44,8 @@ struct PlayerRoot: View {
     @State private var pairs = false
     /// The Mac sent a prototype while the pairing sheet was up: it plays once the sheet is
     /// gone, since UIKit drops a cover presented while a sheet is still being dismissed.
+    /// Whether the pairing sheet is on screen, until it has finished going away.
+    @State private var sheetUp = false
     @State private var playsAfterPairing = false
     /// Why a file opened from another app could not be played, shown over whatever is up.
     @State private var openProblem: String?
@@ -130,6 +132,7 @@ struct PlayerRoot: View {
                 .onGeometryChange(for: CGSize.self, of: \.size) { store.screen = $0 }
         }
         .sheet(isPresented: $pairs, onDismiss: {
+            sheetUp = false
             if playsAfterPairing, let live = store.live { play(live) }
             playsAfterPairing = false
         }) {
@@ -137,6 +140,7 @@ struct PlayerRoot: View {
                 store.pair(with: key)
                 pairs = false
             }
+            .onAppear { sheetUp = true }
         }
         .fullScreenCover(item: Binding(get: { playing }, set: { show($0) })) { playing in
             PlayingScreen(title: title(of: playing), host: playing.host, isActive: scenePhase == .active) { show(nil) }
@@ -158,7 +162,9 @@ struct PlayerRoot: View {
         // one already sent does not: closed, it stays closed, and its row brings it back.
         .onChange(of: store.live?.id) { _, id in
             if let live = store.live {
-                if pairs {
+                // Also while the sheet is still going away after the code was entered: a cover
+                // asked for during that is dropped by UIKit.
+                if pairs || sheetUp {
                     playsAfterPairing = true
                     pairs = false
                 } else {

@@ -164,7 +164,10 @@ public final class PlayerLibrary {
     /// and the files follow (`written()`); false only for an id that names no file. A
     /// write that fails takes the entry out again and says so in `problem`.
     @discardableResult
-    public func save(_ package: DocumentPackage, id: String, name: String, at date: Date = Date()) -> Bool {
+    public func save(
+        _ package: DocumentPackage, id: String, name: String, at date: Date = Date(),
+        afterWrite: (@MainActor (_ written: Bool) -> Void)? = nil
+    ) -> Bool {
         guard !safe(id).isEmpty else { return false }
         entries.removeAll { $0.id == id }
         entries.insert(Entry(id: id, name: name, saved: date), at: 0)
@@ -183,6 +186,7 @@ public final class PlayerLibrary {
                 return false
             }
         }, then: { [weak self] written in
+            afterWrite?(written)
             // A newer save of it, or its deletion, decides what is shown now.
             guard let self, self.saves[id] == save else { return }
             self.unwritten[id] = nil
@@ -221,11 +225,17 @@ public final class PlayerLibrary {
     public func add(fileAt url: URL) -> Entry? {
         let scoped = url.startAccessingSecurityScopedResource()
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-        // Deferred, so it is queued after the save's write.
-        defer { discardIfInboxCopy(url) }
-        guard let package = read(url) else { return nil }
+        guard let package = read(url) else {
+            discardIfInboxCopy(url)
+            return nil
+        }
         let id = "file-" + String(LinkCoding.hash((try? package.document.encoded()) ?? Data(UUID().uuidString.utf8)).prefix(24))
-        guard save(package, id: id, name: url.deletingPathExtension().lastPathComponent) else { return nil }
+        // The inbox copy goes only once the kept one is written: if keeping it fails (the
+        // phone is full), the file that came in is still there to try again.
+        let saved = save(package, id: id, name: url.deletingPathExtension().lastPathComponent) { [weak self] written in
+            if written { self?.discardIfInboxCopy(url) }
+        }
+        guard saved else { return nil }
         return entries.first
     }
 

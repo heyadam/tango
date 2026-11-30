@@ -238,6 +238,7 @@ final class DrawScript {
                 frames = context.objectForKeyedSubscript("everyFrame")?.toBool() ?? false
             }
         }
+        if failure != nil { function = nil }
         if cutOff {
             failure = Script.tooLong
             function = nil

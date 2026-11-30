@@ -819,4 +819,15 @@ import PaperModel
         let expanded = ComponentExpansion.expand(document)
         #expect(expanded.screen.flattened.count < 200_000)
     }
+
+    /// Few instances of a large component are as much as many of a small one.
+    @Test func manyLargeInstancesStopAtABudget() {
+        let views = (0..<1_000).map { _ in Layer(kind: .view) }
+        let definition = ComponentDefinition(name: "Big", root: Layer(name: "Big", kind: .view, children: views))
+        var document = Document()
+        document.components = [definition]
+        document.screen.children = (0..<1_000).map { _ in definition.instance() }
+        let expanded = ComponentExpansion.expand(document)
+        #expect(expanded.screen.flattened.count <= ComponentExpansion.mostCopied + 2_000)
+    }
 }

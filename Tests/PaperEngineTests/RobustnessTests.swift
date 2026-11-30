@@ -52,6 +52,32 @@ import PaperModel
         #expect(Date().timeIntervalSince(after) < 1)
     }
 
+    /// Writing last frame's outputs back can run a setter; one that never ends there once
+    /// went on stalling every frame.
+    @Test func aSetterThatNeverEndsStopsTheScriptForGood() {
+        var node = PatchNode(kind: PatchKind.javascript, position: .zero)
+        node.script = """
+        inputs = {}; outputs = {}; var stored = 0;
+        Object.defineProperty(outputs, "r", { enumerable: true, get: function () { return stored; }, set: function (v) { while (true) {} } });
+        everyFrame = true;
+        function evaluate(i, o) {}
+        """
+        let runtime = Runtime(document: Document(graph: Graph(nodes: [node])))
+        runtime.tick(dt: frame)
+        let after = Date()
+        runtime.advance(seconds: 0.5)
+        #expect(Date().timeIntervalSince(after) < 1)
+    }
+
+    /// A script whose top threw is not run either: it is half set up.
+    @Test func aScriptWhoseTopThrewIsNotRun() {
+        var node = PatchNode(kind: PatchKind.javascript, position: .zero)
+        node.script = "inputs = {}; outputs = {r: 0}; function evaluate(i, o) { o.r = 7; } throw new Error('broken');"
+        let runtime = Runtime(document: Document(graph: Graph(nodes: [node])))
+        runtime.tick(dt: frame)
+        #expect(runtime.outputValue(PortRef(node: node.id, port: "r"))?.numberValue != 7)
+    }
+
     /// A script cut off at its top may already have declared its function; it is not run.
     @Test func aScriptCutOffAtItsTopIsNeverRun() {
         var node = PatchNode(kind: PatchKind.javascript, position: .zero)

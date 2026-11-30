@@ -433,11 +433,9 @@ public struct ExtensionManagerView: View {
         } onCancellation: {
             linking = false
         }
-        .onChange(of: extensions.pendingOpen, initial: true) { _, url in
-            guard let url else { return }
-            extensions.pendingOpen = nil
-            open(url, links: false)
-        }
+        // Opened from the Finder: one review at a time, the next when this one closes.
+        .onChange(of: extensions.pendingOpens, initial: true) { reviewNextOpened() }
+        .onChange(of: review == nil) { reviewNextOpened() }
         .dropDestination(for: URL.self) { urls, _ in
             guard let url = urls.first else { return false }
             // What is dropped is installed. Linking is asked for by name.
@@ -471,6 +469,11 @@ public struct ExtensionManagerView: View {
     }
 
     /// Reads the folder at `url` and asks before installing it or linking it.
+    private func reviewNextOpened() {
+        guard review == nil, !extensions.pendingOpens.isEmpty else { return }
+        open(extensions.pendingOpens.removeFirst(), links: false)
+    }
+
     private func open(_ url: URL, links: Bool) {
         let access = SecurityScopedAccess(url)
         do {

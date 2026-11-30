@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import Testing
 import PaperEngine
@@ -507,6 +508,41 @@ import Synchronization
             if case let .text(text)? = layer.properties[.image] { text } else { nil }
         }
         #expect(images.count == 1 && images[0] != "photo.png")
+    }
+
+    /// Select All on the top level takes the screen's patch too. Cut once copied only the
+    /// free patches and deleted every view.
+    @Test func cuttingWithTheScreenSelectedCopiesTheViewsItDeletes() throws {
+        let store = DocumentStore()
+        let view = store.addLayer(.view, frame: CGRect(x: 0, y: 0, width: 10, height: 10))
+        let free = store.addPatch("add")
+        store.selectedNodes = Set(store.levelGraph.nodes.map(\.id))
+        #expect(store.cutSelectedPatches())
+        let data = try #require(NSPasteboard.general.data(forType: DocumentStore.pasteboardType))
+        let fragment = try JSONDecoder().decode(DocumentFragment.self, from: data)
+        #expect(fragment.layers.map(\.id) == [view])
+        #expect(store.document.layer(view) == nil)
+        #expect(store.document.graph.node(free) == nil)
+        #expect(store.document.graph.viewNode(layer: store.document.screen.id) != nil)
+    }
+
+    /// A drag begun while a color change is still ending is its own undo step.
+    @Test func aDragRightAfterAColorChangeIsUndoneApart() {
+        let (store, undo) = makeStore()
+        var id: LayerID!
+        step(undo) { id = store.addLayer(.view, frame: CGRect(x: 0, y: 0, width: 10, height: 10)) }
+        step(undo) {
+            store.setProperty(.opacity, of: id, to: .number(0.5), interactive: true)
+            store.endInteractiveSoon("Change Opacity")
+        }
+        step(undo) {
+            store.beginGesture()
+            store.setProperty(.position, of: id, to: .point(Point2(x: 40, y: 0)), interactive: true)
+            store.endInteractive("Move")
+        }
+        undo.undo()
+        #expect(store.document.layer(id)?.value(.position) == .point(Point2(x: 0, y: 0)))
+        #expect(store.document.layer(id)?.value(.opacity) == .number(0.5))
     }
 
     @Test func duplicatingPatchesKeepsTheCablesBetweenThem() {

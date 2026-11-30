@@ -246,13 +246,13 @@ public struct EditorView: View {
             // without changing what other windows open with.
             if !store.screens.isEmpty { store.showCanvasForThisDocument() }
         }
-        .onDisappear {
+        // No chat goes on answering, or keeps its Node program, and no agent edits a document,
+        // once its window is gone. Only when it closes: a window tab put behind another
+        // disappears too, and stays open for both.
+        .background(WindowCloseWatcher { [assistant, store] in
             OpenDocuments.shared.close(store)
-        }
-        // No chat goes on answering, or keeps its Node program, for a window that is gone.
-        // Only when it closes: a window tab put behind another disappears too, and its chats
-        // go on.
-        .background(WindowCloseWatcher { [assistant] in assistant.closeAll() })
+            assistant.closeAll()
+        })
         .onChange(of: documentName) { _, name in OpenDocuments.shared.open(store, name: name) }
         .onChange(of: appearsActive) { _, active in
             if active { OpenDocuments.shared.bringToFront(store) }

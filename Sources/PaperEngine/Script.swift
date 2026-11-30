@@ -197,6 +197,8 @@ public enum Script {
                     everyFrame = context.objectForKeyedSubscript("everyFrame")?.toBool() ?? false
                 }
             }
+            // A script whose top threw is half set up: its function is not run either.
+            if failure != nil, !cutOff { function = nil }
             if cutOff {
                 failure = Script.tooLong
                 function = nil
@@ -238,18 +240,20 @@ public enum Script {
             for (key, value) in zip(inputKeys, inputs) {
                 arguments.setObject(Instance.object(from: value, in: context), forKeyedSubscript: key as NSString)
             }
-            for (key, value) in zip(outputKeys, outputs) {
-                // Pulses start each run off; everything else starts where it was.
-                let start = value.type == .pulse ? Value.pulse(false) : value
-                outputsObject.setObject(Instance.object(from: start, in: context), forKeyedSubscript: key as NSString)
-            }
-
             // Each entry into the script has the time limit to itself. One that was cut
             // off leaves the script in no state to go on: it is not entered again.
             var cutOff = false
             func enter(_ body: () -> Void) {
                 guard !cutOff else { return }
                 if watchdog.run(body) { cutOff = true }
+            }
+            // Writing the outputs back can run the script too (a setter, a Proxy).
+            enter {
+                for (key, value) in zip(outputKeys, outputs) {
+                    // Pulses start each run off; everything else starts where it was.
+                    let start = value.type == .pulse ? Value.pulse(false) : value
+                    outputsObject.setObject(Instance.object(from: start, in: context), forKeyedSubscript: key as NSString)
+                }
             }
             if let host {
                 for reply in replies {

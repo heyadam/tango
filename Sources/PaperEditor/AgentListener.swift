@@ -58,6 +58,9 @@ nonisolated struct HTTPRequest: Equatable {
             headers[name] = line[line.index(after: colon)...].trimmingCharacters(in: .whitespaces)
         }
 
+        // HTTP/1.0 closes after its answer unless it asks to be kept open.
+        if start[2] == "HTTP/1.0", headers["connection"]?.lowercased() != "keep-alive" { headers["connection"] = "close" }
+
         let path = String(start[1].split(separator: "?", maxSplits: 1, omittingEmptySubsequences: false).first ?? "")
         if let encoding = headers["transfer-encoding"] {
             // Only chunked, and never with a length too: a request that says both is how one

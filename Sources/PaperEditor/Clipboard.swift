@@ -71,8 +71,10 @@ extension DocumentStore {
 
     private func fragment(ofLayers ids: Set<LayerID>, with free: [PatchNode]) -> DocumentFragment {
         let screen = document.screen
-        let chosen = ids.filter { id in
-            id != screen.id && !screen.path(to: id).dropLast().contains { ids.contains($0.id) }
+        // The screen itself is never copied, so it does not hide the views in it either.
+        let candidates = ids.subtracting([screen.id])
+        let chosen = candidates.filter { id in
+            !screen.path(to: id).dropLast().contains { candidates.contains($0.id) }
         }
         let layers = screen.flattened.filter { chosen.contains($0.id) }
         let inside = Set(layers.flatMap { $0.flattened.map(\.id) })
@@ -236,8 +238,18 @@ extension DocumentStore {
     /// and is not deleted as if it had been. False when nothing happened.
     @discardableResult
     func cutSelectedPatches() -> Bool {
-        guard copyToPasteboard(fragmentOfSelectedPatches()) else { return false }
-        deleteSelectedPatches()
+        let fragment = fragmentOfSelectedPatches()
+        guard copyToPasteboard(fragment) else { return false }
+        // Only what went to the pasteboard is deleted: a patch bound to a view left behind
+        // (or the screen's own patch) stays.
+        let copiedViews = Set(fragment.layers.map(\.id))
+        let copiedNodes = Set(fragment.nodes.map(\.id))
+        let doomed = selectedNodes.filter { id in
+            guard let node = document.graph.node(id) else { return false }
+            if node.kind == PatchKind.view { return node.layerID.map(copiedViews.contains) ?? false }
+            return copiedNodes.contains(id)
+        }
+        deletePatches(doomed)
         return true
     }
 

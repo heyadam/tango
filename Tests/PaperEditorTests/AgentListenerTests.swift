@@ -413,6 +413,20 @@ import Testing
         return Data(raw.utf8)
     }
 
+    /// HTTP/1.0 closes after its answer unless it asks to be kept open.
+    @Test func http10ClosesAfterItsAnswer() {
+        guard case let .request(plain, _) = HTTPRequest.parse(Data("GET /mcp HTTP/1.0\r\nHost: 127.0.0.1\r\n\r\n".utf8)) else {
+            Issue.record("not parsed")
+            return
+        }
+        #expect(plain.headers["connection"] == "close")
+        guard case let .request(kept, _) = HTTPRequest.parse(Data("GET /mcp HTTP/1.0\r\nHost: 127.0.0.1\r\nConnection: keep-alive\r\n\r\n".utf8)) else {
+            Issue.record("not parsed")
+            return
+        }
+        #expect(kept.headers["connection"] == "keep-alive")
+    }
+
     @Test func aChunkedBodyIsPutBackTogether() throws {
         let ping = #"{"jsonrpc":"2.0","id":1,"method":"ping"}"#
         let whole = chunked([String(ping.prefix(10)), String(ping.dropFirst(10))])
