@@ -33,7 +33,8 @@ import Testing
 
         #expect(HTTPRequest.parse(Data("hello\r\n\r\n".utf8)) == .invalid)
         #expect(HTTPRequest.parse(Data("POST /mcp HTTP/1.1\r\nContent-Length: -4\r\n\r\n".utf8)) == .invalid)
-        #expect(HTTPRequest.parse(Data("POST /mcp HTTP/1.1\r\nTransfer-Encoding: chunked\r\n\r\n".utf8)) == .invalid)
+        // A chunked body that has not arrived yet is waited for.
+        #expect(HTTPRequest.parse(Data("POST /mcp HTTP/1.1\r\nTransfer-Encoding: chunked\r\n\r\n".utf8)) == .incomplete)
     }
 
     @Test func onlyRequestsMeantForThisMacAreAnswered() throws {
@@ -401,5 +402,98 @@ import Testing
         dripTask.cancel()
         #expect(slowData.isEmpty)
         #expect(await waitUntil { listener.activeConnectionCount == 0 })
+    }
+
+    // MARK: - Chunked bodies and ports
+
+    private func chunked(_ chunks: [String], host: String = "127.0.0.1", trailers: String = "") -> Data {
+        var raw = "POST /mcp HTTP/1.1\r\nHost: \(host)\r\nContent-Type: application/json\r\nTransfer-Encoding: chunked\r\n\r\n"
+        for chunk in chunks { raw += String(chunk.utf8.count, radix: 16) + "\r\n" + chunk + "\r\n" }
+        raw += "0\r\n" + trailers + "\r\n"
+        return Data(raw.utf8)
+    }
+
+    @Test func aChunkedBodyIsPutBackTogether() throws {
+        let ping = #"{"jsonrpc":"2.0","id":1,"method":"ping"}"#
+        let whole = chunked([String(ping.prefix(10)), String(ping.dropFirst(10))])
+        guard case let .request(request, length) = HTTPRequest.parse(whole + Data("POST".utf8)) else {
+            Issue.record("not parsed")
+            return
+        }
+        #expect(length == whole.count)
+        #expect(String(decoding: request.body, as: UTF8.self) == ping)
+        // Every prefix is waited on, never refused.
+        for cut in stride(from: 1, to: whole.count, by: 3) {
+            #expect(HTTPRequest.parse(whole.prefix(cut)) == .incomplete, "cut at \(cut)")
+        }
+        // Extensions on the size line and trailers are allowed and left out of the body.
+        let size = String(ping.utf8.count, radix: 16).uppercased()
+        let extended = Data("POST /mcp HTTP/1.1\r\nHost: 127.0.0.1\r\nTransfer-Encoding: Chunked\r\n\r\n\(size);name=value\r\n\(ping)\r\n0\r\nX-Checksum: 1\r\n\r\n".utf8)
+        guard case let .request(withExtras, _) = HTTPRequest.parse(extended) else {
+            Issue.record("not parsed")
+            return
+        }
+        #expect(withExtras.body == Data(ping.utf8))
+
+        let head = "POST /mcp HTTP/1.1\r\nHost: 127.0.0.1\r\nTransfer-Encoding: chunked\r\n\r\n"
+        let refused = [
+            head + "zz\r\nhello\r\n0\r\n\r\n",       // not hex
+            head + "\r\nhello\r\n0\r\n\r\n",         // no size
+            head + "5\r\nhelloX\r\n0\r\n\r\n",       // a chunk longer than it said
+            head + "-5\r\nhello\r\n0\r\n\r\n",       // a sign
+            head + "fffffffff\r\n",                    // more digits than any allowed size
+            head + String(HTTPRequest.bodyLimit + 1, radix: 16) + "\r\n",   // over the limit at once
+            head + String(repeating: "1", count: HTTPRequest.chunkLineLimit + 10),   // a size line with no end
+            "POST /mcp HTTP/1.1\r\nHost: 127.0.0.1\r\nTransfer-Encoding: gzip, chunked\r\n\r\n0\r\n\r\n",
+        ]
+        for raw in refused {
+            #expect(HTTPRequest.parse(Data(raw.utf8)) == .invalid, "\(raw.prefix(120))")
+        }
+        // Chunks that together pass the limit are refused, though each is under it.
+        let half = String(HTTPRequest.bodyLimit / 2 + 1, radix: 16)
+        let filler = String(repeating: "a", count: HTTPRequest.bodyLimit / 2 + 1)
+        let tooMuch = Data((head + half + "\r\n" + filler + "\r\n" + half + "\r\n").utf8)
+        #expect(HTTPRequest.parse(tooMuch) == .invalid)
+    }
+
+    @Test func aChunkedRequestIsAnsweredOverTheWire() async throws {
+        let (listener, port) = try await startListener()
+        defer { listener.stop() }
+        let ping = #"{"jsonrpc":"2.0","id":9,"method":"ping"}"#
+        let client = try await connectClient(port: port)
+        defer { client.cancel() }
+        client.send(content: chunked([String(ping.prefix(7)), String(ping.dropFirst(7))], host: "127.0.0.1:\(port)"),
+                    contentContext: .finalMessage, isComplete: true, completion: .contentProcessed { _ in })
+        let (reply, _) = await readUntilClose(client)
+        let text = String(decoding: reply, as: UTF8.self)
+        #expect(text.hasPrefix("HTTP/1.1 200 OK\r\n"), "got: \(text)")
+        #expect(text.contains(#""id":9"#), "got: \(text)")
+    }
+
+    @Test func aPortInUseIsNotShared() async throws {
+        let (first, port) = try await startListener()
+        defer { first.stop() }
+        // A second copy of the app must not listen on the same port as the first.
+        let second = AgentListener(server: AgentServer(documents: OpenDocuments()))
+        defer { second.stop() }
+        var failed = false
+        second.onState = { state in
+            if case .failed = state { failed = true }
+        }
+        second.start(port: port)
+        #expect(await eventually { failed })
+    }
+
+    @Test func aServiceThatRunsOutOfPortsLetsItsListenerGo() async throws {
+        let (first, port) = try await startListener()
+        defer { first.stop() }
+        let service = AgentService(firstPort: port, retries: 0)
+        service.startIfEnabled()
+        #expect(await eventually {
+            if case .failed = service.state { return true }
+            return false
+        })
+        #expect(!service.hasListener)
+        #expect(service.port == nil)
     }
 }
