@@ -19,7 +19,7 @@ struct SceneSections: View {
                 SceneInputRow(store: store, layer: layer, key: SceneUse.Key(input: input.id), input: input, name: input.name)
             }
         } header: {
-            Text("Scene")
+            InspectorSectionHeader(title: "Scene", symbol: "cube")
         } footer: {
             Text(LayerRenderer.tracesRays
                 ? "Drawn in three dimensions over the view's fill and under the views inside it. With Ray Tracing on, things cast shadows and shiny ones mirror the others."
@@ -152,8 +152,7 @@ struct SceneInputRow: View {
                     store.setScenePort(key.port, of: layer.id, shown: !isShown)
                 }
             } label: {
-                Label(name, systemImage: isDriven ? "circle.fill" : isShown ? "circle.inset.filled" : "circle")
-                    .foregroundStyle(isDriven ? AnyShapeStyle(.tint) : AnyShapeStyle(.primary))
+                PortLabel(title: name, state: isDriven ? .driven : isShown ? .shown : .hidden)
             }
             .buttonStyle(.plain)
             .help(isDriven

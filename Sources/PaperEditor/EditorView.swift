@@ -76,6 +76,12 @@ public struct EditorView: View {
         fileURL?.deletingPathExtension().lastPathComponent ?? "Untitled"
     }
 
+    /// Matches the Viewer toggle icon to the active screen's device form factor.
+    private var viewerSymbol: String {
+        let size = store.document.screen.value(.size).sizeValue
+        return DeviceTemplate.matching(size) == .desktop ? "macwindow" : "iphone"
+    }
+
     /// `assistant` is given by `papertool`, to show conversations it has prepared.
     public init(
         store: DocumentStore, fileURL: URL? = nil, assistant: AssistantChats? = nil, extensions: ExtensionStore = .shared
@@ -108,18 +114,24 @@ public struct EditorView: View {
             .toolbar {
                 ToolbarItem {
                     Picker("Sidebar", selection: $store.sidebarMode) {
-                        Label("Views", systemImage: "list.bullet").tag(SidebarMode.views)
+                        Label("Views", systemImage: "square.3.layers.3d").tag(SidebarMode.views)
                         Label("Assistant", systemImage: "sparkles").tag(SidebarMode.assistant)
                     }
                     .pickerStyle(.segmented)
                     .labelStyle(.iconOnly)
                     .help("Show the views or the assistant (Option-Command-A)")
                 }
-                // In the place the outline's Group button has, so the switch does not move.
-                if store.sidebarMode == .assistant {
-                    ToolbarItem {
-                        // One button, as the outline has, so the switch does not move; the chats
-                        // themselves are listed above the transcript.
+                // One contextual button after the switch in either mode so the segmented control
+                // stays anchored in place when switching between Views and Assistant.
+                ToolbarItem {
+                    switch store.sidebarMode {
+                    case .views:
+                        Button("Group", systemImage: "folder.badge.plus") {
+                            store.groupSelectedLayers()
+                        }
+                        .disabled(store.selectedLayers.subtracting([store.document.screen.id]).isEmpty || store.selectionHasScreen)
+                        .help("Put the selected views in a new view (Command-G)")
+                    case .assistant:
                         Button("New Chat", systemImage: "square.and.pencil") { assistant.newChat() }
                             .disabled(assistant.current.isEmpty)
                             .help("Start another chat (Option-Command-N). The others keep going, and the document keeps every change.")
@@ -138,12 +150,12 @@ public struct EditorView: View {
             VSplitView {
                 if store.showsCanvas {
                     CanvasPane(store: store)
-                        .surfaceLabel("Canvas")
+                        .surfaceLabel("Canvas", symbol: "rectangle.dashed")
                         .frame(minWidth: 320, maxWidth: .infinity, minHeight: 160, idealHeight: 380, maxHeight: .infinity)
                 }
 
                 PatchPane(store: store)
-                    .surfaceLabel(store.showsCanvas ? "Patches" : "")
+                    .surfaceLabel(store.showsCanvas ? "Patches" : "", symbol: "point.3.connected.trianglepath.dotted")
                     .frame(minWidth: 320, maxWidth: .infinity, minHeight: 160, idealHeight: 420, maxHeight: .infinity)
 
                 // A shader's code stays open here while the Viewer runs it.
@@ -175,22 +187,24 @@ public struct EditorView: View {
             (store.scope.flatMap { store.fullDocument.component($0) }.map { ["Editing \($0.name)"] } ?? [])
                 + (store.openView != nil ? [store.openPath.map(\.name).joined(separator: " › ")] : [])
         ).joined(separator: ": "))
-        // Laid out as Origami lays out its toolbar: what to insert on the left beside the title,
-        // how the window is arranged and what plays in the middle, the Inspector on the right.
-        // The assistant's switch stays in the sidebar's part of the toolbar.
+        // Laid out with clear functional groups: insert beside the title, workspace controls
+        // and prototype playback separated in the middle, and the Inspector on the trailing edge.
+        // The sidebar's switch stays in the sidebar's own toolbar.
         .toolbar {
             // Going back out of a view is in the sidebar, above the outline.
             if store.scope != nil, store.openView == nil {
                 ToolbarItem(placement: .navigation) {
                     Button("Done", systemImage: "chevron.backward") { store.exitComponent() }
-                        .help("Finish editing this component")
+                        .labelStyle(.titleAndIcon)
+                        .tint(.accentColor)
+                        .help("Finish editing this component (Command-Escape)")
                 }
             }
             ToolbarItem(placement: .navigation) {
                 InsertMenu(store: store)
             }
-            ToolbarItemGroup(placement: .principal) {
-                if store.showsCanvas {
+            if store.showsCanvas {
+                ToolbarItem(placement: .principal) {
                     Picker("Tool", selection: $store.tool) {
                         Label("Select", systemImage: "cursorarrow").tag(CanvasTool.select)
                         Label("View", systemImage: "rectangle").tag(CanvasTool.view)
@@ -201,6 +215,9 @@ public struct EditorView: View {
                     .labelStyle(.iconOnly)
                     .help("Canvas tool: Select (V), View (R), Ellipse (O), Text (T)")
                 }
+                ToolbarSpacer(.fixed, placement: .principal)
+            }
+            ToolbarItemGroup(placement: .principal) {
                 Toggle("Canvas", systemImage: "rectangle.dashed", isOn: $store.showsCanvas)
                     .help("Show or hide the canvas: every screen side by side, to arrange views and draw flows between screens (Option-Command-C)")
                 Button("Fit", systemImage: "arrow.up.left.and.arrow.down.right") {
@@ -209,17 +226,23 @@ public struct EditorView: View {
                 }
                 .help("Fit the whole graph, and every screen on the canvas, in view")
             }
-            ToolbarItemGroup(placement: .principal) {
-                // The screen is sized for a device; a component's root is not a screen.
-                if store.scope == nil {
+            ToolbarSpacer(.fixed, placement: .principal)
+            // The screen is sized for a device; a component's root is not a screen.
+            if store.scope == nil {
+                ToolbarItem(placement: .principal) {
                     DevicePicker(store: store)
                 }
-                Toggle("Viewer", systemImage: "iphone", isOn: $store.showsViewer)
-                    .help("Show or hide the Viewer window")
-                Button("Restart", systemImage: "arrow.counterclockwise") {
+            }
+            ToolbarItemGroup(placement: .principal) {
+                Toggle("Viewer", systemImage: viewerSymbol, isOn: $store.showsViewer)
+                    .help("Show or hide the Viewer window (Option-Command-V)")
+                Button {
                     store.restartPrototype()
+                } label: {
+                    Label("Restart", systemImage: "arrow.counterclockwise")
+                        .symbolEffect(.rotate.counterClockwise, value: store.restartToken)
                 }
-                .help("Restart the prototype in the Viewer")
+                .help("Restart the prototype in the Viewer (Command-R)")
                 DeviceLinkButton(link: .shared)
             }
             ToolbarItem(placement: .primaryAction) {
@@ -374,13 +397,15 @@ struct ScriptEditor: View {
     }
 }
 
-/// The toolbar's Insert button: a click opens the Patch Library, its arrow lists views,
-/// components and a comment.
+/// The toolbar's Insert menu: opens the Patch Library or inserts views, components, a
+/// screen, or a comment directly.
 struct InsertMenu: View {
     let store: DocumentStore
 
     var body: some View {
         Menu {
+            Button("Patch Library…", systemImage: "plus.square.on.square") { store.requestPatchLibrary() }
+            Divider()
             AddViewMenu(store: store)
             ComponentMenu(store: store)
             Button("Screen", systemImage: screenSymbol) {
@@ -389,14 +414,12 @@ struct InsertMenu: View {
             }
             .disabled(store.scope != nil)
             Divider()
-            Button("Patch Library…", systemImage: "plus.square.on.square") { store.requestPatchLibrary() }
             Button("Comment", systemImage: "text.bubble") { store.addComment(at: store.freePatchPosition()) }
         } label: {
             Label("Insert", systemImage: "plus")
-        } primaryAction: {
-            store.requestPatchLibrary()
         }
-        .help("Find and add a view or a patch (Option-Space); the arrow lists views, components and a comment")
+        .menuIndicator(.hidden)
+        .help("Insert a view, component, screen, or patch (Option-Space for Patch Library)")
     }
 }
 
@@ -480,16 +503,24 @@ struct ComponentMenu: View {
 
 private struct SurfaceLabel: ViewModifier {
     let title: String
+    let symbol: String
 
     func body(content: Content) -> some View {
         content.overlay(alignment: .topLeading) {
             if !title.isEmpty {
-                Text(title)
-                .font(.caption.weight(.medium))
-                .foregroundStyle(.secondary)
+                HStack(spacing: 5) {
+                    if !symbol.isEmpty {
+                        Image(systemName: symbol)
+                            .font(.system(size: 10, weight: .semibold))
+                            .foregroundStyle(EditorColors.Text.secondary.swiftUI)
+                    }
+                    Text(title)
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(.secondary)
+                }
                 .padding(.horizontal, 10)
                 .padding(.vertical, 5)
-                .glassEffect()
+                .glassEffect(.regular, in: .capsule)
                 .padding(10)
                 .allowsHitTesting(false)
             }
@@ -499,8 +530,8 @@ private struct SurfaceLabel: ViewModifier {
 
 extension View {
     /// A small Liquid Glass caption naming a working surface.
-    func surfaceLabel(_ title: String) -> some View {
-        modifier(SurfaceLabel(title: title))
+    func surfaceLabel(_ title: String, symbol: String = "") -> some View {
+        modifier(SurfaceLabel(title: title, symbol: symbol))
     }
 }
 
@@ -724,24 +755,48 @@ struct EditorCommands: Commands {
 struct DevicePicker: View {
     let store: DocumentStore
 
+    private static func symbol(for template: DeviceTemplate) -> String {
+        template == .desktop ? "desktopcomputer" : "iphone"
+    }
+
     var body: some View {
         let size = store.document.screen.value(.size).sizeValue
         let current = DeviceTemplate.matching(size)
-        Picker("Device", selection: Binding(
-            get: { current },
-            set: { if let template = $0 { store.setDevice(template) } }
-        )) {
-            ForEach(DeviceTemplate.all) { template in
-                Text(template.name).tag(Optional(template))
+        let title = current?.name ?? "Custom \(size.width.whole) × \(size.height.whole)"
+        Menu {
+            Picker("Device", selection: Binding(
+                get: { current },
+                set: { if let template = $0 { store.setDevice(template) } }
+            )) {
+                ForEach(DeviceTemplate.all) { template in
+                    Label {
+                        Text(template.name)
+                        Text(template.dimensions)
+                    } icon: {
+                        Image(systemName: Self.symbol(for: template))
+                    }
+                    .tag(Optional(template))
+                }
+                if current == nil {
+                    Divider()
+                    Label("Custom \(size.width.whole) × \(size.height.whole)", systemImage: "aspectratio")
+                        .tag(DeviceTemplate?.none)
+                }
             }
-            if current == nil {
-                Divider()
-                Text("Custom \(size.width.whole) × \(size.height.whole)").tag(DeviceTemplate?.none)
+            .pickerStyle(.inline)
+            .labelsHidden()
+        } label: {
+            HStack(spacing: 5) {
+                Text(title)
+                Image(systemName: "chevron.up.chevron.down")
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(.secondary)
             }
+            .fixedSize()
+            .padding(.horizontal, 6)
         }
-        .pickerStyle(.menu)
-        .fixedSize()
-        .help("The device the screen is sized for")
+        .menuIndicator(.hidden)
+        .help("The device the screen is sized for (\(size.width.whole) × \(size.height.whole))")
     }
 }
 
