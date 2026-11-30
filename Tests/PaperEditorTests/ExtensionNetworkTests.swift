@@ -426,6 +426,9 @@ nonisolated final class Shared<Value: Sendable>: @unchecked Sendable {
         task.cancel()
         let cancelledAnswer = await task.value
         #expect(cancelledAnswer.error != nil)
-        #expect(MockProtocol.stopped.withLock { $0.contains(cancelToken) })
+        // URLSession stops the loading on its own queue, which can be just after the task
+        // has returned.
+        let stopped = await eventually(within: 10) { MockProtocol.stopped.withLock { $0.contains(cancelToken) } }
+        #expect(stopped)
     }
 }
