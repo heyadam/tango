@@ -76,12 +76,12 @@ final class ViewerDeckView: NSView {
             if let cell = slotCells.first(where: { $0.id == slot.id && $0.store === slot.store }) {
                 kept.append(cell)
             } else {
-                let viewer = ViewerView(store: slot.store, sendsRequests: sendsRequests)
+                // One camera and one microphone: they are the document's prototype's. The
+                // microphone is refused from the first frame, which runs as the Viewer is made.
+                let viewer = ViewerView(store: slot.store, sendsRequests: sendsRequests, usesMicrophone: false)
                 viewer.fillsWindow = true
                 viewer.keyLookup = keyLookup
-                // One camera and one microphone: they are the document's prototype's.
                 viewer.usesDevice = false
-                viewer.usesMicrophone = false
                 viewer.setActive(isActive)
                 let cell = ViewerDeckCell(id: slot.id, viewer: viewer)
                 cell.follow(slot.store) { [weak self] in

@@ -41,8 +41,12 @@ public final class ViewerView: NSView {
     /// `sendsRequests` off makes a Viewer whose Network Request patches never get an answer
     /// and send nothing, for pictures. It has to be decided here: the prototype's first
     /// frame, which may already ask for something, runs before this returns.
-    public init(store: DocumentStore, sendsRequests: Bool = true) {
+    ///
+    /// `usesMicrophone` off is for a prototype shown beside the document's own. It too is
+    /// decided here: a Transcribe patch whose Record is already on asks in the first frame.
+    public init(store: DocumentStore, sendsRequests: Bool = true, usesMicrophone: Bool = true) {
         self.store = store
+        self.usesMicrophone = usesMicrophone
         // On the screen the person asked to preview from, or the first.
         host = PrototypeHost(
             package: DocumentPackage(document: store.runtimeDocument, assets: store.assets),
@@ -197,8 +201,9 @@ public final class ViewerView: NSView {
 
     /// Whether AI patches here may record from the microphone. Off for a prototype shown
     /// beside the document's own in the Viewer (`usesDevice` covers the rest of the Mac's
-    /// hardware, which goes through `DeviceServices`).
-    public var usesMicrophone = true
+    /// hardware, which goes through `DeviceServices`). Set when the Viewer is made, before
+    /// its first frame runs.
+    public let usesMicrophone: Bool
 
     /// What an AI patch says when it asks for the microphone in such a prototype.
     static let noMicrophoneBeside = "The microphone is used by the document's own prototype only. Apply this one to record with it."

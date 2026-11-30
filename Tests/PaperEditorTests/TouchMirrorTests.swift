@@ -289,9 +289,23 @@ import PaperModel
         first.keyDown(with: keyEvent(.keyDown, "a"))
         run([first, second], 0.1)
         #expect(held())
+        // Even when the pointer has since moved over another prototype, which broadcasts too.
+        second.mouseMoved(with: event(.mouseMoved, outside, in: second))
         mirror.leave(first)
         run([second], 0.1)
         #expect(!held())
+    }
+
+    @Test func aTranscribePatchAlreadyRecordingGetsNoMicrophoneBesideTheDocument() throws {
+        let node = PatchNode(kind: "aiTranscribe", position: .zero, inputs: ["record": .bool(true)])
+        let document = PaperModel.Document(screen: Layer(name: "Screen", kind: .screen), graph: Graph(nodes: [node]))
+        let store = DocumentStore(package: DocumentPackage(document: document))
+        // Refused in the first frame, which runs as the Viewer is made.
+        let view = ViewerView(store: store, usesMicrophone: false)
+        defer { view.stop() }
+        for _ in 0..<4 { view.advance(by: 1.0 / 60) }
+        #expect(view.runtime.outputValue(PortRef(node: node.id, port: "error"))?.textValue == ViewerView.noMicrophoneBeside)
+        #expect(view.runtime.outputValue(PortRef(node: node.id, port: "recording"))?.boolValue == false)
     }
 
     @Test func aPictureOfTheRowTouchesNoViewerThatIsOpen() throws {
