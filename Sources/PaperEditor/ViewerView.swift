@@ -41,8 +41,12 @@ public final class ViewerView: NSView {
     /// `sendsRequests` off makes a Viewer whose Network Request patches never get an answer
     /// and send nothing, for pictures. It has to be decided here: the prototype's first
     /// frame, which may already ask for something, runs before this returns.
-    public init(store: DocumentStore, sendsRequests: Bool = true) {
+    ///
+    /// `usesMicrophone` off is for a prototype shown beside the document's own. It too is
+    /// decided here: a Transcribe patch whose Record is already on asks in the first frame.
+    public init(store: DocumentStore, sendsRequests: Bool = true, usesMicrophone: Bool = true) {
         self.store = store
+        self.usesMicrophone = usesMicrophone
         // On the screen the person asked to preview from, or the first.
         host = PrototypeHost(
             package: DocumentPackage(document: store.runtimeDocument, assets: store.assets),
@@ -81,12 +85,15 @@ public final class ViewerView: NSView {
             guard let self, self.usesDevice else { return }
             self.services?.perform(effect)
         }
-        for finger in agentFingers + [agentRest] {
+        for finger in agentFingers + [agentRest] + ghostFingers {
             finger.isHidden = true
             finger.borderWidth = 1.5
             finger.zPosition = 10
             layer?.addSublayer(finger)
         }
+        ghostPointerRing.isHidden = true
+        ghostPointerRing.zPosition = 10
+        layer?.addSublayer(ghostPointerRing)
         // AI patches: the service makes the call and reports back here. A Viewer for
         // pictures sends nothing, so they stay loading, as Network Request does.
         ai.deliver = { [weak self] id, update in
@@ -102,6 +109,12 @@ public final class ViewerView: NSView {
             // must not spend their credit, speak, or open the microphone.
             if self.isReplaying, request.phase == .send || request.phase == .startRecording {
                 self.runtime.update(ai: request.id, .failed(Self.notSentDuringReplay))
+                return
+            }
+            // One microphone, the document's prototype's: a prototype shown beside it
+            // must not open it, least of all by itself the moment it starts.
+            if !self.usesMicrophone, request.phase == .startRecording {
+                self.runtime.update(ai: request.id, .failed(Self.noMicrophoneBeside))
                 return
             }
             self.ai.handle(request)
@@ -186,6 +199,15 @@ public final class ViewerView: NSView {
         didSet { syncDevice() }
     }
 
+    /// Whether AI patches here may record from the microphone. Off for a prototype shown
+    /// beside the document's own in the Viewer (`usesDevice` covers the rest of the Mac's
+    /// hardware, which goes through `DeviceServices`). Set when the Viewer is made, before
+    /// its first frame runs.
+    public let usesMicrophone: Bool
+
+    /// What an AI patch says when it asks for the microphone in such a prototype.
+    static let noMicrophoneBeside = "The microphone is used by the document's own prototype only. Apply this one to record with it."
+
     private var isVisibleOnScreen: Bool {
         guard isActive, let window else { return false }
         return window.occlusionState.contains(.visible)
@@ -228,6 +250,7 @@ public final class ViewerView: NSView {
     /// requests in flight, display link, active recording, event monitors and observers.
     /// The store's live values and replays pass to the Viewer opened before it, if any.
     public func stop() {
+        mirror?.leave(self)
         isActive = false
         releasePressedKeys()
         services?.stop()
@@ -425,7 +448,7 @@ public final class ViewerView: NSView {
         // the GPU to finish it, unless it is being recorded, which reads it back at once.
         advance(by: dt, recordingAt: CACurrentMediaTime() - recordingStart, waits: recorder != nil)
         // A touch that just lifted is still fading out of the recording.
-        if !runtime.needsAnotherFrame, lifted == nil, !isReplaying, agentFade == nil, queuedTouches.isEmpty {
+        if !runtime.needsAnotherFrame, lifted == nil, !isReplaying, agentFade == nil, ghostFade == nil, queuedTouches.isEmpty {
             link.isPaused = true
         }
     }
@@ -443,7 +466,8 @@ public final class ViewerView: NSView {
             host.step(dt: dt, waits: waits)
         }
         // What a `tap(at:)` has still to send, seen on the next frame.
-        if !queuedTouches.isEmpty { runtime.send(queuedTouches.removeFirst()) }
+        if !queuedTouches.isEmpty { sendInput(queuedTouches.removeFirst()) }
+        fadeGhosts(dt)
         // Only the Viewer whose runtime the store shows feeds the patch graph its frames.
         if store.runtime === runtime { store.frameDidTick() }
         if let recorder, let layer {
@@ -456,6 +480,11 @@ public final class ViewerView: NSView {
             CATransaction.begin()
             CATransaction.setDisableActions(true)
             secondFinger.isHidden = true
+            // Mirrored fingers are touches too: a movie without touches shows none of them.
+            if !recordsTouches {
+                for finger in ghostFingers { finger.isHidden = true }
+                ghostPointerRing.isHidden = true
+            }
             for (finger, touch) in zip([firstFinger, recordedTwin], touches) {
                 style(finger, pressed: true)
                 finger.position = touch.position
@@ -470,6 +499,7 @@ public final class ViewerView: NSView {
             recordedTwin.isHidden = true
             secondFinger.isHidden = !twinShown
             CATransaction.commit()
+            if !recordsTouches { drawGhosts() }
         }
     }
 
@@ -547,7 +577,7 @@ public final class ViewerView: NSView {
     /// `ViewerSnapshot`, so a tap here does what the assistant's tap did there.
     public func tap(at point: Point2) {
         if queuedTouches.isEmpty {
-            runtime.send(.touchDown(point))
+            sendInput(.touchDown(point))
         } else {
             queuedTouches.append(.touchDown(point))
         }
@@ -559,6 +589,237 @@ public final class ViewerView: NSView {
     /// Where a point of the screen is in this view.
     private func viewPoint(_ point: Point2) -> CGPoint {
         CGPoint(x: origin.x + point.x * scale, y: bounds.height - (origin.y + point.y * scale))
+    }
+
+    // MARK: Mirrored touches
+
+    /// Passes the person's touches on to the other Viewers of the deck this one is in.
+    weak var mirror: TouchMirror?
+
+    /// Whether the person is holding something here now: a finger, a pinch, a key.
+    var holdsInput: Bool {
+        isTouching || secondFingerDown || isMagnifying || isRotating || !pressedKeys.isEmpty
+    }
+
+    /// The setting for whether touches are mirrored across the prototypes in the Viewer.
+    public static let mirrorsTouchesKey = TouchMirror.key
+
+    /// Something the person did to this prototype: it is told, and so are the others
+    /// shown beside it.
+    private func sendInput(_ event: InputEvent) {
+        runtime.send(event)
+        mirror?.broadcast(event, from: self)
+    }
+
+    /// The fingers held down here by a touch on another prototype, by the id each was
+    /// sent with, in this prototype's screen points.
+    private var ghostDown: [Int: Point2] = [:]
+    private var ghostHovers = false
+    private var ghostPinches = false
+    /// The keys held down here by another prototype's keyboard.
+    private var ghostKeys: Set<String> = []
+    /// Where mirrored fingers just lifted, and how much of their fade is left.
+    private var ghostFade: (positions: [CGPoint], left: Double)?
+    private let ghostFingers = [CALayer(), CALayer()]
+    /// Where the person's pointer rests over another prototype without touching, in this
+    /// prototype's screen points: drawn as a dotted ring, whether or not anything here
+    /// listens for a pointer.
+    private var ghostPointer: Point2?
+    private let ghostPointerRing = CAShapeLayer()
+
+    /// Where the mirrored pointer is drawn now, in view coordinates, for tests.
+    var ghostPointerPosition: CGPoint? { ghostPointerRing.isHidden ? nil : ghostPointerRing.position }
+
+    /// Where mirrored fingers are drawn now, in view coordinates, for tests.
+    var ghostFingerPositions: [CGPoint] {
+        ghostFingers.filter { !$0.isHidden }.map(\.position)
+    }
+
+    /// What the person did to another prototype of the deck, done here too. `screen` is
+    /// that prototype's size: a point keeps its place across the screen when the two differ.
+    func receiveMirrored(_ event: InputEvent, onScreenOf screen: CGSize) {
+        // The prototype is the person's first, here as in the one they are touching:
+        // nothing new starts under their own fingers. What ends does end, or a finger or
+        // key held from before would stay held for good.
+        if isTouching || isMagnifying || isRotating {
+            switch event {
+            case .touchEnded, .touchUp, .touchCancelled, .pinchEnded, .keyUp, .hover(.none): break
+            default: return
+            }
+        }
+        let mine = host.screenSize
+        func here(_ point: Point2) -> Point2 {
+            guard screen.width > 0, screen.height > 0, screen != mine else { return point }
+            return Point2(x: point.x * mine.width / screen.width, y: point.y * mine.height / screen.height)
+        }
+        let mapped: InputEvent
+        switch event {
+        case let .touchBegan(id, point):
+            mapped = .touchBegan(id: id, here(point))
+            ghostDown[id] = here(point)
+            ghostFade = nil
+            followPointer(id, here(point))
+        case let .touchDown(point):
+            mapped = .touchBegan(id: 0, here(point))
+            ghostDown[0] = here(point)
+            ghostFade = nil
+        case let .touchChanged(id, point):
+            guard ghostDown[id] != nil else { return }
+            mapped = .touchChanged(id: id, here(point))
+            ghostDown[id] = here(point)
+            followPointer(id, here(point))
+        case let .touchMoved(point):
+            guard ghostDown[0] != nil else { return }
+            mapped = .touchChanged(id: 0, here(point))
+            ghostDown[0] = here(point)
+        case let .touchEnded(id, point):
+            guard ghostDown[id] != nil else { return }
+            mapped = .touchEnded(id: id, here(point))
+            liftGhost(id)
+        case let .touchUp(point):
+            guard ghostDown[0] != nil else { return }
+            mapped = .touchEnded(id: 0, here(point))
+            liftGhost(0)
+        case let .touchCancelled(id):
+            guard ghostDown[id] != nil else { return }
+            mapped = event
+            liftGhost(id)
+        case let .hover(point):
+            // The pointer is shown wherever it is. Only a prototype with a Hover patch
+            // hears of it, as with its own, and not while the assistant is showing
+            // something: a pointer drifting past is not the person taking over.
+            ghostPointer = point.map(here)
+            drawGhosts()
+            guard !isReplaying, runtime.usesHover, point != nil || ghostHovers else { return }
+            ghostHovers = point != nil
+            runtime.send(.hover(ghostPointer))
+            wake()
+            return
+        case let .pinchBegan(point):
+            mapped = .pinchBegan(here(point))
+            ghostPinches = true
+        case .pinchChanged:
+            guard ghostPinches else { return }
+            mapped = event
+        case .pinchEnded:
+            guard ghostPinches else { return }
+            mapped = event
+            ghostPinches = false
+        case let .keyDown(key):
+            mapped = event
+            ghostKeys.insert(key)
+        case let .keyUp(key):
+            guard ghostKeys.remove(key) != nil else { return }
+            mapped = event
+        case .text, .deleteBackward, .submit:
+            mapped = event
+        }
+        // What the assistant was showing here ends, as it does where the person touches.
+        cancelReplay()
+        runtime.send(mapped)
+        drawGhosts()
+        wake()
+    }
+
+    /// Lets go of everything a touch on another prototype holds here: that Viewer left,
+    /// or mirroring was switched off.
+    func dropMirrored() {
+        guard !ghostDown.isEmpty || ghostHovers || ghostPinches || ghostPointer != nil || !ghostKeys.isEmpty else { return }
+        ghostPointer = nil
+        // A key held there would stay held here for good: its release is never mirrored now.
+        for key in ghostKeys.sorted() { runtime.send(.keyUp(key)) }
+        ghostKeys = []
+        for id in ghostDown.keys.sorted() {
+            runtime.send(.touchCancelled(id: id))
+            liftGhost(id)
+        }
+        if ghostHovers { runtime.send(.hover(nil)) }
+        if ghostPinches { runtime.send(.pinchEnded) }
+        ghostHovers = false
+        ghostPinches = false
+        drawGhosts()
+        wake()
+    }
+
+    /// The mouse's finger moved while pressing: the pointer is there when it lifts.
+    private func followPointer(_ id: Int, _ point: Point2) {
+        if id == 0, ghostPointer != nil { ghostPointer = point }
+    }
+
+    /// A mirrored finger lifted: it fades where it was, so a quick tap can be seen.
+    private func liftGhost(_ id: Int) {
+        guard let point = ghostDown.removeValue(forKey: id) else { return }
+        // Two fingers lifting together fade together.
+        let fading = ghostFade.map { $0.left == Self.touchLinger ? $0.positions : [] } ?? []
+        ghostFade = (fading + [viewPoint(point)], Self.touchLinger)
+    }
+
+    /// Moves the fade of lifted mirrored fingers on by `dt`.
+    private func fadeGhosts(_ dt: Double) {
+        guard var fade = ghostFade else { return }
+        fade.left -= dt
+        ghostFade = fade.left > 0 ? fade : nil
+        drawGhosts()
+    }
+
+    /// Draws the mirrored fingers as they are now.
+    private func drawGhosts() {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        var touches: [(CGPoint, Double)] = ghostDown.sorted { $0.key < $1.key }.map { (viewPoint($0.value), 1) }
+        if touches.isEmpty, let fade = ghostFade {
+            touches = fade.positions.map { ($0, max(fade.left / Self.touchLinger, 0)) }
+        }
+        for (index, finger) in ghostFingers.enumerated() {
+            guard index < touches.count else {
+                finger.isHidden = true
+                continue
+            }
+            styleGhost(finger)
+            finger.position = touches[index].0
+            finger.opacity = Float(touches[index].1)
+            finger.isHidden = false
+        }
+        // The pointer shows while no finger is down; pressing, the finger's ring stands for it.
+        if let ghostPointer, ghostDown.isEmpty {
+            styleGhostPointer()
+            ghostPointerRing.position = viewPoint(ghostPointer)
+            ghostPointerRing.isHidden = false
+        } else {
+            ghostPointerRing.isHidden = true
+        }
+        CATransaction.commit()
+    }
+
+    /// A dotted ring the size of the resting touch cursor: the pointer over another
+    /// prototype, near the screen and not on it.
+    private func styleGhostPointer() {
+        let diameter: CGFloat = 32
+        let ring = ghostPointerRing
+        guard ring.path == nil else { return }
+        ring.bounds = CGRect(x: 0, y: 0, width: diameter, height: diameter)
+        ring.path = CGPath(ellipseIn: ring.bounds.insetBy(dx: 1, dy: 1), transform: nil)
+        ring.fillColor = NSColor(white: 1, alpha: 0.08).cgColor
+        ring.strokeColor = NSColor(white: 1, alpha: 0.95).cgColor
+        ring.lineWidth = 2
+        ring.lineDashPattern = [3, 3]
+        ring.shadowColor = NSColor.black.cgColor
+        ring.shadowOpacity = 0.45
+        ring.shadowRadius = 3
+        ring.shadowOffset = .zero
+    }
+
+    /// A hollow ring: the person's own finger, echoed from the prototype they are touching.
+    /// Not the solid grey of a finger in a recording, nor the accent color of the assistant's.
+    private func styleGhost(_ finger: CALayer) {
+        style(finger, pressed: true)
+        finger.backgroundColor = NSColor(white: 1, alpha: 0.18).cgColor
+        finger.borderColor = NSColor(white: 1, alpha: 0.95).cgColor
+        finger.borderWidth = 2
+        finger.shadowColor = NSColor.black.cgColor
+        finger.shadowOpacity = 0.45
+        finger.shadowRadius = 3
+        finger.shadowOffset = .zero
     }
 
     // MARK: The assistant's touches
@@ -615,6 +876,8 @@ public final class ViewerView: NSView {
         // The prototype is the person's first: not while they are touching it, and not in
         // a Viewer that is out of sight, where it would sit waiting to play later.
         guard !isTouching, !secondFingerDown, !isMagnifying, !isRotating else { return }
+        // Nor while they are touching it through another prototype in the deck.
+        guard ghostDown.isEmpty, !ghostPinches else { return }
         if let window, !window.isVisible { return }
         guard !isReplaying else {
             waitingReplay = steps
@@ -886,6 +1149,10 @@ public final class ViewerView: NSView {
     /// moving the pointer over any other prototype costs no frames.
     private func hover(_ point: Point2?) {
         // The person's pointer drifting over the Viewer is not part of what is being shown.
+        // The others are told wherever the pointer is, replay here or not (one that began
+        // under the pointer must not leave it resting in them for good), and whatever this
+        // prototype uses: another may have a Hover patch when this one has none.
+        mirror?.broadcast(.hover(point), from: self)
         guard !isReplaying else { return }
         guard runtime.usesHover else { return }
         runtime.send(.hover(point))
@@ -988,13 +1255,13 @@ public final class ViewerView: NSView {
         if !wasPinching {
             pinchScale = 1
             pinchRotation = 0
-            runtime.send(.pinchBegan(artboardPoint(event)))
+            sendInput(.pinchBegan(artboardPoint(event)))
         }
         change()
-        runtime.send(.pinchChanged(scale: pinchScale, rotation: pinchRotation))
+        sendInput(.pinchChanged(scale: pinchScale, rotation: pinchRotation))
         if event.phase.contains(.ended) || event.phase.contains(.cancelled) {
             active = false
-            if !isMagnifying, !isRotating { runtime.send(.pinchEnded) }
+            if !isMagnifying, !isRotating { sendInput(.pinchEnded) }
         }
         wake()
     }
@@ -1023,12 +1290,12 @@ public final class ViewerView: NSView {
         showTouchCursor()
         let location = convert(event.locationInWindow, from: nil)
         pointer = location
-        runtime.send(.touchBegan(id: 0, artboardPoint(event)))
+        sendInput(.touchBegan(id: 0, artboardPoint(event)))
         if event.modifierFlags.contains(.option) {
             // Two fingers come down: the pointer's and its mirror image.
             secondFingerDown = true
             placeSecondFinger()
-            runtime.send(.touchBegan(id: 1, artboardPoint(view: TwoFingerGesture.mirror(of: location, through: currentPivot))))
+            sendInput(.touchBegan(id: 1, artboardPoint(view: TwoFingerGesture.mirror(of: location, through: currentPivot))))
         }
         wake()
     }
@@ -1036,12 +1303,12 @@ public final class ViewerView: NSView {
     public override func mouseDragged(with event: NSEvent) {
         showTouchCursor()
         let location = convert(event.locationInWindow, from: nil)
-        runtime.send(.touchChanged(id: 0, artboardPoint(event)))
+        sendInput(.touchChanged(id: 0, artboardPoint(event)))
         if secondFingerDown {
             // The twin mirrors the pointer; with Shift the pivot comes along instead, and
             // the two fingers pan side by side.
             trackFingers(to: location, modifiers: event.modifierFlags)
-            runtime.send(.touchChanged(id: 1, artboardPoint(view: TwoFingerGesture.mirror(of: location, through: currentPivot))))
+            sendInput(.touchChanged(id: 1, artboardPoint(view: TwoFingerGesture.mirror(of: location, through: currentPivot))))
         } else {
             pointer = location
         }
@@ -1055,8 +1322,8 @@ public final class ViewerView: NSView {
             let twin = TwoFingerGesture.mirror(of: location, through: currentPivot)
             fingersLifted([location, twin])
             secondFingerDown = false
-            runtime.send(.touchEnded(id: 0, artboardPoint(event)))
-            runtime.send(.touchEnded(id: 1, artboardPoint(view: twin)))
+            sendInput(.touchEnded(id: 0, artboardPoint(event)))
+            sendInput(.touchEnded(id: 1, artboardPoint(view: twin)))
             window?.invalidateCursorRects(for: self)
             trackFingers(to: convert(event.locationInWindow, from: nil), modifiers: event.modifierFlags)
             wake()
@@ -1071,7 +1338,7 @@ public final class ViewerView: NSView {
         window?.invalidateCursorRects(for: self)
         pointer = location
         fingersLifted([location])
-        runtime.send(.touchEnded(id: 0, artboardPoint(event)))
+        sendInput(.touchEnded(id: 0, artboardPoint(event)))
         wake()
     }
 
@@ -1098,13 +1365,13 @@ public final class ViewerView: NSView {
         guard !event.modifierFlags.contains(.control), let characters = event.characters,
               let first = characters.unicodeScalars.first else { return true }
         switch Int(first.value) {
-        case 0x0D, 0x03: if !event.isARepeat { runtime.send(.submit) }
-        case 0x7F, 0x08: runtime.send(.deleteBackward)
+        case 0x0D, 0x03: if !event.isARepeat { sendInput(.submit) }
+        case 0x7F, 0x08: sendInput(.deleteBackward)
         // Arrows, function keys and Forward Delete: the caret is always at the end.
         case 0xF700...0xF8FF: break
         default:
             let printable = String(String.UnicodeScalarView(characters.unicodeScalars.filter { $0.value >= 0x20 && $0.value != 0x7F }))
-            if !printable.isEmpty { runtime.send(.text(printable)) }
+            if !printable.isEmpty { sendInput(.text(printable)) }
         }
         wake()
         return true
@@ -1118,7 +1385,7 @@ public final class ViewerView: NSView {
         let line = text.split(whereSeparator: \.isNewline).joined(separator: " ")
         let printable = String(String.UnicodeScalarView(line.unicodeScalars.filter { $0.value >= 0x20 && $0.value != 0x7F }).prefix(5000))
         guard !printable.isEmpty else { return }
-        runtime.send(.text(printable))
+        sendInput(.text(printable))
         wake()
     }
 
@@ -1132,20 +1399,20 @@ public final class ViewerView: NSView {
     func cancelTouches() {
         if isTouching {
             isTouching = false
-            runtime.send(.touchCancelled(id: 0))
-            if secondFingerDown { runtime.send(.touchCancelled(id: 1)) }
+            sendInput(.touchCancelled(id: 0))
+            if secondFingerDown { sendInput(.touchCancelled(id: 1)) }
             secondFingerDown = false
         }
         if isMagnifying || isRotating {
             isMagnifying = false
             isRotating = false
-            runtime.send(.pinchEnded)
+            sendInput(.pinchEnded)
         }
     }
 
     private func releasePressedKeys() {
         guard !pressedKeys.isEmpty else { return }
-        for key in pressedKeys.sorted() { runtime.send(.keyUp(key)) }
+        for key in pressedKeys.sorted() { sendInput(.keyUp(key)) }
         pressedKeys.removeAll()
     }
 
@@ -1158,14 +1425,14 @@ public final class ViewerView: NSView {
         }
         if !event.isARepeat {
             pressedKeys.insert(key)
-            runtime.send(.keyDown(key))
+            sendInput(.keyDown(key))
         }
         wake()
     }
 
     public override func keyUp(with event: NSEvent) {
         guard let key = keyName(event), pressedKeys.remove(key) != nil else { return }
-        runtime.send(.keyUp(key))
+        sendInput(.keyUp(key))
         wake()
     }
 }

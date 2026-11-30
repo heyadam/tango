@@ -81,10 +81,16 @@ private struct AgentCard: View {
     @State private var isHovered = false
 
     private var applied: Bool { team.isApplied(run) }
+    /// Whether its prototype has a place in the Viewer's row.
+    private var inViewer: Bool { team.canShowInViewer(run) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Button { isEnlarged = true } label: {
+            // A variation runs in the Viewer, beside the others: its picture brings it back
+            // there. A part has no slot, so its picture is only made larger.
+            Button {
+                if inViewer { team.showInViewer(run) } else { isEnlarged = true }
+            } label: {
                 ZStack {
                     RoundedRectangle(cornerRadius: 8, style: .continuous)
                         .fill(AssistantStyle.previewWell)
@@ -95,7 +101,7 @@ private struct AgentCard: View {
                 .frame(maxWidth: .infinity)
                 .overlay(alignment: .topTrailing) {
                     if isHovered, run.picture != nil {
-                        Image(systemName: "arrow.up.left.and.arrow.down.right")
+                        Image(systemName: inViewer ? "play.rectangle.on.rectangle" : "arrow.up.left.and.arrow.down.right")
                             .font(.system(size: 8.5, weight: .semibold))
                             .foregroundStyle(.white)
                             .padding(4.5)
@@ -118,7 +124,7 @@ private struct AgentCard: View {
                 .contentShape(.rect)
             }
             .buttonStyle(.plain)
-            .help("Click to enlarge preview")
+            .help(inViewer ? "Show this prototype in the Viewer, to try beside the others" : "Click to enlarge preview")
             .popover(isPresented: $isEnlarged, arrowEdge: .trailing) {
                 popoverContent
             }

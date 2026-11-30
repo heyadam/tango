@@ -334,6 +334,7 @@ private struct ViewerPane: View {
             // The Viewer floats above everything, so it steps aside for the script editor.
             // and for an extension's review sheet.
             shown: store.showsViewer && store.editingScript == nil && !coveredBySheet,
+            slots: store.viewerDeck.slots,
             keys: extensions.keys
         )
     }
@@ -565,6 +566,7 @@ struct EditorCommands: Commands {
     @Environment(\.openWindow) private var openWindow
     @AppStorage(ViewerView.recordsTouchesKey) private var recordsTouches = true
     @AppStorage(ViewerView.showsAssistantTouchesKey) private var showsAssistantTouches = true
+    @AppStorage(ViewerView.mirrorsTouchesKey) private var mirrorsTouches = true
 
     /// The document the commands act on: the focused one, or while the Viewer has focus,
     /// the one it belongs to.
@@ -732,6 +734,7 @@ struct EditorCommands: Commands {
             Divider()
             Toggle("Show Touches in Recordings", isOn: $recordsTouches)
             Toggle("Show Assistant Using the Prototype", isOn: $showsAssistantTouches)
+            Toggle("Mirror Touches Across Prototypes", isOn: $mirrorsTouches)
         }
     }
 

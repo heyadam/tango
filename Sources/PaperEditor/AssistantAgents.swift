@@ -183,6 +183,66 @@ public final class AgentTeam: Identifiable, Equatable {
             )
         }
         for run in runs { watch(run) }
+        showInViewer()
+    }
+
+    // MARK: In the Viewer
+
+    /// Who the team's slots in the Viewer belong to.
+    private var deckOwner: String { "agents-\(id.uuidString)" }
+
+    /// The id of a run's slot in the document's Viewer.
+    func slotID(of run: AgentRun) -> String { "\(deckOwner)-\(run.id)" }
+
+    /// Puts each variation in the document's Viewer window, running beside the document's
+    /// own prototype from the moment its agent starts, in place of an earlier team's. The
+    /// Viewer is shown if it was put away. Parts are pieces of one build, with nothing to
+    /// compare, and get none.
+    private func showInViewer() {
+        guard mode == .variations, !runs.isEmpty else { return }
+        let deck = parent.viewerDeck
+        deck.removeOwned()
+        for run in runs {
+            // Each starts on the screen the document is being previewed from.
+            run.store.previewScreen = parent.previewScreen
+            deck.add(ViewerSlot(
+                id: slotID(of: run), title: run.name, store: run.store, owner: deckOwner,
+                status: { [weak run] in
+                    guard let run else { return nil }
+                    switch run.state {
+                    case .working: return run.session.status.isEmpty ? "Working…" : run.session.status
+                    case .failed: return "Could not finish"
+                    case .stopped: return "Stopped"
+                    case .done: return nil
+                    }
+                },
+                isWorking: { [weak run] in run?.state == .working },
+                action: ViewerSlot.Action(
+                    title: "Apply",
+                    help: "Put this prototype in place of the document. One Undo takes it back.",
+                    isEnabled: { [weak self, weak run] in
+                        guard let self, let run else { return false }
+                        return run.state != .working && run.hasChanges && !self.isApplied(run)
+                    },
+                    run: { [weak self, weak run] in
+                        guard let self, let run else { return }
+                        self.apply(run)
+                    }
+                )
+            ))
+        }
+        parent.showsViewer = true
+    }
+
+    /// Whether a run's prototype can be shown in the Viewer: its slot is there, open or
+    /// closed by the person.
+    public func canShowInViewer(_ run: AgentRun) -> Bool { parent.viewerDeck.has(id: slotID(of: run)) }
+
+    /// Brings a run's prototype back into the Viewer if the person closed it there, and
+    /// the Viewer back if it was put away.
+    public func showInViewer(_ run: AgentRun) {
+        guard parent.viewerDeck.show(id: slotID(of: run)) else { return }
+        parent.showsViewer = true
     }
 
     /// Follows a run, so the team says when the last of them has stopped.
@@ -221,10 +281,12 @@ public final class AgentTeam: Identifiable, Equatable {
         for run in runs { run.stop() }
     }
 
-    /// Lets go of every agent's line. Their copies and pictures stay.
+    /// Lets go of every agent's line and takes their prototypes out of the Viewer. Their
+    /// copies and pictures stay.
     func close() {
         onIdle = nil
         for run in runs { run.close() }
+        parent.viewerDeck.removeAll(owner: deckOwner)
     }
 
     /// What an agent is told: its brief, and that it works alone on a copy.
@@ -406,7 +468,7 @@ enum AgentTools {
     static let tools: [(name: String, description: String, parameters: Any)] = [
         (
             run,
-            "Start up to \(AgentTeam.most) agents that work at the same time, each on a private copy of the prototype as it is now. Returns when all have finished, with each agent's id, what it says it built, and a picture of its prototype. The person sees a card for each while it works.",
+            "Start up to \(AgentTeam.most) agents that work at the same time, each on a private copy of the prototype as it is now. Returns when all have finished, with each agent's id, what it says it built, and a picture of its prototype. The person sees a card for each while it works, and with variations each agent's prototype running live in their Viewer beside their own, where a touch on one is mirrored to the others.",
             [
                 "type": "object",
                 "properties": [
@@ -485,7 +547,9 @@ enum AgentTools {
         - When they finish, look at the pictures. `message_agent` sends one a follow-up, to fix \
         what is off or push a promising take further.
         - Unless the person asked you to choose, do not adopt: say in a line each how the takes \
-        differ and which you would pick and why, and let them apply one from its card. \
+        differ and which you would pick and why, and let them apply one from its card. The \
+        variations are already running side by side in their Viewer, so point them at what to \
+        try there (a tap, a drag) to feel the difference; never tell them to open one. \
         `adopt_agent` when they asked you to pick the best, or told you which. After adopting \
         you can go on editing the document yourself.
         """

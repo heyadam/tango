@@ -427,6 +427,21 @@ case "editor":
     guard let bitmap = host.bitmapImageRepForCachingDisplay(in: host.bounds) else { fail("Could not create bitmap") }
     appearance.performAsCurrentDrawingAppearance { host.cacheDisplay(in: host.bounds, to: bitmap) }
     writePNG(bitmap, to: arguments[2])
+    // --viewer is a second picture: the Viewer's row, the document's prototype and each
+    // variation beside it, after --tap on the document's (mirrored to the others).
+    if let path = option("--viewer", in: arguments) {
+        let tap = option("--tap", in: arguments).flatMap { text -> Point2? in
+            let parts = text.split(separator: ",").compactMap { Double($0) }
+            return parts.count == 2 ? Point2(x: parts[0], y: parts[1]) : nil
+        }
+        let seconds = option("--seconds", in: arguments).flatMap(Double.init) ?? 0.15
+        var picture: NSBitmapImageRep?
+        appearance.performAsCurrentDrawingAppearance {
+            picture = ViewerDeckPicture.bitmap(of: store, tap: tap, seconds: seconds)
+        }
+        guard let picture else { fail("Could not draw the Viewer") }
+        writePNG(picture, to: path)
+    }
 
 case "assistant":
     // One request to the assistant without the app: prints the conversation and, with
