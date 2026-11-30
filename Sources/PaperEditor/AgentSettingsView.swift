@@ -48,6 +48,7 @@ private extension View {
 struct GeneralSettingsPane: View {
     @AppStorage(ViewerView.recordsTouchesKey) private var recordsTouches = true
     @AppStorage(ViewerView.showsAssistantTouchesKey) private var showsAssistantTouches = true
+    @AppStorage(ViewerView.mirrorsTouchesKey) private var mirrorsTouches = true
 
     var body: some View {
         Form {
@@ -64,6 +65,11 @@ struct GeneralSettingsPane: View {
                 Text("Viewer")
             } footer: {
                 Text("When the assistant tries what it built, the Viewer plays its taps and drags back for you.")
+            }
+            Section {
+                Toggle("Mirror touches across prototypes", isOn: $mirrorsTouches)
+            } footer: {
+                Text("When the Viewer shows several prototypes, such as the variations agents made, what you do to one is done to the others, so you can compare them side by side.")
             }
             Section("iPhone") {
                 DeviceLinkPanel(link: .shared)

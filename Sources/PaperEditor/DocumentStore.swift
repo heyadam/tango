@@ -194,6 +194,9 @@ public final class DocumentStore {
     public var showsViewer = true
     /// Whether the Viewer is being recorded.
     public var isRecording = false
+    /// The other prototypes shown beside this document's in its Viewer window, such as
+    /// the variations agents are building. Empty for a store with no window.
+    @ObservationIgnored public let viewerDeck = ViewerDeck()
     /// The JavaScript patch whose script is open for editing.
     public var editingScript: NodeID?
     /// The shader view whose code is open under the patch graph.
@@ -789,7 +792,16 @@ public final class DocumentStore {
 
     // MARK: Live preview plumbing
 
-    public func restartPrototype() { restartToken += 1 }
+    /// Starts the prototype over, and with it the others shown beside it in the Viewer.
+    public func restartPrototype() {
+        restartToken += 1
+        for slot in viewerDeck.slots where slot.store !== self {
+            // On the screen this one starts on, where the other still has it: a touch
+            // mirrored across them should land on the same screen in each.
+            slot.store.previewScreen = previewScreen.flatMap { slot.store.isScreen($0) ? $0 : nil }
+            slot.store.restartPrototype()
+        }
+    }
 
     /// The screen the Viewer is showing, when the prototype has screens.
     public private(set) var viewerScreen: LayerID?

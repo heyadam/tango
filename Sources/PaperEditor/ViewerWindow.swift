@@ -12,7 +12,18 @@ import SwiftUI
 final class ViewerPanelController: NSObject, NSWindowDelegate {
     private let store: DocumentStore
     private let viewer: ViewerView
+    /// The row the window shows: the document's Viewer, and one for each slot of its deck.
+    private let deck: ViewerDeckView
     private let panel: NSPanel
+    private var titleControls: NSView?
+    /// How tall each prototype is drawn. The window's size follows from it.
+    private var prototypeHeight: CGFloat = 650
+    /// Where the window was before slots made it grow, to go back to when they are gone.
+    private var soloFrame: NSRect?
+    /// The mirror of a row that is not live, which nothing else keeps.
+    private let ownMirror: TouchMirror?
+    /// Slots that came or went during a recording, to show once it is over.
+    private var waitingSlots: [ViewerSlot]?
     private weak var host: NSWindow?
     private var wantsShown = true
     private var artboardSize = Size2(width: 390, height: 844)
@@ -25,19 +36,28 @@ final class ViewerPanelController: NSObject, NSWindowDelegate {
 
     var viewerView: ViewerView { viewer }
     var viewerPanel: NSPanel { panel }
+    var deckView: ViewerDeckView { deck }
 
     private static let autosaveName = "TangoViewer"
     /// Marks the Viewer's window, so the menus know it stands for its document.
     static let panelIdentifier = NSUserInterfaceItemIdentifier("TangoViewerPanel")
 
-    init(store: DocumentStore, keys: ExtensionKeys? = nil) {
+    /// `live` off makes a row for a picture (`ViewerDeckPicture`): its prototypes send no
+    /// requests, use no hardware, and mirror among themselves only, so nothing done to
+    /// them reaches the network or a Viewer that is open.
+    init(store: DocumentStore, keys: ExtensionKeys? = nil, live: Bool = true) {
         self.store = store
-        viewer = ViewerView(store: store)
+        viewer = ViewerView(store: store, sendsRequests: live)
         // The Viewer the person watches is the one whose requests may carry their keys.
         viewer.keyLookup = keys?.lookup
         viewer.fillsWindow = true
         viewer.setActive(false)
-        viewer.usesDevice = true
+        viewer.usesDevice = live
+        let mirror = live ? store.viewerDeck.mirror : TouchMirror()
+        ownMirror = live ? nil : mirror
+        deck = ViewerDeckView(documentViewer: viewer, mirror: mirror)
+        deck.sendsRequests = live
+        deck.keyLookup = keys?.lookup
         panel = NSPanel(
             contentRect: CGRect(x: 0, y: 0, width: 300, height: 650),
             styleMask: [.titled, .closable, .resizable],
@@ -51,8 +71,10 @@ final class ViewerPanelController: NSObject, NSWindowDelegate {
         panel.hidesOnDeactivate = true
         panel.becomesKeyOnlyIfNeeded = false
         panel.isMovableByWindowBackground = false
-        panel.contentView = viewer
+        panel.contentView = deck
         panel.delegate = self
+        deck.onShapeChange = { [weak self] in self?.fit() }
+        deck.onClose = { [weak store] id in store?.viewerDeck.close(id: id) }
 
         // Restart sits in the title bar, as a standard accessory.
         let restart = NSHostingView(rootView: ViewerTitleControls(store: store) { [weak self] in
@@ -63,18 +85,50 @@ final class ViewerPanelController: NSObject, NSWindowDelegate {
         accessory.view = restart
         accessory.layoutAttribute = .trailing
         panel.addTitlebarAccessoryViewController(accessory)
+        titleControls = restart
         applyAspect(resize: true)
     }
 
-    func update(document: PaperModel.Document, restartToken: Int, shown: Bool) {
+    func update(document: PaperModel.Document, restartToken: Int, shown: Bool, slots: [ViewerSlot] = []) {
         viewer.update(document: document, restartToken: restartToken)
         let size = document.screen.value(.size).sizeValue
         if size != artboardSize, size.width > 0, size.height > 0 {
             artboardSize = size
             applyAspect(resize: true)
         }
+        // A movie keeps the size it began with, so the row holds still until it is over.
+        if viewer.isRecording {
+            waitingSlots = slots
+        } else {
+            waitingSlots = nil
+            setSlots(slots)
+        }
         wantsShown = shown
         syncVisibility()
+    }
+
+    /// Grows or shrinks the window to the deck's slots. Every prototype keeps its height,
+    /// and the document's stays where it is: the row grows to its right, as far as the
+    /// screen lets it.
+    private func setSlots(_ slots: [ViewerSlot]) {
+        let wasAlone = deck.slotIDs.isEmpty
+        guard deck.setSlots(slots) else { return }
+        if wasAlone, hasPlaced { soloFrame = panel.frame }
+        if slots.isEmpty, let soloFrame {
+            // Alone again: back to the size and place it had.
+            self.soloFrame = nil
+            applyLimits()
+            prototypeHeight = deck.prototypeHeight(forContentHeight: panel.contentRect(forFrameRect: soloFrame).height)
+            panel.setFrame(soloFrame, display: true)
+            fit()
+        } else {
+            fit()
+        }
+        // The mirror switch comes and goes with the slots.
+        DispatchQueue.main.async { [weak self] in
+            guard let controls = self?.titleControls else { return }
+            controls.frame.size = controls.fittingSize
+        }
     }
 
     /// Starts a recording, or stops the one in progress and asks where to keep it.
@@ -82,7 +136,13 @@ final class ViewerPanelController: NSObject, NSWindowDelegate {
         if viewer.isRecording {
             store.isRecording = false
             Task { @MainActor [viewer, panel] in
-                guard let movie = await viewer.stopRecording() else {
+                let movie = await viewer.stopRecording()
+                // The row may change again: what waited on the recording is shown now.
+                if let waiting = self.waitingSlots {
+                    self.waitingSlots = nil
+                    self.setSlots(waiting)
+                }
+                guard let movie else {
                     Self.alert("Could not finish the recording", "The movie could not be written.")
                     return
                 }
@@ -204,37 +264,67 @@ final class ViewerPanelController: NSObject, NSWindowDelegate {
 
     func hide() {
         if panel.isVisible { panel.orderOut(nil) }
-        viewer.setActive(false)
+        deck.setActive(false)
     }
 
     func close() {
         NotificationCenter.default.removeObserver(self)
         panel.delegate = nil
         panel.orderOut(nil)
-        viewer.stop()
+        deck.stop()
         panel.contentView = nil
     }
 
-    /// The window keeps the screen's proportions, so the prototype always fills it.
+    /// The narrowest the document's prototype is drawn.
+    private static let narrowest: CGFloat = 140
+
+    /// The smallest the window may be made: the document's prototype at its narrowest.
+    private func applyLimits() {
+        panel.contentMinSize = deck.contentSize(prototypeHeight: Self.narrowest / max(deck.documentShape, 0.01))
+    }
+
+    /// The document's screen changed shape. The window keeps the screen's proportions, so
+    /// the prototype always fills it: alone it keeps its width, in a row its height.
     private func applyAspect(resize: Bool) {
-        let ratio = artboardSize.height / artboardSize.width
-        panel.contentAspectRatio = NSSize(width: artboardSize.width, height: artboardSize.height)
-        panel.contentMinSize = NSSize(width: 140, height: 140 * ratio)
+        let width = deck.documentViewer.frame.width > 0 ? deck.documentViewer.frame.width : 300
+        deck.documentShape = artboardSize.width / artboardSize.height
+        applyLimits()
         guard resize else { return }
-        let width = panel.contentLayoutRect.width > 0 ? panel.contentLayoutRect.width : 300
-        let top = panel.frame.maxY
-        panel.setContentSize(NSSize(width: width, height: (width * ratio).rounded()))
-        if hasPlaced { panel.setFrameTopLeftPoint(NSPoint(x: panel.frame.minX, y: top)) }
+        if deck.slotIDs.isEmpty { prototypeHeight = (width / deck.documentShape).rounded() }
+        fit()
+    }
+
+    /// Sizes the window to its row at the height the prototypes have, keeping its top left
+    /// corner where it is, and on the screen.
+    private func fit() {
+        applyLimits()
+        let top = NSPoint(x: panel.frame.minX, y: panel.frame.maxY)
+        panel.setContentSize(deck.contentSize(prototypeHeight: prototypeHeight))
+        if hasPlaced {
+            panel.setFrameTopLeftPoint(top)
+            if let host { keepOnScreen(near: host) }
+        }
     }
 
     /// Moves the panel back onto a screen when it is partly off one (a display unplugged,
-    /// a smaller one since it was saved), shrinking it if it is taller than the screen.
+    /// a smaller one since it was saved, a row that grew past the edge), drawing the
+    /// prototypes smaller if the row is taller or wider than the screen.
     private func keepOnScreen(near host: NSWindow) {
         guard let visible = (panel.screen ?? host.screen ?? NSScreen.main)?.visibleFrame else { return }
+        let chrome = panel.frame.height - panel.contentRect(forFrameRect: panel.frame).height
+        var height = prototypeHeight
+        if deck.contentSize(prototypeHeight: height).height + chrome > visible.height {
+            height = deck.prototypeHeight(forContentHeight: visible.height - chrome)
+        }
+        if deck.contentSize(prototypeHeight: height).width > visible.width {
+            height = min(height, deck.prototypeHeight(forContentWidth: visible.width))
+        }
         var frame = panel.frame
-        if frame.height > visible.height {
-            let ratio = frame.width / max(frame.height, 1)
-            frame.size = NSSize(width: (visible.height * ratio).rounded(), height: visible.height)
+        if height != prototypeHeight {
+            prototypeHeight = height
+            let top = frame.maxY
+            frame.size = panel.frameRect(forContentRect: NSRect(origin: .zero, size: deck.contentSize(prototypeHeight: height))).size
+            frame.origin.y = top - frame.height
         }
         frame.origin.x = min(max(frame.minX, visible.minX), visible.maxX - frame.width)
         frame.origin.y = min(max(frame.minY, visible.minY), visible.maxY - frame.height)
@@ -245,12 +335,13 @@ final class ViewerPanelController: NSObject, NSWindowDelegate {
         guard !hasPlaced else { return }
         hasPlaced = true
         if panel.setFrameUsingName(Self.autosaveName) {
-            applyAspect(resize: true)
+            // The frame kept may be a row's: its height is what counts.
+            prototypeHeight = deck.prototypeHeight(forContentHeight: panel.contentRect(forFrameRect: panel.frame).height)
+            fit()
         } else {
             // First time: as tall as fits, toward the right of the document window.
-            let ratio = artboardSize.height / artboardSize.width
-            let height = min(650, host.frame.height - 140)
-            panel.setContentSize(NSSize(width: (height / ratio).rounded(), height: height))
+            prototypeHeight = min(650, host.frame.height - 140)
+            panel.setContentSize(deck.contentSize(prototypeHeight: prototypeHeight))
             panel.setFrameOrigin(NSPoint(
                 x: host.frame.maxX - panel.frame.width - 330,
                 y: host.frame.midY - panel.frame.height / 2 - 20
@@ -258,6 +349,23 @@ final class ViewerPanelController: NSObject, NSWindowDelegate {
         }
         panel.setFrameAutosaveName(Self.autosaveName)
         keepOnScreen(near: host)
+    }
+
+    /// The row's width follows from its height, so a drag of either edge resizes both:
+    /// whichever the person moved more decides.
+    func windowWillResize(_ sender: NSWindow, to frameSize: NSSize) -> NSSize {
+        let current = sender.frame.size
+        let proposed = sender.contentRect(forFrameRect: NSRect(origin: .zero, size: frameSize)).size
+        let wider = abs(frameSize.width - current.width) > abs(frameSize.height - current.height)
+        let asked = wider
+            ? deck.prototypeHeight(forContentWidth: proposed.width)
+            : deck.prototypeHeight(forContentHeight: proposed.height)
+        let height = max(asked, Self.narrowest / max(deck.documentShape, 0.01))
+        return sender.frameRect(forContentRect: NSRect(origin: .zero, size: deck.contentSize(prototypeHeight: height))).size
+    }
+
+    func windowDidResize(_ notification: Notification) {
+        prototypeHeight = deck.prototypeHeight(forContentHeight: panel.contentRect(forFrameRect: panel.frame).height)
     }
 
     private func syncVisibility() {
@@ -286,23 +394,35 @@ final class ViewerPanelController: NSObject, NSWindowDelegate {
         }
         place(over: host)
         if !panel.isVisible { panel.orderFront(nil) }
-        viewer.setActive(true)
+        deck.setActive(true)
     }
 
     func windowWillClose(_ notification: Notification) {
         if viewer.isRecording { toggleRecording() }
-        viewer.setActive(false)
+        deck.setActive(false)
         store.showsViewer = false
     }
 }
 
-/// The controls in the Viewer's title bar: record and restart.
+/// The controls in the Viewer's title bar: record and restart, and while it shows several
+/// prototypes, whether a touch on one is mirrored to the others.
 struct ViewerTitleControls: View {
     let store: DocumentStore
     let toggleRecording: () -> Void
+    @AppStorage(ViewerView.mirrorsTouchesKey) private var mirrorsTouches = true
 
     var body: some View {
         HStack(spacing: 10) {
+            if !store.viewerDeck.slots.isEmpty {
+                Button("Mirror Touches", systemImage: mirrorsTouches ? "hand.tap.fill" : "hand.tap") {
+                    mirrorsTouches.toggle()
+                    if !mirrorsTouches { store.viewerDeck.mirror.letGo() }
+                }
+                .foregroundStyle(mirrorsTouches ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
+                .help(mirrorsTouches
+                    ? "Your touches on one prototype are mirrored to the others. Click to touch one at a time."
+                    : "Mirror your touches on one prototype to the others")
+            }
             Button(store.isRecording ? "Stop Recording" : "Record", systemImage: store.isRecording ? "stop.circle.fill" : "record.circle") {
                 toggleRecording()
             }
@@ -323,6 +443,7 @@ struct ViewerWindowBridge: NSViewRepresentable {
     let document: PaperModel.Document
     let restartToken: Int
     let shown: Bool
+    var slots: [ViewerSlot] = []
     var keys: ExtensionKeys?
 
     final class Anchor: NSView {
@@ -344,7 +465,7 @@ struct ViewerWindowBridge: NSViewRepresentable {
     }
 
     func updateNSView(_ anchor: Anchor, context: Context) {
-        context.coordinator.update(document: document, restartToken: restartToken, shown: shown)
+        context.coordinator.update(document: document, restartToken: restartToken, shown: shown, slots: slots)
     }
 
     static func dismantleNSView(_ anchor: Anchor, coordinator: ViewerPanelController) {
