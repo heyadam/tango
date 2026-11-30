@@ -426,8 +426,10 @@ enum ChatRequest {
             // is sent again with the conversation, which a call's answer needs.
             body["store"] = false
             body["include"] = ["reasoning.encrypted_content"]
-            // OpenAI's Fast mode: the same model, quicker, at a premium.
-            if fast, config.sendsFast { body["service_tier"] = "fast" }
+            // OpenAI's Fast mode: the same model, quicker, at a premium. Off is said outright:
+            // left out, a project whose own default is Fast would go on being billed for it
+            // with the switch off.
+            if config.sendsFast { body["service_tier"] = fast ? "fast" : "default" }
         }
         if withTools { body["tools"] = tools(for: config.dialect, agents: agents) }
         var request = URLRequest(url: config.base.appendingPathComponent(path), timeoutInterval: 600)

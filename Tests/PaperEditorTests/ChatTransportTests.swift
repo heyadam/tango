@@ -423,7 +423,8 @@ import PaperModel
         openAI.dialect = .responses
         openAI.sendsFast = true
         #expect(try body(openAI, fast: true)["service_tier"] as? String == "fast")
-        #expect(try body(openAI, fast: false)["service_tier"] == nil)
+        // Off is said outright, or a project whose own default is Fast would still be billed for it.
+        #expect(try body(openAI, fast: false)["service_tier"] as? String == "default")
         // Gemini and local servers have no such tier: nothing they might refuse is sent.
         #expect(try body(config(), fast: true)["service_tier"] == nil)
         var other = config()

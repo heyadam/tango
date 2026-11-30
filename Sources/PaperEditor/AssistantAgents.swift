@@ -24,6 +24,8 @@ public final class AgentRun: Identifiable {
     /// The prototype as its copy shows it now.
     public private(set) var picture: Data?
     @ObservationIgnored private var pictured: PaperModel.Document?
+    /// Its copy as it was handed over, which is what it has changed or not.
+    @ObservationIgnored private let started: PaperModel.Document
     @ObservationIgnored private var wasStopped = false
     /// Called when it stops working, however that came about.
     @ObservationIgnored var onIdle: (() -> Void)?
@@ -34,6 +36,7 @@ public final class AgentRun: Identifiable {
         self.brief = brief
         self.store = store
         self.session = session
+        started = store.fullDocument
         session.onProgress = { [weak self] in self?.takePicture() }
         session.onIdle = { [weak self] in self?.settle() }
         takePicture()
@@ -51,6 +54,12 @@ public final class AgentRun: Identifiable {
 
     /// Whether its copy differs from the document the team began with.
     public private(set) var hasChanges = false
+
+    /// Marks it busy before its message goes out, so nothing else is sent to it meanwhile.
+    func reserve() {
+        wasStopped = false
+        state = .working
+    }
 
     func send(_ text: String) async {
         wasStopped = false
@@ -90,9 +99,10 @@ public final class AgentRun: Identifiable {
     }
 
     private func takePicture() {
+        // Against where it began, so what it added and took away again is no change.
+        hasChanges = store.fullDocument != started
         let document = store.runtimeDocument
         guard document != pictured else { return }
-        hasChanges = pictured != nil
         pictured = document
         picture = ViewerSnapshot.png(of: document, assets: store.assets, registry: store.registry)
     }
@@ -129,8 +139,20 @@ public final class AgentTeam: Identifiable, Equatable {
 
     public let id = UUID()
     public private(set) var runs: [AgentRun] = []
-    /// The run whose work was put into the open document, if any.
-    public private(set) var applied: AgentRun.ID?
+    /// The run whose work is what the open document holds now, if any: not one that was
+    /// applied and then undone, or edited over.
+    public var applied: AgentRun.ID? {
+        guard let taken, parent.fullDocument == taken.result else { return nil }
+        return taken.id
+    }
+
+    /// Whether Apply would change nothing: this run's work, as it stands, is the document.
+    public func isApplied(_ run: AgentRun) -> Bool {
+        applied == run.id && run.store.fullDocument == taken?.source
+    }
+
+    /// The last work taken: whose, its copy then, and the document it made.
+    private var taken: (id: AgentRun.ID, source: PaperModel.Document, result: PaperModel.Document)?
     @ObservationIgnored let parent: DocumentStore
     /// The open document when the team began.
     @ObservationIgnored let base: PaperModel.Document
@@ -175,7 +197,8 @@ public final class AgentTeam: Identifiable, Equatable {
         let count = runs.count
         // Each line opens beside the others: none waits for another's setup.
         let mode = self.mode
-        let sends = runs.map { run in
+        // One stopped before it began stays stopped.
+        let sends = runs.filter { $0.state == .working }.map { run in
             Task { await run.send(Self.message(for: run.brief, among: count, part: mode == .parts ? run.name : nil)) }
         }
         for send in sends { await send.value }
@@ -270,10 +293,14 @@ public final class AgentTeam: Identifiable, Equatable {
             wanted += found.root.flattened.compactMap { $0.component?.id }
         }
         definition.name = parent.uniqueComponentName(run.name)
-        var assets = parent.assets
-        for (name, data) in copy.assets where assets[name] == nil { assets[name] = data }
-        if assets.count != parent.assets.count { parent.assets = assets }
-        let all = inner + [definition]
+        var all = inner + [definition]
+        let renamed = bringFiles(from: copy)
+        if !renamed.isEmpty {
+            for index in all.indices {
+                Self.rename(renamed, in: &all[index].root)
+                Self.rename(renamed, in: &all[index].graph)
+            }
+        }
         parent.apply("Add Agent’s Component") { $0.components.append(contentsOf: all) }
         parts[run.id] = definition.name
         return definition.name
@@ -283,11 +310,52 @@ public final class AgentTeam: Identifiable, Equatable {
 
     /// Puts an agent's document in place of the open one, as one undo step (or as part of a
     /// transaction already open, such as the lead's answer).
+    ///
+    /// The open document keeps its own files and gains the agent's: Undo puts back the
+    /// document only, and what it brings back must still find the files it shows, such as
+    /// a picture imported after the agents took their copies.
     public func apply(_ run: AgentRun, actionName: String = "Apply Agent’s Work") {
-        parent.transaction(actionName) {
-            parent.restore(run.store.snapshot, actionName: actionName)
+        let source = run.store.fullDocument
+        var document = source
+        let renamed = bringFiles(from: run.store)
+        if !renamed.isEmpty {
+            Self.rename(renamed, in: &document.screen)
+            Self.rename(renamed, in: &document.graph)
+            for index in document.components.indices {
+                Self.rename(renamed, in: &document.components[index].root)
+                Self.rename(renamed, in: &document.components[index].graph)
+            }
         }
-        applied = run.id
+        let replacement = document
+        parent.apply(actionName) { $0 = replacement }
+        taken = (run.id, source, parent.fullDocument)
+    }
+
+    /// Copies an agent's files among the open document's. One whose name is taken there by
+    /// a different file is kept under a name of its own; those are returned, old name to new.
+    private func bringFiles(from copy: DocumentStore) -> [String: String] {
+        var renamed: [String: String] = [:]
+        for (name, data) in copy.assets.sorted(by: { $0.key < $1.key }) {
+            let kept = parent.addAsset(data, named: name)
+            if kept != name { renamed[name] = kept }
+        }
+        return renamed
+    }
+
+    /// Points everything that names a file by an old name at its new one.
+    private static func rename(_ names: [String: String], in layer: inout Layer) {
+        for (property, value) in layer.properties {
+            if case let .text(text) = value, let name = names[text] { layer.properties[property] = .text(name) }
+        }
+        for index in layer.children.indices { rename(names, in: &layer.children[index]) }
+    }
+
+    private static func rename(_ names: [String: String], in graph: inout Graph) {
+        for index in graph.nodes.indices {
+            for (port, value) in graph.nodes[index].inputs {
+                if case let .text(text) = value, let name = names[text] { graph.nodes[index].inputs[port] = .text(name) }
+            }
+        }
     }
 
     /// Opens an agent's document as a new untitled document, as the gallery opens an example.

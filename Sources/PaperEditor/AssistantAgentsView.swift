@@ -62,7 +62,7 @@ private struct AgentCard: View {
                 }
             HStack(spacing: 4) {
                 Text(run.name).font(AssistantStyle.small).lineLimit(1)
-                if team.applied == run.id {
+                if team.isApplied(run) {
                     Image(systemName: "checkmark.circle.fill").foregroundStyle(.tint).help("Applied to the document")
                 }
             }
@@ -85,7 +85,7 @@ private struct AgentCard: View {
                     }
                 } else {
                     Button("Apply") { team.apply(run) }
-                        .disabled(!run.hasChanges || team.applied == run.id)
+                        .disabled(!run.hasChanges || team.isApplied(run))
                         .help("Put this agent's prototype in place of the document. One Undo takes it back.")
                 }
                 if run.state != .working {

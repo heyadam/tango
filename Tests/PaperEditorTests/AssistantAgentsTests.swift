@@ -406,3 +406,205 @@ import Testing
         }
     }
 }
+
+/// What a review of the agents found, pinned.
+@Suite struct AssistantAgentsHardeningTests {
+    private func make(_ store: DocumentStore = DocumentStore()) -> (AssistantSession, () -> [FakeTransport]) {
+        var made: [FakeTransport] = []
+        let session = AssistantSession(store: store) {
+            let transport = FakeTransport()
+            made.append(transport)
+            return transport
+        }
+        session.agents = true
+        return (session, { made })
+    }
+
+    private func edit(_ transport: FakeTransport, _ operations: [[String: Any]], call: String = "call-1", done: Bool = true) {
+        transport.onMessage?(["type": "tool_call", "id": call, "name": "edit_document", "input": ["operations": operations]])
+        if done {
+            transport.onMessage?(["type": "text", "delta": "Done."])
+            transport.onMessage?(["type": "done"])
+        }
+    }
+
+    private func add(_ name: String) -> [[String: Any]] { [["op": "add_view", "kind": "view", "name": name]] }
+
+    @Test func applyingKeepsFilesTheDocumentGainedSinceAndUndoStillFindsThem() async throws {
+        let undo = UndoManager()
+        undo.groupsByEvent = false
+        let store = DocumentStore()
+        store.undoManager = undo
+        let (lead, transports) = make(store)
+        let team = await lead.startTeam([AgentTeam.Brief(name: "Take", brief: "x")])
+        // The agent brings a file of its own; meanwhile the person imports one, and another
+        // under the very name the agent used.
+        team.runs[0].store.addAsset(Data("agent".utf8), named: "logo.png")
+        team.runs[0].store.addAsset(Data("texture".utf8), named: "texture.png")
+        edit(transports()[0], add("Card"))
+        let card = try #require(team.runs[0].store.document.screen.children.first?.id)
+        team.runs[0].store.apply("Picture") { $0.screen.update(card) { $0.properties[.image] = .text("logo.png") } }
+        store.addAsset(Data("photo".utf8), named: "photo.png")
+        store.addAsset(Data("person".utf8), named: "logo.png")
+        let before = store.fullDocument
+
+        undo.beginUndoGrouping()
+        team.apply(team.runs[0])
+        undo.endUndoGrouping()
+        // Nothing the document had is gone, and the agent's file is kept under a name of its
+        // own, which its view now shows.
+        #expect(store.assets["photo.png"] == Data("photo".utf8) && store.assets["logo.png"] == Data("person".utf8))
+        #expect(store.assets["logo 2.png"] == Data("agent".utf8) && store.assets["texture.png"] == Data("texture".utf8))
+        #expect(store.document.screen.children.first?.properties[.image] == .text("logo 2.png"))
+        #expect(team.applied == "agent-1" && team.isApplied(team.runs[0]))
+
+        undo.undo()
+        #expect(store.fullDocument == before && store.assets["photo.png"] != nil)
+        // Undone, it is not what the document holds: the card offers Apply again.
+        #expect(team.applied == nil && !team.isApplied(team.runs[0]))
+        undo.redo()
+        #expect(team.isApplied(team.runs[0]))
+        // Nor once the agent has gone on from there.
+        await team.message(team.runs[0], "More")
+        edit(transports()[0], add("More"), call: "call-2")
+        #expect(team.applied == "agent-1" && !team.isApplied(team.runs[0]))
+    }
+
+    @Test func anAgentThatPutsBackWhatItChangedHasChangedNothing() async throws {
+        let (lead, transports) = make()
+        let team = await lead.startTeam([AgentTeam.Brief(name: "Take", brief: "x")])
+        edit(transports()[0], add("Card"), done: false)
+        #expect(team.runs[0].hasChanges)
+        edit(transports()[0], [["op": "delete_view", "view": "Card"]], call: "call-2")
+        #expect(team.runs[0].store.document.screen.children.isEmpty)
+        #expect(!team.runs[0].hasChanges)
+        #expect(AssistantSession.report(team.runs).text.contains("changed nothing"))
+    }
+
+    @Test func stopRightAfterTheCallStartsNoAgentAndHandsNothingOver() async throws {
+        let store = DocumentStore()
+        let before = store.fullDocument
+        let (lead, transports) = make(store)
+        await lead.send("Build parts")
+        let agents = [["name": "Bar", "brief": "A bar."], ["name": "Chart", "brief": "A chart."]]
+        transports()[0].onMessage?(["type": "tool_call", "id": "call-1", "name": "run_agents", "input": ["agents": agents, "mode": "parts"]])
+        // Before the agents have been sent anything.
+        lead.stop()
+        let result = try #require(transports()[0].sent("tool_result").first)
+        #expect((result["text"] as? String)?.contains("agent-1 \"Bar\": stopped") == true)
+        #expect(lead.teams.first?.runs.map(\.state) == [.stopped, .stopped])
+        // Given every chance to start late, they do not.
+        for _ in 0..<20 { await Task.yield() }
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(transports().dropFirst().allSatisfy { $0.sent("user").isEmpty })
+        #expect(store.fullDocument == before)
+    }
+
+    @Test func aPartFinishedBeforeStopIsNotHandedOverAfterIt() async throws {
+        let store = DocumentStore()
+        let before = store.fullDocument
+        let (lead, transports) = make(store)
+        await lead.send("Build parts")
+        let agents = [["name": "Bar", "brief": "A bar."], ["name": "Chart", "brief": "A chart."]]
+        transports()[0].onMessage?(["type": "tool_call", "id": "call-1", "name": "run_agents", "input": ["agents": agents, "mode": "parts"]])
+        await eventually { transports().count == 3 && transports()[2].sent("user").count == 1 }
+        edit(transports()[1], add("Bar"))
+        lead.stop()
+        #expect(lead.teams[0].runs.map(\.state) == [.done, .stopped])
+        #expect(transports()[0].sent("tool_result").count == 1)
+        #expect(store.fullDocument == before && lead.teams[0].parts.isEmpty)
+    }
+
+    @Test func twoFollowUpsToOneAgentAtOnceTheSecondIsRefused() async throws {
+        let (lead, transports) = make()
+        await lead.send("Two takes")
+        transports()[0].onMessage?(["type": "tool_call", "id": "call-1", "name": "run_agents", "input": ["agents": [["name": "A", "brief": "a"]]]])
+        await eventually { transports().count == 2 && transports()[1].sent("user").count == 1 }
+        edit(transports()[1], add("A"))
+        // Both arrive in the same turn, before either message has gone out.
+        transports()[0].onMessage?(["type": "tool_call", "id": "call-2", "name": "message_agent", "input": ["id": "agent-1", "message": "Rounder"]])
+        transports()[0].onMessage?(["type": "tool_call", "id": "call-3", "name": "message_agent", "input": ["id": "agent-1", "message": "Bigger"]])
+        let refused = try #require(transports()[0].sent("tool_result").first { $0["id"] as? String == "call-3" })
+        #expect(refused["isError"] as? Bool == true && (refused["text"] as? String)?.contains("still working") == true)
+        await eventually { transports()[1].sent("user").count == 2 }
+        #expect(transports()[1].sent("user").last?["text"] as? String == "Rounder")
+        edit(transports()[1], add("Round"), call: "call-2")
+        // The first gets its own answer, once.
+        let answers = transports()[0].sent("tool_result").filter { $0["id"] as? String == "call-2" }
+        #expect(answers.count == 1 && answers.first?["isError"] as? Bool == false)
+        #expect(transports()[1].sent("user").count == 2)
+    }
+
+    @Test func theLeadDoesNotAdoptOverChangesMadeSinceTheAgentsBegan() async throws {
+        let undo = UndoManager()
+        undo.groupsByEvent = false
+        let store = DocumentStore()
+        store.undoManager = undo
+        let (lead, transports) = make(store)
+        await lead.send("Pick one")
+        undo.beginUndoGrouping()
+        transports()[0].onMessage?(["type": "tool_call", "id": "call-1", "name": "run_agents", "input": ["agents": [["name": "A", "brief": "a"], ["name": "B", "brief": "b"]]]])
+        await eventually { transports().count == 3 && transports()[2].sent("user").count == 1 }
+        edit(transports()[1], add("A"))
+        edit(transports()[2], add("B"))
+        // The person goes on working while the agents do.
+        let mine = try #require(store.addView(.view, name: "Mine"))
+        transports()[0].onMessage?(["type": "tool_call", "id": "call-2", "name": "adopt_agent", "input": ["id": "agent-1"]])
+        let refused = try #require(transports()[0].sent("tool_result").last)
+        #expect(refused["isError"] as? Bool == true && (refused["text"] as? String)?.contains("has changed since") == true)
+        #expect(store.document.screen.children.map(\.id) == [mine])
+        // The person can still take it from the card, and then the lead may swap to another.
+        lead.teams[0].apply(lead.teams[0].runs[0])
+        #expect(store.document.screen.children.map(\.name) == ["A"])
+        transports()[0].onMessage?(["type": "tool_call", "id": "call-3", "name": "adopt_agent", "input": ["id": "agent-2"]])
+        #expect(transports()[0].sent("tool_result").last?["isError"] as? Bool == false)
+        #expect(store.document.screen.children.map(\.name) == ["B"])
+        transports()[0].onMessage?(["type": "done"])
+        undo.endUndoGrouping()
+    }
+
+    @Test func aPartHandedOverTakesNoFollowUpAndOneThatWasNotIsHandedOverAfterIt() async throws {
+        let store = DocumentStore()
+        let (lead, transports) = make(store)
+        await lead.send("Build parts")
+        let agents = [["name": "Bar", "brief": "A bar."], ["name": "Chart", "brief": "A chart."]]
+        transports()[0].onMessage?(["type": "tool_call", "id": "call-1", "name": "run_agents", "input": ["agents": agents, "mode": "parts"]])
+        await eventually { transports().count == 3 && transports()[2].sent("user").count == 1 }
+        edit(transports()[1], add("Bar"))
+        transports()[2].onMessage?(["type": "text", "delta": "Nothing yet."])
+        transports()[2].onMessage?(["type": "done"])
+        #expect(store.fullDocument.components.map(\.name) == ["Bar"])
+
+        transports()[0].onMessage?(["type": "tool_call", "id": "call-2", "name": "message_agent", "input": ["id": "agent-1", "message": "Taller"]])
+        let refused = try #require(transports()[0].sent("tool_result").last)
+        #expect(refused["isError"] as? Bool == true && (refused["text"] as? String)?.contains("already the component \"Bar\"") == true)
+        #expect(transports()[1].sent("user").count == 1)
+
+        transports()[0].onMessage?(["type": "tool_call", "id": "call-3", "name": "message_agent", "input": ["id": "agent-2", "message": "Build it"]])
+        await eventually { transports()[2].sent("user").count == 2 }
+        edit(transports()[2], add("Chart"))
+        #expect(store.fullDocument.components.map(\.name) == ["Bar", "Chart"])
+        let handed = try #require(transports()[0].sent("tool_result").first { $0["id"] as? String == "call-3" })
+        #expect((handed["text"] as? String)?.contains("Its part is now the component \"Chart\"") == true)
+    }
+
+    @Test func partsThatNameDifferentFilesAlikeEachKeepTheirOwn() async throws {
+        let store = DocumentStore()
+        let (lead, transports) = make(store)
+        let team = await lead.startTeam([AgentTeam.Brief(name: "One", brief: "x"), AgentTeam.Brief(name: "Two", brief: "y")], mode: .parts)
+        for (index, run) in team.runs.enumerated() {
+            run.store.addAsset(Data("file \(index)".utf8), named: "logo.png")
+            edit(transports()[index], add(run.name))
+            let view = try #require(run.store.document.screen.children.first?.id)
+            run.store.apply("Picture") { $0.screen.update(view) { $0.properties[.image] = .text("logo.png") } }
+        }
+        #expect(try team.merge(team.runs[0]) == "One")
+        #expect(try team.merge(team.runs[1]) == "Two")
+        #expect(store.assets["logo.png"] == Data("file 0".utf8) && store.assets["logo 2.png"] == Data("file 1".utf8))
+        func picture(_ component: ComponentDefinition) -> Value? {
+            component.root.flattened.compactMap { $0.properties[.image] }.first
+        }
+        #expect(picture(store.fullDocument.components[0]) == .text("logo.png"))
+        #expect(picture(store.fullDocument.components[1]) == .text("logo 2.png"))
+    }
+}

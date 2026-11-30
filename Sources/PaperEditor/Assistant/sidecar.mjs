@@ -163,6 +163,9 @@ async function* prompts() {
 }
 
 let conversation = null;
+// What was last said about fast mode, so it is said once; forgotten when the app changes
+// the setting, which has forgotten it too and needs telling again.
+let saidFast = "";
 
 // A tool call's input arrives as pieces of JSON while the model writes it, which for a big
 // batch takes a minute. This follows the pieces and hands over each object of the
@@ -240,7 +243,6 @@ async function run(start) {
 
   // Whether fast mode is serving, said when it changes: asking for it is not getting it
   // (a model without one, an account without extra usage, a rest after a rate limit).
-  let saidFast = "";
   const sayFast = (message) => {
     if (message.fast_mode_state === undefined) return;
     const state = message.fast_mode_state;
@@ -364,6 +366,7 @@ lines.on("line", (line) => {
       break;
     case "fast":
       // Applies from the next message of the conversation in progress.
+      saidFast = "";
       conversation?.applyFlagSettings({ fastMode: Boolean(message.on) }).catch(() => {});
       break;
     case "tool_result":

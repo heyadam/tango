@@ -106,6 +106,8 @@ public final class AssistantSession: Identifiable {
     /// The teams of agents this chat started, oldest first.
     public private(set) var teams: [AgentTeam] = []
     @ObservationIgnored private var agentsMade = 0
+    /// Counts presses of Stop, so work handed to agents before one knows it came.
+    @ObservationIgnored private var stops = 0
     /// Whether a message says what is selected. An agent's does not: nobody is looking at
     /// its copy, and what its last batch left selected is not something anyone pointed at.
     @ObservationIgnored private var notesSelection = true
@@ -253,6 +255,15 @@ public final class AssistantSession: Identifiable {
     public func startTeam(
         _ briefs: [AgentTeam.Brief], mode: AgentTeam.Mode = .variations, whenIdle: ((AgentTeam) -> Void)? = nil
     ) async -> AgentTeam {
+        let team = makeTeam(briefs, mode: mode, whenIdle: whenIdle)
+        await team.start()
+        return team
+    }
+
+    /// Makes a team and shows it, without starting it: from here on Stop reaches it.
+    private func makeTeam(
+        _ briefs: [AgentTeam.Brief], mode: AgentTeam.Mode, whenIdle: ((AgentTeam) -> Void)?
+    ) -> AgentTeam {
         let team = AgentTeam(parent: store, lead: self, briefs: briefs, mode: mode, firstNumber: agentsMade + 1)
         // Listening before any of them starts: they can all stop before the last has begun.
         if let whenIdle { team.onIdle = { [weak team] in team.map(whenIdle) } }
@@ -260,7 +271,6 @@ public final class AssistantSession: Identifiable {
         teams.append(team)
         let names = team.runs.count == 1 ? "1 agent" : "\(team.runs.count) agents"
         entries.append(Entry(kind: .agents, text: "Started \(names)", team: team))
-        await team.start()
         return team
     }
 
@@ -276,14 +286,25 @@ public final class AssistantSession: Identifiable {
                 return refuse("There is no agent with the id \(input["id"] as? String ?? "").")
             }
             guard run.state != .working else { return refuse("\(run.name) is still working.") }
+            // Its part is a component of the document now, placed perhaps and cabled: what
+            // the agent did next on its copy would not reach it.
+            if let part = team.parts[run.id] {
+                return refuse("\(run.name)'s part is already the component \"\(part)\" in the document. Change it there with edit_document (open_view steps into a component), or start a new agent.")
+            }
             let text = (input["message"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
             guard !text.isEmpty else { return refuse("message_agent needs a message.") }
             status = "\(run.name) is working…"
+            let stops = self.stops
+            // Busy from now, not from when its message goes out: a second follow-up sent with
+            // this one is refused instead of taking this one's answer.
+            run.reserve()
             run.onIdle = { [weak self, weak team, weak run] in
                 guard let self, let team, let run else { return }
                 team.watch(run)
                 guard chat == self.chat else { return }
-                self.answer(call, Self.report([run]))
+                // A part that could not be handed over before may be ready now.
+                let parts = stops == self.stops ? self.handOver(team, [run]) : [:]
+                self.answer(call, Self.report([run], parts: parts))
             }
             Task { await team.message(run, text) }
             return
@@ -294,21 +315,26 @@ public final class AssistantSession: Identifiable {
         }
         guard !briefs.isEmpty else { return refuse("run_agents needs at least one agent with a brief.") }
         status = briefs.count == 1 ? "1 agent is working…" : "\(min(briefs.count, AgentTeam.most)) agents are working…"
-        Task {
-            var answered = false
-            let finish = { [weak self] (team: AgentTeam) in
-                guard let self, !answered else { return }
-                answered = true
-                team.onIdle = nil
-                guard chat == self.chat else { return }
-                var report = Self.report(team.runs, parts: self.handOver(team))
-                if briefs.count > team.runs.count {
-                    report.text += "\nOnly \(AgentTeam.most) agents work at once: the other briefs were not started."
-                }
-                self.answer(call, report)
+        let stops = self.stops
+        var answered = false
+        let finish = { [weak self] (team: AgentTeam) in
+            guard let self, !answered else { return }
+            answered = true
+            team.onIdle = nil
+            guard chat == self.chat else { return }
+            // Stopped, nothing more goes into the document: what was built stays on the cards.
+            let parts = stops == self.stops ? self.handOver(team, team.runs) : [:]
+            var report = Self.report(team.runs, parts: parts)
+            if briefs.count > team.runs.count {
+                report.text += "\nOnly \(AgentTeam.most) agents work at once: the other briefs were not started."
             }
-            let mode = AgentTeam.Mode(rawValue: input["mode"] as? String ?? "") ?? .variations
-            let team = await startTeam(briefs, mode: mode, whenIdle: finish)
+            self.answer(call, report)
+        }
+        let mode = AgentTeam.Mode(rawValue: input["mode"] as? String ?? "") ?? .variations
+        // Made now, so a Stop that comes before the agents have begun still finds them.
+        let team = makeTeam(briefs, mode: mode, whenIdle: finish)
+        Task {
+            await team.start()
             // None of them may ever have got going, as when no line could open.
             if !team.isWorking { finish(team) }
         }
@@ -318,12 +344,12 @@ public final class AssistantSession: Identifiable {
     /// pictures in the same order.
     /// Adds each finished agent's part to the document as a component, as one change of the
     /// answer in progress. What became of each, by the agent's id; empty for variations.
-    private func handOver(_ team: AgentTeam) -> [AgentRun.ID: String] {
+    private func handOver(_ team: AgentTeam, _ runs: [AgentRun]) -> [AgentRun.ID: String] {
         guard team.mode == .parts else { return [:] }
         var said: [AgentRun.ID: String] = [:]
         let before = store.fullDocument
         store.holdTransaction()
-        for run in team.runs where run.state == .done {
+        for run in runs where run.state == .done {
             do {
                 let name = try team.merge(run)
                 said[run.id] = "Its part is now the component \"\(name)\" in the document: place it with insert_component."
@@ -368,6 +394,12 @@ public final class AssistantSession: Identifiable {
         }
         guard run.state != .working else {
             return AssistantToolResult(text: "\(run.name) is still working.", isError: true, summary: "\(run.name) is still working")
+        }
+        // Adopting replaces the whole document. What the person, or another chat, changed
+        // since the agents took their copies would go with it, and nobody asked for that.
+        guard !team.documentMoved else {
+            let text = "The document has changed since the agents took their copies, so adopting \(run.name) would discard those changes. Do not adopt: tell the person, who can press Apply on its card if that is what they want."
+            return AssistantToolResult(text: text, isError: true, summary: "Did not adopt \(run.name): the document has changed since")
         }
         team.apply(run, actionName: AssistantToolbox(store: store).editName)
         return AssistantToolResult(
@@ -487,6 +519,7 @@ public final class AssistantSession: Identifiable {
 
     /// Stops the answer in progress.
     public func stop() {
+        stops &+= 1
         for team in teams { team.stopAll() }
         guard isWorking else { return }
         holdsQueue = true
