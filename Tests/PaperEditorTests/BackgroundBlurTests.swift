@@ -3,7 +3,7 @@ import Foundation
 import Testing
 import PaperEngine
 import PaperModel
-import PaperRender
+@testable import PaperRender
 @testable import PaperEditor
 
 /// A view's Background Blur: what is behind the view shows through it, blurred, the same
@@ -264,5 +264,71 @@ import PaperRender
         let on = color(made, at: Point2(x: 60, y: 40)), off = color(made, at: Point2(x: 150, y: 150))
         #expect(on.red > 0.9 && on.green > 0.9 && on.blue > 0.9)
         #expect(off.red < 0.1 && off.green < 0.1 && off.blue < 0.1)
+    }
+
+    // MARK: Blurs and glass together, back to front
+
+    /// A shader that reads what is behind it but paints magenta over all of it.
+    static let magentaGlass = "float4 shader(Frame frame, Inputs in) { return behind(frame, frame.position) * 0.0 + float4(1, 0, 1, 1); }"
+    static let clearGlass = "float4 shader(Frame frame, Inputs in) { return behind(frame, frame.position); }"
+
+    /// A pane over most of the screen's left half, from near its top to near its bottom.
+    func pane(_ name: String, shader: String? = nil, blur: Double = 0) -> Layer {
+        var made = Layer(name: name, kind: .view, properties: [
+            .position: .point(Point2(x: 10, y: 10)), .size: .size(Size2(width: 80, height: 180)),
+            .fill: .color(ColorValue(white: 1, alpha: 0)), .backgroundBlur: .number(blur),
+        ])
+        made.id = LayerID()
+        if let shader { made.shader = ShaderUse(source: shader) }
+        return made
+    }
+
+    /// The color in the middle of the panes after the very first frame is drawn: a later
+    /// frame would hide a reader drawn before what it reads behind it, since that one's
+    /// last frame is the same.
+    func firstFrameColor(_ document: Document) -> (red: Double, green: Double, blue: Double) {
+        let runtime = Runtime(document: document)
+        runtime.tick(dt: 0)
+        let renderer = LayerRenderer()
+        renderer.rootLayer.frame = CGRect(x: 0, y: 0, width: 200, height: 200)
+        renderer.render(runtime.resolved)
+        renderer.finishGPUWork()
+        let bitmap = NSBitmapImageRep(
+            bitmapDataPlanes: nil, pixelsWide: 200, pixelsHigh: 200, bitsPerSample: 8, samplesPerPixel: 4,
+            hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0
+        )!
+        renderer.rootLayer.render(in: NSGraphicsContext(bitmapImageRep: bitmap)!.cgContext)
+        // Halfway down, so it is the same place whichever way up the picture is.
+        let found = bitmap.colorAt(x: 50, y: 100)!.usingColorSpace(.sRGB)!
+        return (found.redComponent, found.greenComponent, found.blueComponent)
+    }
+
+    @Test func aBlurInFrontOfGlassSeesThisFramesGlass() throws {
+        try #require(ShaderCompiler.shared != nil, "no GPU to compile with")
+        #expect(ShaderSource.interface(of: Self.magentaGlass).readsBehind)
+        // The glass is behind the blur, so the blur has to wait for it: drawing every blur
+        // before every glass left the blur showing what was behind the glass instead.
+        var made = document(blur: 0, extra: [pane("Glass Back", shader: Self.magentaGlass), pane("Blur Front", blur: 2)])
+        made.normalize()
+        let seen = firstFrameColor(made)
+        #expect(seen.red > 0.9 && seen.blue > 0.9 && seen.green < 0.1, "the blur did not see the glass behind it: \(seen)")
+    }
+
+    @Test func glassInFrontOfGlassSeesThisFramesGlass() throws {
+        try #require(ShaderCompiler.shared != nil, "no GPU to compile with")
+        // The pane in front shows what is behind it untouched: the magenta of the one behind.
+        var made = document(blur: 0, extra: [pane("Back", shader: Self.magentaGlass), pane("Front", shader: Self.clearGlass)])
+        made.normalize()
+        let seen = firstFrameColor(made)
+        #expect(seen.red > 0.9 && seen.blue > 0.9 && seen.green < 0.1, "the front glass did not see the glass behind it: \(seen)")
+    }
+
+    @Test func behindReadersAreOrderedAsTheTreePaintsThem() {
+        let sorted = LayerRenderer.backToFront([
+            .blur(view: CALayer(), backdrop: CALayer(), radius: 4, order: 7),
+            .blur(view: CALayer(), backdrop: CALayer(), radius: 4, order: 1),
+            .blur(view: CALayer(), backdrop: CALayer(), radius: 4, order: 3),
+        ])
+        #expect(sorted.map(\.order) == [1, 3, 7])
     }
 }
