@@ -58,6 +58,8 @@ public final class PatchEditorView: NSView, NSTextFieldDelegate {
     /// show its value moving while it is.
     private var lastValues: [PortRef: [Value]] = [:]
     private var changeTimes: [PortRef: CFTimeInterval] = [:]
+    /// When each output sent a streak of light down its cables, oldest first.
+    private var launches: [PortRef: [CFTimeInterval]] = [:]
     /// How long a cable keeps moving after its value settles, and how long its label stays.
     private static let flowTime: CFTimeInterval = 0.7
     private static let labelTime: CFTimeInterval = 2.4
@@ -148,6 +150,7 @@ public final class PatchEditorView: NSView, NSTextFieldDelegate {
         pulseTimes = pulseTimes.filter { shown.contains($0.key.node) }
         lastValues = lastValues.filter { shown.contains($0.key.node) }
         changeTimes = changeTimes.filter { shown.contains($0.key.node) }
+        launches = launches.filter { shown.contains($0.key.node) }
         fadingSources = fadingSources.filter { shown.contains($0.node) }
     }
 
@@ -172,7 +175,7 @@ public final class PatchEditorView: NSView, NSTextFieldDelegate {
     }
 
     /// How many outputs' values are remembered: for tests.
-    var rememberedOutputs: Int { Set(pulseTimes.keys).union(lastValues.keys).union(changeTimes.keys).count }
+    var rememberedOutputs: Int { Set(pulseTimes.keys).union(lastValues.keys).union(changeTimes.keys).union(launches.keys).count }
 
     private func rebuildLayouts() {
         layouts = [:]
@@ -272,13 +275,24 @@ public final class PatchEditorView: NSView, NSTextFieldDelegate {
             // The first value an output has is a change too: the graph may have been drawn
             // before it arrived, and a value that never changes again would never show.
             if lastValues[source] != values {
-                if lastValues[source] != nil { changeTimes[source] = now }
+                if lastValues[source] != nil {
+                    changeTimes[source] = now
+                    // Each value sent is a streak down the cable; one that keeps changing
+                    // sends them at a steady pace rather than one a frame.
+                    if now - (launches[source]?.last ?? -.infinity) >= Streak.interval {
+                        launches[source, default: []].append(now)
+                    }
+                }
                 dirty = dirty.union(area(showing: source))
             }
             lastValues[source] = values
         }
         for source in fadingSources { dirty = dirty.union(area(showing: source)) }
         if !dirty.isNull { setNeedsDisplay(dirty) }
+        for (source, times) in launches {
+            let alive = times.filter { now - $0 < Streak.lifetime }
+            launches[source] = alive.isEmpty ? nil : alive
+        }
     }
 
     /// Where an output's live value shows, in view coordinates: its patch, its cables with
@@ -423,7 +437,9 @@ public final class PatchEditorView: NSView, NSTextFieldDelegate {
             // A pulse says all it has to with its flash, and a short cable has no room: the
             // ports at either end already show the value.
             if type == .pulse || values.isEmpty || hypot(to.x - from.x, to.y - from.y) < 84 { label = 0 }
-            if flow > 0 || (label > 0 && label < 1) { stillFading = true; fading.insert(connection.from) }
+            let sent = launches[connection.from] ?? []
+            let streaming = sent.last.map { now - $0 < Streak.lifetime } ?? false
+            if flow > 0 || streaming || (label > 0 && label < 1) { stillFading = true; fading.insert(connection.from) }
             let cable = Cable(from: from, to: to)
             let resting = values.count == 1 && (values[0] == .bool(false) || values[0] == .pulse(false))
             // Only what is in the part being drawn again is drawn; what fades is still noted.
@@ -431,7 +447,7 @@ public final class PatchEditorView: NSView, NSTextFieldDelegate {
             let wire = traced ? EditorColors.Patch.activeWire : PatchStyle.wireColor(for: type, looped: values.count > 1)
             drawCable(
                 cable, color: wire, dimmed: dimmed, emphasized: traced,
-                flash: flash, flow: flow, resting: resting, time: now
+                flash: flash, flow: flow, resting: resting, sent: streaming ? sent : [], time: now
             )
             if label > 0 { labels.append((cable.point(at: 0.5), values, wire, label)) }
         }
@@ -677,36 +693,92 @@ public final class PatchEditorView: NSView, NSTextFieldDelegate {
             )
         }
 
-        /// Points spaced evenly along the curve, starting `offset` from its beginning.
-        func points(every spacing: CGFloat, offset: CGFloat) -> [CGPoint] {
+        /// The curve as short straight pieces, about `step` long each, with the distance
+        /// along it to each point: what streaks of light are measured and drawn on.
+        func polyline(step: CGFloat = 4) -> Polyline {
             let steps = 32
             var samples = [from]
             var lengths: [CGFloat] = [0]
-            for step in 1...steps {
-                let next = point(at: CGFloat(step) / CGFloat(steps))
-                lengths.append(lengths[step - 1] + hypot(next.x - samples[step - 1].x, next.y - samples[step - 1].y))
+            for index in 1...steps {
+                let next = point(at: CGFloat(index) / CGFloat(steps))
+                lengths.append(lengths[index - 1] + hypot(next.x - samples[index - 1].x, next.y - samples[index - 1].y))
                 samples.append(next)
             }
-            var result: [CGPoint] = []
-            var distance = offset
-            var segment = 1
-            while distance < lengths[steps] {
-                while segment < steps, lengths[segment] < distance { segment += 1 }
-                let span = max(lengths[segment] - lengths[segment - 1], 0.0001)
-                let part = (distance - lengths[segment - 1]) / span
-                let a = samples[segment - 1], b = samples[segment]
-                result.append(CGPoint(x: a.x + (b.x - a.x) * part, y: a.y + (b.y - a.y) * part))
-                distance += spacing
+            let rough = Polyline(points: samples, lengths: lengths)
+            let count = max(2, min(400, Int((rough.length / max(step, 0.5)).rounded(.up))))
+            var points = [from]
+            var distances: [CGFloat] = [0]
+            for index in 1...count {
+                let distance = rough.length * CGFloat(index) / CGFloat(count)
+                points.append(rough.point(atDistance: distance))
+                distances.append(distance)
             }
-            return result
+            return Polyline(points: points, lengths: distances)
+        }
+
+        struct Polyline {
+            let points: [CGPoint]
+            /// How far along the line each point is.
+            let lengths: [CGFloat]
+            var length: CGFloat { lengths.last ?? 0 }
+
+            func point(atDistance distance: CGFloat) -> CGPoint {
+                guard points.count > 1 else { return points.first ?? .zero }
+                let distance = min(max(distance, 0), length)
+                var index = 1
+                while index < lengths.count - 1, lengths[index] < distance { index += 1 }
+                let span = max(lengths[index] - lengths[index - 1], 0.0001)
+                let part = (distance - lengths[index - 1]) / span
+                let a = points[index - 1], b = points[index]
+                return CGPoint(x: a.x + (b.x - a.x) * part, y: a.y + (b.y - a.y) * part)
+            }
+
+            /// The stretch between two distances along the line, clipped to its ends; nil
+            /// when nothing of it is on the line.
+            func path(from start: CGFloat, to end: CGFloat) -> CGPath? {
+                let start = max(0, start), end = min(length, end)
+                guard end - start > 0.5 else { return nil }
+                let path = CGMutablePath()
+                path.move(to: point(atDistance: start))
+                for (point, distance) in zip(points, lengths) where distance > start && distance < end { path.addLine(to: point) }
+                path.addLine(to: point(atDistance: end))
+                return path
+            }
         }
     }
 
-    /// `flow` is how recently the value changed (1 just now, 0 settled): beads then travel
-    /// along the cable toward the input. `resting` is an Off or idle cable, drawn quieter.
+    /// Light running down a cable from its output to its input: one streak each time the
+    /// output sends a value, brightest at its front and trailing off behind.
+    enum Streak {
+        /// A value that keeps changing sends a streak this often, so it reads as a steady train.
+        static let interval: CFTimeInterval = 0.42
+        /// Longer than any streak takes to cross its cable and drain into the input.
+        static let lifetime: CFTimeInterval = 1.3
+
+        /// How long a streak takes to cross a cable: long cables are crossed faster, so none drags.
+        static func travelTime(length: CGFloat) -> CFTimeInterval { min(0.85, max(0.35, Double(length) / 300)) }
+
+        static func tail(length: CGFloat) -> CGFloat { min(110, max(24, length * 0.45)) }
+
+        /// Where the front of each streak sent at `launches` is, as a distance from the output.
+        /// A front past the input is a streak still draining into it.
+        static func heads(launches: [CFTimeInterval], now: CFTimeInterval, length: CGFloat) -> [CGFloat] {
+            guard length > 0 else { return [] }
+            let travel = travelTime(length: length), tail = tail(length: length)
+            return launches.compactMap { launch in
+                let head = CGFloat((now - launch) / travel) * length
+                return head >= 0 && head - tail < length ? head : nil
+            }
+        }
+    }
+
+    /// `flow` is how recently the value changed (1 just now, 0 settled): the cable glows while
+    /// it is. `sent` is when its output sent the values whose streaks may still be on it.
+    /// `resting` is an Off or idle cable, drawn quieter.
     private func drawCable(
         _ cable: Cable, color: NSColor, dimmed: Bool, emphasized: Bool,
-        flash: CGFloat = 0, flow: CGFloat = 0, resting: Bool = false, time: CFTimeInterval = 0
+        flash: CGFloat = 0, flow: CGFloat = 0, resting: Bool = false,
+        sent: [CFTimeInterval] = [], time: CFTimeInterval = 0
     ) {
         let path = cable.path
         let active = emphasized || flash > 0 || flow > 0
@@ -745,17 +817,61 @@ public final class PatchEditorView: NSView, NSTextFieldDelegate {
             path.stroke()
         }
 
-        guard flow > 0, !dimmed, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return }
-        let spacing: CGFloat = 30
-        let travelled = CGFloat((time * 110).truncatingRemainder(dividingBy: Double(spacing)))
-        for point in cable.points(every: spacing, offset: travelled) {
-            color.withAlphaComponent(0.26 * flow).setFill()
-            NSBezierPath(ovalIn: CGRect(x: point.x - 4.5, y: point.y - 4.5, width: 9, height: 9)).fill()
-            color.withAlphaComponent(flow).setFill()
-            NSBezierPath(ovalIn: CGRect(x: point.x - 2.75, y: point.y - 2.75, width: 5.5, height: 5.5)).fill()
-            NSColor.white.withAlphaComponent(0.95 * flow).setFill()
-            NSBezierPath(ovalIn: CGRect(x: point.x - 1.2, y: point.y - 1.2, width: 2.4, height: 2.4)).fill()
+        guard !sent.isEmpty, !dimmed, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return }
+        let line = cable.polyline()
+        let heads = Streak.heads(launches: sent, now: time, length: line.length)
+        if !heads.isEmpty { drawStreaks(heads, on: line, color: color) }
+    }
+
+    /// Streaks of light on a cable: a colored bloom, a white-hot core near each front, and a
+    /// flare where one runs into the input. Each is stacked strokes that all end at its front
+    /// and reach back further the fainter they are, so it is a smooth comet with no seams.
+    private func drawStreaks(_ heads: [CGFloat], on line: Cable.Polyline, color: NSColor) {
+        guard let context = NSGraphicsContext.current?.cgContext else { return }
+        let dark = effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+        let tail = Streak.tail(length: line.length)
+        let hot = color.blended(withFraction: dark ? 0.45 : 0.25, of: .white) ?? color
+        func comet(_ head: CGFloat, tail: CGFloat, color: NSColor, alpha: CGFloat, width: CGFloat, layers: Int) {
+            // A streak grows out of the output rather than appearing whole.
+            let alpha = alpha * smoothstep(head / 40)
+            context.setStrokeColor(color.withAlphaComponent(alpha).cgColor)
+            context.setLineWidth(width)
+            for layer in 1...layers {
+                let reach = CGFloat(layer) / CGFloat(layers)
+                guard let path = line.path(from: head - tail * reach * reach, to: head) else { continue }
+                context.addPath(path)
+                context.strokePath()
+            }
         }
+
+        context.saveGState()
+        context.setLineCap(.round)
+        context.setLineJoin(.round)
+        // The bloom is one blurred layer for all of a cable's streaks, kept to the cable
+        // so the layer stays small. Shadows ignore the zoom, so the blur is scaled by it.
+        let blur: CGFloat = dark ? 10 : 7
+        let bounds = line.points.reduce(CGRect.null) { $0.union(CGRect(origin: $1, size: .zero)) }
+        context.clip(to: bounds.insetBy(dx: -blur * 2, dy: -blur * 2))
+        context.setShadow(offset: .zero, blur: blur * zoom, color: color.withAlphaComponent(dark ? 1 : 0.8).cgColor)
+        context.beginTransparencyLayer(auxiliaryInfo: nil)
+        for head in heads { comet(head, tail: tail, color: hot, alpha: 0.11, width: 2.6, layers: 16) }
+        context.endTransparencyLayer()
+        context.setShadow(offset: .zero, blur: 0, color: nil)
+        for head in heads { comet(head, tail: tail * 0.45, color: .white, alpha: 0.15, width: 1.1, layers: 12) }
+
+        // The input lights up as a streak arrives.
+        let arrival = heads.map { $0 >= line.length ? max(0, 1 - ($0 - line.length) / (tail * 0.5)) : 0 }.max() ?? 0
+        if arrival > 0.02, let end = line.points.last {
+            context.setShadow(offset: .zero, blur: 8 * zoom, color: color.withAlphaComponent(arrival).cgColor)
+            context.setFillColor(hot.withAlphaComponent(arrival).cgColor)
+            context.fillEllipse(in: CGRect(x: end.x - 3.5, y: end.y - 3.5, width: 7, height: 7))
+        }
+        context.restoreGState()
+    }
+
+    private func smoothstep(_ x: CGFloat) -> CGFloat {
+        let t = min(1, max(0, x))
+        return t * t * (3 - 2 * t)
     }
 
     /// A cable whose other end is in another view's level: a short tail and the name of
