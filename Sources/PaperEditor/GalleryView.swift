@@ -34,6 +34,8 @@ struct GalleryView: View {
             .padding(28)
         }
         .frame(minWidth: 480, minHeight: 420)
+        .onAppear { WelcomeThumbnails.shared.prewarm(Gallery.items) }
+        .onDisappear { WelcomeThumbnails.shared.stopPrewarm() }
     }
 
     private func card(_ item: GalleryItem) -> some View {
@@ -69,8 +71,7 @@ struct GalleryView: View {
         .help("Open a copy of \(item.title)")
         .task {
             guard pictures[item.id] == nil else { return }
-            // Made once a run and kept, shared with the Welcome window: opening the gallery
-            // again does not draw every example again.
+            // Drawn once per build and kept on disk, shared with the Welcome window.
             pictures[item.id] = await WelcomeThumbnails.shared.picture(for: .example(item))
         }
     }
