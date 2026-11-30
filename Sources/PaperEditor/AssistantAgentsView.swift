@@ -6,28 +6,56 @@ import SwiftUI
 struct AgentTeamView: View {
     let team: AgentTeam
 
-    private let columns = [GridItem(.adaptive(minimum: 120), spacing: AssistantStyle.iconGap, alignment: .top)]
+    private var rows: [[AgentRun]] {
+        stride(from: 0, to: team.runs.count, by: 2).map { index in
+            Array(team.runs[index..<min(index + 2, team.runs.count)])
+        }
+    }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: AssistantStyle.iconGap) {
-            AssistantRow(symbol: "person.2") {
+        VStack(alignment: .leading, spacing: 9) {
+            HStack(spacing: AssistantStyle.iconGap) {
+                Image(systemName: "person.2.fill")
+                    .font(.system(size: 10.5, weight: .medium))
+                    .foregroundStyle(team.isWorking ? AnyShapeStyle(.tint) : AnyShapeStyle(AssistantStyle.dim))
+                    .frame(width: AssistantStyle.iconColumn)
                 Text(title)
+                    .font(AssistantStyle.small.weight(.medium))
+                    .foregroundStyle(AssistantStyle.dim)
                 Spacer(minLength: 4)
                 if team.isWorking {
                     Button("Stop All") { team.stopAll() }
-                        .buttonStyle(.link)
+                        .buttonStyle(.bordered)
+                        .controlSize(.mini)
                         .help("Stop every agent. What each has built so far stays on its card.")
                 }
             }
-            LazyVGrid(columns: columns, alignment: .leading, spacing: AssistantStyle.iconGap) {
-                ForEach(team.runs) { run in
-                    AgentCard(team: team, run: run)
+            VStack(alignment: .leading, spacing: 8) {
+                ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
+                    HStack(alignment: .top, spacing: 8) {
+                        ForEach(row) { run in
+                            AgentCard(team: team, run: run)
+                                .frame(maxWidth: .infinity)
+                        }
+                        if row.count == 1, team.runs.count > 1 {
+                            Color.clear
+                                .frame(maxWidth: .infinity)
+                        }
+                    }
                 }
             }
             if team.mode == .variations, team.documentMoved, !team.isWorking {
-                AssistantRow(symbol: "info.circle") {
+                HStack(alignment: .top, spacing: AssistantStyle.iconGap) {
+                    Image(systemName: "info.circle")
+                        .font(AssistantStyle.rowIcon)
+                        .foregroundStyle(AssistantStyle.dim)
+                        .frame(width: AssistantStyle.iconColumn, height: 15)
                     Text("The document has changed since these began. Applying one replaces it; Undo brings it back.")
+                        .font(AssistantStyle.tiny)
+                        .foregroundStyle(AssistantStyle.dim)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
+                .padding(.top, 2)
             }
         }
     }
@@ -35,9 +63,14 @@ struct AgentTeamView: View {
     private var title: String {
         let count = team.runs.count
         let working = team.runs.count { $0.state == .working }
-        let agents = count == 1 ? "1 agent" : "\(count) agents"
-        let what = team.mode == .parts ? "building parts" : "working on private copies"
-        return working > 0 ? "\(agents), \(working) \(what)" : "\(agents) finished"
+        if working > 0 {
+            let what = team.mode == .parts ? "building parts" : "working"
+            return count == 1 ? "1 agent \(what)" : "\(working) of \(count) agents \(what)"
+        }
+        if team.mode == .parts {
+            return count == 1 ? "1 part ready" : "\(count) parts ready"
+        }
+        return count == 1 ? "1 variation ready" : "\(count) variations ready"
     }
 }
 
@@ -45,59 +78,171 @@ private struct AgentCard: View {
     let team: AgentTeam
     let run: AgentRun
     @State private var isEnlarged = false
+    @State private var isHovered = false
+
+    private var applied: Bool { team.isApplied(run) }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: AssistantStyle.lineSpacing) {
-            Button { isEnlarged = true } label: { picture.frame(height: 150).frame(maxWidth: .infinity) }
-                .buttonStyle(.plain)
-                .help("Click to enlarge")
-                .popover(isPresented: $isEnlarged, arrowEdge: .trailing) {
-                    VStack(alignment: .leading, spacing: AssistantStyle.inset) {
-                        picture.frame(maxHeight: 520)
-                        if !run.summary.isEmpty {
-                            Text(run.summary).font(AssistantStyle.small).frame(maxWidth: 320, alignment: .leading)
-                        }
-                    }
-                    .padding(AssistantStyle.inset)
+        VStack(alignment: .leading, spacing: 8) {
+            Button { isEnlarged = true } label: {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .fill(AssistantStyle.previewWell)
+                    picture
+                        .padding(7)
                 }
-            HStack(spacing: 4) {
-                Text(run.name).font(AssistantStyle.small).lineLimit(1)
-                if team.isApplied(run) {
-                    Image(systemName: "checkmark.circle.fill").foregroundStyle(.tint).help("Applied to the document")
-                }
-            }
-            HStack(spacing: 4) {
-                if run.state == .working { ProgressView().controlSize(.mini) }
-                Text(status).lineLimit(2).truncationMode(.middle)
-            }
-            .font(AssistantStyle.tiny)
-            .foregroundStyle(run.state == .failed ? AnyShapeStyle(.orange) : AnyShapeStyle(AssistantStyle.dim))
-            .help(run.state == .failed ? run.problem ?? "" : run.brief)
-            HStack(spacing: AssistantStyle.iconGap) {
-                if run.state == .working {
-                    Button("Stop") { run.stop() }
-                } else if team.mode == .parts {
-                    if let part = team.parts[run.id] {
-                        Label(part, systemImage: "square.on.square.dashed")
-                            .foregroundStyle(AssistantStyle.dim)
-                            .lineLimit(1)
-                            .help("Its part is the component “\(part)” in this document.")
+                .frame(height: 152)
+                .frame(maxWidth: .infinity)
+                .overlay(alignment: .topTrailing) {
+                    if isHovered, run.picture != nil {
+                        Image(systemName: "arrow.up.left.and.arrow.down.right")
+                            .font(.system(size: 8.5, weight: .semibold))
+                            .foregroundStyle(.white)
+                            .padding(4.5)
+                            .background(.black.opacity(0.6), in: .circle)
+                            .padding(6)
+                            .transition(.opacity)
                     }
+                }
+                .overlay(alignment: .topLeading) {
+                    if applied {
+                        Image(systemName: "checkmark")
+                            .font(.system(size: 8.5, weight: .bold))
+                            .foregroundStyle(.white)
+                            .frame(width: 17, height: 17)
+                            .background(.tint, in: .circle)
+                            .padding(6)
+                            .help("Applied to the document")
+                    }
+                }
+                .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .help("Click to enlarge preview")
+            .popover(isPresented: $isEnlarged, arrowEdge: .trailing) {
+                popoverContent
+            }
+
+            VStack(alignment: .leading, spacing: 3) {
+                Text(run.name)
+                    .font(AssistantStyle.small.weight(.semibold))
+                    .foregroundStyle(AssistantStyle.text)
+                    .lineLimit(1)
+
+                HStack(spacing: 4) {
+                    if run.state == .working {
+                        ProgressView().controlSize(.mini)
+                    } else if run.state == .failed {
+                        Image(systemName: "exclamationmark.triangle.fill")
+                            .font(.system(size: 9))
+                            .foregroundStyle(.orange)
+                    }
+                    Text(status)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                }
+                .font(AssistantStyle.micro)
+                .foregroundStyle(run.state == .failed ? AnyShapeStyle(.orange) : AnyShapeStyle(AssistantStyle.dim))
+                .help(run.state == .failed ? run.problem ?? "" : run.brief)
+            }
+            .padding(.horizontal, 2)
+
+            actionBar
+                .padding(.horizontal, 2)
+        }
+        .padding(7)
+        .background(AssistantStyle.cardFill, in: .rect(cornerRadius: AssistantStyle.radius, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: AssistantStyle.radius, style: .continuous)
+                .strokeBorder(
+                    applied
+                        ? AnyShapeStyle(Color.accentColor.opacity(0.65))
+                        : isHovered ? AnyShapeStyle(AssistantStyle.line) : AnyShapeStyle(AssistantStyle.subtleLine),
+                    lineWidth: applied ? 1.5 : 1
+                )
+        }
+        .shadow(color: AssistantStyle.shadow.opacity(isHovered ? 0.8 : 0.35), radius: isHovered ? 6 : 2, y: isHovered ? 2 : 1)
+        .onHover { isHovered = $0 }
+        .animation(.easeOut(duration: 0.14), value: isHovered)
+    }
+
+    @ViewBuilder private var actionBar: some View {
+        HStack(spacing: 5) {
+            if run.state == .working {
+                Button("Stop") { run.stop() }
+                    .buttonStyle(.bordered)
+                    .controlSize(.mini)
+                Spacer(minLength: 0)
+            } else if team.mode == .parts {
+                if let part = team.parts[run.id] {
+                    Label(part, systemImage: "square.on.square.dashed")
+                        .font(AssistantStyle.micro)
+                        .foregroundStyle(AssistantStyle.dim)
+                        .lineLimit(1)
+                        .help("Its part is the component “\(part)” in this document.")
+                }
+                Spacer(minLength: 0)
+                Button("Open as New Document", systemImage: "arrow.up.forward.square") { team.open(run) }
+                    .buttonStyle(AssistantIconButtonStyle(size: 20, iconSize: 11))
+                    .help("Open this agent's prototype as a new document")
+            } else {
+                if applied {
+                    Label("Applied", systemImage: "checkmark")
+                        .font(AssistantStyle.micro.weight(.semibold))
+                        .foregroundStyle(.tint)
+                        .padding(.horizontal, 7)
+                        .frame(height: 20)
+                        .background(AssistantStyle.accentSoft, in: .capsule)
                 } else {
                     Button("Apply") { team.apply(run) }
-                        .disabled(!run.hasChanges || team.isApplied(run))
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.mini)
+                        .disabled(!run.hasChanges)
                         .help("Put this agent's prototype in place of the document. One Undo takes it back.")
                 }
+                Spacer(minLength: 0)
+                Button("Open as New Document", systemImage: "arrow.up.forward.square") { team.open(run) }
+                    .buttonStyle(AssistantIconButtonStyle(size: 20, iconSize: 11))
+                    .help("Open this agent's prototype as a new document")
+            }
+        }
+    }
+
+    private var popoverContent: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 8) {
+                Text(run.name)
+                    .font(.headline)
+                Spacer(minLength: 8)
+                if team.mode == .variations, run.state != .working {
+                    Button(applied ? "Applied" : "Apply") {
+                        team.apply(run)
+                        isEnlarged = false
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.small)
+                    .disabled(!run.hasChanges || applied)
+                }
                 if run.state != .working {
-                    Button("Open") { team.open(run) }
-                        .help("Open this agent's prototype as a new document")
+                    Button("Open") {
+                        team.open(run)
+                        isEnlarged = false
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
                 }
             }
-            .buttonStyle(.link)
-            .font(AssistantStyle.tiny)
+            picture
+                .frame(maxHeight: 500)
+            if !run.summary.isEmpty {
+                Text(run.summary)
+                    .font(AssistantStyle.small)
+                    .foregroundStyle(AssistantStyle.dim)
+                    .frame(maxWidth: 320, alignment: .leading)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
-        .padding(AssistantStyle.lineSpacing)
-        .background(AssistantStyle.fill, in: .rect(cornerRadius: AssistantStyle.radius))
+        .padding(12)
     }
 
     @ViewBuilder private var picture: some View {
@@ -105,16 +250,30 @@ private struct AgentCard: View {
             Image(nsImage: image)
                 .resizable()
                 .aspectRatio(contentMode: .fit)
-                .clipShape(.rect(cornerRadius: AssistantStyle.smallRadius))
+                .clipShape(.rect(cornerRadius: 6, style: .continuous))
+                .overlay {
+                    RoundedRectangle(cornerRadius: 6, style: .continuous)
+                        .strokeBorder(AssistantStyle.line, lineWidth: 0.75)
+                }
+                .shadow(color: AssistantStyle.shadow, radius: 4, y: 2)
         } else {
-            RoundedRectangle(cornerRadius: AssistantStyle.smallRadius).fill(AssistantStyle.raised)
+            VStack(spacing: 6) {
+                if run.state == .working {
+                    ProgressView().controlSize(.small)
+                } else {
+                    Image(systemName: "rectangle.dashed")
+                        .font(.system(size: 16))
+                        .foregroundStyle(AssistantStyle.faint)
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
     }
 
     private var status: String {
         switch run.state {
         case .working: run.session.status.isEmpty ? "Working…" : run.session.status
-        case .done: run.hasChanges ? "Done" : "Done, changed nothing"
+        case .done: run.hasChanges ? "Ready" : "No changes"
         case .failed: "Could not finish"
         case .stopped: "Stopped"
         }

@@ -266,12 +266,92 @@ enum EditorColors {
     // MARK: - Assistant Panel (SwiftUI)
 
     enum Assistant {
-        static let text = Color(nsColor: Text.primary).opacity(0.92)
-        static let dim = Color(nsColor: Text.primary).opacity(0.55)
-        static let faint = Color(nsColor: Text.primary).opacity(0.30)
-        static let fill = Color(nsColor: Text.primary).opacity(0.06)
-        static let raised = Color(nsColor: Text.primary).opacity(0.09)
-        static let line = Color(nsColor: Text.primary).opacity(0.12)
+        static let text = Color(nsColor: Text.primary).opacity(0.94)
+        static let dim = Color(nsColor: Text.secondary)
+        static let faint = Color(nsColor: Text.tertiary)
+
+        static let fill = dynamic(
+            light: { NSColor.labelColor.withAlphaComponent(0.045) },
+            dark: { NSColor.labelColor.withAlphaComponent(0.055) }
+        ).swiftUI
+        static let raised = dynamic(
+            light: { NSColor.labelColor.withAlphaComponent(0.08) },
+            dark: { NSColor.labelColor.withAlphaComponent(0.10) }
+        ).swiftUI
+        static let line = dynamic(
+            light: { NSColor.labelColor.withAlphaComponent(0.10) },
+            dark: { NSColor.labelColor.withAlphaComponent(0.11) }
+        ).swiftUI
+        static let subtleLine = dynamic(
+            light: { NSColor.labelColor.withAlphaComponent(0.06) },
+            dark: { NSColor.labelColor.withAlphaComponent(0.075) }
+        ).swiftUI
+
+        /// User message bubble: elevated slightly above the sidebar canvas.
+        static let bubbleFill = dynamic(
+            light: { NSColor.controlBackgroundColor },
+            dark: { NSColor.white.withAlphaComponent(0.08) }
+        ).swiftUI
+        static let bubbleBorder = dynamic(
+            light: { NSColor.black.withAlphaComponent(0.09) },
+            dark: { NSColor.white.withAlphaComponent(0.11) }
+        ).swiftUI
+
+        /// Composer container: crisp elevated surface with clear separation from the transcript.
+        static let composerFill = dynamic(
+            light: { NSColor.controlBackgroundColor },
+            dark: { blend(NSColor.windowBackgroundColor, toward: .white, fraction: 0.075) }
+        ).swiftUI
+        static let composerBorder = dynamic(
+            light: { NSColor.black.withAlphaComponent(0.12) },
+            dark: { NSColor.white.withAlphaComponent(0.14) }
+        ).swiftUI
+
+        /// Code blocks and inline code.
+        static let codeFill = dynamic(
+            light: { NSColor.labelColor.withAlphaComponent(0.038) },
+            dark: { NSColor.black.withAlphaComponent(0.28) }
+        ).swiftUI
+        static let codeHeader = dynamic(
+            light: { NSColor.labelColor.withAlphaComponent(0.055) },
+            dark: { NSColor.white.withAlphaComponent(0.045) }
+        ).swiftUI
+        static let inlineCodeFill = dynamic(
+            light: { NSColor.labelColor.withAlphaComponent(0.065) },
+            dark: { NSColor.white.withAlphaComponent(0.095) }
+        ).swiftUI
+
+        /// Floating popovers (`@` mentions), agent cards, and thumbnail wells.
+        static let popoverFill = dynamic(
+            light: { NSColor.controlBackgroundColor },
+            dark: { blend(NSColor.windowBackgroundColor, toward: .white, fraction: 0.11) }
+        ).swiftUI
+        static let cardFill = dynamic(
+            light: { NSColor.controlBackgroundColor },
+            dark: { NSColor.white.withAlphaComponent(0.055) }
+        ).swiftUI
+        static let previewWell = dynamic(
+            light: { NSColor.labelColor.withAlphaComponent(0.04) },
+            dark: { NSColor.black.withAlphaComponent(0.26) }
+        ).swiftUI
+        static let shadow = dynamic(
+            light: { NSColor.black.withAlphaComponent(0.07) },
+            dark: { NSColor.black.withAlphaComponent(0.32) }
+        ).swiftUI
+
+        /// Soft semantic tints for active badges, checkpoints, and warnings.
+        static let accentSoft = dynamic(
+            light: { Palette.accent.withAlphaComponent(0.12) },
+            dark: { Palette.accent.withAlphaComponent(0.18) }
+        ).swiftUI
+        static let successSoft = dynamic(
+            light: { Palette.green.withAlphaComponent(0.12) },
+            dark: { Palette.green.withAlphaComponent(0.16) }
+        ).swiftUI
+        static let warningSoft = dynamic(
+            light: { Palette.orange.withAlphaComponent(0.12) },
+            dark: { Palette.orange.withAlphaComponent(0.16) }
+        ).swiftUI
     }
 }
 

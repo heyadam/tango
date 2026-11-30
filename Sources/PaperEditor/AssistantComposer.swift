@@ -106,16 +106,41 @@ struct AssistantComposer: View {
         VStack(alignment: .leading, spacing: AssistantStyle.lineSpacing) {
             if mentionQuery != nil {
                 suggestions(candidates)
+                    .transition(.opacity.combined(with: .move(edge: .bottom)))
             }
             if let notice = session.composerNotice {
-                AssistantRow(symbol: "exclamationmark.triangle", color: .orange) { Text(notice) }
+                HStack(spacing: 8) {
+                    AssistantRow(symbol: "exclamationmark.triangle.fill", color: .orange) {
+                        Text(notice).fixedSize(horizontal: false, vertical: true)
+                    }
+                    Spacer(minLength: 4)
+                    Button("Dismiss", systemImage: "xmark") { session.composerNotice = nil }
+                        .buttonStyle(AssistantIconButtonStyle(size: 18, iconSize: 9))
+                }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 7)
+                .background(AssistantStyle.warningSoft, in: .rect(cornerRadius: AssistantStyle.radius, style: .continuous))
+                .overlay {
+                    RoundedRectangle(cornerRadius: AssistantStyle.radius, style: .continuous)
+                        .strokeBorder(Color.orange.opacity(0.25), lineWidth: 1)
+                }
             }
             if let notice = session.fastNotice {
-                AssistantRow(symbol: "bolt.slash", color: .secondary) { Text(notice) }
+                AssistantRow(symbol: "bolt.slash", color: AssistantStyle.dim) {
+                    Text(notice).fixedSize(horizontal: false, vertical: true)
+                }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 6)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(AssistantStyle.fill, in: .rect(cornerRadius: AssistantStyle.radius, style: .continuous))
+                .overlay {
+                    RoundedRectangle(cornerRadius: AssistantStyle.radius, style: .continuous)
+                        .strokeBorder(AssistantStyle.subtleLine, lineWidth: 1)
+                }
             }
-            VStack(alignment: .leading, spacing: AssistantStyle.inset) {
+            VStack(alignment: .leading, spacing: 9) {
                 chips
-                TextField(session.isWorking ? "Add a follow-up…" : "Ask for a change…", text: $draft, axis: .vertical)
+                TextField(session.isWorking ? "Add a follow-up…" : "Ask Tango to build or change…", text: $draft, axis: .vertical)
                     .lineLimit(1...8)
                     .textFieldStyle(.plain)
                     .font(AssistantStyle.body)
@@ -132,7 +157,7 @@ struct AssistantComposer: View {
                     }
                 controls
             }
-            .assistantBox(outlined: true, highlighted: isDropTarget)
+            .assistantComposerSurface(focused: typing.wrappedValue, dropTargeted: isDropTarget)
         }
         .onChange(of: draft) { highlighted = 0 }
         .alert("This costs more", isPresented: $saysCost) {
@@ -141,6 +166,9 @@ struct AssistantComposer: View {
             Text("Fast answers are billed at a premium, about twice the usual price where a model has them. Multi-Agent runs several agents at once, each using as much as a chat of its own.")
         }
         .animation(.snappy(duration: 0.2), value: store.assistantReferences.map(\.id))
+        .animation(.snappy(duration: 0.18), value: mentionQuery != nil)
+        .animation(.snappy(duration: 0.18), value: canSend)
+        .animation(.snappy(duration: 0.18), value: session.isWorking)
     }
 
     // MARK: Chips
@@ -157,21 +185,7 @@ struct AssistantComposer: View {
         if !held.isEmpty || selectionTitle != nil || session.attaching > 0 {
             FlowLayout(spacing: 5) {
                 if let title = selectionTitle {
-                    Button { store.addToAssistant() } label: {
-                        HStack(spacing: 5) {
-                            Image(systemName: "scope").font(AssistantStyle.rowIcon)
-                            Text(title).lineLimit(1).truncationMode(.middle)
-                        }
-                        .font(AssistantStyle.small)
-                        .foregroundStyle(AssistantStyle.dim)
-                        .padding(.horizontal, 7)
-                        .frame(height: AssistantStyle.chipHeight)
-                        .overlay { RoundedRectangle(cornerRadius: AssistantStyle.smallRadius).strokeBorder(AssistantStyle.line) }
-                        .frame(maxWidth: 170)
-                        .contentShape(.rect)
-                    }
-                    .buttonStyle(.plain)
-                    .help("What is selected goes with your message. Click to keep it attached while you select something else (Command-L).")
+                    SelectionChip(title: title) { store.addToAssistant() }
                 }
                 ForEach(held) { chip in
                     AssistantChip(chip: chip, store: store) {
@@ -179,7 +193,13 @@ struct AssistantComposer: View {
                     }
                 }
                 if session.attaching > 0 {
-                    ProgressView().controlSize(.small).frame(height: AssistantStyle.chipHeight)
+                    HStack(spacing: 5) {
+                        ProgressView().controlSize(.mini)
+                        Text("Attaching…").font(AssistantStyle.tiny).foregroundStyle(AssistantStyle.dim)
+                    }
+                    .padding(.horizontal, 8)
+                    .frame(height: AssistantStyle.chipHeight)
+                    .background(AssistantStyle.fill, in: .rect(cornerRadius: AssistantStyle.smallRadius, style: .continuous))
                 }
             }
         }
@@ -247,15 +267,18 @@ struct AssistantComposer: View {
                     .pickerStyle(.menu)
                 }
             } label: {
-                HStack(spacing: 2) {
-                    Image(systemName: session.fast || session.agents ? "bolt.fill" : "bolt")
-                    if session.variations > 1 { Text("×\(session.variations)") }
+                let isActive = session.fast || session.agents
+                AssistantMenuPill(active: isActive) {
+                    HStack(spacing: 3) {
+                        Image(systemName: isActive ? "bolt.fill" : "bolt")
+                            .font(.system(size: 11, weight: .semibold))
+                        if session.variations > 1 {
+                            Text("×\(session.variations)")
+                                .font(AssistantStyle.tiny.weight(.semibold))
+                                .monospacedDigit()
+                        }
+                    }
                 }
-                    .font(AssistantStyle.small)
-                    .foregroundStyle(session.fast || session.agents ? AnyShapeStyle(.tint) : AnyShapeStyle(AssistantStyle.dim))
-                    .padding(.horizontal, 5)
-                    .frame(height: AssistantStyle.control)
-                    .contentShape(.rect)
             }
             .menuStyle(.button)
             .buttonStyle(.plain)
@@ -264,33 +287,47 @@ struct AssistantComposer: View {
             .accessibilityLabel("Fast and Multi-Agent")
             .help(boostHelp)
 
-            // Stop stays in reach while a follow-up is typed; Queue sits beside it then.
-            if session.isWorking {
-                roundButton("Stop", symbol: "stop.fill", iconSize: 9, isOn: true, color: AnyShapeStyle(AssistantStyle.text), icon: Color(nsColor: .windowBackgroundColor)) { session.stop() }
+            HStack(spacing: 5) {
+                // Stop stays in reach while a follow-up is typed; Queue sits beside it then.
+                if session.isWorking {
+                    ComposerActionButton(
+                        title: "Stop", symbol: "stop.fill", iconSize: 9, isOn: true,
+                        fill: AnyShapeStyle(AssistantStyle.text),
+                        iconColor: Color(nsColor: .windowBackgroundColor),
+                        action: { session.stop() }
+                    )
                     .help(session.status == AssistantSession.stopping ? "Stop now, ending the conversation's line" : "Stop the answer in progress")
-            }
-            if !session.isWorking || canSend {
-                roundButton(session.isWorking ? "Queue" : "Send", symbol: "arrow.up", iconSize: 12, isOn: canSend, color: AnyShapeStyle(.tint), action: send)
+                    .transition(.scale(scale: 0.85).combined(with: .opacity))
+                }
+                if !session.isWorking || canSend {
+                    ComposerActionButton(
+                        title: session.isWorking ? "Queue" : "Send", symbol: "arrow.up", iconSize: 12,
+                        isOn: canSend, fill: AnyShapeStyle(.tint), iconColor: .white, action: send
+                    )
                     .disabled(!canSend)
                     .help(session.isWorking ? "Send when the answer in progress is finished (Return)" : "Send (Return)")
+                    .transition(.scale(scale: 0.85).combined(with: .opacity))
+                }
             }
+            .padding(.leading, 3)
         }
-        // The buttons' own margins: their icons line up with the text above.
+        // Align the leading icon visually with the text input above.
         .padding(.leading, -5)
-        .padding(.bottom, -3)
     }
 
     /// A switch for something that costs more: remembered for new chats and windows, and
     /// explained once, the first time any of them is switched on.
-    private func boost(_ key: String, get: @escaping () -> Bool, set: @escaping (Bool) -> Void) -> Binding<Bool> {
+    private func boost(_ key: String, get: @escaping @MainActor @Sendable () -> Bool, set: @escaping @MainActor @Sendable (Bool) -> Void) -> Binding<Bool> {
         Binding(
-            get: get,
+            get: { MainActor.assumeIsolated { get() } },
             set: { on in
-                set(on)
-                UserDefaults.standard.set(on, forKey: key)
-                if on, !UserDefaults.standard.bool(forKey: AssistantSettings.costSaidKey) {
-                    UserDefaults.standard.set(true, forKey: AssistantSettings.costSaidKey)
-                    saysCost = true
+                MainActor.assumeIsolated {
+                    set(on)
+                    UserDefaults.standard.set(on, forKey: key)
+                    if on, !UserDefaults.standard.bool(forKey: AssistantSettings.costSaidKey) {
+                        UserDefaults.standard.set(true, forKey: AssistantSettings.costSaidKey)
+                        saysCost = true
+                    }
                 }
             }
         )
@@ -303,23 +340,6 @@ struct AssistantComposer: View {
             parts.append(session.variations > 1 ? "Your next message asks for \(session.variations) variations." : "Switching Multi-Agent in a chat that has begun starts a new chat.")
         }
         return parts.joined(separator: " ")
-    }
-
-    /// The round button that sends or stops: filled when it can be pressed.
-    private func roundButton(
-        _ title: String, symbol: String, iconSize: CGFloat, isOn: Bool, color: AnyShapeStyle, icon: Color = .white,
-        action: @escaping () -> Void
-    ) -> some View {
-        Button(action: action) {
-            Image(systemName: symbol)
-                .font(.system(size: iconSize, weight: .bold))
-                .foregroundStyle(isOn ? icon : AssistantStyle.faint)
-                .frame(width: AssistantStyle.control, height: AssistantStyle.control)
-                .background(isOn ? color : AnyShapeStyle(AssistantStyle.raised), in: .circle)
-                .contentShape(.circle)
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(title)
     }
 
     /// What the menu offers of one provider: its models, or the way to set it up.
@@ -350,59 +370,96 @@ struct AssistantComposer: View {
         session.model == .standard ? (session.answeringModel ?? "Default") : session.model.title
     }
 
-    /// A menu's label in the composer: dim words and a chevron.
+    /// A menu's label in the composer: interactive pill with dim words and a crisp chevron.
     private func menuLabel(_ title: String) -> some View {
-        HStack(spacing: 4) {
-            Text(title).lineLimit(1)
-            Image(systemName: "chevron.down").font(.system(size: 8, weight: .semibold))
+        AssistantMenuPill {
+            HStack(spacing: 3) {
+                Text(title).lineLimit(1)
+                Image(systemName: "chevron.down")
+                    .font(.system(size: 8, weight: .semibold))
+                    .opacity(0.75)
+            }
         }
-        .font(AssistantStyle.small)
-        .foregroundStyle(AssistantStyle.dim)
-        .padding(.horizontal, 6)
-        .frame(height: AssistantStyle.control)
-        .contentShape(.rect)
     }
 
     // MARK: Suggestions
 
     private func suggestions(_ candidates: [AssistantMention.Candidate]) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            if candidates.isEmpty {
-                Text("No view or patch by that name")
-                    .foregroundStyle(AssistantStyle.dim)
-                    .padding(.horizontal, 6)
-                    .frame(height: AssistantStyle.control)
-            }
-            ForEach(Array(candidates.enumerated()), id: \.element.id) { index, candidate in
-                let isOn = index == highlighted
-                Button { pick(candidate) } label: {
-                    HStack(spacing: AssistantStyle.iconGap) {
-                        Image(systemName: candidate.symbol)
+            VStack(alignment: .leading, spacing: 1) {
+                if candidates.isEmpty {
+                    HStack(spacing: 6) {
+                        Image(systemName: "magnifyingglass")
                             .font(AssistantStyle.rowIcon)
-                            .frame(width: AssistantStyle.iconColumn)
-                            .foregroundStyle(isOn ? AnyShapeStyle(.white) : AnyShapeStyle(AssistantStyle.dim))
-                        Text(candidate.title).lineLimit(1)
-                        Spacer(minLength: 4)
-                        Text(candidate.detail)
-                            .font(AssistantStyle.tiny)
-                            .lineLimit(1)
-                            .foregroundStyle(isOn ? AnyShapeStyle(.white.opacity(0.8)) : AnyShapeStyle(AssistantStyle.dim))
+                        Text("No view or patch by that name")
                     }
-                    .padding(.horizontal, 6)
-                    .frame(height: AssistantStyle.control)
-                    .foregroundStyle(isOn ? AnyShapeStyle(.white) : AnyShapeStyle(AssistantStyle.text))
-                    .background(isOn ? AnyShapeStyle(.tint) : AnyShapeStyle(.clear), in: .rect(cornerRadius: AssistantStyle.smallRadius))
-                    .contentShape(.rect)
+                    .foregroundStyle(AssistantStyle.dim)
+                    .padding(.horizontal, 8)
+                    .frame(height: 28)
                 }
-                .buttonStyle(.plain)
-                .onHover { if $0 { highlighted = index } }
+                ForEach(Array(candidates.enumerated()), id: \.element.id) { index, candidate in
+                    let isOn = index == highlighted
+                    Button { pick(candidate) } label: {
+                        HStack(spacing: AssistantStyle.iconGap) {
+                            Image(systemName: candidate.symbol)
+                                .font(AssistantStyle.rowIcon)
+                                .frame(width: AssistantStyle.iconColumn)
+                                .foregroundStyle(
+                                    isOn
+                                        ? AnyShapeStyle(.white)
+                                        : candidate.isView ? AnyShapeStyle(.tint) : AnyShapeStyle(AssistantStyle.dim)
+                                )
+                            Text(candidate.title)
+                                .lineLimit(1)
+                                .fontWeight(isOn ? .medium : .regular)
+                            Spacer(minLength: 6)
+                            Text(candidate.detail)
+                                .font(AssistantStyle.tiny)
+                                .lineLimit(1)
+                                .foregroundStyle(isOn ? AnyShapeStyle(.white.opacity(0.82)) : AnyShapeStyle(AssistantStyle.dim))
+                        }
+                        .padding(.horizontal, 8)
+                        .frame(height: 27)
+                        .foregroundStyle(isOn ? AnyShapeStyle(.white) : AnyShapeStyle(AssistantStyle.text))
+                        .background(
+                            isOn ? AnyShapeStyle(.tint) : AnyShapeStyle(.clear),
+                            in: .rect(cornerRadius: AssistantStyle.smallRadius, style: .continuous)
+                        )
+                        .contentShape(.rect)
+                    }
+                    .buttonStyle(.plain)
+                    .onHover { if $0 { highlighted = index } }
+                }
+            }
+            .padding(4)
+
+            if !candidates.isEmpty {
+                HStack(spacing: 10) {
+                    Label("Navigate", systemImage: "arrow.up.arrow.down")
+                    Label("Attach", systemImage: "return")
+                    Spacer(minLength: 0)
+                    Text("esc")
+                }
+                .labelStyle(CompactHintLabelStyle())
+                .font(AssistantStyle.micro)
+                .foregroundStyle(AssistantStyle.faint)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 5)
+                .background(AssistantStyle.fill)
+                .overlay(alignment: .top) {
+                    Rectangle().fill(AssistantStyle.subtleLine).frame(height: 1)
+                }
             }
         }
         .font(AssistantStyle.small)
-        .padding(4)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(AssistantStyle.fill, in: .rect(cornerRadius: AssistantStyle.radius))
-        .overlay { RoundedRectangle(cornerRadius: AssistantStyle.radius).strokeBorder(AssistantStyle.line) }
+        .background(AssistantStyle.popoverFill)
+        .clipShape(.rect(cornerRadius: AssistantStyle.radius, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: AssistantStyle.radius, style: .continuous)
+                .strokeBorder(AssistantStyle.composerBorder, lineWidth: 1)
+        }
+        .shadow(color: AssistantStyle.shadow, radius: 10, y: 4)
     }
 
     private func move(_ step: Int, among candidates: [AssistantMention.Candidate]) -> KeyPress.Result {
@@ -446,7 +503,94 @@ struct AssistantComposer: View {
     }
 }
 
-/// A reference as a small labelled capsule. A view or patch chip shows it in the graph when
+private extension AssistantMention.Candidate {
+    var isView: Bool {
+        if case .view = target { return true }
+        return false
+    }
+}
+
+private struct CompactHintLabelStyle: LabelStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(spacing: 3) {
+            configuration.icon
+            configuration.title
+        }
+    }
+}
+
+/// The dashed selection chip in the composer: shows what is currently selected and pins it on click.
+private struct SelectionChip: View {
+    let title: String
+    let action: () -> Void
+    @State private var isHovered = false
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 5) {
+                Image(systemName: isHovered ? "plus.circle" : "scope")
+                    .font(AssistantStyle.rowIcon)
+                    .foregroundStyle(isHovered ? AnyShapeStyle(.tint) : AnyShapeStyle(AssistantStyle.dim))
+                Text(title)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+            }
+            .font(AssistantStyle.small)
+            .foregroundStyle(isHovered ? AssistantStyle.text : AssistantStyle.dim)
+            .padding(.horizontal, 8)
+            .frame(height: AssistantStyle.chipHeight)
+            .background(
+                isHovered ? AssistantStyle.fill : .clear,
+                in: .rect(cornerRadius: AssistantStyle.smallRadius, style: .continuous)
+            )
+            .overlay {
+                RoundedRectangle(cornerRadius: AssistantStyle.smallRadius, style: .continuous)
+                    .strokeBorder(
+                        isHovered ? Color.accentColor.opacity(0.45) : AssistantStyle.line,
+                        style: StrokeStyle(lineWidth: 1, dash: [3, 2.5])
+                    )
+            }
+            .frame(maxWidth: 175)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .onHover { isHovered = $0 }
+        .animation(.easeOut(duration: 0.12), value: isHovered)
+        .help("What is selected goes with your message. Click to keep it attached while you select something else (Command-L).")
+    }
+}
+
+/// The circular Send, Queue, or Stop button in the composer with crisp tactile feedback.
+private struct ComposerActionButton: View {
+    let title: String
+    let symbol: String
+    let iconSize: CGFloat
+    let isOn: Bool
+    let fill: AnyShapeStyle
+    let iconColor: Color
+    let action: () -> Void
+
+    @State private var isHovered = false
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: iconSize, weight: .bold))
+                .foregroundStyle(isOn ? iconColor : AssistantStyle.faint)
+                .frame(width: AssistantStyle.control, height: AssistantStyle.control)
+                .background(isOn ? fill : AnyShapeStyle(AssistantStyle.raised), in: .circle)
+                .brightness(isOn && isHovered ? 0.06 : 0)
+                .scaleEffect(isOn && isHovered ? 1.04 : 1)
+                .contentShape(.circle)
+        }
+        .buttonStyle(.plain)
+        .onHover { isHovered = $0 }
+        .animation(.easeOut(duration: 0.12), value: isHovered)
+        .accessibilityLabel(title)
+    }
+}
+
+/// A reference as a small labelled pill. A view or patch chip shows it in the graph when
 /// clicked; a picture or video chip shows what will be sent.
 struct AssistantChip: View {
     let chip: AssistantReference.Chip
@@ -455,23 +599,34 @@ struct AssistantChip: View {
     var remove: (() -> Void)?
 
     @State private var showsPreview = false
+    @State private var isHovered = false
 
     var body: some View {
-        HStack(spacing: 2) {
+        HStack(spacing: 3) {
             Button(action: open) {
                 HStack(spacing: 5) {
                     if let data = chip.thumbnail, let image = NSImage(data: data) {
                         Image(nsImage: image)
                             .resizable()
                             .aspectRatio(contentMode: .fill)
-                            .frame(width: 14, height: 14)
-                            .clipShape(.rect(cornerRadius: 3))
+                            .frame(width: 15, height: 15)
+                            .clipShape(.rect(cornerRadius: 3.5, style: .continuous))
+                            .overlay {
+                                RoundedRectangle(cornerRadius: 3.5, style: .continuous)
+                                    .strokeBorder(AssistantStyle.line, lineWidth: 0.5)
+                            }
                     } else {
-                        Image(systemName: chip.symbol).font(AssistantStyle.rowIcon).foregroundStyle(.tint)
+                        Image(systemName: chip.symbol)
+                            .font(AssistantStyle.rowIcon)
+                            .foregroundStyle(.tint)
                     }
-                    Text(chip.title).lineLimit(1).truncationMode(.middle)
+                    Text(chip.title)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
                     if case let .media(media) = chip.target, media.isVideo {
-                        Text("\(media.frames.count) stills").font(AssistantStyle.tiny).foregroundStyle(AssistantStyle.dim)
+                        Text("\(media.frames.count) stills")
+                            .font(AssistantStyle.micro)
+                            .foregroundStyle(AssistantStyle.dim)
                     }
                 }
                 .contentShape(.rect)
@@ -485,10 +640,19 @@ struct AssistantChip: View {
         }
         .font(AssistantStyle.small)
         .foregroundStyle(AssistantStyle.text)
-        .padding(.horizontal, 7)
+        .padding(.horizontal, 8)
         .frame(height: AssistantStyle.chipHeight)
-        .background(AssistantStyle.raised, in: .rect(cornerRadius: AssistantStyle.smallRadius))
-        .frame(maxWidth: 190)
+        .background(
+            isHovered ? AssistantStyle.raised : AssistantStyle.fill,
+            in: .rect(cornerRadius: AssistantStyle.smallRadius, style: .continuous)
+        )
+        .overlay {
+            RoundedRectangle(cornerRadius: AssistantStyle.smallRadius, style: .continuous)
+                .strokeBorder(isHovered ? AssistantStyle.line : AssistantStyle.subtleLine, lineWidth: 1)
+        }
+        .frame(maxWidth: 196)
+        .onHover { isHovered = $0 }
+        .animation(.easeOut(duration: 0.12), value: isHovered)
         .help(help)
         .popover(isPresented: $showsPreview, arrowEdge: .leading) {
             if case let .media(media) = chip.target { AssistantMediaPreview(media: media) }
@@ -521,11 +685,22 @@ struct AssistantMediaPreview: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Label(media.name, systemImage: media.isVideo ? "film" : "photo")
+                    .font(AssistantStyle.small.weight(.medium))
+                    .lineLimit(1)
+                Spacer(minLength: 8)
+                if let duration = media.duration {
+                    Text(String(format: "%.1f s · %d stills", duration, media.frames.count))
+                        .font(AssistantStyle.tiny.monospacedDigit())
+                        .foregroundStyle(AssistantStyle.dim)
+                }
+            }
             if media.isVideo {
                 ScrollView(.horizontal) {
-                    HStack(alignment: .top, spacing: 6) {
+                    HStack(alignment: .top, spacing: 8) {
                         ForEach(Array(media.frames.enumerated()), id: \.offset) { _, frame in
-                            VStack(spacing: 3) {
+                            VStack(spacing: 4) {
                                 picture(frame.data).frame(height: 220)
                                 Text(String(format: "%.1f s", frame.time))
                                     .font(AssistantStyle.tiny.monospacedDigit())
@@ -542,7 +717,7 @@ struct AssistantMediaPreview: View {
                 picture(frame.data).frame(maxWidth: 420, maxHeight: 420)
             }
         }
-        .padding(10)
+        .padding(12)
     }
 
     @ViewBuilder private func picture(_ data: Data) -> some View {
@@ -550,7 +725,11 @@ struct AssistantMediaPreview: View {
             Image(nsImage: image)
                 .resizable()
                 .aspectRatio(contentMode: .fit)
-                .clipShape(.rect(cornerRadius: AssistantStyle.smallRadius))
+                .clipShape(.rect(cornerRadius: AssistantStyle.smallRadius, style: .continuous))
+                .overlay {
+                    RoundedRectangle(cornerRadius: AssistantStyle.smallRadius, style: .continuous)
+                        .strokeBorder(AssistantStyle.line, lineWidth: 1)
+                }
         }
     }
 }

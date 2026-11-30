@@ -289,18 +289,40 @@ import PaperModel
     }
 
     @Test func markdownIsSplitIntoBlocks() {
-        let text = "# Done\nI made a **card**.\n\n- One\n  - Nested\n2. Two\n\n```swift\nlet x = 1\n\nlet y = 2\n```\nAfter"
+        let text = "# Done\nI made a **card**.\n\n- One\n  - Nested\n2. Two\n\n> Tip: tap to try\n\n---\n\n```swift\nlet x = 1\n\nlet y = 2\n```\nAfter"
         #expect(AssistantMarkdown.blocks(of: text) == [
-            .heading("Done"),
+            .heading(level: 1, text: "Done"),
             .paragraph("I made a **card**."),
             .item(marker: "•", indent: 0, text: "One"),
             .item(marker: "•", indent: 1, text: "Nested"),
             .item(marker: "2.", indent: 0, text: "Two"),
-            .code("let x = 1\n\nlet y = 2"),
+            .quote("Tip: tap to try"),
+            .rule,
+            .code("let x = 1\n\nlet y = 2", language: "swift"),
             .paragraph("After"),
         ])
         // An answer still arriving may stop inside a fence.
-        #expect(AssistantMarkdown.blocks(of: "Here:\n```\nfloat x;") == [.paragraph("Here:"), .code("float x;")])
+        #expect(AssistantMarkdown.blocks(of: "Here:\n```\nfloat x;") == [.paragraph("Here:"), .code("float x;", language: nil)])
+    }
+
+    @Test func stepsSummarizeAndCollapseLongCompletedRuns() {
+        let single = [AssistantSession.Entry(kind: .action, text: "Added 1 view")]
+        #expect(AssistantSteps.summary(of: single) == "Added 1 view")
+        #expect(AssistantSteps.defaultsExpanded(entries: single, isActive: false))
+
+        let fiveClean = (1...5).map { AssistantSession.Entry(kind: .action, text: "Step \($0)") }
+        #expect(AssistantSteps.summary(of: fiveClean) == "5 steps")
+        #expect(AssistantSteps.defaultsExpanded(entries: fiveClean, isActive: true))
+        #expect(!AssistantSteps.defaultsExpanded(entries: fiveClean, isActive: false))
+
+        var withIssue = fiveClean
+        withIssue[2] = AssistantSession.Entry(kind: .problem, text: "Missing view")
+        #expect(AssistantSteps.summary(of: withIssue) == "5 steps · 1 issue")
+        #expect(AssistantSteps.defaultsExpanded(entries: withIssue, isActive: false))
+
+        var withPicture = fiveClean
+        withPicture[4].picture = Data([0x89, 0x50])
+        #expect(AssistantSteps.defaultsExpanded(entries: withPicture, isActive: false))
     }
 
     @Test func thePromptExplainsWhatComesWithAMessage() {
