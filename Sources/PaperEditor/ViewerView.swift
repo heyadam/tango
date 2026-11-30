@@ -596,6 +596,11 @@ public final class ViewerView: NSView {
     /// Passes the person's touches on to the other Viewers of the deck this one is in.
     weak var mirror: TouchMirror?
 
+    /// Whether the person is holding something here now: a finger, a pinch, a key.
+    var holdsInput: Bool {
+        isTouching || secondFingerDown || isMagnifying || isRotating || !pressedKeys.isEmpty
+    }
+
     /// The setting for whether touches are mirrored across the prototypes in the Viewer.
     public static let mirrorsTouchesKey = TouchMirror.key
 
@@ -633,8 +638,15 @@ public final class ViewerView: NSView {
     /// What the person did to another prototype of the deck, done here too. `screen` is
     /// that prototype's size: a point keeps its place across the screen when the two differ.
     func receiveMirrored(_ event: InputEvent, onScreenOf screen: CGSize) {
-        // The prototype is the person's first, here as in the one they are touching.
-        guard !isTouching, !isMagnifying, !isRotating else { return }
+        // The prototype is the person's first, here as in the one they are touching:
+        // nothing new starts under their own fingers. What ends does end, or a finger or
+        // key held from before would stay held for good.
+        if isTouching || isMagnifying || isRotating {
+            switch event {
+            case .touchEnded, .touchUp, .touchCancelled, .pinchEnded, .keyUp, .hover(.none): break
+            default: return
+            }
+        }
         let mine = host.screenSize
         func here(_ point: Point2) -> Point2 {
             guard screen.width > 0, screen.height > 0, screen != mine else { return point }
@@ -1137,9 +1149,11 @@ public final class ViewerView: NSView {
     /// moving the pointer over any other prototype costs no frames.
     private func hover(_ point: Point2?) {
         // The person's pointer drifting over the Viewer is not part of what is being shown.
-        guard !isReplaying else { return }
-        // Another prototype in the deck may have a Hover patch when this one has none.
+        // The others are told wherever the pointer is, replay here or not (one that began
+        // under the pointer must not leave it resting in them for good), and whatever this
+        // prototype uses: another may have a Hover patch when this one has none.
         mirror?.broadcast(.hover(point), from: self)
+        guard !isReplaying else { return }
         guard runtime.usesHover else { return }
         runtime.send(.hover(point))
         wake()

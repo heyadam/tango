@@ -18,8 +18,9 @@ final class ViewerPanelController: NSObject, NSWindowDelegate {
     private var titleControls: NSView?
     /// How tall each prototype is drawn. The window's size follows from it.
     private var prototypeHeight: CGFloat = 650
-    /// Where the window was before slots made it grow, to go back to when they are gone.
-    private var soloFrame: NSRect?
+    /// How tall the prototype was before slots made the window grow, to go back to when
+    /// they are gone. Its size only: the window stays where the person has moved it.
+    private var soloHeight: CGFloat?
     /// The mirror of a row that is not live, which nothing else keeps.
     private let ownMirror: TouchMirror?
     /// Slots that came or went during a recording, to show once it is over.
@@ -113,17 +114,14 @@ final class ViewerPanelController: NSObject, NSWindowDelegate {
     private func setSlots(_ slots: [ViewerSlot]) {
         let wasAlone = deck.slotIDs.isEmpty
         guard deck.setSlots(slots) else { return }
-        if wasAlone, hasPlaced { soloFrame = panel.frame }
-        if slots.isEmpty, let soloFrame {
-            // Alone again: back to the size and place it had.
-            self.soloFrame = nil
-            applyLimits()
-            prototypeHeight = deck.prototypeHeight(forContentHeight: panel.contentRect(forFrameRect: soloFrame).height)
-            panel.setFrame(soloFrame, display: true)
-            fit()
-        } else {
-            fit()
+        if wasAlone, hasPlaced { soloHeight = prototypeHeight }
+        if slots.isEmpty, let soloHeight {
+            // Alone again: as large as it was, where the row is now.
+            self.soloHeight = nil
+            prototypeHeight = soloHeight
         }
+        fit()
+        keepFrame()
         // The mirror switch comes and goes with the slots.
         DispatchQueue.main.async { [weak self] in
             guard let controls = self?.titleControls else { return }
@@ -335,7 +333,7 @@ final class ViewerPanelController: NSObject, NSWindowDelegate {
         guard !hasPlaced else { return }
         hasPlaced = true
         if panel.setFrameUsingName(Self.autosaveName) {
-            // The frame kept may be a row's: its height is what counts.
+            // Its height is what counts: the width follows from the screen's shape now.
             prototypeHeight = deck.prototypeHeight(forContentHeight: panel.contentRect(forFrameRect: panel.frame).height)
             fit()
         } else {
@@ -347,9 +345,19 @@ final class ViewerPanelController: NSObject, NSWindowDelegate {
                 y: host.frame.midY - panel.frame.height / 2 - 20
             ))
         }
-        panel.setFrameAutosaveName(Self.autosaveName)
         keepOnScreen(near: host)
+        keepFrame()
     }
+
+    /// Remembers where the window is for next time, while it is the document's prototype
+    /// alone: a row's frame, with its captions and its width, is not what to come back to.
+    /// (So not `setFrameAutosaveName`, which keeps every frame.)
+    private func keepFrame() {
+        guard hasPlaced, deck.slotIDs.isEmpty else { return }
+        panel.saveFrame(usingName: Self.autosaveName)
+    }
+
+    func windowDidMove(_ notification: Notification) { keepFrame() }
 
     /// The row's width follows from its height, so a drag of either edge resizes both:
     /// whichever the person moved more decides.
@@ -366,6 +374,7 @@ final class ViewerPanelController: NSObject, NSWindowDelegate {
 
     func windowDidResize(_ notification: Notification) {
         prototypeHeight = deck.prototypeHeight(forContentHeight: panel.contentRect(forFrameRect: panel.frame).height)
+        keepFrame()
     }
 
     private func syncVisibility() {

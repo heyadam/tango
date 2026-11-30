@@ -144,6 +144,54 @@ import PaperModel
         #expect(second.ghostPointerPosition == nil)
     }
 
+    @Test func aPointerLeavingDuringAReplayIsNotLeftRestingInTheOthers() throws {
+        let (first, second, _) = pair()
+        let over = Point2(x: 120, y: 640)
+        first.mouseMoved(with: event(.mouseMoved, over, in: first))
+        #expect(second.ghostPointerPosition != nil)
+        // The assistant starts showing something in the one under the pointer, which then leaves.
+        first.replay([.wait(0.2), .tap(Point2(x: 5, y: 5)), .wait(5)])
+        #expect(first.isReplaying)
+        first.mouseExited(with: event(.mouseMoved, over, in: first))
+        #expect(second.ghostPointerPosition == nil)
+        #expect(first.isReplaying)
+        first.cancelReplay()
+    }
+
+    @Test func aReleaseArrivesEvenWhileThePrototypeIsBeingTouchedItself() throws {
+        let (first, second, _) = pair()
+        let point = Point2(x: 100, y: 700)
+        first.mouseDown(with: event(.leftMouseDown, point, in: first))
+        #expect(second.ghostFingerPositions.count == 1)
+        // Busy with a touch of its own, it takes nothing new, but lets go of what it held.
+        second.mouseDown(with: event(.leftMouseDown, Point2(x: 300, y: 700), in: second))
+        first.mouseDragged(with: event(.leftMouseDragged, Point2(x: 140, y: 700), in: first))
+        first.mouseUp(with: event(.leftMouseUp, point, in: first))
+        second.mouseUp(with: event(.leftMouseUp, Point2(x: 300, y: 700), in: second))
+        run([first, second], 1)
+        #expect(second.ghostFingerPositions.isEmpty && first.ghostFingerPositions.isEmpty)
+        // Nothing is left down: a replay, which waits for the person's fingers, plays again.
+        second.replay([.tap(point)])
+        #expect(second.isReplaying)
+        second.cancelReplay()
+    }
+
+    @Test func aViewerThatLeavesHoldingNothingTakesNothingWithIt() throws {
+        let (first, second, mirror) = pair()
+        let third = viewer(cardStore())
+        mirror.join(third)
+        let point = Point2(x: 100, y: 700)
+        first.mouseDown(with: event(.leftMouseDown, point, in: first))
+        #expect(second.ghostFingerPositions.count == 1)
+        // A slot is replaced while the person drags on another: the drag goes on everywhere.
+        third.stop()
+        #expect(second.ghostFingerPositions.count == 1)
+        first.mouseDragged(with: event(.leftMouseDragged, Point2(x: 160, y: 700), in: first))
+        let ghost = try #require(second.ghostFingerPositions.first)
+        #expect(abs(ghost.x - 160) < 0.5)
+        first.mouseUp(with: event(.leftMouseUp, Point2(x: 160, y: 700), in: first))
+    }
+
     @Test func aPointKeepsItsPlaceAcrossScreensOfDifferentSizes() throws {
         func store(_ size: Size2) -> DocumentStore {
             let screen = Layer(name: "Screen", kind: .screen, properties: [.size: .size(size)])

@@ -133,14 +133,15 @@ public final class TouchMirror {
         viewer.mirror = self
     }
 
-    /// A Viewer left the deck: what it was holding down in the others is let go. Whoever
-    /// broadcast last, since a key held in this one stays its own while the pointer moves
-    /// over another; with one mouse, nothing else can be held meanwhile.
+    /// A Viewer left the deck: what it was holding down in the others is let go. That is
+    /// when it broadcast last, or still holds something itself: a key held in it stays its
+    /// own while the pointer moves over another. A Viewer that leaves holding nothing
+    /// (a slot replaced while the person drags on another) takes nothing with it.
     func leave(_ viewer: ViewerView) {
         guard members.contains(where: { $0.viewer === viewer }) else { return }
         members.removeAll { $0.viewer == nil || $0.viewer === viewer }
         if viewer.mirror === self { viewer.mirror = nil }
-        letGo()
+        if source === viewer || viewer.holdsInput { letGo() }
     }
 
     /// Passes on what the person just did to `viewer`. With the setting off nothing is
