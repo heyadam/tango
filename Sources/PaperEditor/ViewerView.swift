@@ -209,6 +209,7 @@ public final class ViewerView: NSView {
         isActive = active
         if !active {
             releasePressedKeys()
+            cancelTouches()
             services?.stop()
             ai.quiet()
             stopDisplayLink()
@@ -300,6 +301,7 @@ public final class ViewerView: NSView {
 
     public override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
+        if window == nil { cancelTouches() }
         removeModifierMonitor()
         if let occlusionObserver {
             NotificationCenter.default.removeObserver(occlusionObserver)
@@ -1123,6 +1125,23 @@ public final class ViewerView: NSView {
     /// Keys for which `keyDown` actually emitted `.keyDown` to the runtime (excluding keys
     /// consumed by text editing or command shortcuts) so `keyUp` never emits orphan events.
     private var pressedKeys: Set<String> = []
+
+    /// Lets go of a finger or pinch still down when the Viewer goes away mid-gesture (the
+    /// panel hidden, the window closed): the mouse-up or pinch end never arrives here then,
+    /// and the prototype would hold the touch for ever.
+    func cancelTouches() {
+        if isTouching {
+            isTouching = false
+            runtime.send(.touchCancelled(id: 0))
+            if secondFingerDown { runtime.send(.touchCancelled(id: 1)) }
+            secondFingerDown = false
+        }
+        if isMagnifying || isRotating {
+            isMagnifying = false
+            isRotating = false
+            runtime.send(.pinchEnded)
+        }
+    }
 
     private func releasePressedKeys() {
         guard !pressedKeys.isEmpty else { return }

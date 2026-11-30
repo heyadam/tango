@@ -105,16 +105,23 @@ struct WelcomeView: View {
             List(entries, selection: $selection) { entry in
                 WelcomeRow(entry: entry)
                     .tag(entry.id)
-                    .contextMenu {
-                        if case .recent(let recent) = entry {
-                            Button("Open") { open(entry) }
-                            Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([recent.url]) }
-                        }
-                    }
             }
             .listStyle(.sidebar)
             .scrollContentBackground(.hidden)
-            .contextMenu(forSelectionType: WelcomeEntry.ID.self) { _ in } primaryAction: { ids in
+            // One menu for the list, for the rows clicked or selected: a menu of a row's own
+            // would compete with it.
+            .contextMenu(forSelectionType: WelcomeEntry.ID.self) { ids in
+                let chosen = ids.compactMap { id in entries.first { $0.id == id } }
+                if !chosen.isEmpty {
+                    Button("Open") { chosen.forEach(open) }
+                    let files = chosen.compactMap { entry -> URL? in
+                        if case .recent(let recent) = entry { recent.url } else { nil }
+                    }
+                    if !files.isEmpty {
+                        Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting(files) }
+                    }
+                }
+            } primaryAction: { ids in
                 ids.compactMap { id in entries.first { $0.id == id } }.forEach(open)
             }
             .onKeyPress(.return) {

@@ -9,8 +9,43 @@ public struct DocumentFragment: Codable, Sendable {
     public var nodes: [PatchNode] = []
     public var connections: [Connection] = []
     public var components: [ComponentDefinition] = []
+    /// The document's files the copied views show (pictures, movies, models), so they
+    /// come along into another document. Absent in what older versions copied.
+    public var assets: [String: Data]?
 
     public var isEmpty: Bool { layers.isEmpty && nodes.isEmpty }
+
+    /// The asset names `layers` refer to: a text property naming one, or a scene's model.
+    static func assetNames(in layers: [Layer], among names: Set<String>) -> Set<String> {
+        var found: Set<String> = []
+        func visit(_ layer: Layer) {
+            for value in layer.properties.values {
+                if case let .text(text) = value, names.contains(text) { found.insert(text) }
+            }
+            for object in layer.scene?.objects ?? [] {
+                if let model = object.model, names.contains(model) { found.insert(model) }
+            }
+            layer.children.forEach(visit)
+        }
+        layers.forEach(visit)
+        return found
+    }
+
+    /// Every reference to an asset in `renamed` changed to its new name.
+    static func renaming(_ layer: Layer, _ renamed: [String: String]) -> Layer {
+        var copy = layer
+        for (key, value) in copy.properties {
+            if case let .text(text) = value, let new = renamed[text] { copy.properties[key] = .text(new) }
+        }
+        if var scene = copy.scene {
+            for index in scene.objects.indices {
+                if let model = scene.objects[index].model, let new = renamed[model] { scene.objects[index].model = new }
+            }
+            copy.scene = scene
+        }
+        copy.children = copy.children.map { renaming($0, renamed) }
+        return copy
+    }
 }
 
 extension DocumentStore {
@@ -57,10 +92,13 @@ extension DocumentStore {
             layer.children.forEach(collect)
         }
         layers.forEach(collect)
+        let components = fullDocument.components.filter { used.contains($0.id) }
+        let named = DocumentFragment.assetNames(in: layers + components.map(\.root), among: Set(assets.keys))
         return DocumentFragment(
             layers: layers, nodes: nodes,
             connections: document.graph.connections.filter { ids.contains($0.to.node) },
-            components: fullDocument.components.filter { used.contains($0.id) }
+            components: components,
+            assets: named.isEmpty ? nil : assets.filter { named.contains($0.key) }
         )
     }
 
@@ -68,6 +106,22 @@ extension DocumentStore {
     /// Cables from patches outside the fragment are kept when those patches exist here.
     @discardableResult
     public func insert(_ fragment: DocumentFragment, actionName: String = "Paste") -> Bool {
+        var fragment = fragment
+        // Files the views show come along; one whose name is taken here by other bytes
+        // comes under a new name, and the copied views say that name.
+        if let carried = fragment.assets, !carried.isEmpty {
+            var renamed: [String: String] = [:]
+            for (name, data) in carried.sorted(by: { $0.key < $1.key }) {
+                let given = addAsset(data, named: name)
+                if given != name { renamed[name] = given }
+            }
+            if !renamed.isEmpty {
+                fragment.layers = fragment.layers.map { DocumentFragment.renaming($0, renamed) }
+                for index in fragment.components.indices {
+                    fragment.components[index].root = DocumentFragment.renaming(fragment.components[index].root, renamed)
+                }
+            }
+        }
         guard let copied = insertCopy(fragment, into: containerForNewViews.id, home: openView, actionName: actionName) else { return false }
         // Only what shows at this level is selected: the copied views (not the views
         // inside them) and the patches kept here, never those kept inside a copied view.

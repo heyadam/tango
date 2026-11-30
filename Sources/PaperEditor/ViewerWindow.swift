@@ -83,7 +83,7 @@ final class ViewerPanelController: NSObject, NSWindowDelegate {
             store.isRecording = false
             Task { @MainActor [viewer, panel] in
                 guard let movie = await viewer.stopRecording() else {
-                    NSSound.beep()
+                    Self.alert("Could not finish the recording", "The movie could not be written.")
                     return
                 }
                 let save = NSSavePanel()
@@ -116,9 +116,18 @@ final class ViewerPanelController: NSObject, NSWindowDelegate {
                 try viewer.startRecording(to: url)
                 store.isRecording = true
             } catch {
-                NSSound.beep()
+                Self.alert("Could not start recording", error.localizedDescription)
             }
         }
+    }
+
+    private static func alert(_ title: String, _ detail: String) {
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = title
+        alert.informativeText = detail
+        alert.addButton(withTitle: "OK")
+        alert.runModal()
     }
 
     /// Moves a recorded movie into `destination` atomically, preserving any existing file at
@@ -218,6 +227,20 @@ final class ViewerPanelController: NSObject, NSWindowDelegate {
         if hasPlaced { panel.setFrameTopLeftPoint(NSPoint(x: panel.frame.minX, y: top)) }
     }
 
+    /// Moves the panel back onto a screen when it is partly off one (a display unplugged,
+    /// a smaller one since it was saved), shrinking it if it is taller than the screen.
+    private func keepOnScreen(near host: NSWindow) {
+        guard let visible = (panel.screen ?? host.screen ?? NSScreen.main)?.visibleFrame else { return }
+        var frame = panel.frame
+        if frame.height > visible.height {
+            let ratio = frame.width / max(frame.height, 1)
+            frame.size = NSSize(width: (visible.height * ratio).rounded(), height: visible.height)
+        }
+        frame.origin.x = min(max(frame.minX, visible.minX), visible.maxX - frame.width)
+        frame.origin.y = min(max(frame.minY, visible.minY), visible.maxY - frame.height)
+        if frame != panel.frame { panel.setFrame(frame, display: false) }
+    }
+
     private func place(over host: NSWindow) {
         guard !hasPlaced else { return }
         hasPlaced = true
@@ -234,9 +257,12 @@ final class ViewerPanelController: NSObject, NSWindowDelegate {
             ))
         }
         panel.setFrameAutosaveName(Self.autosaveName)
+        keepOnScreen(near: host)
     }
 
     private func syncVisibility() {
+        // Put away by the person: a recording under way ends, and is offered to be saved.
+        if !store.showsViewer, viewer.isRecording { toggleRecording() }
         guard let host, wantsShown, !host.isMiniaturized else {
             hide()
             return
@@ -264,6 +290,7 @@ final class ViewerPanelController: NSObject, NSWindowDelegate {
     }
 
     func windowWillClose(_ notification: Notification) {
+        if viewer.isRecording { toggleRecording() }
         viewer.setActive(false)
         store.showsViewer = false
     }

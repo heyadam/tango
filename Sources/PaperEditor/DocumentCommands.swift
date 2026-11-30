@@ -705,7 +705,10 @@ extension DocumentStore {
         case .size: inputs = [ViewInput(.width), ViewInput(.height)]
         default: inputs = [ViewInput(property)]
         }
-        for input in inputs where !showsPort(input, of: layer) { setPort(input, of: layer, shown: true) }
+        // Showing X and Y (or W and H) is one step to undo, not two.
+        transaction("Show Port") {
+            for input in inputs where !showsPort(input, of: layer) { setPort(input, of: layer, shown: true) }
+        }
         selectedNodes = [node.id]
         revealNode = node.id
         return node.id

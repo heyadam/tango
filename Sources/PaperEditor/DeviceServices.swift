@@ -37,7 +37,7 @@ final class DeviceServices: NSObject {
             case .microphone: needed ? startMicrophone() : stopMicrophone()
             case .location: needed ? startLocation() : stopLocation()
             case .clock: needed ? startClock() : stopClock()
-            case .appearance: if needed { reportAppearance() }
+            case .appearance: needed ? startAppearance() : stopAppearance()
             }
         }
         active = wanted
@@ -88,6 +88,24 @@ final class DeviceServices: NSObject {
 
     private var clock: Timer?
 
+    private var appearanceObservation: NSKeyValueObservation?
+
+    /// Reports the appearance now and again whenever it changes (Light, Dark, Auto at dusk).
+    private func startAppearance() {
+        reportAppearance()
+        appearanceObservation = NSApp.observe(\.effectiveAppearance) { [weak self] _, _ in
+            Task { @MainActor in
+                guard let self, self.active.contains(.appearance) else { return }
+                self.reportAppearance()
+            }
+        }
+    }
+
+    private func stopAppearance() {
+        appearanceObservation?.invalidate()
+        appearanceObservation = nil
+    }
+
     private func reportAppearance() {
         let dark = NSApp.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
         set("device.name", .text(Host.current().localizedName ?? "Mac"))
@@ -133,7 +151,11 @@ final class DeviceServices: NSObject {
                 let format = input.outputFormat(forBus: 0)
                 guard format.channelCount > 0, format.sampleRate > 0 else { return }
                 Self.installLevelTap(on: input, format: format) { [weak self] level in
-                    Task { @MainActor in self?.set("microphone.level", .number(level)) }
+                    Task { @MainActor in
+                        // A level measured just before the microphone stopped is not told.
+                        guard let self, self.active.contains(.microphone), self.audio === engine else { return }
+                        self.set("microphone.level", .number(level))
+                    }
                 }
                 do {
                     try engine.start()
@@ -289,6 +311,21 @@ extension DeviceServices: CLLocationManagerDelegate {
             self?.set("location.latitude", .number(latitude))
             self?.set("location.longitude", .number(longitude))
             self?.set("location.available", .bool(true))
+        }
+    }
+
+    /// Allowed (or refused) after the prompt: updates start then, or the prototype is told
+    /// there is no location.
+    nonisolated func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
+        let status = manager.authorizationStatus
+        let id = ObjectIdentifier(manager)
+        Task { @MainActor [weak self] in
+            guard let self, let locator = self.locator, ObjectIdentifier(locator) == id else { return }
+            switch status {
+            case .authorizedAlways, .authorized: locator.startUpdatingLocation()
+            case .denied, .restricted: self.set("location.available", .bool(false))
+            default: break
+            }
         }
     }
 

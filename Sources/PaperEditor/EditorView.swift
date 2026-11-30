@@ -153,7 +153,7 @@ public struct EditorView: View {
                 }
             }
             // The Viewer is a window of its own, floating over this one.
-            .background(ViewerPane(store: store, extensions: extensions))
+            .background(ViewerPane(store: store, extensions: extensions, coveredBySheet: extensionReview != nil))
             // A paired iPhone gets what the Viewer gets.
             .background(DeviceLinkBridge(
                 store: store, name: documentName, fileURL: fileURL, link: .shared
@@ -299,13 +299,16 @@ private struct PatchPane: View {
 private struct ViewerPane: View {
     let store: DocumentStore
     let extensions: ExtensionStore
+    /// A sheet is up that the floating Viewer would cover.
+    var coveredBySheet = false
 
     var body: some View {
         ViewerWindowBridge(
             store: store, document: store.runtimeDocument,
             restartToken: store.restartToken,
             // The Viewer floats above everything, so it steps aside for the script editor.
-            shown: store.showsViewer && store.editingScript == nil,
+            // and for an extension's review sheet.
+            shown: store.showsViewer && store.editingScript == nil && !coveredBySheet,
             keys: extensions.keys
         )
     }
@@ -532,6 +535,12 @@ struct EditorCommands: Commands {
 
     /// The document the commands act on: the focused one, or while the Viewer has focus,
     /// the one it belongs to.
+    /// Nothing but the screen (or nothing) is selected: there is nothing to group.
+    private var hasNoViewsSelected: Bool {
+        guard let store else { return true }
+        return store.selectedLayers.subtracting([store.document.screen.id]).isEmpty
+    }
+
     private var store: DocumentStore? {
         if let focusedStore { return focusedStore }
         // Only the Viewer stands in for its document. With the Welcome, Gallery or
@@ -614,7 +623,7 @@ struct EditorCommands: Commands {
             .disabled(store?.selectedLayer?.kind != .view || store?.selectedLayer?.id == store?.document.screen.id || store?.selectedLayer?.isPage == true)
             Button("Group Selection") { store?.groupSelectedLayers() }
                 .keyboardShortcut("g", modifiers: .command)
-                .disabled(store == nil || store?.selectionHasScreen == true)
+                .disabled(store == nil || store?.selectionHasScreen == true || hasNoViewsSelected)
             Divider()
             Button("Step Into View") {
                 if let store, let layer = store.selectedLayer { store.open(layer.id) }
@@ -651,7 +660,7 @@ struct EditorCommands: Commands {
             }
             Button("Create Component from Selection") { store?.createComponentFromSelection() }
                 .keyboardShortcut("k", modifiers: [.command, .option])
-                .disabled(store == nil || store?.selectionHasScreen == true)
+                .disabled(store == nil || store?.selectionHasScreen == true || hasNoViewsSelected)
             Divider()
             Button("Edit Selected Component") {
                 if let use = store?.selectedLayer?.component { store?.enterComponent(use.id) }

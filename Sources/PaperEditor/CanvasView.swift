@@ -1091,6 +1091,23 @@ public final class CanvasView: NSView, NSTextFieldDelegate {
         return movement != NSTextMovement.other.rawValue
     }
 
+    /// How much one scroll event zooms: exponential in the distance scrolled, so a fast
+    /// flick changes the zoom a lot without ever reaching zero or flipping it.
+    static func wheelZoomFactor(_ event: NSEvent) -> CGFloat {
+        let delta = event.hasPreciseScrollingDeltas ? event.scrollingDeltaY : event.scrollingDeltaY * 8
+        return wheelZoomFactor(delta: delta)
+    }
+
+    static func wheelZoomFactor(delta: CGFloat) -> CGFloat {
+        let clamped = min(max(delta, -200), 200)
+        return pow(1.01, clamped)
+    }
+
+    /// A mouse wheel moves in lines, a trackpad in points: a line moves this much.
+    static func wheelPanScale(_ event: NSEvent) -> CGFloat {
+        event.hasPreciseScrollingDeltas ? 1 : 12
+    }
+
     /// A number for the drag badge: whole ones without a point, however large.
     static func badgeNumber(_ value: Double) -> String {
         guard value.isFinite else { return "–" }
@@ -1929,11 +1946,12 @@ public final class CanvasView: NSView, NSTextFieldDelegate {
 
     public override func scrollWheel(with event: NSEvent) {
         if event.modifierFlags.contains(.command) {
-            zoom(by: 1 + event.scrollingDeltaY * 0.01, around: event)
+            zoom(by: CanvasView.wheelZoomFactor(event), around: event)
         } else {
             hasFitted = true
-            offset.x += event.scrollingDeltaX
-            offset.y += event.scrollingDeltaY
+            let step = CanvasView.wheelPanScale(event)
+            offset.x += event.scrollingDeltaX * step
+            offset.y += event.scrollingDeltaY * step
             redraw()
         }
     }
@@ -2062,8 +2080,29 @@ public final class CanvasView: NSView, NSTextFieldDelegate {
     }
 
     @objc func cut(_ sender: Any?) {
-        copy(sender)
+        guard store.copyToPasteboard(store.fragmentOfSelectedLayers()) else { return NSSound.beep() }
         store.deleteSelectedLayers()
+    }
+
+    @objc public override func selectAll(_ sender: Any?) {
+        store.selectedLayers = Set(store.openContainer.children.map(\.id))
+    }
+
+    @objc func delete(_ sender: Any?) {
+        store.deleteSelectedLayers()
+    }
+
+    public func validateMenuItem(_ item: NSMenuItem) -> Bool {
+        switch item.action {
+        case #selector(copy(_:)), #selector(cut(_:)), #selector(delete(_:)):
+            return !store.selectedLayers.subtracting([store.document.screen.id]).isEmpty
+        case #selector(paste(_:)):
+            return NSPasteboard.general.data(forType: DocumentStore.pasteboardType) != nil
+        case #selector(selectAll(_:)):
+            return !store.openContainer.children.isEmpty
+        default:
+            return true
+        }
     }
 
     @objc func paste(_ sender: Any?) {

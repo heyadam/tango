@@ -56,6 +56,12 @@ struct LayerSidebar: View {
                 }
                 // With screens, what is beside them in the device floats over all of them.
                 let floating = open.children.filter { !$0.isPage }
+                if store.openView != nil, open.children.isEmpty {
+                    Text("Nothing is inside \(open.name) yet. Draw a view on the Canvas while it is open to put one here.")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                        .selectionDisabled()
+                }
                 ForEach(floating.reversed()) { child in
                     LayerRow(store: store, layer: child, renaming: $renaming).tag(child.id)
                 }

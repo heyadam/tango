@@ -463,6 +463,28 @@ import Synchronization
         #expect(store.editingScript == nil)
     }
 
+    /// A picture view copied into another document brings its picture; one whose name is
+    /// taken there by other bytes comes under a new name.
+    @Test func pastingIntoAnotherDocumentBringsThePictures() throws {
+        let from = DocumentStore()
+        let picture = Data([1, 2, 3, 4])
+        let name = from.addAsset(picture, named: "photo.png")
+        let view = from.addLayer(.view, frame: CGRect(x: 0, y: 0, width: 10, height: 10))
+        from.setProperty(.image, of: view, to: .text(name))
+        from.selectedLayers = [view]
+        let fragment = try JSONDecoder().decode(DocumentFragment.self, from: JSONEncoder().encode(from.fragmentOfSelectedLayers()))
+        #expect(fragment.assets?[name] == picture)
+
+        let to = DocumentStore()
+        _ = to.addAsset(Data([9, 9]), named: "photo.png")
+        #expect(to.insert(fragment))
+        let pasted = try #require(to.document.screen.children.first)
+        let shown = pasted.value(.image).textValue
+        #expect(shown != "photo.png")
+        #expect(to.assets[shown] == picture)
+        #expect(to.assets["photo.png"] == Data([9, 9]))
+    }
+
     @Test func duplicatingPatchesKeepsTheCablesBetweenThem() {
         let store = DocumentStore()
         let a = store.addPatch("add")
@@ -516,5 +538,14 @@ import Synchronization
         #expect(CanvasView.badgeNumber(1e300) == "1000000000000000")
         #expect(CanvasView.badgeNumber(-.greatestFiniteMagnitude) == "-1000000000000000")
         #expect(CanvasView.badgeNumber(.nan) == "–")
+    }
+
+    /// A fast flick once multiplied the zoom by a negative number.
+    @Test func wheelZoomNeverCollapses() {
+        for delta in [-10_000.0, -150, -1, 0, 1, 150, 10_000] {
+            let factor = CanvasView.wheelZoomFactor(delta: delta)
+            #expect(factor > 0.1 && factor < 10)
+        }
+        #expect(CanvasView.wheelZoomFactor(delta: 0) == 1)
     }
 }
