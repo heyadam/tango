@@ -67,7 +67,7 @@ public enum WeatherModels {
 
         var obj: String {
             func number(_ value: Double) -> String { String(format: "%.3f", value) }
-            var lines = ["# Made by Tango for the Weather in 3D example."]
+            var lines = ["# Made by tango for the Weather in 3D example."]
             lines.reserveCapacity(points.count * 2 + triangles.count + 1)
             for p in points { lines.append("v \(number(p.x)) \(number(p.y)) \(number(p.z))") }
             for n in normals { lines.append("vn \(number(n.x)) \(number(n.y)) \(number(n.z))") }

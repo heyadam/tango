@@ -319,9 +319,9 @@ public enum Script {
           var toLowerCase = String.prototype.toLowerCase;
           var toUpperCase = String.prototype.toUpperCase;
           var pending = create(null), waiting = 0, next = 1, outbox = [], logs = [];
-          var paper = {};
+          var tango = {};
           function failed(message) { return { ok: false, status: 0, headers: {}, text: "", json: null, error: message }; }
-          paper.fetch = function (url, options) {
+          tango.fetch = function (url, options) {
             options = options || {};
             if (waiting >= \(Script.mostRequests)) return resolvePromise(failed("Too many requests are waiting for an answer."));
             var headers = create(null), given = options.headers || {};
@@ -350,16 +350,18 @@ public enum Script {
             push.call(outbox, request);
             return new PromiseCtor(function (resolve) { pending[token] = resolve; });
           };
-          paper.secret = function (id) { return "\(Script.secretOpen)" + StringCtor(id) + "\(Script.secretClose)"; };
-          paper.log = function () {
+          tango.secret = function (id) { return "\(Script.secretOpen)" + StringCtor(id) + "\(Script.secretClose)"; };
+          tango.log = function () {
             if (logs.length >= 50) return;
             var parts = map.call(arguments, function (item) {
               try { return typeof item === "string" ? item : stringify(item); } catch (error) { return StringCtor(item); }
             });
             push.call(logs, join.call(parts, " "));
           };
-          freeze(paper);
-          defineProperty(globalThis, "paper", { value: paper, writable: false, configurable: false });
+          freeze(tango);
+          defineProperty(globalThis, "tango", { value: tango, writable: false, configurable: false });
+          // Its name before 1.0, so extensions written then keep working.
+          defineProperty(globalThis, "paper", { value: tango, writable: false, configurable: false });
           return [
             function () {
               var payload = create(null);

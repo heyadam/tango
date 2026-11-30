@@ -112,21 +112,21 @@ extension UndoManager {
 
     @Test func installingFromAFolderRemembersWhereItCameFrom() throws {
         let folder = Fixture.Folder()
-        let source = folder.url.appendingPathComponent("Counter.paperextension")
+        let source = folder.url.appendingPathComponent("Counter.tangoextension")
         try Fixture.package(files: ["README.md": "# Counter", "assets/icon.txt": "x"]).write(to: source)
         // What Finder leaves behind is not part of the extension.
         try Data().write(to: source.appendingPathComponent(".DS_Store"))
 
         let store = ExtensionStore(directory: folder.url.appendingPathComponent("Installed"))
         let entry = try store.install(contentsOf: source)
-        #expect(entry.source?.lastPathComponent == "Counter.paperextension")
+        #expect(entry.source?.lastPathComponent == "Counter.tangoextension")
         #expect(entry.package.files.keys.sorted() == ["README.md", "assets/icon.txt", "extension.json", "patches/count.js"])
         #expect(ExtensionStore(directory: store.directory).installed.first?.source?.path == source.standardizedFileURL.path)
     }
 
     @Test func aLinkOutOfTheFolderIsRefused() throws {
         let folder = Fixture.Folder()
-        let source = folder.url.appendingPathComponent("Counter.paperextension")
+        let source = folder.url.appendingPathComponent("Counter.tangoextension")
         try Fixture.package().write(to: source)
         let outside = folder.url.appendingPathComponent("private.txt")
         try Data("private".utf8).write(to: outside)
@@ -137,12 +137,12 @@ extension UndoManager {
     @Test func whatCannotBeReadIsListedAsBrokenAndAScriptProblemIsShown() throws {
         let folder = Fixture.Folder()
         let directory = folder.url.appendingPathComponent("Installed")
-        let odd = directory.appendingPathComponent("odd.paperextension")
+        let odd = directory.appendingPathComponent("odd.tangoextension")
         try FileManager.default.createDirectory(at: odd, withIntermediateDirectories: true)
         try Data("{".utf8).write(to: odd.appendingPathComponent("extension.json"))
         let store = ExtensionStore(directory: directory)
         #expect(store.installed.isEmpty)
-        #expect(store.broken.map(\.name) == ["odd.paperextension"])
+        #expect(store.broken.map(\.name) == ["odd.tangoextension"])
 
         // A script that does not load: installed, but it does not run and says why.
         let entry = try store.install(try Fixture.package(script: "function evaluate( {"))
@@ -153,13 +153,13 @@ extension UndoManager {
 
     @Test func aLinkedFolderIsUsedWhereItIsAndFollowsItsFiles() throws {
         let folder = Fixture.Folder()
-        let source = folder.url.appendingPathComponent("Counter.paperextension")
+        let source = folder.url.appendingPathComponent("Counter.tangoextension")
         try Fixture.package(script: "function evaluate(i, o) { o.total = 1; }").write(to: source)
         let store = ExtensionStore(directory: folder.url.appendingPathComponent("Installed"))
         let entry = try store.link(source)
         #expect(entry.isLinked && entry.isUsable)
         // Nothing was copied.
-        #expect(!FileManager.default.fileExists(atPath: store.directory.appendingPathComponent("com.example.counter.paperextension").path))
+        #expect(!FileManager.default.fileExists(atPath: store.directory.appendingPathComponent("com.example.counter.tangoextension").path))
         #expect(ExtensionStore(directory: store.directory).installed.first?.isLinked == true)
 
         // Nothing changed: nothing is read again.
@@ -184,7 +184,7 @@ extension UndoManager {
         try Data("{".utf8).write(to: source.appendingPathComponent("extension.json"))
         store.refreshLinked()
         #expect(store.installed.isEmpty)
-        #expect(store.broken.map(\.name) == ["Counter.paperextension"])
+        #expect(store.broken.map(\.name) == ["Counter.tangoextension"])
         try Fixture.package().write(to: source)
         store.refreshLinked()
         #expect(store.installed.first?.isUsable == true)
@@ -201,12 +201,12 @@ extension UndoManager {
         try store.link(source)
         try store.install(contentsOf: source)
         #expect(store.installed.first?.isLinked == false)
-        #expect(FileManager.default.fileExists(atPath: store.directory.appendingPathComponent("com.example.counter.paperextension").path))
+        #expect(FileManager.default.fileExists(atPath: store.directory.appendingPathComponent("com.example.counter.tangoextension").path))
     }
 
     @Test func aLinkedExtensionThatStartsAskingForMoreLosesItsKey() throws {
         let folder = Fixture.Folder()
-        let source = folder.url.appendingPathComponent("Net.paperextension")
+        let source = folder.url.appendingPathComponent("Net.tangoextension")
         func write(hosts: String) throws {
             try Fixture.package(manifest: Fixture.manifest(
                 extra: ##", "network": ["api.example.com", "other.example.com"], "secrets": [{"id": "key", "name": "Key", "hosts": \##(hosts)}]"##
@@ -510,7 +510,7 @@ extension UndoManager {
 
     @Test func updatesAreFoundWhereAnExtensionWasInstalledFrom() throws {
         let folder = Fixture.Folder()
-        let source = folder.url.appendingPathComponent("Counter.paperextension")
+        let source = folder.url.appendingPathComponent("Counter.tangoextension")
         try Fixture.package().write(to: source)
         let store = ExtensionStore(directory: folder.url.appendingPathComponent("Installed"))
         try store.install(contentsOf: source)
@@ -529,10 +529,10 @@ extension UndoManager {
         let installedDir = folder.url.appendingPathComponent("Installed")
         let store = ExtensionStore(directory: installedDir)
         try store.install(try Fixture.package(version: "1.0.0"))
-        let installedCopy = installedDir.appendingPathComponent("com.example.counter.paperextension")
+        let installedCopy = installedDir.appendingPathComponent("com.example.counter.tangoextension")
         #expect(FileManager.default.fileExists(atPath: installedCopy.path))
 
-        let devFolder = folder.url.appendingPathComponent("DevCounter.paperextension")
+        let devFolder = folder.url.appendingPathComponent("DevCounter.tangoextension")
         try Fixture.package(version: "2.0.0").write(to: devFolder)
 
         // Obstruct state.json with a directory so save() fails.
@@ -556,7 +556,7 @@ extension UndoManager {
 
     @Test func linkRejectsManifestChangedSinceReview() throws {
         let folder = Fixture.Folder()
-        let source = folder.url.appendingPathComponent("Counter.paperextension")
+        let source = folder.url.appendingPathComponent("Counter.tangoextension")
         let reviewed = try Fixture.package(version: "1.0.0")
         try reviewed.write(to: source)
 
@@ -598,13 +598,31 @@ extension UndoManager {
 
     @Test func rootSymlinkExtensionFolderIsRefused() throws {
         let folder = Fixture.Folder()
-        let real = folder.url.appendingPathComponent("Real.paperextension")
+        let real = folder.url.appendingPathComponent("Real.tangoextension")
         try Fixture.package().write(to: real)
-        let link = folder.url.appendingPathComponent("Linked.paperextension")
+        let link = folder.url.appendingPathComponent("Linked.tangoextension")
         try FileManager.default.createSymbolicLink(at: link, withDestinationURL: real)
         #expect(throws: ExtensionProblem.self) { try PaperExtension(contentsOf: link) }
         #expect(throws: ExtensionProblem.self) {
             try PaperExtension(contentsOf: URL(fileURLWithPath: link.path, isDirectory: true))
         }
+    }
+}
+
+@MainActor
+@Suite struct ExtensionRenameTests {
+    /// Folders installed as `.paperextension` before 1.0 are found under the new name.
+    @Test func anExtensionInstalledUnderTheOldNameIsKept() throws {
+        let folder = Fixture.Folder()
+        let installed = folder.url.appendingPathComponent("Installed")
+        try FileManager.default.createDirectory(at: installed, withIntermediateDirectories: true)
+        let package = try Fixture.package(files: [:])
+        try package.write(to: installed.appendingPathComponent("\(package.id).paperextension"))
+        let store = ExtensionStore(directory: installed)
+        #expect(store.installed.map(\.id) == [package.id])
+        #expect(FileManager.default.fileExists(atPath: installed.appendingPathComponent("\(package.id).tangoextension").path))
+        #expect(PaperExtension.isPackage(URL(fileURLWithPath: "/x/A.paperextension")))
+        #expect(PaperExtension.isPackage(URL(fileURLWithPath: "/x/A.tangoextension")))
+        #expect(!PaperExtension.isPackage(URL(fileURLWithPath: "/x/A.tango")))
     }
 }

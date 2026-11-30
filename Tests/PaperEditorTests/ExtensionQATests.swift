@@ -56,7 +56,7 @@ import PaperModel
 
     @Test func aFolderWithAnEnormousFileIsRefusedWithoutReadingIt() throws {
         let folder = Fixture.Folder()
-        let source = folder.url.appendingPathComponent("Big.paperextension")
+        let source = folder.url.appendingPathComponent("Big.tangoextension")
         try Fixture.package().write(to: source)
         // A file that says it is 8 GB and takes no room on disk.
         let big = source.appendingPathComponent("movie.bin")
@@ -71,14 +71,14 @@ import PaperModel
 
     @Test func whatCannotBeReadCanBeClearedAway() throws {
         let folder = Fixture.Folder()
-        let source = folder.url.appendingPathComponent("Counter.paperextension")
+        let source = folder.url.appendingPathComponent("Counter.tangoextension")
         try Fixture.package().write(to: source)
         let store = ExtensionStore(directory: folder.url.appendingPathComponent("Installed"))
         try store.link(source)
         try store.keys.set("value", for: try ExtensionKeyTests.package().manifest.secrets[0], of: "com.example.counter")
 
         // The linked folder is moved away.
-        let moved = folder.url.appendingPathComponent("Elsewhere.paperextension")
+        let moved = folder.url.appendingPathComponent("Elsewhere.tangoextension")
         try FileManager.default.moveItem(at: source, to: moved)
         store.reload()
         #expect(store.installed.isEmpty)
@@ -92,7 +92,7 @@ import PaperModel
         #expect(FileManager.default.fileExists(atPath: moved.appendingPathComponent("extension.json").path))
 
         // A folder among the installed ones that is not an extension: the folder goes.
-        let odd = store.directory.appendingPathComponent("odd.paperextension")
+        let odd = store.directory.appendingPathComponent("odd.tangoextension")
         try FileManager.default.createDirectory(at: odd, withIntermediateDirectories: true)
         try Data("{".utf8).write(to: odd.appendingPathComponent("extension.json"))
         store.reload()

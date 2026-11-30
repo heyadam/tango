@@ -14,13 +14,15 @@ public struct EditorScene: Scene {
     public var body: some Scene {
         DocumentGroup(newDocument: { PaperDocument(package: DocumentPackage(document: .blank())) }) { file in
             EditorView(store: file.document.store, fileURL: file.fileURL)
+                .keepsWindowOpener()
         }
         .defaultSize(width: 1440, height: 900)
         .commands { EditorCommands() }
 
         // Presented at launch in place of the Open panel a document app would show.
-        Window("Welcome to Tango", id: WelcomeView.windowID) {
+        Window("Welcome to tango", id: WelcomeView.windowID) {
             WelcomeView()
+                .keepsWindowOpener()
                 .toolbar(removing: .title)
                 .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
                 .containerBackground(.thickMaterial, for: .window)

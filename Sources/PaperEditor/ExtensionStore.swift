@@ -8,6 +8,10 @@ import PaperModel
 /// or removing one here changes it for every document.
 @Observable
 public final class ExtensionStore {
+    /// An extension package opened from the Finder, waiting for the Extensions window to
+    /// ask whether to install it.
+    public var pendingOpen: URL?
+
     /// The app's own: the folder in Application Support.
     public static let shared: ExtensionStore = {
         let store = ExtensionStore(directory: ExtensionStore.defaultDirectory, vault: KeychainVault())
@@ -102,7 +106,21 @@ public final class ExtensionStore {
         revision += 1
     }
 
+    /// Renames folders installed under the package's old name to the new one, so each
+    /// extension is found at `folder(for:)`. One already there under the new name wins.
+    private func renameLegacyFolders() {
+        let files = FileManager.default
+        guard let children = try? files.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles])
+        else { return }
+        for child in children where PaperExtension.legacyFileExtensions.contains(child.pathExtension.lowercased()) {
+            let renamed = child.deletingPathExtension().appendingPathExtension(PaperExtension.fileExtension)
+            guard !files.fileExists(atPath: renamed.path) else { continue }
+            try? files.moveItem(at: child, to: renamed)
+        }
+    }
+
     private func load() {
+        renameLegacyFolders()
         let (read, problem) = stateFile.read([String: Record].self)
         records = read ?? [:]
         stateProblem = problem.map { "Extensions: \($0.localizedDescription)" }
@@ -126,7 +144,7 @@ public final class ExtensionStore {
             failed.append(Broken(name: child.lastPathComponent, message: "Settings that could not be read, kept in case they are wanted. The app no longer uses this file.", url: child))
         }
         for child in children.sorted(by: { $0.lastPathComponent < $1.lastPathComponent })
-        where child.pathExtension == PaperExtension.fileExtension {
+        where PaperExtension.isPackage(child) {
             do {
                 let package = try PaperExtension(contentsOf: child)
                 // A folder is known by the id inside it; one copied in under another name

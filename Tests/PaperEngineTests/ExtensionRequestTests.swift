@@ -305,3 +305,15 @@ import PaperModel
         #expect(fixed.out("text") == .text("function"))
     }
 }
+
+@Suite struct ExtensionGlobalNameTests {
+    /// Scripts reach the host as `tango`; `paper`, its old name, is the same object.
+    @Test func tangoAndPaperAreTheSameObject() {
+        let ports = NodePorts(inputs: [], outputs: [Port(id: "same", name: "Same", type: .bool, defaultValue: .bool(false))])
+        let instance = Script.Instance(
+            source: "function evaluate(i, o) { o.same = (tango === paper) && typeof tango.fetch === 'function'; }",
+            ports: ports
+        )
+        #expect(instance.run(inputs: [], outputs: [.bool(false)], time: 0) == [.bool(true)])
+    }
+}

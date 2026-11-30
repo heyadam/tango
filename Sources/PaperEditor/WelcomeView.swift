@@ -50,7 +50,7 @@ struct WelcomeView: View {
             Spacer(minLength: 36)
             WelcomeMark()
                 .frame(width: 104, height: 104)
-            Text("Tango")
+            Text("tango")
                 .font(.system(size: 34, weight: .bold))
                 .padding(.top, 18)
             Text("Version \(Self.version)")

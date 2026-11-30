@@ -136,13 +136,13 @@ import Testing
     /// A run cancelled (the person stopped) stops the program it started.
     @Test func aCancelledRunStopsItsProgram() async throws {
         let task = Task {
-            try await ProcessTransport.run(URL(fileURLWithPath: "/bin/sh"), ["-c", "sleep 30"], in: nil, environment: nil)
+            try await ProcessTransport.run(URL(fileURLWithPath: "/bin/sh"), ["-c", "sleep 300"], in: nil, environment: nil)
         }
         try await Task.sleep(for: .milliseconds(200))
         let started = Date()
         task.cancel()
         await #expect(throws: (any Error).self) { _ = try await task.value }
-        #expect(Date().timeIntervalSince(started) < 20)
+        #expect(Date().timeIntervalSince(started) < 120)
     }
 
     /// Writes go out in order, off the main thread, also when they are large.

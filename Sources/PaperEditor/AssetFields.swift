@@ -177,7 +177,7 @@ struct IconPicker: View {
                 }
             }
             Text(set == .lucide
-                ? "\(shown.count) icons. Lucide ships with Tango and draws offline."
+                ? "\(shown.count) icons. Lucide ships with tango and draws offline."
                 : "\(shown.count) icons. A Material glyph is fetched when first used and then kept in the document.")
                 .font(.caption)
                 .foregroundStyle(.secondary)

@@ -173,7 +173,7 @@ import Testing
         defer { try? FileManager.default.removeItem(at: temp) }
         try FileManager.default.createDirectory(at: temp, withIntermediateDirectories: true)
 
-        let extDir = temp.appendingPathComponent("com.example.demo.paperextension", isDirectory: true)
+        let extDir = temp.appendingPathComponent("com.example.demo.tangoextension", isDirectory: true)
         let manifest = """
         {
           "format": 1, "id": "com.example.demo", "name": "Demo", "version": "1.0.0",

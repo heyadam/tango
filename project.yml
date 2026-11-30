@@ -40,6 +40,12 @@ targets:
             LSTypeIsPackage: true
             LSItemContentTypes:
               - com.tango.document
+          - CFBundleTypeName: tango Extension
+            CFBundleTypeRole: Viewer
+            LSHandlerRank: Owner
+            LSTypeIsPackage: true
+            LSItemContentTypes:
+              - com.tango.extension
         UTExportedTypeDeclarations:
           - UTTypeIdentifier: com.tango.extension
             UTTypeDescription: tango Extension
@@ -47,6 +53,7 @@ targets:
               - com.apple.package
             UTTypeTagSpecification:
               public.filename-extension:
+                - tangoextension
                 - paperextension
           - UTTypeIdentifier: com.tango.document
             UTTypeDescription: tango Prototype

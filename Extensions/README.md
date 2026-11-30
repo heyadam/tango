@@ -1,7 +1,7 @@
 # Writing an extension
 
 An extension adds patches, views and components to tango. It is a folder whose
-name ends in `.paperextension`:
+name ends in `.tangoextension`:
 
 ```
 extension.json     what it is and what it adds: read before anything runs
@@ -14,7 +14,7 @@ README.md          shown in the Extensions window
 ```
 
 Start one with `swift run papertool extension new "My Extension"`, or copy
-`Sampler.paperextension`. While you write it, choose **Link Folder for Development…** in
+`Sampler.tangoextension`. While you write it, choose **Link Folder for Development…** in
 the Extensions window: the app then uses the folder where it is and picks up each save.
 `swift run papertool extension validate <folder>` says what is wrong with one.
 
@@ -75,8 +75,8 @@ A point is `point(x, y)`, a size `size(w, h)`, a color `color("#RRGGBB")`.
 ```js
 async function load(city) {
   outputs.loading = true;
-  const reply = await paper.fetch("https://api.example.com/weather?q=" + encodeURIComponent(city), {
-    headers: { "X-Api-Key": paper.secret("apiKey") }
+  const reply = await tango.fetch("https://api.example.com/weather?q=" + encodeURIComponent(city), {
+    headers: { "X-Api-Key": tango.secret("apiKey") }
   });
   outputs.loading = false;
   if (reply.ok) outputs.temperature = reply.json.main.temp;
@@ -85,17 +85,17 @@ async function load(city) {
 function evaluate(inputs, outputs) { if (inputs.refresh) load(inputs.city); }
 ```
 
-- `paper.fetch(url, { method, headers, body, timeout })` gives a promise that always
+- `tango.fetch(url, { method, headers, body, timeout })` gives a promise that always
   resolves, to `{ ok, status, headers, text, json, error }`. A `body` that is not text is
   sent as JSON. `timeout` is in seconds, 120 at most.
 - What was waiting for an answer goes on in a later frame, and may set `outputs` there.
 - A request goes only to a host in `network`, over https (http to this Mac itself).
   Redirects are not followed, and cookies are neither sent nor kept.
-- `paper.secret("id")` gives a placeholder, never the key. Put it in a header or in the
+- `tango.secret("id")` gives a placeholder, never the key. Put it in a header or in the
   address after the `?`. The app fills the key in when the request goes to one of the
   hosts declared for it, and removes it from whatever comes back. A key in a body or in
   a request to any other host is refused.
-- `paper.log(…)` writes to the extension's Activity in the Extensions window, where
+- `tango.log(…)` writes to the extension's Activity in the Extensions window, where
   errors in its scripts are shown too.
 - Eight requests may wait at once per patch. Pictures of the prototype (thumbnails,
   what the assistant looks at) send none.
@@ -149,7 +149,7 @@ extension does not change views already placed.
 Build the component in a document, then write it into the extension:
 
 ```sh
-swift run papertool extension export-component MyDocument.tango "Card" MyExtension.paperextension
+swift run papertool extension export-component MyDocument.tango "Card" MyExtension.tangoextension
 ```
 
 That writes `components/Card.json`, the document's own components it is made of, and

@@ -493,7 +493,15 @@ extension Value {
 
 /// An extension as it is on disk: its manifest and every file in its folder, by path.
 public struct PaperExtension: Hashable, Sendable, Identifiable {
-    public static let fileExtension = "paperextension"
+    public static let fileExtension = "tangoextension"
+    /// What an extension package was called before 1.0. Still read and installed.
+    public static let legacyFileExtensions: Set<String> = ["paperextension"]
+
+    /// Whether `url` names an extension package, by its file extension.
+    public static func isPackage(_ url: URL) -> Bool {
+        let name = url.pathExtension.lowercased()
+        return name == fileExtension || legacyFileExtensions.contains(name)
+    }
     /// A package larger than this, or with more files, is refused.
     public static let largestSize = 50_000_000
     public static let mostFiles = 500

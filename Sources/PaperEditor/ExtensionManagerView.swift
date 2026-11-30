@@ -6,7 +6,7 @@ import UniformTypeIdentifiers
 
 extension UTType {
     /// An extension: a package directory with `extension.json` and what it names.
-    public nonisolated static let paperExtension = UTType(exportedAs: "com.tango.extension", conformingTo: .package)
+    public nonisolated static let tangoExtension = UTType(exportedAs: "com.tango.extension", conformingTo: .package)
 }
 
 /// Holds security-scoped access to a user-selected URL from when it is picked until the
@@ -424,7 +424,7 @@ public struct ExtensionManagerView: View {
                 .help("Install an extension from a folder, or use one from its folder while you write it")
             }
         }
-        .fileImporter(isPresented: $importing, allowedContentTypes: [.paperExtension, .folder], allowsMultipleSelection: false) { result in
+        .fileImporter(isPresented: $importing, allowedContentTypes: [.tangoExtension, .folder], allowsMultipleSelection: false) { result in
             // Whether to link is decided here and then forgotten: a picker that was
             // cancelled must not decide what the next one, or a drop, does.
             let links = linking
@@ -432,6 +432,11 @@ public struct ExtensionManagerView: View {
             if case let .success(urls) = result, let url = urls.first { open(url, links: links) }
         } onCancellation: {
             linking = false
+        }
+        .onChange(of: extensions.pendingOpen, initial: true) { _, url in
+            guard let url else { return }
+            extensions.pendingOpen = nil
+            open(url, links: false)
         }
         .dropDestination(for: URL.self) { urls, _ in
             guard let url = urls.first else { return false }

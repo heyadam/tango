@@ -87,9 +87,10 @@ import PaperModel
         host.isReleasedWhenClosed = false
         #expect(!host.isVisible)
         controller.hostChanged(host)
-        await eventually(within: 30) { controller.visibilityRetries == ViewerPanelController.visibilityRetryLimit }
-        try await Task.sleep(for: .milliseconds(100))
-        // It gave up looking rather than going on for ever.
+        // It looks again a few times at most, then waits to be told. (Not timed: other
+        // tests hold the main actor for seconds.)
+        await eventually { controller.visibilityRetries == ViewerPanelController.visibilityRetryLimit }
+        try await Task.sleep(for: .milliseconds(300))
         #expect(controller.visibilityRetries == ViewerPanelController.visibilityRetryLimit)
         #expect(!controller.viewerPanel.isVisible)
         #expect(!controller.viewerView.hasDisplayLink)
