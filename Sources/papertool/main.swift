@@ -94,7 +94,7 @@ guard let command = arguments.first else {
       papertool viewer <document> <out.png> [--tap x,y] [--seconds t]
       papertool record <document> <out.mov> [--tap x,y] [--seconds t] [--no-touches]
       papertool record <document> out.mov --replay '<steps as JSON>'
-      papertool editor <document> out.png --assistant "<request>" [--chat "<earlier chat>"] [--attach picture-or-video,…] [--queue "<request>"]
+      papertool editor <document> out.png --assistant "<request>" [--chat "<earlier chat>"] [--attach picture-or-video,…] [--queue "<request>"] [--agents]
       papertool assistant <document> "<request>" [--out result.tango] [--model fable|opus|sonnet|haiku] [--effort low|medium|high|xhigh|max] [--fast] [--agents] [--variations n] [--attach picture-or-video,…]
       papertool editor <document> <out.png> [--width w] [--height h] [--select-layer name] [--select-patch name]
       papertool extension validate <folder> | install <folder> | list | uninstall <id>
@@ -392,6 +392,17 @@ case "editor":
             if !store.selectedNodes.isEmpty { store.addToAssistant() }
             if let attached = option("--attach", in: arguments) {
                 await made.attach(attached.split(separator: ",").map { URL(fileURLWithPath: String($0)) })
+            }
+            // --agents shows a team of three, each played by the same stand-in on its own copy.
+            if arguments.contains("--agents") {
+                made.agents = true
+                made.fast = true
+                let team = await made.startTeam([
+                    AgentTeam.Brief(name: "Bold Editorial", brief: "Set it like a magazine page."),
+                    AgentTeam.Brief(name: "Soft Glass", brief: "A drifting gradient behind glass."),
+                    AgentTeam.Brief(name: "Playful Avatar", brief: "An avatar that reacts to the name."),
+                ])
+                while team.isWorking { try? await Task.sleep(for: .milliseconds(20)) }
             }
             if let queued = option("--queue", in: arguments) {
                 await made.send("Now check it once more")

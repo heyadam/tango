@@ -726,6 +726,7 @@ public final class AssistantSession: Identifiable {
             timing.enter(["view_prototype", "interact_prototype"].contains(name) ? .looking : .applying, at: now())
             // Work handed to agents is answered when they have finished, not now.
             if agents, name == AgentTools.run || name == AgentTools.message {
+                timing.enter(.agents, at: now())
                 delegate(name, input: input, call: id)
                 return
             }
