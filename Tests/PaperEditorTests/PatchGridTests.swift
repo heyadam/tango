@@ -50,19 +50,36 @@ import PaperModel
         }
     }
 
-    @Test func beadsAreSpacedEvenlyAlongACable() {
+    @Test func aCableIsMeasuredInEvenPieces() {
         let cable = PatchEditorView.Cable(from: CGPoint(x: 0, y: 0), to: CGPoint(x: 300, y: 120))
         #expect(cable.point(at: 0) == cable.from)
         #expect(cable.point(at: 1) == cable.to)
-        let beads = cable.points(every: 30, offset: 10)
-        #expect(beads.count >= 10)
-        for (a, b) in zip(beads, beads.dropFirst()) {
-            // Measured straight across a curve, so a little under the spacing.
-            let gap = hypot(b.x - a.x, b.y - a.y)
-            #expect(gap > 27 && gap <= 30.5)
+        let line = cable.polyline(step: 4)
+        #expect(line.points.first == cable.from)
+        #expect(line.points.last.map { hypot($0.x - cable.to.x, $0.y - cable.to.y) < 0.01 } == true)
+        #expect(line.length > 320 && line.length < 360)
+        for (a, b) in zip(line.points, line.points.dropFirst()) {
+            #expect(hypot(b.x - a.x, b.y - a.y) <= 4.01)
         }
-        // Moving the offset moves every bead toward the input.
-        let later = cable.points(every: 30, offset: 20)
-        #expect(later[0].x > beads[0].x)
+        // A stretch is clipped to the cable, and nothing of it past the end is drawn.
+        #expect(line.path(from: -50, to: 40) != nil)
+        #expect(line.path(from: line.length + 1, to: line.length + 90) == nil)
+    }
+
+    @Test func aStreakCrossesTheWholeCableAndDrainsIntoTheInput() {
+        typealias Streak = PatchEditorView.Streak
+        let length: CGFloat = 400
+        let travel = Streak.travelTime(length: length)
+        #expect(Streak.heads(launches: [1], now: 1, length: length) == [0])
+        // Halfway through its crossing it is halfway along.
+        let middle = Streak.heads(launches: [1], now: 1 + travel / 2, length: length)
+        #expect(middle.count == 1 && abs(middle[0] - length / 2) < 0.01)
+        // Just past the input its tail is still on the cable; once that is in, it is gone.
+        #expect(Streak.heads(launches: [1], now: 1 + travel * 1.05, length: length).count == 1)
+        #expect(Streak.heads(launches: [1], now: 1 + Streak.lifetime, length: length).isEmpty)
+        // A streak is never sent before it was, and a long cable is not crossed slowly.
+        #expect(Streak.heads(launches: [2], now: 1, length: length).isEmpty)
+        #expect(Streak.travelTime(length: 5000) <= 0.85)
+        #expect(Streak.travelTime(length: 20) >= 0.35)
     }
 }
