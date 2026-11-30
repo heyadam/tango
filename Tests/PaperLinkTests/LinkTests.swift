@@ -660,6 +660,99 @@ private func snapshot(revision: Int, assets: [String: Data] = [:], restartToken:
         #expect(LinkConnection.isTransientWaiting(.dns(-65537)))
     }
 
+    /// macOS's Local Network prompt puts a new listener in `.waiting`: it is waited out with
+    /// the listener kept, so allowing it goes straight to listening.
+    @Test func aWaitingListenerIsKeptAndGoesOnToListen() async throws {
+        let server = LinkServer()
+        let port = await listening(server, key: .random())
+        try #require(port != 0)
+        defer { server.stop() }
+        let listener = try #require(server.listener)
+        server.listenerChanged(.waiting(.dns(-65570)), from: listener)
+        #expect(server.state == .waiting(NWError.dns(-65570).localizedDescription))
+        #expect(server.listener === listener)
+        server.listenerChanged(.ready, from: listener)
+        #expect(server.state == .listening(port: port))
+        // A port someone else holds does not free itself: that one fails, and is retried.
+        server.listenerChanged(.waiting(.posix(.EADDRINUSE)), from: listener)
+        if case .failed = server.state {} else { Issue.record("expected failed, got \(server.state)") }
+        #expect(!server.hasListener)
+    }
+
+    /// A weak listener that is gone is nil, and so is a stopped server's: neither may pass
+    /// for the other.
+    @Test func aStoppedServerDoesNotHearAListenerThatIsGone() {
+        let server = LinkServer()
+        var states: [LinkServer.State] = []
+        server.onState = { states.append($0) }
+        server.listenerChanged(.ready, from: nil)
+        server.listenerChanged(.failed(.posix(.ENETDOWN)), from: nil)
+        server.listenerChanged(.waiting(.posix(.ENETDOWN)), from: nil)
+        #expect(server.state == .stopped)
+        #expect(states.isEmpty)
+    }
+
+    @Test func aStoppedBrowserDoesNotStartItselfAgain() async throws {
+        let browser = LinkBrowser()
+        browser.restartDelay = 0
+        var reported: [[LinkBrowser.Found]] = []
+        browser.onChange = { reported.append($0) }
+        browser.stop()
+        reported = []
+        browser.browserChanged(.failed(.posix(.ENETDOWN)), from: nil)
+        browser.resultsChanged([], from: nil)
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(!browser.isBrowsing)
+        #expect(reported.isEmpty)
+    }
+
+    /// A connection that was ready and lost its path waits a while, then gives up: it does
+    /// not wait for ever because it is no longer connecting.
+    @Test func aReadyConnectionThatWaitsTooLongCloses() async throws {
+        let key = LinkKey.random()
+        let server = LinkServer()
+        var accepted: [LinkConnection] = []
+        server.onConnection = { connection in
+            accepted.append(connection)
+            connection.start()
+        }
+        let port = await listening(server, key: key)
+        try #require(port != 0)
+        defer { server.stop() }
+        let endpoint = NWEndpoint.hostPort(host: .ipv4(.loopback), port: NWEndpoint.Port(rawValue: port)!)
+        let phone = LinkConnection(to: endpoint, key: key)
+        phone.waitingTimeout = 0.05
+        var sawWaitingWhileReady = false
+        let closed: Bool = await withCheckedContinuation { continuation in
+            var resumed = false
+            var timedOut: DispatchWorkItem?
+            phone.onState = { state in
+                guard !resumed else { return }
+                switch state {
+                case .connecting: break
+                case .ready:
+                    phone.connectionChanged(.waiting(.posix(.ENETDOWN)))
+                    sawWaitingWhileReady = phone.isWaiting && phone.state == .ready
+                    let work = DispatchWorkItem {
+                        guard !resumed else { return }
+                        resumed = true
+                        continuation.resume(returning: false)
+                    }
+                    timedOut = work
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 10, execute: work)
+                case .closed:
+                    resumed = true
+                    timedOut?.cancel()
+                    continuation.resume(returning: true)
+                }
+            }
+            phone.start()
+        }
+        #expect(sawWaitingWhileReady)
+        #expect(closed)
+        #expect(!phone.isWaiting)
+    }
+
     @Test func serverFailureCancelsAndReleasesListener() async throws {
         let key = LinkKey.random()
         let first = LinkServer()
@@ -679,7 +772,7 @@ private func snapshot(revision: Int, assets: [String: Data] = [:], restartToken:
                 case .listening:
                     resumed = true
                     continuation.resume(returning: false)
-                case .stopped, .starting:
+                case .stopped, .starting, .waiting:
                     break
                 }
             }
