@@ -53,9 +53,9 @@ Status legend: `[ ]` Todo · `[~]` In Progress · `[x]` Done · `[-]` Deferred
 | **W3.3** | 3 | Parameterize `DocumentCommands` & Eliminate Selection-Hijacking in `AssistantToolbox` | `[x]` | W3.1, W3.4–W3.5 | After W2.5 — merged `655f763` (full suite + 300 seeds pass) |
 | **W3.4** | 3 | Consolidate AI HTTP/SSE Stacks & Canonicalize `sidecar.mjs` Tool Schemas | `[x]` | W3.1, W3.3, W3.5 | After W1.1 & W2.1 — merged `d82a82a` (1,106 tests pass) |
 | **W3.5** | 3 | Build, Test Isolation, Performance Test Hygiene & GitHub CI | `[x]` | W3.1, W3.3–W3.4 | After W3.2 — merged `7cd8c72` (1,122 tests, both schemes build; CI unrun) |
-| **W4.1** | 4 | Unify `ViewerSnapshot` & `ViewerView` onto `PrototypeHost` | `[ ]` | W4.2 | After W1.5, W2.4 |
-| **W4.2** | 4 | Extract `.metal` Shaders out of `SceneRenderer.swift` for Compile-Time Checking | `[ ]` | W4.1 | After W2.4 |
-| **W4.3** | 4 | iOS `PaperPlayer` Lifecycle, Backgrounding, Main-Thread Jank & Missing Features | `[ ]` | W4.2 | After W4.1 |
+| **W4.1** | 4 | Unify `ViewerSnapshot` & `ViewerView` onto `PrototypeHost` | `[x]` | W4.2 | Merged `45ed38b` (1,137 tests; Tango + TangoPlayer builds; snapshots pixel-identical) |
+| **W4.2** | 4 | Extract `.metal` Shaders out of `SceneRenderer.swift` for Compile-Time Checking | `[x]` | W4.1 | Merged `6d987d2` (1,134 tests; Tango + TangoPlayer builds; zero pixel diff) |
+| **W4.3** | 4 | iOS `PaperPlayer` Lifecycle, Backgrounding, Main-Thread Jank & Missing Features | `[x]` | W4.2 | Merged `d1155ce` (1,153 tests; TangoPlayer build; ran on the iOS 27.2 simulator) |
 
 ---
 
@@ -372,32 +372,32 @@ All 6 packages in Wave 1 touch mostly disjoint files and can be executed in para
 ### W4.1 — Unify `ViewerSnapshot` & `ViewerView` onto `PrototypeHost`
 **Files:** `Sources/PaperHost/PrototypeHost.swift`, `Sources/PaperEditor/ViewerSnapshot.swift`, `Sources/PaperEditor/ViewerView.swift`
 
-- [ ] Move `ViewerSnapshot` off AppKit `ViewerView` onto `PrototypeHost` directly (eliminates unused `DeviceServices`/`AIService`/finger layers, fixes `.deviceRGB` vs `sRGB` color mismatch, and unifies `startScreen` initial `dt: 0` tick behavior).
-- [ ] Move `ViewerView` onto `PrototypeHost` for runtime, renderer, picture/video/web-asset/network/AppleIntelligence wiring — leaving `ViewerView` strictly as the AppKit input, recording, display-link, and Mac `DeviceServices`/`AIService` host (~400 lines deleted).
-- [ ] Fix `ViewerView.tap(at:)` to tick 1 frame between down and up (matching `ViewerSnapshot`), refit dynamic screen size changes in `step(dt:)`, clear `ai.stopAll()` on `restartToken`, and prevent multiple `ViewerView`s from clobbering `store` hooks.
+- [x] Move `ViewerSnapshot` off AppKit `ViewerView` onto `PrototypeHost` directly (eliminates unused `DeviceServices`/`AIService`/finger layers, fixes `.deviceRGB` vs `sRGB` color mismatch, and unifies `startScreen` initial `dt: 0` tick behavior).
+- [x] Move `ViewerView` onto `PrototypeHost` for runtime, renderer, picture/video/web-asset/network/AppleIntelligence wiring — leaving `ViewerView` strictly as the AppKit input, recording, display-link, and Mac `DeviceServices`/`AIService` host (~400 lines deleted).
+- [x] Fix `ViewerView.tap(at:)` to tick 1 frame between down and up (matching `ViewerSnapshot`), refit dynamic screen size changes in `step(dt:)`, clear `ai.stopAll()` on `restartToken`, and prevent multiple `ViewerView`s from clobbering `store` hooks.
 
 ---
 
 ### W4.2 — Extract `.metal` Shaders out of `SceneRenderer.swift`
 **Files:** `Sources/PaperRender/SceneRenderer.swift`, `Sources/PaperRender/Shaders/*.metal` (new), `Package.swift`
 
-- [ ] Move the 727 lines of embedded MSL strings (`SceneRenderer.swift:381-1107`) into `.metal` source files compiled by SwiftPM/Xcode so syntax/type errors are caught at build time instead of runtime `assertionFailure`s.
-- [ ] Keep `SceneSurface` / `SceneRendering` clean and eliminate the synchronous MainActor `cloud_noise` `waitUntilCompleted()` stall on first scene render.
+- [x] Move the 727 lines of embedded MSL strings (`SceneRenderer.swift:381-1107`) into `.metal` source files compiled by SwiftPM/Xcode so syntax/type errors are caught at build time instead of runtime `assertionFailure`s.
+- [x] Keep `SceneSurface` / `SceneRendering` clean and eliminate the synchronous MainActor `cloud_noise` `waitUntilCompleted()` stall on first scene render.
 
 ---
 
 ### W4.3 — iOS `PaperPlayer` Lifecycle, Backgrounding & Missing Runtime Capabilities
 **Files:** `Sources/PaperPlayer/PlayerScene.swift`, `Sources/PaperPlayer/PlayerView.swift`, `Sources/PaperPlayer/PlayerStore.swift`, `Sources/PaperPlayer/PlayerLibrary.swift`
 
-- [ ] **Pause on backgrounding & fix lifecycle leaks**:
+- [x] **Pause on backgrounding & fix lifecycle leaks**:
   - On `scenePhase != .active`, set `host.isOnScreen = false` and pause `PlayerView`'s `CADisplayLink`; avoid tearing down/restarting `LinkBrowser` while already connected on every `.active` transition.
   - Break `PlayerView`'s `CADisplayLink(target: self, ...)` strong retain cycle.
   - Stop/clean up the previous `PrototypeHost` (`isOnScreen = false`, `apple.stopAll()`) when replacing `store.live`, fix infinite reconnect loop on protocol version mismatch, fix hardcoded `"too large"` error message on hash errors, and update `PlayingScreen` title on rename.
-- [ ] **Remove main-thread freezes**:
+- [x] **Remove main-thread freezes**:
   - Move `PlayerLibrary.save()` package writes and thumbnail generation off `MainActor` (or render thumbnails lazily/asynchronously), and cache decoded `LibraryRow` thumbnails instead of reading from disk inside `View.body`.
   - Fix `PlayerLibrary.safe(_:)` filename collisions (append short hash) and delete stale `.png` when thumbnail rendering returns `nil`.
   - Fix `CodeScanner` to implement `dismantleUIViewController` (`stopScanning()`), debounce duplicate QR callbacks, and surface scanner errors.
-- [ ] **Close iOS prototype capability gaps**:
+- [x] **Close iOS prototype capability gaps**:
   - Implement `UIKeyInput` / first-responder keyboard support on `PlayerView` so TextField prototypes actually bring up the iOS keyboard.
   - Wire `PrototypeHost.onEffect` on iOS (haptics via `UIImpactFeedbackGenerator`/`UINotificationFeedbackGenerator`, sound, appearance, clock, and sensors where appropriate).
   - Replace one-shot `UIScreen.main.bounds.size` capture with reactive geometry sizing.
@@ -433,3 +433,8 @@ _Subagents: append a one-line entry here whenever a Work Package completes._
 | 2026-11-29 | PR #18 | Second CI run: timing tests failed intermittently (assistant pipes, web assets, device link, chat transport, a script tripping the 0.25 s limit) — the VM runner's slow GPU tests hold the main actor while parallel tests wait, and its few cores are contended. CI now runs `swift test --no-parallel` (locally 89 s vs 62 s). |
 | 2026-11-29 | PR #18 | Review fixes. (1) W2.4's non-waiting frames could show a shader/scene surface before the GPU finished it and draw into one still on screen (two surfaces, contents set at submit): new `SurfaceRing` — three surfaces, shown only when finished, the next frame first settles the one in flight; `finishGPUWork` settles before pictures. (2) `AssistantChats`' deinit closed chats mid-batch, registering undo outside any group (reproduced: NSInternalInconsistencyException); now chats building a batch are closed on the next run-loop turn, the rest only stop their line. (3) W1.5 stopped the Viewer's display link whenever out of sight, and the panel `hidesOnDeactivate`, so the prototype and the patch graph's live values froze whenever another app was in front; occlusion now gates only hardware, AI audio, video and keys, and an explicit hide still stops it. 3 new tests; full suite (1,131) + iOS build pass. |
 | 2026-11-29 | PR #18 | Fourth CI run (serial): everything passed but `aGoogleFamilyIsSetInTheSystemFontUntilItsFileIsRegistered` — ABeeZee at weight 800 came back as the system font. Likely a 'no such face' answer cached while Core Text had not yet matched a font being registered; that cache is cleared only when a new font registers. `FontBook.face` no longer keeps a nil answer for a family registered here (unregistered families still cache it). Not reproduced locally. |
+| 2026-11-29 | W4.2 | `6d987d2`: scene MSL moved to `Sources/PaperRender/Shaders/{Scene,SceneTraced,ScenePost}.metal`, compiled into `default.metallib` by SwiftPM and Xcode (checked: a typo fails `swift build`; Tango and TangoPlayer apps carry the library); `SceneTraced.metal` includes `Scene.metal` with `TANGO_TRACED`. `cloud_noise` no longer waits on the main actor (same queue, tracked hazards). Pipeline setup 440–520 ms cold → 2.2 ms. CI/release install the Metal Toolchain when missing. `ShaderRenderer`'s prelude/wrapper stay in Swift (only compiled around user code). Pixels identical for product/forecast/ski; new SceneShaderTests. |
+| 2026-11-29 | W4.1 | `45ed38b`: ViewerSnapshot runs its own `PrototypeHost` (no DocumentStore/ViewerView/devices/AI/fingers), pictures tagged sRGB (no pixel moved; tests read pixels in the image's own space via `sRGBColorAt`); start-screen runs get the same 0 s + 1/60 s first frames. ViewerView keeps input, display link, recording, replays, DeviceServices/AIService (AI uses the host's AppleIntelligence; restart cancels requests); 1202 → 1163 lines (most is input/replay code that stays). `tap` spans two frames, size changes refit, restart stops AI, `DocumentStore.attach/detach` so several Viewers don't clobber hooks. 22 gallery docs pixel-identical vs before; 6 new ViewerHostTests; 500 random seeds. Deferred: assistant replay restart doesn't cancel in-flight requests; no cancellation test (static session). |
+| 2026-11-29 | W4.3 | `d1155ce`: player stops the prototype when not active (frames, video, speech, fingers, keyboard, device services), no Mac-search restart while connected, weak display-link target, replaced/closed prototypes `stop()` (new `PrototypeHost.isStopped`), a Mac on another link version isn't retried until it reappears, bar follows renames; library writes off main in order (`save()` returns at once; a failed write removes the entry), thumbnails decoded once, `safe()` adds a short hash, stale PNG removed, scanner stops/dedupes/shows errors; `UIKeyInput` keyboard follows text-field focus; haptics, system sounds, clock, appearance wired (`PlayerDevice.swift`). Already fixed: damaged-file message (W1.6). Skipped: camera/mic/location/Take Photo (needs `DeviceServices` moved to PaperHost). Launch crash on the iOS 27.0 simulator is the runtime missing a FoundationModels symbol; 27.2 runs (card, signin, keyboard checked). 13 new PaperPlayer tests incl. loopback-TLS `PlayerLinkTests`. |
+| 2026-11-29 | Wave 4 | Combined at `d1155ce`: `swift test` 1,153 tests, TangoPlayer iOS build pass. |
+| 2026-11-29 | PR #19 | Codex: a `.tango` opened from Files read before its write landed (library now serves `unwritten` packages from memory); hardware keys never reached Keyboard patches with no field focused (player stays first responder, empty `inputView` unless editing); display link paused on the step's answer from before device sync (now reads the runtime after). CI: the ABeeZee weight-800 test failed again, so PR #18's cache fix was not the cause — Core Text's match by family name can miss a font registered just before; `FontBook` now also picks from the faces of each file it registered (`ownFaces`), and the test checks every weight. Full suite (serial) passes. |

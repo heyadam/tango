@@ -10,9 +10,13 @@ import UniformTypeIdentifiers
 /// The prototypes kept on the phone: what the Mac sent and what was opened from a file.
 /// Each is a `.tango` package, as the Mac saves one, with a picture of its first screen
 /// beside it, so it plays with no Mac around.
+///
+/// Files are written off the main thread, one after another on one queue, so a prototype
+/// with a large video does not stop the phone while it is kept, and two saves of the same
+/// prototype land in the order they were made. `entries` changes at once.
 @Observable
 public final class PlayerLibrary {
-    public struct Entry: Identifiable, Codable, Equatable {
+    public struct Entry: Identifiable, Codable, Equatable, Sendable {
         /// The prototype's id on the link, or one made for a file.
         public let id: String
         public var name: String
@@ -22,12 +26,25 @@ public final class PlayerLibrary {
     public private(set) var entries: [Entry] = []
     /// A problem reading or writing, in words for the person.
     public private(set) var problem: String?
+    /// The picture of each entry's first screen, decoded once: a row shows it without
+    /// reading the disk.
+    public private(set) var pictures: [String: CGImage] = [:]
 
     private let folder: URL
     /// Runs something later; replaced in tests so nothing waits.
-    private let later: (Double, @escaping @MainActor () -> Void) -> Void
-    private var waiting: [String: (name: String, package: DocumentPackage, turn: Int)] = [:]
-    private var turn = 0
+    @ObservationIgnored private let later: (Double, @escaping @MainActor () -> Void) -> Void
+    @ObservationIgnored private var waiting: [String: (name: String, package: DocumentPackage, turn: Int)] = [:]
+    @ObservationIgnored private var turn = 0
+    /// Where files are written and read, in order.
+    @ObservationIgnored private let disk = DispatchQueue(label: "com.tango.player.library", qos: .utility)
+    /// Work on `disk` whose answer has not come back to the main thread.
+    @ObservationIgnored private var outstanding = 0
+    /// The newest save of each entry: a picture is drawn only for that one, and never for
+    /// an entry deleted since.
+    @ObservationIgnored private var saves: [String: Int] = [:]
+    /// Packages handed to the disk queue and not yet written: reading an entry gets these,
+    /// so a file opened from Files plays at once instead of reading a half-written folder.
+    @ObservationIgnored private var unwritten: [String: DocumentPackage] = [:]
 
     /// How long after the last change a prototype is written: a drag on the Mac sends
     /// many, and only where it ends is worth keeping.
@@ -44,19 +61,71 @@ public final class PlayerLibrary {
         if let data = try? Data(contentsOf: index), let read = try? JSONDecoder().decode([Entry].self, from: data) {
             entries = read.filter { FileManager.default.fileExists(atPath: packageURL($0.id).path) }
         }
+        let files = entries.map { ($0.id, pictureURL($0.id)) }
+        onDisk({
+            files.compactMap { id, url in Self.decode(url).map { (id, $0) } }
+        }, then: { [weak self] loaded in
+            guard let self else { return }
+            // A picture drawn since, or an entry saved or deleted since, wins over the disk.
+            for (id, picture) in loaded where self.pictures[id] == nil && self.saves[id] == nil
+                && self.entries.contains(where: { $0.id == id }) {
+                self.pictures[id] = picture
+            }
+        })
     }
 
     private var index: URL { folder.appendingPathComponent("library.json") }
 
     /// A name for a file made from an id, which comes from outside: only what cannot
-    /// leave the folder.
-    private func safe(_ id: String) -> String {
-        let kept = id.unicodeScalars.filter { CharacterSet.alphanumerics.contains($0) || $0 == "-" }
-        return String(String.UnicodeScalarView(kept)).prefix(80).description
+    /// leave the folder. An id that lost characters on the way, or was cut short, gets a
+    /// short hash of the whole id, so `a/b` and `ab` are two files. Empty for an id with
+    /// nothing left, which is not kept.
+    static func fileName(for id: String) -> String {
+        let kept = String(String.UnicodeScalarView(id.unicodeScalars.filter {
+            CharacterSet.alphanumerics.contains($0) || $0 == "-"
+        }))
+        guard !kept.isEmpty else { return "" }
+        let name = String(kept.prefix(80))
+        return name == id ? name : name + "-" + LinkCoding.hash(Data(id.utf8)).prefix(10)
     }
 
+    private func safe(_ id: String) -> String { Self.fileName(for: id) }
     private func packageURL(_ id: String) -> URL { folder.appendingPathComponent("\(safe(id)).tango", isDirectory: true) }
     public func pictureURL(_ id: String) -> URL { folder.appendingPathComponent("\(safe(id)).png") }
+
+    // MARK: The disk
+
+    /// Runs `work` on the disk queue after everything handed to it before, then `then`
+    /// with its result on the main thread.
+    private func onDisk<T: Sendable>(_ work: @escaping @Sendable () -> T, then: @escaping @MainActor (T) -> Void) {
+        outstanding += 1
+        let done: @MainActor (T) -> Void = { [weak self] result in
+            then(result)
+            self?.outstanding -= 1
+        }
+        disk.async {
+            let result = work()
+            DispatchQueue.main.async { MainActor.assumeIsolated { done(result) } }
+        }
+    }
+
+    /// Returns once every file this library was asked to write or delete has been, and its
+    /// picture drawn and written: for tests, and for anything that reads the folder itself.
+    public func written() async {
+        while outstanding > 0 {
+            await withCheckedContinuation { (finished: CheckedContinuation<Void, Never>) in
+                disk.async { DispatchQueue.main.async { finished.resume() } }
+            }
+        }
+    }
+
+    private func writeIndex() {
+        let entries = entries, folder = folder, index = index
+        onDisk({
+            try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            try? JSONEncoder().encode(entries).write(to: index, options: .atomic)
+        }, then: { _ in })
+    }
 
     // MARK: Keeping
 
@@ -85,23 +154,58 @@ public final class PlayerLibrary {
         for id in Array(waiting.keys) { settle(id) }
     }
 
-    /// Keeps a prototype, replacing the one with the same id.
+    /// Keeps a prototype, replacing the one with the same id. The entry is listed at once
+    /// and the files follow (`written()`); false only for an id that names no file. A
+    /// write that fails takes the entry out again and says so in `problem`.
     @discardableResult
     public func save(_ package: DocumentPackage, id: String, name: String, at date: Date = Date()) -> Bool {
         guard !safe(id).isEmpty else { return false }
-        do {
-            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-            try package.write(to: packageURL(id))
-            if let picture = Self.picture(of: package) { try? picture.write(to: pictureURL(id), options: .atomic) }
-            entries.removeAll { $0.id == id }
-            entries.insert(Entry(id: id, name: name, saved: date), at: 0)
-            try JSONEncoder().encode(entries).write(to: index, options: .atomic)
-            problem = nil
-            return true
-        } catch {
-            problem = "“\(name)” could not be kept on this iPhone."
-            return false
-        }
+        entries.removeAll { $0.id == id }
+        entries.insert(Entry(id: id, name: name, saved: date), at: 0)
+        problem = nil
+        let save = (saves[id] ?? 0) + 1
+        saves[id] = save
+        unwritten[id] = package
+        let entries = entries, folder = folder, index = index, place = packageURL(id)
+        onDisk({
+            do {
+                try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+                try package.write(to: place)
+                try JSONEncoder().encode(entries).write(to: index, options: .atomic)
+                return true
+            } catch {
+                return false
+            }
+        }, then: { [weak self] written in
+            // A newer save of it, or its deletion, decides what is shown now.
+            guard let self, self.saves[id] == save else { return }
+            self.unwritten[id] = nil
+            guard written else {
+                self.problem = "“\(name)” could not be kept on this iPhone."
+                self.entries.removeAll { $0.id == id }
+                self.pictures[id] = nil
+                self.writeIndex()
+                return
+            }
+            self.drawPicture(of: package, id: id)
+        })
+        return true
+    }
+
+    /// Draws the picture of a kept prototype on the main thread, where its renderer runs,
+    /// and writes it on the disk queue. One that cannot be drawn takes the old file away,
+    /// so a row never shows the picture of what the prototype used to be.
+    private func drawPicture(of package: DocumentPackage, id: String) {
+        let picture = Self.picture(of: package)
+        pictures[id] = picture
+        let url = pictureURL(id)
+        onDisk({
+            if let picture, let data = Self.png(picture) {
+                try? data.write(to: url, options: .atomic)
+            } else {
+                try? FileManager.default.removeItem(at: url)
+            }
+        }, then: { _ in })
     }
 
     /// A `.tango` file opened from Files or AirDrop: a copy is kept, under an id made from
@@ -119,7 +223,11 @@ public final class PlayerLibrary {
 
     /// The package an entry holds. One made with a newer tango cannot be read, and says so.
     public func package(for entry: Entry) -> DocumentPackage? {
-        read(packageURL(entry.id), name: entry.name)
+        if let package = unwritten[entry.id] {
+            problem = nil
+            return package
+        }
+        return read(packageURL(entry.id), name: entry.name)
     }
 
     private func read(_ url: URL, name: String? = nil) -> DocumentPackage? {
@@ -137,26 +245,41 @@ public final class PlayerLibrary {
     }
 
     public func delete(_ entry: Entry) {
-        waiting[entry.id] = nil
-        try? FileManager.default.removeItem(at: packageURL(entry.id))
-        try? FileManager.default.removeItem(at: pictureURL(entry.id))
-        entries.removeAll { $0.id == entry.id }
-        try? JSONEncoder().encode(entries).write(to: index, options: .atomic)
+        let id = entry.id
+        waiting[id] = nil
+        saves[id] = nil
+        unwritten[id] = nil
+        pictures[id] = nil
+        entries.removeAll { $0.id == id }
+        let package = packageURL(id), picture = pictureURL(id)
+        onDisk({
+            try? FileManager.default.removeItem(at: package)
+            try? FileManager.default.removeItem(at: picture)
+        }, then: { _ in })
+        writeIndex()
     }
 
     // MARK: Pictures
 
-    /// A small picture of a prototype's first frame, as a PNG. It sends nothing.
-    static func picture(of package: DocumentPackage) -> Data? {
+    /// A small picture of a prototype's first frame. It sends nothing.
+    static func picture(of package: DocumentPackage) -> CGImage? {
         let host = PrototypeHost(package: package, sendsRequests: false)
         let size = host.screenSize
         guard size.width >= 1, size.height >= 1, size.width <= 4096, size.height <= 4096 else { return nil }
         host.layout(in: CGRect(origin: .zero, size: size), fills: true, backingScale: 1)
         host.step(dt: 1.0 / 60)
-        guard let image = host.picture(scale: min(1, 360 / size.width)) else { return nil }
+        return host.picture(scale: min(1, 360 / size.width))
+    }
+
+    nonisolated static func png(_ image: CGImage) -> Data? {
         let data = NSMutableData()
         guard let destination = CGImageDestinationCreateWithData(data, UTType.png.identifier as CFString, 1, nil) else { return nil }
         CGImageDestinationAddImage(destination, image, nil)
         return CGImageDestinationFinalize(destination) ? data as Data : nil
+    }
+
+    nonisolated static func decode(_ url: URL) -> CGImage? {
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
+        return CGImageSourceCreateImageAtIndex(source, 0, nil)
     }
 }

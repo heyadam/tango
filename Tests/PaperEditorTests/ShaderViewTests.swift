@@ -25,7 +25,7 @@ import Testing
     }
 
     static func color(_ bitmap: NSBitmapImageRep?, _ x: Int, _ y: Int) -> [Int] {
-        guard let color = bitmap?.colorAt(x: x, y: y)?.usingColorSpace(.sRGB) else { return [] }
+        guard let color = bitmap?.sRGBColorAt(x: x, y: y) else { return [] }
         return [color.redComponent, color.greenComponent, color.blueComponent].map { Int(($0 * 255).rounded()) }
     }
 

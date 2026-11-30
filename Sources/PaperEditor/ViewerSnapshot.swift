@@ -1,5 +1,6 @@
 import AppKit
 import PaperEngine
+import PaperHost
 import PaperModel
 
 /// Pictures of a prototype as the Viewer would show it, made without a window. Used by
@@ -347,44 +348,49 @@ public enum ViewerSnapshot {
         limit: Double = 30,
         startScreen: LayerID? = nil
     ) -> [NSBitmapImageRep] {
-        // A store of its own, so the running Viewer keeps its place as the document's runtime.
-        let store = DocumentStore(package: DocumentPackage(document: document, assets: assets), registry: registry)
-        let screen = store.document.screen.value(.size).sizeValue
-        // A picture is over before any answer could arrive, so nothing is sent: a Network
-        // Request patch stays in its loading state.
-        let view = ViewerView(store: store, sendsRequests: false)
-        view.fillsWindow = margin == 0
-        view.frame = CGRect(x: 0, y: 0, width: screen.width + margin * 2, height: screen.height + margin * 2)
-        view.layoutSubtreeIfNeeded()
-        // On a screen in the middle of a flow, as Preview from Here does.
-        if let startScreen {
-            view.runtime.startPage = startScreen
-            view.runtime.restart()
-        }
-        view.advance(by: frameLength)
-
+        let host = host(of: document, assets: assets, registry: registry, margin: margin, startScreen: startScreen)
         var pictures: [NSBitmapImageRep] = []
         for beat in beats(for: steps, limit: limit) {
             switch beat {
             case let .frame(frame):
-                for event in frame.events { view.runtime.send(event) }
-                view.advance(by: frameLength)
+                for event in frame.events { host.runtime.send(event) }
+                host.step(dt: frameLength)
             case .look:
-                // No bigger than a large display: an screen a million points wide is a mistake.
-                guard view.bounds.width * CGFloat(scale) <= 8192, view.bounds.height * CGFloat(scale) <= 8192,
-                      view.bounds.width >= 1, view.bounds.height >= 1 else { continue }
-                guard let bitmap = NSBitmapImageRep(
-                    bitmapDataPlanes: nil,
-                    pixelsWide: Int(view.bounds.width) * scale, pixelsHigh: Int(view.bounds.height) * scale,
-                    bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
-                    colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0
-                ), let context = NSGraphicsContext(bitmapImageRep: bitmap) else { continue }
-                context.cgContext.scaleBy(x: CGFloat(scale), y: CGFloat(scale))
-                view.layer?.render(in: context.cgContext)
-                pictures.append(bitmap)
+                // No bigger than a large display (`picture` says no): an screen a million
+                // points wide is a mistake. Drawn in sRGB, as the document's colors are.
+                guard let picture = host.picture(scale: CGFloat(scale)) else { continue }
+                pictures.append(NSBitmapImageRep(cgImage: picture))
             }
         }
         return pictures
+    }
+
+    /// The prototype a run of steps is done to, after its first two frames: a host of its
+    /// own, with no view, so the running Viewer keeps its place as the document's runtime.
+    /// It is the Viewer's prototype with nothing of the Mac's: no hardware, no keys, and no
+    /// requests, since a picture is over before any answer could arrive (a Network
+    /// Request patch stays in its loading state).
+    static func host(
+        of document: PaperModel.Document, assets: [String: Data], registry: PatchRegistry,
+        margin: CGFloat, startScreen: LayerID?
+    ) -> PrototypeHost {
+        // The document as a store would run it.
+        let document = DocumentStore.settled(document, registry: registry)
+        let screen = document.screen.value(.size).sizeValue
+        // On `startScreen`, a screen in the middle of a flow, as Preview from Here does; the
+        // first two frames are the same either way, and the same as a replay's.
+        let host = PrototypeHost(
+            package: DocumentPackage(document: document, assets: assets), registry: registry,
+            sendsRequests: false, startScreen: startScreen
+        )
+        host.layer.backgroundColor = ViewerView.backdrop
+        // At the density a Viewer has on a Retina display, whatever the picture's scale.
+        host.layout(
+            in: CGRect(x: 0, y: 0, width: screen.width + margin * 2, height: screen.height + margin * 2),
+            fills: margin == 0, backingScale: 2
+        )
+        host.step(dt: frameLength)
+        return host
     }
 
     public static func png(

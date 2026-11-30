@@ -3,7 +3,7 @@ import Foundation
 import PaperEngine
 import PaperGallery
 import PaperModel
-import PaperRender
+@testable import PaperRender
 import QuartzCore
 import Testing
 @testable import PaperEditor
@@ -64,6 +64,21 @@ import Testing
         let traced = Self.milliseconds(try Self.turning(rays: true, objects: 32), frames: 3, warmup: 2)
         let storm = try Self.storm(settling: 6, frames: 3)
         #expect(traced < 1000 && storm < 1000)
+    }
+
+    /// What the first scene a process draws waits for on the main thread: the pipelines
+    /// and the clouds' noise (`SceneRendering.init`), made anew here three times.
+    @Test(.enabled(if: measures, "SCENE_PERF=1 runs the scene benchmarks"))
+    func settingUpScenesIsQuick() throws {
+        let compiler = try #require(ShaderCompiler.shared)
+        var times: [Double] = []
+        for _ in 0..<3 {
+            let start = CACurrentMediaTime()
+            _ = try #require(SceneRendering(compiler: compiler))
+            times.append((CACurrentMediaTime() - start) * 1000)
+        }
+        print("SCENE_PERF setting up scenes \(times.map { String(format: "%.1f", $0) }.joined(separator: ", ")) ms")
+        #expect(times.min()! < 5000)
     }
 
     @Test(.enabled(if: measures, "SCENE_PERF=1 runs the scene benchmarks"))

@@ -31,6 +31,11 @@ jobs:
           xcodebuild -version
           swift --version
 
+      # PaperRender's scene shaders (Sources/PaperRender/Shaders/*.metal) are compiled at
+      # build time; since Xcode 26 the Metal compiler is a component of its own.
+      - name: Metal Toolchain
+        run: xcrun metal --version >/dev/null 2>&1 || xcodebuild -downloadComponent MetalToolchain
+
       # One test at a time: the runner is a small VM with a paravirtual GPU. In parallel,
       # pixel tests there hold the main actor for minutes, so tests waiting on the main
       # queue (the assistant's pipes, web assets, the device link) give up, and contended
@@ -52,6 +57,11 @@ jobs:
           if [[ -z "$XCODE" ]]; then echo "No Xcode 27 on this runner"; ls /Applications; exit 1; fi
           sudo xcode-select -s "$XCODE"
           xcodebuild -version
+
+      # PaperRender's scene shaders (Sources/PaperRender/Shaders/*.metal) are compiled at
+      # build time; since Xcode 26 the Metal compiler is a component of its own.
+      - name: Metal Toolchain
+        run: xcrun metal --version >/dev/null 2>&1 || xcodebuild -downloadComponent MetalToolchain
 
       - name: Install XcodeGen
         run: brew install xcodegen

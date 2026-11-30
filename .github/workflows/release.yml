@@ -36,6 +36,11 @@ jobs:
           sudo xcode-select -s "$XCODE"
           xcodebuild -version
 
+      # PaperRender's scene shaders (Sources/PaperRender/Shaders/*.metal) are compiled at
+      # build time; since Xcode 26 the Metal compiler is a component of its own.
+      - name: Metal Toolchain
+        run: xcrun metal --version >/dev/null 2>&1 || xcodebuild -downloadComponent MetalToolchain
+
       - name: Install XcodeGen
         run: brew install xcodegen
 

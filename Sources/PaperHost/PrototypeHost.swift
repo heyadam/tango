@@ -8,8 +8,11 @@ import QuartzCore
 
 /// A running prototype and everything around it that is not a view: the runtime, the
 /// renderer, the pictures it shows and the requests it sends. A view (the player's on a
-/// phone) adds `layer` to its own, tells it its bounds, forwards touches and calls `step`
-/// from its display link.
+/// phone, the Mac's Viewer) adds `layer` to its own, tells it its bounds, forwards touches
+/// and calls `step` from its display link; `ViewerSnapshot` draws one with no view at all.
+/// A host that can do more than a phone (the Mac, with the person's keys, extensions and
+/// hardware) says so through `handlesAI`, `forwardsRequest`, `assetSource` and
+/// `usesWebAsset`, set before `start()`.
 public final class PrototypeHost {
     public let runtime: Runtime
     public let renderer = LayerRenderer()
@@ -18,7 +21,12 @@ public final class PrototypeHost {
     public let apple = AppleIntelligence()
     /// Add this to the view's layer. It holds the renderer's root.
     public let layer = CALayer()
-    public private(set) var assets: [String: Data]
+    /// The document's files: what `update(assets:)` set, or what `assetSource` reads.
+    public var assets: [String: Data] { assetSource?() ?? ownAssets }
+    private var ownAssets: [String: Data]
+    /// Where the assets live when they are someone else's to change (the Mac's document
+    /// store): read each time, in place of what `update(assets:)` set.
+    public var assetSource: (() -> [String: Data])?
     public private(set) var registry: PatchRegistry
 
     /// Called when something happened that needs a frame (an answer arrived, a video's
@@ -26,8 +34,20 @@ public final class PrototypeHost {
     public var onWake: (() -> Void)?
     /// What the prototype asked the device to do this frame (a haptic, a sound).
     public var onEffect: ((DeviceEffect) -> Void)?
+    /// Takes AI patches' requests in place of the host, for one that runs more than Apple's
+    /// on-device models (the Mac, with the person's keys). nil runs only those.
+    public var handlesAI: ((AIRequest) -> Void)?
+    /// Sends what the host cannot by itself: a request from an extension's script (its
+    /// `origin`) or to a service that needs a key (its `service`). Returns the request to
+    /// send in its place (signed with the key), or nil when it answers, now or later, with
+    /// `answer(_:with:keepsPicture:)`. nil refuses them, as a phone does.
+    public var forwardsRequest: ((NetworkRequest) -> NetworkRequest?)?
+    /// Whether a font or icon that was fetched is one this prototype draws, so it needs a
+    /// frame. nil draws one for every arrival.
+    public var usesWebAsset: ((String) -> Bool)?
 
-    private var restartToken: Int
+    public private(set) var restartToken: Int
+    private var started = false
     private var arrivalObserver: NSObjectProtocol?
     /// Network Request patches' requests still in flight, by request id: a restart or the
     /// host going away cancels them, so nothing answers a prototype that started over.
@@ -43,7 +63,7 @@ public final class PrototypeHost {
         inFlight.removeAll()
     }
     /// What the screen was last fitted into, and its size then.
-    private var fitted: (bounds: CGRect, fills: Bool, backingScale: CGFloat, screen: CGSize)?
+    private var fitted: (bounds: CGRect, fills: Bool, backingScale: CGFloat, keepsDensity: Bool, screen: CGSize)?
     /// The scale and corner the screen is shown at, in the layer's coordinates (y-down).
     public private(set) var scale: CGFloat = 1
     public private(set) var origin = CGPoint.zero
@@ -72,15 +92,18 @@ public final class PrototypeHost {
     }
 
     /// `sendsRequests` off makes a host whose Network Request patches send nothing and
-    /// stay loading, for pictures and tests.
+    /// stay loading, for pictures and tests. `startScreen` starts it on a screen in the
+    /// middle of a flow, as Preview from Here does. `startsAtOnce` off waits for `start()`
+    /// before the first frame, which may already ask for something, so what the owner sets
+    /// first (`handlesAI`, `forwardsRequest`) hears it.
     public init(
         package: DocumentPackage, registry: PatchRegistry? = nil, sendsRequests: Bool = true,
-        startScreen: LayerID? = nil, restartToken: Int = 0
+        startScreen: LayerID? = nil, restartToken: Int = 0, startsAtOnce: Bool = true
     ) {
         self.restartToken = restartToken
         let registry = registry ?? Self.registry(for: package)
         self.registry = registry
-        assets = package.assets
+        ownAssets = package.assets
         runtime = Runtime(document: package.document, registry: registry)
         if let startScreen {
             runtime.startPage = startScreen
@@ -98,10 +121,12 @@ public final class PrototypeHost {
         FontBook.register(assets: assets)
         WebAssetClient(assets: { [weak self] in self?.assets ?? [:] }, fetches: sendsRequests).attach(to: renderer)
         if sendsRequests {
-            arrivalObserver = NotificationCenter.default.addObserver(forName: WebAssets.didArrive, object: nil, queue: .main) { [weak self] _ in
+            arrivalObserver = NotificationCenter.default.addObserver(forName: WebAssets.didArrive, object: nil, queue: .main) { [weak self] note in
+                let name = note.object as? String ?? ""
                 MainActor.assumeIsolated {
-                    self?.runtime.setNeedsFrame()
-                    self?.onWake?()
+                    guard let self, self.usesWebAsset?(name) ?? true else { return }
+                    self.runtime.setNeedsFrame()
+                    self.onWake?()
                 }
             }
         }
@@ -124,6 +149,7 @@ public final class PrototypeHost {
         }
         runtime.aiHandler = { [weak self] request in
             guard sendsRequests, let self else { return }
+            if let handlesAI = self.handlesAI { return handlesAI(request) }
             if request.phase == .cancel { return self.apple.cancel(request.id) }
             if request.task == .transcription {
                 guard request.phase == .startRecording else { return }
@@ -136,33 +162,70 @@ public final class PrototypeHost {
             self.onWake?()
         }
         runtime.requestHandler = { [weak self] request in
-            guard sendsRequests else { return }
+            guard sendsRequests, let self else { return }
+            var request = request
+            if request.origin != nil || request.service != nil {
+                if let forwardsRequest = self.forwardsRequest {
+                    guard let instead = forwardsRequest(request) else { return }
+                    request = instead
+                } else if request.origin != nil {
+                    // A script's request needs its extension, and none runs here.
+                    return self.answer(request.id, with: NetworkResponse(status: 0, error: "The extension that asked is not installed."))
+                } else {
+                    // The Unsplash key stays on the Mac.
+                    return self.answer(request.id, with: NetworkResponse(status: 0, error: "Unsplash photos are found only on the Mac, with its access key."))
+                }
+            }
             let id = request.id
-            // A script's request needs its extension, and none runs here.
-            guard request.origin == nil else {
-                self?.finish(id, NetworkResponse(status: 0, error: "The extension that asked is not installed."))
-                return
-            }
-            // The Unsplash key stays on the Mac.
-            guard request.service == nil else {
-                self?.finish(id, NetworkResponse(status: 0, error: "Unsplash photos are found only on the Mac, with its access key."))
-                return
-            }
             let task = PrototypeNetwork.send(request) { [weak self] answer in
                 // A rejected address is answered at once, before there is a task to keep.
                 // One cancelled by a restart is answered too, and the runtime ignores it.
-                self?.inFlight[id] = nil
-                self?.finish(id, answer)
+                self?.answer(id, with: answer)
             }
-            if let task { self?.inFlight[id] = task }
+            if let task { self.inFlight[id] = task }
         }
+        if startsAtOnce { start() }
+    }
+
+    /// Runs the first frame and draws it, once. A host made with `startsAtOnce` on has.
+    public func start() {
+        guard !started else { return }
+        started = true
         runtime.tick(dt: 0)
         renderer.render(runtime.resolved)
     }
 
-    private func finish(_ id: UUID, _ response: NetworkResponse) {
-        runtime.complete(id, with: pictures.settle(response, for: id))
+    /// Hands a network request its answer. An answer that is a picture is kept for the
+    /// patch's Image output to name, unless `keepsPicture` is off (a script's, which has
+    /// no Image output).
+    public func answer(_ id: UUID, with response: NetworkResponse, keepsPicture: Bool = true) {
+        inFlight[id] = nil
+        runtime.complete(id, with: pictures.settle(response, for: id, keepsPicture: keepsPicture))
         onWake?()
+    }
+
+    /// How many Network Request patches' requests are on their way.
+    public var requestsInFlight: Int { inFlight.count }
+
+    /// Whether the host hears about fonts and icons that were fetched, which it does from
+    /// when it is made (if it sends requests) until `stop()`.
+    public var listensForWebAssets: Bool { arrivalObserver != nil }
+
+    /// Whether `stop()` was called.
+    public private(set) var isStopped = false
+
+    /// Ends what the prototype has going that outlives a frame: requests in flight,
+    /// on-device answers and speech, playing video, and listening for fetched fonts and
+    /// icons. For a host whose view closed for good.
+    public func stop() {
+        isStopped = true
+        if let arrivalObserver {
+            NotificationCenter.default.removeObserver(arrivalObserver)
+            self.arrivalObserver = nil
+        }
+        cancelRequests()
+        apple.stopAll()
+        playsVideo = false
     }
 
     // MARK: The document
@@ -174,7 +237,7 @@ public final class PrototypeHost {
         restartToken: Int? = nil, startScreen: LayerID? = nil
     ) {
         if let assets {
-            self.assets = assets
+            ownAssets = assets
             FontBook.register(assets: assets)
         }
         // The extensions it carries changed: their patches' ports did too.
@@ -189,6 +252,15 @@ public final class PrototypeHost {
             cancelRequests()
             runtime.restart()
         }
+        onWake?()
+    }
+
+    /// The patch definitions changed (an extension was installed, updated or switched off):
+    /// patches whose own definition did not change keep their state.
+    public func update(registry: PatchRegistry) {
+        guard registry.extensions != self.registry.extensions else { return }
+        self.registry = registry
+        runtime.update(registry: registry)
         onWake?()
     }
 
@@ -208,14 +280,21 @@ public final class PrototypeHost {
     /// GPU to finish drawing scene and shader views (`LayerRenderer.waitsForGPU`).
     @discardableResult
     public func step(dt: Double, waits: Bool = true) -> Bool {
+        step(frames: 1, of: dt, waits: waits)
+    }
+
+    /// Runs `frames` frames of `dt` seconds each and draws the last. None only draws: the
+    /// Viewer's replay holds the prototype still for a frame shown while a finger travels.
+    @discardableResult
+    public func step(frames: Int, of dt: Double, waits: Bool = true) -> Bool {
         renderer.waitsForGPU = waits
         defer { renderer.waitsForGPU = true }
-        runtime.tick(dt: dt)
+        for _ in 0..<max(frames, 0) { runtime.tick(dt: dt) }
         for effect in runtime.takeEffects() { onEffect?(effect) }
         // An edit gave the device another size: the screen is fitted again, or it would
         // stay at the old scale, cut off or small, in a view whose bounds did not change.
         if let fitted, fitted.screen != screenSize {
-            layout(in: fitted.bounds, fills: fitted.fills, backingScale: fitted.backingScale)
+            layout(in: fitted.bounds, fills: fitted.fills, backingScale: fitted.backingScale, keepsDensity: fitted.keepsDensity)
         } else {
             renderer.render(runtime.resolved)
         }
@@ -254,18 +333,20 @@ public final class PrototypeHost {
     }
 
     /// Fits the screen into `bounds`, the bounds of the layer this host's `layer` is in.
-    /// `backingScale` is the display's pixels per point.
-    public func layout(in bounds: CGRect, fills: Bool, backingScale: CGFloat) {
+    /// `backingScale` is the display's pixels per point. `keepsDensity` leaves the pixel
+    /// density as it was, for a window being dragged to a new size: changing it redraws
+    /// every text and symbol layer, which would happen on each step of the drag.
+    public func layout(in bounds: CGRect, fills: Bool, backingScale: CGFloat, keepsDensity: Bool = false) {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         layer.frame = bounds
         renderer.rootLayer.frame = layer.bounds
         CATransaction.commit()
-        fitted = (bounds, fills, backingScale, screenSize)
+        fitted = (bounds, fills, backingScale, keepsDensity, screenSize)
         guard let fit = Viewport.fit(screen: screenSize, in: layer.bounds, fills: fills) else { return }
         scale = fit.scale
         origin = fit.origin
-        renderer.contentsScale = backingScale * max(scale, 0.5)
+        if !keepsDensity { renderer.contentsScale = backingScale * max(scale, 0.5) }
         renderer.setViewport(scale: scale, offset: origin)
         renderer.render(runtime.resolved)
     }
@@ -278,7 +359,8 @@ public final class PrototypeHost {
     // MARK: Pictures
 
     /// The prototype as it is drawn now, `scale` pixels per point of `layer`, the right way
-    /// up. Made with `CALayer.render(in:)`, so it needs no window.
+    /// up. Made with `CALayer.render(in:)`, so it needs no window. It is sRGB, as the
+    /// document's colors, pictures and shader and scene surfaces are.
     public func picture(scale: CGFloat = 1) -> CGImage? {
         let width = (layer.bounds.width * scale).rounded(.down), height = (layer.bounds.height * scale).rounded(.down)
         guard width >= 1, height >= 1, width <= 8192, height <= 8192,

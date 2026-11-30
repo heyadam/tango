@@ -29,7 +29,15 @@ public final class PlayerStore {
     }
 
     public private(set) var link = Link.unpaired
-    public private(set) var live: Live?
+    /// The prototype the Mac sent. One that is replaced or let go is stopped: its requests,
+    /// speech and video end, so nothing the person can no longer see keeps running.
+    public private(set) var live: Live? {
+        didSet {
+            guard let old = oldValue?.host, old !== live?.host else { return }
+            old.isOnScreen = false
+            old.stop()
+        }
+    }
     /// Something the person should know: the Mac's app is a different version, or a
     /// prototype could not be shown.
     public private(set) var notice: String?
@@ -38,13 +46,26 @@ public final class PlayerStore {
 
     private let keys: any LinkKeyStore
     private let deviceName: String
-    private let screen: CGSize
+    /// The size of the phone's window, which the Mac is told in `hello`. The scene sets it
+    /// as its geometry changes.
+    public var screen: CGSize
     private let sendsRequests: Bool
     private var key: LinkKey?
     private var connection: LinkConnection?
     private var inbox = LinkInbox()
     private let browser = LinkBrowser()
-    private var searches = false
+    var searches = false
+    /// Where the browser is: started again when the app comes back to the front, unless a
+    /// Mac is connected then, when it is started again once that connection ends.
+    private var browserStale = false
+    /// How many times the browser was started; tests read it.
+    private(set) var browserStarts = 0
+    /// The Mac the connection in progress goes to, when it was one the browser found.
+    private var tried: NWEndpoint?
+    /// Macs found whose app speaks another version of the link: not tried again until the
+    /// browser loses them (the app quit, perhaps to be updated), a new code is scanned or
+    /// the app comes back to the front.
+    private(set) var incompatible: Set<NWEndpoint> = []
     /// Connections in a row that ended before the Mac said hello: another Mac's, which
     /// has another key, or one that is going away. The next try is a later Mac in the
     /// list, after a longer wait.
@@ -58,10 +79,7 @@ public final class PlayerStore {
         self.sendsRequests = sendsRequests
         key = keys.load()
         link = key == nil ? .unpaired : .searching
-        browser.onChange = { [weak self] found in
-            self?.found = found
-            self?.connectToFirstFound()
-        }
+        browser.onChange = { [weak self] found in self?.foundChanged(found) }
     }
 
     public var isPaired: Bool { key != nil }
@@ -73,6 +91,7 @@ public final class PlayerStore {
         keys.save(key)
         self.key = key
         failures = 0
+        incompatible = []
         drop()
         link = .searching
         if searches { connectToFirstFound() }
@@ -92,13 +111,33 @@ public final class PlayerStore {
     /// person about the local network the first time.
     public func startSearching() {
         searches = true
-        browser.start()
+        startBrowser()
     }
 
     /// The app came back to the front: a search that died while it was away starts again.
+    /// A connection that lived through it is left alone, and so is the browser, which would
+    /// forget every Mac it found; it starts again when that connection ends.
     public func resumeSearching() {
         guard searches else { return }
+        guard connection == nil else {
+            browserStale = true
+            return
+        }
+        startBrowser()
+        connectToFirstFound()
+    }
+
+    private func startBrowser() {
+        browserStale = false
+        browserStarts += 1
         browser.start()
+    }
+
+    /// The Macs nearby changed. One that spoke another version and is gone may come back
+    /// updated, so it is tried again.
+    func foundChanged(_ found: [LinkBrowser.Found]) {
+        self.found = found
+        incompatible.formIntersection(found.map(\.endpoint))
         connectToFirstFound()
     }
 
@@ -108,10 +147,12 @@ public final class PlayerStore {
     }
 
     private func connectToFirstFound() {
-        guard connection == nil, key != nil, !found.isEmpty else { return }
+        let candidates = found.filter { !incompatible.contains($0.endpoint) }
+        guard connection == nil, key != nil, !candidates.isEmpty else { return }
         // Not always the first: a Mac nearby that is not the paired one never lets this in.
-        let next = found[failures % found.count]
+        let next = candidates[failures % candidates.count]
         connect(to: next.endpoint, name: next.name)
+        tried = next.endpoint
     }
 
     /// Connects to a Mac at a known place; tests come this way.
@@ -120,6 +161,7 @@ public final class PlayerStore {
         drop()
         link = .connecting(name)
         greeted = false
+        tried = nil
         let connection = LinkConnection(to: endpoint, key: key)
         self.connection = connection
         connection.onState = { [weak self, weak connection] state in
@@ -136,6 +178,7 @@ public final class PlayerStore {
                 self.inbox = LinkInbox()
                 self.link = self.key == nil ? .unpaired : .searching
                 self.failures = self.greeted ? 0 : self.failures + 1
+                if self.browserStale, self.searches { self.startBrowser() }
                 // The Mac may only have gone to sleep: look again shortly, and less often
                 // the longer nothing answers.
                 DispatchQueue.main.asyncAfter(deadline: .now() + Self.wait(after: self.failures)) { [weak self] in
@@ -170,6 +213,8 @@ public final class PlayerStore {
         case let .hello(hello):
             guard hello.link == LinkMessage.version else {
                 notice = "This app and tango on \(hello.name) are different versions and cannot talk. Update both."
+                // Trying it again would only say so again, every few seconds, for ever.
+                if let tried { incompatible.insert(tried) }
                 return connection.close()
             }
             greeted = true
@@ -235,6 +280,12 @@ public final class PlayerStore {
 
     /// Called with every update that was shown; the library keeps those meant to be kept.
     public var received: ((LinkMessage.Update, DocumentPackage) -> Void)?
+
+    /// The name of the prototype `host` runs when it is the live one: it follows a rename
+    /// on the Mac.
+    public func liveName(of host: PrototypeHost) -> String? {
+        live.flatMap { $0.host === host ? $0.name : nil }
+    }
 
     /// The person closed the live prototype. It comes back with the Mac's next change.
     public func closeLive() {

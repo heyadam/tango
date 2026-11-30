@@ -32,7 +32,7 @@ import PaperRender
     /// The color at a point of the screen, y down, each part from 0 to 1.
     func color(_ document: Document, at point: Point2) -> (red: Double, green: Double, blue: Double) {
         let bitmap = ViewerSnapshot.bitmaps(of: document, steps: [.look]).first!
-        let found = bitmap.colorAt(x: Int(point.x), y: Int(point.y))!.usingColorSpace(.sRGB)!
+        let found = bitmap.sRGBColorAt(x: Int(point.x), y: Int(point.y))!
         return (found.redComponent, found.greenComponent, found.blueComponent)
     }
 
@@ -120,7 +120,7 @@ import PaperRender
         #expect(bottomRight.red > 0.9 && bottomRight.green > 0.9 && bottomRight.blue < 0.1)
         // The same with room around the screen, as a picture with a margin has.
         let framed = ViewerSnapshot.bitmaps(of: top, steps: [.look], margin: 16).first!
-        let found = framed.colorAt(x: 16 + 50, y: 16 + 40)!.usingColorSpace(.sRGB)!
+        let found = framed.sRGBColorAt(x: 16 + 50, y: 16 + 40)!
         #expect(found.redComponent > 0.9 && found.greenComponent < 0.1 && found.blueComponent < 0.1)
     }
 
