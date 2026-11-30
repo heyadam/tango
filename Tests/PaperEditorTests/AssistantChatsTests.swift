@@ -121,6 +121,18 @@ import Testing
         #expect(chats.current.effort == .high)
     }
 
+    @Test func aNewChatAnswersAsFastAsTheOneShown() async {
+        let fast = AssistantChats(store: DocumentStore(), fast: true) { FakeTransport() }
+        #expect(fast.current.fast)
+        let (chats, _) = make()
+        #expect(!chats.current.fast)
+        await chats.current.send("Hi")
+        chats.current.fast = true
+        #expect(chats.newChat().fast)
+        chats.setModel(.haiku)
+        #expect(chats.current.fast)
+    }
+
     @Test func eachChatKeepsItsOwnDraft() async {
         let (chats, _) = make()
         let first = chats.current

@@ -80,6 +80,8 @@ struct AssistantComposer: View {
     /// The local server's models, followed here so the menu has them as soon as Settings lists them.
     @AppStorage(AssistantSettings.localModelsKey) private var localModels = ""
     @State private var highlighted = 0
+    /// Shown the first time something that costs more is switched on.
+    @State private var saysCost = false
     /// The draft for which the person closed the list of suggestions with Escape.
     @State private var dismissedFor: String?
 
@@ -106,6 +108,9 @@ struct AssistantComposer: View {
             if let notice = session.composerNotice {
                 AssistantRow(symbol: "exclamationmark.triangle", color: .orange) { Text(notice) }
             }
+            if let notice = session.fastNotice {
+                AssistantRow(symbol: "bolt.slash", color: .secondary) { Text(notice) }
+            }
             VStack(alignment: .leading, spacing: AssistantStyle.inset) {
                 chips
                 TextField(session.isWorking ? "Add a follow-up…" : "Ask for a change…", text: $draft, axis: .vertical)
@@ -128,6 +133,11 @@ struct AssistantComposer: View {
             .assistantBox(outlined: true, highlighted: isDropTarget)
         }
         .onChange(of: draft) { highlighted = 0 }
+        .alert("This costs more", isPresented: $saysCost) {
+            Button("OK") {}
+        } message: {
+            Text("Fast answers are billed at a premium, about twice the usual price where a model has them. Multi-Agent runs several agents at once, each using as much as a chat of its own.")
+        }
         .animation(.snappy(duration: 0.2), value: store.assistantReferences.map(\.id))
     }
 
@@ -222,6 +232,22 @@ struct AssistantComposer: View {
                 .help("How hard it thinks before answering: \(session.effort.title). Applies from your next message.")
             }
 
+            Menu {
+                Toggle("Fast", systemImage: "hare", isOn: boost(\.fast, key: AssistantSettings.fastKey))
+            } label: {
+                Image(systemName: session.fast ? "bolt.fill" : "bolt")
+                    .font(AssistantStyle.small)
+                    .foregroundStyle(session.fast ? AnyShapeStyle(.tint) : AnyShapeStyle(AssistantStyle.dim))
+                    .frame(width: AssistantStyle.control, height: AssistantStyle.control)
+                    .contentShape(.rect)
+            }
+            .menuStyle(.button)
+            .buttonStyle(.plain)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .accessibilityLabel("Speed")
+            .help("Fast: the same model answers quicker, at a higher price.")
+
             // Stop stays in reach while a follow-up is typed; Queue sits beside it then.
             if session.isWorking {
                 roundButton("Stop", symbol: "stop.fill", iconSize: 9, isOn: true, color: AnyShapeStyle(AssistantStyle.text), icon: Color(nsColor: .windowBackgroundColor)) { session.stop() }
@@ -236,6 +262,22 @@ struct AssistantComposer: View {
         // The buttons' own margins: their icons line up with the text above.
         .padding(.leading, -5)
         .padding(.bottom, -3)
+    }
+
+    /// A switch for something that costs more: remembered for new chats and windows, and
+    /// explained once, the first time any of them is switched on.
+    private func boost(_ path: ReferenceWritableKeyPath<AssistantSession, Bool>, key: String) -> Binding<Bool> {
+        Binding(
+            get: { session[keyPath: path] },
+            set: { on in
+                session[keyPath: path] = on
+                UserDefaults.standard.set(on, forKey: key)
+                if on, !UserDefaults.standard.bool(forKey: AssistantSettings.costSaidKey) {
+                    UserDefaults.standard.set(true, forKey: AssistantSettings.costSaidKey)
+                    saysCost = true
+                }
+            }
+        )
     }
 
     /// The round button that sends or stops: filled when it can be pressed.

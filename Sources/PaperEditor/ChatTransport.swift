@@ -28,13 +28,16 @@ public final class ChatTransport: AssistantTransport {
         public var sendsPictures = true
         /// Whether a thinking level is passed on.
         public var sendsEffort = true
+        /// Whether it has a faster, dearer way of answering to ask for: OpenAI's Fast tier.
+        public var sendsFast = false
         public var dialect = Dialect.completions
 
         public init(
             name: String, base: URL, key: String?, model: String, sendsPictures: Bool = true, sendsEffort: Bool = true,
-            dialect: Dialect = .completions
+            sendsFast: Bool = false, dialect: Dialect = .completions
         ) {
             self.dialect = dialect
+            self.sendsFast = sendsFast
             self.name = name
             self.base = base
             self.key = key
@@ -68,6 +71,10 @@ public final class ChatTransport: AssistantTransport {
 
     private var system = ""
     private var effort: String?
+    /// Whether answers are asked for at the provider's fast tier.
+    private var fast = false
+    /// What was last said about the tier answers come at, so it is said once.
+    private var saidTier: String?
     /// The conversation as the API takes it.
     private(set) var messages: [[String: Any]] = []
     private var answering: Task<Void, Never>?
@@ -91,9 +98,13 @@ public final class ChatTransport: AssistantTransport {
         case "start":
             system = message["systemPrompt"] as? String ?? ""
             effort = message["effort"] as? String
+            fast = message["fast"] as? Bool ?? false
             if !config.model.isEmpty { onMessage?(["type": "model", "model": config.model]) }
         case "effort":
             effort = message["effort"] as? String
+        case "fast":
+            fast = message["on"] as? Bool ?? false
+            saidTier = nil
         case "user":
             messages.append(ChatRequest.user(
                 message["text"] as? String ?? "", pictures: message["images"] as? [[String: Any]] ?? [],
@@ -163,7 +174,7 @@ public final class ChatTransport: AssistantTransport {
                 if let currentKey { config.key = currentKey() }
                 reader = ChatStream(request: requests, dialect: config.dialect)
                 kept = false
-                let request = ChatRequest.build(config, effort: effort, system: system, messages: messages)
+                let request = ChatRequest.build(config, effort: effort, fast: fast, system: system, messages: messages)
                 let (status, stream) = try await lines(request)
                 guard status == 200 else {
                     var body = ""
@@ -190,6 +201,12 @@ public final class ChatTransport: AssistantTransport {
                     }
                 }
                 try Task.checkCancellation()
+                // The answer says which tier served it: a fast request can come back standard.
+                if fast, config.sendsFast, let tier = reader.tier, tier != saidTier {
+                    saidTier = tier
+                    let isFast = ChatRequest.fastTiers.contains(tier)
+                    emit(["type": "fast", "state": isFast ? "on" : "off", "reason": isFast ? NSNull() : "tier:\(tier)" as Any])
+                }
                 if let problem = reader.failure {
                     failure = problem
                     break
@@ -374,8 +391,12 @@ enum ChatRequest {
         return object.mapValues(plain)
     }
 
+    /// The tiers OpenAI names when an answer came fast ("priority" is its older word for it).
+    static let fastTiers: Set<String> = ["fast", "priority", "ultrafast"]
+
     static func build(
-        _ config: ChatTransport.Config, effort: String?, system: String, messages: [[String: Any]], withTools: Bool = true
+        _ config: ChatTransport.Config, effort: String?, fast: Bool = false, system: String, messages: [[String: Any]],
+        withTools: Bool = true
     ) -> URLRequest {
         var body: [String: Any] = ["model": config.model, "stream": true]
         let level = config.sendsEffort ? reasoning(effort) : nil
@@ -394,6 +415,8 @@ enum ChatRequest {
             // is sent again with the conversation, which a call's answer needs.
             body["store"] = false
             body["include"] = ["reasoning.encrypted_content"]
+            // OpenAI's Fast mode: the same model, quicker, at a premium.
+            if fast, config.sendsFast { body["service_tier"] = "fast" }
         }
         if withTools { body["tools"] = tools(for: config.dialect) }
         var request = URLRequest(url: config.base.appendingPathComponent(path), timeoutInterval: 600)
@@ -524,6 +547,8 @@ struct ChatStream {
     private var order: [Int] = []
     private var byIndex: [Int: Call] = [:]
     private(set) var failure: String?
+    /// The tier a Responses answer says it was served at.
+    private(set) var tier: String?
     private var thinking = false
 
     init(request: Int, dialect: ChatTransport.Dialect = .completions) {
@@ -643,6 +668,7 @@ extension ChatStream {
             }
         }
 
+        if let served = (event["response"] as? [String: Any])?["service_tier"] as? String { tier = served }
         switch event["type"] as? String {
         case "response.output_text.delta":
             guard let words = event["delta"] as? String, !words.isEmpty else { break }

@@ -1,10 +1,11 @@
 // The tango assistant's link to Claude.
 //
 // The app starts this with Node and exchanges one JSON object per line:
-//   app  -> here : {type:"start", systemPrompt, tools, model?, effort?, apiKey?}
+//   app  -> here : {type:"start", systemPrompt, tools, model?, effort?, fast?, apiKey?}
 //                  (tools: [{name, description, inputSchema}], the JSON Schemas the app
 //                   gives outside agents, `ChatRequest.sidecarTools`)
 //                  {type:"effort", effort}   (null goes back to the model's default)
+//                  {type:"fast", on}         (fast mode: the same model, quicker, at a premium)
 //                  {type:"user", text, images?: [{label, data, mediaType}]}
 //                  {type:"tool_result", id, text, images?, isError?}
 //                  {type:"interrupt"}
@@ -16,6 +17,8 @@
 //                  {type:"tool_call", id, name, input, useId?}   (useId: the call that was written)
 //                  {type:"tool_abandoned", useId}     (a written call that never reached the app,
 //                                                      such as one the SDK found malformed)
+//                  {type:"fast", state, reason?}      (state: "on", "off" or "cooldown"; reason: why
+//                                                      fast mode cannot serve, in the SDK's word)
 //                  {type:"done"}
 //                  {type:"error", message}
 //
@@ -225,12 +228,28 @@ async function run(start) {
   };
   if (start.model) options.model = start.model;
   if (start.effort) options.effort = start.effort;
+  if (start.fast) options.settings = { fastMode: true };
+
+  // Whether fast mode is serving, said when it changes: asking for it is not getting it
+  // (a model without one, an account without extra usage, a rest after a rate limit).
+  let saidFast = "";
+  const sayFast = (message) => {
+    if (message.fast_mode_state === undefined) return;
+    const state = message.fast_mode_state;
+    const reason = state === "cooldown" ? "cooldown" : (message.fast_mode_disabled_reason ?? null);
+    const said = `${state}:${reason}`;
+    if (said === saidFast) return;
+    saidFast = said;
+    send({ type: "fast", state, reason });
+  };
 
   conversation = query({ prompt: prompts(), options });
   let wroteText = false;
   // Tool calls being written, by their place in the message.
   const writing = new Map();
   for await (const message of conversation) {
+    if (message.type === "system" && message.subtype === "init") sayFast(message);
+    if (message.type === "result") sayFast(message);
     if (message.type === "system" && message.subtype === "init" && message.model) {
       send({ type: "model", model: message.model });
     } else if (message.type === "stream_event") {
@@ -334,6 +353,10 @@ lines.on("line", (line) => {
     case "effort":
       // Applies from the next message of the conversation in progress.
       conversation?.applyFlagSettings({ effortLevel: message.effort ?? null }).catch(() => {});
+      break;
+    case "fast":
+      // Applies from the next message of the conversation in progress.
+      conversation?.applyFlagSettings({ fastMode: Boolean(message.on) }).catch(() => {});
       break;
     case "tool_result":
       waiting.get(message.id)?.(message);

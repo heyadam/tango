@@ -95,7 +95,7 @@ guard let command = arguments.first else {
       papertool record <document> <out.mov> [--tap x,y] [--seconds t] [--no-touches]
       papertool record <document> out.mov --replay '<steps as JSON>'
       papertool editor <document> out.png --assistant "<request>" [--chat "<earlier chat>"] [--attach picture-or-video,…] [--queue "<request>"]
-      papertool assistant <document> "<request>" [--out result.tango] [--model fable|opus|sonnet|haiku] [--effort low|medium|high|xhigh|max] [--attach picture-or-video,…]
+      papertool assistant <document> "<request>" [--out result.tango] [--model fable|opus|sonnet|haiku] [--effort low|medium|high|xhigh|max] [--fast] [--attach picture-or-video,…]
       papertool editor <document> <out.png> [--width w] [--height h] [--select-layer name] [--select-patch name]
       papertool extension validate <folder> | install <folder> | list | uninstall <id>
       papertool redline <pictures of the real thing> <out folder> [case…] | redline --cases | redline --motions
@@ -432,8 +432,10 @@ case "assistant":
     }
     let session = AssistantSession(store: store, model: chosen, makeTransport: papertoolTransport(for: chosen, arguments: arguments))
     if let effort = option("--effort", in: arguments).flatMap(AssistantSession.Effort.init(rawValue:)) { session.effort = effort }
+    session.fast = arguments.contains("--fast")
     var printed = 0
     var lastStatus = ""
+    var saidFast: AssistantSession.FastState?
     func printNew() {
         // The last entry may still be growing, so hold it back until the turn is over.
         let ready = session.isWorking ? max(session.entries.count - 1, printed) : session.entries.count
@@ -448,6 +450,10 @@ case "assistant":
             if let timing = entry.timing { print("  ⏱ \(timing)") }
         }
         printed = ready
+        if session.fast, let state = session.fastState, state != saidFast {
+            saidFast = state
+            print("  ⚡ \(state.isOn ? "Fast mode is on" : session.fastNotice ?? "Fast mode is off")")
+        }
         // What the status line says, with what the document holds at that moment, so a run
         // shows the prototype being built while the model writes.
         if session.isWorking, session.status != lastStatus {

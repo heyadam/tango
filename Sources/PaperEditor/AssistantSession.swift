@@ -118,6 +118,49 @@ public final class AssistantSession: Identifiable {
         }
     }
 
+    /// Whether answers are asked for fast: the same model, quicker, at a premium (Claude's
+    /// fast mode, OpenAI's Fast tier). Like the thinking level it can change mid-conversation.
+    public var fast = false {
+        didSet {
+            guard fast != oldValue else { return }
+            fastState = nil
+            guard transport != nil, starting == nil else { return }
+            transport?.send(["type": "fast", "on": fast])
+        }
+    }
+
+    /// What the line last said about fast answers: whether they are on, and why not.
+    public private(set) var fastState: FastState?
+
+    public struct FastState: Equatable {
+        public var isOn: Bool
+        /// Why not, in the line's own word: the Agent SDK's reason, `cooldown`, or `tier:<name>`.
+        public var reason: String?
+    }
+
+    /// What to tell the person when fast answers were asked for and are not what they get.
+    public var fastNotice: String? {
+        guard fast else { return nil }
+        switch model.provider {
+        case .gemini: return "Gemini has no fast mode here, so it answers at its usual speed."
+        case .local: return nil
+        case .claude, .openAI: break
+        }
+        guard let state = fastState, !state.isOn else { return nil }
+        switch state.reason {
+        case "pending": return nil
+        case "model_not_allowed": return "This model has no fast mode, so it answers at its usual speed. Opus and Fable have one."
+        case "extra_usage_disabled": return "Fast mode is billed as extra usage, which is off for this Claude account."
+        case "free": return "Fast mode is not part of this Claude plan."
+        case "cooldown": return "Fast mode is resting after a rate limit. Answers come at the usual speed for now."
+        case "network_error": return "Claude could not check fast mode, so it answers at its usual speed."
+        case let reason? where reason.hasPrefix("tier:"):
+            return "OpenAI answered at its usual speed, not fast."
+        case let reason?: return "Fast mode is not available (\(reason.replacingOccurrences(of: "_", with: " "))), so answers come at the usual speed."
+        case nil: return "Fast mode is not available, so answers come at the usual speed."
+        }
+    }
+
     @ObservationIgnored let store: DocumentStore
     /// Tests give a transport of their own; otherwise the model's provider says which.
     @ObservationIgnored private let makeTransport: (() -> AssistantTransport)?
@@ -340,6 +383,7 @@ public final class AssistantSession: Identifiable {
         isWorking = false
         status = ""
         answeringModel = nil
+        fastState = nil
         turnBefore = nil
         turnSteps = 0
     }
@@ -422,6 +466,7 @@ public final class AssistantSession: Identifiable {
                 if !model.isEmpty { start["model"] = model }
                 // Read now, not when connecting began: it may have been changed meanwhile.
                 if self.effort != .standard { start["effort"] = self.effort.rawValue }
+                if self.fast { start["fast"] = true }
                 transport.send(start)
                 self.status = "Thinking…"
                 return true
@@ -512,6 +557,8 @@ public final class AssistantSession: Identifiable {
             status = "Working…"
         case "model":
             answeringModel = (message["model"] as? String).map(Model.name(of:))
+        case "fast":
+            fastState = FastState(isOn: message["state"] as? String == "on", reason: message["reason"] as? String)
         case "error":
             report(message["message"] as? String ?? "Something went wrong.")
         case "done":

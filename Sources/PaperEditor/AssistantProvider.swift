@@ -70,7 +70,7 @@ public enum AssistantProvider: String, CaseIterable, Identifiable, Sendable {
         return ChatTransport(ChatTransport.Config(
             name: model.provider == .local ? "The local model" : model.provider.name, base: base, key: key,
             model: model.rawValue, sendsPictures: seesPictures, sendsEffort: model.provider != .local,
-            dialect: model.provider.dialect
+            sendsFast: model.provider == .openAI, dialect: model.provider.dialect
         ))
     }
 
@@ -108,7 +108,7 @@ public enum AssistantProvider: String, CaseIterable, Identifiable, Sendable {
                     name: provider == .local ? "The local model" : provider.name,
                     base: base ?? URL(string: "http://localhost")!, key: key, model: model.rawValue,
                     sendsPictures: provider != .local || AssistantSettings.localSeesPictures(defaults),
-                    sendsEffort: provider != .local, dialect: provider.dialect
+                    sendsEffort: provider != .local, sendsFast: provider == .openAI, dialect: provider.dialect
                 ),
                 problem: problem
             )
@@ -129,6 +129,15 @@ enum AssistantSettings {
     static let localModelsKey = "assistantLocalModels"
     /// The model the last chat was given, as `Model.id`.
     static let modelKey = "assistantModel"
+    /// Whether answers are asked for fast, and whether the assistant may hand work to
+    /// agents of its own. Both cost more, and both are remembered.
+    static let fastKey = "assistantFast"
+    static let agentsKey = "assistantAgents"
+    /// Whether the person has been told once that these cost more.
+    static let costSaidKey = "assistantCostSaid"
+
+    static func fast(_ defaults: UserDefaults = .standard) -> Bool { defaults.bool(forKey: fastKey) }
+    static func agents(_ defaults: UserDefaults = .standard) -> Bool { defaults.bool(forKey: agentsKey) }
 
     /// Servers people run, and where each listens unless told otherwise.
     static let localPresets: [(name: String, url: String)] = [

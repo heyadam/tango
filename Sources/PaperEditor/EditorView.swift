@@ -84,7 +84,7 @@ public struct EditorView: View {
         self.fileURL = fileURL
         self.extensions = extensions
         // Opus while the assistant is being tested; `.standard` leaves the choice to the account.
-        _assistant = State(initialValue: assistant ?? AssistantChats(store: store, model: AssistantSettings.model()))
+        _assistant = State(initialValue: assistant ?? AssistantChats(store: store, model: AssistantSettings.model(), fast: AssistantSettings.fast()))
     }
 
     private func useInstalledExtensions() {
