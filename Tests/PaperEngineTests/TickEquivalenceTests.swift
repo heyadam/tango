@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 import Testing
 import PaperModel
@@ -171,6 +172,38 @@ import PaperModel
         }
 
         rest(20)
+        // A tap on some of the views there are, wherever they are, typing after each in case
+        // it was a field, and a short drag from a few, as a slider wants.
+        runtime.tick(dt: 1.0 / 60)
+        var leaves: [Point2] = []
+        func gather(_ layer: ResolvedLayer, _ outer: CGAffineTransform) {
+            let own = layer.transformToParent.concatenating(outer)
+            if layer.children.isEmpty {
+                let middle = CGPoint(x: layer.size.width / 2, y: layer.size.height / 2).applying(own)
+                if middle.x.isFinite, middle.y.isFinite, middle.x >= 0, middle.y >= 0,
+                   middle.x <= size.width, middle.y <= size.height {
+                    leaves.append(Point2(x: Double(middle.x), y: Double(middle.y)))
+                }
+            }
+            for child in layer.children { gather(child, own) }
+        }
+        gather(runtime.resolved, .identity)
+        let picked = leaves.isEmpty ? [] : (0..<12).map { leaves[$0 * leaves.count / 12] }
+        for (index, point) in picked.enumerated() {
+            frame(.touchDown(point))
+            rest(1)
+            frame(.touchUp(point))
+            rest(1)
+            frame(.text("ab"))
+            frame(.deleteBackward)
+            rest(3)
+            if index % 4 == 1 {
+                drag(from: point, to: Point2(x: point.x + 70, y: point.y + 3), steps: 6)
+                rest(4)
+            }
+        }
+        frame(.submit)
+        rest(6)
         // Taps all over, each followed by typing in case it landed on a field.
         for row in 0..<4 {
             for column in 0..<3 {
