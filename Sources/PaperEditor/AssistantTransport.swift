@@ -136,6 +136,7 @@ public final class ProcessTransport: AssistantTransport {
         stderr = nil
         let detail = errors.text.trimmingCharacters(in: .whitespacesAndNewlines)
         let failed = status != 0 && !stoppedOnPurpose
+        if let process { Self.running.removeAll { $0 === process } }
         process = nil
         input = nil
         onClose?(failed ? (detail.isEmpty ? "The assistant stopped (code \(status))." : detail) : nil)
@@ -211,14 +212,16 @@ public final class ProcessTransport: AssistantTransport {
         kill(pid, signal)
     }
 
-    /// The assistant programs running now, so quitting the app ends them.
-    private static var running: [pid_t] = []
+    /// The assistant programs running now, so quitting the app ends them. Kept as the
+    /// processes, not their numbers: one that has exited is let go of (`closed`), and one is
+    /// only signalled while `Process` says it is still the program it started, so a number
+    /// macOS has given to another program since is never hit.
+    private static var running: [Process] = []
     private static var quitObserver: NSObjectProtocol?
 
     private static func track(_ process: Process) {
-        let pid = process.processIdentifier
-        running.removeAll { kill($0, 0) != 0 && kill(-$0, 0) != 0 }
-        running.append(pid)
+        running.removeAll { !$0.isRunning }
+        running.append(process)
         guard quitObserver == nil else { return }
         quitObserver = NotificationCenter.default.addObserver(
             forName: NSApplication.willTerminateNotification, object: nil, queue: nil
@@ -230,15 +233,13 @@ public final class ProcessTransport: AssistantTransport {
     /// Ends every assistant program, now: asked to stop, then killed after a moment.
     /// For quitting, when nothing after this runs.
     static func endAll(grace: TimeInterval = 0.5) {
-        let groups = running
+        let live = running.filter(\.isRunning)
         running = []
-        guard !groups.isEmpty else { return }
-        for pid in groups { signalGroup(of: pid, SIGTERM) }
+        guard !live.isEmpty else { return }
+        for process in live { signalGroup(of: process.processIdentifier, SIGTERM) }
         let deadline = Date().addingTimeInterval(grace)
-        while Date() < deadline, groups.contains(where: { kill(-$0, 0) == 0 || kill($0, 0) == 0 }) {
-            usleep(20_000)
-        }
-        for pid in groups { signalGroup(of: pid, SIGKILL) }
+        while Date() < deadline, live.contains(where: \.isRunning) { usleep(20_000) }
+        for process in live where process.isRunning { signalGroup(of: process.processIdentifier, SIGKILL) }
     }
 
     /// The Terminal script that signs in to Claude with the program at `claude`. The path is

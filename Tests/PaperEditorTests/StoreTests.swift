@@ -485,6 +485,30 @@ import Synchronization
         #expect(to.assets["photo.png"] == Data([9, 9]))
     }
 
+    /// A label that reads like a file name is words: pasting never renames it.
+    @Test func pastingRenamesOnlyRealFileReferences() throws {
+        let from = DocumentStore()
+        let name = from.addAsset(Data([1, 2, 3]), named: "photo.png")
+        let picture = from.addLayer(.view, frame: CGRect(x: 0, y: 0, width: 10, height: 10))
+        from.setProperty(.image, of: picture, to: .text(name))
+        let label = from.addLayer(.text, frame: CGRect(x: 0, y: 20, width: 80, height: 20))
+        from.setProperty(.text, of: label, to: .text("photo.png"))
+        from.selectedLayers = [picture, label]
+        let fragment = from.fragmentOfSelectedLayers()
+
+        let to = DocumentStore()
+        _ = to.addAsset(Data([9]), named: "photo.png")
+        #expect(to.insert(fragment))
+        let texts = to.document.screen.flattened.compactMap { layer -> String? in
+            if case let .text(text)? = layer.properties[.text] { text } else { nil }
+        }
+        #expect(texts.contains("photo.png"))
+        let images = to.document.screen.flattened.compactMap { layer -> String? in
+            if case let .text(text)? = layer.properties[.image] { text } else { nil }
+        }
+        #expect(images.count == 1 && images[0] != "photo.png")
+    }
+
     @Test func duplicatingPatchesKeepsTheCablesBetweenThem() {
         let store = DocumentStore()
         let a = store.addPatch("add")

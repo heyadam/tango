@@ -15,12 +15,16 @@ public struct DocumentFragment: Codable, Sendable {
 
     public var isEmpty: Bool { layers.isEmpty && nodes.isEmpty }
 
-    /// The asset names `layers` refer to: a text property naming one, or a scene's model.
+    /// The properties whose text names a file of the document. Only these: a label that
+    /// happens to read `photo.png` is words, not a reference.
+    static let assetProperties: [LayerProperty] = [.image, .video]
+
+    /// The asset names `layers` refer to: a picture or movie property, or a scene's model.
     static func assetNames(in layers: [Layer], among names: Set<String>) -> Set<String> {
         var found: Set<String> = []
         func visit(_ layer: Layer) {
-            for value in layer.properties.values {
-                if case let .text(text) = value, names.contains(text) { found.insert(text) }
+            for property in assetProperties {
+                if case let .text(text)? = layer.properties[property], names.contains(text) { found.insert(text) }
             }
             for object in layer.scene?.objects ?? [] {
                 if let model = object.model, names.contains(model) { found.insert(model) }
@@ -34,8 +38,8 @@ public struct DocumentFragment: Codable, Sendable {
     /// Every reference to an asset in `renamed` changed to its new name.
     static func renaming(_ layer: Layer, _ renamed: [String: String]) -> Layer {
         var copy = layer
-        for (key, value) in copy.properties {
-            if case let .text(text) = value, let new = renamed[text] { copy.properties[key] = .text(new) }
+        for property in assetProperties {
+            if case let .text(text)? = copy.properties[property], let new = renamed[text] { copy.properties[property] = .text(new) }
         }
         if var scene = copy.scene {
             for index in scene.objects.indices {
