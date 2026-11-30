@@ -100,6 +100,10 @@ public final class PlayerView: UIView, UIKeyInput {
             // A finger down when the app left is lifted for the prototype, and the keyboard goes.
             for id in fingers.values.sorted() { host.send(.touchCancelled(id: id)) }
             fingers = [:]
+            // So is a key held down: its release goes elsewhere, and the prototype would
+            // otherwise hold it for ever.
+            for name in pressedKeys.sorted() { host.send(.keyUp(name)) }
+            pressedKeys = []
             if isFirstResponder { resignFirstResponder() }
         }
     }

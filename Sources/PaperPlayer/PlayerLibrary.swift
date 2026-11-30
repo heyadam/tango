@@ -50,13 +50,19 @@ public final class PlayerLibrary {
     /// many, and only where it ends is worth keeping.
     public static let pause = 0.8
 
+    /// Where iOS leaves a copy of a file another app opened in this one (Documents/Inbox, as
+    /// the player does not open documents in place). The copy is deleted once kept.
+    @ObservationIgnored private let inbox: URL?
+
     public init(
         folder: URL = URL.applicationSupportDirectory.appendingPathComponent("Prototypes", isDirectory: true),
+        inbox: URL? = URL.documentsDirectory.appendingPathComponent("Inbox", isDirectory: true),
         later: @escaping (Double, @escaping @MainActor () -> Void) -> Void = { seconds, work in
             DispatchQueue.main.asyncAfter(deadline: .now() + seconds) { MainActor.assumeIsolated { work() } }
         }
     ) {
         self.folder = folder
+        self.inbox = inbox
         self.later = later
         if let data = try? Data(contentsOf: index), let read = try? JSONDecoder().decode([Entry].self, from: data) {
             entries = read.filter { FileManager.default.fileExists(atPath: packageURL($0.id).path) }
@@ -209,14 +215,31 @@ public final class PlayerLibrary {
     }
 
     /// A `.tango` file opened from Files or AirDrop: a copy is kept, under an id made from
-    /// what is in it, so the same file opened again is the same entry.
+    /// what is in it, so the same file opened again is the same entry. A copy iOS left in the
+    /// inbox is deleted after the kept one is written (the package reads its files lazily),
+    /// or at once when it could not be read: either way nothing else will open it.
     public func add(fileAt url: URL) -> Entry? {
         let scoped = url.startAccessingSecurityScopedResource()
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        // Deferred, so it is queued after the save's write.
+        defer { discardIfInboxCopy(url) }
         guard let package = read(url) else { return nil }
         let id = "file-" + String(LinkCoding.hash((try? package.document.encoded()) ?? Data(UUID().uuidString.utf8)).prefix(24))
         guard save(package, id: id, name: url.deletingPathExtension().lastPathComponent) else { return nil }
         return entries.first
+    }
+
+    /// Whether `url` is inside the inbox; a file opened anywhere else is not this app's to delete.
+    func isInInbox(_ url: URL) -> Bool {
+        guard let inbox else { return false }
+        let base = inbox.standardizedFileURL.resolvingSymlinksInPath().path
+        let path = url.standardizedFileURL.resolvingSymlinksInPath().path
+        return path.hasPrefix(base.hasSuffix("/") ? base : base + "/")
+    }
+
+    private func discardIfInboxCopy(_ url: URL) {
+        guard isInInbox(url) else { return }
+        onDisk({ try? FileManager.default.removeItem(at: url) }, then: { _ in })
     }
 
     // MARK: Reading

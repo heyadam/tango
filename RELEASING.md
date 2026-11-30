@@ -8,7 +8,7 @@ git tag v0.2 && git push origin v0.2     # CI builds it and makes a draft releas
 
 Review the draft on GitHub (notes are generated from the commits), then Publish. The Actions tab can also run **Release** by hand with a version, for a build from any branch.
 
-`scripts/release.sh <version>` is what CI runs, and runs the same on this Mac. It archives a Release build, exports it signed with Developer ID (hardened runtime, with the camera, microphone and location entitlements in `App/Tango.entitlements`), puts it in a DMG with an Applications link, signs the DMG, notarizes it, staples the ticket, and checks it with Gatekeeper. The output is in `build/release/`. The version is what you pass; the build number is the commit count, so each release is higher than the last.
+`scripts/release.sh <version>` is what CI runs, and runs the same on this Mac. It archives a Release build, exports it signed with Developer ID (hardened runtime, with the camera, microphone and location entitlements in `App/Tango.entitlements`), notarizes the app (as a zip) and staples its ticket to it, so a copy dragged out of the DMG opens offline, then puts it in a DMG with an Applications link, signs the DMG, notarizes it, staples the ticket, and checks both with Gatekeeper. It signs with one certificate named by its SHA-1 hash: the Developer ID Application certificate of `TEAM_ID` (or the only one in the keychain); with several, it stops and lists them, and `SIGN_IDENTITY=<hash>` picks one. The output is in `build/release/`. The version is what you pass; the build number is the commit count, so each release is higher than the last.
 
 ## One-time setup
 
@@ -63,11 +63,12 @@ gh release create v0.2 build/release/Tango-0.2.dmg build/release/Tango-0.2.dmg.s
 ## When it goes wrong
 
 - **Notarization: Invalid.** The script prints Apple's log. Usually a binary in the bundle that is not signed with the hardened runtime and a timestamp. Everything in the app today is built by Xcode, so it is signed; anything added that ships its own binary must be signed too.
-- **"No Developer ID Application certificate in the keychain."** The certificate is missing, or only its public half is there (the private key must be under it in Keychain Access).
+- **"No Developer ID Application certificate in the keychain."** The certificate is missing, or only its public half is there (the private key must be under it in Keychain Access), or it is not `TEAM_ID`'s.
+- **"More than one Developer ID Application certificate matches."** A renewed certificate beside the old one, or another team's. Set `SIGN_IDENTITY` to the hash of the one to use (the script lists them), or `TEAM_ID`.
 - **CI: "No Xcode 27 on this runner."** The runner image has not got the Xcode the project needs. Change `runs-on`, or run the script on this Mac.
 - **The camera, microphone or location never asks.** The hardened runtime blocks them without the entitlement; the script checks that the entitlements survived signing.
 
 ## Not yet
 
 - Updates inside the app (Sparkle, with an appcast on the releases). Until then people download each new DMG.
-- An app icon and a DMG window background.
+- A DMG window background. (The app icon is `Icon/Tango.icon`.)

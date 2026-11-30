@@ -42,6 +42,11 @@ struct PlayerRoot: View {
     @State private var library = PlayerLibrary()
     @State private var playing: Playing?
     @State private var pairs = false
+    /// The Mac sent a prototype while the pairing sheet was up: it plays once the sheet is
+    /// gone, since UIKit drops a cover presented while a sheet is still being dismissed.
+    @State private var playsAfterPairing = false
+    /// Why a file opened from another app could not be played, shown over whatever is up.
+    @State private var openProblem: String?
     @Environment(\.scenePhase) private var scenePhase
 
     /// What plays now. An example or a kept prototype that is replaced or closed is
@@ -83,7 +88,9 @@ struct PlayerRoot: View {
                 } header: {
                     Text("Your Mac")
                 } footer: {
-                    if let notice = store.notice ?? library.problem { Text(notice) }
+                    // Both: a notice from the link does not hide that a prototype could not be kept or read.
+                    let notes = [store.notice, library.problem].compactMap { $0 }
+                    if !notes.isEmpty { Text(notes.joined(separator: "\n\n")) }
                 }
                 if !library.entries.isEmpty {
                     Section("On This iPhone") {
@@ -121,7 +128,10 @@ struct PlayerRoot: View {
             Color.clear.ignoresSafeArea()
                 .onGeometryChange(for: CGSize.self, of: \.size) { store.screen = $0 }
         }
-        .sheet(isPresented: $pairs) {
+        .sheet(isPresented: $pairs, onDismiss: {
+            if playsAfterPairing, let live = store.live { play(live) }
+            playsAfterPairing = false
+        }) {
             PairingSheet { key in
                 store.pair(with: key)
                 pairs = false
@@ -130,23 +140,43 @@ struct PlayerRoot: View {
         .fullScreenCover(item: Binding(get: { playing }, set: { show($0) })) { playing in
             PlayingScreen(title: title(of: playing), host: playing.host, isActive: scenePhase == .active) { show(nil) }
                 .task { await tapIfAsked(playing) }
+                .alert("Could Not Open", isPresented: problemShown(overCover: true), presenting: openProblem) { _ in
+                    Button("OK") {}
+                } message: { Text($0) }
+        }
+        .alert("Could Not Open", isPresented: problemShown(overCover: false), presenting: openProblem) { _ in
+            Button("OK") {}
+        } message: { Text($0) }
+        // Watching a prototype follow the Mac is not touching the phone: it stays awake while
+        // anything plays. Kept here, not on the cover's content, which is made again (and
+        // disappears after the next one appears) when one prototype replaces another.
+        .onChange(of: playing != nil, initial: true) { _, plays in
+            UIApplication.shared.isIdleTimerDisabled = plays
         }
         // Another prototype from the Mac comes up over whatever is playing. An edit to the
         // one already sent does not: closed, it stays closed, and its row brings it back.
         .onChange(of: store.live?.id) { _, id in
             if let live = store.live {
-                pairs = false
-                play(live)
+                if pairs {
+                    playsAfterPairing = true
+                    pairs = false
+                } else {
+                    play(live)
+                }
             } else if playing?.source == .live {
                 show(nil)
             }
         }
         // A .tango file from Files or AirDrop is kept, and played.
         .onOpenURL { url in
-            if let entry = library.add(fileAt: url) { play(entry) }
+            if let entry = library.add(fileAt: url) {
+                play(entry)
+            } else {
+                openProblem = library.problem ?? "“\(url.deletingPathExtension().lastPathComponent)” could not be read."
+            }
         }
         .onChange(of: scenePhase) { _, phase in
-            if phase == .active { store.resumeSearching() } else { library.flush() }
+            if phase == .active { store.resumeSearching() } else { keepWhatWaits() }
         }
         .task {
             store.received = { [library] update, package in library.received(update, package) }
@@ -166,6 +196,25 @@ struct PlayerRoot: View {
         }
     }
 
+    /// Whether the open problem shows here: over the cover while one is up, else over the list.
+    private func problemShown(overCover: Bool) -> Binding<Bool> {
+        Binding(
+            get: { openProblem != nil && (playing != nil) == overCover },
+            set: { if !$0 { openProblem = nil } }
+        )
+    }
+
+    /// Leaving the foreground writes what waits at once, and asks iOS for the time to
+    /// finish: a suspended app's write would otherwise stop halfway.
+    private func keepWhatWaits() {
+        let task = BackgroundTask(name: "Keep prototypes")
+        library.flush()
+        Task { [library] in
+            await library.written()
+            task.end()
+        }
+    }
+
     /// `-tap x,y` taps an example a second after it opens: `simctl` can send no touch.
     private func tapIfAsked(_ playing: Playing) async {
         let parts = (UserDefaults.standard.string(forKey: "tap") ?? "").split(separator: ",").compactMap { Double($0) }
@@ -175,6 +224,25 @@ struct PlayerRoot: View {
         playing.host.send(.touchBegan(id: 0, point))
         try? await Task.sleep(for: .milliseconds(60))
         playing.host.send(.touchEnded(id: 0, point))
+    }
+}
+
+/// Time iOS gives to finish something after the app leaves the foreground, ended once
+/// whichever comes first: the work, or iOS running out of patience.
+@MainActor
+final class BackgroundTask {
+    private var id = UIBackgroundTaskIdentifier.invalid
+
+    init(name: String) {
+        id = UIApplication.shared.beginBackgroundTask(withName: name) { [weak self] in
+            MainActor.assumeIsolated { self?.end() }
+        }
+    }
+
+    func end() {
+        guard id != .invalid else { return }
+        UIApplication.shared.endBackgroundTask(id)
+        id = .invalid
     }
 }
 
@@ -240,7 +308,7 @@ struct PairingSheet: View {
     var body: some View {
         NavigationStack {
             Group {
-                if DataScannerViewController.isSupported, camera == true, scanProblem == nil {
+                if DataScannerViewController.isSupported, camera == true, DataScannerViewController.isAvailable, scanProblem == nil {
                     CodeScanner(found: { found in
                         guard !pairedOnce, let key = LinkKey(text: found) else { return }
                         pairedOnce = true
@@ -261,9 +329,11 @@ struct PairingSheet: View {
                             Button("Pair") { if let key = LinkKey(text: text) { paired(key) } }
                                 .disabled(LinkKey(text: text) == nil)
                         } footer: {
-                            Text(scanProblem.map { "\($0) Paste the text of the code here." } ?? (DataScannerViewController.isSupported
-                                ? "tango may not use the camera, so it cannot scan the code. Allow the camera in Settings, or paste the text of the code here."
-                                : "This device cannot scan a code. Paste the text of the code instead."))
+                            Text(scanProblem.map { "\($0) Paste the text of the code here." } ?? (!DataScannerViewController.isSupported
+                                ? "This device cannot scan a code. Paste the text of the code instead."
+                                : camera == true
+                                ? "The camera cannot scan right now. Paste the text of the code here."
+                                : "tango may not use the camera, so it cannot scan the code. Allow the camera in Settings, or paste the text of the code here."))
                         }
                     }
                 }
@@ -288,31 +358,64 @@ struct CodeScanner: UIViewControllerRepresentable {
     let found: (String) -> Void
     let failed: (String) -> Void
 
-    func makeUIViewController(context: Context) -> DataScannerViewController {
+    func makeUIViewController(context: Context) -> ScannerController {
         let scanner = DataScannerViewController(recognizedDataTypes: [.barcode(symbologies: [.qr])], isHighlightingEnabled: true)
         scanner.delegate = context.coordinator
-        do {
-            try scanner.startScanning()
-        } catch {
-            let reason = Coordinator.words(for: error)
-            let failed = failed
-            // Not while SwiftUI is making the view.
-            DispatchQueue.main.async { failed(reason) }
-        }
-        return scanner
+        return ScannerController(scanner: scanner, failed: failed)
     }
 
-    func updateUIViewController(_ scanner: DataScannerViewController, context: Context) {
+    func updateUIViewController(_ controller: ScannerController, context: Context) {
         context.coordinator.found = found
         context.coordinator.failed = failed
+        controller.failed = failed
     }
 
-    static func dismantleUIViewController(_ scanner: DataScannerViewController, coordinator: Coordinator) {
-        scanner.stopScanning()
-        scanner.delegate = nil
+    static func dismantleUIViewController(_ controller: ScannerController, coordinator: Coordinator) {
+        controller.scanner.stopScanning()
+        controller.scanner.delegate = nil
     }
 
     func makeCoordinator() -> Coordinator { Coordinator(found: found, failed: failed) }
+
+    /// Holds the scanner and starts it once it is on screen: started while SwiftUI is still
+    /// making it, before it is presented, the camera may not come up.
+    final class ScannerController: UIViewController {
+        let scanner: DataScannerViewController
+        var failed: (String) -> Void
+
+        init(scanner: DataScannerViewController, failed: @escaping (String) -> Void) {
+            self.scanner = scanner
+            self.failed = failed
+            super.init(nibName: nil, bundle: nil)
+        }
+
+        @available(*, unavailable)
+        required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
+
+        override func viewDidLoad() {
+            super.viewDidLoad()
+            addChild(scanner)
+            scanner.view.frame = view.bounds
+            scanner.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+            view.addSubview(scanner.view)
+            scanner.didMove(toParent: self)
+        }
+
+        override func viewDidAppear(_ animated: Bool) {
+            super.viewDidAppear(animated)
+            guard !scanner.isScanning else { return }
+            do {
+                try scanner.startScanning()
+            } catch {
+                failed(Coordinator.words(for: error))
+            }
+        }
+
+        override func viewWillDisappear(_ animated: Bool) {
+            super.viewWillDisappear(animated)
+            scanner.stopScanning()
+        }
+    }
 
     final class Coordinator: NSObject, DataScannerViewControllerDelegate {
         var found: (String) -> Void
@@ -364,9 +467,6 @@ struct PlayingScreen: View {
             .persistentSystemOverlays(.hidden)
             // The prototype's own swipe from an edge comes before the system's.
             .defersSystemGestures(on: .all)
-            // Watching a prototype follow the Mac is not touching the phone: it stays awake.
-            .onAppear { UIApplication.shared.isIdleTimerDisabled = true }
-            .onDisappear { UIApplication.shared.isIdleTimerDisabled = false }
             .confirmationDialog(title, isPresented: $showsMenu, titleVisibility: .visible) {
                 Button("Restart") { host.restart() }
                 Button("Close") { close() }
