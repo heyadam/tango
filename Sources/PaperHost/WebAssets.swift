@@ -177,6 +177,10 @@ public final class WebAssets {
         fetches ? remembered(name) : data(named: name)
     }
 
+    /// How many times a host that does not fetch asked for a glyph or font this device does
+    /// not have yet, so drew without it. A picture kept for later checks it did not change.
+    public private(set) var misses = 0
+
     // MARK: Icons
 
     private var glyphs: [String: VectorGlyph] = [:]
@@ -187,6 +191,7 @@ public final class WebAssets {
         guard let name = MaterialSymbols.assetName(icon, weight: weight) else { return nil }
         if let known = glyphs[name] { return known }
         guard let data = assets[name] ?? cached(name, fetches: fetches) else {
+            if !fetches, MaterialSymbols.known.contains(icon.name) { misses += 1 }
             if fetches, MaterialSymbols.known.contains(icon.name), let url = MaterialSymbols.url(icon, weight: weight) {
                 fetch(name, from: url)
             }
@@ -212,7 +217,9 @@ public final class WebAssets {
         let asset = GoogleFonts.assetName(family: family, style: style)
         if let data = assets[asset] ?? cached(asset, fetches: fetches) {
             FontBook.register(data, named: asset)
-        } else if fetches, let css = GoogleFonts.cssURL(family: family, style: style) {
+        } else if !fetches {
+            misses += 1
+        } else if let css = GoogleFonts.cssURL(family: family, style: style) {
             fetch(asset, from: css) { stylesheet, transport in
                 guard let text = String(data: stylesheet, encoding: .utf8), let file = GoogleFonts.fontURL(inCSS: text) else {
                     throw URLError(.cannotDecodeContentData)

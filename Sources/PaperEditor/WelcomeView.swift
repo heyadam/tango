@@ -29,7 +29,12 @@ struct WelcomeView: View {
                 .frame(width: 340)
         }
         .frame(height: 460)
-        .onAppear(perform: reload)
+        .onAppear {
+            reload()
+            // Draws the gallery's missing pictures while the person decides.
+            WelcomeThumbnails.shared.prewarm(Gallery.items)
+        }
+        .onDisappear { WelcomeThumbnails.shared.stopPrewarm() }
         // Recents change while the window is away (a document opened from the Finder).
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)
             .merge(with: NotificationCenter.default.publisher(for: NSWindow.didBecomeMainNotification))) { note in
@@ -352,45 +357,5 @@ struct WelcomeRow: View {
         case .recent(let recent): recent.url.path
         case .example(let item): "Open a copy of \(item.title)"
         }
-    }
-}
-
-/// Pictures of first screens, made once each, one at a time so the window stays responsive.
-@MainActor final class WelcomeThumbnails {
-    static let shared = WelcomeThumbnails()
-    private var cache: [String: NSImage] = [:]
-    static let mostPictures = 200
-
-    func picture(for entry: WelcomeEntry) async -> NSImage? {
-        let key: String
-        switch entry {
-        case .recent(let recent): key = entry.id + "@" + String(recent.modified?.timeIntervalSince1970 ?? 0)
-        case .example: key = entry.id
-        }
-        if let image = cache[key] { return image }
-        await Task.yield()
-        let package: DocumentPackage
-        switch entry {
-        case .recent(let recent):
-            // Read off the main thread: a package with movies in it is large.
-            let url = recent.url
-            guard let read = await Task.detached(priority: .utility, operation: { try? DocumentPackage(contentsOf: url) }).value
-            else { return nil }
-            package = read
-        case .example(let item):
-            package = item.package()
-        }
-        guard let bitmap = ViewerSnapshot.bitmap(
-            of: package.document, assets: package.assets,
-            registry: ExtensionStore.shared.registry(carrying: package.carried)
-        ) else { return nil }
-        let image = NSImage(size: bitmap.size)
-        image.addRepresentation(bitmap)
-        // A file saved again has a new picture; the old ones for it go.
-        let prefix = entry.id + "@"
-        if key.hasPrefix(prefix) { cache = cache.filter { !$0.key.hasPrefix(prefix) } }
-        if cache.count >= Self.mostPictures { cache.removeAll() }
-        cache[key] = image
-        return image
     }
 }
