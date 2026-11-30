@@ -1,7 +1,9 @@
 // The tango assistant's link to Claude.
 //
 // The app starts this with Node and exchanges one JSON object per line:
-//   app  -> here : {type:"start", systemPrompt, tools, model?, effort?, fast?, apiKey?}
+//   app  -> here : {type:"start", systemPrompt, tools, model?, effort?, fast?, agents?, apiKey?}
+//                  (agents: the tools include those for handing work to agents, whose answers
+//                   take as long as the agents do)
 //                  (tools: [{name, description, inputSchema}], the JSON Schemas the app
 //                   gives outside agents, `ChatRequest.sidecarTools`)
 //                  {type:"effort", effort}   (null goes back to the model's default)
@@ -213,6 +215,12 @@ async function run(start) {
   const env = { ...process.env };
   delete env.ANTHROPIC_API_KEY;
   if (start.apiKey) env.ANTHROPIC_API_KEY = start.apiKey;
+  // A call that waits for agents stays open for many minutes: far longer than the SDK
+  // gives a tool by default before it takes the call for lost.
+  if (start.agents) {
+    env.CLAUDE_CODE_STREAM_CLOSE_TIMEOUT = String(4 * 60 * 60 * 1000);
+    env.MCP_TOOL_TIMEOUT = String(4 * 60 * 60 * 1000);
+  }
 
   if (!Array.isArray(start.tools) || start.tools.length === 0) throw new Error("The app sent no tools.");
   const options = {
@@ -223,7 +231,7 @@ async function run(start) {
     permissionMode: "dontAsk",
     settingSources: [],
     includePartialMessages: true,
-    maxTurns: 80,
+    maxTurns: start.agents ? 200 : 80,
     env,
   };
   if (start.model) options.model = start.model;

@@ -53,6 +53,8 @@ public final class AssistantSession: Identifiable {
         public var text: String
         public var references: [AssistantReference]
         public var chips: [AssistantReference.Chip]
+        /// How many variations it asks for (`AssistantSession.variations`).
+        public var variations = 0
     }
 
     /// How hard the model thinks before it answers. The raw value is what the Agent SDK
@@ -104,6 +106,9 @@ public final class AssistantSession: Identifiable {
     /// The teams of agents this chat started, oldest first.
     public private(set) var teams: [AgentTeam] = []
     @ObservationIgnored private var agentsMade = 0
+    /// Whether a message says what is selected. An agent's does not: nobody is looking at
+    /// its copy, and what its last batch left selected is not something anyone pointed at.
+    @ObservationIgnored private var notesSelection = true
     /// What the assistant is busy with, shown while it works.
     public private(set) var status = ""
     /// The model that is actually answering, once it has said so. This is how the
@@ -140,6 +145,13 @@ public final class AssistantSession: Identifiable {
             transport?.send(["type": "fast", "on": fast])
         }
     }
+
+    /// Whether the model may hand work to agents (`AgentTools`). It is told its tools when the
+    /// conversation starts, so a change here is for the next one.
+    public var agents = false
+    /// How many variations the next message asks for: the app then tells the model to fan out
+    /// to that many agents. Zero leaves it to the model. Used up by the message it goes with.
+    public var variations = 0
 
     /// What the line last said about fast answers: whether they are on, and why not.
     public private(set) var fastState: FastState?
@@ -231,20 +243,122 @@ public final class AssistantSession: Identifiable {
         let session = AssistantSession(store: store, model: model, makeTransport: makeTransport, credentials: credentials)
         session.effort = effort
         session.fast = fast
+        session.notesSelection = false
         return session
     }
 
     /// Starts agents on copies of the document as it is now, one for each brief (at most
     /// `AgentTeam.most`), and shows them in the chat. They are on their way when this returns.
     @discardableResult
-    public func startTeam(_ briefs: [AgentTeam.Brief]) async -> AgentTeam {
+    public func startTeam(_ briefs: [AgentTeam.Brief], whenIdle: ((AgentTeam) -> Void)? = nil) async -> AgentTeam {
         let team = AgentTeam(parent: store, lead: self, briefs: briefs, firstNumber: agentsMade + 1)
+        // Listening before any of them starts: they can all stop before the last has begun.
+        if let whenIdle { team.onIdle = { [weak team] in team.map(whenIdle) } }
         agentsMade += team.runs.count
         teams.append(team)
         let names = team.runs.count == 1 ? "1 agent" : "\(team.runs.count) agents"
         entries.append(Entry(kind: .agents, text: "Started \(names)", team: team))
         await team.start()
         return team
+    }
+
+    /// A call that hands work to agents: starts it, and answers the call when they finish.
+    private func delegate(_ name: String, input: [String: Any], call: String) {
+        func refuse(_ text: String) {
+            entries.append(Entry(kind: .problem, text: text))
+            answer(call, AssistantToolResult(text: text, isError: true, summary: text))
+        }
+        let chat = self.chat
+        if name == AgentTools.message {
+            guard let id = input["id"] as? String, let (team, run) = agent(id) else {
+                return refuse("There is no agent with the id \(input["id"] as? String ?? "").")
+            }
+            guard run.state != .working else { return refuse("\(run.name) is still working.") }
+            let text = (input["message"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !text.isEmpty else { return refuse("message_agent needs a message.") }
+            status = "\(run.name) is working…"
+            run.onIdle = { [weak self, weak team, weak run] in
+                guard let self, let team, let run else { return }
+                team.watch(run)
+                guard chat == self.chat else { return }
+                self.answer(call, Self.report([run]))
+            }
+            Task { await team.message(run, text) }
+            return
+        }
+        let briefs = (input["agents"] as? [[String: Any]] ?? []).compactMap { item -> AgentTeam.Brief? in
+            let brief = (item["brief"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            return brief.isEmpty ? nil : AgentTeam.Brief(name: item["name"] as? String ?? "", brief: brief)
+        }
+        guard !briefs.isEmpty else { return refuse("run_agents needs at least one agent with a brief.") }
+        status = briefs.count == 1 ? "1 agent is working…" : "\(min(briefs.count, AgentTeam.most)) agents are working…"
+        Task {
+            var answered = false
+            let finish = { [weak self] (team: AgentTeam) in
+                guard let self, !answered else { return }
+                answered = true
+                team.onIdle = nil
+                guard chat == self.chat else { return }
+                var report = Self.report(team.runs)
+                if briefs.count > team.runs.count {
+                    report.text += "\nOnly \(AgentTeam.most) agents work at once: the other briefs were not started."
+                }
+                self.answer(call, report)
+            }
+            let team = await startTeam(briefs, whenIdle: finish)
+            // None of them may ever have got going, as when no line could open.
+            if !team.isWorking { finish(team) }
+        }
+    }
+
+    /// What agents made, for the lead: each one's id, state and own account, then their
+    /// pictures in the same order.
+    static func report(_ runs: [AgentRun]) -> AssistantToolResult {
+        var lines: [String] = []
+        var images: [Data] = []
+        for run in runs {
+            var line = "\(run.id) \"\(run.name)\": \(run.state.rawValue)"
+            if run.state == .failed, let problem = run.problem { line += " (\(problem))" }
+            if !run.hasChanges { line += ", changed nothing" }
+            if let picture = run.picture, run.hasChanges {
+                images.append(picture)
+                line += ". Picture \(images.count)."
+            }
+            if !run.summary.isEmpty { line += "\n  " + run.summary.replacingOccurrences(of: "\n", with: "\n  ") }
+            lines.append(line)
+        }
+        let done = runs.count { $0.state == .done }
+        let summary = runs.count == 1 ? "\(runs[0].name) \(runs[0].state == .done ? "finished" : runs[0].state.rawValue)"
+            : "\(done) of \(runs.count) agents finished"
+        return AssistantToolResult(text: lines.joined(separator: "\n"), images: images, isError: done == 0, summary: summary)
+    }
+
+    /// Puts an agent's prototype in place of the document, for the lead.
+    private func adopt(_ input: [String: Any]) -> AssistantToolResult {
+        guard let id = input["id"] as? String, let (team, run) = agent(id) else {
+            let text = "There is no agent with the id \(input["id"] as? String ?? "")."
+            return AssistantToolResult(text: text, isError: true, summary: text)
+        }
+        guard run.state != .working else {
+            return AssistantToolResult(text: "\(run.name) is still working.", isError: true, summary: "\(run.name) is still working")
+        }
+        team.apply(run, actionName: AssistantToolbox(store: store).editName)
+        return AssistantToolResult(
+            text: "The document is now \(run.id)'s prototype. Read it with get_document before editing it: its ids are not the ones you knew.",
+            summary: "Adopted \(run.name)"
+        )
+    }
+
+    /// Answers a call the line is waiting on.
+    private func answer(_ call: String, _ result: AssistantToolResult) {
+        if !result.isError || entries.last?.text != result.summary {
+            entries.append(Entry(kind: result.isError ? .problem : .action, text: result.summary, symbol: "person.2"))
+        }
+        var answer: [String: Any] = ["type": "tool_result", "id": call, "text": result.text, "isError": result.isError]
+        if !result.images.isEmpty { answer["images"] = result.images.map { $0.base64EncodedString() } }
+        transport?.send(answer)
+        timing.enter(.waiting, at: now())
+        if isWorking { status = "Working…" }
     }
 
     /// The agent the lead or the person means by an id such as `agent-2`.
@@ -266,7 +380,11 @@ public final class AssistantSession: Identifiable {
         guard !trimmed.isEmpty else { return }
         if references == nil { store.assistantReferences = [] }
         composerNotice = nil
-        queued.append(Queued(text: trimmed, references: attached, chips: attached.compactMap { $0.chip(in: store) }))
+        queued.append(Queued(
+            text: trimmed, references: attached, chips: attached.compactMap { $0.chip(in: store) },
+            variations: agents ? min(max(variations, 0), AgentTeam.most) : 0
+        ))
+        variations = 0
         holdsQueue = false
         await sendNext()
     }
@@ -277,7 +395,7 @@ public final class AssistantSession: Identifiable {
         let next = queued.removeFirst()
         holdsQueue = false
         // Written now, so it names what is selected as the message goes out.
-        let message = AssistantMessage.make(next.text, references: next.references, store: store)
+        let message = AssistantMessage.make(next.text, references: next.references, selection: notesSelection, store: store)
         entries.append(Entry(kind: .user, text: next.text, chips: next.chips))
         isWorking = true
         status = "Thinking…"
@@ -298,7 +416,8 @@ public final class AssistantSession: Identifiable {
             return
         }
         guard chat == self.chat, send == sends else { return }
-        var sent: [String: Any] = ["type": "user", "text": message.text]
+        let text = next.variations > 1 ? AgentTools.directive(variations: next.variations) + "\n" + message.text : message.text
+        var sent: [String: Any] = ["type": "user", "text": text]
         if !message.pictures.isEmpty {
             sent["images"] = message.pictures.map {
                 ["label": $0.label, "data": $0.data.base64EncodedString(), "mediaType": "image/jpeg"]
@@ -503,7 +622,8 @@ public final class AssistantSession: Identifiable {
             self.isWorking = false
             self.status = ""
         }
-        let prompt = AssistantPrompt.system(registry: store.registry, components: store.fullDocument.components)
+        let leads = agents
+        let prompt = AssistantPrompt.system(registry: store.registry, components: store.fullDocument.components, agents: leads)
         let model = self.model.rawValue
         let task = Task { [weak self] in
             do {
@@ -516,6 +636,7 @@ public final class AssistantSession: Identifiable {
                 // Read now, not when connecting began: it may have been changed meanwhile.
                 if self.effort != .standard { start["effort"] = self.effort.rawValue }
                 if self.fast { start["fast"] = true }
+                if leads { start["agents"] = true }
                 transport.send(start)
                 self.status = "Thinking…"
                 return true
@@ -576,6 +697,11 @@ public final class AssistantSession: Identifiable {
             guard let id = message["id"] as? String, let name = message["name"] as? String else { return }
             let input = message["input"] as? [String: Any] ?? [:]
             timing.enter(["view_prototype", "interact_prototype"].contains(name) ? .looking : .applying, at: now())
+            // Work handed to agents is answered when they have finished, not now.
+            if agents, name == AgentTools.run || name == AgentTools.message {
+                delegate(name, input: input, call: id)
+                return
+            }
             let result: AssistantToolResult
             if name == "edit_document", let useId = message["useId"] as? String,
                let live = liveEdits.removeValue(forKey: useId) {
@@ -585,7 +711,8 @@ public final class AssistantSession: Identifiable {
                 // Held like a batch built as it streams, so a chat building meanwhile
                 // knows this one changed the document too.
                 store.holdTransaction()
-                result = withOwnRefs { AssistantToolbox(store: store).call(name, input: input) }
+                result = agents && name == AgentTools.adopt
+                    ? adopt(input) : withOwnRefs { AssistantToolbox(store: store).call(name, input: input) }
                 store.releaseTransaction(AssistantToolbox(store: store).editName)
                 if store.fullDocument != before {
                     if turnBefore == nil { turnBefore = before }

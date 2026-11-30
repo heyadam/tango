@@ -48,7 +48,8 @@ struct AssistantView: View {
                 }
                 AssistantComposer(
                     session: session, draft: Binding(get: { session.draft }, set: { session.draft = $0 }),
-                    typing: $typing, isDropTarget: isDropTarget, changeModel: { chats.setModel($0) }
+                    typing: $typing, isDropTarget: isDropTarget, changeModel: { chats.setModel($0) },
+                    changeAgents: { chats.setAgents($0) }
                 )
             }
             .padding(.horizontal, AssistantStyle.margin)

@@ -18,13 +18,14 @@ public final class AssistantChats {
     /// `make` builds a chat with a model, set as another chat is (its thinking level, whether
     /// it answers fast); tests give it a fake transport.
     public init(
-        store: DocumentStore, model: AssistantSession.Model = .standard, fast: Bool = false,
+        store: DocumentStore, model: AssistantSession.Model = .standard, fast: Bool = false, agents: Bool = false,
         makeTransport: (() -> AssistantTransport)? = nil
     ) {
         let make: (AssistantSession.Model, AssistantSession?) -> AssistantSession = { model, like in
             let session = AssistantSession(store: store, model: model, makeTransport: makeTransport)
             session.effort = like?.effort ?? .standard
             session.fast = like?.fast ?? fast
+            session.agents = like?.agents ?? agents
             return session
         }
         let first = make(model, nil)
@@ -95,6 +96,22 @@ public final class AssistantChats {
             shown.model = model
         } else {
             let made = make(model, shown)
+            chats.insert(made, at: 0)
+            select(made.id)
+        }
+    }
+
+    /// Whether the chat shown may hand work to agents. Like the model, that is settled when a
+    /// conversation starts (the model is told its tools then), so a chat that has begun keeps
+    /// its own and a new chat beside it gets the change.
+    public func setAgents(_ agents: Bool) {
+        let shown = current
+        guard agents != shown.agents else { return }
+        if shown.isEmpty {
+            shown.agents = agents
+        } else {
+            let made = make(shown.model, shown)
+            made.agents = agents
             chats.insert(made, at: 0)
             select(made.id)
         }

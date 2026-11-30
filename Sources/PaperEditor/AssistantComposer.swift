@@ -68,6 +68,8 @@ struct AssistantComposer: View {
     var isDropTarget: Bool
     /// What choosing a model does; the list of chats starts a new chat for it when this one has begun.
     var changeModel: ((AssistantSession.Model) -> Void)?
+    /// What switching Multi-Agent does; the list of chats starts a new chat for it when this one has begun.
+    var changeAgents: ((Bool) -> Void)?
 
     @Environment(\.openSettings) private var openSettings
 
@@ -233,20 +235,34 @@ struct AssistantComposer: View {
             }
 
             Menu {
-                Toggle("Fast", systemImage: "hare", isOn: boost(\.fast, key: AssistantSettings.fastKey))
+                Toggle("Fast", systemImage: "hare", isOn: boost(AssistantSettings.fastKey, get: { session.fast }) { session.fast = $0 })
+                Toggle("Multi-Agent", systemImage: "person.2", isOn: boost(AssistantSettings.agentsKey, get: { session.agents }) { on in
+                    if let changeAgents { changeAgents(on) } else { session.agents = on }
+                })
+                if session.agents {
+                    Picker("Variations", selection: $session.variations) {
+                        Text("Let It Decide").tag(0)
+                        ForEach([2, 3, 4, 6], id: \.self) { Text("\($0)").tag($0) }
+                    }
+                    .pickerStyle(.menu)
+                }
             } label: {
-                Image(systemName: session.fast ? "bolt.fill" : "bolt")
+                HStack(spacing: 2) {
+                    Image(systemName: session.fast || session.agents ? "bolt.fill" : "bolt")
+                    if session.variations > 1 { Text("×\(session.variations)") }
+                }
                     .font(AssistantStyle.small)
-                    .foregroundStyle(session.fast ? AnyShapeStyle(.tint) : AnyShapeStyle(AssistantStyle.dim))
-                    .frame(width: AssistantStyle.control, height: AssistantStyle.control)
+                    .foregroundStyle(session.fast || session.agents ? AnyShapeStyle(.tint) : AnyShapeStyle(AssistantStyle.dim))
+                    .padding(.horizontal, 5)
+                    .frame(height: AssistantStyle.control)
                     .contentShape(.rect)
             }
             .menuStyle(.button)
             .buttonStyle(.plain)
             .menuIndicator(.hidden)
             .fixedSize()
-            .accessibilityLabel("Speed")
-            .help("Fast: the same model answers quicker, at a higher price.")
+            .accessibilityLabel("Fast and Multi-Agent")
+            .help(boostHelp)
 
             // Stop stays in reach while a follow-up is typed; Queue sits beside it then.
             if session.isWorking {
@@ -266,11 +282,11 @@ struct AssistantComposer: View {
 
     /// A switch for something that costs more: remembered for new chats and windows, and
     /// explained once, the first time any of them is switched on.
-    private func boost(_ path: ReferenceWritableKeyPath<AssistantSession, Bool>, key: String) -> Binding<Bool> {
+    private func boost(_ key: String, get: @escaping () -> Bool, set: @escaping (Bool) -> Void) -> Binding<Bool> {
         Binding(
-            get: { session[keyPath: path] },
+            get: get,
             set: { on in
-                session[keyPath: path] = on
+                set(on)
                 UserDefaults.standard.set(on, forKey: key)
                 if on, !UserDefaults.standard.bool(forKey: AssistantSettings.costSaidKey) {
                     UserDefaults.standard.set(true, forKey: AssistantSettings.costSaidKey)
@@ -278,6 +294,15 @@ struct AssistantComposer: View {
                 }
             }
         )
+    }
+
+    private var boostHelp: String {
+        var parts = ["Fast: the same model answers quicker, at a higher price."]
+        parts.append("Multi-Agent: the assistant can hand work to several agents at once, each on a private copy, for variations to choose from.")
+        if session.agents {
+            parts.append(session.variations > 1 ? "Your next message asks for \(session.variations) variations." : "Switching Multi-Agent in a chat that has begun starts a new chat.")
+        }
+        return parts.joined(separator: " ")
     }
 
     /// The round button that sends or stops: filled when it can be pressed.

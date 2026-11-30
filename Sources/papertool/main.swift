@@ -95,7 +95,7 @@ guard let command = arguments.first else {
       papertool record <document> <out.mov> [--tap x,y] [--seconds t] [--no-touches]
       papertool record <document> out.mov --replay '<steps as JSON>'
       papertool editor <document> out.png --assistant "<request>" [--chat "<earlier chat>"] [--attach picture-or-video,…] [--queue "<request>"]
-      papertool assistant <document> "<request>" [--out result.tango] [--model fable|opus|sonnet|haiku] [--effort low|medium|high|xhigh|max] [--fast] [--attach picture-or-video,…]
+      papertool assistant <document> "<request>" [--out result.tango] [--model fable|opus|sonnet|haiku] [--effort low|medium|high|xhigh|max] [--fast] [--agents] [--variations n] [--attach picture-or-video,…]
       papertool editor <document> <out.png> [--width w] [--height h] [--select-layer name] [--select-patch name]
       papertool extension validate <folder> | install <folder> | list | uninstall <id>
       papertool redline <pictures of the real thing> <out folder> [case…] | redline --cases | redline --motions
@@ -433,6 +433,12 @@ case "assistant":
     let session = AssistantSession(store: store, model: chosen, makeTransport: papertoolTransport(for: chosen, arguments: arguments))
     if let effort = option("--effort", in: arguments).flatMap(AssistantSession.Effort.init(rawValue:)) { session.effort = effort }
     session.fast = arguments.contains("--fast")
+    // --agents lets it hand work to agents on copies of the document; --variations N asks
+    // for N of them, and --out is then a folder that gets each agent's prototype.
+    let variations = option("--variations", in: arguments).flatMap { Int($0) } ?? 0
+    session.agents = arguments.contains("--agents") || variations > 1
+    session.variations = variations
+    var saidAgents: [String: String] = [:]
     var printed = 0
     var lastStatus = ""
     var saidFast: AssistantSession.FastState?
@@ -450,6 +456,12 @@ case "assistant":
             if let timing = entry.timing { print("  ⏱ \(timing)") }
         }
         printed = ready
+        for run in session.teams.flatMap(\.runs) {
+            let said = run.state == .working ? (run.session.status.isEmpty ? "working" : run.session.status) : run.state.rawValue
+            guard saidAgents[run.id] != said else { continue }
+            saidAgents[run.id] = said
+            print("  ◦ \(run.id) \(run.name): \(said)")
+        }
         if session.fast, let state = session.fastState, state != saidFast {
             saidFast = state
             print("  ⚡ \(state.isOn ? "Fast mode is on" : session.fastNotice ?? "Fast mode is off")")
@@ -476,7 +488,19 @@ case "assistant":
         printNew()
         if let out = option("--out", in: arguments) {
             do {
-                try store.package.write(to: URL(fileURLWithPath: out))
+                let runs = session.teams.flatMap(\.runs)
+                if variations > 1 || (session.agents && !runs.isEmpty && !out.hasSuffix(".tango")) {
+                    let folder = URL(fileURLWithPath: out)
+                    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+                    for run in runs {
+                        let file = folder.appendingPathComponent("\(run.id).tango")
+                        try run.store.package.write(to: file)
+                        print("Wrote \(file.path) (\(run.name), \(run.state.rawValue))")
+                    }
+                    try store.package.write(to: folder.appendingPathComponent("document.tango"))
+                } else {
+                    try store.package.write(to: URL(fileURLWithPath: out))
+                }
                 print("Wrote \(out)")
             } catch {
                 fail("Could not write \(out): \(error)")

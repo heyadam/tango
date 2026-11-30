@@ -139,11 +139,14 @@ public final class AgentTeam: Identifiable, Equatable {
                 brief: brief.brief, store: store, session: lead.child(store: store)
             )
         }
-        for run in runs {
-            run.onIdle = { [weak self] in
-                guard let self, !self.isWorking else { return }
-                self.onIdle?()
-            }
+        for run in runs { watch(run) }
+    }
+
+    /// Follows a run, so the team says when the last of them has stopped.
+    func watch(_ run: AgentRun) {
+        run.onIdle = { [weak self] in
+            guard let self, !self.isWorking else { return }
+            self.onIdle?()
         }
     }
 
@@ -214,5 +217,94 @@ public final class AgentTeam: Identifiable, Equatable {
         } catch {
             NSApp.presentError(error)
         }
+    }
+}
+
+/// What the lead of a chat is given when it may hand work to agents: three tools, and how
+/// to use them. Only the built-in assistant has them; outside agents (the MCP server) do not.
+enum AgentTools {
+    static let run = "run_agents"
+    static let message = "message_agent"
+    static let adopt = "adopt_agent"
+    static let names: Set<String> = [run, message, adopt]
+
+    static let tools: [(name: String, description: String, parameters: Any)] = [
+        (
+            run,
+            "Start up to \(AgentTeam.most) agents that work at the same time, each on a private copy of the prototype as it is now. Returns when all have finished, with each agent's id, what it says it built, and a picture of its prototype. The person sees a card for each while it works.",
+            [
+                "type": "object",
+                "properties": [
+                    "agents": [
+                        "type": "array",
+                        "description": "One for each agent, at most \(AgentTeam.most).",
+                        "items": [
+                            "type": "object",
+                            "properties": [
+                                "name": ["type": "string", "description": "Two or three words the person will know it by, such as \"Bold Editorial\"."],
+                                "brief": ["type": "string", "description": "Everything this agent needs: it sees the prototype but none of this conversation."],
+                            ],
+                            "required": ["name", "brief"],
+                        ] as [String: Any],
+                    ] as [String: Any],
+                ],
+                "required": ["agents"],
+            ] as [String: Any]
+        ),
+        (
+            message,
+            "Send one agent a follow-up, such as a refinement of what it built. It goes on from its own copy. Returns when it has finished, with what it says and a new picture.",
+            [
+                "type": "object",
+                "properties": [
+                    "id": ["type": "string", "description": "The agent's id, such as agent-2."],
+                    "message": ["type": "string"],
+                ],
+                "required": ["id", "message"],
+            ] as [String: Any]
+        ),
+        (
+            adopt,
+            "Put one agent's prototype in place of the person's document, as part of this answer's undo step.",
+            [
+                "type": "object",
+                "properties": ["id": ["type": "string", "description": "The agent's id, such as agent-2."]],
+                "required": ["id"],
+            ] as [String: Any]
+        ),
+    ]
+
+    /// What the lead is told about them, as a section of its instructions.
+    static let prompt = """
+        # Agents
+
+        Multi-Agent is on: you can hand work to agents. An agent is another instance of you \
+        with the same tools for building, working at the same time as the others on a private \
+        copy of the prototype as it is at that moment. Nothing an agent builds reaches the \
+        person's document unless you adopt it or they press Apply on its card. This costs the \
+        person more, and they chose it, so use it where it helps and build small things yourself.
+
+        - `run_agents` when the person asks for several takes, options, variations or \
+        directions; when a request is open enough that seeing alternatives side by side would \
+        help them choose (a new screen, a restyle, a different interaction); or to try several \
+        ways of solving something hard and keep the one that works. Not for a specific change \
+        with one obvious answer.
+        - Briefs differ on purpose. Give each agent a direction of its own (layout, hierarchy, \
+        color and type, motion, how it responds to touch), not the same request reworded. A \
+        brief stands alone: say what to build, what to keep as it is, and what would make it \
+        good. Name each agent by its direction.
+        - Agents start from the document as it is when you call `run_agents`, so make any \
+        edits they all share first. Do not edit the document while they work.
+        - When they finish, look at the pictures. `message_agent` sends one a follow-up, to fix \
+        what is off or push a promising take further; several of these can be asked for at once.
+        - Unless the person asked you to choose, do not adopt: say in a line each how the takes \
+        differ and which you would pick and why, and let them apply one from its card. \
+        `adopt_agent` when they asked you to pick the best, or told you which. After adopting \
+        you can go on editing the document yourself.
+        """
+
+    /// What the app writes before a message when the person asked for a number of variations.
+    static func directive(variations: Int) -> String {
+        "[The person asked for \(variations) variations of this: call run_agents with \(variations) agents, each taking the request in a different direction.]"
     }
 }

@@ -59,6 +59,8 @@ public final class ChatTransport: AssistantTransport {
 
     /// How many times the model may be asked in one answer, as the Node program allows Claude.
     static let mostTurns = 80
+    /// A chat that leads agents has more to do in one answer.
+    static let mostTurnsLeading = 200
 
     private(set) var config: Config
     /// Reads the saved key again before each request, so one replaced in Settings after
@@ -73,6 +75,8 @@ public final class ChatTransport: AssistantTransport {
     private var effort: String?
     /// Whether answers are asked for at the provider's fast tier.
     private var fast = false
+    /// Whether the model is given the tools for handing work to agents.
+    private var agents = false
     /// What was last said about the tier answers come at, so it is said once.
     private var saidTier: String?
     /// The conversation as the API takes it.
@@ -99,6 +103,7 @@ public final class ChatTransport: AssistantTransport {
             system = message["systemPrompt"] as? String ?? ""
             effort = message["effort"] as? String
             fast = message["fast"] as? Bool ?? false
+            agents = message["agents"] as? Bool ?? false
             if !config.model.isEmpty { onMessage?(["type": "model", "model": config.model]) }
         case "effort":
             effort = message["effort"] as? String
@@ -166,15 +171,16 @@ public final class ChatTransport: AssistantTransport {
             var turns = 0
             while true {
                 turns += 1
-                guard turns <= Self.mostTurns else {
-                    failure = "The assistant stopped after \(Self.mostTurns) steps. Send a message to let it go on."
+                let most = agents ? Self.mostTurnsLeading : Self.mostTurns
+                guard turns <= most else {
+                    failure = "The assistant stopped after \(most) steps. Send a message to let it go on."
                     break
                 }
                 requests += 1
                 if let currentKey { config.key = currentKey() }
                 reader = ChatStream(request: requests, dialect: config.dialect)
                 kept = false
-                let request = ChatRequest.build(config, effort: effort, fast: fast, system: system, messages: messages)
+                let request = ChatRequest.build(config, effort: effort, fast: fast, agents: agents, system: system, messages: messages)
                 let (status, stream) = try await lines(request)
                 guard status == 200 else {
                     var body = ""
@@ -367,12 +373,17 @@ enum ChatRequest {
 
     /// The same tools for the Node program, which turns each JSON Schema into the Agent
     /// SDK's own (`Assistant/sidecar.mjs`, `shapeOf`).
-    static var sidecarTools: [[String: Any]] {
-        tools.map { ["name": $0.name, "description": $0.description, "inputSchema": $0.parameters] }
+    static func sidecarTools(agents: Bool = false) -> [[String: Any]] {
+        tools(agents: agents).map { ["name": $0.name, "description": $0.description, "inputSchema": $0.parameters] }
     }
 
-    static func tools(for dialect: ChatTransport.Dialect) -> [[String: Any]] {
-        tools.map { tool in
+    /// The tools of a chat: the four, and those for handing work to agents when it may.
+    static func tools(agents: Bool) -> [(name: String, description: String, parameters: Any)] {
+        agents ? tools + AgentTools.tools : tools
+    }
+
+    static func tools(for dialect: ChatTransport.Dialect, agents: Bool = false) -> [[String: Any]] {
+        tools(agents: agents).map { tool in
             switch dialect {
             case .completions:
                 ["type": "function", "function": ["name": tool.name, "description": tool.description, "parameters": tool.parameters]]
@@ -395,8 +406,8 @@ enum ChatRequest {
     static let fastTiers: Set<String> = ["fast", "priority", "ultrafast"]
 
     static func build(
-        _ config: ChatTransport.Config, effort: String?, fast: Bool = false, system: String, messages: [[String: Any]],
-        withTools: Bool = true
+        _ config: ChatTransport.Config, effort: String?, fast: Bool = false, agents: Bool = false, system: String,
+        messages: [[String: Any]], withTools: Bool = true
     ) -> URLRequest {
         var body: [String: Any] = ["model": config.model, "stream": true]
         let level = config.sendsEffort ? reasoning(effort) : nil
@@ -418,7 +429,7 @@ enum ChatRequest {
             // OpenAI's Fast mode: the same model, quicker, at a premium.
             if fast, config.sendsFast { body["service_tier"] = "fast" }
         }
-        if withTools { body["tools"] = tools(for: config.dialect) }
+        if withTools { body["tools"] = tools(for: config.dialect, agents: agents) }
         var request = URLRequest(url: config.base.appendingPathComponent(path), timeoutInterval: 600)
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
