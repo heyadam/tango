@@ -33,19 +33,6 @@ struct LayerSidebar: View {
 
     var body: some View {
         List(selection: $store.selectedLayers) {
-            if let scope = store.scope, let component = store.fullDocument.component(scope) {
-                Section("Editing Component") {
-                    Button {
-                        store.exitComponent()
-                    } label: {
-                        Label("Done Editing \(component.name)", systemImage: "chevron.backward")
-                    }
-                    .buttonStyle(.plain)
-                    .foregroundStyle(.tint)
-                    .selectionDisabled()
-                    .help("Go back to where this component is used")
-                }
-            }
             // The outline follows the graph, one level at a time: the views directly in the
             // open view. What is nested in one of them is seen by stepping into it; the
             // header above goes back out.
@@ -57,10 +44,22 @@ struct LayerSidebar: View {
                 // With screens, what is beside them in the device floats over all of them.
                 let floating = open.children.filter { !$0.isPage }
                 if store.openView != nil, open.children.isEmpty {
-                    Text("Nothing is inside \(open.name) yet. Draw a view on the Canvas while it is open to put one here.")
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
-                        .selectionDisabled()
+                    VStack(spacing: 6) {
+                        Image(systemName: "square.dashed")
+                            .font(.title3)
+                            .foregroundStyle(.tertiary)
+                        Text("No views inside \(open.name)")
+                            .font(.callout.weight(.medium))
+                            .foregroundStyle(.secondary)
+                        Text("Insert a view or draw on the Canvas while it is open.")
+                            .font(.caption)
+                            .foregroundStyle(.tertiary)
+                            .multilineTextAlignment(.center)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 20)
+                    .padding(.horizontal, 12)
+                    .selectionDisabled()
                 }
                 ForEach(floating.reversed()) { child in
                     LayerRow(store: store, layer: child, renaming: $renaming).tag(child.id)
@@ -106,22 +105,14 @@ struct LayerSidebar: View {
         // order. A fresh list is right, and what is open or selected is kept outside it.
         .id("\(rebuilds) \(store.openView?.uuidString ?? "")")
         .safeAreaInset(edge: .top, spacing: 0) {
-            if store.openView != nil {
-                let open = store.openContainer
-                VStack(spacing: 0) {
-                    HStack(spacing: 8) {
-                        Button("Back", systemImage: "chevron.backward") { store.closeView() }
-                            .labelStyle(.iconOnly)
-                            .buttonStyle(.borderless)
-                            .help("Go back out to \(store.openPath.dropLast().last?.name ?? "the screen") (Command-Up Arrow)")
-                        Label(open.name, systemImage: LayerRow.symbol(for: open))
-                            .font(.headline)
-                            .lineLimit(1)
-                        Spacer(minLength: 0)
+            VStack(spacing: 0) {
+                if let scope = store.scope, let component = store.fullDocument.component(scope) {
+                    ComponentScopeBar(componentName: component.name) {
+                        store.exitComponent()
                     }
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 8)
-                    Divider()
+                }
+                if store.openView != nil {
+                    OpenViewBar(store: store)
                 }
             }
         }
@@ -129,14 +120,95 @@ struct LayerSidebar: View {
             if Set(old).symmetricDifference(new).count > 1 { rebuilds += 1 }
         }
         .onDeleteCommand { store.deleteSelectedLayers() }
-        .toolbar {
-            ToolbarItem {
-                Button("Group", systemImage: "folder.badge.plus") {
-                    store.groupSelectedLayers()
+    }
+}
+
+/// Pinned bar shown at the top of the Views sidebar while editing inside a component.
+private struct ComponentScopeBar: View {
+    let componentName: String
+    let done: () -> Void
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 8) {
+                Image(systemName: "puzzlepiece.extension.fill")
+                    .font(.system(size: 12, weight: .semibold))
+                    .symbolRenderingMode(.hierarchical)
+                    .foregroundStyle(EditorColors.Palette.teal.swiftUI)
+                VStack(alignment: .leading, spacing: 0) {
+                    Text("Editing Component")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                    Text(componentName)
+                        .font(.callout.weight(.semibold))
+                        .lineLimit(1)
                 }
-                .disabled(store.selectedLayers.subtracting([store.document.screen.id]).isEmpty || store.selectionHasScreen)
-                .help("Put the selected views in a new view")
+                Spacer(minLength: 4)
+                Button("Done", action: done)
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .help("Go back to where this component is used (Command-Escape)")
             }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
+            .background(.bar)
+            Divider()
+        }
+    }
+}
+
+/// Pinned breadcrumb header when stepped into a container view in the Views sidebar.
+private struct OpenViewBar: View {
+    let store: DocumentStore
+
+    var body: some View {
+        let path = store.openPath
+        let open = store.openContainer
+        let ancestors = path.dropLast()
+        VStack(spacing: 0) {
+            VStack(alignment: .leading, spacing: 4) {
+                if ancestors.count > 1 {
+                    HStack(spacing: 3) {
+                        ForEach(Array(ancestors.enumerated()), id: \.element.id) { index, ancestor in
+                            if index > 0 {
+                                Image(systemName: "chevron.right")
+                                    .font(.system(size: 8, weight: .semibold))
+                                    .foregroundStyle(.quaternary)
+                            }
+                            Button(ancestor.name) { store.open(ancestor.id) }
+                                .buttonStyle(.plain)
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                        }
+                    }
+                    .padding(.leading, 22)
+                }
+                HStack(spacing: 6) {
+                    Button("Back", systemImage: "chevron.backward") { store.closeView() }
+                        .labelStyle(.iconOnly)
+                        .buttonStyle(.borderless)
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(EditorColors.Text.secondary.swiftUI)
+                        .help("Go back out to \(ancestors.last?.name ?? "the screen") (Command-Up Arrow)")
+                    Image(systemName: LayerRow.symbol(for: open))
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(LayerRow.iconColor(for: open, holdsViews: !open.children.isEmpty, isSelected: false))
+                    Text(open.name)
+                        .font(.callout.weight(.semibold))
+                        .lineLimit(1)
+                    Spacer(minLength: 4)
+                    if !open.children.isEmpty {
+                        Text("\(open.children.count)")
+                            .font(.caption2.weight(.medium).monospacedDigit())
+                            .foregroundStyle(.tertiary)
+                    }
+                }
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
+            .background(.bar)
+            Divider()
         }
     }
 }
@@ -147,24 +219,44 @@ struct ComponentRow: View {
     let component: ComponentDefinition
     @State private var renaming = false
     @State private var draftName = ""
+    @State private var isHovered = false
 
     var body: some View {
         let uses = store.componentUseCounts[component.id] ?? 0
-        HStack {
-            Label(component.name, systemImage: "puzzlepiece.extension")
-                .foregroundStyle(store.scope == component.id ? AnyShapeStyle(.tint) : AnyShapeStyle(.primary))
-            Spacer()
-            Button("Add", systemImage: "plus") { store.insertComponent(component) }
-                .labelStyle(.iconOnly)
-                .buttonStyle(.borderless)
-                .disabled(!store.canInsert(component))
-                .help("Add \(component.name) to the screen")
-            Button("Edit", systemImage: "square.and.pencil") { store.enterComponent(component.id) }
-                .labelStyle(.iconOnly)
-                .buttonStyle(.borderless)
-                .disabled(store.scopePath.contains(component.id))
-                .help("Edit the inside of \(component.name)")
+        let isEditing = store.scope == component.id
+        HStack(spacing: 6) {
+            Image(systemName: "puzzlepiece.extension")
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(isEditing ? AnyShapeStyle(.tint) : AnyShapeStyle(EditorColors.Palette.teal.swiftUI))
+                .frame(width: 16)
+            Text(component.name)
+                .lineLimit(1)
+                .foregroundStyle(isEditing ? AnyShapeStyle(.tint) : AnyShapeStyle(.primary))
+            Spacer(minLength: 4)
+            if uses > 0 {
+                Text("\(uses)")
+                    .font(.caption2.monospacedDigit())
+                    .foregroundStyle(EditorColors.Text.tertiary.swiftUI)
+            }
+            HStack(spacing: 5) {
+                Button("Add", systemImage: "plus") { store.insertComponent(component) }
+                    .labelStyle(.iconOnly)
+                    .buttonStyle(.borderless)
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(isHovered ? EditorColors.Text.primary.swiftUI : EditorColors.Text.secondary.swiftUI)
+                    .disabled(!store.canInsert(component))
+                    .help("Add \(component.name) to the screen")
+                Button("Edit", systemImage: "square.and.pencil") { store.enterComponent(component.id) }
+                    .labelStyle(.iconOnly)
+                    .buttonStyle(.borderless)
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(isHovered ? EditorColors.Text.primary.swiftUI : EditorColors.Text.secondary.swiftUI)
+                    .disabled(store.scopePath.contains(component.id))
+                    .help("Edit the inside of \(component.name)")
+            }
         }
+        .onHover { isHovered = $0 }
+        .animation(.easeOut(duration: 0.12), value: isHovered)
         .contextMenu {
             Button("Add to Screen") { store.insertComponent(component) }.disabled(!store.canInsert(component))
             Button("Edit Component") { store.enterComponent(component.id) }
@@ -190,6 +282,7 @@ struct LayerRow: View {
     let layer: Layer
     @Binding var renaming: LayerID?
     @State private var draftName = ""
+    @State private var isHovered = false
     @FocusState private var nameFocused: Bool
 
     /// Whether this row is a view with views in it, which one steps into to see.
@@ -197,6 +290,11 @@ struct LayerRow: View {
 
     /// A view with views in it is shown as a folder, whatever kind of container it is.
     private var symbolName: String { LayerRow.symbol(for: layer, holdsViews: holdsViews) }
+
+    private var isSelected: Bool { store.selectedLayers.contains(layer.id) }
+
+    /// Whether the view is explicitly hidden via its `visible` property.
+    private var isHidden: Bool { layer.kind != .screen && !layer.value(.visible).boolValue }
 
     /// A screen is a page; the device that holds screens a phone; a view with views in it a
     /// folder, whatever kind of container it is.
@@ -206,14 +304,28 @@ struct LayerRow: View {
         return holdsViews ? "folder" : layer.type.symbolName
     }
 
+    /// Subtle semantic system tint for a view's sidebar icon. Adapts to primary when selected
+    /// so icons always keep crisp contrast against the system selection highlight.
+    static func iconColor(for layer: Layer, holdsViews: Bool, isSelected: Bool) -> AnyShapeStyle {
+        if isSelected { return AnyShapeStyle(.primary) }
+        if layer.isPage || layer.kind == .screen { return AnyShapeStyle(.tint) }
+        if layer.component != nil { return AnyShapeStyle(EditorColors.Palette.teal.swiftUI) }
+        if layer.type == .shader || layer.type == .scene { return AnyShapeStyle(EditorColors.Palette.indigo.swiftUI) }
+        return AnyShapeStyle(EditorColors.Text.secondary.swiftUI)
+    }
+
     private var hasInteraction: Bool {
         store.layersWithTouchPatches.contains(layer.id)
     }
 
     var body: some View {
-        HStack {
+        HStack(spacing: 6) {
             if renaming == layer.id {
-                Label {
+                HStack(spacing: 6) {
+                    Image(systemName: symbolName)
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(Self.iconColor(for: layer, holdsViews: holdsViews, isSelected: isSelected))
+                        .frame(width: 16)
                     TextField("Name", text: $draftName)
                         .focused($nameFocused)
                         .onSubmit(commitRename)
@@ -225,27 +337,45 @@ struct LayerRow: View {
                         .onChange(of: nameFocused) { _, focused in
                             if !focused { commitRename() }
                         }
-                } icon: {
-                    Image(systemName: symbolName)
                 }
             } else {
-                // The screen the Viewer starts on says so after its name, in the row's own
-                // line, so the controls at the end of every row stay in one column.
                 let starts = layer.isPage && layer.id == store.startScreen
-                Label {
-                    Text("\(layer.name)\(Text(starts ? "  Start" : "").font(.caption).foregroundColor(.secondary))")
-                } icon: {
+                let previews = layer.isPage && layer.id == store.previewScreen
+                HStack(spacing: 6) {
                     Image(systemName: symbolName)
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(Self.iconColor(for: layer, holdsViews: holdsViews, isSelected: isSelected))
+                        .frame(width: 16)
+                    Text(layer.name)
+                        .lineLimit(1)
+                    if starts {
+                        SidebarPill(text: "Start", tint: .accentColor, isSelected: isSelected)
+                    } else if previews {
+                        SidebarPill(text: "Preview", tint: EditorColors.Palette.green.swiftUI, isSelected: isSelected)
+                    }
+                    if isHidden {
+                        Image(systemName: "eye.slash")
+                            .font(.system(size: 10))
+                            .foregroundStyle(isSelected ? AnyShapeStyle(.secondary) : AnyShapeStyle(EditorColors.Text.tertiary.swiftUI))
+                            .help("This view is hidden")
+                    }
                 }
-                    .help(starts ? "Screen: the Viewer starts here" : layer.isPage ? "Screen: fills the device" : holdsViews ? "\(layer.type.displayName) with \(layer.children.count == 1 ? "1 view" : "\(layer.children.count) views") in it" : layer.type.displayName)
+                .opacity(isHidden ? 0.5 : 1)
+                .help(starts ? "Screen: the Viewer starts here" : layer.isPage ? "Screen: fills the device" : holdsViews ? "\(layer.type.displayName) with \(layer.children.count == 1 ? "1 view" : "\(layer.children.count) views") in it" : layer.type.displayName)
             }
-            Spacer()
+            Spacer(minLength: 4)
             if holdsViews, layer.component == nil {
-                Button("Step Into \(layer.name)", systemImage: "chevron.forward") { store.open(layer.id) }
-                    .labelStyle(.iconOnly)
-                    .buttonStyle(.borderless)
-                    .foregroundStyle(.secondary)
-                    .help("Show the views in \(layer.name)")
+                HStack(spacing: 3) {
+                    Text("\(layer.children.count)")
+                        .font(.caption2.monospacedDigit())
+                        .foregroundStyle(isSelected ? AnyShapeStyle(.secondary) : AnyShapeStyle(EditorColors.Text.tertiary.swiftUI))
+                    Button("Step Into \(layer.name)", systemImage: "chevron.forward") { store.open(layer.id) }
+                        .labelStyle(.iconOnly)
+                        .buttonStyle(.borderless)
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(isSelected ? AnyShapeStyle(.primary) : isHovered ? AnyShapeStyle(EditorColors.Text.primary.swiftUI) : AnyShapeStyle(EditorColors.Text.secondary.swiftUI))
+                        .help("Show the views in \(layer.name)")
+                }
             }
             if layer.kind != .screen {
                 Menu {
@@ -269,14 +399,24 @@ struct LayerRow: View {
                     Button("Hover", systemImage: "cursorarrow.rays") { store.addTouchPatch("hover", for: layer.id) }
                 } label: {
                     Image(systemName: hasInteraction ? "hand.tap.fill" : "hand.tap")
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(
+                            isSelected
+                                ? AnyShapeStyle(.primary)
+                                : hasInteraction
+                                    ? AnyShapeStyle(.tint)
+                                    : AnyShapeStyle(EditorColors.Text.secondary.swiftUI)
+                        )
                 }
                 .menuStyle(.borderlessButton)
                 .menuIndicator(.hidden)
                 .fixedSize()
-                .foregroundStyle(hasInteraction ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
-                .help("Touch: add an interaction for this view")
+                .opacity(hasInteraction || isHovered || isSelected ? 1 : 0)
+                .help(hasInteraction ? "Touch: has an interaction — click to add another" : "Touch: add an interaction for this view")
             }
         }
+        .onHover { isHovered = $0 }
+        .animation(.easeOut(duration: 0.12), value: isHovered)
         .contextMenu {
             if layer.kind != .screen {
                 Button("Rename") { renaming = layer.id }
@@ -376,5 +516,24 @@ struct LayerRow: View {
         guard renaming == layer.id else { return }
         store.renameLayer(layer.id, to: draftName)
         renaming = nil
+    }
+}
+
+/// Compact semantic capsule badge for sidebar status tags (e.g. Start screen, Preview).
+private struct SidebarPill: View {
+    let text: String
+    let tint: Color
+    let isSelected: Bool
+
+    var body: some View {
+        Text(text)
+            .font(.caption2.weight(.medium))
+            .foregroundStyle(isSelected ? AnyShapeStyle(.primary) : AnyShapeStyle(tint))
+            .padding(.horizontal, 6)
+            .padding(.vertical, 1.5)
+            .background(
+                isSelected ? AnyShapeStyle(.white.opacity(0.22)) : AnyShapeStyle(tint.opacity(0.14)),
+                in: .capsule
+            )
     }
 }

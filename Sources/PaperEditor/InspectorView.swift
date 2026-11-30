@@ -122,15 +122,23 @@ struct InspectorView: View {
             let inputs = layer.inputs
             Form {
                 Section {
-                    LabeledContent {
-                        // What it is, unless its name already says so ("Device").
-                        if layer.kind != .view || layer.id == store.document.screen.id || layer.isPage, layer.typeName != layer.name {
-                            Text(layer.typeName).foregroundStyle(.secondary)
+                    HStack(spacing: 10) {
+                        InspectorHeaderBadge(
+                            symbol: LayerRow.symbol(for: layer, holdsViews: !layer.children.isEmpty),
+                            tint: Self.tint(for: layer)
+                        )
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(layer.name)
+                                .font(.headline)
+                                .lineLimit(1)
+                            Text(layer.isPage ? "Screen" : layer.kind == .screen ? "Device" : layer.typeName)
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
                         }
-                    } label: {
-                        Label(layer.name, systemImage: LayerRow.symbol(for: layer))
-                            .font(.headline)
+                        Spacer(minLength: 0)
                     }
+                    .padding(.vertical, 2)
                     // A view, a stack, a grid and a scroll view are one thing with different
                     // settings, so one becomes another without losing its cables or children.
                     // A screen is arranged from its Arrange Children section instead.
@@ -165,7 +173,7 @@ struct InspectorView: View {
                             store.enterComponent(component.id)
                         }
                     } header: {
-                        Text(component.name)
+                        InspectorSectionHeader(title: component.name, symbol: "puzzlepiece.extension")
                     } footer: {
                         if let summary = component.summary { Text(summary) }
                     }
@@ -177,7 +185,7 @@ struct InspectorView: View {
                             CustomInputRow(store: store, layer: layer, port: port)
                         }
                     } header: {
-                        Text(view?.name ?? ViewType.custom.displayName)
+                        InspectorSectionHeader(title: view?.name ?? ViewType.custom.displayName, symbol: "paintbrush.pointed")
                     } footer: {
                         if let patch = store.viewNode(for: layer.id), let missing = store.missingExtension(for: patch) {
                             Label("This view is drawn by the extension \(missing), which is not installed or is switched off.", systemImage: "puzzlepiece.extension")
@@ -199,7 +207,7 @@ struct InspectorView: View {
                             store.editingShader = layer.id
                         }
                     } header: {
-                        Text("Shader")
+                        InspectorSectionHeader(title: "Shader", symbol: "sparkles.rectangle.stack")
                     } footer: {
                         if let problem = ShaderCompiler.error(in: shader.source) {
                             Label(problem, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.red)
@@ -212,16 +220,25 @@ struct InspectorView: View {
                     Section {
                         ForEach(published) { port in
                             LabeledContent {
-                                TextValueField(text: port.name) { store.renamePublished(port.id, on: patch.id, to: $0) }
-                                Button("Unpublish", systemImage: "minus.circle") { store.unpublish(port.id, on: patch.id) }
-                                    .labelStyle(.iconOnly)
-                                    .buttonStyle(.borderless)
+                                HStack(spacing: 6) {
+                                    TextValueField(text: port.name) { store.renamePublished(port.id, on: patch.id, to: $0) }
+                                    Button("Unpublish", systemImage: "minus.circle") { store.unpublish(port.id, on: patch.id) }
+                                        .labelStyle(.iconOnly)
+                                        .buttonStyle(.borderless)
+                                        .foregroundStyle(.secondary)
+                                }
                             } label: {
-                                Label(port.isOutput ? "Output" : "Input", systemImage: port.isOutput ? "arrow.right.circle" : "arrow.left.circle")
+                                HStack(spacing: 6) {
+                                    Image(systemName: port.isOutput ? "arrow.right.circle" : "arrow.left.circle")
+                                        .font(.system(size: 11, weight: .medium))
+                                        .foregroundStyle(.secondary)
+                                        .frame(width: 14)
+                                    Text(port.isOutput ? "Output" : "Input")
+                                }
                             }
                         }
                     } header: {
-                        Text("Published Ports")
+                        InspectorSectionHeader(title: "Published Ports", symbol: "point.3.connected.trianglepath.dotted")
                     } footer: {
                         Text("Ports from inside this view that show on its patch. Step into the view and right-click a port to publish another.")
                     }
@@ -249,7 +266,10 @@ struct InspectorView: View {
                                 }
                             }
                         } header: {
-                            Text(title(of: section.title, for: layer))
+                            InspectorSectionHeader(
+                                title: title(of: section.title, for: layer),
+                                symbol: symbol(of: section.title, default: section.symbol, for: layer)
+                            )
                         }
                     }
                 }
@@ -259,7 +279,7 @@ struct InspectorView: View {
                             FrameOutputRow(store: store, layer: layer, output: output)
                         }
                     } header: {
-                        Text("Frame Outputs")
+                        InspectorSectionHeader(title: "Frame Outputs", symbol: "arrow.up.right.square")
                     } footer: {
                         Text("Where layout put this view on the last frame, as outputs of its patch. Click a dot to show one as a port.")
                     }
@@ -275,10 +295,18 @@ struct InspectorView: View {
         } else {
             ContentUnavailableView(
                 store.selectedNodes.count > 1 ? "\(store.selectedNodes.count) Patches Selected" : "No Selection",
-                systemImage: "slider.horizontal.3",
-                description: Text("Select a view to edit its properties and choose its ports, or a patch to edit its inputs.")
+                systemImage: store.selectedNodes.count > 1 ? "square.on.square" : "slider.horizontal.3",
+                description: Text(store.selectedNodes.count > 1
+                    ? "Select a single view or patch to inspect and edit its properties."
+                    : "Select a view to edit its properties and choose its ports, or a patch to edit its inputs.")
             )
         }
+    }
+
+    private static func tint(for layer: Layer) -> Color {
+        if layer.component != nil { return EditorColors.Palette.teal.swiftUI }
+        if layer.type == .shader || layer.type == .scene { return EditorColors.Palette.indigo.swiftUI }
+        return .accentColor
     }
 
     /// The Children section is named for what the view does with them.
@@ -292,6 +320,96 @@ struct InspectorView: View {
         case .scrollView: return "Scroll View"
         default: return "Arrange Children"
         }
+    }
+
+    private func symbol(of section: String, default fallback: String, for layer: Layer) -> String {
+        guard section == "Children" else { return fallback }
+        switch layer.arrangement {
+        case .stack: return "rectangle.split.3x1"
+        case .grid: return "square.grid.2x2"
+        case .scrollView: return "scroll"
+        default: return fallback
+        }
+    }
+}
+
+/// Compact semantic icon badge for the top of the View and Patch inspectors.
+struct InspectorHeaderBadge: View {
+    let symbol: String
+    let tint: Color
+
+    var body: some View {
+        Image(systemName: symbol)
+            .font(.system(size: 13, weight: .semibold))
+            .symbolRenderingMode(.hierarchical)
+            .foregroundStyle(tint)
+            .frame(width: 28, height: 28)
+            .background(tint.opacity(0.14), in: .rect(cornerRadius: 7, style: .continuous))
+    }
+}
+
+/// Consistent Inspector section header with a muted SF Symbol landmark.
+struct InspectorSectionHeader: View {
+    let title: String
+    let symbol: String
+
+    var body: some View {
+        HStack(spacing: 5) {
+            Image(systemName: symbol)
+                .font(.system(size: 10.5, weight: .semibold))
+                .foregroundStyle(EditorColors.Text.secondary.swiftUI)
+            Text(title)
+        }
+    }
+}
+
+/// Precision port toggle indicator + label shared across Inspector rows.
+/// Explicit `Image` + `Text` with semantic NSColor tokens ensures symbols always render crisply
+/// in grouped macOS Forms across light mode, dark mode, and offscreen rendering.
+struct PortLabel: View {
+    enum PortState {
+        case hidden
+        case partial
+        case shown
+        case driven
+    }
+
+    let title: String
+    let state: PortState
+    @State private var isHovered = false
+
+    private var symbolName: String {
+        switch state {
+        case .driven: "circle.fill"
+        case .shown: "circle.inset.filled"
+        case .partial: "circle.lefthalf.filled"
+        case .hidden: "circle"
+        }
+    }
+
+    private var dotColor: AnyShapeStyle {
+        switch state {
+        case .driven: AnyShapeStyle(.tint)
+        case .shown, .partial:
+            AnyShapeStyle(isHovered ? EditorColors.Text.primary.swiftUI : EditorColors.Text.secondary.swiftUI)
+        case .hidden:
+            AnyShapeStyle(isHovered ? EditorColors.Text.secondary.swiftUI : EditorColors.Text.tertiary.swiftUI)
+        }
+    }
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Image(systemName: symbolName)
+                .font(.system(size: 9, weight: .semibold))
+                .foregroundStyle(dotColor)
+                .frame(width: 12, height: 12)
+            Text(title)
+                .foregroundStyle(state == .driven ? AnyShapeStyle(.tint) : AnyShapeStyle(.primary))
+                .lineLimit(1)
+        }
+        .contentShape(.rect)
+        .onHover { isHovered = $0 }
+        .animation(.easeOut(duration: 0.12), value: isHovered)
     }
 }
 
@@ -328,8 +446,7 @@ struct ComponentInputRow: View {
             Button {
                 store.revealComponentPatch(for: layer.id)
             } label: {
-                Label(port.name, systemImage: isDriven ? "circle.fill" : patch == nil ? "circle" : "circle.inset.filled")
-                    .foregroundStyle(isDriven ? AnyShapeStyle(.tint) : AnyShapeStyle(.primary))
+                PortLabel(title: port.name, state: isDriven ? .driven : patch == nil ? .hidden : .shown)
             }
             .buttonStyle(.plain)
             .help("Click to show this component's patch, to drive \(port.name) with a cable")
@@ -368,7 +485,8 @@ struct ValueEditor: View {
         case .bool:
             Toggle("", isOn: Binding(get: { value.boolValue }, set: { set(.bool($0), false) }))
                 .labelsHidden()
-                .toggleStyle(.checkbox)
+                .toggleStyle(.switch)
+                .controlSize(.mini)
         case .text:
             if options.isEmpty {
                 TextValueField(text: value.textValue) { set(.text($0), false) }
@@ -426,11 +544,7 @@ struct InputRow: View {
                     store.setPort(input, of: layer.id, shown: !isShown)
                 }
             } label: {
-                Label(
-                    input.name,
-                    systemImage: isDriven ? "circle.fill" : isShown ? "circle.inset.filled" : "circle"
-                )
-                .foregroundStyle(isDriven ? AnyShapeStyle(.tint) : AnyShapeStyle(.primary))
+                PortLabel(title: input.name, state: isDriven ? .driven : isShown ? .shown : .hidden)
             }
             .buttonStyle(.plain)
             .help(isDriven
@@ -500,8 +614,10 @@ struct InputGroupRow: View {
                     }
                 }
             } label: {
-                Label(label, systemImage: !driven.isEmpty ? "circle.fill" : allShown ? "circle.inset.filled" : anyShown ? "circle.lefthalf.filled" : "circle")
-                    .foregroundStyle(driven.isEmpty ? AnyShapeStyle(.primary) : AnyShapeStyle(.tint))
+                PortLabel(
+                    title: label,
+                    state: !driven.isEmpty ? .driven : allShown ? .shown : anyShown ? .partial : .hidden
+                )
             }
             .buttonStyle(.plain)
             .help(!driven.isEmpty
@@ -513,8 +629,13 @@ struct InputGroupRow: View {
 
     @ViewBuilder private func field(_ input: ViewInput, suffix: String) -> some View {
         if isDriven(input) {
-            DrivenValue(store: store, layerID: layer.id, input: input)
-                .frame(width: fieldWidth, alignment: .leading)
+            DrivenValue(
+                store: store,
+                layerID: layer.id,
+                input: input,
+                suffix: inputs.count > 2 ? nil : suffix,
+                width: fieldWidth
+            )
         } else if input.part != nil {
             let placed = (input.part == .x || input.part == .y) && store.isPlacedByParent(layer.id)
             // Four boxes are too narrow for a letter inside each: their names are in the help.
@@ -540,9 +661,11 @@ struct DrivenValue: View {
     let store: DocumentStore
     let layerID: LayerID
     let input: ViewInput
+    var suffix: String? = nil
+    var width: CGFloat? = nil
 
     var body: some View {
-        LiveValueText(store: store, style: .driven) { [store, layerID, input] in
+        LiveValueText(store: store, style: .driven, suffix: suffix, width: width) { [store, layerID, input] in
             store.liveValue(input.property, of: layerID).map { input.value(from: $0).summary }
         }
     }
@@ -552,7 +675,7 @@ struct DrivenValue: View {
 /// Only this leaf reads `liveTick`, so the row it is in is not built again with every tick.
 struct LiveValueText: View {
     enum Style {
-        /// What a cable drives an input with: tinted, a dash while nothing is known.
+        /// What a cable drives an input with: tinted pill, a dash while nothing is known.
         case driven
         /// What arrives at or leaves a port: secondary, nothing while nothing is known.
         case flowing(help: String)
@@ -562,6 +685,8 @@ struct LiveValueText: View {
 
     let store: DocumentStore
     let style: Style
+    var suffix: String? = nil
+    var width: CGFloat? = nil
     let value: () -> String?
 
     var body: some View {
@@ -569,11 +694,26 @@ struct LiveValueText: View {
         let text = value()
         switch style {
         case .driven:
-            Text(text ?? "–")
-                .monospacedDigit()
-                .foregroundStyle(.tint)
-                .lineLimit(1)
-                .help("Driven by the patch graph")
+            HStack(spacing: 4) {
+                Text(text ?? "–")
+                    .monospacedDigit()
+                    .foregroundStyle(.tint)
+                    .lineLimit(1)
+                if let suffix, !suffix.isEmpty {
+                    Spacer(minLength: 0)
+                    Text(suffix)
+                        .font(.caption2.weight(.medium))
+                        .foregroundStyle(.tint.opacity(0.65))
+                }
+            }
+            .padding(.horizontal, 7)
+            .frame(minWidth: width ?? NumberField.width, maxWidth: width, minHeight: 22, alignment: .leading)
+            .background(Color.accentColor.opacity(0.10), in: .rect(cornerRadius: 5, style: .continuous))
+            .overlay {
+                RoundedRectangle(cornerRadius: 5, style: .continuous)
+                    .strokeBorder(Color.accentColor.opacity(0.22), lineWidth: 0.5)
+            }
+            .help("Driven by the patch graph")
         case let .flowing(help):
             if let text {
                 Text(text).monospacedDigit().foregroundStyle(.secondary).lineLimit(1).help(help)
@@ -626,7 +766,8 @@ struct PropertyEditor: View {
         case .bool:
             Toggle("", isOn: Binding(get: { value.boolValue }, set: { set(.bool($0)) }))
                 .labelsHidden()
-                .toggleStyle(.checkbox)
+                .toggleStyle(.switch)
+                .controlSize(.mini)
         case .text:
             if property == .image {
                 ImageField(store: store, layer: layer)
@@ -690,8 +831,8 @@ struct NumberField: View {
             .overlay(alignment: .trailing) {
                 if let label, !label.isEmpty {
                     Text(label)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .font(.caption2.weight(.medium))
+                        .foregroundStyle(.tertiary)
                         .padding(.trailing, 6)
                         .allowsHitTesting(false)
                 }
@@ -726,6 +867,7 @@ struct TextValueField: View {
         TextField("Text", text: $draft)
             .labelsHidden()
             .textFieldStyle(.roundedBorder)
+            .multilineTextAlignment(.leading)
             .focused($focused)
             .onSubmit { if draft != text { commit(draft) } }
             .onChange(of: focused) { _, isFocused in
@@ -918,8 +1060,7 @@ struct FrameOutputRow: View {
             Button {
                 if targets.isEmpty { store.setOutputPort(output, of: layer.id, shown: !shown) }
             } label: {
-                Label(output.name, systemImage: !targets.isEmpty ? "circle.fill" : shown ? "circle.inset.filled" : "circle")
-                    .foregroundStyle(targets.isEmpty ? AnyShapeStyle(.primary) : AnyShapeStyle(.tint))
+                PortLabel(title: output.name, state: !targets.isEmpty ? .driven : shown ? .shown : .hidden)
             }
             .buttonStyle(.plain)
             .help(!targets.isEmpty ? "A cable leaves \(output.name), so it shows on the patch."
@@ -970,8 +1111,28 @@ struct PatchInspector: View {
     var body: some View {
         let definition = store.registry.definition(node.kind)
         let ports = store.visiblePorts(for: node)
+        let tint = Color(nsColor: definition.map { PatchStyle.color(for: $0.category) } ?? .secondaryLabelColor)
         Form {
             Section {
+                HStack(spacing: 10) {
+                    InspectorHeaderBadge(
+                        symbol: patchSymbol(node.kind, category: definition?.category),
+                        tint: tint
+                    )
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(definition?.name ?? store.registry.defaultTitle(for: node))
+                            .font(.headline)
+                            .lineLimit(1)
+                        if let category = definition?.category {
+                            Text(category.rawValue)
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                        }
+                    }
+                    Spacer(minLength: 0)
+                }
+                .padding(.vertical, 2)
                 LabeledContent("Name") {
                     TextValueField(text: store.title(for: node)) { store.renamePatch(node.id, to: $0) }
                 }
@@ -1001,15 +1162,6 @@ struct PatchInspector: View {
                 if node.kind == PatchKind.javascript {
                     Button("Edit Script…", systemImage: "curlybraces") { store.editingScript = node.id }
                 }
-            } header: {
-                // The icon in the patch's own color, as its header is in the graph.
-                Label {
-                    Text(definition?.name ?? store.registry.defaultTitle(for: node))
-                } icon: {
-                    Image(systemName: patchSymbol(node.kind, category: definition?.category))
-                        .foregroundStyle(Color(nsColor: definition.map { PatchStyle.color(for: $0.category) } ?? .secondaryLabelColor))
-                }
-                .font(.headline)
             } footer: {
                 if let missing = store.missingExtension(for: node) {
                     Label("This patch comes from the extension \(missing), which is not installed or is switched off.", systemImage: "puzzlepiece.extension")
@@ -1019,17 +1171,21 @@ struct PatchInspector: View {
                 }
             }
             if !ports.inputs.isEmpty {
-                Section("Inputs") {
+                Section {
                     ForEach(ports.inputs) { port in
                         PatchInputRow(store: store, node: node, port: port)
                     }
+                } header: {
+                    InspectorSectionHeader(title: "Inputs", symbol: "arrow.right.to.line")
                 }
             }
             if !ports.outputs.isEmpty {
-                Section("Outputs") {
+                Section {
                     ForEach(ports.outputs) { port in
                         PatchOutputRow(store: store, node: node, port: port)
                     }
+                } header: {
+                    InspectorSectionHeader(title: "Outputs", symbol: "arrow.turn.down.right")
                 }
             }
         }

@@ -63,13 +63,17 @@ struct DeviceLinkButton: View {
     @Bindable var link: DeviceLink
     @State private var shows = false
 
+    private var isConnected: Bool { !link.phones.isEmpty }
+
     var body: some View {
         Button {
             shows.toggle()
         } label: {
-            Label("Send to iPhone", systemImage: link.phones.isEmpty ? "iphone.and.arrow.forward" : "iphone.radiowaves.left.and.right")
+            Label("Send to iPhone", systemImage: isConnected ? "iphone.radiowaves.left.and.right" : "iphone.and.arrow.forward")
+                .symbolRenderingMode(.hierarchical)
+                .foregroundStyle(isConnected ? AnyShapeStyle(.tint) : AnyShapeStyle(.primary))
         }
-        .help(link.phones.isEmpty ? "Play the prototype on an iPhone" : "Playing on \(link.phones.map(\.name).joined(separator: ", "))")
+        .help(isConnected ? "Playing on \(link.phones.map(\.name).joined(separator: ", "))" : "Play the prototype on an iPhone")
         .popover(isPresented: $shows, arrowEdge: .bottom) {
             DeviceLinkPanel(link: link).frame(width: 300).padding(16)
         }

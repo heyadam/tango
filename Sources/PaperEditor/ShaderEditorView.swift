@@ -122,8 +122,7 @@ struct ShaderInputRow: View {
             Button {
                 if let patch { store.show(patch.id) }
             } label: {
-                Label(port.name, systemImage: isDriven ? "circle.fill" : "circle.inset.filled")
-                    .foregroundStyle(isDriven ? AnyShapeStyle(.tint) : AnyShapeStyle(.primary))
+                PortLabel(title: port.name, state: isDriven ? .driven : .shown)
             }
             .buttonStyle(.plain)
             .help("Click to show this view's patch, to drive \(port.name) with a cable")
