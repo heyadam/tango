@@ -64,16 +64,21 @@ public final class LayerRenderer {
     /// For views that blur what is behind them: the layer under the view's children that
     /// shows the blurred picture with the view's fill over it.
     private var backdrops: [Key: CALayer] = [:]
-    /// The blurring views of the tree being rendered, back to front, so that one in front
-    /// of another sees the other's material behind it.
-    private var pendingBackdrops: [(view: CALayer, backdrop: CALayer, radius: CGFloat)] = []
+    /// The blurring views of the tree being rendered, each with its place in `visits`.
+    private var pendingBackdrops: [(view: CALayer, backdrop: CALayer, radius: CGFloat, order: Int)] = []
+    /// How many views `sync` has visited in the tree being rendered: a view is visited
+    /// before the views in it and after the views before it, so a lower count is further back.
+    private var visits = 0
     private static let blurContext = CIContext(options: [.cacheIntermediates: false])
     /// The shader views of the tree being rendered, innermost first, so that one inside
-    /// another is drawn before the outer one reads it.
-    private var pendingShaders: [(surface: ShaderSurface, shader: ResolvedShader, size: CGSize, view: CALayer)] = []
+    /// another is drawn before the outer one reads it; each with its place in `visits`.
+    private var pendingShaders: [(surface: ShaderSurface, shader: ResolvedShader, size: CGSize, view: CALayer, order: Int)] = []
     /// How far past a shader view the picture of what is behind it reaches, so glass can
     /// bend what is beside it into view.
     static let behindMargin: CGFloat = 32
+    /// The widest shadow drawn: Core Animation blurs a far wider one over the whole layer
+    /// tree, every frame.
+    public static let maxShadowRadius = 200.0
     /// The most pixels per point the picture of what is behind a shader view is taken at.
     /// It is drawn on the CPU on every frame, for each such view, and its cost grows with
     /// its pixels: at the screen's two it was most of a frame for a screen with four panes
@@ -168,6 +173,7 @@ public final class LayerRenderer {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         drawing = []
+        visits = 0
         var seen: Set<Key> = []
         let screen = sync(tree, seen: &seen)
         if drawing != drawn {
@@ -195,32 +201,58 @@ public final class LayerRenderer {
         let blurred = pendingBackdrops
         pendingBackdrops = []
         // What only reads the views inside it is drawn first, innermost first. Then, back to
-        // front, whatever reads what is behind it: blurring views, and shaders that ask.
-        var glass: [(surface: ShaderSurface, shader: ResolvedShader, size: CGSize, view: CALayer)] = []
-        var plain: [(surface: ShaderSurface, shader: ResolvedShader, size: CGSize, view: CALayer)] = []
+        // front in one pass, whatever reads what is behind it: blurring views and shaders
+        // that ask, mixed as the tree has them, so each sees this frame's of those behind it.
+        var plain: [(surface: ShaderSurface, shader: ResolvedShader, size: CGSize, view: CALayer, order: Int)] = []
+        var behind: [BehindReader] = blurred.map { .blur(view: $0.view, backdrop: $0.backdrop, radius: $0.radius, order: $0.order) }
         for item in shaders {
-            if ShaderSource.interface(of: item.shader.source).readsBehind { glass.append(item) } else { plain.append(item) }
+            if ShaderSource.interface(of: item.shader.source).readsBehind {
+                behind.append(.glass(surface: item.surface, shader: item.shader, size: item.size, view: item.view, order: item.order))
+            } else {
+                plain.append(item)
+            }
         }
+        behind = LayerRenderer.backToFront(behind)
         // A picture of what is behind a view is taken on the CPU, so what the GPU drew
         // before it has to be finished first, whether or not this renderer waits.
-        let readBack = !blurred.isEmpty || !glass.isEmpty
-        let waits = waitsForGPU || readBack
+        let waits = waitsForGPU || !behind.isEmpty
         for item in staged { draw(item.scene, on: item.surface, size: item.size, synchronous: waits) }
         for item in plain { item.surface.draw(item.shader, size: item.size, scale: contentsScale, synchronous: waits) }
-        for item in blurred { drawBackdrop(item.backdrop, behind: item.view, radius: item.radius) }
-        // Sync visits a view before the views in it, so the reverse of innermost first is back to front.
-        for (index, item) in glass.reversed().enumerated() {
-            let scale = min(max(contentsScale.isFinite ? contentsScale : 1, 0.25), LayerRenderer.behindScale)
-            let texture = picture(behind: item.view, margin: LayerRenderer.behindMargin, scale: scale).flatMap { taken in
-                ShaderCompiler.shared?.texture(from: taken.context)
+        for (index, reader) in behind.enumerated() {
+            switch reader {
+            case let .blur(view, backdrop, radius, _):
+                drawBackdrop(backdrop, behind: view, radius: radius)
+            case let .glass(surface, shader, size, view, _):
+                let scale = min(max(contentsScale.isFinite ? contentsScale : 1, 0.25), LayerRenderer.behindScale)
+                let texture = picture(behind: view, margin: LayerRenderer.behindMargin, scale: scale).flatMap { taken in
+                    ShaderCompiler.shared?.texture(from: taken.context)
+                }
+                // Only the last one drawn is read by no picture after it.
+                let last = index == behind.count - 1
+                surface.draw(
+                    shader, size: size, scale: contentsScale, behind: texture, margin: LayerRenderer.behindMargin,
+                    synchronous: waitsForGPU || !last
+                )
             }
-            // Only the last one drawn is read by no picture after it.
-            let last = index == glass.count - 1
-            item.surface.draw(
-                item.shader, size: item.size, scale: contentsScale, behind: texture, margin: LayerRenderer.behindMargin,
-                synchronous: waitsForGPU || !last
-            )
         }
+    }
+
+    /// A view that reads what is drawn behind it: one that blurs it, or a shader that asks for it.
+    enum BehindReader {
+        case blur(view: CALayer, backdrop: CALayer, radius: CGFloat, order: Int)
+        case glass(surface: ShaderSurface, shader: ResolvedShader, size: CGSize, view: CALayer, order: Int)
+
+        var order: Int {
+            switch self {
+            case let .blur(_, _, _, order), let .glass(_, _, _, _, order): order
+            }
+        }
+    }
+
+    /// The views that read what is behind them, back to front: the order the tree paints
+    /// them in, so each is drawn after everything it can see.
+    static func backToFront(_ readers: [BehindReader]) -> [BehindReader] {
+        readers.sorted { $0.order < $1.order }
     }
 
     /// Whether drawing scene and shader views waits until the GPU has finished each frame.
@@ -377,7 +409,7 @@ public final class LayerRenderer {
 
     /// The layer that shows what is behind a view, blurred. It is filled in `drawBackdrop`,
     /// once the whole tree is where it belongs.
-    private func backdrop(for key: Key, in layer: CALayer, node: ResolvedLayer, radius: CGFloat) -> CALayer {
+    private func backdrop(for key: Key, in layer: CALayer, node: ResolvedLayer, radius: CGFloat, order: Int) -> CALayer {
         let back = backdrops[key] ?? CALayer()
         if backdrops[key] == nil {
             back.masksToBounds = true
@@ -397,7 +429,7 @@ public final class LayerRenderer {
         back.sublayers?.last?.frame = back.bounds
         back.sublayers?.last?.backgroundColor = fill
         layer.backgroundColor = nil
-        pendingBackdrops.append((layer, back, radius))
+        pendingBackdrops.append((layer, back, radius, order))
         return back
     }
 
@@ -470,6 +502,8 @@ public final class LayerRenderer {
     private func sync(_ node: ResolvedLayer, seen: inout Set<Key>) -> CALayer {
         let key = Key(id: node.id, instance: node.instance)
         seen.insert(key)
+        let order = visits
+        visits += 1
         let layer: CALayer
         let surface = node.kind == .view && node.shader != nil ? surfaces[key] ?? ShaderCompiler.shared.map(ShaderSurface.init) : nil
         if let existing = layers[key], kinds[key] == node.kind, (surfaces[key] == nil) == (surface == nil) {
@@ -510,7 +544,7 @@ public final class LayerRenderer {
             if layer.sublayers?.first !== surface.display || layer.sublayers?.count != 1 { layer.sublayers = [surface.display] }
             layer.backgroundColor = nil
             layer.masksToBounds = false
-            pendingShaders.append((surface, shader, layer.bounds.size, layer))
+            pendingShaders.append((surface, shader, layer.bounds.size, layer, order))
             return layer
         }
 
@@ -555,7 +589,7 @@ public final class LayerRenderer {
         // And under that, what is behind the view, blurred, when it asks for it.
         let blur = node.kind == .view ? CGFloat(finite(node.value(.backgroundBlur).numberValue)) : 0
         if blur > 0 {
-            children.insert(backdrop(for: key, in: layer, node: node, radius: min(blur, 100)), at: 0)
+            children.insert(backdrop(for: key, in: layer, node: node, radius: min(blur, 100), order: order), at: 0)
         } else {
             backdrops[key] = nil
         }
@@ -593,7 +627,7 @@ public final class LayerRenderer {
     /// The layer a view's children go in: the view's own, or the clipping layer inside it
     /// when the view both clips and casts a shadow.
     private func contentHost(of node: ResolvedLayer, key: Key, in layer: CALayer) -> CALayer {
-        let shadowRadius = max(finite(node.value(.shadowRadius).numberValue), 0)
+        let shadowRadius = finite(node.value(.shadowRadius).numberValue).clampedFinite(0...LayerRenderer.maxShadowRadius)
         guard node.kind == .view, node.clips, shadowRadius > 0 else {
             if let clipper = clippers.removeValue(forKey: key) {
                 clipper.sublayers = nil
@@ -718,7 +752,7 @@ public final class LayerRenderer {
 
         case .text:
             guard let text = layer as? CATextLayer else { break }
-            let fontSize = max(finite(node.value(.fontSize).numberValue, or: 1), 1)
+            let fontSize = finite(node.value(.fontSize).numberValue, or: 1).clampedFinite(FontBook.sizes)
             text.string = node.value(.text).textValue
             text.font = font(of: node, size: fontSize)
             text.fontSize = fontSize
@@ -864,7 +898,7 @@ public final class LayerRenderer {
             layer.sublayers = [clip, caret]
         }
 
-        let fontSize = max(finite(node.value(.fontSize).numberValue, or: 1), 1)
+        let fontSize = finite(node.value(.fontSize).numberValue, or: 1).clampedFinite(FontBook.sizes)
         let font = font(of: node, size: fontSize) as PlatformFont
         let typed = node.value(.text).textValue
         let shown = typed.isEmpty ? node.value(.placeholder).textValue : typed
@@ -1094,7 +1128,7 @@ public final class LayerRenderer {
     }
 
     private func applyShadow(_ node: ResolvedLayer, to layer: CALayer, path: @autoclosure () -> CGPath) {
-        let radius = max(finite(node.value(.shadowRadius).numberValue), 0)
+        let radius = finite(node.value(.shadowRadius).numberValue).clampedFinite(0...LayerRenderer.maxShadowRadius)
         guard radius > 0 else {
             layer.shadowOpacity = 0
             layer.shadowPath = nil

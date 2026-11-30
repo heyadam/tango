@@ -1592,6 +1592,9 @@ public final class Runtime {
     /// Moves every video's playhead on by `dt` and puts it on the resolved tree: a change
     /// to `time` jumps there, a playing video advances at its rate, and at an end it starts
     /// over or stops. Returns whether any is moving or just reached an end.
+    /// The fastest a video plays, either way.
+    public static let maxVideoRate = 16.0
+
     private func advanceVideos(dt: Double) -> Bool {
         func finite(_ value: Double) -> Double { value.isFinite ? value : 0 }
         var moving = false
@@ -1599,7 +1602,9 @@ public final class Runtime {
             let hit = ResolvedLayer.Hit(layer: node.id, instance: node.instance)
             let source = node.value(.video).textValue
             let asked = finite(node.value(.time).numberValue)
-            let rate = finite(node.value(.playbackRate).numberValue)
+            // As fast as a player goes (`VideoPlayer.maxRate`), so the playhead here keeps
+            // with the picture, and a far rate does not overflow the time.
+            let rate = node.value(.playbackRate).numberValue.clampedFinite(-Runtime.maxVideoRate...Runtime.maxVideoRate)
             let playing = node.value(.playing).boolValue && !source.isEmpty && !unplayableVideos.contains(source)
             let duration = videoDurations[source]
             var state = videos[hit] ?? VideoState(time: asked, asked: asked)
@@ -1619,6 +1624,8 @@ public final class Runtime {
             }
             let advancing = playing && !state.stopped && rate != 0
             if advancing { state.time += dt * rate }
+            // A time that is not a number cannot be wrapped round the duration.
+            if !state.time.isFinite { state.time = state.time.clampedFinite }
             var ended = false
             if let duration {
                 let loops = node.value(.loops).boolValue

@@ -246,9 +246,11 @@ public struct GestureArena: Sendable {
             lastTaps = lastTaps.filter { now - $0.value <= GestureMetrics.doubleTapInterval }
         }
         for (id, var touch) in touches where touch.isDown {
-            if dt > 0 {
+            if dt > 0, dt.isFinite {
+                // A far move over a tiny step is faster than a Double holds.
                 let raw = (touch.current - touch.previous) * (1 / dt)
-                touch.velocity = touch.velocity * 0.5 + raw * 0.5
+                let blended = touch.velocity * 0.5 + raw * 0.5
+                touch.velocity = Point2(x: blended.x.clampedFinite, y: blended.y.clampedFinite)
             }
             touch.previous = touch.current
             let held = touch.isTracked && !touch.wasTaken && touch.travelled <= GestureMetrics.tapSlop

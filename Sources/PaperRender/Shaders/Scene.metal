@@ -18,6 +18,15 @@
 #include <metal_stdlib>
 using namespace metal;
 
+// `v` made one long, or `fallback` when it has no length to speak of: `normalize` of a
+// zero way is not a number, and one such pixel in the light spreads through the glow's
+// blur to a whole tile of the picture. A light straight behind a thing makes one (the
+// way halfway between it and the eye), as do a degenerate normal and the eye on a surface.
+static inline float3 scene_unit(float3 v, float3 fallback) {
+    float squared = dot(v, v);
+    return squared > 1e-12 ? v * rsqrt(squared) : fallback;
+}
+
 struct SceneUniforms {
     float4x4 viewProjection;
     float4 camera;
@@ -121,7 +130,7 @@ vertex SceneVertex particle_vertex(SceneVertexIn in [[stage_in]], uint id [[inst
     float size = particles.look.x * (1.0 - particles.look.y * particle_random(key, 6u)) * fade;
     float speed = length(particles.velocity.xyz);
     float3 up = speed > 1e-6 ? particles.velocity.xyz / speed
-        : normalize(float3(particle_random(key, 7u), particle_random(key, 8u), particle_random(key, 9u)) - 0.5 + float3(0.0, 1e-3, 0.0));
+        : scene_unit(float3(particle_random(key, 7u), particle_random(key, 8u), particle_random(key, 9u)) - 0.5, float3(0.0, 1.0, 0.0));
     float3 side = normalize(cross(abs(up.y) < 0.99 ? float3(0.0, 1.0, 0.0) : float3(1.0, 0.0, 0.0), up));
     float3 depth = cross(side, up);
     float3 stretched = float3(size, size * particles.look.z, size);
@@ -185,7 +194,7 @@ static float scene_noise(float2 pixel, float index) {
 
 static void scene_frame(float3 normal, thread float3 &across, thread float3 &along) {
     float3 up = abs(normal.y) < 0.99 ? float3(0.0, 1.0, 0.0) : float3(1.0, 0.0, 0.0);
-    across = normalize(cross(up, normal));
+    across = scene_unit(cross(up, normal), float3(1.0, 0.0, 0.0));
     along = cross(normal, across);
 }
 
@@ -330,7 +339,7 @@ fragment float4 cloud_fragment(SceneVertex in [[stage_in]],
     float4x4 toBox = transpose(object.normal);
     float3 eye = (toBox * float4(scene.camera.xyz, 1.0)).xyz;
     float3 entry = (toBox * float4(in.world, 1.0)).xyz;
-    float3 way = normalize(entry - eye);
+    float3 way = scene_unit(entry - eye, float3(0.0, 0.0, -1.0));
     // A way along an axis has a zero part, and 1/0 times 0 at the box's face is not a
     // number (fast math makes even the infinity undefined): a part that small is taken
     // as a tiny one of its sign, which crosses the box the same way.
@@ -349,11 +358,11 @@ fragment float4 cloud_fragment(SceneVertex in [[stage_in]],
     float jitter = float(cloud_hash(uint(in.position.x) * 1973u + uint(in.position.y) * 9277u) & 0xFFFFu) / 65536.0;
     float3 worldWay = (object.model * float4(way, 0.0)).xyz;
     float worldStep = length(worldWay) * step_;
-    float3 toLight = normalize(scene.lightDirection.xyz);
-    float3 lightWay = normalize((toBox * float4(toLight, 0.0)).xyz);
+    float3 toLight = scene_unit(scene.lightDirection.xyz, float3(0.0, 1.0, 0.0));
+    float3 lightWay = scene_unit((toBox * float4(toLight, 0.0)).xyz, float3(0.0, 1.0, 0.0));
     float lightStep = 0.035;
     float lightWorld = length((object.model * float4(lightWay, 0.0)).xyz) * lightStep;
-    float cosine = dot(normalize(worldWay), toLight);
+    float cosine = dot(scene_unit(worldWay, float3(0.0, 0.0, -1.0)), toLight);
     // Forward scattering for the silver lining, a little backward for the lit side.
     float phase = mix(cloud_phase(cosine, 0.65), cloud_phase(cosine, -0.2), 0.35);
     float sigma = 22.0 * max(object.volume.x, 0.0);
@@ -486,7 +495,7 @@ static float4 scene_found(constant SceneUniforms &scene, instance_acceleration_s
     TracedTriangle corners = *(const device TracedTriangle *)hit.primitive_data;
     float2 weight = hit.triangle_barycentric_coord;
     float3 own = float3(corners.n0) * (1.0 - weight.x - weight.y) + float3(corners.n1) * weight.x + float3(corners.n2) * weight.y;
-    float3 there = normalize((other.normal * float4(own, 0.0)).xyz);
+    float3 there = scene_unit((other.normal * float4(own, 0.0)).xyz, -direction);
     if (dot(there, direction) > 0.0) { there = -there; }
     float otherMetal = saturate(other.material.x);
     float otherRough = clamp(other.material.y, 0.045, 1.0);
@@ -510,9 +519,9 @@ fragment float4 SCENE_FRAGMENT(SceneVertex in [[stage_in]], bool front [[front_f
 #endif
                                texture2d<float> picture [[texture(0)]],
                                sampler pictureSampler [[sampler(0)]]) {
-    float3 normal = normalize(in.normal);
+    float3 normal = scene_unit(in.normal, float3(0.0, 1.0, 0.0));
     if (!front) { normal = -normal; }
-    float3 toEye = normalize(scene.camera.xyz - in.world);
+    float3 toEye = scene_unit(scene.camera.xyz - in.world, normal);
     float3 base = object.color.rgb * picture.sample(pictureSampler, in.uv).rgb;
     float metalness = saturate(object.material.x);
     float roughness = clamp(object.material.y, 0.045, 1.0);
@@ -530,7 +539,7 @@ fragment float4 SCENE_FRAGMENT(SceneVertex in [[stage_in]], bool front [[front_f
     float3 through = float3(0.0);
     float throughCover = 0.0;
 
-    float3 toLight = normalize(scene.lightDirection.xyz);
+    float3 toLight = scene_unit(scene.lightDirection.xyz, float3(0.0, 1.0, 0.0));
     float lit = saturate(dot(normal, toLight));
     // Light wraps round a soft thing, past where it would turn away from a hard one.
     float wrap = softness * 0.85;
@@ -622,7 +631,9 @@ fragment float4 SCENE_FRAGMENT(SceneVertex in [[stage_in]], bool front [[front_f
     // surface spreads, and what a shiny one mirrors of it.
     float3 directMatte = float3(0.0), directShine = float3(0.0), lining = float3(0.0);
     if (lit > 0.0) {
-        float3 half_ = normalize(toEye + toLight);
+        // Lit from straight behind, the eye and the light are opposite and have no way
+        // between them: the normal stands in, which a silhouette's edge is all but along.
+        float3 half_ = scene_unit(toEye + toLight, normal);
         float a = roughness * roughness, a2 = a * a;
         float nh = saturate(dot(normal, half_));
         float spread = nh * nh * (a2 - 1.0) + 1.0;

@@ -1,6 +1,8 @@
 import AVFoundation
 import CoreVideo
 import Foundation
+import PaperEngine
+import PaperModel
 import QuartzCore
 import Synchronization
 
@@ -159,6 +161,8 @@ public final class VideoStills {
 /// apart or the playhead jumps. Its frames are put on `picture` as IOSurfaces, which a
 /// recording made from the Viewer can capture.
 final class VideoPlayer {
+    /// The fastest it plays, either way: the runtime's, so its playhead keeps with the picture.
+    static let maxRate = Runtime.maxVideoRate
     let url: URL
     /// The layer the frames are shown on, and a glyph shown until there is one.
     weak var picture: CALayer?
@@ -175,7 +179,7 @@ final class VideoPlayer {
     private var stopped = false
     private var target = 0.0
     private var playing = false
-    private var rate = 1.0
+    private(set) var rate = 1.0
     private var seeking = false
     private var wanted: Double?
     private var lastSeek: Double?
@@ -225,7 +229,8 @@ final class VideoPlayer {
         guard !stopped else { return }
         target = time.isFinite ? max(time, 0) : 0
         self.playing = playing
-        self.rate = rate.isFinite ? rate : 1
+        // AVPlayer's rate is a Float, and past a few times faster it only skips frames.
+        self.rate = rate.isFinite ? rate.clampedFinite(-VideoPlayer.maxRate...VideoPlayer.maxRate) : 1
         player.isMuted = muted
         player.volume = Float(min(max(volume.isFinite ? volume : 1, 0), 1))
         guard isReady else { return }

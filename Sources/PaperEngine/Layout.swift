@@ -119,12 +119,13 @@ extension ResolvedLayer {
                 main += growsOnMain ? 0 : (axis == .horizontal ? wanted.width : wanted.height)
                 crossLength = max(crossLength, axis == .horizontal ? wanted.height : wanted.width)
             }
-            main += spacing * Double(max(flowCount - 1, 0)) + mainPadding.start + mainPadding.end
-            crossLength += crossPadding.start + crossPadding.end
+            // Huge children or spacing overflow, and infinity less infinity is not a number.
+            main = (main + spacing * Double(max(flowCount - 1, 0)) + mainPadding.start + mainPadding.end).clampedFinite
+            crossLength = (crossLength + crossPadding.start + crossPadding.end).clampedFinite
             if autoWidth { width = axis == .horizontal ? main : crossLength }
             if autoHeight { height = axis == .horizontal ? crossLength : main }
         }
-        return Size2(width: width, height: height)
+        return Size2(width: width.clampedFinite, height: height.clampedFinite)
     }
 
     private var isGrid: Bool { value(.layout).textValue == "Grid" }
@@ -152,7 +153,8 @@ extension ResolvedLayer {
         let spacing = value(.spacing).numberValue
         let alignment = value(.alignment).textValue
         let columns = columnCount
-        let cell = max((width - padding.start - padding.end - spacing * Double(columns - 1)) / Double(columns), 0)
+        let cell = ((width - padding.start - padding.end - spacing * Double(columns - 1)) / Double(columns))
+            .clampedFinite(0...Double.greatestFiniteMagnitude)
         let flow = children.indices.filter { children[$0].takesPartInLayout }
         let slots = childSlots(known: known, at: slot)
         var y = verticalPadding.start
@@ -181,7 +183,7 @@ extension ResolvedLayer {
                         children[index].layout(width: placed.width, height: rowHeight, known: nil, at: 0)
                     }
                     let size = children[index].size
-                    let free = cell - size.width
+                    let free = (cell - size.width).clampedFinite
                     let inset = alignment == "Center" ? free / 2 : alignment == "End" ? free : 0
                     let origin = Point2(x: padding.start + Double(column) * (cell + spacing) + inset, y: y)
                     let anchor = children[index].anchor
@@ -190,7 +192,7 @@ extension ResolvedLayer {
                     ))
                 }
             }
-            y += rowHeight + spacing
+            y = (y + rowHeight + spacing).clampedFinite
             row += 1
         }
         if place {
@@ -198,7 +200,7 @@ extension ResolvedLayer {
                 children[index].layout(width: nil, height: nil, known: memo(known, for: index), at: slots?[index] ?? 0)
             }
         }
-        return (row > 0 ? y - spacing : y) + verticalPadding.end
+        return ((row > 0 ? y - spacing : y) + verticalPadding.end).clampedFinite
     }
 
     /// The wanted sizes a child is laid out with: none for a page, which `placePages` has
@@ -219,6 +221,7 @@ extension ResolvedLayer {
         }
         var size = width == nil ? known[slot].size : preferredSize(width: width, known: known, at: slot)
         if let height { size.height = height }
+        size = Size2(width: size.width.clampedFinite, height: size.height.clampedFinite)
         if size != self.size { overrides[.size] = .size(size) }
         placePages(in: size)
 
@@ -242,7 +245,7 @@ extension ResolvedLayer {
         let mainMode: LayerProperty = axis == .horizontal ? .widthMode : .heightMode
         let crossMode: LayerProperty = axis == .horizontal ? .heightMode : .widthMode
         let mainLength = axis == .horizontal ? size.width : size.height
-        let crossLength = (axis == .horizontal ? size.height : size.width) - crossPadding.start - crossPadding.end
+        let crossLength = ((axis == .horizontal ? size.height : size.width) - crossPadding.start - crossPadding.end).clampedFinite
 
         var flowCount = 0
         var fixedTotal = 0.0
@@ -256,10 +259,10 @@ extension ResolvedLayer {
                 fixedTotal += axis == .horizontal ? wanted.width : wanted.height
             }
         }
-        let free = mainLength - mainPadding.start - mainPadding.end - spacing * Double(max(flowCount - 1, 0)) - fixedTotal
-        let growLength = growCount > 0 ? max(free / Double(growCount), 0) : 0
+        let free = (mainLength - mainPadding.start - mainPadding.end - spacing * Double(max(flowCount - 1, 0)) - fixedTotal).clampedFinite
+        let growLength = growCount > 0 ? (free / Double(growCount)).clampedFinite(0...Double.greatestFiniteMagnitude) : 0
         // How long the content is, for a scroll view to know how far it can move.
-        contentLength = growCount > 0 ? max(mainLength, mainLength - free) : mainLength - free
+        contentLength = (growCount > 0 ? max(mainLength, mainLength - free) : mainLength - free).clampedFinite
 
         // Space the children leave is handed out by the distribution. A child that grows
         // takes it all, and content longer than the stack leaves none.

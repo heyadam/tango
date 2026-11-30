@@ -346,7 +346,10 @@ public final class PrototypeHost {
         guard let fit = Viewport.fit(screen: screenSize, in: layer.bounds, fills: fills) else { return }
         scale = fit.scale
         origin = fit.origin
-        if !keepsDensity { renderer.contentsScale = backingScale * max(scale, 0.5) }
+        if !keepsDensity {
+            let backing = backingScale.isFinite && backingScale > 0 ? backingScale : 1
+            renderer.contentsScale = backing * max(scale, 0.5)
+        }
         renderer.setViewport(scale: scale, offset: origin)
         renderer.render(runtime.resolved)
     }
