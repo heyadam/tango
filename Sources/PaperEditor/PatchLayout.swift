@@ -3,7 +3,7 @@ import PaperEngine
 import PaperModel
 
 /// Geometry of one patch in the Patch Editor, in graph coordinates (y-down).
-/// Inputs are listed first, then outputs, one per row.
+/// Inputs run down the left edge and outputs down the right, sharing rows side by side.
 struct PatchLayout {
     // Every measure is a whole number of grid units (12), so ports land on the grid.
     // The model keeps them (`PatchGrid`), so a document can find room for a patch itself.
@@ -12,21 +12,24 @@ struct PatchLayout {
     static let subtitleHeight = CGFloat(PatchGrid.subtitleHeight)
     static let rowHeight = CGFloat(PatchGrid.rowHeight)
     static let bottomPadding = CGFloat(PatchGrid.bottomPadding)
-    static let cornerRadius: CGFloat = 10
-    static let portRadius: CGFloat = 5
+    static let cornerRadius: CGFloat = 11
+    static let portRadius: CGFloat = 3.75
     static let valueWidth: CGFloat = 76
+    static let sharedValueOffset: CGFloat = 34
+    static let sharedValueWidth: CGFloat = 42
 
     let node: PatchNode
     let ports: NodePorts
 
     var hasSubtitle: Bool { node.layerID != nil }
+    var hasOutputs: Bool { !ports.outputs.isEmpty }
 
     var headerHeight: CGFloat {
         PatchLayout.titleHeight + (hasSubtitle ? PatchLayout.subtitleHeight : 0)
     }
 
     var size: CGSize {
-        let rows = CGFloat(ports.inputs.count + ports.outputs.count)
+        let rows = CGFloat(max(ports.inputs.count, ports.outputs.count))
         return CGSize(
             width: PatchLayout.width,
             height: headerHeight + rows * PatchLayout.rowHeight + PatchLayout.bottomPadding
@@ -51,7 +54,7 @@ struct PatchLayout {
     }
 
     func outputRow(_ index: Int) -> CGRect {
-        inputRow(ports.inputs.count + index)
+        inputRow(index)
     }
 
     func inputPort(_ index: Int) -> CGPoint {
@@ -62,9 +65,19 @@ struct PatchLayout {
         CGPoint(x: frame.maxX, y: outputRow(index).midY)
     }
 
+    /// Whether input row `index` shares its row with an output on the right.
+    func isSharedRow(_ index: Int) -> Bool {
+        index < ports.outputs.count
+    }
+
     /// Where an unconnected input shows its editable value.
     func inputValueRect(_ index: Int) -> CGRect {
         let row = inputRow(index)
+        if hasOutputs {
+            let x = row.midX - PatchLayout.sharedValueOffset
+            let width = isSharedRow(index) ? PatchLayout.sharedValueWidth : (row.maxX - 10 - x)
+            return CGRect(x: x, y: row.minY + 2, width: width, height: row.height - 4)
+        }
         return CGRect(
             x: row.maxX - PatchLayout.valueWidth - 8,
             y: row.minY + 2,
