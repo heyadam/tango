@@ -108,11 +108,14 @@ targets:
         NSLocalNetworkUsageDescription: tango looks for your Mac nearby to play the prototypes you make on it.
         NSBonjourServices: [_tango._tcp]
         NSCameraUsageDescription: tango uses the camera to scan the code your Mac shows, which pairs the two.
-        # A .tango package, which the Mac app exports, opened from Files or AirDrop.
+        # A .tango package, which the Mac app exports, opened from Files or AirDrop. The
+        # type is imported (the Mac app owns it), so the player's rank is Default, and it is
+        # a package (a folder), which iOS hands over whole only when it is said so.
         CFBundleDocumentTypes:
           - CFBundleTypeName: tango Prototype
             CFBundleTypeRole: Viewer
-            LSHandlerRank: Owner
+            LSHandlerRank: Default
+            LSTypeIsPackage: true
             LSItemContentTypes: [com.tango.document]
         UTImportedTypeDeclarations:
           - UTTypeIdentifier: com.tango.document
