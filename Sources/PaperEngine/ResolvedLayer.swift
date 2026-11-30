@@ -61,6 +61,18 @@ public struct ResolvedLayer: Sendable, Hashable, Identifiable {
         for index in children.indices { children[index].setSceneInputs(driven) }
     }
 
+    /// The same, with each port already read as what it names in a scene: the runtime
+    /// works that out once, not for every scene in every frame.
+    mutating func setSceneInputs(keyed driven: [LayerID: [(key: SceneUse.Key, loop: [Value])]]) {
+        if var own = scene {
+            for (key, loop) in driven[id] ?? [] where !loop.isEmpty {
+                own.set(loop[instance % loop.count], for: key)
+            }
+            scene = own
+        }
+        for index in children.indices { children[index].setSceneInputs(keyed: driven) }
+    }
+
     /// Gives shader views the values cables bring to their inputs (`driven`: by layer, then
     /// input name, one value per repetition), and the time to those that read it.
     /// `code` is the source a cable brings, which replaces the view's own while it is not

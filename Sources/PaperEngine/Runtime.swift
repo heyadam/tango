@@ -384,6 +384,80 @@ public final class Runtime {
         }
     }
 
+    /// One input of one view patch: where in `lastInputs` this frame's loop for it is.
+    private struct Feed {
+        let node: Int
+        let slot: Int
+    }
+
+    /// What cables bring to one view, by what each port means: worked out once when the
+    /// graph is compiled, so a frame reads no port id. Each port is here once, fed by the
+    /// patch that wins it: the last view patch of the layer in the order, an instance's
+    /// patch before the one the component's own root has inside.
+    private struct DrivenView {
+        let layer: LayerID
+        /// Ports that are a whole property.
+        var properties: [(property: LayerProperty, feed: Feed)] = []
+        /// The four numbers that are half a position or size: x, y, width, height.
+        var parts: [ViewInput.Part: Feed] = [:]
+        /// The stored position and size, the other half of one driven in part.
+        var storedPosition: Value = .point(.zero)
+        var storedSize: Value = .size(.zero)
+        var shaderInputs: [(name: String, feed: Feed)] = []
+        var shaderCode: Feed?
+        var customInputs: [(name: String, feed: Feed)] = []
+        var sceneInputs: [(key: SceneUse.Key, feed: Feed)] = []
+    }
+
+    /// The views a cable reaches, in the order their patches run.
+    private var drivenViews: [DrivenView] = []
+    /// Whether any cable reaches a shader's input or code, an extension view's input, a scene's.
+    private var drivesShaders = false
+    private var drivesCustomViews = false
+    private var drivesScenes = false
+
+    /// Works out `drivenViews` from the compiled patches.
+    private func planDrivenViews() {
+        var winners: [LayerID: [String: (feed: Feed, instance: Bool)]] = [:]
+        var order: [LayerID] = []
+        for (index, node) in nodes.enumerated() {
+            guard case let .view(layer, instance, _) = node.role, !node.ports.inputs.isEmpty else { continue }
+            if winners[layer] == nil {
+                winners[layer] = [:]
+                order.append(layer)
+            }
+            for (slot, port) in node.ports.inputs.enumerated() {
+                // An instance's patch wins whatever the order; otherwise the later one does.
+                if let held = winners[layer]![port.id], held.instance, !instance { continue }
+                winners[layer]![port.id] = (Feed(node: index, slot: slot), instance)
+            }
+        }
+        drivenViews = order.map { layer in
+            var view = DrivenView(layer: layer)
+            let stored = layersByID[layer]
+            view.storedPosition = stored?.value(.position) ?? LayerProperty.position.defaultValue(for: .view)
+            view.storedSize = stored?.value(.size) ?? LayerProperty.size.defaultValue(for: .view)
+            // Sorted, so nothing here depends on the order a dictionary gives.
+            for (id, winner) in winners[layer]!.sorted(by: { $0.key < $1.key }) {
+                if let input = ViewInput(id: id) {
+                    if let part = input.part {
+                        view.parts[part] = winner.feed
+                    } else {
+                        view.properties.append((input.property, winner.feed))
+                    }
+                }
+                if let name = ShaderUse.inputName(port: id) { view.shaderInputs.append((name, winner.feed)) }
+                if id == ShaderUse.codePort { view.shaderCode = winner.feed }
+                if let name = CustomViewUse.inputName(port: id) { view.customInputs.append((name, winner.feed)) }
+                if let key = SceneUse.key(port: id) { view.sceneInputs.append((key, winner.feed)) }
+            }
+            return view
+        }
+        drivesShaders = drivenViews.contains { !$0.shaderInputs.isEmpty || $0.shaderCode != nil }
+        drivesCustomViews = drivenViews.contains { !$0.customInputs.isEmpty }
+        drivesScenes = drivenViews.contains { !$0.sceneInputs.isEmpty }
+    }
+
     /// Where layout put a view: its position in its parent and its size.
     private struct LaidOutFrame: Equatable {
         var x = 0.0, y = 0.0, width = 0.0, height = 0.0
@@ -729,6 +803,7 @@ public final class Runtime {
             default: nil
             }
         })
+        planDrivenViews()
         laidOut = frames(in: resolved)
         scrollOwners = [:]
         shownScrollViews = nil
@@ -1155,9 +1230,6 @@ public final class Runtime {
         fieldsCleared = []
 
         var overrides: [LayerID: [LayerProperty: [Value]]] = [:]
-        // What cables bring to view patches this frame, by layer and port id.
-        var driven: [LayerID: [String: [Value]]] = [:]
-        var drivenByInstance: [LayerID: [String: [Value]]] = [:]
         var repeats: [LayerID: Int] = [:]
         var stillActive = !pendingEvents.isEmpty
 
@@ -1179,14 +1251,8 @@ public final class Runtime {
             }
 
             switch node.role {
-            case let .view(layer, instance, scrolls):
-                for (slot, port) in node.ports.inputs.enumerated() {
-                    if instance {
-                        drivenByInstance[layer, default: [:]][port.id] = inputs[slot]
-                    } else {
-                        driven[layer, default: [:]][port.id] = inputs[slot]
-                    }
-                }
+            case let .view(layer, _, scrolls):
+                // What its cables bring is read after every patch has run (`drivenViews`).
                 if scrolls {
                     // How far it can move comes from the last layout: content longer than
                     // the view scrolls by the difference.
@@ -1402,7 +1468,6 @@ public final class Runtime {
         // A text field shows what was typed in it, unless a cable drives its text. This is
         // put on the resolved tree, not fed in as a loop, so it never decides how many
         // times a repeated field appears.
-        for (layer, ports) in drivenByInstance { driven[layer, default: [:]].merge(ports) { _, outer in outer } }
         // Only the screen that is showing is there, and one giving way to another is moved.
         // This goes in before what cables bring, so a cable on a screen still wins.
         if navigation.hasPages, !showsEveryScreen {
@@ -1418,7 +1483,9 @@ public final class Runtime {
                 if placement.opacity != 1 { overrides[page, default: [:]][.opacity] = [.number(placement.opacity)] }
             }
         }
-        for (layer, ports) in driven { apply(ports, to: layer, in: &overrides) }
+        // What cables bring to view patches this frame: each patch left it in `lastInputs`.
+        func brought(_ feed: Feed) -> [Value] { lastInputs[feed.node]?[feed.slot] ?? [] }
+        for view in drivenViews { apply(view, brought: brought, in: &overrides) }
         var tree = ResolvedLayer(expanded.screen, loops: overrides, repeats: repeats)
         if let front = navigation.front { tree.bringPageToFront(front) }
         // A screen presented as a sheet covers the tab bar too, and takes its touches.
@@ -1430,27 +1497,28 @@ public final class Runtime {
         if hasShaders {
             var inputs: [LayerID: [String: [Value]]] = [:]
             var code: [LayerID: [Value]] = [:]
-            for (layer, ports) in driven {
-                for (id, loop) in ports {
-                    if let name = ShaderUse.inputName(port: id) { inputs[layer, default: [:]][name] = loop }
-                    if id == ShaderUse.codePort { code[layer] = loop }
+            if drivesShaders {
+                for view in drivenViews {
+                    for (name, feed) in view.shaderInputs { inputs[view.layer, default: [:]][name] = brought(feed) }
+                    if let feed = view.shaderCode { code[view.layer] = brought(feed) }
                 }
             }
             // A shader that reads the time is drawn every frame.
             if tree.setShaderInputs(inputs, code: code, time: time) { stillActive = true }
         }
-        if hasCustomViews {
+        if hasCustomViews, drivesCustomViews {
             var inputs: [LayerID: [String: [Value]]] = [:]
-            for (layer, ports) in driven {
-                for (id, loop) in ports {
-                    if let name = CustomViewUse.inputName(port: id) { inputs[layer, default: [:]][name] = loop }
-                }
+            for view in drivenViews {
+                for (name, feed) in view.customInputs { inputs[view.layer, default: [:]][name] = brought(feed) }
             }
             tree.setCustomInputs(inputs)
         }
-        if hasScenes {
-            let inputs = driven.mapValues { ports in ports.filter { SceneUse.key(port: $0.key) != nil } }
-            tree.setSceneInputs(inputs.filter { !$0.value.isEmpty })
+        if hasScenes, drivesScenes {
+            var inputs: [LayerID: [(key: SceneUse.Key, loop: [Value])]] = [:]
+            for view in drivenViews where !view.sceneInputs.isEmpty {
+                inputs[view.layer] = view.sceneInputs.map { ($0.key, brought($0.feed)) }
+            }
+            tree.setSceneInputs(keyed: inputs)
         }
         resolved = tree.laidOut()
         // Morph blends the two screens view by view, from where layout put each.
@@ -1507,16 +1575,17 @@ public final class Runtime {
     /// position or size, which is the cabled `position`/`size` if there is one and the
     /// stored value otherwise: the longest loop sets how many, shorter ones repeat, and an
     /// empty one leaves none.
-    private func apply(_ ports: [String: [Value]], to layer: LayerID, in overrides: inout [LayerID: [LayerProperty: [Value]]]) {
+    private func apply(
+        _ view: DrivenView, brought: (Feed) -> [Value], in overrides: inout [LayerID: [LayerProperty: [Value]]]
+    ) {
+        let layer = view.layer
         var result = overrides[layer] ?? [:]
-        for (id, loop) in ports {
-            if let input = ViewInput(id: id), input.part == nil { result[input.property] = loop }
-        }
-        for (first, second) in [(ViewInput.Part.x, ViewInput.Part.y), (.width, .height)] {
-            let parts = [first, second].compactMap { part in ports[part.rawValue].map { (ViewInput(part), $0) } }
+        for (property, feed) in view.properties { result[property] = brought(feed) }
+        for (first, second) in [(ViewInput.Part.x, ViewInput.Part.y), (.width, .height)] where !view.parts.isEmpty {
+            let parts = [first, second].compactMap { part in view.parts[part].map { (ViewInput(part), brought($0)) } }
             guard !parts.isEmpty else { continue }
             let property = first.property
-            let stored = layersByID[layer]?.value(property) ?? property.defaultValue(for: .view)
+            let stored = property == .position ? view.storedPosition : view.storedSize
             let whole = result[property] ?? [stored]
             let counts = parts.map(\.1.count) + [whole.count]
             guard !counts.contains(0) else {
