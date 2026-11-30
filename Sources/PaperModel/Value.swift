@@ -267,9 +267,16 @@ public enum Value: Hashable, Sendable {
     // MARK: Interpolation
 
     /// Linear interpolation, unclamped so spring overshoot carries through.
-    /// Types without a meaningful midpoint switch at `t >= 0.5`.
+    /// Types without a meaningful midpoint switch at `t >= 0.5`. Always finite: far ends
+    /// or a far `t` overflow to the largest number of the right sign, and a `t` that is not
+    /// a number, or an endless one between equal ends, stays at the start.
     public static func lerp(_ a: Value, _ b: Value, _ t: Double) -> Value {
-        func mix(_ x: Double, _ y: Double) -> Double { x + (y - x) * t }
+        func mix(_ x: Double, _ y: Double) -> Double {
+            let mixed = x + (y - x) * t
+            if mixed.isFinite { return mixed }
+            if t.isNaN || x == y { return x.clampedFinite }
+            return mixed.clampedFinite
+        }
         switch (a, b) {
         case let (.number(x), .number(y)):
             return .number(mix(x, y))

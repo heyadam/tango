@@ -76,6 +76,9 @@ public final class LayerRenderer {
     /// How far past a shader view the picture of what is behind it reaches, so glass can
     /// bend what is beside it into view.
     static let behindMargin: CGFloat = 32
+    /// The widest shadow drawn: Core Animation blurs a far wider one over the whole layer
+    /// tree, every frame.
+    public static let maxShadowRadius = 200.0
     /// The most pixels per point the picture of what is behind a shader view is taken at.
     /// It is drawn on the CPU on every frame, for each such view, and its cost grows with
     /// its pixels: at the screen's two it was most of a frame for a screen with four panes
@@ -624,7 +627,7 @@ public final class LayerRenderer {
     /// The layer a view's children go in: the view's own, or the clipping layer inside it
     /// when the view both clips and casts a shadow.
     private func contentHost(of node: ResolvedLayer, key: Key, in layer: CALayer) -> CALayer {
-        let shadowRadius = max(finite(node.value(.shadowRadius).numberValue), 0)
+        let shadowRadius = finite(node.value(.shadowRadius).numberValue).clampedFinite(0...LayerRenderer.maxShadowRadius)
         guard node.kind == .view, node.clips, shadowRadius > 0 else {
             if let clipper = clippers.removeValue(forKey: key) {
                 clipper.sublayers = nil
@@ -749,7 +752,7 @@ public final class LayerRenderer {
 
         case .text:
             guard let text = layer as? CATextLayer else { break }
-            let fontSize = max(finite(node.value(.fontSize).numberValue, or: 1), 1)
+            let fontSize = finite(node.value(.fontSize).numberValue, or: 1).clampedFinite(FontBook.sizes)
             text.string = node.value(.text).textValue
             text.font = font(of: node, size: fontSize)
             text.fontSize = fontSize
@@ -895,7 +898,7 @@ public final class LayerRenderer {
             layer.sublayers = [clip, caret]
         }
 
-        let fontSize = max(finite(node.value(.fontSize).numberValue, or: 1), 1)
+        let fontSize = finite(node.value(.fontSize).numberValue, or: 1).clampedFinite(FontBook.sizes)
         let font = font(of: node, size: fontSize) as PlatformFont
         let typed = node.value(.text).textValue
         let shown = typed.isEmpty ? node.value(.placeholder).textValue : typed
@@ -1125,7 +1128,7 @@ public final class LayerRenderer {
     }
 
     private func applyShadow(_ node: ResolvedLayer, to layer: CALayer, path: @autoclosure () -> CGPath) {
-        let radius = max(finite(node.value(.shadowRadius).numberValue), 0)
+        let radius = finite(node.value(.shadowRadius).numberValue).clampedFinite(0...LayerRenderer.maxShadowRadius)
         guard radius > 0 else {
             layer.shadowOpacity = 0
             layer.shadowPath = nil

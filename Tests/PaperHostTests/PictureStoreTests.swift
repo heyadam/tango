@@ -141,4 +141,18 @@ private func picture() -> CGImage {
         #expect(Viewport.fit(screen: .zero, in: CGRect(x: 0, y: 0, width: 10, height: 10), fills: true) == nil)
         #expect(Viewport.fit(screen: CGSize(width: 10, height: 10), in: CGRect(x: 0, y: 0, width: 20, height: 20), fills: false) == nil)
     }
+
+    @Test func aScreenOfNoNumberOfPointsDoesNotFitAndATinyOneIsShownAtMost64Times() throws {
+        let room = CGRect(x: 0, y: 0, width: 400, height: 800)
+        for edge in [CGFloat.nan, .infinity, -.infinity] {
+            #expect(Viewport.fit(screen: CGSize(width: edge, height: 100), in: room, fills: true) == nil)
+            #expect(Viewport.fit(screen: CGSize(width: 100, height: edge), in: room, fills: false) == nil)
+            #expect(Viewport.fit(screen: CGSize(width: 100, height: 100), in: CGRect(x: 0, y: 0, width: edge, height: 100), fills: true) == nil)
+        }
+        let tiny = try #require(Viewport.fit(screen: CGSize(width: 1e-300, height: 1e-300), in: room, fills: true))
+        #expect(tiny.scale == Viewport.maxScale)
+        #expect(tiny.origin.x.isFinite && tiny.origin.y.isFinite)
+        let huge = Viewport.fit(screen: CGSize(width: CGFloat.greatestFiniteMagnitude, height: 1), in: room, fills: true)
+        #expect(huge.map { $0.scale.isFinite && $0.origin.x.isFinite && $0.origin.y.isFinite } ?? true)
+    }
 }

@@ -493,7 +493,8 @@ enum StandardPatches {
         ],
         outputs: [PortSpec("value", "Value", .number)]
     ) { ctx in
-        let start = min(max(ctx.number(3), 0), 1)
+        // `clampedFinite`, not min and max: `max(.nan, 0)` is not a number.
+        let start = ctx.number(3).clampedFinite(0...1)
         var state = ctx.state(as: DragState.self) ?? DragState(value: start, base: start, wasDown: false, start: start)
         if state.start != start {
             state.start = start
@@ -503,7 +504,9 @@ enum StandardPatches {
         if down {
             if !state.wasDown { state.base = state.value }
             let range = ctx.number(2)
-            if range > 0 { state.value = min(max(state.base + ctx.number(1) / range, 0), 1) }
+            let next = state.base + ctx.number(1) / range
+            // A drag that is not a number leaves the value where it was.
+            if range > 0, !next.isNaN { state.value = next.clampedFinite(0...1) }
         }
         state.wasDown = down
         ctx.state = state
@@ -585,22 +588,22 @@ enum StandardPatches {
             ],
             outputs: [PortSpec("result", "Result", .number)]
         ) { ctx in
-            let low = min(ctx.number(1), ctx.number(2))
-            let high = max(ctx.number(1), ctx.number(2))
-            ctx.outputs[0] = .number(min(max(ctx.number(0), low), high))
+            let a = ctx.number(1).clampedFinite, b = ctx.number(2).clampedFinite
+            let low = min(a, b), high = max(a, b)
+            ctx.outputs[0] = .number(ctx.number(0).clampedFinite(low...high))
         },
         PatchDefinition(
             kind: "abs", name: "Absolute Value", category: .math,
             summary: "The distance of a number from zero.",
             inputs: [PortSpec("value", "Value", .number)],
             outputs: [PortSpec("result", "Result", .number)]
-        ) { ctx in ctx.outputs[0] = .number(abs(ctx.number(0))) },
+        ) { ctx in ctx.outputs[0] = .number(abs(ctx.number(0)).clampedFinite) },
         PatchDefinition(
             kind: "round", name: "Round", category: .math,
             summary: "Rounds to the nearest whole number.",
             inputs: [PortSpec("value", "Value", .number)],
             outputs: [PortSpec("result", "Result", .number)]
-        ) { ctx in ctx.outputs[0] = .number(ctx.number(0).rounded()) },
+        ) { ctx in ctx.outputs[0] = .number(ctx.number(0).rounded().clampedFinite) },
         PatchDefinition(
             kind: "progress", name: "Progress", category: .math,
             summary: "Converts a value within a range into progress from 0 to 1.",
@@ -612,7 +615,8 @@ enum StandardPatches {
             outputs: [PortSpec("progress", "Progress", .number)]
         ) { ctx in
             let span = ctx.number(2) - ctx.number(1)
-            ctx.outputs[0] = .number(span == 0 ? 0 : (ctx.number(0) - ctx.number(1)) / span)
+            // Far ends overflow: a span or a distance can be infinite.
+            ctx.outputs[0] = .number(span == 0 || span.isNaN ? 0 : ((ctx.number(0) - ctx.number(1)) / span).clampedFinite)
         },
         PatchDefinition(
             kind: "makePoint", name: "Make Point", category: .math,
@@ -963,13 +967,17 @@ enum StandardPatches {
         outputs: [PortSpec("value", "Value", .number), PortSpec("active", "Active", .bool)]
     ) { ctx in
         var state = ctx.state(as: ImpulseState.self) ?? ImpulseState()
-        let duration = max(ctx.number(1), 0.001)
+        // An endless duration would ask for frames forever: one that is not a number of
+        // seconds is the default, and the longest is an hour.
+        let asked = ctx.number(1)
+        let duration = asked.isFinite ? asked.clampedFinite(0.001...3600) : 0.35
         if ctx.pulse(0) {
             state.remaining = duration
         } else {
             state.remaining = max(state.remaining - ctx.dt, 0)
         }
-        let progress = state.remaining / duration
+        // A duration shortened while it runs does not push the value past 1.
+        let progress = min(state.remaining / duration, 1)
         ctx.state = state
         ctx.outputs[0] = .number(progress * progress)
         ctx.outputs[1] = .bool(state.remaining > 0)
@@ -1019,7 +1027,7 @@ enum StandardPatches {
                 PortSpec("volume", "Volume", .number, .number(1)),
             ]
         ) { ctx in
-            if ctx.pulse(0) { ctx.effects.append(.sound(name: ctx.text(1), volume: min(max(ctx.number(2), 0), 1))) }
+            if ctx.pulse(0) { ctx.effects.append(.sound(name: ctx.text(1), volume: ctx.number(2).clampedFinite(0...1))) }
         },
         PatchDefinition(
             kind: "microphone",

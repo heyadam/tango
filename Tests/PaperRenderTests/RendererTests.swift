@@ -1,4 +1,5 @@
 import CoreGraphics
+import CoreText
 import Foundation
 import QuartzCore
 import Testing
@@ -123,6 +124,38 @@ import PaperModel
             if let shapeLayer = renderer.layer(for: ellipse.id) as? CAShapeLayer {
                 #expect(shapeLayer.lineWidth.isFinite && shapeLayer.lineWidth >= 0)
             }
+        }
+    }
+
+    @Test func farFontSizesAndShadowsAreCapped() {
+        for far in [1e300, Double.greatestFiniteMagnitude] {
+            let text = Layer(name: "Text", kind: .text, properties: [.text: .text("Hi"), .fontSize: .number(far)])
+            let field = Layer(name: "Field", kind: .textField, properties: [
+                .size: .size(Size2(width: 120, height: 36)), .text: .text("Typing"), .fontSize: .number(far),
+            ])
+            let view = Layer(name: "View", kind: .view, properties: [
+                .size: .size(Size2(width: 40, height: 40)), .shadowRadius: .number(far), .shadowColor: .color(.black),
+                .clips: .bool(true),
+            ])
+            let screen = Layer(kind: .screen, children: [text, field, view])
+            let renderer = LayerRenderer()
+            renderer.render(ResolvedLayer(screen))
+            let label = renderer.layer(for: text.id) as? CATextLayer
+            #expect(label.map { FontBook.sizes.contains(Double($0.fontSize)) } ?? false)
+            let shadowed = renderer.layer(for: view.id)
+            #expect(shadowed.map { $0.shadowRadius > 0 && Double($0.shadowRadius) <= LayerRenderer.maxShadowRadius } ?? false)
+        }
+        #expect(CTFontGetSize(FontBook.font(family: "", size: 1e300, weight: 400)) == 2000)
+        #expect(CTFontGetSize(FontBook.font(family: "", size: .nan, weight: 400)) == 17)
+        #expect(CTFontGetSize(FontBook.font(family: "", size: -5, weight: 400)) == 1)
+    }
+
+    @Test func aVideoPlaysNoFasterThanSixteenTimesEitherWay() {
+        let player = VideoPlayer(url: URL(fileURLWithPath: "/nonexistent/clip.mov"))
+        defer { player.stop() }
+        for (asked, played) in [(1e300, 16.0), (-Double.greatestFiniteMagnitude, -16), (2, 2), (.nan, 1), (.infinity, 1)] {
+            player.follow(time: 0, playing: true, rate: asked, muted: true, volume: 1)
+            #expect(player.rate == played, "rate \(asked)")
         }
     }
 
