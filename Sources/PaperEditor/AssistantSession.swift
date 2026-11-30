@@ -20,6 +20,8 @@ public final class AssistantSession: Identifiable {
             case notice
             /// What a finished answer changed in the document, with a way to take it back.
             case changes
+            /// Agents working at once on copies of the document, with what each made.
+            case agents
         }
 
         public let id = UUID()
@@ -32,6 +34,7 @@ public final class AssistantSession: Identifiable {
         /// What the assistant saw, when the action was a look at the prototype.
         public var picture: Data?
         public var changes: Changes?
+        public var team: AgentTeam?
         /// Where the time of the answer went, on the answer's last entry.
         public var timing: String?
     }
@@ -91,7 +94,16 @@ public final class AssistantSession: Identifiable {
         return line.count > 60 ? String(line.prefix(60)).trimmingCharacters(in: .whitespaces) + "…" : line
     }
     /// True from sending a message until the assistant has finished answering it.
-    public private(set) var isWorking = false
+    public private(set) var isWorking = false {
+        didSet { if oldValue, !isWorking { onIdle?() } }
+    }
+    /// Called when an answer ends, however it ends, and after each tool call: how an agent's
+    /// run follows the conversation it owns.
+    @ObservationIgnored var onIdle: (() -> Void)?
+    @ObservationIgnored var onProgress: (() -> Void)?
+    /// The teams of agents this chat started, oldest first.
+    public private(set) var teams: [AgentTeam] = []
+    @ObservationIgnored private var agentsMade = 0
     /// What the assistant is busy with, shown while it works.
     public private(set) var status = ""
     /// The model that is actually answering, once it has said so. This is how the
@@ -211,6 +223,38 @@ public final class AssistantSession: Identifiable {
         self.credentials = credentials ?? (makeTransport == nil ? { AssistantProvider.credentials(for: $0) } : { _ in nil })
     }
 
+    // MARK: Agents
+
+    /// A conversation set as this one is (its model, how hard it thinks, how fast, the line
+    /// it talks over), about another store: an agent's, on its copy of the document.
+    func child(store: DocumentStore) -> AssistantSession {
+        let session = AssistantSession(store: store, model: model, makeTransport: makeTransport, credentials: credentials)
+        session.effort = effort
+        session.fast = fast
+        return session
+    }
+
+    /// Starts agents on copies of the document as it is now, one for each brief (at most
+    /// `AgentTeam.most`), and shows them in the chat. They are on their way when this returns.
+    @discardableResult
+    public func startTeam(_ briefs: [AgentTeam.Brief]) async -> AgentTeam {
+        let team = AgentTeam(parent: store, lead: self, briefs: briefs, firstNumber: agentsMade + 1)
+        agentsMade += team.runs.count
+        teams.append(team)
+        let names = team.runs.count == 1 ? "1 agent" : "\(team.runs.count) agents"
+        entries.append(Entry(kind: .agents, text: "Started \(names)", team: team))
+        await team.start()
+        return team
+    }
+
+    /// The agent the lead or the person means by an id such as `agent-2`.
+    func agent(_ id: String) -> (team: AgentTeam, run: AgentRun)? {
+        for team in teams.reversed() {
+            if let run = team.run(id) { return (team, run) }
+        }
+        return nil
+    }
+
     // MARK: Talking
 
     /// Sends what the person typed, with what they pointed at (by default everything held in
@@ -297,6 +341,7 @@ public final class AssistantSession: Identifiable {
 
     /// Stops the answer in progress.
     public func stop() {
+        for team in teams { team.stopAll() }
         guard isWorking else { return }
         holdsQueue = true
         if starting != nil {
@@ -335,6 +380,7 @@ public final class AssistantSession: Identifiable {
     /// window closed. A message sent afterwards opens a new line, which starts the
     /// conversation over with the model.
     public func close() {
+        for team in teams { team.close() }
         chat += 1
         starting?.cancel()
         starting = nil
@@ -360,6 +406,7 @@ public final class AssistantSession: Identifiable {
     /// Stops the line to the model and nothing else: no batch is settled and no undo step
     /// ends. For letting a chat go when `close` was not called first.
     func stopLine() {
+        for team in teams { team.close() }
         starting?.cancel()
         starting = nil
         transport?.onMessage = nil
@@ -370,6 +417,8 @@ public final class AssistantSession: Identifiable {
 
     /// Forgets the conversation. The document keeps every change made so far.
     public func newChat() {
+        for team in teams { team.close() }
+        teams = []
         chat += 1
         starting?.cancel()
         starting = nil
@@ -555,6 +604,7 @@ public final class AssistantSession: Identifiable {
             transport?.send(answer)
             timing.enter(.waiting, at: now())
             status = "Working…"
+            onProgress?()
         case "model":
             answeringModel = (message["model"] as? String).map(Model.name(of:))
         case "fast":

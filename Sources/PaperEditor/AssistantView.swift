@@ -317,6 +317,8 @@ private struct AssistantEntryRow: View {
                 }
             }
             .buttonStyle(.link)
+        case .agents:
+            if let team = entry.team { AgentTeamView(team: team) }
         case .signIn:
             AssistantRow(symbol: "person.crop.circle.badge.exclamationmark") {
                 VStack(alignment: .leading, spacing: AssistantStyle.iconGap) {

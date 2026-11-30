@@ -445,7 +445,7 @@ case "assistant":
             case .assistant: print(entry.text)
             case .action: print("  * \(entry.text)")
             case .problem, .signIn: print("  ! \(entry.text)")
-            case .notice, .changes: print("  - \(entry.text)")
+            case .notice, .changes, .agents: print("  - \(entry.text)")
             }
             if let timing = entry.timing { print("  ⏱ \(timing)") }
         }
