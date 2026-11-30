@@ -24,7 +24,7 @@ struct AgentTeamView: View {
                     AgentCard(team: team, run: run)
                 }
             }
-            if team.documentMoved, !team.isWorking {
+            if team.mode == .variations, team.documentMoved, !team.isWorking {
                 AssistantRow(symbol: "info.circle") {
                     Text("The document has changed since these began. Applying one replaces it; Undo brings it back.")
                 }
@@ -36,7 +36,8 @@ struct AgentTeamView: View {
         let count = team.runs.count
         let working = team.runs.count { $0.state == .working }
         let agents = count == 1 ? "1 agent" : "\(count) agents"
-        return working > 0 ? "\(agents), \(working) working on private copies" : "\(agents) finished"
+        let what = team.mode == .parts ? "building parts" : "working on private copies"
+        return working > 0 ? "\(agents), \(working) \(what)" : "\(agents) finished"
     }
 }
 
@@ -75,10 +76,19 @@ private struct AgentCard: View {
             HStack(spacing: AssistantStyle.iconGap) {
                 if run.state == .working {
                     Button("Stop") { run.stop() }
+                } else if team.mode == .parts {
+                    if let part = team.parts[run.id] {
+                        Label(part, systemImage: "square.on.square.dashed")
+                            .foregroundStyle(AssistantStyle.dim)
+                            .lineLimit(1)
+                            .help("Its part is the component “\(part)” in this document.")
+                    }
                 } else {
                     Button("Apply") { team.apply(run) }
                         .disabled(!run.hasChanges || team.applied == run.id)
                         .help("Put this agent's prototype in place of the document. One Undo takes it back.")
+                }
+                if run.state != .working {
                     Button("Open") { team.open(run) }
                         .help("Open this agent's prototype as a new document")
                 }

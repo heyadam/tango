@@ -295,3 +295,114 @@ import Testing
         #expect(chats.newChat() === chats.current)
     }
 }
+
+/// A build split into parts: each agent's piece comes back as a component.
+@Suite struct AssistantPartsTests {
+    private func make(_ store: DocumentStore) -> (AssistantSession, () -> [FakeTransport]) {
+        var made: [FakeTransport] = []
+        let session = AssistantSession(store: store) {
+            let transport = FakeTransport()
+            made.append(transport)
+            return transport
+        }
+        session.agents = true
+        return (session, { made })
+    }
+
+    /// Plays an agent that builds a part: a view with a child, and a tap on the child that
+    /// counts, so the part has patches and a cable of its own.
+    private func buildPart(_ transport: FakeTransport, named name: String, done: Bool = true) {
+        let operations: [[String: Any]] = [
+            ["op": "add_view", "kind": "view", "name": name, "ref": "part", "properties": ["size": ["width": 200, "height": 80]]],
+            ["op": "add_view", "kind": "view", "name": "Knob", "ref": "knob", "parent": "part"],
+            ["op": "add_patch", "kind": "interaction", "ref": "touch", "view": "knob"],
+            ["op": "add_patch", "kind": "counter", "ref": "count"],
+            ["op": "connect", "from": "touch", "output": "tap", "to": "count", "input": "increase"],
+        ]
+        transport.onMessage?(["type": "tool_call", "id": "call-1", "name": "edit_document", "input": ["operations": operations]])
+        if done {
+            transport.onMessage?(["type": "text", "delta": "Built \(name)."])
+            transport.onMessage?(["type": "done"])
+        }
+    }
+
+    @Test func eachPartComesBackAsAComponentTheLeadCanPlace() async throws {
+        let undo = UndoManager()
+        undo.groupsByEvent = false
+        let store = DocumentStore()
+        store.undoManager = undo
+        let before = store.fullDocument
+        let (lead, transports) = make(store)
+        await lead.send("Build a player")
+        undo.beginUndoGrouping()
+        let agents = [["name": "Player Bar", "brief": "The bar."], ["name": "Volume", "brief": "The slider."], ["name": "Idle", "brief": "Nothing."]]
+        transports()[0].onMessage?(["type": "tool_call", "id": "call-1", "name": "run_agents", "input": ["agents": agents, "mode": "parts"]])
+        await eventually { transports().count == 4 && transports()[3].sent("user").count == 1 }
+        let team = try #require(lead.teams.first)
+        #expect(team.mode == .parts)
+        let told = try #require(transports()[1].sent("user").first?["text"] as? String)
+        #expect(told.contains("one view named \"Player Bar\"") && told.contains("The bar."))
+
+        buildPart(transports()[1], named: "Player Bar")
+        buildPart(transports()[2], named: "Volume")
+        // Nothing arrives until all have finished, and one that built nothing hands nothing over.
+        #expect(store.fullDocument == before)
+        transports()[3].onMessage?(["type": "text", "delta": "Nothing to do."])
+        transports()[3].onMessage?(["type": "done"])
+
+        #expect(store.fullDocument.components.map(\.name) == ["Player Bar", "Volume"])
+        // The person's views are as they were: the lead places the parts.
+        #expect(store.fullDocument.screen == before.screen)
+        let bar = try #require(store.fullDocument.components.first)
+        #expect(bar.root.flattened.contains { $0.name == "Knob" })
+        #expect(bar.graph.patches.map(\.kind).sorted() == ["counter", "interaction"] && bar.graph.connections.count == 1)
+        #expect(team.parts == ["agent-1": "Player Bar", "agent-2": "Volume"])
+
+        let result = try #require(transports()[0].sent("tool_result").first)
+        let text = try #require(result["text"] as? String)
+        #expect(text.contains("Its part is now the component \"Player Bar\" in the document: place it with insert_component."))
+        #expect(text.contains("agent-3 \"Idle\": done, changed nothing") && text.contains("Its part was not added to the document: it added no view."))
+
+        // The lead places one, and the whole answer is undone together from the chat.
+        let place: [[String: Any]] = [["op": "insert_component", "component": "Player Bar"]]
+        transports()[0].onMessage?(["type": "tool_call", "id": "call-2", "name": "edit_document", "input": ["operations": place]])
+        #expect(transports()[0].sent("tool_result").last?["isError"] as? Bool == false)
+        #expect(store.document.screen.children.map(\.name) == ["Player Bar"])
+        transports()[0].onMessage?(["type": "done"])
+        undo.endUndoGrouping()
+        let changes = try #require(lead.entries.last)
+        #expect(changes.kind == .changes && changes.changes?.before == before)
+        undo.undo()
+        #expect(store.fullDocument == before)
+
+        // What it placed runs: the part's patches came along.
+        undo.redo()
+        #expect(ViewerSnapshot.png(of: store.runtimeDocument, assets: store.assets, registry: store.registry) != nil)
+    }
+
+    @Test func aPartNamedLikeAComponentThatIsThereIsRenamedAndAFailedAgentHandsNothingOver() async throws {
+        let store = DocumentStore()
+        let (lead, transports) = make(store)
+        let first = await lead.startTeam([AgentTeam.Brief(name: "Card", brief: "A card.")], mode: .parts)
+        buildPart(transports()[0], named: "Card")
+        #expect(try first.merge(first.runs[0]) == "Card")
+        // Asked again, it is the same component, not a second copy.
+        #expect(try first.merge(first.runs[0]) == "Card")
+        #expect(store.fullDocument.components.count == 1)
+
+        let second = await lead.startTeam([
+            AgentTeam.Brief(name: "Card", brief: "Another card."), AgentTeam.Brief(name: "Chart", brief: "A chart."),
+        ], mode: .parts)
+        buildPart(transports()[1], named: "Card")
+        buildPart(transports()[2], named: "Chart", done: false)
+        transports()[2].onMessage?(["type": "error", "message": "Overloaded."])
+        transports()[2].onMessage?(["type": "done"])
+        #expect(second.runs.map(\.state) == [.done, .failed])
+        #expect(try second.merge(second.runs[0]) == "Card 2")
+        #expect(store.fullDocument.components.map(\.name) == ["Card", "Card 2"])
+        #expect(throws: AgentTeam.MergeProblem.self) {
+            try AgentTeam(parent: store, lead: lead, briefs: [AgentTeam.Brief(name: "Empty", brief: "x")], mode: .parts)
+                .merge(AgentTeam(parent: store, lead: lead, briefs: [AgentTeam.Brief(name: "Empty", brief: "x")]).runs[0])
+        }
+    }
+}

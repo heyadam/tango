@@ -250,8 +250,10 @@ public final class AssistantSession: Identifiable {
     /// Starts agents on copies of the document as it is now, one for each brief (at most
     /// `AgentTeam.most`), and shows them in the chat. They are on their way when this returns.
     @discardableResult
-    public func startTeam(_ briefs: [AgentTeam.Brief], whenIdle: ((AgentTeam) -> Void)? = nil) async -> AgentTeam {
-        let team = AgentTeam(parent: store, lead: self, briefs: briefs, firstNumber: agentsMade + 1)
+    public func startTeam(
+        _ briefs: [AgentTeam.Brief], mode: AgentTeam.Mode = .variations, whenIdle: ((AgentTeam) -> Void)? = nil
+    ) async -> AgentTeam {
+        let team = AgentTeam(parent: store, lead: self, briefs: briefs, mode: mode, firstNumber: agentsMade + 1)
         // Listening before any of them starts: they can all stop before the last has begun.
         if let whenIdle { team.onIdle = { [weak team] in team.map(whenIdle) } }
         agentsMade += team.runs.count
@@ -299,13 +301,14 @@ public final class AssistantSession: Identifiable {
                 answered = true
                 team.onIdle = nil
                 guard chat == self.chat else { return }
-                var report = Self.report(team.runs)
+                var report = Self.report(team.runs, parts: self.handOver(team))
                 if briefs.count > team.runs.count {
                     report.text += "\nOnly \(AgentTeam.most) agents work at once: the other briefs were not started."
                 }
                 self.answer(call, report)
             }
-            let team = await startTeam(briefs, whenIdle: finish)
+            let mode = AgentTeam.Mode(rawValue: input["mode"] as? String ?? "") ?? .variations
+            let team = await startTeam(briefs, mode: mode, whenIdle: finish)
             // None of them may ever have got going, as when no line could open.
             if !team.isWorking { finish(team) }
         }
@@ -313,7 +316,30 @@ public final class AssistantSession: Identifiable {
 
     /// What agents made, for the lead: each one's id, state and own account, then their
     /// pictures in the same order.
-    static func report(_ runs: [AgentRun]) -> AssistantToolResult {
+    /// Adds each finished agent's part to the document as a component, as one change of the
+    /// answer in progress. What became of each, by the agent's id; empty for variations.
+    private func handOver(_ team: AgentTeam) -> [AgentRun.ID: String] {
+        guard team.mode == .parts else { return [:] }
+        var said: [AgentRun.ID: String] = [:]
+        let before = store.fullDocument
+        store.holdTransaction()
+        for run in team.runs where run.state == .done {
+            do {
+                let name = try team.merge(run)
+                said[run.id] = "Its part is now the component \"\(name)\" in the document: place it with insert_component."
+            } catch {
+                said[run.id] = "Its part was not added to the document: \(error.text)."
+            }
+        }
+        store.releaseTransaction(AssistantToolbox(store: store).editName)
+        if store.fullDocument != before {
+            if turnBefore == nil { turnBefore = before }
+            turnSteps += 1
+        }
+        return said
+    }
+
+    static func report(_ runs: [AgentRun], parts: [AgentRun.ID: String] = [:]) -> AssistantToolResult {
         var lines: [String] = []
         var images: [Data] = []
         for run in runs {
@@ -325,6 +351,7 @@ public final class AssistantSession: Identifiable {
                 line += ". Picture \(images.count)."
             }
             if !run.summary.isEmpty { line += "\n  " + run.summary.replacingOccurrences(of: "\n", with: "\n  ") }
+            if let part = parts[run.id] { line += "\n  " + part }
             lines.append(line)
         }
         let done = runs.count { $0.state == .done }

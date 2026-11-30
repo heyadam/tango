@@ -112,6 +112,18 @@ public final class AgentTeam: Identifiable, Equatable {
         }
     }
 
+    /// What the agents are for.
+    public enum Mode: String, Equatable {
+        /// Each makes its own version of the whole prototype; one is chosen.
+        case variations
+        /// Each builds one piece, which comes back as a component for the lead to place.
+        case parts
+    }
+
+    public let mode: Mode
+    /// The component each agent's part became in the open document, by the agent's id.
+    public private(set) var parts: [AgentRun.ID: String] = [:]
+
     /// How many agents work at once, in one team.
     public static let most = 6
 
@@ -129,7 +141,8 @@ public final class AgentTeam: Identifiable, Equatable {
 
     /// Makes the agents, each with a copy of `parent` as it is now and a conversation set as
     /// `lead` is (its model, how hard it thinks, how fast). Briefs past `most` are left out.
-    init(parent: DocumentStore, lead: AssistantSession, briefs: [Brief], firstNumber: Int = 1) {
+    init(parent: DocumentStore, lead: AssistantSession, briefs: [Brief], mode: Mode = .variations, firstNumber: Int = 1) {
+        self.mode = mode
         self.parent = parent
         base = parent.fullDocument
         runs = briefs.prefix(Self.most).enumerated().map { index, brief in
@@ -161,7 +174,10 @@ public final class AgentTeam: Identifiable, Equatable {
     func start() async {
         let count = runs.count
         // Each line opens beside the others: none waits for another's setup.
-        let sends = runs.map { run in Task { await run.send(Self.message(for: run.brief, among: count)) } }
+        let mode = self.mode
+        let sends = runs.map { run in
+            Task { await run.send(Self.message(for: run.brief, among: count, part: mode == .parts ? run.name : nil)) }
+        }
         for send in sends { await send.value }
     }
 
@@ -181,16 +197,86 @@ public final class AgentTeam: Identifiable, Equatable {
     }
 
     /// What an agent is told: its brief, and that it works alone on a copy.
-    static func message(for brief: String, among count: Int) -> String {
-        """
-        You are one of \(count) agents working at the same time, each on a private copy of this prototype. \
-        Nobody can answer questions while you work, so decide for yourself and build it whole. \
-        Look at the prototype when you are done and fix what is off. \
-        End with two or three sentences on what you built and how it differs from the starting point.
+    static func message(for brief: String, among count: Int, part: String? = nil) -> String {
+        let opening = """
+            You are one of \(count) agents working at the same time, each on a private copy of this prototype. \
+            Nobody can answer questions while you work, so decide for yourself and build it whole. \
+            Look at the prototype when you are done and fix what is off.
+            """
+        guard let part else {
+            return """
+                \(opening) \
+                End with two or three sentences on what you built and how it differs from the starting point.
 
-        Your brief:
-        \(brief)
-        """
+                Your brief:
+                \(brief)
+                """
+        }
+        return """
+            \(opening)
+
+            You build one part of a larger prototype; the other agents build the other parts. \
+            Build yours as one view named "\(part)", added directly to the screen, with every \
+            view of it nested inside and its patches working. Leave everything that was already \
+            there as it is. When you finish, that view is lifted out as a component named \
+            "\(part)" and handed to the lead, which places it: a cable from your part to \
+            anything outside it becomes a port the component publishes, so publish what the \
+            lead will need to drive it or to hear from it. \
+            End with two or three sentences on what you built and the ports it publishes.
+
+            Your brief:
+            \(brief)
+            """
+    }
+
+    // MARK: Parts
+
+    /// Why an agent's part could not be handed over.
+    struct MergeProblem: Error, Equatable {
+        var text: String
+    }
+
+    /// Lifts what an agent added to its copy out as a component and adds that component to
+    /// the open document, with the components and files it is made of. Returns its name
+    /// there. The open document's views are not touched: the lead places the component.
+    @discardableResult
+    func merge(_ run: AgentRun) throws(MergeProblem) -> String {
+        if let name = parts[run.id] { return name }
+        let copy = run.store
+        while copy.scope != nil { copy.exitComponent() }
+        // What it added: the views that are new, under a view that was there before.
+        let known = Set(base.screen.flattened.map(\.id))
+        var added: [LayerID: [LayerID]] = [:]
+        func walk(_ layer: Layer) {
+            for child in layer.children {
+                if known.contains(child.id) { walk(child) } else { added[layer.id, default: []].append(child.id) }
+            }
+        }
+        walk(copy.fullDocument.screen)
+        guard let chosen = added.max(by: { $0.value.count < $1.value.count })?.value else {
+            throw MergeProblem(text: "it added no view")
+        }
+        copy.selectedLayers = Set(chosen)
+        guard let id = copy.createComponentFromSelection(named: run.name), var definition = copy.fullDocument.component(id) else {
+            throw MergeProblem(text: "what it added is not something a component can hold (a screen cannot go inside one)")
+        }
+        // The components it is made of that the open document does not have yet.
+        var inner: [ComponentDefinition] = []
+        var wanted = definition.root.flattened.compactMap { $0.component?.id }
+        while let next = wanted.popLast() {
+            guard parent.fullDocument.component(next) == nil, !inner.contains(where: { $0.id == next }),
+                  let found = copy.fullDocument.component(next) else { continue }
+            inner.append(found)
+            wanted += found.root.flattened.compactMap { $0.component?.id }
+        }
+        definition.name = parent.uniqueComponentName(run.name)
+        var assets = parent.assets
+        for (name, data) in copy.assets where assets[name] == nil { assets[name] = data }
+        if assets.count != parent.assets.count { parent.assets = assets }
+        let all = inner + [definition]
+        parent.apply("Add Agent’s Component") { $0.components.append(contentsOf: all) }
+        parts[run.id] = definition.name
+        return definition.name
     }
 
     // MARK: Taking an agent's work
@@ -247,6 +333,10 @@ enum AgentTools {
                             "required": ["name", "brief"],
                         ] as [String: Any],
                     ] as [String: Any],
+                    "mode": [
+                        "type": "string", "enum": ["variations", "parts"],
+                        "description": "variations (the default): each agent makes its own version of the whole prototype, to choose between. parts: each agent builds one piece, named by its `name`, which comes back as a component in the document for you to place with insert_component.",
+                    ] as [String: Any],
                 ],
                 "required": ["agents"],
             ] as [String: Any]
@@ -293,6 +383,14 @@ enum AgentTools {
         color and type, motion, how it responds to touch), not the same request reworded. A \
         brief stands alone: say what to build, what to keep as it is, and what would make it \
         good. Name each agent by its direction.
+        - `run_agents` with `mode: "parts"` splits one large build: when what is asked for has \
+        several pieces that stand on their own (a player bar, a chart, a card stack, a tab \
+        bar), give each to an agent. Each piece comes back as a component in the document, \
+        named as you named its agent; you then place each with `insert_component` and cable \
+        the ports they publish. Say in each brief the size it should be, the look they share \
+        (colors, type, corner radii), and which values it must take in or give out, so the \
+        pieces fit. Build the screen they go on yourself, before or after. Not worth it for \
+        fewer than three pieces or for pieces that depend on each other's insides.
         - Agents start from the document as it is when you call `run_agents`, so make any \
         edits they all share first. Do not edit the document while they work.
         - When they finish, look at the pictures. `message_agent` sends one a follow-up, to fix \
