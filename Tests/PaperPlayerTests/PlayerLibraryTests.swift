@@ -160,6 +160,49 @@ import PaperModel
         #expect(library.entries.count == 1)
     }
 
+    /// iOS copies a file opened from another app into Documents/Inbox: once kept, the copy
+    /// goes, so the phone does not hold every prototype twice. One opened elsewhere stays.
+    @Test func theInboxCopyOfAnOpenedFileIsDeletedOnceKept() async throws {
+        let root = folder()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let inbox = root.appendingPathComponent("Documents/Inbox", isDirectory: true)
+        let library = PlayerLibrary(folder: root.appendingPathComponent("Prototypes"), inbox: inbox) { _, _ in }
+        let copy = inbox.appendingPathComponent("Sunset Scrubber.tango")
+        try FileManager.default.createDirectory(at: inbox, withIntermediateDirectories: true)
+        let package = Gallery.item("video")!.package()
+        try package.write(to: copy)
+        let entry = try #require(library.add(fileAt: copy))
+        await library.written()
+        #expect(!FileManager.default.fileExists(atPath: copy.path))
+        let kept = try #require(library.package(for: entry))
+        #expect(kept.document == package.document)
+        #expect(kept.assets == package.assets)
+
+        // One made with a newer tango is kept, to open after the app is updated.
+        let future = inbox.appendingPathComponent("Future.tango")
+        try FileManager.default.createDirectory(at: future, withIntermediateDirectories: true)
+        try Data(#"{"version": 99}"#.utf8).write(to: future.appendingPathComponent("document.json"))
+        #expect(library.add(fileAt: future) == nil)
+        await library.written()
+        #expect(FileManager.default.fileExists(atPath: future.path))
+
+        // One that cannot be read at all is no use to anyone.
+        let broken = inbox.appendingPathComponent("Broken.tango")
+        try FileManager.default.createDirectory(at: broken, withIntermediateDirectories: true)
+        try Data("not json".utf8).write(to: broken.appendingPathComponent("document.json"))
+        #expect(library.add(fileAt: broken) == nil)
+        await library.written()
+        #expect(!FileManager.default.fileExists(atPath: broken.path))
+
+        // Not the inbox: not the library's to delete.
+        let elsewhere = root.appendingPathComponent("Documents/Inbox Elsewhere/Card.tango")
+        try FileManager.default.createDirectory(at: elsewhere.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Gallery.item("card")!.package().write(to: elsewhere)
+        #expect(library.add(fileAt: elsewhere) != nil)
+        await library.written()
+        #expect(FileManager.default.fileExists(atPath: elsewhere.path))
+    }
+
     @Test func idsThatLoseCharactersAreNotOneFile() {
         #expect(PlayerLibrary.fileName(for: "ab") == "ab")
         #expect(PlayerLibrary.fileName(for: "4F0C-uuid") == "4F0C-uuid")

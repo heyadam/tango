@@ -50,7 +50,7 @@ struct WelcomeView: View {
             Spacer(minLength: 36)
             WelcomeMark()
                 .frame(width: 104, height: 104)
-            Text("Tango")
+            Text("tango")
                 .font(.system(size: 34, weight: .bold))
                 .padding(.top, 18)
             Text("Version \(Self.version)")
@@ -105,16 +105,23 @@ struct WelcomeView: View {
             List(entries, selection: $selection) { entry in
                 WelcomeRow(entry: entry)
                     .tag(entry.id)
-                    .contextMenu {
-                        if case .recent(let recent) = entry {
-                            Button("Open") { open(entry) }
-                            Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([recent.url]) }
-                        }
-                    }
             }
             .listStyle(.sidebar)
             .scrollContentBackground(.hidden)
-            .contextMenu(forSelectionType: WelcomeEntry.ID.self) { _ in } primaryAction: { ids in
+            // One menu for the list, for the rows clicked or selected: a menu of a row's own
+            // would compete with it.
+            .contextMenu(forSelectionType: WelcomeEntry.ID.self) { ids in
+                let chosen = ids.compactMap { id in entries.first { $0.id == id } }
+                if !chosen.isEmpty {
+                    Button("Open") { chosen.forEach(open) }
+                    let files = chosen.compactMap { entry -> URL? in
+                        if case .recent(let recent) = entry { recent.url } else { nil }
+                    }
+                    if !files.isEmpty {
+                        Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting(files) }
+                    }
+                }
+            } primaryAction: { ids in
                 ids.compactMap { id in entries.first { $0.id == id } }.forEach(open)
             }
             .onKeyPress(.return) {
@@ -352,6 +359,7 @@ struct WelcomeRow: View {
 @MainActor final class WelcomeThumbnails {
     static let shared = WelcomeThumbnails()
     private var cache: [String: NSImage] = [:]
+    static let mostPictures = 200
 
     func picture(for entry: WelcomeEntry) async -> NSImage? {
         let key: String
@@ -364,7 +372,10 @@ struct WelcomeRow: View {
         let package: DocumentPackage
         switch entry {
         case .recent(let recent):
-            guard let read = try? DocumentPackage(contentsOf: recent.url) else { return nil }
+            // Read off the main thread: a package with movies in it is large.
+            let url = recent.url
+            guard let read = await Task.detached(priority: .utility, operation: { try? DocumentPackage(contentsOf: url) }).value
+            else { return nil }
             package = read
         case .example(let item):
             package = item.package()
@@ -375,6 +386,10 @@ struct WelcomeRow: View {
         ) else { return nil }
         let image = NSImage(size: bitmap.size)
         image.addRepresentation(bitmap)
+        // A file saved again has a new picture; the old ones for it go.
+        let prefix = entry.id + "@"
+        if key.hasPrefix(prefix) { cache = cache.filter { !$0.key.hasPrefix(prefix) } }
+        if cache.count >= Self.mostPictures { cache.removeAll() }
         cache[key] = image
         return image
     }

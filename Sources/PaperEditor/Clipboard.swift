@@ -9,8 +9,47 @@ public struct DocumentFragment: Codable, Sendable {
     public var nodes: [PatchNode] = []
     public var connections: [Connection] = []
     public var components: [ComponentDefinition] = []
+    /// The document's files the copied views show (pictures, movies, models), so they
+    /// come along into another document. Absent in what older versions copied.
+    public var assets: [String: Data]?
 
     public var isEmpty: Bool { layers.isEmpty && nodes.isEmpty }
+
+    /// The properties whose text names a file of the document. Only these: a label that
+    /// happens to read `photo.png` is words, not a reference.
+    static let assetProperties: [LayerProperty] = [.image, .video]
+
+    /// The asset names `layers` refer to: a picture or movie property, or a scene's model.
+    static func assetNames(in layers: [Layer], among names: Set<String>) -> Set<String> {
+        var found: Set<String> = []
+        func visit(_ layer: Layer) {
+            for property in assetProperties {
+                if case let .text(text)? = layer.properties[property], names.contains(text) { found.insert(text) }
+            }
+            for object in layer.scene?.objects ?? [] {
+                if let model = object.model, names.contains(model) { found.insert(model) }
+            }
+            layer.children.forEach(visit)
+        }
+        layers.forEach(visit)
+        return found
+    }
+
+    /// Every reference to an asset in `renamed` changed to its new name.
+    static func renaming(_ layer: Layer, _ renamed: [String: String]) -> Layer {
+        var copy = layer
+        for property in assetProperties {
+            if case let .text(text)? = copy.properties[property], let new = renamed[text] { copy.properties[property] = .text(new) }
+        }
+        if var scene = copy.scene {
+            for index in scene.objects.indices {
+                if let model = scene.objects[index].model, let new = renamed[model] { scene.objects[index].model = new }
+            }
+            copy.scene = scene
+        }
+        copy.children = copy.children.map { renaming($0, renamed) }
+        return copy
+    }
 }
 
 extension DocumentStore {
@@ -32,8 +71,10 @@ extension DocumentStore {
 
     private func fragment(ofLayers ids: Set<LayerID>, with free: [PatchNode]) -> DocumentFragment {
         let screen = document.screen
-        let chosen = ids.filter { id in
-            id != screen.id && !screen.path(to: id).dropLast().contains { ids.contains($0.id) }
+        // The screen itself is never copied, so it does not hide the views in it either.
+        let candidates = ids.subtracting([screen.id])
+        let chosen = candidates.filter { id in
+            !screen.path(to: id).dropLast().contains { candidates.contains($0.id) }
         }
         let layers = screen.flattened.filter { chosen.contains($0.id) }
         let inside = Set(layers.flatMap { $0.flattened.map(\.id) })
@@ -57,10 +98,13 @@ extension DocumentStore {
             layer.children.forEach(collect)
         }
         layers.forEach(collect)
+        let components = fullDocument.components.filter { used.contains($0.id) }
+        let named = DocumentFragment.assetNames(in: layers + components.map(\.root), among: Set(assets.keys))
         return DocumentFragment(
             layers: layers, nodes: nodes,
             connections: document.graph.connections.filter { ids.contains($0.to.node) },
-            components: fullDocument.components.filter { used.contains($0.id) }
+            components: components,
+            assets: named.isEmpty ? nil : assets.filter { named.contains($0.key) }
         )
     }
 
@@ -68,9 +112,41 @@ extension DocumentStore {
     /// Cables from patches outside the fragment are kept when those patches exist here.
     @discardableResult
     public func insert(_ fragment: DocumentFragment, actionName: String = "Paste") -> Bool {
-        guard let copied = insertCopy(fragment, into: containerForNewViews.id, home: openView, actionName: actionName) else { return false }
-        if !copied.layers.isEmpty { selectedLayers = Set(copied.layers) }
-        if !copied.nodes.isEmpty { selectedNodes = Set(copied.nodes) }
+        var fragment = fragment
+        // What cannot be pasted here (a component into itself) changes nothing, files included.
+        guard !fragment.isEmpty, fragment.components.allSatisfy(canInsert) else { return false }
+        // Files the views show come along; one whose name is taken here by other bytes
+        // comes under a new name, and the copied views say that name.
+        var added: [String] = []
+        let before = Set(assets.keys)
+        if let carried = fragment.assets, !carried.isEmpty {
+            var renamed: [String: String] = [:]
+            for (name, data) in carried.sorted(by: { $0.key < $1.key }) {
+                let given = addAsset(data, named: name)
+                if given != name { renamed[name] = given }
+                added.append(given)
+            }
+            if !renamed.isEmpty {
+                fragment.layers = fragment.layers.map { DocumentFragment.renaming($0, renamed) }
+                for index in fragment.components.indices {
+                    fragment.components[index].root = DocumentFragment.renaming(fragment.components[index].root, renamed)
+                }
+            }
+        }
+        guard let copied = insertCopy(fragment, into: containerForNewViews.id, home: openView, actionName: actionName) else {
+            // Refused after all: the files brought for it go again.
+            for name in added where !before.contains(name) { assets[name] = nil }
+            return false
+        }
+        // Only what shows at this level is selected: the copied views (not the views
+        // inside them) and the patches kept here, never those kept inside a copied view.
+        let tops = Set(copied.layers)
+        let made = Set(copied.nodes)
+        let document = self.document
+        let level = openContainer
+        let shown = document.graph.nodes.filter { made.contains($0.id) && document.shows($0, in: level) }
+        if !tops.isEmpty { selectedLayers = tops }
+        if !shown.isEmpty { selectedNodes = Set(shown.map(\.id)) }
         return true
     }
 
@@ -156,16 +232,39 @@ extension DocumentStore {
 
     // MARK: Pasteboard
 
-    func copyToPasteboard(_ fragment: DocumentFragment) {
-        guard !fragment.isEmpty, let data = try? JSONEncoder().encode(fragment) else { return }
-        let pasteboard = NSPasteboard.general
+    /// Puts `fragment` on the pasteboard. False when there was nothing to put there.
+    @discardableResult
+    func copyToPasteboard(_ fragment: DocumentFragment) -> Bool {
+        guard !fragment.isEmpty, let data = try? JSONEncoder().encode(fragment) else { return false }
+        let pasteboard = self.pasteboard
         pasteboard.clearContents()
         pasteboard.setData(data, forType: Self.pasteboardType)
+        return true
+    }
+
+    /// Cut: copies the selected patches and deletes them, but only when something was
+    /// copied. A patch bound to a view (an Interaction) cannot be copied without its view,
+    /// and is not deleted as if it had been. False when nothing happened.
+    @discardableResult
+    func cutSelectedPatches() -> Bool {
+        let fragment = fragmentOfSelectedPatches()
+        guard copyToPasteboard(fragment) else { return false }
+        // Only what went to the pasteboard is deleted: a patch bound to a view left behind
+        // (or the screen's own patch) stays.
+        let copiedViews = Set(fragment.layers.map(\.id))
+        let copiedNodes = Set(fragment.nodes.map(\.id))
+        let doomed = selectedNodes.filter { id in
+            guard let node = document.graph.node(id) else { return false }
+            if node.kind == PatchKind.view { return node.layerID.map(copiedViews.contains) ?? false }
+            return copiedNodes.contains(id)
+        }
+        deletePatches(doomed)
+        return true
     }
 
     @discardableResult
     func pasteFromPasteboard() -> Bool {
-        guard let data = NSPasteboard.general.data(forType: Self.pasteboardType),
+        guard let data = pasteboard.data(forType: Self.pasteboardType),
               let fragment = try? JSONDecoder().decode(DocumentFragment.self, from: data)
         else { return false }
         return insert(fragment)

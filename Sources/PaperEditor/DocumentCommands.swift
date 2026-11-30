@@ -174,7 +174,7 @@ extension DocumentStore {
     /// Makes a view a stack, a grid, a scroll view or a plain view again. Its patch, its
     /// cables and its children stay.
     public func convert(_ id: LayerID, to type: ViewType) {
-        guard let layer = document.layer(id), layer.kind == .view, layer.type != type,
+        guard let layer = document.layer(id), layer.kind == .view, !layer.isPage, layer.type != type,
               DocumentStore.convertibleTypes.contains(type) else { return }
         apply("Change to \(type.displayName)") { document in
             // A patch whose ports were chosen shows a new scene's usual ports too.
@@ -206,6 +206,13 @@ extension DocumentStore {
                 if type == .scrollView { view.set(.clips, .bool(true)) }
             }
         }
+    }
+
+    /// Whether a screen is among the selected views: it cannot be grouped, made into a
+    /// component, ungrouped or changed into another kind of view.
+    public var selectionHasScreen: Bool {
+        let document = self.document
+        return selectedLayers.contains { document.layer($0)?.isPage == true }
     }
 
     func uniqueLayerName(_ base: String) -> String {
@@ -501,7 +508,8 @@ extension DocumentStore {
         guard let first = chosen.first, let parent = screen.parent(of: first) else { return nil }
         let members = parent.children.filter { chosen.contains($0.id) }
         // Only siblings can be grouped. Grouping some of a mixed selection would be a surprise.
-        guard members.count == chosen.count else { return nil }
+        // A screen is never put inside anything.
+        guard members.count == chosen.count, !members.contains(where: \.isPage) else { return nil }
         guard !members.isEmpty, let topIndex = parent.children.lastIndex(where: { chosen.contains($0.id) }) else { return nil }
 
         let bounds = members
@@ -563,7 +571,7 @@ extension DocumentStore {
     /// Replaces a group with its children, keeping them where they appear.
     public func ungroup(_ id: LayerID) {
         let outer = document.screen.parent(of: id).flatMap { $0.id == document.screen.id ? nil : $0.id }
-        guard let group = document.layer(id), group.kind == .view,
+        guard let group = document.layer(id), group.kind == .view, !group.isPage,
               let parent = document.screen.parent(of: id),
               let index = parent.children.firstIndex(where: { $0.id == id })
         else { return }
@@ -697,7 +705,10 @@ extension DocumentStore {
         case .size: inputs = [ViewInput(.width), ViewInput(.height)]
         default: inputs = [ViewInput(property)]
         }
-        for input in inputs where !showsPort(input, of: layer) { setPort(input, of: layer, shown: true) }
+        // Showing X and Y (or W and H) is one step to undo, not two.
+        transaction("Show Port") {
+            for input in inputs where !showsPort(input, of: layer) { setPort(input, of: layer, shown: true) }
+        }
         selectedNodes = [node.id]
         revealNode = node.id
         return node.id
@@ -1300,7 +1311,7 @@ extension DocumentStore {
         let chosen = selectedLayers.filter { $0 != screen.id }
         guard let first = chosen.first, let parent = screen.parent(of: first) else { return nil }
         let members = parent.children.filter { chosen.contains($0.id) }
-        guard members.count == chosen.count else { return nil }
+        guard members.count == chosen.count, !members.contains(where: \.isPage) else { return nil }
         guard !members.isEmpty, let topIndex = parent.children.lastIndex(where: { chosen.contains($0.id) }) else { return nil }
         let registry = self.registry
         let graph = document.graph

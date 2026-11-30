@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import PaperEngine
 
@@ -71,6 +72,18 @@ public enum AssistantProvider: String, CaseIterable, Identifiable, Sendable {
             model: model.rawValue, sendsPictures: seesPictures, sendsEffort: model.provider != .local,
             dialect: model.provider.dialect
         ))
+    }
+
+    /// What a line to this model was opened with that only a new line can change: for Claude,
+    /// whether it answers on this Mac's login or a key, and which key (by a hash, never the key
+    /// itself). Nil for everyone else, whose line reads the saved key on every request.
+    static func credentials(
+        for model: AssistantSession.Model, keys: AIKeys = .shared, defaults: UserDefaults = .standard
+    ) -> String? {
+        guard model.provider == .claude else { return nil }
+        guard AssistantSettings.claudeUsesKey(defaults) else { return "account" }
+        guard let key = keys.key(account: AssistantProvider.claude.keyAccount) else { return "key:none" }
+        return "key:" + SHA256.hash(data: Data(key.utf8)).prefix(8).map { String(format: "%02x", $0) }.joined()
     }
 
     /// The line a chat with this model talks over.

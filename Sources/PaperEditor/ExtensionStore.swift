@@ -8,15 +8,19 @@ import PaperModel
 /// or removing one here changes it for every document.
 @Observable
 public final class ExtensionStore {
+    /// Extension packages opened from the Finder, waiting for the Extensions window to ask
+    /// about each in turn.
+    public var pendingOpens: [URL] = []
+
     /// The app's own: the folder in Application Support.
     public static let shared: ExtensionStore = {
         let store = ExtensionStore(directory: ExtensionStore.defaultDirectory, vault: KeychainVault())
         // What scripts say arrives from whatever thread ran them.
         ExtensionLog.shared.observe { Task { @MainActor in store.logRevision += 1 } }
-        // An extension that is being written is read again as its files are saved.
-        store.watcher = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { _ in
-            Task { @MainActor in await store.refreshLinkedInBackground() }
-        }
+        // An extension that is being written is read again as its files are saved: a timer
+        // runs while one is linked, and only then.
+        store.watchesLinked = true
+        store.syncWatcher()
         return store
     }()
 
@@ -73,6 +77,21 @@ public final class ExtensionStore {
         var linked: String?
     }
     @ObservationIgnored fileprivate var watcher: Timer?
+    @ObservationIgnored fileprivate var watchesLinked = false
+
+    /// Starts the timer that looks at linked folders when there are some, and stops it when
+    /// there are none, so an app with nothing linked does not wake every second.
+    fileprivate func syncWatcher() {
+        guard watchesLinked else { return }
+        if linkedFolders.isEmpty {
+            watcher?.invalidate()
+            watcher = nil
+        } else if watcher == nil {
+            watcher = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
+                Task { @MainActor in await self?.refreshLinkedInBackground() }
+            }
+        }
+    }
     @ObservationIgnored private var linkedSignature = ""
     @ObservationIgnored private var records: [String: Record] = [:]
     @ObservationIgnored private var stateFile: SettingsFile
@@ -102,7 +121,26 @@ public final class ExtensionStore {
         revision += 1
     }
 
+    /// Renames folders installed under the package's old name to the new one, so each
+    /// extension is found at `folder(for:)`. One already there under the new name wins.
+    private func renameLegacyFolders() {
+        let files = FileManager.default
+        guard let children = try? files.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles])
+        else { return }
+        for child in children where PaperExtension.legacyFileExtensions.contains(child.pathExtension.lowercased()) {
+            let renamed = child.deletingPathExtension().appendingPathExtension(PaperExtension.fileExtension)
+            // A copy under the new name already wins: the old one goes, or uninstalling the
+            // new one would bring it back.
+            if files.fileExists(atPath: renamed.path) {
+                try? files.removeItem(at: child)
+            } else {
+                try? files.moveItem(at: child, to: renamed)
+            }
+        }
+    }
+
     private func load() {
+        renameLegacyFolders()
         let (read, problem) = stateFile.read([String: Record].self)
         records = read ?? [:]
         stateProblem = problem.map { "Extensions: \($0.localizedDescription)" }
@@ -126,7 +164,7 @@ public final class ExtensionStore {
             failed.append(Broken(name: child.lastPathComponent, message: "Settings that could not be read, kept in case they are wanted. The app no longer uses this file.", url: child))
         }
         for child in children.sorted(by: { $0.lastPathComponent < $1.lastPathComponent })
-        where child.pathExtension == PaperExtension.fileExtension {
+        where PaperExtension.isPackage(child) {
             do {
                 let package = try PaperExtension(contentsOf: child)
                 // A folder is known by the id inside it; one copied in under another name
@@ -161,6 +199,7 @@ public final class ExtensionStore {
         installed = found.sorted { $0.package.name.localizedCaseInsensitiveCompare($1.package.name) == .orderedAscending }
         broken = failed
         linkedSignature = signatureOfLinked()
+        syncWatcher()
     }
 
     /// What the linked folders hold, in a form that changes when any file in them does.
@@ -265,7 +304,8 @@ public final class ExtensionStore {
         return Installed(
             package: package, isEnabled: record.enabled,
             source: record.source.map { URL(fileURLWithPath: $0) },
-            problems: package.problems()
+            // A script is run to see that it loads only once the extension is switched on.
+            problems: package.problems(runningScripts: record.enabled)
         )
     }
 
@@ -332,6 +372,12 @@ public final class ExtensionStore {
             records = previousRecords
             throw error
         }
+        // A copy left under the package's old name goes too, or the next load would rename
+        // it back in.
+        for legacy in PaperExtension.legacyFileExtensions {
+            let old = directory.appendingPathComponent("\(id).\(legacy)", isDirectory: true)
+            if FileManager.default.fileExists(atPath: old.path) { try? FileManager.default.removeItem(at: old) }
+        }
         let folder = folder(for: id)
         if FileManager.default.fileExists(atPath: folder.path) {
             do {
@@ -381,6 +427,8 @@ public final class ExtensionStore {
         do {
             try save()
             installed[index].isEnabled = enabled
+            // Switched off, its scripts were never run to check them: now they may be.
+            if enabled { installed[index].problems = installed[index].package.problems() }
             revision += 1
         } catch {
             records = previousRecords

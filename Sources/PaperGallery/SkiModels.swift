@@ -359,7 +359,7 @@ public enum SkiModels {
 
         public var obj: String {
             func f(_ v: Double) -> String { String(format: "%.4f", v) }
-            var lines = ["# Made by Tango for the Ski Track 3D example."]
+            var lines = ["# Made by tango for the Ski Track 3D example."]
             lines.reserveCapacity(points.count * 2 + triangles.count + 2)
             for p in points { lines.append("v \(f(p.x)) \(f(p.y)) \(f(p.z))") }
             for n in normals { lines.append("vn \(f(n.x)) \(f(n.y)) \(f(n.z))") }

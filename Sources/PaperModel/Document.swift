@@ -61,8 +61,20 @@ public struct Document: Codable, Hashable, Sendable {
 
     // MARK: Serialization
 
-    public enum LoadError: Error, Equatable {
+    public enum LoadError: Error, Equatable, LocalizedError {
         case unsupportedVersion(Int)
+
+        public var errorDescription: String? {
+            switch self {
+            case .unsupportedVersion: "This prototype was made with a newer version of tango."
+            }
+        }
+
+        public var recoverySuggestion: String? {
+            switch self {
+            case .unsupportedVersion: "Update tango to open it."
+            }
+        }
     }
 
     public func encoded() throws -> Data {
@@ -340,14 +352,21 @@ extension Document {
         /// then taken.
         mutating func take(_ spot: Point2, height: Double) -> Point2 {
             var place = PatchGrid.snap(spot)
+            // Every move goes strictly down, onto the grid line at or below the patch it
+            // clears (rounding to the nearest could land above it and match it again forever,
+            // when it sits off the grid), and stops if a number is too large to move further.
             var moved = true
-            while moved {
+            var passes = 0
+            while moved, passes <= taken.count + 1 {
                 moved = false
+                passes += 1
                 for other in taken
                 where abs(other.origin.x - place.x) < PatchGrid.nodeWidth + PatchGrid.gap
                     && place.y < other.origin.y + other.height + PatchGrid.gap
                     && other.origin.y < place.y + height + PatchGrid.gap {
-                    place.y = PatchGrid.snap(other.origin.y + other.height + PatchGrid.gap)
+                    let below = PatchGrid.snapUp(other.origin.y + other.height + PatchGrid.gap)
+                    guard below.isFinite, below > place.y else { continue }
+                    place.y = below
                     moved = true
                 }
             }

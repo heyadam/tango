@@ -90,6 +90,10 @@ struct DeviceLinkPanel: View {
                 if case let .failed(reason) = link.state {
                     Label(reason, systemImage: "exclamationmark.triangle").foregroundStyle(.red)
                 }
+                if case .waiting = link.state {
+                    Label("Waiting for the local network. If macOS asks, allow tango to find devices on it (System Settings > Privacy & Security > Local Network).", systemImage: "hourglass")
+                        .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                }
                 if let problem = link.problem {
                     Label(problem, systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
                         .fixedSize(horizontal: false, vertical: true)

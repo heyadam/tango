@@ -1592,6 +1592,9 @@ public final class Runtime {
     /// Moves every video's playhead on by `dt` and puts it on the resolved tree: a change
     /// to `time` jumps there, a playing video advances at its rate, and at an end it starts
     /// over or stops. Returns whether any is moving or just reached an end.
+    /// The fastest a video plays, either way.
+    public static let maxVideoRate = 16.0
+
     private func advanceVideos(dt: Double) -> Bool {
         func finite(_ value: Double) -> Double { value.isFinite ? value : 0 }
         var moving = false
@@ -1599,7 +1602,9 @@ public final class Runtime {
             let hit = ResolvedLayer.Hit(layer: node.id, instance: node.instance)
             let source = node.value(.video).textValue
             let asked = finite(node.value(.time).numberValue)
-            let rate = finite(node.value(.playbackRate).numberValue)
+            // As fast as a player goes (`VideoPlayer.maxRate`), so the playhead here keeps
+            // with the picture, and a far rate does not overflow the time.
+            let rate = Runtime.videoRate(node.value(.playbackRate).numberValue)
             let playing = node.value(.playing).boolValue && !source.isEmpty && !unplayableVideos.contains(source)
             let duration = videoDurations[source]
             var state = videos[hit] ?? VideoState(time: asked, asked: asked)
@@ -1619,6 +1624,8 @@ public final class Runtime {
             }
             let advancing = playing && !state.stopped && rate != 0
             if advancing { state.time += dt * rate }
+            // A time that is not a number cannot be wrapped round the duration.
+            if !state.time.isFinite { state.time = state.time.clampedFinite }
             var ended = false
             if let duration {
                 let loops = node.value(.loops).boolValue
@@ -1709,7 +1716,8 @@ public final class Runtime {
             context.replies = (scriptReplies.removeValue(forKey: node) ?? []).map(\.reply)
             evaluateLoop(&context)
             for asked in context.requests { send(asked, for: definition, node: node, row: 0) }
-            outputs[index] = context.outputs
+            let defaults = nodes[index].ports.outputs.map(\.defaultValue)
+            outputs[index] = context.outputs.map { Self.fitted($0, to: defaults) }
             states[index] = [context.state]
             wantsFrame[index] = context.wantsNextFrame
             return
@@ -1748,13 +1756,27 @@ public final class Runtime {
             definition.evaluate(&context)
             effects.append(contentsOf: context.effects)
             for asked in context.requests { send(asked, for: definition, node: node, row: row) }
-            rows[row] = context.outputs
+            // A patch hands back one value per output it was compiled with, whatever it did
+            // (a script can declare other outputs on another run): every reader indexes them.
+            rows[row] = Self.fitted(context.outputs, to: defaults)
             rowStates[row] = context.state
             wants = wants || context.wantsNextFrame
         }
         outputs[index] = rows
         states[index] = rowStates
         wantsFrame[index] = wants
+    }
+
+    /// A video's playback rate as both the playhead here and the player follow it: a rate
+    /// that is not a number stands still, and any other is held to ±`maxVideoRate`.
+    public static func videoRate(_ asked: Double) -> Double {
+        asked.isFinite ? asked.clampedFinite(-maxVideoRate...maxVideoRate) : 0
+    }
+
+    /// `row` with exactly as many values as `defaults`: the missing ones are the defaults.
+    static func fitted(_ row: [Value], to defaults: [Value]) -> [Value] {
+        guard row.count != defaults.count else { return row }
+        return defaults.indices.map { $0 < row.count ? row[$0] : defaults[$0] }
     }
 
     /// Hands a patch's request to the host, remembering whose it is for the answer.

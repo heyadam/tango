@@ -56,6 +56,12 @@ struct LayerSidebar: View {
                 }
                 // With screens, what is beside them in the device floats over all of them.
                 let floating = open.children.filter { !$0.isPage }
+                if store.openView != nil, open.children.isEmpty {
+                    Text("Nothing is inside \(open.name) yet. Draw a view on the Canvas while it is open to put one here.")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                        .selectionDisabled()
+                }
                 ForEach(floating.reversed()) { child in
                     LayerRow(store: store, layer: child, renaming: $renaming).tag(child.id)
                 }
@@ -128,7 +134,7 @@ struct LayerSidebar: View {
                 Button("Group", systemImage: "folder.badge.plus") {
                     store.groupSelectedLayers()
                 }
-                .disabled(store.selectedLayers.subtracting([store.document.screen.id]).isEmpty)
+                .disabled(store.selectedLayers.subtracting([store.document.screen.id]).isEmpty || store.selectionHasScreen)
                 .help("Put the selected views in a new view")
             }
         }
@@ -339,11 +345,12 @@ struct LayerRow: View {
                     let members = store.selectedLayers.contains(layer.id) ? store.selectedLayers : [layer.id]
                     if let group = store.groupViews(members) { store.selectedLayers = [group] }
                 }
+                .disabled(layer.isPage)
                 if layer.kind.canHaveChildren, layer.component == nil {
                     Button("Step Into in Graph") { store.open(layer.id) }
                         .disabled(store.openContainer.id == layer.id)
                 }
-                if layer.kind == .view {
+                if layer.kind == .view, !layer.isPage {
                     Menu("Change To") {
                         ForEach(DocumentStore.convertibleTypes, id: \.self) { type in
                             Button(type.displayName) { store.convert(layer.id, to: type) }

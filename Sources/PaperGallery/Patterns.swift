@@ -56,7 +56,7 @@ extension SampleDocuments {
         button.properties[.opacity] = .number(0.35)
         let screen = Layer(name: "Screen", kind: .screen, properties: [
             .fill: .color(S.paper),
-        ], children: [badge, title, subtitle, field, greeting, S.hint("Click the field and type a name", symbol: "keyboard", y: 704), button])
+        ], children: [badge, title, subtitle, field, greeting, S.hint(S.pointing(mac: "Click the field and type a name", touch: "Tap the field and type a name"), symbol: "keyboard", y: 704), button])
 
         var b = Builder(screen: screen)
         let input = b.attach("textInput", to: field.id, at: Point2(x: 48, y: 96))
@@ -119,7 +119,7 @@ extension SampleDocuments {
         ], children: [row])
         let screen = Layer(name: "Screen", kind: .screen, properties: [
             .fill: .color(S.paper),
-        ], children: S.header("8 people", "Contacts") + [field, glass, list, S.hint("Click Search and type, say, “ra”", symbol: "keyboard")])
+        ], children: S.header("8 people", "Contacts") + [field, glass, list, S.hint(S.pointing(mac: "Click Search and type, say, “ra”", touch: "Tap Search and type, say, “ra”"), symbol: "keyboard")])
 
         var b = Builder(screen: screen)
         let names = b.add("splitText", at: Point2(x: 48, y: 96), name: "Names", inputs: [
@@ -417,7 +417,7 @@ extension SampleDocuments {
             photo,
             S.text("Caption", "Fingers move, zoom and turn the picture at once. Let go and it springs back.",
                    at: Point2(x: 40, y: 540), size: 15, color: S.secondary, width: S.device.width - 80, height: 44, align: "Center"),
-            S.hint("Drag it; hold Option to pinch and twist", symbol: "hand.pinch.fill"),
+            S.hint(S.pointing(mac: "Drag it; hold Option to pinch and twist", touch: "Drag it; pinch and twist with two fingers"), symbol: "hand.pinch.fill"),
         ])
 
         var b = Builder(screen: screen)
@@ -497,7 +497,7 @@ extension SampleDocuments {
         ], children: [buttonLabel])
         let screen = Layer(name: "Screen", kind: .screen, properties: [
             .fill: .color(S.paper),
-        ], children: S.header("Pricing", "Go Further") + [plan, button, S.hint("Point at the button without clicking", symbol: "cursorarrow")])
+        ], children: S.header("Pricing", "Go Further") + [plan, button, S.hint(S.pointing(mac: "Point at the button without clicking", touch: "Point at the button with a pointer"), symbol: "cursorarrow")])
 
         var b = Builder(screen: screen)
         let hover = b.attach("hover", to: button.id, at: Point2(x: 48, y: 96))
@@ -713,6 +713,10 @@ extension SampleDocuments {
 
 /// The prototypes that ship with the app, for the gallery, `papertool` and `Examples/`.
 public struct GalleryItem: Identifiable, Sendable {
+    /// Whether it only works with a pointer that hovers (a mouse or trackpad), which a
+    /// phone's touch screen does not have: the iPhone player leaves it out.
+    public var needsHoveringPointer: Bool { id == "hover" }
+
     public enum Section: String, Sendable, CaseIterable {
         /// Finished-looking prototypes where shaders, glass and motion work together.
         case showcase = "Showcase"

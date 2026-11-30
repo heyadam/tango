@@ -6,7 +6,7 @@ import UniformTypeIdentifiers
 
 extension UTType {
     /// An extension: a package directory with `extension.json` and what it names.
-    public nonisolated static let paperExtension = UTType(exportedAs: "com.tango.extension", conformingTo: .package)
+    public nonisolated static let tangoExtension = UTType(exportedAs: "com.tango.extension", conformingTo: .package)
 }
 
 /// Holds security-scoped access to a user-selected URL from when it is picked until the
@@ -424,7 +424,7 @@ public struct ExtensionManagerView: View {
                 .help("Install an extension from a folder, or use one from its folder while you write it")
             }
         }
-        .fileImporter(isPresented: $importing, allowedContentTypes: [.paperExtension, .folder], allowsMultipleSelection: false) { result in
+        .fileImporter(isPresented: $importing, allowedContentTypes: [.tangoExtension, .folder], allowsMultipleSelection: false) { result in
             // Whether to link is decided here and then forgotten: a picker that was
             // cancelled must not decide what the next one, or a drop, does.
             let links = linking
@@ -433,6 +433,9 @@ public struct ExtensionManagerView: View {
         } onCancellation: {
             linking = false
         }
+        // Opened from the Finder: one review at a time, the next when this one closes.
+        .onChange(of: extensions.pendingOpens, initial: true) { reviewNextOpened() }
+        .onChange(of: review == nil) { reviewNextOpened() }
         .dropDestination(for: URL.self) { urls, _ in
             guard let url = urls.first else { return false }
             // What is dropped is installed. Linking is asked for by name.
@@ -466,6 +469,11 @@ public struct ExtensionManagerView: View {
     }
 
     /// Reads the folder at `url` and asks before installing it or linking it.
+    private func reviewNextOpened() {
+        guard review == nil, !extensions.pendingOpens.isEmpty else { return }
+        open(extensions.pendingOpens.removeFirst(), links: false)
+    }
+
     private func open(_ url: URL, links: Bool) {
         let access = SecurityScopedAccess(url)
         do {

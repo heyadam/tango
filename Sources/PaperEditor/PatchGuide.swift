@@ -119,7 +119,7 @@ public struct PatchGuide: Sendable {
             tags: ["picture", "photo", "bitmap", "png", "jpeg", "img", "uiimageview", "asset", "avatar", "thumbnail"]
         ),
         .symbol: PatchGuide(
-            "Draws an icon in a color and at a weight: an SF Symbol by name, such as heart.fill or chevron.right, or an icon from Lucide (lucide:heart) or Google's Material Symbols (material:home, material-rounded:favorite.fill). Lucide ships with Tango; a Material glyph is fetched the first time it is used and then kept in the document.",
+            "Draws an icon in a color and at a weight: an SF Symbol by name, such as heart.fill or chevron.right, or an icon from Lucide (lucide:heart) or Google's Material Symbols (material:home, material-rounded:favorite.fill). Lucide ships with tango; a Material glyph is fetched the first time it is used and then kept in the document.",
             tip: "Swap between heart and heart.fill with an If patch driven by a Switch to make a like button.",
             tags: ["icon", "glyph", "sf symbols", "sfsymbol", "chevron", "pictogram", "emoji", "lucide", "material symbols", "material icons"]
         ),
@@ -961,7 +961,7 @@ public struct PatchGuide: Sendable {
 
     static let media: [String: PatchGuide] = [
         "icon": PatchGuide(
-            "Names an icon for a Symbol view's Symbol input, from SF Symbols, Lucide or Google's Material Symbols (Outlined, Rounded or Sharp). Lucide's 2,000 icons ship with Tango and draw offline; a Material glyph is fetched from Google the first time it is used and kept in the document, so it then shows offline and on iPhone. The Symbol view's Weight sets Lucide's line width and Material's weight; its Fill is the color.",
+            "Names an icon for a Symbol view's Symbol input, from SF Symbols, Lucide or Google's Material Symbols (Outlined, Rounded or Sharp). Lucide's 2,000 icons ship with tango and draw offline; a Material glyph is fetched from Google the first time it is used and kept in the document, so it then shows offline and on iPhone. The Symbol view's Weight sets Lucide's line width and Material's weight; its Fill is the color.",
             tip: "A Switch into Filled, and Symbol into a Symbol view, for a like button that fills when tapped.",
             inputs: [
                 "set": "Which set: SF Symbols, Lucide, Material Symbols, Material Symbols Rounded or Material Symbols Sharp.",

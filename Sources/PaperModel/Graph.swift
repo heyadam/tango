@@ -46,6 +46,8 @@ public enum PatchGrid {
     public static let unit = 12.0
 
     public static func snap(_ value: Double) -> Double { (value / unit).rounded() * unit }
+    /// The grid line at or after `value`.
+    public static func snapUp(_ value: Double) -> Double { (value / unit).rounded(.up) * unit }
 
     public static func snap(_ point: Point2) -> Point2 {
         Point2(x: snap(point.x), y: snap(point.y))

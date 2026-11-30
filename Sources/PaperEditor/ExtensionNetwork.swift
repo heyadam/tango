@@ -150,7 +150,7 @@ public nonisolated enum ExtensionNetwork {
             }
             outgoing.setValue(text, forHTTPHeaderField: name)
         }
-        outgoing.setValue("Tango", forHTTPHeaderField: "User-Agent")
+        outgoing.setValue("tango", forHTTPHeaderField: "User-Agent")
         // A program on this Mac that takes requests from other programs (this app's own
         // agent server is one) can tell by this that the request is not one of those.
         if local { outgoing.setValue("null", forHTTPHeaderField: "Origin") }

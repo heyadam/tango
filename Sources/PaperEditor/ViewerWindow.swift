@@ -17,11 +17,18 @@ final class ViewerPanelController: NSObject, NSWindowDelegate {
     private var wantsShown = true
     private var artboardSize = Size2(width: 390, height: 844)
     private var hasPlaced = false
+    /// How many times in a row the Viewer has waited for its document window to appear.
+    private(set) var visibilityRetries = 0
+    /// A window just attached may not be on screen yet: look again a few times, and after
+    /// that wait for it to say it is (occlusion, main window, unhide), never spinning.
+    static let visibilityRetryLimit = 10
 
     var viewerView: ViewerView { viewer }
     var viewerPanel: NSPanel { panel }
 
     private static let autosaveName = "TangoViewer"
+    /// Marks the Viewer's window, so the menus know it stands for its document.
+    static let panelIdentifier = NSUserInterfaceItemIdentifier("TangoViewerPanel")
 
     init(store: DocumentStore, keys: ExtensionKeys? = nil) {
         self.store = store
@@ -38,6 +45,7 @@ final class ViewerPanelController: NSObject, NSWindowDelegate {
         )
         super.init()
         panel.title = "Viewer"
+        panel.identifier = Self.panelIdentifier
         panel.isReleasedWhenClosed = false
         panel.isFloatingPanel = true
         panel.hidesOnDeactivate = true
@@ -75,7 +83,7 @@ final class ViewerPanelController: NSObject, NSWindowDelegate {
             store.isRecording = false
             Task { @MainActor [viewer, panel] in
                 guard let movie = await viewer.stopRecording() else {
-                    NSSound.beep()
+                    Self.alert("Could not finish the recording", "The movie could not be written.")
                     return
                 }
                 let save = NSSavePanel()
@@ -108,9 +116,18 @@ final class ViewerPanelController: NSObject, NSWindowDelegate {
                 try viewer.startRecording(to: url)
                 store.isRecording = true
             } catch {
-                NSSound.beep()
+                Self.alert("Could not start recording", error.localizedDescription)
             }
         }
+    }
+
+    private static func alert(_ title: String, _ detail: String) {
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = title
+        alert.informativeText = detail
+        alert.addButton(withTitle: "OK")
+        alert.runModal()
     }
 
     /// Moves a recorded movie into `destination` atomically, preserving any existing file at
@@ -162,11 +179,16 @@ final class ViewerPanelController: NSObject, NSWindowDelegate {
             for name in [
                 NSWindow.didBecomeMainNotification, NSWindow.didResignMainNotification,
                 NSWindow.didMiniaturizeNotification, NSWindow.didDeminiaturizeNotification,
-                NSWindow.willCloseNotification,
+                NSWindow.willCloseNotification, NSWindow.didChangeOcclusionStateNotification,
             ] {
                 center.addObserver(self, selector: #selector(hostStateChanged), name: name, object: window)
             }
+            for name in [NSApplication.didHideNotification, NSApplication.didUnhideNotification] {
+                center.removeObserver(self, name: name, object: nil)
+                center.addObserver(self, selector: #selector(hostStateChanged), name: name, object: nil)
+            }
         }
+        visibilityRetries = 0
         syncVisibility()
     }
 
@@ -205,6 +227,20 @@ final class ViewerPanelController: NSObject, NSWindowDelegate {
         if hasPlaced { panel.setFrameTopLeftPoint(NSPoint(x: panel.frame.minX, y: top)) }
     }
 
+    /// Moves the panel back onto a screen when it is partly off one (a display unplugged,
+    /// a smaller one since it was saved), shrinking it if it is taller than the screen.
+    private func keepOnScreen(near host: NSWindow) {
+        guard let visible = (panel.screen ?? host.screen ?? NSScreen.main)?.visibleFrame else { return }
+        var frame = panel.frame
+        if frame.height > visible.height {
+            let ratio = frame.width / max(frame.height, 1)
+            frame.size = NSSize(width: (visible.height * ratio).rounded(), height: visible.height)
+        }
+        frame.origin.x = min(max(frame.minX, visible.minX), visible.maxX - frame.width)
+        frame.origin.y = min(max(frame.minY, visible.minY), visible.maxY - frame.height)
+        if frame != panel.frame { panel.setFrame(frame, display: false) }
+    }
+
     private func place(over host: NSWindow) {
         guard !hasPlaced else { return }
         hasPlaced = true
@@ -221,17 +257,27 @@ final class ViewerPanelController: NSObject, NSWindowDelegate {
             ))
         }
         panel.setFrameAutosaveName(Self.autosaveName)
+        keepOnScreen(near: host)
     }
 
     private func syncVisibility() {
+        // Put away by the person: a recording under way ends, and is offered to be saved.
+        if !store.showsViewer, viewer.isRecording { toggleRecording() }
         guard let host, wantsShown, !host.isMiniaturized else {
             hide()
             return
         }
-        guard host.isVisible else {
-            DispatchQueue.main.async { [weak self] in self?.syncVisibility() }
+        // Hidden with the app, or in a tab behind another: nothing shows until the window
+        // says it is back.
+        guard host.isVisible, !NSApp.isHidden else {
+            hide()
+            if !hasPlaced, visibilityRetries < Self.visibilityRetryLimit {
+                visibilityRetries += 1
+                DispatchQueue.main.async { [weak self] in self?.syncVisibility() }
+            }
             return
         }
+        visibilityRetries = 0
         // Another document in front has its own Viewer.
         let mainWindow = NSApp.mainWindow
         if let mainWindow, mainWindow !== host {
@@ -244,6 +290,7 @@ final class ViewerPanelController: NSObject, NSWindowDelegate {
     }
 
     func windowWillClose(_ notification: Notification) {
+        if viewer.isRecording { toggleRecording() }
         viewer.setActive(false)
         store.showsViewer = false
     }

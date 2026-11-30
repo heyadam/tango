@@ -146,6 +146,11 @@ public struct ExtensionManifest: Hashable, Sendable {
     }
 
     static func host(_ host: String, matches pattern: String) -> Bool {
+        // An IPv6 address is the same with or without its brackets.
+        func bare(_ text: String) -> String {
+            text.hasPrefix("[") && text.hasSuffix("]") ? String(text.dropFirst().dropLast()) : text
+        }
+        let host = bare(host), pattern = bare(pattern)
         if pattern.hasPrefix("*.") { return host.hasSuffix(String(pattern.dropFirst())) && host.count > pattern.count - 1 }
         return host == pattern
     }
@@ -425,17 +430,17 @@ extension ExtensionManifest {
 
     /// An extension's id becomes a folder name, so it is kept to what is safe as one.
     public static func isExtensionID(_ text: String) -> Bool {
-        text.count <= 100 && matches(text, #"^[a-z0-9]+([.-][a-z0-9]+)*$"#)
+        text.count <= 100 && matches(text, #"^[a-z0-9]+([.-][a-z0-9]+)*\z"#)
     }
 
-    static func isItemID(_ text: String) -> Bool { text.count <= 64 && matches(text, #"^[A-Za-z][A-Za-z0-9_-]*$"#) }
-    static func isPortID(_ text: String) -> Bool { text.count <= 64 && matches(text, #"^[A-Za-z_][A-Za-z0-9_]*$"#) }
+    static func isItemID(_ text: String) -> Bool { text.count <= 64 && matches(text, #"^[A-Za-z][A-Za-z0-9_-]*\z"#) }
+    static func isPortID(_ text: String) -> Bool { text.count <= 64 && matches(text, #"^[A-Za-z_][A-Za-z0-9_]*\z"#) }
 
     static func isHostPattern(_ text: String) -> Bool {
         // This device by its usual names; other spellings of it are refused below.
         if ["localhost", "127.0.0.1", "::1", "[::1]"].contains(text) { return true }
         guard text.count <= 253,
-              matches(text, #"^(\*\.)?[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$"#)
+              matches(text, #"^(\*\.)?[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+\z"#)
         else { return false }
         // An address written as numbers must be a plain dotted quad, and not this device
         // spelled another way (127.0.0.2, 0.0.0.0, 127.1, 0x7f.1), nor link-local
@@ -457,7 +462,7 @@ extension ExtensionManifest {
     public static func isPath(_ text: String) -> Bool {
         guard !text.isEmpty, text.count <= 200, !text.hasPrefix("/") else { return false }
         return text.split(separator: "/", omittingEmptySubsequences: false).allSatisfy { part in
-            !part.isEmpty && part != "." && part != ".." && !part.hasPrefix(".") && matches(String(part), #"^[A-Za-z0-9 ._@+-]+$"#)
+            !part.isEmpty && part != "." && part != ".." && !part.hasPrefix(".") && matches(String(part), #"^[A-Za-z0-9 ._@+-]+\z"#)
         }
     }
 }
@@ -493,7 +498,15 @@ extension Value {
 
 /// An extension as it is on disk: its manifest and every file in its folder, by path.
 public struct PaperExtension: Hashable, Sendable, Identifiable {
-    public static let fileExtension = "paperextension"
+    public static let fileExtension = "tangoextension"
+    /// What an extension package was called before 1.0. Still read and installed.
+    public static let legacyFileExtensions: Set<String> = ["paperextension"]
+
+    /// Whether `url` names an extension package, by its file extension.
+    public static func isPackage(_ url: URL) -> Bool {
+        let name = url.pathExtension.lowercased()
+        return name == fileExtension || legacyFileExtensions.contains(name)
+    }
     /// A package larger than this, or with more files, is refused.
     public static let largestSize = 50_000_000
     public static let mostFiles = 500

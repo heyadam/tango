@@ -14,13 +14,18 @@ public struct EditorScene: Scene {
     public var body: some Scene {
         DocumentGroup(newDocument: { PaperDocument(package: DocumentPackage(document: .blank())) }) { file in
             EditorView(store: file.document.store, fileURL: file.fileURL)
+                // Revert To gives the document a new store: everything bound to the old one
+                // (canvas, graph, Viewer, assistant) is made again for it.
+                .id(ObjectIdentifier(file.document.store))
+                .keepsWindowOpener()
         }
         .defaultSize(width: 1440, height: 900)
         .commands { EditorCommands() }
 
         // Presented at launch in place of the Open panel a document app would show.
-        Window("Welcome to Tango", id: WelcomeView.windowID) {
+        Window("Welcome to tango", id: WelcomeView.windowID) {
             WelcomeView()
+                .keepsWindowOpener()
                 .toolbar(removing: .title)
                 .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
                 .containerBackground(.thickMaterial, for: .window)
@@ -148,7 +153,7 @@ public struct EditorView: View {
                 }
             }
             // The Viewer is a window of its own, floating over this one.
-            .background(ViewerPane(store: store, extensions: extensions))
+            .background(ViewerPane(store: store, extensions: extensions, coveredBySheet: extensionReview != nil))
             // A paired iPhone gets what the Viewer gets.
             .background(DeviceLinkBridge(
                 store: store, name: documentName, fileURL: fileURL, link: .shared
@@ -228,6 +233,9 @@ public struct EditorView: View {
         )) {
             if let id = store.editingScript, let node = store.document.graph.node(id) {
                 ScriptEditor(store: store, node: node)
+            } else {
+                // The patch went (undo, the assistant) while its script was open.
+                Color.clear.frame(width: 1, height: 1).onAppear { store.editingScript = nil }
             }
         }
         .onAppear {
@@ -238,11 +246,13 @@ public struct EditorView: View {
             // without changing what other windows open with.
             if !store.screens.isEmpty { store.showCanvasForThisDocument() }
         }
-        .onDisappear {
+        // No chat goes on answering, or keeps its Node program, and no agent edits a document,
+        // once its window is gone. Only when it closes: a window tab put behind another
+        // disappears too, and stays open for both.
+        .background(WindowCloseWatcher { [assistant, store] in
             OpenDocuments.shared.close(store)
-            // No chat goes on answering, or keeps its Node program, for a window that is gone.
             assistant.closeAll()
-        }
+        })
         .onChange(of: documentName) { _, name in OpenDocuments.shared.open(store, name: name) }
         .onChange(of: appearsActive) { _, active in
             if active { OpenDocuments.shared.bringToFront(store) }
@@ -291,13 +301,16 @@ private struct PatchPane: View {
 private struct ViewerPane: View {
     let store: DocumentStore
     let extensions: ExtensionStore
+    /// A sheet is up that the floating Viewer would cover.
+    var coveredBySheet = false
 
     var body: some View {
         ViewerWindowBridge(
             store: store, document: store.runtimeDocument,
             restartToken: store.restartToken,
             // The Viewer floats above everything, so it steps aside for the script editor.
-            shown: store.showsViewer && store.editingScript == nil,
+            // and for an extension's review sheet.
+            shown: store.showsViewer && store.editingScript == nil && !coveredBySheet,
             keys: extensions.keys
         )
     }
@@ -331,9 +344,9 @@ struct ScriptEditor: View {
         let interface = Script.interface(of: source)
         VStack(alignment: .leading, spacing: 12) {
             Text(store.title(for: node)).font(.headline)
-            TextEditor(text: $source)
-                .font(.system(.body, design: .monospaced))
-                .autocorrectionDisabled()
+            // The code editor the shader editor uses: no smart quotes or dashes, which
+            // would turn code into something JavaScript cannot read.
+            CodeTextView(text: $source)
                 .frame(minWidth: 560, minHeight: 340)
                 .border(.separator)
             if let error = interface.error {
@@ -459,7 +472,7 @@ struct ComponentMenu: View {
             }
             Divider()
             Button("Create Component from Selection") { store.createComponentFromSelection() }
-                .disabled(store.selectedLayers.subtracting([store.document.screen.id]).isEmpty)
+                .disabled(store.selectedLayers.subtracting([store.document.screen.id]).isEmpty || store.selectionHasScreen)
         }
         .help("Add a component: iOS controls, those of extensions, or your own")
     }
@@ -524,7 +537,19 @@ struct EditorCommands: Commands {
 
     /// The document the commands act on: the focused one, or while the Viewer has focus,
     /// the one it belongs to.
-    private var store: DocumentStore? { focusedStore ?? OpenDocuments.shared.front?.store }
+    /// Nothing but the screen (or nothing) is selected: there is nothing to group.
+    private var hasNoViewsSelected: Bool {
+        guard let store else { return true }
+        return store.selectedLayers.subtracting([store.document.screen.id]).isEmpty
+    }
+
+    private var store: DocumentStore? {
+        if let focusedStore { return focusedStore }
+        // Only the Viewer stands in for its document. With the Welcome, Gallery or
+        // Extensions window (or Settings) in front, the commands act on no document.
+        guard NSApp.keyWindow?.identifier == ViewerPanelController.panelIdentifier else { return nil }
+        return OpenDocuments.shared.front?.store
+    }
 
     var body: some Commands {
         CommandGroup(after: .appSettings) {
@@ -597,10 +622,10 @@ struct EditorCommands: Commands {
                     }
                 }
             }
-            .disabled(store?.selectedLayer?.kind != .view || store?.selectedLayer?.id == store?.document.screen.id)
+            .disabled(store?.selectedLayer?.kind != .view || store?.selectedLayer?.id == store?.document.screen.id || store?.selectedLayer?.isPage == true)
             Button("Group Selection") { store?.groupSelectedLayers() }
                 .keyboardShortcut("g", modifiers: .command)
-                .disabled(store == nil)
+                .disabled(store == nil || store?.selectionHasScreen == true || hasNoViewsSelected)
             Divider()
             Button("Step Into View") {
                 if let store, let layer = store.selectedLayer { store.open(layer.id) }
@@ -637,7 +662,7 @@ struct EditorCommands: Commands {
             }
             Button("Create Component from Selection") { store?.createComponentFromSelection() }
                 .keyboardShortcut("k", modifiers: [.command, .option])
-                .disabled(store == nil)
+                .disabled(store == nil || store?.selectionHasScreen == true || hasNoViewsSelected)
             Divider()
             Button("Edit Selected Component") {
                 if let use = store?.selectedLayer?.component { store?.enterComponent(use.id) }
@@ -718,4 +743,36 @@ struct DevicePicker: View {
         .fixedSize()
         .help("The device the screen is sized for")
     }
+}
+
+/// Calls `closed` when the window this sits in closes, and at no other time.
+struct WindowCloseWatcher: NSViewRepresentable {
+    let closed: () -> Void
+
+    final class Watcher: NSView {
+        var closed: (() -> Void)?
+        private var observer: NSObjectProtocol?
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            guard let window, observer == nil else { return }
+            observer = NotificationCenter.default.addObserver(
+                forName: NSWindow.willCloseNotification, object: window, queue: .main
+            ) { [weak self] _ in
+                MainActor.assumeIsolated { self?.closed?() }
+            }
+        }
+
+        isolated deinit {
+            if let observer { NotificationCenter.default.removeObserver(observer) }
+        }
+    }
+
+    func makeNSView(context: Context) -> Watcher {
+        let watcher = Watcher()
+        watcher.closed = closed
+        return watcher
+    }
+
+    func updateNSView(_ watcher: Watcher, context: Context) { watcher.closed = closed }
 }

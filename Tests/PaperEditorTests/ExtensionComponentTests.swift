@@ -46,7 +46,7 @@ import PaperModel
     @Test func aComponentIsWrittenForAnExtensionAndComesBackWhole() throws {
         let (document, base) = try source()
         let folder = Fixture.Folder()
-        let extensionFolder = folder.url.appendingPathComponent("Kit.paperextension")
+        let extensionFolder = folder.url.appendingPathComponent("Kit.tangoextension")
         try base.write(to: extensionFolder)
         let paths = try ExtensionStore.export(component: "card", of: document, to: extensionFolder)
         // The component, and the document's own component it is made of. Not the iOS Button.
@@ -97,7 +97,7 @@ import PaperModel
     @Test func aPictureOfTheSameNameIsNotOverwritten() throws {
         let (document, base) = try source()
         let folder = Fixture.Folder()
-        let extensionFolder = folder.url.appendingPathComponent("Kit.paperextension")
+        let extensionFolder = folder.url.appendingPathComponent("Kit.tangoextension")
         try base.write(to: extensionFolder)
         _ = try ExtensionStore.export(component: "Badge", of: document, to: extensionFolder)
         try Data(Self.manifest.replacingOccurrences(of: #", "components/Card.json""#, with: "").utf8)
@@ -116,7 +116,7 @@ import PaperModel
     @Test func aFailedAgentInsertLeavesNoPictureOrComponentBehind() throws {
         let (document, base) = try source()
         let folder = Fixture.Folder()
-        let extensionFolder = folder.url.appendingPathComponent("Kit.paperextension")
+        let extensionFolder = folder.url.appendingPathComponent("Kit.tangoextension")
         try base.write(to: extensionFolder)
         _ = try ExtensionStore.export(component: "Card", of: document, to: extensionFolder)
         try Data(Self.manifest.utf8).write(to: extensionFolder.appendingPathComponent(ExtensionManifest.fileName))

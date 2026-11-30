@@ -939,6 +939,8 @@ public final class PatchEditorView: NSView, NSTextFieldDelegate {
     // MARK: Mouse
 
     public override func mouseDown(with event: NSEvent) {
+        // A change still ending (the color picker's) is its own step, not part of this drag.
+        store.beginGesture()
         // AppKit can re-deliver a press late, after its release was already handled.
         // Acting on it would start a second, phantom interaction.
         guard event.timestamp > lastMouseUp else { return }
@@ -1278,8 +1280,12 @@ public final class PatchEditorView: NSView, NSTextFieldDelegate {
             menu.addAction(store.selectedNodes.count > 1 ? "Add \(store.selectedNodes.count) to Assistant" : "Add to Assistant") { [store] in
                 store.addToAssistant()
             }
-            menu.addItem(.separator())
-            menu.addAction("Delete") { [store] in store.deleteSelectedPatches() }
+            // The screen's own patch is the document's root: it cannot be deleted.
+            let rootPatch = store.document.graph.viewNode(layer: store.document.screen.id)?.id
+            if !(store.selectedNodes.count == 1 && store.selectedNodes.first == rootPatch) {
+                menu.addItem(.separator())
+                menu.addAction("Delete") { [store] in store.deleteSelectedPatches() }
+            }
 
         case let .commentTitle(id), let .commentCorner(id):
             menu.addAction("Rename Comment") { [weak self] in
@@ -1346,11 +1352,12 @@ public final class PatchEditorView: NSView, NSTextFieldDelegate {
     public override func scrollWheel(with event: NSEvent) {
         endEditing(commit: true)
         if event.modifierFlags.contains(.command) {
-            zoom(by: 1 + event.scrollingDeltaY * 0.01, around: event)
+            zoom(by: CanvasView.wheelZoomFactor(event), around: event)
         } else {
             hasFramedContent = true
-            pan.x += event.scrollingDeltaX
-            pan.y += event.scrollingDeltaY
+            let step = CanvasView.wheelPanScale(event)
+            pan.x += event.scrollingDeltaX * step
+            pan.y += event.scrollingDeltaY * step
             needsDisplay = true
         }
     }
@@ -1395,12 +1402,32 @@ public final class PatchEditorView: NSView, NSTextFieldDelegate {
     }
 
     @objc func cut(_ sender: Any?) {
-        copy(sender)
-        store.deleteSelectedPatches()
+        if !store.cutSelectedPatches() { NSSound.beep() }
     }
 
     @objc func paste(_ sender: Any?) {
         if !store.pasteFromPasteboard() { NSSound.beep() }
+    }
+
+    @objc public override func selectAll(_ sender: Any?) {
+        store.selectedNodes = Set(store.levelGraph.nodes.map(\.id))
+    }
+
+    @objc func delete(_ sender: Any?) {
+        store.deleteSelectedPatches()
+    }
+
+    public func validateMenuItem(_ item: NSMenuItem) -> Bool {
+        switch item.action {
+        case #selector(copy(_:)), #selector(cut(_:)), #selector(delete(_:)):
+            return !store.selectedNodes.isEmpty
+        case #selector(paste(_:)):
+            return store.pasteboard.data(forType: DocumentStore.pasteboardType) != nil
+        case #selector(selectAll(_:)):
+            return !store.levelGraph.nodes.isEmpty
+        default:
+            return true
+        }
     }
 
     // MARK: Editing values and names
@@ -1505,7 +1532,7 @@ public final class PatchEditorView: NSView, NSTextFieldDelegate {
     public func controlTextDidEndEditing(_ notification: Notification) {
         guard notification.object as? NSTextField === fieldEditor else { return }
         endEditing(commit: true)
-        window?.makeFirstResponder(self)
+        if CanvasView.endedByKey(notification) { window?.makeFirstResponder(self) }
     }
 
     public func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {

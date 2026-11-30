@@ -643,8 +643,11 @@ final class AIService {
         }
         let message = Value.parseJSON(text)?.value(atPath: "error.message")?.textValue ?? ""
         switch status {
-        case 401, 403:
+        case 401:
             return "\(name) refused the API key. Check it in Settings (Command-comma)."
+        case 403:
+            // Forbidden is not always the key: a model the account cannot use, a region.
+            return message.isEmpty ? "\(name) refused the API key. Check it in Settings (Command-comma)." : message
         case 429:
             return message.isEmpty ? "\(name) is receiving too many requests from this key. Try again shortly." : message
         default:

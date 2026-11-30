@@ -411,7 +411,7 @@ struct InputRow: View {
                 DrivenValue(store: store, layerID: layer.id, input: input)
             } else if input.part != nil {
                 NumberField(label: nil, value: input.value(in: layer).numberValue) {
-                    store.setInput(input, of: layer.id, to: .number($0))
+                    store.setInput(input, of: layer.id, to: .number(input.accepting($0)))
                 }
                 .disabled(isPlacedByParent)
                 .help(isPlacedByParent ? "The stack or grid this view is in places it." : "")
@@ -517,13 +517,14 @@ struct InputGroupRow: View {
                 .frame(width: fieldWidth, alignment: .leading)
         } else if input.part != nil {
             let placed = (input.part == .x || input.part == .y) && store.isPlacedByParent(layer.id)
-            NumberField(label: suffix, value: input.value(in: layer).numberValue, width: fieldWidth) {
-                store.setInput(input, of: layer.id, to: .number($0))
+            // Four boxes are too narrow for a letter inside each: their names are in the help.
+            NumberField(label: inputs.count > 2 ? nil : suffix, value: input.value(in: layer).numberValue, width: fieldWidth) {
+                store.setInput(input, of: layer.id, to: .number(input.accepting($0)))
             }
             .disabled(placed)
             .help(placed ? "The stack or grid this view is in places it." : input.name)
         } else if input.type == .number {
-            NumberField(label: suffix, value: input.value(in: layer).numberValue, width: fieldWidth) {
+            NumberField(label: inputs.count > 2 ? nil : suffix, value: input.value(in: layer).numberValue, width: fieldWidth) {
                 store.setProperty(input.property, of: layer.id, to: .number($0))
             }
             .help(input.name)
@@ -697,9 +698,11 @@ struct NumberField: View {
             }
             .frame(width: width)
             .onAppear { draft = Value.format(value) }
-            .onChange(of: value) { _, newValue in
-                if !focused { draft = Value.format(newValue) }
-            }
+            // Changed from elsewhere (undo, a drag on the canvas): the box shows it, also
+            // while it has focus, so leaving it never puts back what was undone.
+            .onChange(of: value) { _, newValue in draft = Value.format(newValue) }
+            // The selection moved on with a number half typed: it still counts.
+            .onDisappear { if focused { apply() } }
     }
 
     private func apply() {
@@ -729,9 +732,8 @@ struct TextValueField: View {
                 if !isFocused, draft != text { commit(draft) }
             }
             .onAppear { draft = text }
-            .onChange(of: text) { _, newValue in
-                if !focused { draft = newValue }
-            }
+            .onChange(of: text) { _, newValue in draft = newValue }
+            .onDisappear { if focused, draft != text { commit(draft) } }
     }
 }
 
@@ -749,6 +751,14 @@ struct ImageField: View {
                 .truncationMode(.middle)
             Spacer(minLength: 0)
             Button("Choose…") { choose() }
+            if !layer.value(.image).textValue.isEmpty {
+                Button("Clear", systemImage: "xmark.circle.fill") {
+                    store.setProperty(.image, of: layer.id, to: .text(""))
+                }
+                .labelStyle(.iconOnly)
+                .buttonStyle(.borderless)
+                .help("Show no picture")
+            }
         }
     }
 
@@ -756,7 +766,7 @@ struct ImageField: View {
         let panel = NSOpenPanel()
         panel.allowedContentTypes = [.image]
         panel.allowsMultipleSelection = false
-        guard panel.runModal() == .OK, let url = panel.url, let data = try? Data(contentsOf: url) else { return }
+        guard panel.runModal() == .OK, let url = panel.url, let data = AssetImport.read(url) else { return }
         store.setProperty(.image, of: layer.id, to: .text(store.addAsset(data, named: url.lastPathComponent)))
     }
 }
@@ -779,7 +789,7 @@ struct VideoField: View {
         let panel = NSOpenPanel()
         panel.allowedContentTypes = VideoFiles.types
         panel.allowsMultipleSelection = false
-        guard panel.runModal() == .OK, let url = panel.url, let data = try? Data(contentsOf: url) else { return }
+        guard panel.runModal() == .OK, let url = panel.url, let data = AssetImport.read(url) else { return }
         store.setProperty(.video, of: layer.id, to: .text(store.addAsset(data, named: url.lastPathComponent)))
     }
 }
@@ -1096,5 +1106,13 @@ enum PatchPortValue {
     static func shown(_ values: [Value], type: PortType) -> String? {
         guard type != .pulse else { return nil }
         return Value.liveSummary(values)
+    }
+}
+
+extension ViewInput {
+    /// What a box for this input stores when given `number`: a width or height is never
+    /// less than nothing.
+    func accepting(_ number: Double) -> Double {
+        part == .width || part == .height ? max(number, 0) : number
     }
 }

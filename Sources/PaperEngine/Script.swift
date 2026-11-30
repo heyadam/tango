@@ -161,15 +161,17 @@ public enum Script {
                 }
             }
             // A script that never ends would stop the whole app, which runs it between
-            // frames. JavaScriptCore ends one that runs past the limit.
-            if watchdog.run({ context.evaluateScript(source) }) { failure = Script.tooLong }
+            // frames. JavaScriptCore ends one that runs past the limit. One cut off at its
+            // top is never entered again: a function it declared may be there, half set up.
+            var cutOff = watchdog.run({ context.evaluateScript(source) })
 
-            let declaredInputs = context.objectForKeyedSubscript("inputs")
-            let declaredOutputs = context.objectForKeyedSubscript("outputs")
-            let function = context.objectForKeyedSubscript("evaluate")
-            evaluate = function?.isObject == true ? function : nil
-            outputsObject = declaredOutputs?.isObject == true ? declaredOutputs : JSValue(newObjectIn: context)
-
+            // Reading what it declared runs its code too (a getter, a Proxy), so that has
+            // the time limit as well.
+            var function: JSValue?
+            var declaredOutputs: JSValue?
+            var keys: (inputs: [String], outputs: [String]) = ([], [])
+            var found = NodePorts(inputs: [], outputs: [])
+            var everyFrame = false
             let capturedObjectKeys = self.objectKeys
             func ports(_ object: JSValue?) -> ([String], [Port]) {
                 guard let object, object.isObject,
@@ -181,18 +183,42 @@ public enum Script {
                 }
                 return (keys, ports)
             }
+            if !cutOff {
+                cutOff = watchdog.run {
+                    let declaredInputs = context.objectForKeyedSubscript("inputs")
+                    declaredOutputs = context.objectForKeyedSubscript("outputs")
+                    function = context.objectForKeyedSubscript("evaluate")
+                    if declared == nil {
+                        let (inKeys, inPorts) = ports(declaredInputs)
+                        let (outKeys, outPorts) = ports(declaredOutputs)
+                        keys = (inKeys, outKeys)
+                        found = NodePorts(inputs: inPorts, outputs: outPorts)
+                    }
+                    everyFrame = context.objectForKeyedSubscript("everyFrame")?.toBool() ?? false
+                }
+            }
+            // A script whose top threw is half set up: its function is not run either.
+            if failure != nil, !cutOff { function = nil }
+            if cutOff {
+                failure = Script.tooLong
+                function = nil
+                everyFrame = false
+                found = NodePorts(inputs: [], outputs: [])
+                keys = ([], [])
+            }
+            evaluate = function?.isObject == true ? function : nil
+            outputsObject = declaredOutputs?.isObject == true ? declaredOutputs : JSValue(newObjectIn: context)
+
             if let declared {
                 inputKeys = declared.inputs.map(\.id)
                 outputKeys = declared.outputs.map(\.id)
                 interface.ports = declared
             } else {
-                let (inKeys, inPorts) = ports(declaredInputs)
-                let (outKeys, outPorts) = ports(declaredOutputs)
-                inputKeys = inKeys
-                outputKeys = outKeys
-                interface.ports = NodePorts(inputs: inPorts, outputs: outPorts)
+                inputKeys = keys.inputs
+                outputKeys = keys.outputs
+                interface.ports = found
             }
-            interface.everyFrame = context.objectForKeyedSubscript("everyFrame")?.toBool() ?? false
+            interface.everyFrame = everyFrame
             if failure == nil, evaluate == nil { failure = "The script needs a function named evaluate." }
             interface.error = failure
             if let failure { report?(failure, true) }
@@ -214,18 +240,20 @@ public enum Script {
             for (key, value) in zip(inputKeys, inputs) {
                 arguments.setObject(Instance.object(from: value, in: context), forKeyedSubscript: key as NSString)
             }
-            for (key, value) in zip(outputKeys, outputs) {
-                // Pulses start each run off; everything else starts where it was.
-                let start = value.type == .pulse ? Value.pulse(false) : value
-                outputsObject.setObject(Instance.object(from: start, in: context), forKeyedSubscript: key as NSString)
-            }
-
             // Each entry into the script has the time limit to itself. One that was cut
             // off leaves the script in no state to go on: it is not entered again.
             var cutOff = false
             func enter(_ body: () -> Void) {
                 guard !cutOff else { return }
                 if watchdog.run(body) { cutOff = true }
+            }
+            // Writing the outputs back can run the script too (a setter, a Proxy).
+            enter {
+                for (key, value) in zip(outputKeys, outputs) {
+                    // Pulses start each run off; everything else starts where it was.
+                    let start = value.type == .pulse ? Value.pulse(false) : value
+                    outputsObject.setObject(Instance.object(from: start, in: context), forKeyedSubscript: key as NSString)
+                }
             }
             if let host {
                 for reply in replies {
@@ -241,6 +269,15 @@ public enum Script {
             enter { evaluate.call(withArguments: [arguments, outputsObject, time]) }
             var taken: String?
             if let host { enter { taken = host.take.call(withArguments: [])?.toString() } }
+            // Reading the outputs back can run the script's code (a getter, a Proxy).
+            var produced: [Value] = []
+            enter {
+                produced = zip(outputKeys, interface.ports.outputs).enumerated().map { index, pair in
+                    let value = Instance.value(from: outputsObject.objectForKeyedSubscript(pair.0), objectKeys: objectKeys)
+                    let fallback = index < outputs.count ? outputs[index] : pair.1.defaultValue
+                    return value.coerced(to: pair.1.type) ?? value.converted(to: pair.1.type, fallback: fallback)
+                }
+            }
             if cutOff {
                 // Running it again every frame would freeze the prototype a quarter second
                 // at a time, so it stays off until the script changes.
@@ -262,11 +299,6 @@ public enum Script {
                         timeout: (item["timeout"] as? Double).flatMap { $0.isFinite ? $0 : nil } ?? 0
                     ))
                 }
-            }
-            let produced = zip(outputKeys, interface.ports.outputs).enumerated().map { index, pair in
-                let produced = Instance.value(from: outputsObject.objectForKeyedSubscript(pair.0), objectKeys: objectKeys)
-                let fallback = index < outputs.count ? outputs[index] : pair.1.defaultValue
-                return produced.coerced(to: pair.1.type) ?? produced.converted(to: pair.1.type, fallback: fallback)
             }
             return (produced, requests)
         }
@@ -291,9 +323,9 @@ public enum Script {
           var toLowerCase = String.prototype.toLowerCase;
           var toUpperCase = String.prototype.toUpperCase;
           var pending = create(null), waiting = 0, next = 1, outbox = [], logs = [];
-          var paper = {};
+          var tango = {};
           function failed(message) { return { ok: false, status: 0, headers: {}, text: "", json: null, error: message }; }
-          paper.fetch = function (url, options) {
+          tango.fetch = function (url, options) {
             options = options || {};
             if (waiting >= \(Script.mostRequests)) return resolvePromise(failed("Too many requests are waiting for an answer."));
             var headers = create(null), given = options.headers || {};
@@ -322,16 +354,18 @@ public enum Script {
             push.call(outbox, request);
             return new PromiseCtor(function (resolve) { pending[token] = resolve; });
           };
-          paper.secret = function (id) { return "\(Script.secretOpen)" + StringCtor(id) + "\(Script.secretClose)"; };
-          paper.log = function () {
+          tango.secret = function (id) { return "\(Script.secretOpen)" + StringCtor(id) + "\(Script.secretClose)"; };
+          tango.log = function () {
             if (logs.length >= 50) return;
             var parts = map.call(arguments, function (item) {
               try { return typeof item === "string" ? item : stringify(item); } catch (error) { return StringCtor(item); }
             });
             push.call(logs, join.call(parts, " "));
           };
-          freeze(paper);
-          defineProperty(globalThis, "paper", { value: paper, writable: false, configurable: false });
+          freeze(tango);
+          defineProperty(globalThis, "tango", { value: tango, writable: false, configurable: false });
+          // Its name before 1.0, so extensions written then keep working.
+          defineProperty(globalThis, "paper", { value: tango, writable: false, configurable: false });
           return [
             function () {
               var payload = create(null);

@@ -38,7 +38,18 @@ public nonisolated final class PaperDocument: ReferenceFileDocument {
     }
 
     public func snapshot(contentType: UTType) throws -> DocumentPackage {
-        latest.withLock { $0 }
+        // A change from a control still waiting to end (the color picker) was registered
+        // when it began. After this save, a further value must be a change of its own, or
+        // the document would look saved with that value only in memory.
+        DispatchQueue.main.async { [weak self] in
+            MainActor.assumeIsolated { self?.endChangesSaved() }
+        }
+        return latest.withLock { $0 }
+    }
+
+    @MainActor private func endChangesSaved() {
+        // Only a control's change waiting to end: a drag under way ends on mouse-up.
+        store.finishPendingChange()
     }
 
     public func fileWrapper(snapshot: DocumentPackage, configuration: WriteConfiguration) throws -> FileWrapper {

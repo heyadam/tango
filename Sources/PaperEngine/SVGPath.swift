@@ -36,8 +36,10 @@ public enum SVGPath {
                 return drewAnything ? path : nil
             }
             let relative = command >= UInt8(ascii: "a")
+            // Numbers are finite, but a relative one added to a far point, or a far control
+            // point reflected, can overflow: it stops at the largest there is.
             func point(_ x: Double, _ y: Double) -> CGPoint {
-                relative ? CGPoint(x: current.x + x, y: current.y + y) : CGPoint(x: x, y: y)
+                relative ? finite(current.x + x, current.y + y) : CGPoint(x: x, y: y)
             }
             var cubic: CGPoint?
             var quad: CGPoint?
@@ -54,12 +56,12 @@ public enum SVGPath {
                 path.addLine(to: current)
             case UInt8(ascii: "h"):
                 guard let x = reader.number() else { return finish(path, drewAnything) }
-                current = CGPoint(x: relative ? current.x + x : x, y: current.y)
+                current = finite(relative ? current.x + x : x, current.y)
                 ensureStarted(path, at: start)
                 path.addLine(to: current)
             case UInt8(ascii: "v"):
                 guard let y = reader.number() else { return finish(path, drewAnything) }
-                current = CGPoint(x: current.x, y: relative ? current.y + y : y)
+                current = finite(current.x, relative ? current.y + y : y)
                 ensureStarted(path, at: start)
                 path.addLine(to: current)
             case UInt8(ascii: "c"):
@@ -74,7 +76,7 @@ public enum SVGPath {
             case UInt8(ascii: "s"):
                 guard let x2 = reader.number(), let y2 = reader.number(), let x = reader.number(), let y = reader.number()
                 else { return finish(path, drewAnything) }
-                let one = lastCubic.map { CGPoint(x: 2 * current.x - $0.x, y: 2 * current.y - $0.y) } ?? current
+                let one = lastCubic.map { finite(2 * current.x - $0.x, 2 * current.y - $0.y) } ?? current
                 let two = point(x2, y2), end = point(x, y)
                 ensureStarted(path, at: start)
                 path.addCurve(to: end, control1: one, control2: two)
@@ -90,7 +92,7 @@ public enum SVGPath {
                 current = end
             case UInt8(ascii: "t"):
                 guard let x = reader.number(), let y = reader.number() else { return finish(path, drewAnything) }
-                let control = lastQuad.map { CGPoint(x: 2 * current.x - $0.x, y: 2 * current.y - $0.y) } ?? current
+                let control = lastQuad.map { finite(2 * current.x - $0.x, 2 * current.y - $0.y) } ?? current
                 let end = point(x, y)
                 ensureStarted(path, at: start)
                 path.addQuadCurve(to: end, control: control)
@@ -118,6 +120,10 @@ public enum SVGPath {
         return finish(path, drewAnything)
     }
 
+    private static func finite(_ x: Double, _ y: Double) -> CGPoint {
+        CGPoint(x: x.clampedFinite, y: y.clampedFinite)
+    }
+
     private static func finish(_ path: CGMutablePath, _ drewAnything: Bool) -> CGPath? {
         drewAnything && !path.isEmpty ? path : nil
     }
@@ -136,7 +142,8 @@ public enum SVGPath {
     ) {
         var rx = abs(rx), ry = abs(ry)
         guard p0 != p1 else { return }
-        guard rx > 0, ry > 0 else { return path.addLine(to: p1) }
+        guard p0.x.isFinite, p0.y.isFinite, p1.x.isFinite, p1.y.isFinite else { return }
+        guard rx > 0, ry > 0, rx.isFinite, ry.isFinite, rotation.isFinite else { return path.addLine(to: p1) }
         let phi = rotation * .pi / 180
         let cosPhi = cos(phi), sinPhi = sin(phi)
         let dx = (p0.x - p1.x) / 2, dy = (p0.y - p1.y) / 2
@@ -165,6 +172,8 @@ public enum SVGPath {
         if !sweep, delta > 0 { delta -= 2 * .pi }
         if sweep, delta < 0 { delta += 2 * .pi }
 
+        // Far radii or ends overflow the squares above: what is not a number is a line.
+        guard [cx, cy, rx, ry, theta, delta].allSatisfy(\.isFinite) else { return path.addLine(to: p1) }
         let transform = CGAffineTransform(translationX: cx, y: cy).rotated(by: phi).scaledBy(x: rx, y: ry)
         path.addArc(center: .zero, radius: 1, startAngle: theta, endAngle: theta + delta, clockwise: delta < 0, transform: transform)
     }

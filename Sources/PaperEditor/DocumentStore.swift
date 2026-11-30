@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import Observation
 import PaperEngine
@@ -294,7 +295,14 @@ public final class DocumentStore {
     }
     @ObservationIgnored private var frameObservers: [ObjectIdentifier: () -> Void] = [:]
     @ObservationIgnored private var framesSinceLiveTick = 0
+    /// Where Copy, Cut and Paste go: the system's, or a private one in tests, so running
+    /// them never replaces what the person copied.
+    @ObservationIgnored public var pasteboard: NSPasteboard = .general
     @ObservationIgnored private var interactiveBase: Document?
+    /// Whether the change under way already has its undo step: one that ends "soon" registers
+    /// it at its first step, so the document is edited at once (closing it asks to save) and
+    /// whatever comes after it is undone after it.
+    @ObservationIgnored private var interactiveRegistered = false
     @ObservationIgnored private var transactionBase: Document?
     @ObservationIgnored private var pendingEnd: Task<Void, Never>?
     @ObservationIgnored private var splitsNextUndo = false
@@ -526,6 +534,7 @@ public final class DocumentStore {
 
     /// Makes one undoable change.
     public func apply(_ actionName: String, _ change: (inout Document) -> Void) {
+        if pendingEnd != nil { finishInteractive() }
         let before = fullDocument
         let after = changing(before, change)
         guard after != before else { return }
@@ -547,6 +556,7 @@ public final class DocumentStore {
     /// components a failed step adopted and the pictures it copied in go too. One undo step,
     /// or part of the transaction that is open. The selection keeps what is still there.
     public func restore(_ snapshot: Snapshot, actionName: String = "Revert") {
+        if pendingEnd != nil { finishInteractive() }
         if assets.count != snapshot.assets.count || assets != snapshot.assets { assets = snapshot.assets }
         guard fullDocument != snapshot.document else { return }
         let before = fullDocument
@@ -584,6 +594,7 @@ public final class DocumentStore {
     @discardableResult
     public func beginTransaction() -> Bool {
         guard transactionBase == nil else { return false }
+        if pendingEnd != nil { finishInteractive() }
         transactionBase = fullDocument
         return true
     }
@@ -628,6 +639,16 @@ public final class DocumentStore {
         if interactiveBase == nil { interactiveBase = fullDocument }
     }
 
+    /// A gesture (a drag on the canvas or in the graph) starts: a change from a control
+    /// still waiting to end is ended now, so the two are undone apart.
+    public func beginGesture() { finishPendingChange() }
+
+    /// Ends a change from a control with no "finished" event (`endInteractiveSoon`) now,
+    /// if one is waiting to end. A drag under way is left alone.
+    public func finishPendingChange() {
+        if pendingEnd != nil { finishInteractive() }
+    }
+
     public func interactive(_ change: (inout Document) -> Void) {
         beginInteractive()
         let (after, settled, changed) = edited(fullDocument, lightly: true, change)
@@ -663,14 +684,18 @@ public final class DocumentStore {
     }
 
     public func endInteractive(_ actionName: String) {
+        pendingEnd?.cancel()
+        pendingEnd = nil
         finishSkippedSettling()
         guard let before = interactiveBase else { return }
         interactiveBase = nil
+        let registered = interactiveRegistered
+        interactiveRegistered = false
         guard before != fullDocument else { return }
         pruneSelection()
         // A transaction open meanwhile (an assistant's batch) takes this change into its own
         // step; registering it here as well would undo to a document from inside the batch.
-        if transactionBase == nil { registerUndo(restoring: before, actionName: actionName) }
+        if !registered, transactionBase == nil { registerUndo(restoring: before, actionName: actionName) }
     }
 
     /// Closes any change still in progress as its own undo step, now. For something that
@@ -681,9 +706,13 @@ public final class DocumentStore {
         finishSkippedSettling()
         guard let before = interactiveBase, before != fullDocument else {
             interactiveBase = nil
+            interactiveRegistered = false
             return
         }
+        // A change whose step was registered when it began needs no step now, nor a split.
+        let registered = interactiveRegistered
         endInteractive(actionName)
+        guard !registered else { return }
         // Undo steps registered in one pass of the event loop are one step. Whatever is
         // registered next in this pass starts a group of its own, so it is undone separately
         // from the change just closed. Nothing is opened until then: an empty group would
@@ -695,6 +724,16 @@ public final class DocumentStore {
     /// Ends an interactive change shortly after the last update. For controls that report a
     /// stream of values with no "finished" event, such as the color picker.
     public func endInteractiveSoon(_ actionName: String) {
+        // Saving reads what the document is now, not what it was when the stream began.
+        if packageChangeDeferred {
+            packageChangeDeferred = false
+            onPackageChange?(package)
+        }
+        if let before = interactiveBase, !interactiveRegistered, before != fullDocument {
+            interactiveRegistered = true
+            pruneSelection()
+            if transactionBase == nil { registerUndo(restoring: before, actionName: actionName) }
+        }
         pendingEnd?.cancel()
         pendingEnd = Task { [weak self] in
             try? await Task.sleep(for: .milliseconds(450))
@@ -714,6 +753,13 @@ public final class DocumentStore {
         }
         undoManager.registerUndo(withTarget: self) { store in
             MainActor.assumeIsolated {
+                // A change still under way is part of what is undone: its end must not come
+                // later and register a step on top of the undo.
+                store.pendingEnd?.cancel()
+                store.pendingEnd = nil
+                store.interactiveBase = nil
+                store.interactiveRegistered = false
+                store.finishSkippedSettling()
                 let current = store.fullDocument
                 store.fullDocument = previous
                 store.pruneSelection()
@@ -730,6 +776,9 @@ public final class DocumentStore {
         if let openView, document.container(openView).id != openView { self.openView = nil }
         let nodeIDs = Set(document.graph.nodes.map(\.id))
         if !selectedNodes.isSubset(of: nodeIDs) { selectedNodes.formIntersection(nodeIDs) }
+        // An editor open on something that is gone closes.
+        if let script = editingScript, !nodeIDs.contains(script) { editingScript = nil }
+        if let shader = editingShader, document.layer(shader) == nil { editingShader = nil }
     }
 
     // MARK: Live preview plumbing

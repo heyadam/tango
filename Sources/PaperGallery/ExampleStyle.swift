@@ -88,6 +88,16 @@ public enum ExampleStyle {
 
     /// What to try, in a pill across the middle of the screen at `y`. It listens for no
     /// touches, so it never takes one from what is under it.
+    /// Words for a hint that differ by what the person points with: a mouse on the Mac,
+    /// a finger on the iPhone player.
+    public static func pointing(mac: String, touch: String) -> String {
+        #if os(iOS)
+        touch
+        #else
+        mac
+        #endif
+    }
+
     public static func hint(_ words: String, symbol: String = "hand.tap.fill", y: Double = device.height - bottom - 48, dark: Bool = false) -> Layer {
         let ink = dark ? ColorValue(white: 1) : ExampleStyle.ink
         let pill = Layer(name: "Pill", kind: .view, properties: [

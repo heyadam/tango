@@ -464,7 +464,7 @@ import PaperModel
 @Suite struct LinkedExtensionScanTests {
     @Test func aLinkedFolderIsWalkedAwayFromTheMainThread() async throws {
         let folder = Fixture.Folder()
-        let source = folder.url.appendingPathComponent("Counter.paperextension")
+        let source = folder.url.appendingPathComponent("Counter.tangoextension")
         try Fixture.package(script: "function evaluate(i, o) { o.total = 1; }").write(to: source)
         let store = ExtensionStore(directory: folder.url.appendingPathComponent("Installed"))
         try store.link(source)

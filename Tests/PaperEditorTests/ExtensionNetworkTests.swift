@@ -71,7 +71,7 @@ nonisolated final class Shared<Value: Sendable>: @unchecked Sendable {
         #expect(request.url?.absoluteString == "https://api.example.com/v1/items?limit=5")
         #expect(request.httpMethod == "GET")
         #expect(request.value(forHTTPHeaderField: "Accept") == "application/json")
-        #expect(request.value(forHTTPHeaderField: "User-Agent") == "Tango")
+        #expect(request.value(forHTTPHeaderField: "User-Agent") == "tango")
         #expect(request.value(forHTTPHeaderField: "Origin") == nil)
         #expect(request.httpShouldHandleCookies == false)
         #expect(request.timeoutInterval == ExtensionNetwork.usualWait)
@@ -426,6 +426,9 @@ nonisolated final class Shared<Value: Sendable>: @unchecked Sendable {
         task.cancel()
         let cancelledAnswer = await task.value
         #expect(cancelledAnswer.error != nil)
-        #expect(MockProtocol.stopped.withLock { $0.contains(cancelToken) })
+        // URLSession stops the loading on its own queue, which can be just after the task
+        // has returned.
+        let stopped = await eventually(within: 10) { MockProtocol.stopped.withLock { $0.contains(cancelToken) } }
+        #expect(stopped)
     }
 }

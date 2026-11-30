@@ -1,5 +1,5 @@
 // Asks Claude with the Messages API. The script never holds the API key:
-// paper.secret gives a placeholder, and the app fills the key in on requests to
+// tango.secret gives a placeholder, and the app fills the key in on requests to
 // api.anthropic.com, the one host this extension declared for it.
 
 // On these models a request a safety classifier declines is run again on a
@@ -10,7 +10,7 @@ async function ask(prompt, system, model) {
   outputs.loading = true;
   outputs.error = "";
 
-  var headers = { "x-api-key": paper.secret("apiKey"), "anthropic-version": "2026-10-21" };
+  var headers = { "x-api-key": tango.secret("apiKey"), "anthropic-version": "2026-10-21" };
   var body = { model: model, max_tokens: 16000, messages: [{ role: "user", content: prompt }] };
   if (system) body.system = system;
   if (takesFallbacks.test(model)) {
@@ -18,7 +18,7 @@ async function ask(prompt, system, model) {
     body.fallbacks = "default";
   }
 
-  var reply = await paper.fetch("https://api.anthropic.com/v1/messages", {
+  var reply = await tango.fetch("https://api.anthropic.com/v1/messages", {
     method: "POST", headers: headers, body: body, timeout: 120
   });
 

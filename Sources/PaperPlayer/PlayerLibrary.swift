@@ -50,13 +50,19 @@ public final class PlayerLibrary {
     /// many, and only where it ends is worth keeping.
     public static let pause = 0.8
 
+    /// Where iOS leaves a copy of a file another app opened in this one (Documents/Inbox, as
+    /// the player does not open documents in place). The copy is deleted once kept.
+    @ObservationIgnored private let inbox: URL?
+
     public init(
         folder: URL = URL.applicationSupportDirectory.appendingPathComponent("Prototypes", isDirectory: true),
+        inbox: URL? = URL.documentsDirectory.appendingPathComponent("Inbox", isDirectory: true),
         later: @escaping (Double, @escaping @MainActor () -> Void) -> Void = { seconds, work in
             DispatchQueue.main.asyncAfter(deadline: .now() + seconds) { MainActor.assumeIsolated { work() } }
         }
     ) {
         self.folder = folder
+        self.inbox = inbox
         self.later = later
         if let data = try? Data(contentsOf: index), let read = try? JSONDecoder().decode([Entry].self, from: data) {
             entries = read.filter { FileManager.default.fileExists(atPath: packageURL($0.id).path) }
@@ -158,7 +164,10 @@ public final class PlayerLibrary {
     /// and the files follow (`written()`); false only for an id that names no file. A
     /// write that fails takes the entry out again and says so in `problem`.
     @discardableResult
-    public func save(_ package: DocumentPackage, id: String, name: String, at date: Date = Date()) -> Bool {
+    public func save(
+        _ package: DocumentPackage, id: String, name: String, at date: Date = Date(),
+        afterWrite: (@MainActor (_ written: Bool) -> Void)? = nil
+    ) -> Bool {
         guard !safe(id).isEmpty else { return false }
         entries.removeAll { $0.id == id }
         entries.insert(Entry(id: id, name: name, saved: date), at: 0)
@@ -177,6 +186,7 @@ public final class PlayerLibrary {
                 return false
             }
         }, then: { [weak self] written in
+            afterWrite?(written)
             // A newer save of it, or its deletion, decides what is shown now.
             guard let self, self.saves[id] == save else { return }
             self.unwritten[id] = nil
@@ -209,14 +219,39 @@ public final class PlayerLibrary {
     }
 
     /// A `.tango` file opened from Files or AirDrop: a copy is kept, under an id made from
-    /// what is in it, so the same file opened again is the same entry.
+    /// what is in it, so the same file opened again is the same entry. A copy iOS left in the
+    /// inbox is deleted after the kept one is written (the package reads its files lazily),
+    /// or at once when it could not be read: either way nothing else will open it.
     public func add(fileAt url: URL) -> Entry? {
         let scoped = url.startAccessingSecurityScopedResource()
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-        guard let package = read(url) else { return nil }
+        guard let package = read(url) else {
+            // One made with a newer tango is kept, to open once the app is updated; one that
+            // cannot be read at all is of no use to anyone.
+            if !lastReadWasNewer { discardIfInboxCopy(url) }
+            return nil
+        }
         let id = "file-" + String(LinkCoding.hash((try? package.document.encoded()) ?? Data(UUID().uuidString.utf8)).prefix(24))
-        guard save(package, id: id, name: url.deletingPathExtension().lastPathComponent) else { return nil }
+        // The inbox copy goes only once the kept one is written: if keeping it fails (the
+        // phone is full), the file that came in is still there to try again.
+        let saved = save(package, id: id, name: url.deletingPathExtension().lastPathComponent) { [weak self] written in
+            if written { self?.discardIfInboxCopy(url) }
+        }
+        guard saved else { return nil }
         return entries.first
+    }
+
+    /// Whether `url` is inside the inbox; a file opened anywhere else is not this app's to delete.
+    func isInInbox(_ url: URL) -> Bool {
+        guard let inbox else { return false }
+        let base = inbox.standardizedFileURL.resolvingSymlinksInPath().path
+        let path = url.standardizedFileURL.resolvingSymlinksInPath().path
+        return path.hasPrefix(base.hasSuffix("/") ? base : base + "/")
+    }
+
+    private func discardIfInboxCopy(_ url: URL) {
+        guard isInInbox(url) else { return }
+        onDisk({ try? FileManager.default.removeItem(at: url) }, then: { _ in })
     }
 
     // MARK: Reading
@@ -230,13 +265,18 @@ public final class PlayerLibrary {
         return read(packageURL(entry.id), name: entry.name)
     }
 
+    /// Whether the last file that could not be read was made with a newer tango.
+    private var lastReadWasNewer = false
+
     private func read(_ url: URL, name: String? = nil) -> DocumentPackage? {
         let name = name ?? url.deletingPathExtension().lastPathComponent
+        lastReadWasNewer = false
         do {
             let package = try DocumentPackage(contentsOf: url)
             problem = nil
             return package
         } catch Document.LoadError.unsupportedVersion {
+            lastReadWasNewer = true
             problem = "“\(name)” was made with a newer tango. Update this app to play it."
         } catch {
             problem = "“\(name)” could not be read."

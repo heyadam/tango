@@ -357,10 +357,19 @@ public final class CanvasView: NSView, NSTextFieldDelegate {
 
     // MARK: Updates
 
+    /// The open level the overlays were last drawn for.
+    private var shownOpenView: LayerID?
+
     func update(
         document: PaperModel.Document, selection: Set<LayerID>, selectedNodes: Set<NodeID> = [],
-        tool: CanvasTool, registryRevision: Int = 0, fitRequest: Int = 0, viewerScreen: LayerID? = nil, startScreen: LayerID? = nil
+        tool: CanvasTool, registryRevision: Int = 0, fitRequest: Int = 0, viewerScreen: LayerID? = nil, startScreen: LayerID? = nil,
+        openView: LayerID? = nil
     ) {
+        // Stepping into or out of a view dims and marks another level.
+        if openView != self.shownOpenView {
+            self.shownOpenView = openView
+            needsOverlays = true
+        }
         if startScreen != self.startScreen {
             self.startScreen = startScreen
             needsOverlays = true
@@ -1076,6 +1085,35 @@ public final class CanvasView: NSView, NSTextFieldDelegate {
         }
     }
 
+    /// Whether a field's editing ended with Return, Tab or Escape rather than a click elsewhere.
+    static func endedByKey(_ notification: Notification) -> Bool {
+        guard let movement = notification.userInfo?["NSTextMovement"] as? Int else { return false }
+        return movement != NSTextMovement.other.rawValue
+    }
+
+    /// How much one scroll event zooms: exponential in the distance scrolled, so a fast
+    /// flick changes the zoom a lot without ever reaching zero or flipping it.
+    static func wheelZoomFactor(_ event: NSEvent) -> CGFloat {
+        let delta = event.hasPreciseScrollingDeltas ? event.scrollingDeltaY : event.scrollingDeltaY * 8
+        return wheelZoomFactor(delta: delta)
+    }
+
+    static func wheelZoomFactor(delta: CGFloat) -> CGFloat {
+        let clamped = min(max(delta, -200), 200)
+        return pow(1.01, clamped)
+    }
+
+    /// A mouse wheel moves in lines, a trackpad in points: a line moves this much.
+    static func wheelPanScale(_ event: NSEvent) -> CGFloat {
+        event.hasPreciseScrollingDeltas ? 1 : 12
+    }
+
+    /// A number for the drag badge: whole ones without a point, however large.
+    static func badgeNumber(_ value: Double) -> String {
+        guard value.isFinite else { return "–" }
+        return value == value.rounded() ? String(value.whole) : String(format: "%.1f", value)
+    }
+
     /// A small label under the view being dragged: its size while it is resized, where it
     /// is while it moves. At rest there is none, so it never covers what is below the view;
     /// the Inspector says both.
@@ -1085,7 +1123,7 @@ public final class CanvasView: NSView, NSTextFieldDelegate {
         guard selection.count == 1, let id = selection.first, !(id == shown.screen.id && board.frames.first?.isPage == true),
               let rect = boardRect(of: id),
               let layer = trees[frameIndex(of: id)].find(id) else { return }
-        func whole(_ value: Double) -> String { value == value.rounded() ? String(Int(value.clampedFinite)) : String(format: "%.1f", value) }
+        func whole(_ value: Double) -> String { CanvasView.badgeNumber(value) }
         let text: String
         switch drag {
         case .move, .reorder:
@@ -1243,6 +1281,8 @@ public final class CanvasView: NSView, NSTextFieldDelegate {
     // MARK: Mouse
 
     public override func mouseDown(with event: NSEvent) {
+        // A change still ending (the color picker's) is its own step, not part of this drag.
+        store.beginGesture()
         // AppKit can re-deliver a press late, after its release was already handled.
         // Acting on it would start a second, phantom interaction.
         guard event.timestamp > lastMouseUp else { return }
@@ -1871,7 +1911,7 @@ public final class CanvasView: NSView, NSTextFieldDelegate {
         field.frame = CGRect(x: box.minX, y: bounds.height - box.minY - height, width: width, height: height)
     }
 
-    func endTextEditing(commit: Bool) {
+    func endTextEditing(commit: Bool, refocus: Bool = true) {
         guard let field = textField, let id = editedText ?? editedName else { return }
         let renames = editedName != nil
         textField = nil
@@ -1887,11 +1927,13 @@ public final class CanvasView: NSView, NSTextFieldDelegate {
         } else if commit, shown.layer(id)?.value(.text).textValue != text {
             store.setInput(ViewInput(.text), of: id, to: .text(text))
         }
-        window?.makeFirstResponder(self)
+        if refocus { window?.makeFirstResponder(self) }
     }
 
     public func controlTextDidEndEditing(_ notification: Notification) {
-        endTextEditing(commit: true)
+        // Return or Tab gives the keys back to the canvas; a click elsewhere (the Inspector,
+        // the assistant) keeps them where it went.
+        endTextEditing(commit: true, refocus: Self.endedByKey(notification))
     }
 
     public func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
@@ -1906,11 +1948,12 @@ public final class CanvasView: NSView, NSTextFieldDelegate {
 
     public override func scrollWheel(with event: NSEvent) {
         if event.modifierFlags.contains(.command) {
-            zoom(by: 1 + event.scrollingDeltaY * 0.01, around: event)
+            zoom(by: CanvasView.wheelZoomFactor(event), around: event)
         } else {
             hasFitted = true
-            offset.x += event.scrollingDeltaX
-            offset.y += event.scrollingDeltaY
+            let step = CanvasView.wheelPanScale(event)
+            offset.x += event.scrollingDeltaX * step
+            offset.y += event.scrollingDeltaY * step
             redraw()
         }
     }
@@ -2039,8 +2082,29 @@ public final class CanvasView: NSView, NSTextFieldDelegate {
     }
 
     @objc func cut(_ sender: Any?) {
-        copy(sender)
+        guard store.copyToPasteboard(store.fragmentOfSelectedLayers()) else { return NSSound.beep() }
         store.deleteSelectedLayers()
+    }
+
+    @objc public override func selectAll(_ sender: Any?) {
+        store.selectedLayers = Set(store.openContainer.children.map(\.id))
+    }
+
+    @objc func delete(_ sender: Any?) {
+        store.deleteSelectedLayers()
+    }
+
+    public func validateMenuItem(_ item: NSMenuItem) -> Bool {
+        switch item.action {
+        case #selector(copy(_:)), #selector(cut(_:)), #selector(delete(_:)):
+            return !store.selectedLayers.subtracting([store.document.screen.id]).isEmpty
+        case #selector(paste(_:)):
+            return store.pasteboard.data(forType: DocumentStore.pasteboardType) != nil
+        case #selector(selectAll(_:)):
+            return !store.openContainer.children.isEmpty
+        default:
+            return true
+        }
     }
 
     @objc func paste(_ sender: Any?) {
@@ -2087,7 +2151,7 @@ struct CanvasRepresentable: NSViewRepresentable {
         view.update(
             document: document, selection: selection, selectedNodes: selectedNodes, tool: tool,
             registryRevision: registryRevision, fitRequest: fitRequest, viewerScreen: viewerScreen,
-            startScreen: startScreen
+            startScreen: startScreen, openView: openView
         )
     }
 }

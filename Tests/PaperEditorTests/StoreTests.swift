@@ -1,8 +1,10 @@
+import AppKit
 import Foundation
 import Testing
 import PaperEngine
 import PaperGallery
 import PaperModel
+import Synchronization
 @testable import PaperEditor
 
 @MainActor
@@ -32,6 +34,61 @@ import PaperModel
         #expect(store.selectedLayers.isEmpty)
         undo.redo()
         #expect(store.document.layer(id) != nil)
+    }
+
+    /// A control with no "finished" event (the color picker) ends its change a moment
+    /// after the last value. An edit in that moment once landed under it in the undo stack.
+    @Test func anEditWhileAChangeEndsSoonIsUndoneFirst() {
+        let (store, undo) = makeStore()
+        var id: LayerID!
+        step(undo) { id = store.addLayer(.view, frame: CGRect(x: 0, y: 0, width: 10, height: 10)) }
+        step(undo) {
+            store.setProperty(.opacity, of: id, to: .number(0.5), interactive: true)
+            store.endInteractiveSoon("Change Opacity")
+        }
+        step(undo) { store.setProperty(.cornerRadius, of: id, to: .number(9)) }
+        #expect(undo.undoActionName == "Change Corner Radius" || undo.canUndo)
+        undo.undo()
+        #expect(store.document.layer(id)?.value(.cornerRadius) != .number(9))
+        #expect(store.document.layer(id)?.value(.opacity) == .number(0.5))
+        undo.undo()
+        #expect(store.document.layer(id)?.value(.opacity) != .number(0.5))
+        #expect(store.document.layer(id) != nil)
+    }
+
+    /// Undo in that moment undoes the change itself, and nothing comes after it.
+    @Test func undoWhileAChangeEndsSoonUndoesItCleanly() async throws {
+        let (store, undo) = makeStore()
+        var id: LayerID!
+        step(undo) { id = store.addLayer(.view, frame: CGRect(x: 0, y: 0, width: 10, height: 10)) }
+        step(undo) {
+            store.setProperty(.opacity, of: id, to: .number(0.25), interactive: true)
+            store.endInteractiveSoon("Change Opacity")
+        }
+        undo.undo()
+        #expect(store.document.layer(id)?.value(.opacity) != .number(0.25))
+        try await Task.sleep(for: .milliseconds(600))
+        // The timer did not register a step on top: redo brings the change back, once.
+        #expect(undo.canRedo)
+        undo.redo()
+        #expect(store.document.layer(id)?.value(.opacity) == .number(0.25))
+        #expect(!undo.canRedo)
+    }
+
+    /// Saving at once after a value from such a control saves that value, and the document
+    /// is edited from its first value (closing asks to save).
+    @Test func aChangeThatEndsSoonIsSavedAndEditedAtOnce() {
+        let (store, undo) = makeStore()
+        let saved = Mutex<DocumentPackage?>(nil)
+        store.onPackageChange = { package in saved.withLock { $0 = package } }
+        var id: LayerID!
+        step(undo) { id = store.addLayer(.view, frame: CGRect(x: 0, y: 0, width: 10, height: 10)) }
+        step(undo) {
+            store.setProperty(.opacity, of: id, to: .number(0.3), interactive: true)
+            store.endInteractiveSoon("Change Opacity")
+        }
+        #expect(saved.withLock { $0 }?.document.layer(id)?.value(.opacity) == .number(0.3))
+        #expect(undo.undoActionName == "Change Opacity")
     }
 
     @Test func aDragIsOneUndoStep() {
@@ -370,6 +427,128 @@ import PaperModel
         #expect(after.graph.nodes.filter { node in node.layerID.map { inside.contains($0) } == true }.count == bound.count)
     }
 
+    /// Duplicating a view with views inside once selected every patch it copied, the
+    /// inner views' too, so the Inspector went blank and a drag moved the inner views twice.
+    @Test func duplicatingAContainerSelectsOnlyTheCopyAtThisLevel() throws {
+        let example = SampleDocuments.card()
+        let store = DocumentStore(package: DocumentPackage(document: example.document))
+        let before = Set(store.document.screen.children.map(\.id))
+        #expect(!(store.document.layer(example.card)?.children.isEmpty ?? true))
+        store.selectedLayers = [example.card]
+        store.duplicateSelectedLayers()
+        let clone = try #require(store.document.screen.children.first { !before.contains($0.id) })
+        #expect(store.selectedLayers == [clone.id])
+        let document = store.document
+        let level = store.openContainer
+        let selected = document.graph.nodes.filter { store.selectedNodes.contains($0.id) }
+        #expect(selected.allSatisfy { document.shows($0, in: level) })
+        #expect(selected.contains { $0.kind == PatchKind.view && $0.layerID == clone.id })
+    }
+
+    /// A patch bound to a view cannot be copied alone; cutting it once deleted it anyway.
+    @Test func cuttingWhatCannotBeCopiedDeletesNothing() {
+        let store = DocumentStore()
+        let bound = store.addInteraction(for: store.addLayer(.view, frame: CGRect(x: 0, y: 0, width: 10, height: 10)))
+        store.selectedNodes = [bound]
+        #expect(!store.cutSelectedPatches())
+        #expect(store.document.graph.node(bound) != nil)
+    }
+
+    /// The script editor open on a patch that goes (undo, the assistant) closes.
+    @Test func anEditorOnSomethingGoneCloses() {
+        let store = DocumentStore()
+        let script = store.addPatch(PatchKind.javascript)
+        store.editingScript = script
+        store.selectedNodes = [script]
+        store.deleteSelectedPatches()
+        #expect(store.editingScript == nil)
+    }
+
+    /// A picture view copied into another document brings its picture; one whose name is
+    /// taken there by other bytes comes under a new name.
+    @Test func pastingIntoAnotherDocumentBringsThePictures() throws {
+        let from = DocumentStore()
+        let picture = Data([1, 2, 3, 4])
+        let name = from.addAsset(picture, named: "photo.png")
+        let view = from.addLayer(.view, frame: CGRect(x: 0, y: 0, width: 10, height: 10))
+        from.setProperty(.image, of: view, to: .text(name))
+        from.selectedLayers = [view]
+        let fragment = try JSONDecoder().decode(DocumentFragment.self, from: JSONEncoder().encode(from.fragmentOfSelectedLayers()))
+        #expect(fragment.assets?[name] == picture)
+
+        let to = DocumentStore()
+        _ = to.addAsset(Data([9, 9]), named: "photo.png")
+        #expect(to.insert(fragment))
+        let pasted = try #require(to.document.screen.children.first)
+        let shown = pasted.value(.image).textValue
+        #expect(shown != "photo.png")
+        #expect(to.assets[shown] == picture)
+        #expect(to.assets["photo.png"] == Data([9, 9]))
+    }
+
+    /// A label that reads like a file name is words: pasting never renames it.
+    @Test func pastingRenamesOnlyRealFileReferences() throws {
+        let from = DocumentStore()
+        let name = from.addAsset(Data([1, 2, 3]), named: "photo.png")
+        let picture = from.addLayer(.view, frame: CGRect(x: 0, y: 0, width: 10, height: 10))
+        from.setProperty(.image, of: picture, to: .text(name))
+        let label = from.addLayer(.text, frame: CGRect(x: 0, y: 20, width: 80, height: 20))
+        from.setProperty(.text, of: label, to: .text("photo.png"))
+        from.selectedLayers = [picture, label]
+        let fragment = from.fragmentOfSelectedLayers()
+
+        let to = DocumentStore()
+        _ = to.addAsset(Data([9]), named: "photo.png")
+        #expect(to.insert(fragment))
+        let texts = to.document.screen.flattened.compactMap { layer -> String? in
+            if case let .text(text)? = layer.properties[.text] { text } else { nil }
+        }
+        #expect(texts.contains("photo.png"))
+        let images = to.document.screen.flattened.compactMap { layer -> String? in
+            if case let .text(text)? = layer.properties[.image] { text } else { nil }
+        }
+        #expect(images.count == 1 && images[0] != "photo.png")
+    }
+
+    /// Select All on the top level takes the screen's patch too. Cut once copied only the
+    /// free patches and deleted every view.
+    @Test func cuttingWithTheScreenSelectedCopiesTheViewsItDeletes() throws {
+        let store = DocumentStore()
+        // A pasteboard of its own: the test never replaces what the person copied.
+        let pasteboard = NSPasteboard(name: NSPasteboard.Name("tango-tests-\(UUID().uuidString)"))
+        defer { pasteboard.releaseGlobally() }
+        store.pasteboard = pasteboard
+        let view = store.addLayer(.view, frame: CGRect(x: 0, y: 0, width: 10, height: 10))
+        let free = store.addPatch("add")
+        store.selectedNodes = Set(store.levelGraph.nodes.map(\.id))
+        #expect(store.cutSelectedPatches())
+        let data = try #require(pasteboard.data(forType: DocumentStore.pasteboardType))
+        let fragment = try JSONDecoder().decode(DocumentFragment.self, from: data)
+        #expect(fragment.layers.map(\.id) == [view])
+        #expect(store.document.layer(view) == nil)
+        #expect(store.document.graph.node(free) == nil)
+        #expect(store.document.graph.viewNode(layer: store.document.screen.id) != nil)
+    }
+
+    /// A drag begun while a color change is still ending is its own undo step.
+    @Test func aDragRightAfterAColorChangeIsUndoneApart() {
+        let (store, undo) = makeStore()
+        var id: LayerID!
+        step(undo) { id = store.addLayer(.view, frame: CGRect(x: 0, y: 0, width: 10, height: 10)) }
+        step(undo) {
+            store.setProperty(.opacity, of: id, to: .number(0.5), interactive: true)
+            store.endInteractiveSoon("Change Opacity")
+        }
+        step(undo) {
+            store.beginGesture()
+            store.setProperty(.position, of: id, to: .point(Point2(x: 40, y: 0)), interactive: true)
+            store.endInteractive("Move")
+        }
+        undo.undo()
+        #expect(store.document.layer(id)?.value(.position) == .point(Point2(x: 0, y: 0)))
+        #expect(store.document.layer(id)?.value(.opacity) == .number(0.5))
+    }
+
     @Test func duplicatingPatchesKeepsTheCablesBetweenThem() {
         let store = DocumentStore()
         let a = store.addPatch("add")
@@ -412,5 +591,25 @@ import PaperModel
         #expect(ports.outputs.map(\.type) == [.text])
         // The cable into `a` survives; the one from the vanished `result` does not.
         #expect(store.document.graph.connections.map(\.to) == [PortRef(node: script, port: "a")])
+    }
+}
+
+@MainActor
+@Suite struct CanvasBadgeTests {
+    @Test func theDragBadgeFormatsAnyNumber() {
+        #expect(CanvasView.badgeNumber(12) == "12")
+        #expect(CanvasView.badgeNumber(1.25) == "1.2" || CanvasView.badgeNumber(1.25) == "1.3")
+        #expect(CanvasView.badgeNumber(1e300) == "1000000000000000")
+        #expect(CanvasView.badgeNumber(-.greatestFiniteMagnitude) == "-1000000000000000")
+        #expect(CanvasView.badgeNumber(.nan) == "–")
+    }
+
+    /// A fast flick once multiplied the zoom by a negative number.
+    @Test func wheelZoomNeverCollapses() {
+        for delta in [-10_000.0, -150, -1, 0, 1, 150, 10_000] {
+            let factor = CanvasView.wheelZoomFactor(delta: delta)
+            #expect(factor > 0.1 && factor < 10)
+        }
+        #expect(CanvasView.wheelZoomFactor(delta: 0) == 1)
     }
 }

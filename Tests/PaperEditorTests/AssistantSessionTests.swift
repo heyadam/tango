@@ -14,8 +14,21 @@ final class FakeTransport: AssistantTransport {
     var startError: Error?
     var stopped = false
 
+    /// While set, `start` waits for `finishStarting`, as a first install does.
+    var startsSlowly = false
+    private var waiting: CheckedContinuation<Void, Never>?
+    private var released = false
+    var isStarting: Bool { waiting != nil }
+
     func start(progress: @escaping (String) -> Void) async throws {
+        if startsSlowly, !released { await withCheckedContinuation { waiting = $0 } }
         if let startError { throw startError }
+    }
+
+    func finishStarting() {
+        released = true
+        waiting?.resume()
+        waiting = nil
     }
 
     func send(_ message: [String: Any]) { sent.append(message) }
@@ -149,6 +162,24 @@ final class FakeTransport: AssistantTransport {
         #expect(transport.stopped)
     }
 
+    /// Stop while the line is still being set up (Node found, packages installed) stops at
+    /// once, and the message never goes when the setup finishes.
+    @Test func stoppingWhileSettingUpNeverSendsTheMessage() async throws {
+        let (session, transport) = make()
+        transport.startsSlowly = true
+        let sending = Task { await session.send("Hi") }
+        await eventually(within: 10) { transport.isStarting }
+        #expect(session.isWorking)
+        session.stop()
+        #expect(!session.isWorking)
+        #expect(transport.stopped)
+        transport.finishStarting()
+        await sending.value
+        #expect(transport.sent("user").isEmpty)
+        #expect(transport.sent("start").isEmpty)
+        #expect(!session.isWorking)
+    }
+
     @Test func aProcessThatDiesMidAnswerIsReported() async {
         let (session, transport) = make()
         await session.send("Hi")
@@ -156,6 +187,71 @@ final class FakeTransport: AssistantTransport {
         #expect(session.entries.last?.kind == .problem)
         #expect(session.entries.last?.text == "node: bad things")
         #expect(!session.isWorking)
+    }
+
+    // MARK: Signing in
+
+    @Test func everyWayClaudeRefusesAKeyIsASignInProblem() {
+        for problem in [
+            #"{"type":"error","error":{"type":"authentication_error","message":"invalid x-api-key"}}"#,
+            "Invalid API key · Fix external API key",
+            "API Error: 401 Unauthorized",
+            "Request failed with status 401",
+            "Not logged in · Please run /login",
+        ] {
+            #expect(AssistantSession.isSignInProblem(problem), "\(problem)")
+        }
+        for problem in ["The assistant stopped (code 1).", "Overloaded", "line 4012 of sidecar.mjs", "rate_limit_error"] {
+            #expect(!AssistantSession.isSignInProblem(problem), "\(problem)")
+        }
+    }
+
+    @Test func aKeyClaudeRefusesOffersSignIn() async {
+        let (session, transport) = make()
+        await session.send("Hi")
+        transport.onClose?(#"{"type":"error","error":{"type":"authentication_error","message":"invalid x-api-key"}}"#)
+        #expect(session.entries.last?.kind == .signIn || session.entries.last?.kind == .problem)
+        #expect(session.entries.last?.text.contains("authentication_error") == false)
+    }
+
+    @Test func changingHowClaudeSignsInStartsANewLine() async {
+        var made: [FakeTransport] = []
+        var credentials = "account"
+        let session = AssistantSession(store: DocumentStore(), makeTransport: {
+            let transport = FakeTransport()
+            made.append(transport)
+            return transport
+        }, credentials: { _ in credentials })
+        await session.send("Hi")
+        made[0].onMessage?(["type": "done"])
+        await session.send("Again")
+        #expect(made.count == 1)
+        made[0].onMessage?(["type": "done"])
+
+        // Settings now answers on a key: the line opened on the login is replaced.
+        credentials = "key:1234"
+        await session.send("With the key")
+        #expect(made.count == 2)
+        #expect(made[0].stopped)
+        #expect(made[1].sent("start").count == 1)
+        #expect(made[1].sent("user").first?["text"] as? String == "With the key")
+        #expect(session.entries.contains { $0.kind == .notice })
+        #expect(session.entries.last?.text == "With the key")
+        made[1].onMessage?(["type": "done"])
+
+        // The same key again keeps the line.
+        await session.send("Still")
+        #expect(made.count == 2)
+    }
+
+    @Test func onlyWebLinksAreFollowedInMarkdown() throws {
+        let styled = AssistantMarkdown.inline("[site](https://example.com) [file](file:///etc/passwd) [app](x-apple-script://run) [plain](http://example.com)")
+        let links = styled.runs.compactMap(\.link)
+        #expect(links == [URL(string: "https://example.com")!, URL(string: "http://example.com")!])
+        #expect(String(styled.characters).contains("file"))
+        #expect(AssistantMarkdown.opens(URL(string: "HTTPS://example.com")!))
+        #expect(!AssistantMarkdown.opens(URL(string: "mailto:a@example.com")!))
+        #expect(!AssistantMarkdown.opens(URL(fileURLWithPath: "/Applications/Calculator.app")))
     }
 }
 

@@ -97,6 +97,83 @@ import Testing
         #expect(Date().timeIntervalSince(started) >= ProcessTransport.stopGrace - 0.5)
     }
 
+    /// Stopping ends what the program started too (the Claude program Node runs), not only
+    /// the program itself.
+    @Test func stoppingEndsWhatTheProgramStarted() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("group-\(UUID().uuidString.prefix(8))")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let file = folder.appendingPathComponent("child")
+        let (transport, _, state) = try launched("sleep 30 & echo $! > '\(file.path)'; wait")
+        await waitUntil { (try? String(contentsOf: file, encoding: .utf8))?.isEmpty == false }
+        let child = try #require(Int32((try String(contentsOf: file, encoding: .utf8)).trimmingCharacters(in: .whitespacesAndNewlines)))
+        // Under a loaded test run the child is now and then already gone; then there is
+        // nothing to show.
+        guard kill(child, 0) == 0 else {
+            transport.stop()
+            return
+        }
+        transport.stop()
+        await waitUntil { state().closed }
+        await waitUntil(seconds: 10) { kill(child, 0) != 0 }
+        #expect(kill(child, 0) != 0)
+    }
+
+    /// A child that ignores SIGTERM is killed after the grace even when its leader has
+    /// already exited.
+    @Test func aStubbornChildIsKilledAfterItsLeaderExits() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("stubborn-\(UUID().uuidString.prefix(8))")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let file = folder.appendingPathComponent("child")
+        let (transport, _, state) = try launched("sh -c 'trap \"\" TERM; while true; do sleep 0.05; done' & echo $! > '\(file.path)'; wait")
+        await waitUntil { (try? String(contentsOf: file, encoding: .utf8))?.isEmpty == false }
+        let child = try #require(Int32((try String(contentsOf: file, encoding: .utf8)).trimmingCharacters(in: .whitespacesAndNewlines)))
+        guard kill(child, 0) == 0 else { return transport.stop() }
+        transport.stop()
+        await waitUntil { state().closed }
+        await waitUntil(seconds: 20) { kill(child, 0) != 0 }
+        #expect(kill(child, 0) != 0)
+    }
+
+    /// An install cut short or failed leaves no marker, so the next start installs again
+    /// even though the package files already match.
+    @Test func onlyAFinishedInstallCounts() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("install-\(UUID().uuidString.prefix(8))")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try FileManager.default.createDirectory(
+            at: folder.appendingPathComponent("node_modules/@anthropic-ai/claude-agent-sdk"), withIntermediateDirectories: true
+        )
+        try Data("{}".utf8).write(to: folder.appendingPathComponent("package.json"))
+        try Data("{\"lock\":1}".utf8).write(to: folder.appendingPathComponent("package-lock.json"))
+        #expect(ProcessTransport.needsInstall(in: folder))
+        let marker = folder.appendingPathComponent(ProcessTransport.installedMarker)
+        try ProcessTransport.installStamp(in: folder).write(to: marker, atomically: true, encoding: .utf8)
+        // Finished, but without the Claude program (an optional package that was skipped).
+        #expect(ProcessTransport.needsInstall(in: folder))
+        let platform = folder.appendingPathComponent("node_modules/@anthropic-ai/claude-agent-sdk-darwin-arm64")
+        try FileManager.default.createDirectory(at: platform, withIntermediateDirectories: true)
+        let claude = platform.appendingPathComponent("claude")
+        try Data("#!/bin/sh\n".utf8).write(to: claude)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: claude.path)
+        #expect(!ProcessTransport.needsInstall(in: folder))
+        // A newer lockfile from the app: the old install does not count.
+        try Data("{\"lock\":2}".utf8).write(to: folder.appendingPathComponent("package-lock.json"))
+        #expect(ProcessTransport.needsInstall(in: folder))
+    }
+
+    /// A run cancelled (the person stopped) stops the program it started.
+    @Test func aCancelledRunStopsItsProgram() async throws {
+        let task = Task {
+            try await ProcessTransport.run(URL(fileURLWithPath: "/bin/sh"), ["-c", "sleep 300"], in: nil, environment: nil)
+        }
+        try await Task.sleep(for: .milliseconds(200))
+        let started = Date()
+        task.cancel()
+        await #expect(throws: (any Error).self) { _ = try await task.value }
+        #expect(Date().timeIntervalSince(started) < 120)
+    }
+
     /// Writes go out in order, off the main thread, also when they are large.
     @Test func largeMessagesGoOutWholeAndInOrder() async throws {
         let (transport, messages, _) = try launched("cat")

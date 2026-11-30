@@ -35,6 +35,78 @@ import PaperModel
         #expect(working.outputValue(PortRef(node: fine.id, port: "r"))?.numberValue == 5)
     }
 
+    /// Reading an output back can run the script (a getter); one that never ends there
+    /// once froze every frame a quarter second, for good.
+    @Test func aGetterThatNeverEndsStopsTheScriptForGood() {
+        var node = PatchNode(kind: PatchKind.javascript, position: .zero)
+        node.script = """
+        inputs = {}; outputs = {}; var reads = 0;
+        Object.defineProperty(outputs, "r", { enumerable: true, set: function (v) {}, get: function () { if (reads++ > 0) { while (true) {} } return 0; } });
+        everyFrame = true;
+        function evaluate(i, o) {}
+        """
+        let runtime = Runtime(document: Document(graph: Graph(nodes: [node])))
+        runtime.tick(dt: frame)
+        let after = Date()
+        runtime.advance(seconds: 0.5)
+        #expect(Date().timeIntervalSince(after) < 1)
+    }
+
+    /// Writing last frame's outputs back can run a setter; one that never ends there once
+    /// went on stalling every frame.
+    @Test func aSetterThatNeverEndsStopsTheScriptForGood() {
+        var node = PatchNode(kind: PatchKind.javascript, position: .zero)
+        node.script = """
+        inputs = {}; outputs = {}; var stored = 0;
+        Object.defineProperty(outputs, "r", { enumerable: true, get: function () { return stored; }, set: function (v) { while (true) {} } });
+        everyFrame = true;
+        function evaluate(i, o) {}
+        """
+        let runtime = Runtime(document: Document(graph: Graph(nodes: [node])))
+        runtime.tick(dt: frame)
+        let after = Date()
+        runtime.advance(seconds: 0.5)
+        #expect(Date().timeIntervalSince(after) < 1)
+    }
+
+    /// A script whose top threw is not run either: it is half set up.
+    @Test func aScriptWhoseTopThrewIsNotRun() {
+        var node = PatchNode(kind: PatchKind.javascript, position: .zero)
+        node.script = "inputs = {}; outputs = {r: 0}; function evaluate(i, o) { o.r = 7; } throw new Error('broken');"
+        let runtime = Runtime(document: Document(graph: Graph(nodes: [node])))
+        runtime.tick(dt: frame)
+        #expect(runtime.outputValue(PortRef(node: node.id, port: "r"))?.numberValue != 7)
+    }
+
+    /// A script cut off at its top may already have declared its function; it is not run.
+    @Test func aScriptCutOffAtItsTopIsNeverRun() {
+        var node = PatchNode(kind: PatchKind.javascript, position: .zero)
+        node.script = "inputs = {}; outputs = {r: 0}; function evaluate(i, o) { o.r = 7; } while (true) {}"
+        let reader = PatchNode(kind: "add", position: Point2(x: 300, y: 0))
+        var graph = Graph(nodes: [node, reader])
+        graph.connect(from: PortRef(node: node.id, port: "r"), to: PortRef(node: reader.id, port: "a"))
+        let runtime = Runtime(document: Document(graph: graph))
+        runtime.tick(dt: frame)
+        runtime.tick(dt: frame)
+        #expect(runtime.outputValue(PortRef(node: node.id, port: "r"))?.numberValue != 7)
+    }
+
+    /// A script whose top declares other outputs each time it runs never leaves the
+    /// runtime reading past the values a patch handed back.
+    @Test func aScriptWhoseOutputsChangeFromRunToRunNeverTraps() {
+        for _ in 0..<12 {
+            var node = PatchNode(kind: PatchKind.javascript, position: .zero)
+            node.script = "inputs = {}; outputs = Math.random() < 0.5 ? {a: 0} : {a: 0, b: 0, c: 0}; function evaluate(i, o) { o.a = 1; }"
+            let reader = PatchNode(kind: "add", position: Point2(x: 300, y: 0))
+            var graph = Graph(nodes: [node, reader])
+            graph.connect(from: PortRef(node: node.id, port: "c"), to: PortRef(node: reader.id, port: "a"))
+            let runtime = Runtime(document: Document(graph: graph))
+            runtime.tick(dt: frame)
+            runtime.tick(dt: frame)
+            _ = runtime.outputValues(PortRef(node: node.id, port: "c"))
+        }
+    }
+
     @Test func aScriptCannotHandOutGeometryThatIsNotANumber() {
         var node = PatchNode(kind: PatchKind.javascript, position: .zero)
         node.script = "inputs = {a: 0, b: 0}; outputs = {p: point(0, 0), s: size(10, 10)}; function evaluate(i, o) { o.p.x = i.a / i.b; o.p.y = 1 / i.b; o.s.width = i.a / i.b; }"

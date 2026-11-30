@@ -144,6 +144,8 @@ public final class ChatTransport: AssistantTransport {
     /// gave, until it has nothing more to call.
     private func answer() async {
         var failure: String?
+        /// The conversation as the person's message left it, to go back to if no answer comes.
+        let asked = messages.count
         var reader = ChatStream(request: 0, dialect: config.dialect)
         /// Whether what `reader` read is in the conversation yet.
         var kept = true
@@ -169,7 +171,16 @@ public final class ChatTransport: AssistantTransport {
                     failure = AIService.problem(status: status, body: Data(body.utf8), name: config.name)
                     break
                 }
+                // An answer of 200 that is not a stream of events (a proxy's page, plain JSON)
+                // is kept whole, to say what it was instead of ending with nothing.
+                var events = 0
+                var other = ""
                 for try await line in stream {
+                    if EventStream.payload(line) != nil || line.hasPrefix("data:") || line.hasPrefix("event:") {
+                        events += 1
+                    } else if other.utf8.count < 64_000 {
+                        other += line + "\n"
+                    }
                     for event in reader.read(line) {
                         if spoke, event["type"] as? String == "text" {
                             spoke = false
@@ -181,6 +192,12 @@ public final class ChatTransport: AssistantTransport {
                 try Task.checkCancellation()
                 if let problem = reader.failure {
                     failure = problem
+                    break
+                }
+                if events == 0 {
+                    let said = AIService.problem(status: status, body: Data(other.utf8), name: config.name)
+                    failure = other.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                        ? "\(config.name) sent an empty answer." : (said == "\(config.name) answered 200." ? "\(config.name) sent an answer that could not be read." : said)
                     break
                 }
                 messages += reader.items
@@ -218,6 +235,11 @@ public final class ChatTransport: AssistantTransport {
             }
         }
         answering = nil
+        // Nothing answered the person's message: it leaves the conversation, so sending it
+        // again does not put two of theirs in a row.
+        if failure != nil, messages.count == asked, asked > 0, messages[asked - 1]["role"] as? String == "user" {
+            messages.removeLast()
+        }
         if let failure { emit(["type": "error", "message": failure]) }
         emit(["type": "done"])
     }

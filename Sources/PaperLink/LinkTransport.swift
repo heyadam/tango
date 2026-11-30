@@ -114,27 +114,33 @@ public final class LinkConnection {
 
     public func start() {
         connection.stateUpdateHandler = { [weak self] state in
-            MainActor.assumeIsolated {
-                guard let self else { return }
-                switch state {
-                case .ready:
-                    self.cancelWaitingTimer()
-                    let shouldRead = !self.isReading
-                    self.isReading = true
-                    self.set(.ready)
-                    if shouldRead { self.read() }
-                case let .failed(error):
-                    self.finish(error.localizedDescription)
-                case let .waiting(error):
-                    self.handleWaiting(error)
-                case .cancelled:
-                    self.finish(nil)
-                default: break
-                }
-            }
+            MainActor.assumeIsolated { self?.connectionChanged(state) }
         }
         connection.start(queue: .main)
     }
+
+    /// What the socket said about itself. Internal so tests can say it too.
+    func connectionChanged(_ new: NWConnection.State) {
+        switch new {
+        case .ready:
+            cancelWaitingTimer()
+            let shouldRead = !isReading
+            isReading = true
+            set(.ready)
+            if shouldRead { read() }
+        case let .failed(error):
+            finish(error.localizedDescription)
+        case let .waiting(error):
+            handleWaiting(error)
+        case .cancelled:
+            finish(nil)
+        default: break
+        }
+    }
+
+    /// Whether the socket is waiting for the network to come back, before it connected or
+    /// after: a ready connection that loses its path waits too, and gives up all the same.
+    private(set) var isWaiting = false
 
     private func handleWaiting(_ error: NWError) {
         if case .closed = state { return }
@@ -143,9 +149,10 @@ public final class LinkConnection {
             return
         }
         cancelWaitingTimer()
+        isWaiting = true
         let work = DispatchWorkItem { [weak self] in
             MainActor.assumeIsolated {
-                guard let self, self.state == .connecting else { return }
+                guard let self, self.isWaiting else { return }
                 self.finish(error.localizedDescription)
             }
         }
@@ -154,6 +161,7 @@ public final class LinkConnection {
     }
 
     private func cancelWaitingTimer() {
+        isWaiting = false
         waitingWork?.cancel()
         waitingWork = nil
     }
@@ -256,10 +264,14 @@ public final class LinkServer {
         case stopped
         case starting
         case listening(port: UInt16)
+        /// Not listening yet, and not given up: macOS is asking whether tango may use the
+        /// local network, or the network is away. The listener stays, and goes on to
+        /// `listening` by itself when it can.
+        case waiting(String)
         case failed(String)
     }
 
-    private var listener: NWListener?
+    private(set) var listener: NWListener?
     var hasListener: Bool { listener != nil }
     public private(set) var state = State.stopped
     public var onState: ((State) -> Void)?
@@ -289,22 +301,13 @@ public final class LinkServer {
                 : NWListener(using: parameters)
             if advertises { listener.service = NWListener.Service(name: name, type: LinkTransport.service) }
             listener.stateUpdateHandler = { [weak self, weak listener] state in
-                MainActor.assumeIsolated {
-                    guard let self, self.listener === listener else { return }
-                    switch state {
-                    case .ready: self.set(.listening(port: listener?.port?.rawValue ?? 0))
-                    case let .failed(error): self.fail(error.localizedDescription)
-                    case let .waiting(error): self.fail(error.localizedDescription)
-                    case .cancelled:
-                        self.listener = nil
-                        self.set(.stopped)
-                    default: break
-                    }
-                }
+                MainActor.assumeIsolated { self?.listenerChanged(state, from: listener) }
             }
-            listener.newConnectionHandler = { [weak self] connection in
+            listener.newConnectionHandler = { [weak self, weak listener] connection in
                 MainActor.assumeIsolated {
-                    guard let self else { return connection.cancel() }
+                    // Only from the listener running now: one stopped (Play on iPhone turned
+                    // off, the pairing key changed) may still have a connection queued.
+                    guard let self, let listener, self.listener === listener else { return connection.cancel() }
                     self.onConnection?(LinkConnection(connection))
                 }
             }
@@ -312,6 +315,30 @@ public final class LinkServer {
             listener.start(queue: .main)
         } catch {
             set(.failed(error.localizedDescription))
+        }
+    }
+
+    /// What a listener said about itself. One that is not this server's own any more (it
+    /// was stopped, or started again, or is gone) is not heard: a weak capture that is nil
+    /// must not pass for the server's nil listener. Internal so tests can say it too.
+    func listenerChanged(_ new: NWListener.State, from listener: NWListener?) {
+        guard let listener, self.listener === listener else { return }
+        switch new {
+        case .ready: set(.listening(port: listener.port?.rawValue ?? 0))
+        case let .failed(error): fail(error.localizedDescription)
+        case let .waiting(error):
+            // A port another listener holds will not free itself: that is a failure, which
+            // the owner retries. Anything else (the Local Network prompt on first run) is
+            // waited out with the listener kept, so allowing it goes straight to ready.
+            if case .posix(.EADDRINUSE) = error {
+                fail(error.localizedDescription)
+            } else {
+                set(.waiting(error.localizedDescription))
+            }
+        case .cancelled:
+            self.listener = nil
+            set(.stopped)
+        default: break
         }
     }
 
@@ -365,31 +392,47 @@ public final class LinkBrowser {
         let parameters = NWParameters()
         parameters.includePeerToPeer = true
         let browser = NWBrowser(for: .bonjour(type: LinkTransport.service, domain: nil), using: parameters)
-        // A browser that failed (the app was suspended, the network changed) finds nothing
-        // more by itself: it is started again.
         browser.stateUpdateHandler = { [weak self, weak browser] state in
-            MainActor.assumeIsolated {
-                guard let self, self.browser === browser else { return }
-                if case .failed = state {
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
-                        guard let self, self.browser === browser else { return }
-                        self.start()
-                    }
-                }
-            }
+            MainActor.assumeIsolated { self?.browserChanged(state, from: browser) }
         }
         browser.browseResultsChangedHandler = { [weak self, weak browser] results, _ in
-            MainActor.assumeIsolated {
-                guard let self, self.browser === browser else { return }
-                self.found = results.compactMap { result in
-                    guard case let .service(name, _, _, _) = result.endpoint else { return nil }
-                    return Found(name: name, endpoint: result.endpoint)
-                }.sorted { ($0.name, $0.endpoint.debugDescription) < ($1.name, $1.endpoint.debugDescription) }
-                self.onChange?(self.found)
-            }
+            MainActor.assumeIsolated { self?.resultsChanged(results, from: browser) }
         }
         self.browser = browser
         browser.start(queue: .main)
+    }
+
+    var isBrowsing: Bool { browser != nil }
+    /// How long a failed browser rests before it is started again.
+    var restartDelay: TimeInterval = 1
+
+    /// Whether `browser` is still this one's own: not stopped, not replaced, not gone. A weak
+    /// capture that is nil must not pass for a stopped browser's nil, or a stopped browser
+    /// would start itself again.
+    private func owns(_ browser: NWBrowser?) -> Bool {
+        guard let browser, let current = self.browser else { return false }
+        return current === browser
+    }
+
+    /// A browser that failed (the app was suspended, the network changed) finds nothing
+    /// more by itself: it is started again. Internal so tests can say it too.
+    func browserChanged(_ state: NWBrowser.State, from browser: NWBrowser?) {
+        guard owns(browser), case .failed = state else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + restartDelay) { [weak self, weak browser] in
+            MainActor.assumeIsolated {
+                guard let self, self.owns(browser) else { return }
+                self.start()
+            }
+        }
+    }
+
+    func resultsChanged(_ results: Set<NWBrowser.Result>, from browser: NWBrowser?) {
+        guard owns(browser) else { return }
+        found = results.compactMap { result in
+            guard case let .service(name, _, _, _) = result.endpoint else { return nil }
+            return Found(name: name, endpoint: result.endpoint)
+        }.sorted { ($0.name, $0.endpoint.debugDescription) < ($1.name, $1.endpoint.debugDescription) }
+        onChange?(found)
     }
 
     public func stop() {

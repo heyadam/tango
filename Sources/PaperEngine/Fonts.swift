@@ -17,6 +17,9 @@ import Synchronization
 ///   (`GoogleFonts.assetName`); `register(assets:)` makes them known to Core Text, and from
 ///   then on the family is set like any installed font, offline and on the phone.
 public enum FontBook {
+    /// The sizes text is set in: a far larger one asks Core Text for glyphs miles wide.
+    public static let sizes: ClosedRange<Double> = 1...2000
+
     /// The system's typeface. An empty family is this one too.
     public static let systemFamily = "SF Pro"
 
@@ -78,7 +81,7 @@ public enum FontBook {
     /// The font text is set in. A family that is not here yet (a Google family whose files
     /// have not arrived) is set in the system font at the same weight until they do.
     public static func font(family: String, size: Double, weight: Double, italic: Bool = false) -> CTFont {
-        let size = max(size.isFinite ? size : 17, 1)
+        let size = size.isFinite ? size.clampedFinite(sizes) : 17
         let family = family.trimmingCharacters(in: .whitespaces)
         if isSystemDesign(family) { return system(size: size, weight: weight, italic: italic, design: designs[family]) }
         if let face = face(family: family, weight: weight, italic: italic) {

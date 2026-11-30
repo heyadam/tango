@@ -32,8 +32,20 @@ public struct DocumentPackage: Sendable {
         }
     }
 
-    public enum PackageError: Error {
+    public enum PackageError: Error, LocalizedError {
         case missingDocument
+
+        public var errorDescription: String? {
+            switch self {
+            case .missingDocument: "This tango file is damaged: the prototype inside it is missing."
+            }
+        }
+
+        public var recoverySuggestion: String? {
+            switch self {
+            case .missingDocument: "Open a copy saved earlier, or the original if this one was copied or synced."
+            }
+        }
     }
 
     public init(fileWrapper: FileWrapper) throws {

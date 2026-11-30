@@ -159,7 +159,10 @@ struct IconPicker: View {
                         let icon = IconName(set: set, name: name, filled: filled && set.isMaterial)
                         Button { choose(icon.value) } label: {
                             if set == .lucide, let picture = LucideIcons.glyph(name)?.image(width: 48, height: 48, color: CGColor(gray: 0.2, alpha: 1)) {
+                                // Drawn as a template, so it takes the text color in Light and Dark.
                                 Image(decorative: picture, scale: 2)
+                                    .renderingMode(.template)
+                                    .foregroundStyle(.primary)
                                     .frame(width: 40, height: 40)
                                     .background(icon.value == current ? Color.accentColor.opacity(0.25) : Color.clear, in: RoundedRectangle(cornerRadius: 6))
                             } else {
@@ -177,7 +180,7 @@ struct IconPicker: View {
                 }
             }
             Text(set == .lucide
-                ? "\(shown.count) icons. Lucide ships with Tango and draws offline."
+                ? "\(shown.count) icons. Lucide ships with tango and draws offline."
                 : "\(shown.count) icons. A Material glyph is fetched when first used and then kept in the document.")
                 .font(.caption)
                 .foregroundStyle(.secondary)

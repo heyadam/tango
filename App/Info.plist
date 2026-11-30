@@ -22,6 +22,20 @@
 			<key>LSTypeIsPackage</key>
 			<true/>
 		</dict>
+		<dict>
+			<key>CFBundleTypeName</key>
+			<string>tango Extension</string>
+			<key>CFBundleTypeRole</key>
+			<string>Viewer</string>
+			<key>LSHandlerRank</key>
+			<string>Owner</string>
+			<key>LSItemContentTypes</key>
+			<array>
+				<string>com.tango.extension</string>
+			</array>
+			<key>LSTypeIsPackage</key>
+			<true/>
+		</dict>
 	</array>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
@@ -53,6 +67,8 @@
 	<string>A prototype you are running uses your location.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>A prototype you are running reacts to how loud it is, or listens to what you say.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>A prototype you are running turns what you say into text, on this Mac.</string>
 	<key>UTExportedTypeDeclarations</key>
 	<array>
 		<dict>
@@ -68,6 +84,7 @@
 			<dict>
 				<key>public.filename-extension</key>
 				<array>
+					<string>tangoextension</string>
 					<string>paperextension</string>
 				</array>
 			</dict>

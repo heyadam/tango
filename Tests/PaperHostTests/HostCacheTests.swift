@@ -128,6 +128,29 @@ private func picture(red: CGFloat = 1, width: Int, height: Int, type: UTType = .
         #expect(VideoFiles.knownNames == ["other.mov"])
     }
 
+    /// Two documents playing movies at once each ask with their own assets. Each once
+    /// made the other's movie be hashed again, every frame.
+    @Test func twoDocumentsPlayingAtOnceHashEachMovieOnce() throws {
+        VideoFiles.forget()
+        let one = ["a.mov": Data((0..<20_000).map { UInt8($0 % 17) })]
+        let two = ["b.mov": Data((0..<20_000).map { UInt8($0 % 19) })]
+        for _ in 0..<20 {
+            _ = try #require(VideoFiles.url(for: "a.mov", assets: one))
+            _ = try #require(VideoFiles.url(for: "b.mov", assets: two))
+        }
+        #expect(VideoFiles.hashes == 2)
+    }
+
+    /// The same bytes under a name of another kind are a file of that kind.
+    @Test func theSameBytesUnderAnotherExtensionKeepTheirOwn() throws {
+        VideoFiles.forget()
+        let bytes = Data((0..<20_000).map { UInt8($0 % 23) })
+        let plain = try #require(VideoFiles.assetURL(for: "model", assets: ["model": bytes, "model.obj": bytes]))
+        let obj = try #require(VideoFiles.assetURL(for: "model.obj", assets: ["model": bytes, "model.obj": bytes]))
+        #expect(plain.pathExtension.isEmpty)
+        #expect(obj.pathExtension == "obj")
+    }
+
     @Test func videoFilesNothingHasUsedForAWeekAreDeleted() throws {
         VideoFiles.forget()
         let folder = VideoFiles.folder
