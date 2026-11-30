@@ -5,7 +5,8 @@ import PaperModel
 /// Geometry of one patch in the Patch Editor, in graph coordinates (y-down).
 /// Inputs run down the left edge and outputs down the right, sharing rows side by side.
 struct PatchLayout {
-    // Every measure is a whole number of grid units (12), so ports land on the grid.
+    // Every measure that places a row or a port is a whole number of grid units (12), so
+    // ports land on the grid. Measures inside a row (radii, value columns) are not.
     // The model keeps them (`PatchGrid`), so a document can find room for a patch itself.
     static let width = CGFloat(PatchGrid.nodeWidth)
     static let titleHeight = CGFloat(PatchGrid.titleHeight)

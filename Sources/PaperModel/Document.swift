@@ -291,6 +291,12 @@ extension Document {
         return placer.take(spot, height: height)
     }
 
+    /// How tall the placer takes a patch to be: for tests, which hold it to what is drawn.
+    func placedHeight(of node: PatchNode) -> Double {
+        Placer(root: screen, level: screen, graph: graph, components: components, measure: nil, ignoring: Set(graph.nodes.map(\.id)))
+            .height(node)
+    }
+
     /// Finds room for patches among the ones one level of a graph already has.
     private struct Placer {
         static let columnHeight = 960.0

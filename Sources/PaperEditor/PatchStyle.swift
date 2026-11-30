@@ -14,21 +14,26 @@ enum PatchStyle {
     static let compactValueReadoutFont = NSFont.monospacedDigitSystemFont(ofSize: 10, weight: .regular)
     static let commentTitleFont = NSFont.systemFont(ofSize: 11.5, weight: .medium)
 
-    /// How a patch card is styled: full-color cards for interactions, views and components
-    /// frame the graph's inputs and outputs, while processing patches stay calm neutral slate.
+    /// A patch's role, which its card's color says (Origami's scheme): gray processing,
+    /// purple providers that bring values in, blue consumers that send them out to views
+    /// or out of a component, green loops.
     enum NodeTone {
         case neutral
-        case interaction
-        case view
-        case component
+        case provider
+        case consumer
+        case loop
     }
 
     static func tone(for node: PatchNode, category: PatchCategory) -> NodeTone {
-        if node.kind == PatchKind.view {
-            return node.componentID == nil ? .view : .component
-        }
-        if category == .input { return .interaction }
+        if node.kind == PatchKind.view || node.kind == PatchKind.componentOutput { return .consumer }
+        if category == .input || node.kind == PatchKind.componentInput { return .provider }
+        if category == .loop { return .loop }
         return .neutral
+    }
+
+    /// A cable's or port's color: how its value is evaluated (`EditorColors.Patch.wire`).
+    static func wireColor(for type: PortType, looped: Bool) -> NSColor {
+        EditorColors.Patch.wire(type, looped: looped)
     }
 
     // MARK: Token aliases
@@ -92,31 +97,16 @@ enum PatchStyle {
     static func shade(for tone: NodeTone) -> EditorColors.Patch.CardShade {
         switch tone {
         case .neutral: EditorColors.Patch.neutral
-        case .interaction: EditorColors.Patch.interaction
-        case .view: EditorColors.Patch.view
-        case .component: EditorColors.Patch.component
+        case .provider: EditorColors.Patch.provider
+        case .consumer: EditorColors.Patch.consumer
+        case .loop: EditorColors.Patch.loop
         }
     }
 
-    static func drawNodeSurface(tone: NodeTone, tint: NSColor?, in frame: CGRect, header: CGRect, isDark: Bool) {
+    static func drawNodeSurface(tone: NodeTone, in frame: CGRect, header: CGRect) {
         let card = shade(for: tone)
         drawVerticalGradient(top: card.bodyTop, bottom: card.bodyBottom, in: frame)
         drawVerticalGradient(top: card.headerTop, bottom: card.headerBottom, in: header)
-        if tone == .neutral, let tint {
-            drawVerticalGradient(
-                top: tint.withAlphaComponent(isDark ? 0.16 : 0.11),
-                bottom: tint.withAlphaComponent(isDark ? 0.05 : 0.03),
-                in: header
-            )
-        }
-    }
-
-    /// Blends port type color with the neutral system gray cable base so idle cables stay
-    /// calm while remaining clearly color-coded by data type.
-    static func cableColor(for type: PortType, active: Bool) -> NSColor {
-        let vivid = color(for: type)
-        if active { return vivid }
-        return EditorColors.blend(cableNeutral, toward: vivid, fraction: 0.58)
     }
 
     /// Draws a crisp Origami-inspired rounded-square checkbox for boolean values.
@@ -161,6 +151,8 @@ enum PatchStyle {
         }
     }
 
+    private static var symbolImages: [String: NSImage] = [:]
+
     /// Draws an SF Symbol centered inside `rect`, preserving its natural aspect ratio.
     static func drawSymbol(
         _ name: String,
@@ -169,10 +161,20 @@ enum PatchStyle {
         weight: NSFont.Weight = .semibold,
         color: NSColor
     ) {
-        guard let base = NSImage(systemSymbolName: name, accessibilityDescription: nil) else { return }
-        let config = NSImage.SymbolConfiguration(pointSize: pointSize, weight: weight)
-            .applying(.init(paletteColors: [color]))
-        let image = base.withSymbolConfiguration(config) ?? base
+        // Kept once made: the graph is drawn on every frame a value moves. A dynamic color's
+        // description names it, not its appearance, so the image still follows the appearance.
+        let key = "\(name)|\(pointSize)|\(weight.rawValue)|\(color)"
+        let image: NSImage
+        if let kept = symbolImages[key] {
+            image = kept
+        } else {
+            guard let base = NSImage(systemSymbolName: name, accessibilityDescription: nil) else { return }
+            let config = NSImage.SymbolConfiguration(pointSize: pointSize, weight: weight)
+                .applying(.init(paletteColors: [color]))
+            image = base.withSymbolConfiguration(config) ?? base
+            if symbolImages.count > 512 { symbolImages = [:] }
+            symbolImages[key] = image
+        }
         let size = image.size
         guard size.width > 0, size.height > 0 else { return }
         let scale = min(1, min(rect.width / size.width, rect.height / size.height))

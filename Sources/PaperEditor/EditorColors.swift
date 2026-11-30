@@ -182,9 +182,12 @@ enum EditorColors {
             bodyTop: Surface.cardBodyTop,
             bodyBottom: Surface.cardBodyBottom
         )
-        static let interaction = shade(from: Palette.purple)
-        static let view = shade(from: Palette.blue)
-        static let component = shade(from: Palette.teal)
+        // Patch colors say a patch's role, as in Origami: gray processes, purple brings
+        // values in (interactions, component inputs), blue sends them out (views, component
+        // outputs), green works on loops.
+        static let provider = shade(from: Palette.purple)
+        static let consumer = shade(from: Palette.blue)
+        static let loop = shade(from: Palette.green)
 
         /// Semantic category colors shared by the Patch Graph, Patch Library, and Inspector.
         static func category(_ category: PatchCategory) -> NSColor {
@@ -205,20 +208,21 @@ enum EditorColors {
             }
         }
 
-        /// Semantic port type colors shared by ports, cables, and the Patch Library.
-        static func port(_ type: PortType) -> NSColor {
-            switch type {
-            case .number: Palette.blue
-            case .bool: Palette.green
-            case .pulse: Palette.orange
-            case .text: Palette.purple
-            case .color: Palette.pink
-            case .point: Palette.teal
-            case .size: Palette.indigo
-            case .array: Palette.brown
-            case .json: Palette.yellow
-            }
+        /// Cables and ports follow Origami: their color says how a value is evaluated, not
+        /// what type it is (the value drawn on the port says that). Gray carries a value,
+        /// orange a pulse, green a loop (the graph runs once per item); the accent marks a
+        /// cable being traced or dragged.
+        static let valueWire = Palette.gray
+        static let pulseWire = Palette.orange
+        static let loopWire = Palette.green
+        static let activeWire = Palette.accent
+
+        static func wire(_ type: PortType, looped: Bool = false) -> NSColor {
+            if looped { return loopWire }
+            return type == .pulse ? pulseWire : valueWire
         }
+
+        static func port(_ type: PortType) -> NSColor { wire(type) }
     }
 
     // MARK: - Graph Chrome
