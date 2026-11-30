@@ -177,7 +177,11 @@ import UniformTypeIdentifiers
         guard let destination = CGImageDestinationCreateWithURL(staging as CFURL, UTType.png.identifier as CFString, 1, nil) else { return }
         CGImageDestinationAddImage(destination, picture, nil)
         guard CGImageDestinationFinalize(destination) else { try? files.removeItem(at: staging); return }
-        _ = try? files.replaceItemAt(place, withItemAt: staging)
+        if files.fileExists(atPath: place.path) {
+            _ = try? files.replaceItemAt(place, withItemAt: staging)
+        } else {
+            try? files.moveItem(at: staging, to: place)
+        }
         if files.fileExists(atPath: staging.path) { try? files.removeItem(at: staging) }
     }
 
