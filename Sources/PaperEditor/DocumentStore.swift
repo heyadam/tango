@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import Observation
 import PaperEngine
@@ -294,6 +295,9 @@ public final class DocumentStore {
     }
     @ObservationIgnored private var frameObservers: [ObjectIdentifier: () -> Void] = [:]
     @ObservationIgnored private var framesSinceLiveTick = 0
+    /// Where Copy, Cut and Paste go: the system's, or a private one in tests, so running
+    /// them never replaces what the person copied.
+    @ObservationIgnored public var pasteboard: NSPasteboard = .general
     @ObservationIgnored private var interactiveBase: Document?
     /// Whether the change under way already has its undo step: one that ends "soon" registers
     /// it at its first step, so the document is edited at once (closing it asks to save) and
@@ -637,7 +641,11 @@ public final class DocumentStore {
 
     /// A gesture (a drag on the canvas or in the graph) starts: a change from a control
     /// still waiting to end is ended now, so the two are undone apart.
-    public func beginGesture() {
+    public func beginGesture() { finishPendingChange() }
+
+    /// Ends a change from a control with no "finished" event (`endInteractiveSoon`) now,
+    /// if one is waiting to end. A drag under way is left alone.
+    public func finishPendingChange() {
         if pendingEnd != nil { finishInteractive() }
     }
 

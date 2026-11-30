@@ -652,4 +652,19 @@ extension UndoManager {
         #expect(PaperExtension.isPackage(URL(fileURLWithPath: "/x/A.tangoextension")))
         #expect(!PaperExtension.isPackage(URL(fileURLWithPath: "/x/A.tango")))
     }
+
+    /// With both names there, the old copy goes: uninstalling never brings it back.
+    @Test func uninstallingLeavesNoOldCopyToComeBack() throws {
+        let folder = Fixture.Folder()
+        let installed = folder.url.appendingPathComponent("Installed")
+        try FileManager.default.createDirectory(at: installed, withIntermediateDirectories: true)
+        let package = try Fixture.package(files: [:])
+        try package.write(to: installed.appendingPathComponent("\(package.id).tangoextension"))
+        try package.write(to: installed.appendingPathComponent("\(package.id).paperextension"))
+        let store = ExtensionStore(directory: installed)
+        #expect(store.installed.map(\.id) == [package.id])
+        try store.uninstall(package.id)
+        store.reload()
+        #expect(store.installed.isEmpty)
+    }
 }

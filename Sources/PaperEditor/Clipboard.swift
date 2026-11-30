@@ -113,13 +113,18 @@ extension DocumentStore {
     @discardableResult
     public func insert(_ fragment: DocumentFragment, actionName: String = "Paste") -> Bool {
         var fragment = fragment
+        // What cannot be pasted here (a component into itself) changes nothing, files included.
+        guard !fragment.isEmpty, fragment.components.allSatisfy(canInsert) else { return false }
         // Files the views show come along; one whose name is taken here by other bytes
         // comes under a new name, and the copied views say that name.
+        var added: [String] = []
+        let before = Set(assets.keys)
         if let carried = fragment.assets, !carried.isEmpty {
             var renamed: [String: String] = [:]
             for (name, data) in carried.sorted(by: { $0.key < $1.key }) {
                 let given = addAsset(data, named: name)
                 if given != name { renamed[name] = given }
+                added.append(given)
             }
             if !renamed.isEmpty {
                 fragment.layers = fragment.layers.map { DocumentFragment.renaming($0, renamed) }
@@ -128,7 +133,11 @@ extension DocumentStore {
                 }
             }
         }
-        guard let copied = insertCopy(fragment, into: containerForNewViews.id, home: openView, actionName: actionName) else { return false }
+        guard let copied = insertCopy(fragment, into: containerForNewViews.id, home: openView, actionName: actionName) else {
+            // Refused after all: the files brought for it go again.
+            for name in added where !before.contains(name) { assets[name] = nil }
+            return false
+        }
         // Only what shows at this level is selected: the copied views (not the views
         // inside them) and the patches kept here, never those kept inside a copied view.
         let tops = Set(copied.layers)
@@ -227,7 +236,7 @@ extension DocumentStore {
     @discardableResult
     func copyToPasteboard(_ fragment: DocumentFragment) -> Bool {
         guard !fragment.isEmpty, let data = try? JSONEncoder().encode(fragment) else { return false }
-        let pasteboard = NSPasteboard.general
+        let pasteboard = self.pasteboard
         pasteboard.clearContents()
         pasteboard.setData(data, forType: Self.pasteboardType)
         return true
@@ -255,7 +264,7 @@ extension DocumentStore {
 
     @discardableResult
     func pasteFromPasteboard() -> Bool {
-        guard let data = NSPasteboard.general.data(forType: Self.pasteboardType),
+        guard let data = pasteboard.data(forType: Self.pasteboardType),
               let fragment = try? JSONDecoder().decode(DocumentFragment.self, from: data)
         else { return false }
         return insert(fragment)

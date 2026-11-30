@@ -83,7 +83,11 @@ public enum VideoFiles {
         if let seen = known[name], sameStorage(seen.data, data), FileManager.default.fileExists(atPath: seen.url.path) {
             return seen.url
         }
-        if let seen = recent.first(where: { sameStorage($0.data, data) }), FileManager.default.fileExists(atPath: seen.url.path) {
+        // The same bytes under a name of another kind (`a` and `a.obj`) are another file:
+        // a reader goes by the file's extension.
+        let suffix = fileName(digest: "", for: name)
+        if let seen = recent.first(where: { sameStorage($0.data, data) && $0.url.lastPathComponent.hasSuffix(suffix) && ($0.url.pathExtension.isEmpty == suffix.isEmpty) }),
+           FileManager.default.fileExists(atPath: seen.url.path) {
             if known.count >= mostKnown, known[name] == nil { known.removeAll() }
             known[name] = seen
             return seen.url

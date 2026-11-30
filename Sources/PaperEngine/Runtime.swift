@@ -1604,7 +1604,7 @@ public final class Runtime {
             let asked = finite(node.value(.time).numberValue)
             // As fast as a player goes (`VideoPlayer.maxRate`), so the playhead here keeps
             // with the picture, and a far rate does not overflow the time.
-            let rate = node.value(.playbackRate).numberValue.clampedFinite(-Runtime.maxVideoRate...Runtime.maxVideoRate)
+            let rate = Runtime.videoRate(node.value(.playbackRate).numberValue)
             let playing = node.value(.playing).boolValue && !source.isEmpty && !unplayableVideos.contains(source)
             let duration = videoDurations[source]
             var state = videos[hit] ?? VideoState(time: asked, asked: asked)
@@ -1765,6 +1765,12 @@ public final class Runtime {
         outputs[index] = rows
         states[index] = rowStates
         wantsFrame[index] = wants
+    }
+
+    /// A video's playback rate as both the playhead here and the player follow it: a rate
+    /// that is not a number stands still, and any other is held to ±`maxVideoRate`.
+    public static func videoRate(_ asked: Double) -> Double {
+        asked.isFinite ? asked.clampedFinite(-maxVideoRate...maxVideoRate) : 0
     }
 
     /// `row` with exactly as many values as `defaults`: the missing ones are the defaults.

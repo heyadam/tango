@@ -226,7 +226,9 @@ public final class PlayerLibrary {
         let scoped = url.startAccessingSecurityScopedResource()
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
         guard let package = read(url) else {
-            discardIfInboxCopy(url)
+            // One made with a newer tango is kept, to open once the app is updated; one that
+            // cannot be read at all is of no use to anyone.
+            if !lastReadWasNewer { discardIfInboxCopy(url) }
             return nil
         }
         let id = "file-" + String(LinkCoding.hash((try? package.document.encoded()) ?? Data(UUID().uuidString.utf8)).prefix(24))
@@ -263,13 +265,18 @@ public final class PlayerLibrary {
         return read(packageURL(entry.id), name: entry.name)
     }
 
+    /// Whether the last file that could not be read was made with a newer tango.
+    private var lastReadWasNewer = false
+
     private func read(_ url: URL, name: String? = nil) -> DocumentPackage? {
         let name = name ?? url.deletingPathExtension().lastPathComponent
+        lastReadWasNewer = false
         do {
             let package = try DocumentPackage(contentsOf: url)
             problem = nil
             return package
         } catch Document.LoadError.unsupportedVersion {
+            lastReadWasNewer = true
             problem = "“\(name)” was made with a newer tango. Update this app to play it."
         } catch {
             problem = "“\(name)” could not be read."

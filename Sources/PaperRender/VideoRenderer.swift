@@ -237,7 +237,8 @@ final class VideoPlayer {
         target = time.isFinite ? max(time, 0) : 0
         self.playing = playing
         // AVPlayer's rate is a Float, and past a few times faster it only skips frames.
-        self.rate = rate.isFinite ? rate.clampedFinite(-VideoPlayer.maxRate...VideoPlayer.maxRate) : 1
+        // The runtime's rule, so the picture and the playhead never go different ways.
+        self.rate = Runtime.videoRate(rate)
         player.isMuted = muted
         player.volume = Float(min(max(volume.isFinite ? volume : 1, 0), 1))
         guard isReady else { return }

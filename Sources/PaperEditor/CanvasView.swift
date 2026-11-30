@@ -2099,7 +2099,7 @@ public final class CanvasView: NSView, NSTextFieldDelegate {
         case #selector(copy(_:)), #selector(cut(_:)), #selector(delete(_:)):
             return !store.selectedLayers.subtracting([store.document.screen.id]).isEmpty
         case #selector(paste(_:)):
-            return NSPasteboard.general.data(forType: DocumentStore.pasteboardType) != nil
+            return store.pasteboard.data(forType: DocumentStore.pasteboardType) != nil
         case #selector(selectAll(_:)):
             return !store.openContainer.children.isEmpty
         default:

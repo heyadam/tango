@@ -141,6 +141,16 @@ private func picture(red: CGFloat = 1, width: Int, height: Int, type: UTType = .
         #expect(VideoFiles.hashes == 2)
     }
 
+    /// The same bytes under a name of another kind are a file of that kind.
+    @Test func theSameBytesUnderAnotherExtensionKeepTheirOwn() throws {
+        VideoFiles.forget()
+        let bytes = Data((0..<20_000).map { UInt8($0 % 23) })
+        let plain = try #require(VideoFiles.assetURL(for: "model", assets: ["model": bytes, "model.obj": bytes]))
+        let obj = try #require(VideoFiles.assetURL(for: "model.obj", assets: ["model": bytes, "model.obj": bytes]))
+        #expect(plain.pathExtension.isEmpty)
+        #expect(obj.pathExtension == "obj")
+    }
+
     @Test func videoFilesNothingHasUsedForAWeekAreDeleted() throws {
         VideoFiles.forget()
         let folder = VideoFiles.folder

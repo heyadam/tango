@@ -178,13 +178,21 @@ import PaperModel
         #expect(kept.document == package.document)
         #expect(kept.assets == package.assets)
 
-        // One that cannot be read is no use either.
+        // One made with a newer tango is kept, to open after the app is updated.
         let future = inbox.appendingPathComponent("Future.tango")
         try FileManager.default.createDirectory(at: future, withIntermediateDirectories: true)
         try Data(#"{"version": 99}"#.utf8).write(to: future.appendingPathComponent("document.json"))
         #expect(library.add(fileAt: future) == nil)
         await library.written()
-        #expect(!FileManager.default.fileExists(atPath: future.path))
+        #expect(FileManager.default.fileExists(atPath: future.path))
+
+        // One that cannot be read at all is no use to anyone.
+        let broken = inbox.appendingPathComponent("Broken.tango")
+        try FileManager.default.createDirectory(at: broken, withIntermediateDirectories: true)
+        try Data("not json".utf8).write(to: broken.appendingPathComponent("document.json"))
+        #expect(library.add(fileAt: broken) == nil)
+        await library.written()
+        #expect(!FileManager.default.fileExists(atPath: broken.path))
 
         // Not the inbox: not the library's to delete.
         let elsewhere = root.appendingPathComponent("Documents/Inbox Elsewhere/Card.tango")

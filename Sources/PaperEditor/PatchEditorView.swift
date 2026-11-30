@@ -1422,7 +1422,7 @@ public final class PatchEditorView: NSView, NSTextFieldDelegate {
         case #selector(copy(_:)), #selector(cut(_:)), #selector(delete(_:)):
             return !store.selectedNodes.isEmpty
         case #selector(paste(_:)):
-            return NSPasteboard.general.data(forType: DocumentStore.pasteboardType) != nil
+            return store.pasteboard.data(forType: DocumentStore.pasteboardType) != nil
         case #selector(selectAll(_:)):
             return !store.levelGraph.nodes.isEmpty
         default:

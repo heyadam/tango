@@ -514,11 +514,15 @@ import Synchronization
     /// free patches and deleted every view.
     @Test func cuttingWithTheScreenSelectedCopiesTheViewsItDeletes() throws {
         let store = DocumentStore()
+        // A pasteboard of its own: the test never replaces what the person copied.
+        let pasteboard = NSPasteboard(name: NSPasteboard.Name("tango-tests-\(UUID().uuidString)"))
+        defer { pasteboard.releaseGlobally() }
+        store.pasteboard = pasteboard
         let view = store.addLayer(.view, frame: CGRect(x: 0, y: 0, width: 10, height: 10))
         let free = store.addPatch("add")
         store.selectedNodes = Set(store.levelGraph.nodes.map(\.id))
         #expect(store.cutSelectedPatches())
-        let data = try #require(NSPasteboard.general.data(forType: DocumentStore.pasteboardType))
+        let data = try #require(pasteboard.data(forType: DocumentStore.pasteboardType))
         let fragment = try JSONDecoder().decode(DocumentFragment.self, from: data)
         #expect(fragment.layers.map(\.id) == [view])
         #expect(store.document.layer(view) == nil)

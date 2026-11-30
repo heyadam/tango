@@ -129,8 +129,13 @@ public final class ExtensionStore {
         else { return }
         for child in children where PaperExtension.legacyFileExtensions.contains(child.pathExtension.lowercased()) {
             let renamed = child.deletingPathExtension().appendingPathExtension(PaperExtension.fileExtension)
-            guard !files.fileExists(atPath: renamed.path) else { continue }
-            try? files.moveItem(at: child, to: renamed)
+            // A copy under the new name already wins: the old one goes, or uninstalling the
+            // new one would bring it back.
+            if files.fileExists(atPath: renamed.path) {
+                try? files.removeItem(at: child)
+            } else {
+                try? files.moveItem(at: child, to: renamed)
+            }
         }
     }
 
@@ -366,6 +371,12 @@ public final class ExtensionStore {
         } catch {
             records = previousRecords
             throw error
+        }
+        // A copy left under the package's old name goes too, or the next load would rename
+        // it back in.
+        for legacy in PaperExtension.legacyFileExtensions {
+            let old = directory.appendingPathComponent("\(id).\(legacy)", isDirectory: true)
+            if FileManager.default.fileExists(atPath: old.path) { try? FileManager.default.removeItem(at: old) }
         }
         let folder = folder(for: id)
         if FileManager.default.fileExists(atPath: folder.path) {

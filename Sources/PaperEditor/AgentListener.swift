@@ -107,7 +107,11 @@ nonisolated struct HTTPRequest: Equatable {
     /// then an empty line. The body together is held to `bodyLimit`, as a stated length is.
     static func decodeChunks(_ data: Data, from start: Int) -> Chunked {
         let crlf = Data("\r\n".utf8)
-        var body = Data()
+        // Where each chunk's bytes are, and how many there are in all. The body is copied
+        // out once, when the last chunk has come: a request still arriving costs a walk over
+        // its size lines on each read, never a copy of what came before.
+        var pieces: [Range<Int>] = []
+        var total = 0
         var position = start
         while true {
             let searchEnd = min(data.endIndex, position + chunkLineLimit + crlf.count)
@@ -118,7 +122,7 @@ nonisolated struct HTTPRequest: Equatable {
             let digits = line.split(separator: ";", maxSplits: 1, omittingEmptySubsequences: false)[0]
                 .trimmingCharacters(in: CharacterSet(charactersIn: " \t"))
             guard !digits.isEmpty, digits.count <= 8, digits.allSatisfy(\.isHexDigit),
-                  let size = Int(digits, radix: 16), size <= bodyLimit - body.count else { return .invalid }
+                  let size = Int(digits, radix: 16), size <= bodyLimit - total else { return .invalid }
             position = lineEnd.upperBound
             if size == 0 {
                 // Trailers, one a line, end with an empty line.
@@ -129,14 +133,19 @@ nonisolated struct HTTPRequest: Equatable {
                     guard let end = data.range(of: crlf, in: line..<searchEnd) else {
                         return data.endIndex - line > chunkLineLimit ? .invalid : .incomplete
                     }
-                    if end.lowerBound == line { return .body(body, next: end.upperBound) }
+                    if end.lowerBound == line {
+                        var body = Data(capacity: total)
+                        for piece in pieces { body.append(data[piece]) }
+                        return .body(body, next: end.upperBound)
+                    }
                     line = end.upperBound
                     guard line - trailersStart <= headerLimit else { return .invalid }
                 }
             }
             guard data.endIndex - position >= size + crlf.count else { return .incomplete }
             guard data[(position + size)..<(position + size + crlf.count)] == crlf else { return .invalid }
-            body.append(data[position..<(position + size)])
+            pieces.append(position..<(position + size))
+            total += size
             position += size + crlf.count
         }
     }

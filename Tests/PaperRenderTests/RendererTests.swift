@@ -153,7 +153,7 @@ import PaperModel
     @Test func aVideoPlaysNoFasterThanSixteenTimesEitherWay() {
         let player = VideoPlayer(url: URL(fileURLWithPath: "/nonexistent/clip.mov"))
         defer { player.stop() }
-        for (asked, played) in [(1e300, 16.0), (-Double.greatestFiniteMagnitude, -16), (2, 2), (.nan, 1), (.infinity, 1)] {
+        for (asked, played) in [(1e300, 16.0), (-Double.greatestFiniteMagnitude, -16), (2, 2), (.nan, 0), (.infinity, 0)] {
             player.follow(time: 0, playing: true, rate: asked, muted: true, volume: 1)
             #expect(player.rate == played, "rate \(asked)")
         }

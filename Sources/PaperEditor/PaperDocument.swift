@@ -48,7 +48,8 @@ public nonisolated final class PaperDocument: ReferenceFileDocument {
     }
 
     @MainActor private func endChangesSaved() {
-        store.finishInteractive()
+        // Only a control's change waiting to end: a drag under way ends on mouse-up.
+        store.finishPendingChange()
     }
 
     public func fileWrapper(snapshot: DocumentPackage, configuration: WriteConfiguration) throws -> FileWrapper {
