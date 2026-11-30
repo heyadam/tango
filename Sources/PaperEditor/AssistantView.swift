@@ -3,7 +3,7 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 /// The chats with the assistant, in the leading sidebar: the one shown, and above it a
-/// strip of the others once there are several.
+/// glass header once a chat has begun.
 struct AssistantView: View {
     @Bindable var chats: AssistantChats
     private var session: AssistantSession { chats.current }
@@ -11,40 +11,33 @@ struct AssistantView: View {
     @State private var pasteMonitor: Any?
     @FocusState private var typing: Bool
 
-    private static let starters = [
-        "A card that expands when tapped",
-        "A settings screen with toggles",
-        "A bottom sheet I can drag",
-    ]
-
     var body: some View {
         VStack(spacing: 0) {
-            if chats.chats.count > 1 || !chats.current.isEmpty {
-                AssistantChatHeader(chats: chats)
-            }
-            if session.entries.isEmpty {
-                ContentUnavailableView {
-                    Label("Assistant", systemImage: "sparkles")
-                } description: {
-                    Text("Describe what you want built. Point at views and patches with @, or drop in a picture or video to work from.")
-                } actions: {
-                    VStack(spacing: AssistantStyle.lineSpacing) {
-                        ForEach(Self.starters, id: \.self) { starter in
-                            Button(starter) { Task { await session.send(starter) } }
-                                .buttonStyle(AssistantBoxButtonStyle())
-                        }
+            Group {
+                if session.entries.isEmpty {
+                    AssistantEmptyState { starter in
+                        Task { await session.send(starter) }
                     }
+                } else {
+                    AssistantTranscript(session: session)
+                        // Each chat keeps its own scroll position, starting at its end.
+                        .id(session.id)
                 }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else {
-                transcript
-                    // Each chat keeps its own place, starting at its end.
-                    .id(session.id)
+            }
+            .safeAreaInset(edge: .top, spacing: 0) {
+                if chats.chats.count > 1 || !chats.current.isEmpty {
+                    AssistantChatHeader(chats: chats)
+                }
             }
 
             VStack(alignment: .leading, spacing: AssistantStyle.lineSpacing) {
-                ForEach(session.queued) { message in
-                    QueuedRow(message: message, session: session)
+                if !session.queued.isEmpty {
+                    VStack(spacing: 4) {
+                        ForEach(session.queued) { message in
+                            QueuedRow(message: message, session: session)
+                        }
+                    }
+                    .transition(.opacity.combined(with: .move(edge: .bottom)))
                 }
                 AssistantComposer(
                     session: session, draft: Binding(get: { session.draft }, set: { session.draft = $0 }),
@@ -54,10 +47,17 @@ struct AssistantView: View {
             }
             .padding(.horizontal, AssistantStyle.margin)
             .padding(.bottom, AssistantStyle.margin)
-            .padding(.top, AssistantStyle.lineSpacing)
+            .padding(.top, 6)
             .animation(.snappy(duration: 0.2), value: session.queued.map(\.id))
         }
         .foregroundStyle(AssistantStyle.text)
+        .overlay {
+            if isDropTarget {
+                AssistantDropOverlay()
+                    .transition(.opacity)
+            }
+        }
+        .animation(.easeOut(duration: 0.15), value: isDropTarget)
         .dropDestination(for: URL.self) { urls, _ in
             Task { await session.attach(urls) }
             return true
@@ -72,40 +72,6 @@ struct AssistantView: View {
         }
         .onChange(of: session.store.assistantFocusRequest) { typing = true }
         .onChange(of: chats.currentID) { typing = true }
-    }
-
-    private var transcript: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: AssistantStyle.blockSpacing) {
-                ForEach(AssistantBlock.blocks(of: session.entries)) { block in
-                    switch block {
-                    case let .entry(entry):
-                        AssistantEntryRow(entry: entry, session: session)
-                        if let timing = entry.timing {
-                            Text(timing)
-                                .font(AssistantStyle.small)
-                                .foregroundStyle(AssistantStyle.dim)
-                                .help("Where the time of this answer went")
-                        }
-                    case let .steps(_, entries): AssistantSteps(entries: entries)
-                    }
-                }
-                if session.isWorking {
-                    HStack(spacing: AssistantStyle.iconGap) {
-                        ProgressView().controlSize(.small).frame(width: AssistantStyle.iconColumn)
-                        Text(session.status.isEmpty ? "Working…" : session.status)
-                            .lineLimit(1)
-                            .truncationMode(.middle)
-                    }
-                    .font(AssistantStyle.small)
-                    .foregroundStyle(AssistantStyle.dim)
-                }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, AssistantStyle.margin)
-            .padding(.vertical, AssistantStyle.lineSpacing)
-        }
-        .defaultScrollAnchor(.bottom)
     }
 
     /// Command-V with a picture on the clipboard attaches it; a text field would ignore it.
@@ -131,6 +97,189 @@ struct AssistantView: View {
     }
 }
 
+/// Welcoming empty state with a subtle AI emblem and interactive starter cards.
+private struct AssistantEmptyState: View {
+    let send: (String) -> Void
+
+    private static let starters: [(prompt: String, symbol: String)] = [
+        ("A card that expands when tapped", "rectangle.expand.diagonal"),
+        ("A settings screen with toggles", "switch.2"),
+        ("A bottom sheet I can drag", "rectangle.bottomhalf.inset.filled"),
+    ]
+
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 18) {
+                VStack(spacing: 10) {
+                    ZStack {
+                        RoundedRectangle(cornerRadius: 14, style: .continuous)
+                            .fill(AssistantStyle.aiGradient.opacity(0.14))
+                            .frame(width: 46, height: 46)
+                            .overlay {
+                                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                    .strokeBorder(AssistantStyle.aiGradient.opacity(0.32), lineWidth: 1)
+                            }
+                        Image(systemName: "sparkles")
+                            .font(.system(size: 20, weight: .medium))
+                            .foregroundStyle(AssistantStyle.aiGradient)
+                    }
+                    .shadow(color: Color.accentColor.opacity(0.16), radius: 10, y: 3)
+
+                    VStack(spacing: 5) {
+                        Text("Assistant")
+                            .font(.title3.weight(.semibold))
+                            .foregroundStyle(AssistantStyle.text)
+                        Text("Describe an interface, interaction, or motion to build in your prototype.")
+                            .font(AssistantStyle.small)
+                            .foregroundStyle(AssistantStyle.dim)
+                            .multilineTextAlignment(.center)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .frame(maxWidth: 230)
+                    }
+                }
+
+                VStack(spacing: 7) {
+                    ForEach(Self.starters, id: \.prompt) { starter in
+                        Button(starter.prompt) { send(starter.prompt) }
+                            .buttonStyle(AssistantStarterButtonStyle(symbol: starter.symbol))
+                    }
+                }
+
+                HStack(spacing: 12) {
+                    Label("Mention", systemImage: "at")
+                    Label("Media", systemImage: "photo")
+                    Label("Selection", systemImage: "scope")
+                }
+                .labelStyle(EmptyHintLabelStyle())
+                .font(AssistantStyle.micro)
+                .foregroundStyle(AssistantStyle.faint)
+                .padding(.top, 2)
+            }
+            .padding(.horizontal, AssistantStyle.margin)
+            .padding(.vertical, 24)
+            .frame(maxWidth: .infinity, minHeight: 360)
+        }
+        .scrollIndicators(.hidden)
+        .defaultScrollAnchor(.center)
+    }
+}
+
+private struct EmptyHintLabelStyle: LabelStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(spacing: 4) {
+            configuration.icon
+            configuration.title
+        }
+    }
+}
+
+/// Full-panel visual target shown while dragging images or videos over the assistant.
+private struct AssistantDropOverlay: View {
+    var body: some View {
+        ZStack {
+            Rectangle()
+                .fill(.ultraThinMaterial)
+                .opacity(0.85)
+            VStack(spacing: 8) {
+                Image(systemName: "photo.on.rectangle.angled")
+                    .font(.system(size: 24, weight: .medium))
+                    .foregroundStyle(.tint)
+                Text("Drop to attach")
+                    .font(.headline)
+                    .foregroundStyle(AssistantStyle.text)
+                Text("Images and videos are sent with your next message")
+                    .font(AssistantStyle.tiny)
+                    .foregroundStyle(AssistantStyle.dim)
+                    .multilineTextAlignment(.center)
+            }
+            .padding(.horizontal, 18)
+            .padding(.vertical, 16)
+            .background(AssistantStyle.popoverFill, in: .rect(cornerRadius: AssistantStyle.composerRadius, style: .continuous))
+            .overlay {
+                RoundedRectangle(cornerRadius: AssistantStyle.composerRadius, style: .continuous)
+                    .strokeBorder(.tint.opacity(0.5), style: StrokeStyle(lineWidth: 1.5, dash: [5, 4]))
+            }
+            .shadow(color: AssistantStyle.shadow, radius: 14, y: 4)
+            .padding(20)
+        }
+        .allowsHitTesting(false)
+    }
+}
+
+/// The scrolling conversation transcript with a floating glass scroll-to-bottom button.
+private struct AssistantTranscript: View {
+    let session: AssistantSession
+    @State private var isScrolledUp = false
+
+    private static let bottomAnchor = "assistant-transcript-bottom"
+
+    var body: some View {
+        let blocks = AssistantBlock.blocks(of: session.entries)
+        ScrollViewReader { proxy in
+            ScrollView {
+                VStack(alignment: .leading, spacing: AssistantStyle.blockSpacing) {
+                    ForEach(Array(blocks.enumerated()), id: \.element.id) { index, block in
+                        let isLastBlock = index == blocks.count - 1
+                        switch block {
+                        case let .entry(entry):
+                            AssistantEntryRow(
+                                entry: entry,
+                                session: session,
+                                isStreaming: isLastBlock && session.isWorking && entry.kind == .assistant
+                            )
+                        case let .steps(_, entries):
+                            AssistantSteps(entries: entries, isActive: isLastBlock && session.isWorking)
+                        }
+                    }
+                    if session.isWorking {
+                        AssistantWorkingRow(status: session.status)
+                    }
+                    Color.clear
+                        .frame(height: 1)
+                        .id(Self.bottomAnchor)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, AssistantStyle.margin)
+                .padding(.top, 6)
+                .padding(.bottom, 8)
+            }
+            .defaultScrollAnchor(.bottom)
+            .onScrollGeometryChange(for: Bool.self) { geometry in
+                let distanceFromBottom = geometry.contentSize.height - (geometry.contentOffset.y + geometry.containerSize.height)
+                return distanceFromBottom > 72
+            } action: { _, scrolledUp in
+                if isScrolledUp != scrolledUp {
+                    withAnimation(.snappy(duration: 0.2)) { isScrolledUp = scrolledUp }
+                }
+            }
+            .overlay(alignment: .bottomTrailing) {
+                if isScrolledUp {
+                    Button {
+                        withAnimation(.snappy(duration: 0.25)) {
+                            proxy.scrollTo(Self.bottomAnchor, anchor: .bottom)
+                        }
+                    } label: {
+                        Image(systemName: "arrow.down")
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(AssistantStyle.text)
+                            .frame(width: 28, height: 28)
+                            .background(AssistantStyle.popoverFill, in: .circle)
+                            .overlay { Circle().strokeBorder(AssistantStyle.composerBorder, lineWidth: 1) }
+                            .shadow(color: AssistantStyle.shadow, radius: 6, y: 2)
+                    }
+                    .buttonStyle(.plain)
+                    .glassEffect(.regular.interactive(), in: .circle)
+                    .padding(.trailing, AssistantStyle.margin)
+                    .padding(.bottom, 8)
+                    .accessibilityLabel("Scroll to Bottom")
+                    .help("Jump to the latest message")
+                    .transition(.scale(scale: 0.85).combined(with: .opacity))
+                }
+            }
+        }
+    }
+}
+
 /// Which chat is shown, once one has begun: a glass menu naming it, whose icon says when
 /// any chat is answering (it moves) or another has an answer not yet seen (it fills), and
 /// whose menu lists every chat with the same icons; then a glass button that deletes it.
@@ -142,28 +291,51 @@ private struct AssistantChatHeader: View {
         let others = chats.chats.filter { $0.id != shown.id }
         let answering = chats.chats.count { $0.isWorking }
         let unseen = others.count { chats.hasUnseenAnswer($0) }
-        HStack {
-            Menu {
-                AssistantChatList(chats: chats)
-            } label: {
-                Label {
-                    Text(shown.title).lineLimit(1)
-                } icon: {
-                    Image(systemName: answering > 0 ? "ellipsis.bubble" : unseen > 0 ? "bubble.left.fill" : "bubble.left")
-                        .symbolEffect(.variableColor.iterative, isActive: answering > 0)
-                        .foregroundStyle(unseen > 0 && answering == 0 ? AnyShapeStyle(.tint) : AnyShapeStyle(.primary))
+        GlassEffectContainer(spacing: 8) {
+            HStack(spacing: 8) {
+                Menu {
+                    AssistantChatList(chats: chats)
+                } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: answering > 0 ? "ellipsis.bubble" : unseen > 0 ? "bubble.left.fill" : "bubble.left")
+                            .font(.system(size: 11, weight: .medium))
+                            .symbolEffect(.variableColor.iterative, isActive: answering > 0)
+                            .foregroundStyle(unseen > 0 && answering == 0 ? AnyShapeStyle(.tint) : AnyShapeStyle(.primary))
+                        Text(shown.title)
+                            .lineLimit(1)
+                            .font(AssistantStyle.small.weight(.medium))
+                        if chats.chats.count > 1 {
+                            Text("\(chats.chats.count)")
+                                .font(AssistantStyle.micro.weight(.semibold).monospacedDigit())
+                                .foregroundStyle(unseen > 0 ? AnyShapeStyle(.tint) : AnyShapeStyle(AssistantStyle.dim))
+                                .padding(.horizontal, 5)
+                                .padding(.vertical, 1)
+                                .background(
+                                    unseen > 0 ? AssistantStyle.accentSoft : AssistantStyle.raised,
+                                    in: .capsule
+                                )
+                        }
+                    }
                 }
-            }
-            .buttonStyle(.glass)
-            .fixedSize(horizontal: false, vertical: true)
-            .layoutPriority(-1)
-            .help(Self.help(answering: answering, unseen: unseen))
-            Spacer(minLength: 0)
-            Button("Delete Chat", systemImage: "trash") { chats.delete(shown.id) }
-                .labelStyle(.iconOnly)
                 .buttonStyle(.glass)
+                .fixedSize(horizontal: false, vertical: true)
+                .layoutPriority(-1)
+                .help(Self.help(answering: answering, unseen: unseen))
+
+                Spacer(minLength: 0)
+
+                Button { chats.delete(shown.id) } label: {
+                    Image(systemName: "trash")
+                        .font(.system(size: 11.5, weight: .medium))
+                        .foregroundStyle(chats.canDeleteCurrent ? AssistantStyle.dim : AssistantStyle.faint)
+                        .frame(width: 24, height: 24)
+                }
+                .buttonStyle(.glass)
+                .buttonBorderShape(.circle)
                 .disabled(!chats.canDeleteCurrent)
+                .accessibilityLabel("Delete Chat")
                 .help(shown.isWorking ? "Stop this chat and delete it. The document keeps its changes." : "Delete this chat. The document keeps its changes.")
+            }
         }
         .padding(.horizontal, AssistantStyle.margin)
         .padding(.vertical, 8)
@@ -230,51 +402,160 @@ enum AssistantBlock: Identifiable, Equatable {
     }
 }
 
-/// A message waiting for the answer in progress: a message's box, one line, stepped back.
+/// Live thinking / planning status row with animated sparkles and shimmer sweep.
+private struct AssistantWorkingRow: View {
+    let status: String
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        HStack(spacing: AssistantStyle.iconGap) {
+            Image(systemName: "sparkles")
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(AssistantStyle.aiGradient)
+                .symbolEffect(.variableColor.iterative, isActive: !reduceMotion)
+                .frame(width: AssistantStyle.iconColumn)
+            AssistantShimmerText(text: status.isEmpty ? "Working…" : status)
+                .font(AssistantStyle.small)
+        }
+        .padding(.vertical, 2)
+    }
+}
+
+/// A message waiting for the answer in progress: docked cleanly above the composer.
 private struct QueuedRow: View {
     let message: AssistantSession.Queued
     let session: AssistantSession
 
     var body: some View {
-        HStack(spacing: AssistantStyle.iconGap) {
-            AssistantRow(symbol: "clock") {
-                Text(message.text).lineLimit(1)
-                if !message.chips.isEmpty {
-                    Text("+ \(message.chips.count) attached").font(AssistantStyle.tiny).lineLimit(1).layoutPriority(1)
-                }
+        HStack(spacing: 7) {
+            Image(systemName: "clock")
+                .font(.system(size: 10.5, weight: .medium))
+                .foregroundStyle(AssistantStyle.dim)
+            Text("Queued")
+                .font(AssistantStyle.micro.weight(.medium))
+                .foregroundStyle(AssistantStyle.dim)
+                .padding(.horizontal, 5)
+                .padding(.vertical, 1.5)
+                .background(AssistantStyle.raised, in: .capsule)
+            Text(message.text)
+                .font(AssistantStyle.small)
+                .foregroundStyle(AssistantStyle.text)
+                .lineLimit(1)
+                .truncationMode(.tail)
+            if !message.chips.isEmpty {
+                Text("+\(message.chips.count)")
+                    .font(AssistantStyle.micro.monospacedDigit())
+                    .foregroundStyle(AssistantStyle.dim)
+                    .layoutPriority(1)
             }
             Spacer(minLength: 0)
             if !session.isWorking, session.queued.first?.id == message.id {
                 Button("Send Now", systemImage: "arrow.up") { Task { await session.sendNext() } }
-                    .buttonStyle(AssistantIconButtonStyle(size: 16, iconSize: 9))
+                    .buttonStyle(AssistantIconButtonStyle(size: 19, iconSize: 10))
                     .help("Send this message now")
             }
             Button("Remove", systemImage: "xmark") { session.unqueue(message.id) }
-                .buttonStyle(AssistantIconButtonStyle(size: 16, iconSize: 8))
+                .buttonStyle(AssistantIconButtonStyle(size: 19, iconSize: 9))
                 .help("Do not send this message")
         }
-        .padding(.vertical, -2)
-        .assistantBox()
+        .padding(.horizontal, 10)
+        .padding(.vertical, 6)
+        .background(AssistantStyle.fill, in: .rect(cornerRadius: AssistantStyle.radius, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: AssistantStyle.radius, style: .continuous)
+                .strokeBorder(AssistantStyle.subtleLine, lineWidth: 1)
+        }
         .help("Waiting for the answer in progress: \(message.text)")
     }
 }
 
-/// What the assistant did, as a quiet list: an icon column, then one line each.
-private struct AssistantSteps: View {
+/// What the assistant did, as a collapsible timeline with a delicate vertical rail.
+struct AssistantSteps: View {
     let entries: [AssistantSession.Entry]
+    var isActive: Bool = false
+
+    @State private var userExpanded: Bool?
+
+    private var isExpanded: Bool {
+        if let userExpanded { return userExpanded }
+        return Self.defaultsExpanded(entries: entries, isActive: isActive)
+    }
+
+    static func defaultsExpanded(entries: [AssistantSession.Entry], isActive: Bool) -> Bool {
+        if isActive || entries.count <= 4 { return true }
+        return entries.contains { $0.kind == .problem || $0.picture != nil }
+    }
+
+    static func summary(of entries: [AssistantSession.Entry]) -> String {
+        if entries.count == 1, let only = entries.first { return only.text }
+        let issues = entries.count { $0.kind == .problem }
+        let base = "\(entries.count) steps"
+        if issues > 0 {
+            return "\(base) · \(issues == 1 ? "1 issue" : "\(issues) issues")"
+        }
+        return base
+    }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: AssistantStyle.lineSpacing) {
-            ForEach(entries) { entry in
-                let failed = entry.kind == .problem
-                AssistantRow(symbol: failed ? "exclamationmark.triangle" : entry.symbol, color: failed ? .orange : AssistantStyle.dim) {
-                    VStack(alignment: .leading, spacing: AssistantStyle.lineSpacing) {
-                        Text(entry.text).textSelection(.enabled)
-                        if let data = entry.picture, let image = NSImage(data: data) {
-                            AssistantLook(image: image)
+        VStack(alignment: .leading, spacing: 6) {
+            if entries.count > 1 {
+                Button {
+                    withAnimation(.snappy(duration: 0.2)) {
+                        userExpanded = !isExpanded
+                    }
+                } label: {
+                    HStack(spacing: 5) {
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 9, weight: .semibold))
+                            .rotationEffect(.degrees(isExpanded ? 90 : 0))
+                            .frame(width: 12)
+                        Text(Self.summary(of: entries))
+                            .font(AssistantStyle.tiny.weight(.medium))
+                    }
+                    .foregroundStyle(AssistantStyle.dim)
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 3)
+                    .contentShape(.rect)
+                }
+                .buttonStyle(AssistantSubtlePillButtonStyle())
+                .padding(.leading, -6)
+            }
+
+            if isExpanded {
+                VStack(alignment: .leading, spacing: 0) {
+                    ForEach(Array(entries.enumerated()), id: \.element.id) { index, entry in
+                        let isLast = index == entries.count - 1
+                        let failed = entry.kind == .problem
+                        HStack(alignment: .top, spacing: AssistantStyle.iconGap) {
+                            VStack(spacing: 0) {
+                                Image(systemName: failed ? "exclamationmark.triangle.fill" : entry.symbol)
+                                    .font(.system(size: 10.5, weight: .medium))
+                                    .foregroundStyle(failed ? AnyShapeStyle(.orange) : AnyShapeStyle(AssistantStyle.dim))
+                                    .frame(width: AssistantStyle.iconColumn, height: 18)
+                                if !isLast {
+                                    Rectangle()
+                                        .fill(AssistantStyle.subtleLine)
+                                        .frame(width: 1)
+                                        .frame(maxHeight: .infinity)
+                                        .padding(.vertical, 2)
+                                }
+                            }
+                            VStack(alignment: .leading, spacing: 7) {
+                                Text(entry.text)
+                                    .font(AssistantStyle.small)
+                                    .foregroundStyle(failed ? AnyShapeStyle(.orange) : AnyShapeStyle(AssistantStyle.dim))
+                                    .textSelection(.enabled)
+                                    .fixedSize(horizontal: false, vertical: true)
+                                    .padding(.top, 1)
+                                if let data = entry.picture, let image = NSImage(data: data) {
+                                    AssistantLook(image: image)
+                                }
+                            }
+                            .padding(.bottom, isLast ? 0 : 7)
                         }
                     }
                 }
+                .transition(.opacity)
             }
         }
     }
@@ -283,77 +564,245 @@ private struct AssistantSteps: View {
 private struct AssistantEntryRow: View {
     let entry: AssistantSession.Entry
     let session: AssistantSession
+    var isStreaming = false
 
     var body: some View {
         switch entry.kind {
         case .user:
-            VStack(alignment: .leading, spacing: AssistantStyle.iconGap) {
-                if !entry.chips.isEmpty {
-                    FlowLayout(spacing: 5) {
-                        ForEach(entry.chips) { chip in
-                            AssistantChip(chip: chip, store: session.store)
-                        }
-                    }
-                }
-                Text(entry.text).font(AssistantStyle.body).textSelection(.enabled)
-            }
-            .assistantBox()
+            AssistantUserMessage(entry: entry, store: session.store)
         case .assistant:
-            AssistantMarkdown(text: entry.text)
+            AssistantResponseView(entry: entry, isStreaming: isStreaming)
         case .action, .problem:
             AssistantSteps(entries: [entry])
         case .notice:
-            AssistantRow(symbol: "info.circle") { Text(entry.text) }
-        case .changes:
-            let undone = session.canRedo(entry)
-            AssistantRow(symbol: undone ? "arrow.uturn.backward" : "checkmark") {
-                Text(undone ? "Changes undone" : entry.text)
-                Spacer(minLength: 4)
-                if undone {
-                    Button("Redo") { session.redoChanges(entry) }
-                        .help("Put back what this answer changed")
-                } else if session.canUndo(entry) {
-                    Button("Undo") { session.undoChanges(entry) }
-                        .help("Take back everything this answer changed")
-                }
+            HStack(alignment: .top, spacing: AssistantStyle.iconGap) {
+                Image(systemName: "info.circle.fill")
+                    .font(AssistantStyle.rowIcon)
+                    .foregroundStyle(AssistantStyle.dim)
+                    .frame(width: AssistantStyle.iconColumn, height: 17)
+                Text(entry.text)
+                    .font(AssistantStyle.small)
+                    .foregroundStyle(AssistantStyle.dim)
+                    .fixedSize(horizontal: false, vertical: true)
             }
-            .buttonStyle(.link)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 8)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(AssistantStyle.fill, in: .rect(cornerRadius: AssistantStyle.radius, style: .continuous))
+            .overlay {
+                RoundedRectangle(cornerRadius: AssistantStyle.radius, style: .continuous)
+                    .strokeBorder(AssistantStyle.subtleLine, lineWidth: 1)
+            }
+        case .changes:
+            AssistantChangesCard(entry: entry, session: session)
         case .agents:
             if let team = entry.team { AgentTeamView(team: team) }
         case .signIn:
-            AssistantRow(symbol: "person.crop.circle.badge.exclamationmark") {
-                VStack(alignment: .leading, spacing: AssistantStyle.iconGap) {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(alignment: .top, spacing: AssistantStyle.iconGap) {
+                    Image(systemName: "person.crop.circle.badge.exclamationmark")
+                        .font(.system(size: 14, weight: .medium))
+                        .foregroundStyle(.orange)
                     Text(entry.text)
-                    Button("Sign In to Claude…") { session.signIn() }
-                        .controlSize(.small)
+                        .font(AssistantStyle.small)
+                        .foregroundStyle(AssistantStyle.text)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
+                Button("Sign In to Claude…") { session.signIn() }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.small)
+            }
+            .padding(12)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(AssistantStyle.warningSoft, in: .rect(cornerRadius: AssistantStyle.radius, style: .continuous))
+            .overlay {
+                RoundedRectangle(cornerRadius: AssistantStyle.radius, style: .continuous)
+                    .strokeBorder(Color.orange.opacity(0.25), lineWidth: 1)
             }
         }
     }
 }
 
-/// What the assistant saw when it looked at the prototype: small in the chat, larger on a click.
+/// Elevated user message card with attached reference chips and a hover Copy button.
+private struct AssistantUserMessage: View {
+    let entry: AssistantSession.Entry
+    let store: DocumentStore
+    @State private var isHovered = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: AssistantStyle.iconGap) {
+            if !entry.chips.isEmpty {
+                FlowLayout(spacing: 5) {
+                    ForEach(entry.chips) { chip in
+                        AssistantChip(chip: chip, store: store)
+                    }
+                }
+            }
+            Text(entry.text)
+                .font(AssistantStyle.body)
+                .lineSpacing(2)
+                .textSelection(.enabled)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .assistantUserBubble()
+        .overlay(alignment: .topTrailing) {
+            if isHovered {
+                AssistantCopyButton(text: entry.text, iconSize: 10)
+                    .padding(6)
+                    .transition(.opacity)
+            }
+        }
+        .onHover { isHovered = $0 }
+        .animation(.easeOut(duration: 0.14), value: isHovered)
+    }
+}
+
+/// Assistant markdown response with a subtle hover utility bar and optional timing caption.
+private struct AssistantResponseView: View {
+    let entry: AssistantSession.Entry
+    let isStreaming: Bool
+    @State private var isHovered = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            AssistantMarkdown(text: entry.text)
+            if !isStreaming, entry.timing != nil || isHovered {
+                HStack(spacing: 8) {
+                    if isHovered {
+                        AssistantCopyButton(text: entry.text, label: "Copy", iconSize: 10)
+                            .transition(.opacity)
+                    }
+                    if let timing = entry.timing {
+                        HStack(spacing: 4) {
+                            Image(systemName: "clock")
+                                .font(.system(size: 9.5, weight: .medium))
+                            Text(timing)
+                                .lineLimit(2)
+                        }
+                        .font(AssistantStyle.micro)
+                        .foregroundStyle(AssistantStyle.faint)
+                        .help("Where the time of this answer went")
+                    }
+                }
+                .padding(.top, 2)
+            }
+        }
+        .onHover { isHovered = $0 }
+        .animation(.easeOut(duration: 0.14), value: isHovered)
+    }
+}
+
+/// Checkpoint banner after the assistant edits the prototype, with tactile Undo/Redo controls.
+private struct AssistantChangesCard: View {
+    let entry: AssistantSession.Entry
+    let session: AssistantSession
+
+    var body: some View {
+        let undone = session.canRedo(entry)
+        let canUndo = !undone && session.canUndo(entry)
+        HStack(spacing: 9) {
+            Image(systemName: undone ? "arrow.uturn.backward" : "checkmark")
+                .font(.system(size: 10, weight: .bold))
+                .foregroundStyle(undone ? AnyShapeStyle(AssistantStyle.dim) : AnyShapeStyle(.green))
+                .frame(width: 22, height: 22)
+                .background(
+                    undone ? AssistantStyle.raised : AssistantStyle.successSoft,
+                    in: .circle
+                )
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text(undone ? "Changes undone" : entry.text)
+                    .font(AssistantStyle.small.weight(.medium))
+                    .foregroundStyle(undone ? AssistantStyle.dim : AssistantStyle.text)
+                if let timing = entry.timing {
+                    Text(timing)
+                        .font(AssistantStyle.micro)
+                        .foregroundStyle(AssistantStyle.faint)
+                        .lineLimit(2)
+                        .help("Where the time of this answer went")
+                }
+            }
+
+            Spacer(minLength: 4)
+
+            if undone {
+                Button("Redo", systemImage: "arrow.uturn.forward") { session.redoChanges(entry) }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .help("Put back what this answer changed")
+            } else if canUndo {
+                Button("Undo", systemImage: "arrow.uturn.backward") { session.undoChanges(entry) }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .help("Take back everything this answer changed")
+            }
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 8)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(AssistantStyle.cardFill, in: .rect(cornerRadius: AssistantStyle.radius, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: AssistantStyle.radius, style: .continuous)
+                .strokeBorder(AssistantStyle.subtleLine, lineWidth: 1)
+        }
+    }
+}
+
+/// What the assistant saw when it looked at the prototype: device-framed thumbnail, larger on click.
 private struct AssistantLook: View {
     let image: NSImage
     @State private var isEnlarged = false
+    @State private var isHovered = false
 
     var body: some View {
         Button { isEnlarged = true } label: {
             Image(nsImage: image)
                 .resizable()
                 .aspectRatio(contentMode: .fit)
-                .frame(height: 84)
-                .clipShape(.rect(cornerRadius: AssistantStyle.smallRadius))
-                .overlay { RoundedRectangle(cornerRadius: AssistantStyle.smallRadius).strokeBorder(AssistantStyle.line) }
+                .frame(height: 96)
+                .clipShape(.rect(cornerRadius: 8, style: .continuous))
+                .overlay {
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .strokeBorder(isHovered ? Color.accentColor.opacity(0.55) : AssistantStyle.line, lineWidth: 1)
+                }
+                .overlay(alignment: .topTrailing) {
+                    if isHovered {
+                        Image(systemName: "arrow.up.left.and.arrow.down.right")
+                            .font(.system(size: 8.5, weight: .semibold))
+                            .foregroundStyle(.white)
+                            .padding(4)
+                            .background(.black.opacity(0.6), in: .circle)
+                            .padding(4)
+                            .transition(.opacity)
+                    }
+                }
+                .shadow(color: AssistantStyle.shadow, radius: isHovered ? 6 : 3, y: 2)
         }
         .buttonStyle(.plain)
+        .onHover { isHovered = $0 }
+        .animation(.easeOut(duration: 0.14), value: isHovered)
         .help("What the assistant saw. Click to enlarge.")
-        .popover(isPresented: $isEnlarged, arrowEdge: .leading) {
-            Image(nsImage: image)
-                .resizable()
-                .aspectRatio(contentMode: .fit)
-                .frame(maxHeight: 520)
-                .padding(AssistantStyle.inset)
+        .popover(isPresented: $isEnlarged, arrowEdge: .trailing) {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack {
+                    Label("Prototype Snapshot", systemImage: "eye")
+                        .font(AssistantStyle.small.weight(.medium))
+                    Spacer(minLength: 12)
+                    Text("Seen by Assistant")
+                        .font(AssistantStyle.tiny)
+                        .foregroundStyle(AssistantStyle.dim)
+                }
+                Image(nsImage: image)
+                    .resizable()
+                    .aspectRatio(contentMode: .fit)
+                    .frame(maxHeight: 520)
+                    .clipShape(.rect(cornerRadius: 12, style: .continuous))
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            .strokeBorder(AssistantStyle.line, lineWidth: 1)
+                    }
+            }
+            .padding(12)
         }
     }
 }
