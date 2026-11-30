@@ -45,8 +45,12 @@ public final class AgentRun: Identifiable {
     }
 
     /// What it last said: its own account of what it built.
+    /// Only of its latest answer: one that ended without a word says nothing, not what an
+    /// earlier answer said.
     public var summary: String {
-        session.entries.last { $0.kind == .assistant }?.text ?? ""
+        let entries = session.entries
+        let asked = entries.lastIndex { $0.kind == .user } ?? entries.startIndex
+        return entries[asked...].last { $0.kind == .assistant }?.text ?? ""
     }
 
     /// What went wrong, when it failed.
@@ -279,8 +283,14 @@ public final class AgentTeam: Identifiable, Equatable {
                 if known.contains(child.id) { walk(child) } else { added[layer.id, default: []].append(child.id) }
             }
         }
-        walk(copy.fullDocument.screen)
-        guard let chosen = added.max(by: { $0.value.count < $1.value.count })?.value else {
+        let screen = copy.fullDocument.screen
+        walk(screen)
+        // Its part is what it added to the screen, as it was asked to. Only when it added
+        // nothing there is it whatever view gained the most, the same one every time.
+        let elsewhere = added.max { a, b in
+            a.value.count != b.value.count ? a.value.count < b.value.count : "\(a.key)" > "\(b.key)"
+        }?.value
+        guard let chosen = added[screen.id] ?? elsewhere else {
             throw MergeProblem(text: "it added no view")
         }
         copy.selectedLayers = Set(chosen)
@@ -331,6 +341,9 @@ public final class AgentTeam: Identifiable, Equatable {
             }
         }
         let replacement = document
+        // The whole document is replaced, so from outside any component the person had
+        // stepped into: an edit made inside one goes to that component alone.
+        while parent.scope != nil { parent.exitComponent() }
         parent.apply(actionName) { $0 = replacement }
         taken = (run.id, source, parent.fullDocument)
     }
@@ -470,7 +483,7 @@ enum AgentTools {
         - Agents start from the document as it is when you call `run_agents`, so make any \
         edits they all share first. Do not edit the document while they work.
         - When they finish, look at the pictures. `message_agent` sends one a follow-up, to fix \
-        what is off or push a promising take further; several of these can be asked for at once.
+        what is off or push a promising take further.
         - Unless the person asked you to choose, do not adopt: say in a line each how the takes \
         differ and which you would pick and why, and let them apply one from its card. \
         `adopt_agent` when they asked you to pick the best, or told you which. After adopting \

@@ -635,3 +635,128 @@ import Testing
         #expect(picture(store.fullDocument.components[1]) == .text("logo 2.png"))
     }
 }
+
+/// What our own review of the agents found, pinned.
+@Suite struct AssistantAgentsReviewTests {
+    private func make(_ store: DocumentStore = DocumentStore()) -> (AssistantSession, () -> [FakeTransport]) {
+        var made: [FakeTransport] = []
+        let session = AssistantSession(store: store) {
+            let transport = FakeTransport()
+            made.append(transport)
+            return transport
+        }
+        session.agents = true
+        return (session, { made })
+    }
+
+    private func edit(_ transport: FakeTransport, _ operations: [[String: Any]], call: String = "call-1", says words: String? = "Done.") {
+        transport.onMessage?(["type": "tool_call", "id": call, "name": "edit_document", "input": ["operations": operations]])
+        if let words {
+            transport.onMessage?(["type": "text", "delta": words])
+            transport.onMessage?(["type": "done"])
+        }
+    }
+
+    private func add(_ name: String) -> [[String: Any]] { [["op": "add_view", "kind": "view", "name": name]] }
+
+    @Test func applyingWhileInsideAComponentReplacesTheDocumentNotTheComponent() async throws {
+        let undo = UndoManager()
+        undo.groupsByEvent = false
+        let store = DocumentStore()
+        store.undoManager = undo
+        undo.beginUndoGrouping()
+        let box = try #require(store.addView(.view, name: "Box"))
+        store.selectedLayers = [box]
+        let component = try #require(store.createComponentFromSelection(named: "Box"))
+        undo.endUndoGrouping()
+        let (lead, transports) = make(store)
+        let team = await lead.startTeam([AgentTeam.Brief(name: "Take", brief: "x")])
+        edit(transports()[0], add("Banner"))
+
+        // The person has stepped into the component when they press Apply.
+        store.enterComponent(component)
+        let inside = try #require(store.fullDocument.component(component))
+        undo.beginUndoGrouping()
+        team.apply(team.runs[0])
+        undo.endUndoGrouping()
+        #expect(store.scope == nil)
+        #expect(store.fullDocument.screen.children.map(\.name) == ["Box", "Banner"])
+        #expect(store.fullDocument.component(component) == inside)
+        #expect(team.isApplied(team.runs[0]))
+    }
+
+    @Test func agentsStopWhenTheLeadsLineEndsAndNothingOfTheirsArrivesAfter() async throws {
+        let store = DocumentStore()
+        let before = store.fullDocument
+        let (lead, transports) = make(store)
+        await lead.send("Build parts")
+        let agents = [["name": "Bar", "brief": "A bar."], ["name": "Chart", "brief": "A chart."]]
+        transports()[0].onMessage?(["type": "tool_call", "id": "call-1", "name": "run_agents", "input": ["agents": agents, "mode": "parts"]])
+        await eventually { transports().count == 3 && transports()[2].sent("user").count == 1 }
+        edit(transports()[1], add("Bar"))
+
+        // The lead's program dies while the second agent is still working.
+        transports()[0].onClose?("The assistant stopped (code 1).")
+        #expect(!lead.isWorking)
+        #expect(lead.teams[0].runs.map(\.state) == [.done, .stopped])
+        #expect(transports()[2].sent("interrupt").count == 1)
+        // Nothing is handed over outside an answer, and no report goes to a line that never asked.
+        #expect(store.fullDocument == before && lead.teams[0].parts.isEmpty)
+        #expect(transports()[0].sent("tool_result").isEmpty)
+
+        // The same when the lead's answer ends on an error with the call still open.
+        let (other, lines) = make()
+        await other.send("Takes")
+        lines()[0].onMessage?(["type": "tool_call", "id": "call-1", "name": "run_agents", "input": ["agents": [["name": "A", "brief": "a"]]]])
+        await eventually { lines().count == 2 && lines()[1].sent("user").count == 1 }
+        lines()[0].onMessage?(["type": "error", "message": "Reached the turn limit."])
+        lines()[0].onMessage?(["type": "done"])
+        #expect(other.teams[0].runs[0].state == .stopped)
+        // A new message's conversation numbers its calls from the start again: an old report must not answer one.
+        await other.send("Go on")
+        #expect(lines()[0].sent("tool_result").isEmpty)
+    }
+
+    @Test func aFollowUpThatEndsWithoutAWordDoesNotRepeatTheLastAnswer() async throws {
+        let (lead, transports) = make()
+        let team = await lead.startTeam([AgentTeam.Brief(name: "Take", brief: "x")])
+        edit(transports()[0], add("Card"), says: "A card.")
+        #expect(team.runs[0].summary == "A card.")
+        await team.message(team.runs[0], "Rounder")
+        #expect(team.runs[0].summary.isEmpty)
+        transports()[0].onMessage?(["type": "error", "message": "Overloaded."])
+        transports()[0].onMessage?(["type": "done"])
+        #expect(team.runs[0].state == .failed && team.runs[0].summary.isEmpty)
+        #expect(!AssistantSession.report(team.runs).text.contains("A card."))
+    }
+
+    @Test func aPartIsWhatWasAddedToTheScreenEvenWhenMoreWasAddedElsewhere() async throws {
+        let undo = UndoManager()
+        undo.groupsByEvent = false
+        let store = DocumentStore()
+        store.undoManager = undo
+        undo.beginUndoGrouping()
+        _ = store.addView(.view, name: "Shelf")
+        undo.endUndoGrouping()
+        let (lead, transports) = make(store)
+        let team = await lead.startTeam([AgentTeam.Brief(name: "Player", brief: "x")], mode: .parts)
+        // It tidied an existing view with two new children, and built its part on the screen.
+        edit(transports()[0], [
+            ["op": "add_view", "kind": "view", "name": "One", "parent": "Shelf"],
+            ["op": "add_view", "kind": "view", "name": "Two", "parent": "Shelf"],
+            ["op": "add_view", "kind": "view", "name": "Player"],
+        ])
+        #expect(team.runs[0].store.document.screen.children.map(\.name) == ["Shelf", "Player"])
+        undo.beginUndoGrouping()
+        #expect(try team.merge(team.runs[0]) == "Player")
+        undo.endUndoGrouping()
+        let names = try #require(store.fullDocument.components.first).root.flattened.map(\.name)
+        #expect(names.contains("Player") && !names.contains("One"))
+    }
+
+    @Test func writingBriefsIsNotSaidAsChangesToTheDocument() {
+        #expect(AssistantProgress.starting("run_agents") == "Briefing agents…")
+        #expect(AssistantProgress.line(tool: "run_agents", item: ["name": "Bold", "brief": "x"], count: 2) == "2 agents briefed · Briefing “Bold”…")
+        #expect(AssistantProgress.line(tool: "edit_document", item: ["op": "add_view", "kind": "text", "name": "Hi"], count: 1).hasPrefix("1 change planned"))
+    }
+}

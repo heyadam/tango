@@ -97,7 +97,15 @@ public final class AssistantSession: Identifiable {
     }
     /// True from sending a message until the assistant has finished answering it.
     public private(set) var isWorking = false {
-        didSet { if oldValue, !isWorking { onIdle?() } }
+        didSet {
+            guard oldValue, !isWorking else { return }
+            // The answer is over, however it ended (finished, stopped, the line lost, a key
+            // refused): agents it left working have nobody to report to, so they stop, and
+            // nothing they made is handed over or answered into a later conversation.
+            answersEnded &+= 1
+            for team in teams where team.isWorking { team.stopAll() }
+            onIdle?()
+        }
     }
     /// Called when an answer ends, however it ends, and after each tool call: how an agent's
     /// run follows the conversation it owns.
@@ -108,6 +116,8 @@ public final class AssistantSession: Identifiable {
     @ObservationIgnored private var agentsMade = 0
     /// Counts presses of Stop, so work handed to agents before one knows it came.
     @ObservationIgnored private var stops = 0
+    /// Counts answers that have ended, so a call left waiting on agents knows its answer has.
+    @ObservationIgnored private var answersEnded = 0
     /// Whether a message says what is selected. An agent's does not: nobody is looking at
     /// its copy, and what its last batch left selected is not something anyone pointed at.
     @ObservationIgnored private var notesSelection = true
@@ -295,13 +305,14 @@ public final class AssistantSession: Identifiable {
             guard !text.isEmpty else { return refuse("message_agent needs a message.") }
             status = "\(run.name) is working…"
             let stops = self.stops
+            let ended = answersEnded
             // Busy from now, not from when its message goes out: a second follow-up sent with
             // this one is refused instead of taking this one's answer.
             run.reserve()
             run.onIdle = { [weak self, weak team, weak run] in
                 guard let self, let team, let run else { return }
                 team.watch(run)
-                guard chat == self.chat else { return }
+                guard chat == self.chat, ended == self.answersEnded else { return }
                 // A part that could not be handed over before may be ready now.
                 let parts = stops == self.stops ? self.handOver(team, [run]) : [:]
                 self.answer(call, Self.report([run], parts: parts))
@@ -321,12 +332,13 @@ public final class AssistantSession: Identifiable {
         guard !briefs.isEmpty else { return refuse("run_agents needs at least one agent with a brief.") }
         status = briefs.count == 1 ? "1 agent is working…" : "\(min(briefs.count, AgentTeam.most)) agents are working…"
         let stops = self.stops
+        let ended = answersEnded
         var answered = false
         let finish = { [weak self] (team: AgentTeam) in
             guard let self, !answered else { return }
             answered = true
             team.onIdle = nil
-            guard chat == self.chat else { return }
+            guard chat == self.chat, ended == self.answersEnded else { return }
             // Stopped, nothing more goes into the document: what was built stays on the cards.
             let parts = stops == self.stops ? self.handOver(team, team.runs) : [:]
             var report = Self.report(team.runs, parts: parts)
