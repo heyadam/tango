@@ -266,6 +266,7 @@ struct LocalModelsSection: View {
     @AppStorage(AssistantSettings.localSeesPicturesKey) private var seesPictures = false
     @AppStorage(AssistantSettings.localModelsKey) private var listed = ""
     @State private var checking = false
+    @State private var connecting: Task<Void, Never>?
     @State private var problem: String?
 
     private static let other = "Other"
@@ -341,8 +342,10 @@ struct LocalModelsSection: View {
         }
         checking = true
         problem = nil
-        Task {
-            defer { checking = false }
+        // A new address or preset replaces the check of the one before.
+        connecting?.cancel()
+        connecting = Task {
+            defer { if AssistantSettings.url(from: address) == base { checking = false } }
             do {
                 let found = try await ChatTransport.models(base: base, key: keys.key(account: AIKeys.local))
                 // Still the address that was asked: an answer for an earlier one is not this one's.
@@ -350,6 +353,7 @@ struct LocalModelsSection: View {
                 listed = found.joined(separator: "\n")
                 if found.isEmpty { problem = "The server answered, but it has no models loaded." }
             } catch {
+                guard !Task.isCancelled, AssistantSettings.url(from: address) == base else { return }
                 let config = ChatTransport.Config(name: "The server", base: base, key: nil, model: "")
                 problem = ChatTransport.words(for: error, config: config)
             }
