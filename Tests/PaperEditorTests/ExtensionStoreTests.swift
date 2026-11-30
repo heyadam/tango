@@ -124,6 +124,33 @@ extension UndoManager {
         #expect(ExtensionStore(directory: store.directory).installed.first?.source?.path == source.standardizedFileURL.path)
     }
 
+    @Test func aSwitchedOffExtensionsScriptsAreNotRun() throws {
+        let folder = Fixture.Folder()
+        let store = ExtensionStore(directory: folder.url.appendingPathComponent("Installed"))
+        // A script that says so when it runs: loading it is running it.
+        let script = "throw new Error('ran at load');\nfunction evaluate(inputs, outputs) {}"
+        let installed = try store.install(try Fixture.package(script: script))
+        #expect(installed.problems.contains { $0.contains("ran at load") })
+        store.setEnabled("com.example.counter", false)
+
+        // Read again from disk, as at the next launch: switched off, nothing of it runs.
+        let again = ExtensionStore(directory: store.directory)
+        let off = try #require(again.installed.first)
+        #expect(!off.isEnabled)
+        #expect(!off.problems.contains { $0.contains("ran at load") })
+        again.reload()
+        #expect(again.installed.first?.problems.contains { $0.contains("ran at load") } == false)
+
+        // What can be told without running it still is.
+        let missing = try Fixture.package(manifest: Fixture.manifest().replacingOccurrences(of: "\"Math\"", with: "\"Nope\""))
+        #expect(missing.problems(runningScripts: false).contains { $0.contains("no category") })
+
+        // Switched on, it is checked by running it.
+        again.setEnabled("com.example.counter", true)
+        #expect(again.installed.first?.problems.contains { $0.contains("ran at load") } == true)
+        #expect(again.installed.first?.isUsable == false)
+    }
+
     @Test func aLinkOutOfTheFolderIsRefused() throws {
         let folder = Fixture.Folder()
         let source = folder.url.appendingPathComponent("Counter.tangoextension")

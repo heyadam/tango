@@ -213,8 +213,10 @@ extension PaperExtension {
     }
 
     /// What is wrong with the extension beyond its manifest: a category there is not, a
-    /// script that does not load. Loading a script runs it, within the usual time limit.
-    public func problems() -> [String] {
+    /// script that does not load. Loading a script runs it, within the usual time limit, so
+    /// with `runningScripts` false (an extension switched off, whose code must not run) the
+    /// scripts are only checked to be there and to be text.
+    public func problems(runningScripts: Bool = true) -> [String] {
         var found: [String] = []
         for patch in manifest.patches {
             if let category = patch.category,
@@ -226,6 +228,7 @@ extension PaperExtension {
                 found.append("\(patch.script) is not text.")
                 continue
             }
+            guard runningScripts else { continue }
             let ports = NodePorts(inputs: patch.inputs.map(\.port), outputs: patch.outputs.map(\.port))
             if let error = Script.Instance(source: source, ports: ports).interface.error {
                 found.append("\(patch.script): \(error)")
@@ -237,7 +240,7 @@ extension PaperExtension {
                     found.append("\(path) is not text.")
                     continue
                 }
-                if let error = DrawScript(source: source, inputs: view.inputs.map(\.port), extensionID: id, report: nil).error {
+                if runningScripts, let error = DrawScript(source: source, inputs: view.inputs.map(\.port), extensionID: id, report: nil).error {
                     found.append("\(path): \(error)")
                 }
             }

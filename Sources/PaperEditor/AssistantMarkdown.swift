@@ -45,11 +45,24 @@ struct AssistantMarkdown: View {
         .lineSpacing(2)
         .textSelection(.enabled)
         .frame(maxWidth: .infinity, alignment: .leading)
+        // What is shown here may be someone else's words (an extension's README): only a
+        // web page opens, never a file or another app's link.
+        .environment(\.openURL, OpenURLAction { url in Self.opens(url) ? .systemAction : .discarded })
+    }
+
+    /// Whether a link may be followed: a web address and nothing else.
+    static func opens(_ url: URL) -> Bool {
+        guard let scheme = url.scheme?.lowercased() else { return false }
+        return scheme == "http" || scheme == "https"
     }
 
     static func inline(_ text: String) -> AttributedString {
         let options = AttributedString.MarkdownParsingOptions(interpretedSyntax: .inlineOnlyPreservingWhitespace)
         guard var styled = try? AttributedString(markdown: text, options: options) else { return AttributedString(text) }
+        // A link that is not to a web page stays as its words.
+        for run in styled.runs {
+            if let link = run.link, !opens(link) { styled[run.range].link = nil }
+        }
         // Inline code in the size the code blocks use, not the larger system default.
         for run in styled.runs where run.inlinePresentationIntent?.contains(.code) == true {
             styled[run.range].font = AssistantStyle.small.monospaced()
