@@ -17,10 +17,10 @@ public final class ExtensionStore {
         let store = ExtensionStore(directory: ExtensionStore.defaultDirectory, vault: KeychainVault())
         // What scripts say arrives from whatever thread ran them.
         ExtensionLog.shared.observe { Task { @MainActor in store.logRevision += 1 } }
-        // An extension that is being written is read again as its files are saved.
-        store.watcher = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { _ in
-            Task { @MainActor in await store.refreshLinkedInBackground() }
-        }
+        // An extension that is being written is read again as its files are saved: a timer
+        // runs while one is linked, and only then.
+        store.watchesLinked = true
+        store.syncWatcher()
         return store
     }()
 
@@ -77,6 +77,21 @@ public final class ExtensionStore {
         var linked: String?
     }
     @ObservationIgnored fileprivate var watcher: Timer?
+    @ObservationIgnored fileprivate var watchesLinked = false
+
+    /// Starts the timer that looks at linked folders when there are some, and stops it when
+    /// there are none, so an app with nothing linked does not wake every second.
+    fileprivate func syncWatcher() {
+        guard watchesLinked else { return }
+        if linkedFolders.isEmpty {
+            watcher?.invalidate()
+            watcher = nil
+        } else if watcher == nil {
+            watcher = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
+                Task { @MainActor in await self?.refreshLinkedInBackground() }
+            }
+        }
+    }
     @ObservationIgnored private var linkedSignature = ""
     @ObservationIgnored private var records: [String: Record] = [:]
     @ObservationIgnored private var stateFile: SettingsFile
@@ -179,6 +194,7 @@ public final class ExtensionStore {
         installed = found.sorted { $0.package.name.localizedCaseInsensitiveCompare($1.package.name) == .orderedAscending }
         broken = failed
         linkedSignature = signatureOfLinked()
+        syncWatcher()
     }
 
     /// What the linked folders hold, in a form that changes when any file in them does.

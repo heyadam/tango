@@ -29,6 +29,15 @@ import PaperModel
         try Fixture.package(manifest: manifest(version: version, hosts: hosts), files: ["patches/count.js": script])
     }
 
+    /// A key goes into a header; one with a line break inside would add a header.
+    @Test func aKeyWithALineBreakInsideIsRefused() throws {
+        let keys = ExtensionKeys(vault: MemoryVault())
+        let package = try Self.package()
+        let secret = package.manifest.secrets[0]
+        #expect(throws: (any Error).self) { try keys.set("abc\r\nX-Evil: 1", for: secret, of: package.id) }
+        #expect(keys.status(of: secret, in: package.id) == .missing)
+    }
+
     @Test func aKeyIsKeptForOneExtensionAndTheHostsItDeclared() throws {
         let vault = MemoryVault()
         let keys = ExtensionKeys(vault: vault)

@@ -263,6 +263,10 @@ public final class ExtensionKeys {
     public func set(_ value: String, for secret: ExtensionManifest.Secret, of extensionID: String) throws {
         let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
+        // A key goes into a header: a line break inside it would start another header.
+        guard !trimmed.contains(where: \.isNewline) else {
+            throw ExtensionProblem("A key cannot have a line break in it. Paste it again as one line.")
+        }
         let existing = entry(for: secret, of: extensionID)
         let account = existing?.account ?? UUID().uuidString
         let previousValue = existing.flatMap { current in
