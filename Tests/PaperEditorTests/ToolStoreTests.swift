@@ -479,3 +479,109 @@ import SwiftUI
         #expect(graph.tools.first?.controls.isEmpty == true)
     }
 }
+
+/// The panel's polish: units, typed values, changed markers and Reset, what a control reaches.
+@MainActor
+@Suite struct ToolPolishTests {
+    func makeStore() -> (DocumentStore, UndoManager) {
+        let store = DocumentStore(package: DocumentPackage(document: SampleDocuments.card().document))
+        let undo = UndoManager()
+        undo.groupsByEvent = false
+        store.undoManager = undo
+        return (store, undo)
+    }
+
+    func step(_ undo: UndoManager, _ body: () -> Void) {
+        undo.beginUndoGrouping()
+        body()
+        undo.endUndoGrouping()
+    }
+
+    func control(_ label: String, in store: DocumentStore) throws -> NodeID {
+        try #require(store.document.graph.nodes.first { PatchKind.controls.contains($0.kind) && $0.name == label }).id
+    }
+
+    @Test func unitsComeFromWhatAControlEndsUpChanging() throws {
+        let (store, _) = makeStore()
+        // Corners goes through a Transition into the card's corner radius; Dimming into the
+        // dimming view's opacity.
+        #expect(store.unit(ofControl: try control("Corners", in: store)) == .points)
+        #expect(store.unit(ofControl: try control("Dimming", in: store)) == .percent)
+        #expect(ControlUnit.percent.format(0.4) == "40%")
+        #expect(ControlUnit.percent.parse("55%") == 0.55)
+        #expect(ControlUnit.percent.parse("55") == 0.55)
+        #expect(ControlUnit.points.parse("12 pt") == 12)
+        #expect(ControlUnit.degrees.format(45) == "45°")
+        #expect(ControlUnit.points.parse("twelve") == nil)
+        #expect(ControlUnit.of(port: "rotationZ") == .degrees)
+        #expect(ControlUnit.of(port: "damping") == nil)
+    }
+
+    @Test func aTypedValueOutsideTheRangeWidensItInOneStep() throws {
+        let (store, undo) = makeStore()
+        let corners = try control("Corners", in: store)
+        step(undo) { store.type(90, into: corners) }
+        let node = try #require(store.document.graph.node(corners))
+        #expect(node.inputs["value"] == .number(90))
+        #expect(node.inputs["max"] == .number(90))
+        undo.undo()
+        #expect(store.document.graph.node(corners)?.inputs["max"] == .number(60))
+        #expect(store.document.graph.node(corners)?.inputs["value"] == .number(28))
+    }
+
+    @Test func aMovedControlIsMarkedAndResetPutsTheDesignBack() throws {
+        let (store, undo) = makeStore()
+        let corners = try control("Corners", in: store)
+        let feel = try control("Opening Feel", in: store)
+        #expect(!store.isChanged(control: corners))
+        step(undo) {
+            store.setLiteral(.number(40), node: corners, port: "value")
+            store.setLiteral(.number(0.3), node: feel, port: "damping")
+        }
+        #expect(store.isChanged(control: corners) && store.isChanged(control: feel))
+        step(undo) { store.reset(control: corners) }
+        #expect(!store.isChanged(control: corners))
+        #expect(store.document.graph.node(corners)?.inputs["value"] == .number(28))
+        step(undo) { store.reset(tool: store.tools[0].id) }
+        #expect(!store.isChanged(control: feel))
+        // Reset All is one step.
+        undo.undo()
+        #expect(store.isChanged(control: feel))
+    }
+
+    @Test func aNewControlRemembersTheDesignsValueAndItSurvivesSaving() throws {
+        let store = DocumentStore()
+        var tool: UUID!, slider: NodeID!
+        store.transaction("Rig") {
+            let spring = store.addPatch("spring", home: nil)
+            store.setLiteral(.number(0.3), node: spring, port: "response")
+            tool = store.addTool(named: "Feel")
+            slider = store.addControl(PatchKind.slider, to: tool, drives: [PortRef(node: spring, port: "response")])
+            store.setLiteral(.number(0.9), node: slider, port: "value")
+        }
+        #expect(store.original(ofControl: slider) == ["value": .number(0.3)])
+        #expect(store.isChanged(control: slider))
+        let reopened = try Document.decode(from: store.fullDocument.encoded())
+        #expect(reopened.graph.tools.first?.originals[slider] == ["value": .number(0.3)])
+        // Moving a control to another tool takes what it remembers along.
+        store.transaction("Move") {
+            let other = store.addTool(named: "Other")
+            store.moveControl(slider, to: other)
+        }
+        #expect(store.original(ofControl: slider) == ["value": .number(0.3)])
+        #expect(store.tools[0].originals.isEmpty)
+    }
+
+    @Test func aControlReachesTheViewsItChanges() throws {
+        let example = SampleDocuments.card()
+        let store = DocumentStore(package: DocumentPackage(document: example.document))
+        let dimming = try #require(store.document.graph.nodes.first { $0.name == "Dimming" && $0.kind == PatchKind.slider })
+        let reach = store.reach(ofControl: dimming.id)
+        #expect(reach.layers == [example.dim])
+        #expect(reach.nodes.contains(dimming.id))
+        #expect(reach.connections.count == 2)
+        let feel = try #require(store.document.graph.nodes.first { $0.name == "Opening Feel" })
+        // The spring moves the card, the dimming and the close button.
+        #expect(store.reach(ofControl: feel.id).layers.isSuperset(of: [example.card, example.dim, example.close]))
+    }
+}

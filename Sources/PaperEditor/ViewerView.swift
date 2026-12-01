@@ -94,6 +94,11 @@ public final class ViewerView: NSView {
         ghostPointerRing.isHidden = true
         ghostPointerRing.zPosition = 10
         layer?.addSublayer(ghostPointerRing)
+        highlightLayer.fillColor = NSColor.controlAccentColor.withAlphaComponent(0.12).cgColor
+        highlightLayer.strokeColor = NSColor.controlAccentColor.cgColor
+        highlightLayer.lineWidth = 2
+        highlightLayer.zPosition = 9
+        layer?.addSublayer(highlightLayer)
         // AI patches: the service makes the call and reports back here. A Viewer for
         // pictures sends nothing, so they stay loading, as Network Request does.
         ai.deliver = { [weak self] id, update in
@@ -470,6 +475,8 @@ public final class ViewerView: NSView {
         fadeGhosts(dt)
         // Only the Viewer whose runtime the store shows feeds the patch graph its frames.
         if store.runtime === runtime { store.frameDidTick() }
+        // A highlighted view that moves is followed.
+        if !highlightedLayers.isEmpty { drawHighlight() }
         if let recorder, let layer {
             recordedTime += dt
             // On screen the pointer's finger is a cursor, which no movie contains, and its
@@ -584,6 +591,44 @@ public final class ViewerView: NSView {
         queuedTouches.append(.touchUp(point))
         fingersLifted([viewPoint(point)])
         wake()
+    }
+
+    // MARK: What a design tool changes
+
+    /// The views the control under the pointer in the Tools panel changes, outlined over the
+    /// prototype as it runs.
+    var highlightedLayers: Set<LayerID> = [] {
+        didSet {
+            guard highlightedLayers != oldValue else { return }
+            drawHighlight()
+        }
+    }
+    private let highlightLayer = CAShapeLayer()
+
+    /// Outlines each highlighted view where it is now, turned and scaled as it is drawn.
+    private func drawHighlight() {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        defer { CATransaction.commit() }
+        guard !highlightedLayers.isEmpty else {
+            highlightLayer.path = nil
+            return
+        }
+        let tree = runtime.resolved
+        // With screens, the one showing fills the device: views are drawn from its corner.
+        let base = runtime.navigation.hasPages ? runtime.navigation.current.flatMap { tree.find($0) } ?? tree : tree
+        let path = CGMutablePath()
+        for id in highlightedLayers {
+            guard let found = base.find(id), let transform = base.transform(toRootFrom: id) else { continue }
+            let size = found.size
+            let corners = [CGPoint.zero, CGPoint(x: size.width, y: 0), CGPoint(x: size.width, y: size.height), CGPoint(x: 0, y: size.height)]
+                .map { $0.applying(transform) }
+                .map { viewPoint(Point2(x: $0.x, y: $0.y)) }
+            guard corners.allSatisfy({ $0.x.isFinite && $0.y.isFinite }) else { continue }
+            path.addLines(between: corners)
+            path.closeSubpath()
+        }
+        highlightLayer.path = path
     }
 
     /// Where a point of the screen is in this view.

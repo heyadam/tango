@@ -32,7 +32,12 @@ extension DocumentStore {
         apply("Move Control") { document in
             guard document.graph.node(control).map({ PatchKind.controls.contains($0.kind) }) == true,
                   let target = document.graph.tools.firstIndex(where: { $0.id == tool }) else { return }
-            for i in document.graph.tools.indices { document.graph.tools[i].controls.removeAll { $0 == control } }
+            var original: [String: Value]?
+            for i in document.graph.tools.indices {
+                document.graph.tools[i].controls.removeAll { $0 == control }
+                original = document.graph.tools[i].originals.removeValue(forKey: control) ?? original
+            }
+            if let original { document.graph.tools[target].originals[control] = original }
             var controls = document.graph.tools[target].controls
             controls.insert(control, at: min(max(index ?? controls.count, 0), controls.count))
             document.graph.tools[target].controls = controls
@@ -47,6 +52,11 @@ extension DocumentStore {
             let named = order.filter { id in document.graph.node(id).map { PatchKind.controls.contains($0.kind) } == true }
             for i in document.graph.tools.indices where i != target {
                 document.graph.tools[i].controls.removeAll { named.contains($0) }
+                for id in named {
+                    if let original = document.graph.tools[i].originals.removeValue(forKey: id) {
+                        document.graph.tools[target].originals[id] = original
+                    }
+                }
             }
             let rest = document.graph.tools[target].controls.filter { !named.contains($0) }
             var seen = Set<NodeID>()
@@ -70,9 +80,14 @@ extension DocumentStore {
             let node = addPatch(kind, home: nil)
             id = node
             if let label, !label.trimmingCharacters(in: .whitespaces).isEmpty { renamePatch(node, to: label) }
-            for (port, value) in seeded(kind, from: drives).merging(inputs, uniquingKeysWith: { _, given in given }) {
+            let seed = seeded(kind, from: drives)
+            for (port, value) in seed.merging(inputs, uniquingKeysWith: { _, given in given }) {
                 setLiteral(value, node: node, port: port)
             }
+            // What the design had, for Reset: the values taken over, or with nothing driven,
+            // what the control was given.
+            let original = (drives.isEmpty ? seed.merging(inputs, uniquingKeysWith: { _, given in given }) : seed)
+                .filter { !Self.rangePorts.contains($0.key) && $0.value.isFinite }
             for target in drives where !connect(from: PortRef(node: node, port: output(of: kind, into: target)), to: target) {
                 // Half wired is not what was asked for: put everything back.
                 restore(start)
@@ -84,6 +99,7 @@ extension DocumentStore {
                 document.settleHomes(only: [node])
                 if let tool, let index = document.graph.tools.firstIndex(where: { $0.id == tool }) {
                     document.graph.tools[index].controls.append(node)
+                    if !original.isEmpty { document.graph.tools[index].originals[node] = original }
                 }
             }
             let home = document.graph.node(node)?.home
@@ -115,6 +131,106 @@ extension DocumentStore {
             }
             apply("Remove Tool") { $0.graph.tools.removeAll { $0.id == id } }
         }
+    }
+
+    // MARK: Changes and Reset
+
+    /// A control's inputs that are its range or choices, not its value.
+    static let rangePorts: Set<String> = ["min", "max", "step", "options"]
+
+    /// The design's values a control took over, when it is in a tool that knows them.
+    public func original(ofControl id: NodeID) -> [String: Value]? {
+        tools.lazy.compactMap { $0.originals[id] }.first
+    }
+
+    /// Whether a control gives something other than what the design had before it.
+    public func isChanged(control id: NodeID) -> Bool {
+        guard let original = original(ofControl: id), let node = document.graph.node(id) else { return false }
+        let ports = registry.ports(for: node)
+        return original.contains { key, value in
+            guard let port = ports.input(key) else { return false }
+            return registry.literal(for: port, of: node) != value.coerced(to: port.type)
+        }
+    }
+
+    /// Puts a control back to the design's values. One undo step.
+    public func reset(control id: NodeID) {
+        guard let original = original(ofControl: id), let node = document.graph.node(id) else { return }
+        transaction("Reset \(label(ofControl: node))") {
+            for (port, value) in original.sorted(by: { $0.key < $1.key }) { setLiteral(value, node: id, port: port) }
+        }
+    }
+
+    /// Puts every control of a tool back to the design's values. One undo step.
+    public func reset(tool id: UUID) {
+        guard let tool = tools.first(where: { $0.id == id }) else { return }
+        transaction("Reset \(tool.name)") {
+            for control in tool.controls { reset(control: control) }
+        }
+    }
+
+    /// Writes a value typed for a control, widening its range when the value is outside it,
+    /// so the slider can show it. One undo step.
+    public func type(_ value: Double, into control: NodeID, port: String = "value") {
+        guard value.isFinite, let node = document.graph.node(control) else { return }
+        let ports = registry.ports(for: node)
+        func number(_ id: String) -> Double? { ports.input(id).map { registry.literal(for: $0, of: node).numberValue } }
+        transaction("Change \(label(ofControl: node))") {
+            if port == "value", let low = number("min"), let high = number("max") {
+                if value < min(low, high) { setLiteral(.number(value), node: control, port: low <= high ? "min" : "max") }
+                if value > max(low, high) { setLiteral(.number(value), node: control, port: low <= high ? "max" : "min") }
+            }
+            setLiteral(.number(value), node: control, port: port)
+        }
+    }
+
+    // MARK: What a control drives
+
+    /// The patches, cables and views a control reaches, following cables downstream through
+    /// patches that are not views: what the panel lights up while the pointer is on it.
+    public func reach(ofControl id: NodeID) -> ToolHighlight {
+        var nodes: Set<NodeID> = [id], connections: Set<Connection> = [], layers: Set<LayerID> = []
+        var frontier = [id]
+        let graph = document.graph
+        while let current = frontier.popLast() {
+            for connection in graph.connections where connection.from.node == current {
+                connections.insert(connection)
+                guard let next = graph.node(connection.to.node), nodes.insert(next.id).inserted else { continue }
+                if next.kind == PatchKind.view {
+                    if let layer = next.layerID { layers.insert(layer) }
+                } else {
+                    frontier.append(next.id)
+                }
+            }
+        }
+        return ToolHighlight(control: id, nodes: nodes, connections: connections, layers: layers)
+    }
+
+    /// The input a control's value ends up in: the first view property it reaches, or else
+    /// the input it is cabled into. For its unit.
+    func destination(ofControl id: NodeID) -> String? {
+        let graph = document.graph
+        var frontier = [id], seen: Set<NodeID> = [id]
+        var first: String?
+        while !frontier.isEmpty {
+            var next: [NodeID] = []
+            for current in frontier {
+                for connection in graph.connections where connection.from.node == current {
+                    first = first ?? connection.to.port
+                    guard let target = graph.node(connection.to.node) else { continue }
+                    if target.kind == PatchKind.view { return connection.to.port }
+                    if seen.insert(target.id).inserted { next.append(target.id) }
+                }
+            }
+            frontier = next
+        }
+        return first
+    }
+
+    /// How a control's number reads: points, degrees, a percentage, seconds.
+    public func unit(ofControl id: NodeID) -> ControlUnit? {
+        guard let port = destination(ofControl: id) else { return nil }
+        return ControlUnit.of(port: port)
     }
 
     // MARK: Helpers
@@ -239,5 +355,52 @@ extension DocumentStore {
             disconnect(input: cable.to)
             setLiteral(type.flatMap { value.coerced(to: $0) } ?? value, node: cable.to.node, port: cable.to.port)
         }
+    }
+}
+
+/// What the panel lights up while the pointer is on a control: the patches and cables it
+/// reaches in the graph, and the views it changes in the Viewer.
+public struct ToolHighlight: Equatable, Sendable {
+    public var control: NodeID
+    public var nodes: Set<NodeID>
+    public var connections: Set<Connection>
+    public var layers: Set<LayerID>
+}
+
+/// How a control's number is shown and typed: with a suffix, and scaled (opacity 0.4 reads
+/// "40%").
+public struct ControlUnit: Equatable, Sendable {
+    public var suffix: String
+    public var scale: Double
+
+    public static let points = ControlUnit(suffix: " pt", scale: 1)
+    public static let degrees = ControlUnit(suffix: "°", scale: 1)
+    public static let percent = ControlUnit(suffix: "%", scale: 100)
+    public static let seconds = ControlUnit(suffix: " s", scale: 1)
+
+    /// The unit of an input, by its id; nil for a plain number.
+    public static func of(port: String) -> ControlUnit? {
+        let id = port.lowercased()
+        if id.hasPrefix("rotation") || id == "angle" { return .degrees }
+        if id == "opacity" || id == "alpha" { return .percent }
+        if ["duration", "delay", "response"].contains(id) { return .seconds }
+        let lengths = [
+            "x", "y", "width", "height", "position", "size", "cornerradius", "fontsize", "spacing", "strokewidth",
+            "shadowradius", "shadowoffset", "backgroundblur", "lineheight", "letterspacing",
+        ]
+        if lengths.contains(id) || id.hasPrefix("padding") || id.hasPrefix("frame") { return .points }
+        return nil
+    }
+
+    /// A number as it reads with this unit.
+    public func format(_ value: Double) -> String { Value.format(value * scale) + suffix }
+
+    /// The number typed, in the control's own terms; the suffix may be left off.
+    public func parse(_ text: String) -> Double? {
+        var trimmed = text.trimmingCharacters(in: .whitespaces)
+        let bare = suffix.trimmingCharacters(in: .whitespaces)
+        if !bare.isEmpty, trimmed.hasSuffix(bare) { trimmed = String(trimmed.dropLast(bare.count)).trimmingCharacters(in: .whitespaces) }
+        guard let number = Double(trimmed), number.isFinite else { return nil }
+        return number / scale
     }
 }

@@ -319,7 +319,8 @@ private struct PatchPane: View {
             components: store.document.components,
             libraryRequest: store.libraryRequest,
             fitRequest: store.fitRequest,
-            registryRevision: store.registryRevision
+            registryRevision: store.registryRevision,
+            highlight: store.toolHighlight
         )
     }
 }
@@ -340,7 +341,8 @@ private struct ViewerPane: View {
             shown: store.showsViewer && store.editingScript == nil && !coveredBySheet,
             slots: store.viewerDeck.slots,
             keys: extensions.keys,
-            tools: store.showsTools && ToolsPanelView.hasControls(store)
+            tools: store.showsTools && ToolsPanelView.hasControls(store),
+            highlight: store.toolHighlight?.layers ?? []
         )
     }
 }

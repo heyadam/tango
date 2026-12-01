@@ -1448,7 +1448,7 @@ extension DocumentStore {
         // tool left with none outside goes.
         innerGraph.tools = graph.tools.compactMap { tool in
             let moved = tool.controls.filter(inner.contains)
-            return moved.isEmpty ? nil : DesignTool(id: tool.id, name: tool.name, controls: moved)
+            return moved.isEmpty ? nil : DesignTool(id: tool.id, name: tool.name, controls: moved, originals: tool.originals)
         }
         let emptied = Set(graph.tools.filter { !$0.controls.isEmpty && $0.controls.allSatisfy(inner.contains) }.map(\.id))
         let definition = ComponentDefinition(id: instance.component!.id, name: componentName, root: root, graph: innerGraph)

@@ -64,6 +64,8 @@ private struct ToolHeader: View {
                     if let first = tool.controls.first { store.show(first) }
                 }
                 .disabled(tool.controls.isEmpty)
+                Button("Reset All to Design Values") { store.reset(tool: tool.id) }
+                    .disabled(!tool.controls.contains { store.isChanged(control: $0) })
                 Divider()
                 Button("Remove and Keep Values") { store.removeTool(tool.id, keepValues: true) }
                 Button("Remove and Restore Values") { store.removeTool(tool.id, keepValues: false) }
@@ -73,7 +75,7 @@ private struct ToolHeader: View {
             .menuStyle(.borderlessButton)
             .menuIndicator(.hidden)
             .fixedSize()
-            .help("Rename or remove this tool")
+            .help("Rename, reset or remove this tool")
         }
         .alert("Rename Tool", isPresented: $renaming) {
             TextField("Name", text: $name)
@@ -92,6 +94,9 @@ struct ControlRow: View {
 
     private var label: String { store.label(ofControl: node) }
     private var ports: NodePorts { store.registry.ports(for: node) }
+    private var changed: Bool { store.isChanged(control: node.id) }
+    /// The control's name, marked when it gives something other than the design had.
+    private var title: some View { ControlTitle(text: label, changed: changed) }
 
     private func value(_ port: String) -> Value {
         ports.input(port).map { store.registry.literal(for: $0, of: node) } ?? .number(0)
@@ -128,8 +133,21 @@ struct ControlRow: View {
             }
         }
         // A row taken away mid-drag (an undo, the assistant) ends its drag.
-        .onDisappear { if dragging { editing(false) } }
+        .onDisappear {
+            if dragging { editing(false) }
+            if store.toolHighlight?.control == node.id { store.toolHighlight = nil }
+        }
+        // The pointer on a control lights up what it changes, in the graph and the Viewer.
+        .onHover { inside in
+            if inside {
+                store.toolHighlight = store.reach(ofControl: node.id)
+            } else if store.toolHighlight?.control == node.id {
+                store.toolHighlight = nil
+            }
+        }
         .contextMenu {
+            Button("Reset to Design Value") { store.reset(control: node.id) }
+                .disabled(!changed)
             Button("Show in Graph") { store.show(node.id) }
             Button("Remove and Keep Value") { store.removeControl(node.id, keepValue: true) }
             Button("Remove and Restore Value") { store.removeControl(node.id, keepValue: false) }
@@ -140,38 +158,42 @@ struct ControlRow: View {
         switch node.kind {
         case PatchKind.slider:
             let range = ControlRange(min: number("min"), max: number("max"), step: number("step"))
-            NumberSlider(label: label, value: number("value"), range: range, onEditing: editing) { drag("value", .number($0)) }
+            NumberSlider(
+                label: label, changed: changed, value: number("value"), range: range, unit: store.unit(ofControl: node.id),
+                onEditing: editing, onType: { store.type($0, into: node.id) }
+            ) { drag("value", .number($0)) }
         case PatchKind.stepper:
             let range = ControlRange(min: number("min"), max: number("max"), step: max(number("step"), 0.0001))
-            LabeledContent(label) {
+            let unit = store.unit(ofControl: node.id)
+            LabeledContent { 
                 Stepper(
-                    Value.format(number("value")),
+                    unit?.format(number("value")) ?? Value.format(number("value")),
                     value: Binding(get: { number("value") }, set: { set("value", .number(range.fit($0))) }),
                     in: min(range.min, range.max)...max(range.min, range.max), step: range.step
                 )
                 .monospacedDigit()
-            }
+            } label: { title }
         case PatchKind.toggle:
-            Toggle(label, isOn: Binding(get: { value("value").boolValue }, set: { set("value", .bool($0)) }))
+            Toggle(isOn: Binding(get: { value("value").boolValue }, set: { set("value", .bool($0)) })) { title }
         case PatchKind.colorControl:
-            ColorPicker(label, selection: Binding(
+            ColorPicker(selection: Binding(
                 get: { value("value").colorValue.color },
                 set: { drag("value", .color(ColorValue($0))) }
-            ))
+            )) { title }
         case PatchKind.picker:
             let options = PatchKind.choices(value("options").textValue)
-            let picker = Picker(label, selection: Binding(get: { value("value").textValue }, set: { set("value", .text($0)) })) {
+            let picker = Picker(selection: Binding(get: { value("value").textValue }, set: { set("value", .text($0)) })) {
                 ForEach(options, id: \.self) { Text($0).tag($0) }
-            }
+            } label: { title }
             if options.count <= 3 { picker.pickerStyle(.segmented) } else { picker.pickerStyle(.menu) }
         case PatchKind.textControl:
             ControlTextField(label: label, text: value("value").textValue) { set("value", .text($0)) }
         case PatchKind.pad:
             VStack(alignment: .leading, spacing: 6) {
-                LabeledContent(label) {
+                LabeledContent {
                     let point = value("value").pointValue
                     Text("\(Value.format(point.x)), \(Value.format(point.y))").monospacedDigit().foregroundStyle(.secondary)
-                }
+                } label: { title }
                 XYPad(
                     point: value("value").pointValue, low: value("min").pointValue, high: value("max").pointValue,
                     onEditing: editing
@@ -179,19 +201,23 @@ struct ControlRow: View {
             }
         case PatchKind.springControl:
             VStack(alignment: .leading, spacing: 6) {
-                Text(label)
+                title
                 SpringCurveView(response: number("response"), damping: number("damping"))
                 NumberSlider(label: "Response", value: number("response"), range: ControlRange(min: 0.05, max: 2, step: 0.01),
-                             onEditing: editing) { drag("response", .number($0)) }
+                             unit: .seconds, onEditing: editing, onType: { store.type($0, into: node.id, port: "response") }) {
+                    drag("response", .number($0))
+                }
                 NumberSlider(label: "Damping", value: number("damping"), range: ControlRange(min: 0.1, max: 1.5, step: 0.01),
-                             onEditing: editing) { drag("damping", .number($0)) }
+                             onEditing: editing, onType: { store.type($0, into: node.id, port: "damping") }) {
+                    drag("damping", .number($0))
+                }
             }
         case PatchKind.curve:
             VStack(alignment: .leading, spacing: 6) {
-                LabeledContent(label) {
+                LabeledContent {
                     Text(CubicBezier(x1: number("x1"), y1: number("y1"), x2: number("x2"), y2: number("y2")).text)
                         .font(.caption.monospaced()).foregroundStyle(.secondary).lineLimit(1)
-                }
+                } label: { title }
                 BezierEditor(
                     bezier: CubicBezier(x1: number("x1"), y1: number("y1"), x2: number("x2"), y2: number("y2")),
                     onEditing: editing
@@ -215,18 +241,26 @@ struct ControlRow: View {
 /// A slider with its name and value, writing values on its range's steps.
 struct NumberSlider: View {
     let label: String
+    var changed = false
     let value: Double
     let range: ControlRange
+    var unit: ControlUnit?
     let onEditing: (Bool) -> Void
+    /// A number typed into the value, in the control's own terms.
+    var onType: ((Double) -> Void)?
     let onChange: (Double) -> Void
 
     var body: some View {
         let low = min(range.min, range.max), high = max(range.min, range.max)
         VStack(alignment: .leading, spacing: 2) {
             HStack {
-                Text(label)
+                ControlTitle(text: label, changed: changed)
                 Spacer()
-                Text(Value.format(value)).monospacedDigit().foregroundStyle(.secondary)
+                if let onType {
+                    ControlNumberField(value: value, unit: unit, onCommit: onType)
+                } else {
+                    Text(unit?.format(value) ?? Value.format(value)).monospacedDigit().foregroundStyle(.secondary)
+                }
             }
             Slider(
                 value: Binding(get: { min(max(value, low), high) }, set: { onChange(range.fit($0)) }),
@@ -235,6 +269,63 @@ struct NumberSlider: View {
             )
             .labelsHidden()
         }
+    }
+}
+
+/// A control's name, with a dot when it gives something other than what the design had.
+struct ControlTitle: View {
+    let text: String
+    let changed: Bool
+
+    var body: some View {
+        HStack(spacing: 5) {
+            Text(text)
+            if changed {
+                Circle().fill(.tint).frame(width: 6, height: 6)
+                    .help("Changed from the design's value. Right-click to reset it.")
+                    .accessibilityLabel("Changed")
+            }
+        }
+    }
+}
+
+/// A number shown with its unit that can be clicked and typed into, as the Inspector's
+/// fields are. Return or clicking away writes it; Escape leaves it as it was.
+struct ControlNumberField: View {
+    let value: Double
+    let unit: ControlUnit?
+    let onCommit: (Double) -> Void
+    @State private var draft = ""
+    @FocusState private var focused: Bool
+
+    private var shown: String { unit?.format(value) ?? Value.format(value) }
+
+    var body: some View {
+        TextField("Value", text: $draft)
+            .labelsHidden()
+            .textFieldStyle(.plain)
+            .multilineTextAlignment(.trailing)
+            .monospacedDigit()
+            .foregroundStyle(focused ? .primary : .secondary)
+            .frame(width: 72)
+            .focused($focused)
+            .onAppear { draft = shown }
+            .onChange(of: shown) { _, now in if !focused { draft = now } }
+            .onChange(of: focused) { _, now in
+                if now { draft = Value.format(value * (unit?.scale ?? 1)) } else { commit() }
+            }
+            .onSubmit { commit() }
+            .onExitCommand {
+                draft = shown
+                focused = false
+            }
+            .help("Click to type a value")
+    }
+
+    private func commit() {
+        let parsed = (unit ?? ControlUnit(suffix: "", scale: 1)).parse(draft)
+        if let parsed, parsed != value { onCommit(parsed) }
+        draft = unit?.format(parsed ?? value) ?? Value.format(parsed ?? value)
     }
 }
 

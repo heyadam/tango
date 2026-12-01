@@ -248,13 +248,18 @@ public struct DesignTool: Codable, Hashable, Sendable, Identifiable {
     public var name: String
     /// The control patches, in the order the panel shows them.
     public var controls: [NodeID]
+    /// The design's own values before each control took them over, by control: what Reset
+    /// puts back, and what the panel marks a control as changed from. A control's values,
+    /// not its range.
+    public var originals: [NodeID: [String: Value]] = [:]
 
-    public init(id: UUID = UUID(), name: String, controls: [NodeID] = []) {
+    public init(id: UUID = UUID(), name: String, controls: [NodeID] = [], originals: [NodeID: [String: Value]] = [:]) {
         self.id = id
         self.name = name
         self.controls = controls
+        self.originals = originals
     }
-    private enum CodingKeys: String, CodingKey { case id, name, controls }
+    private enum CodingKeys: String, CodingKey { case id, name, controls, originals }
 
     /// A tool written by hand may leave out its name or controls; it still opens.
     public init(from decoder: Decoder) throws {
@@ -262,6 +267,20 @@ public struct DesignTool: Codable, Hashable, Sendable, Identifiable {
         id = try container.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
         name = try container.decodeIfPresent(String.self, forKey: .name) ?? "Tool"
         controls = try container.decodeIfPresent([NodeID].self, forKey: .controls) ?? []
+        // Written keyed by the control's id as text, so the file reads as an object.
+        let written = try container.decodeIfPresent([String: [String: Value]].self, forKey: .originals) ?? [:]
+        originals = Dictionary(written.compactMap { key, value in UUID(uuidString: key).map { ($0, value) } }, uniquingKeysWith: { first, _ in first })
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(id, forKey: .id)
+        try container.encode(name, forKey: .name)
+        try container.encode(controls, forKey: .controls)
+        if !originals.isEmpty {
+            let written = Dictionary(originals.map { ($0.key.uuidString, $0.value) }, uniquingKeysWith: { first, _ in first })
+            try container.encode(written, forKey: .originals)
+        }
     }
 }
 
@@ -383,6 +402,13 @@ public struct Graph: Codable, Hashable, Sendable {
         var seen = Set<NodeID>()
         for index in tools.indices {
             tools[index].controls = tools[index].controls.filter { controls.contains($0) && seen.insert($0).inserted }
+            // A value that is not a number cannot be written, nor kept for a control gone.
+            let kept = Set(tools[index].controls)
+            let originals = tools[index].originals
+                .filter { kept.contains($0.key) }
+                .mapValues { $0.filter(\.value.isFinite) }
+                .filter { !$0.value.isEmpty }
+            if originals != tools[index].originals { tools[index].originals = originals }
         }
     }
 

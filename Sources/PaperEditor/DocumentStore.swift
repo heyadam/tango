@@ -194,6 +194,9 @@ public final class DocumentStore {
     public var showsViewer = true
     /// Whether the Viewer shows the design tools beside the prototype (`docs/tools.md`).
     public var showsTools = true
+    /// What the control under the pointer in the Tools panel reaches, lit up in the graph
+    /// and the Viewer.
+    public var toolHighlight: ToolHighlight?
     /// Whether the Viewer is being recorded.
     public var isRecording = false
     /// The other prototypes shown beside this document's in its Viewer window, such as

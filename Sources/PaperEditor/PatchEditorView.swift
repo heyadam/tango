@@ -11,6 +11,7 @@ public final class PatchEditorView: NSView, NSTextFieldDelegate {
     private var layouts: [NodeID: PatchLayout] = [:]
     /// Everything upstream of the single selected patch, emphasized so its causes are visible.
     private var trace: (nodes: Set<NodeID>, connections: Set<Connection>)?
+    private var highlight: ToolHighlight?
 
     private var pan = CGPoint(x: 24, y: 24)
     private var zoom: CGFloat = 1
@@ -113,10 +114,13 @@ public final class PatchEditorView: NSView, NSTextFieldDelegate {
     /// again on every update.
     func update(
         graph: Graph, selection: Set<NodeID>, reveal: NodeID?,
-        layers: Layer? = nil, components: [ComponentDefinition] = [], registryRevision: Int = 0
+        layers: Layer? = nil, components: [ComponentDefinition] = [], registryRevision: Int = 0,
+        highlight: ToolHighlight? = nil
     ) {
         let graphChanged = graph != self.graph
         let selectionChanged = selection != self.selection
+        let highlightChanged = highlight != self.highlight
+        self.highlight = highlight
         let source = (graph: graph, layers: layers, components: components, registry: registryRevision)
         let relayout = layers == nil || laidOutFrom.map {
             $0.graph != source.graph || $0.layers != source.layers || $0.components != source.components || $0.registry != source.registry
@@ -132,8 +136,14 @@ public final class PatchEditorView: NSView, NSTextFieldDelegate {
             laidOutFrom = layers == nil ? nil : source
         }
         if graphChanged { forgetValuesOfGoneOutputs() }
-        if relayout || selectionChanged {
-            trace = selection.count == 1 ? store.upstream(of: selection.first!) : nil
+        if relayout || selectionChanged || highlightChanged {
+            // A control under the pointer in the Tools panel shows what it reaches, as a
+            // selected patch shows what drives it.
+            if let highlight {
+                trace = (highlight.nodes, highlight.connections)
+            } else {
+                trace = selection.count == 1 ? store.upstream(of: selection.first!) : nil
+            }
         }
         if let reveal, let layout = layouts[reveal] {
             scrollToShow(layout.frame)
@@ -2076,6 +2086,8 @@ struct PatchEditorRepresentable: NSViewRepresentable {
     let fitRequest: Int
     /// Patches are drawn from their definitions, so a change of those redraws the graph too.
     var registryRevision = 0
+    /// What the control under the pointer in the Tools panel reaches.
+    var highlight: ToolHighlight?
 
     final class Coordinator {
         var libraryRequest = 0
@@ -2098,7 +2110,7 @@ struct PatchEditorRepresentable: NSViewRepresentable {
     func updateNSView(_ view: PatchEditorView, context: Context) {
         view.update(
             graph: graph, selection: selection, reveal: reveal,
-            layers: layers, components: components, registryRevision: registryRevision
+            layers: layers, components: components, registryRevision: registryRevision, highlight: highlight
         )
         if context.coordinator.libraryRequest != libraryRequest {
             context.coordinator.libraryRequest = libraryRequest

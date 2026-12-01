@@ -97,8 +97,12 @@ final class ViewerPanelController: NSObject, NSWindowDelegate {
         applyAspect(resize: true)
     }
 
-    func update(document: PaperModel.Document, restartToken: Int, shown: Bool, slots: [ViewerSlot] = [], tools: Bool = false) {
+    func update(
+        document: PaperModel.Document, restartToken: Int, shown: Bool, slots: [ViewerSlot] = [], tools: Bool = false,
+        highlight: Set<LayerID> = []
+    ) {
         viewer.update(document: document, restartToken: restartToken)
+        viewer.highlightedLayers = highlight
         wantsTools = tools
         if !viewer.isRecording { applyTools() }
         let size = document.screen.value(.size).sizeValue
@@ -528,6 +532,8 @@ struct ViewerWindowBridge: NSViewRepresentable {
     var keys: ExtensionKeys?
     /// Whether the design tools show beside the prototype.
     var tools = false
+    /// The views the control under the pointer changes.
+    var highlight: Set<LayerID> = []
 
     final class Anchor: NSView {
         var onWindow: ((NSWindow?) -> Void)?
@@ -548,7 +554,7 @@ struct ViewerWindowBridge: NSViewRepresentable {
     }
 
     func updateNSView(_ anchor: Anchor, context: Context) {
-        context.coordinator.update(document: document, restartToken: restartToken, shown: shown, slots: slots, tools: tools)
+        context.coordinator.update(document: document, restartToken: restartToken, shown: shown, slots: slots, tools: tools, highlight: highlight)
     }
 
     static func dismantleNSView(_ anchor: Anchor, coordinator: ViewerPanelController) {

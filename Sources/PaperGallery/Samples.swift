@@ -138,12 +138,15 @@ public enum SampleDocuments {
         @discardableResult
         public mutating func tool(_ name: String, _ controls: [Control]) -> UUID {
             var ids: [NodeID] = []
+            var originals: [NodeID: [String: Value]] = [:]
             for control in controls {
                 let id = add(control.kind, at: control.at, name: control.label, inputs: control.inputs)
                 for drive in control.drives { connect(id, drive.output, to: drive.to, drive.input) }
                 ids.append(id)
+                // What Reset puts back: the values given, which are the design's.
+                originals[id] = control.inputs.filter { !["min", "max", "step", "options"].contains($0.key) }
             }
-            let tool = DesignTool(name: name, controls: ids)
+            let tool = DesignTool(name: name, controls: ids, originals: originals)
             storage.graph.tools.append(tool)
             return tool.id
         }
