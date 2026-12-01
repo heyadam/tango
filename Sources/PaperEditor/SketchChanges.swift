@@ -363,14 +363,7 @@ struct SketchChanges {
                 guard let cable = side.graph.connections.first(where: { $0.to.node == node.id && $0.to.port == port }),
                       let control = side.nodes[cable.from.node], PatchKind.controls.contains(control.kind)
                 else { return node.inputs[port] }
-                let definition = registry.definition(control.kind)
-                let ports = registry.ports(for: control)
-                var context = EvalContext(
-                    inputs: ports.inputs.map { control.inputs[$0.id]?.coerced(to: $0.type) ?? $0.defaultValue },
-                    outputs: ports.outputs.map(\.defaultValue), state: nil, dt: 0, time: 0, valueType: .number
-                )
-                definition?.evaluate(&context)
-                return ports.outputs.firstIndex { $0.id == cable.from.port }.map { context.outputs[$0] }
+                return registry.outputsAlone(of: control)[cable.from.port]
             }
             func numbers(of node: PatchNode, in side: Side) -> [String: String] {
                 func number(_ port: String, _ fallback: Double) -> Double { input(port, of: node, in: side)?.numberValue ?? fallback }

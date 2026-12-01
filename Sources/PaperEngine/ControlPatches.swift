@@ -139,3 +139,82 @@ extension StandardPatches {
         outputs: [PortSpec("value", "Value", .number)]
     ) { ctx in ctx.outputs[0] = .number(ctx.number(0).clampedFinite) }
 }
+
+/// The range a new control starts with, from the port it tunes and the value there now.
+public struct ControlRange: Sendable, Equatable {
+    public var min: Double
+    public var max: Double
+    public var step: Double
+
+    public init(min: Double, max: Double, step: Double) {
+        self.min = min
+        self.max = max
+        self.step = step
+    }
+
+    /// Ports whose range is known: opacity and the like 0 to 1, scale to 2, rotation a half
+    /// turn each way, a spring's response and damping, a duration. Anything else runs from 0
+    /// to twice its value (a negative one from twice it to 0), in steps of 1, 2 or 5 times a
+    /// power of ten, a hundred or so across.
+    public static func suggest(port: String, value: Double) -> ControlRange {
+        let id = port.lowercased()
+        switch id {
+        case "opacity", "progress", "alpha", "blur.amount", "y1", "y2", "x1", "x2":
+            return ControlRange(min: 0, max: 1, step: 0.01)
+        case "scale", "scalex", "scaley":
+            return ControlRange(min: 0, max: 2, step: 0.01)
+        case "rotation", "rotationx", "rotationy", "rotationz", "angle":
+            return ControlRange(min: -180, max: 180, step: 1)
+        case "response":
+            return ControlRange(min: 0.05, max: 2, step: 0.01)
+        case "damping":
+            return ControlRange(min: 0.1, max: 1.5, step: 0.01)
+        case "duration", "delay":
+            return ControlRange(min: 0, max: 2, step: 0.05)
+        default:
+            break
+        }
+        let v = value.isFinite ? value : 0
+        guard v != 0 else { return ControlRange(min: 0, max: 100, step: 1) }
+        let low = v < 0 ? 2 * v : 0
+        let high = v < 0 ? 0 : 2 * v
+        return ControlRange(min: low, max: high, step: niceStep((high - low) / 100))
+    }
+
+    /// The nearest of 1, 2 or 5 times a power of ten at or under `span`.
+    public static func niceStep(_ span: Double) -> Double {
+        guard span.isFinite, span > 0 else { return 1 }
+        let power = pow(10, (log10(span)).rounded(.down))
+        let fraction = span / power
+        let nice: Double = fraction >= 5 ? 5 : fraction >= 2 ? 2 : 1
+        return nice * power
+    }
+
+    /// `value` kept in the range and on its steps, as the panel writes it.
+    public func fit(_ value: Double) -> Double {
+        let low = Swift.min(min, max), high = Swift.max(min, max)
+        var v = value.clampedFinite(low...high)
+        if step > 0, step.isFinite {
+            v = low + ((v - low) / step).rounded() * step
+            // Steps from a number such as 0.1 land a hair off; keep the digits a person typed.
+            v = (v * 1e9).rounded() / 1e9
+            v = v.clampedFinite(low...high)
+        }
+        return v
+    }
+}
+
+extension PatchRegistry {
+    /// What a patch gives when it runs alone on its own values, with nothing cabled in:
+    /// a control's value, read by the store when it bakes one and by the sketch's changes.
+    public func outputsAlone(of node: PatchNode) -> [String: Value] {
+        guard let definition = definition(node.kind), definition.evaluateLoop == nil else { return [:] }
+        let ports = ports(for: node)
+        var context = EvalContext(
+            inputs: ports.inputs.map { literal(for: $0, of: node) },
+            outputs: ports.outputs.map(\.defaultValue), state: nil, dt: 0, time: 0, valueType: valueType(for: node)
+        )
+        definition.evaluate(&context)
+        return Dictionary(zip(ports.outputs.map(\.id), context.outputs), uniquingKeysWith: { first, _ in first })
+    }
+}

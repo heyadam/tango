@@ -1,0 +1,207 @@
+import Foundation
+import PaperEngine
+import PaperModel
+
+/// Design tools (`docs/tools.md`): panels of controls, each a patch cabled to what it tunes.
+/// These work on what is being edited, the screen's graph or a component's.
+extension DocumentStore {
+    /// The tools of what is being edited, in panel order.
+    public var tools: [DesignTool] { document.graph.tools }
+
+    /// The name a control shows in the panel: its patch's own, or what it is.
+    public func label(ofControl node: PatchNode) -> String {
+        node.name ?? registry.defaultTitle(for: node)
+    }
+
+    @discardableResult
+    public func addTool(named name: String) -> UUID {
+        let tool = DesignTool(name: Self.toolName(name))
+        apply("Add Tool") { $0.graph.tools.append(tool) }
+        return tool.id
+    }
+
+    public func renameTool(_ id: UUID, to name: String) {
+        apply("Rename Tool") { document in
+            guard let index = document.graph.tools.firstIndex(where: { $0.id == id }) else { return }
+            document.graph.tools[index].name = Self.toolName(name)
+        }
+    }
+
+    /// Moves a control into `tool` (out of any other), at `index` or last.
+    public func moveControl(_ control: NodeID, to tool: UUID, at index: Int? = nil) {
+        apply("Move Control") { document in
+            guard document.graph.node(control).map({ PatchKind.controls.contains($0.kind) }) == true,
+                  let target = document.graph.tools.firstIndex(where: { $0.id == tool }) else { return }
+            for i in document.graph.tools.indices { document.graph.tools[i].controls.removeAll { $0 == control } }
+            var controls = document.graph.tools[target].controls
+            controls.insert(control, at: min(max(index ?? controls.count, 0), controls.count))
+            document.graph.tools[target].controls = controls
+        }
+    }
+
+    /// Puts a tool's controls in this order. Controls it names that are not the tool's are
+    /// moved into it; those it leaves out stay, after the ones named.
+    public func setToolOrder(_ tool: UUID, _ order: [NodeID]) {
+        apply("Reorder Controls") { document in
+            guard let target = document.graph.tools.firstIndex(where: { $0.id == tool }) else { return }
+            let named = order.filter { id in document.graph.node(id).map { PatchKind.controls.contains($0.kind) } == true }
+            for i in document.graph.tools.indices where i != target {
+                document.graph.tools[i].controls.removeAll { named.contains($0) }
+            }
+            let rest = document.graph.tools[target].controls.filter { !named.contains($0) }
+            var seen = Set<NodeID>()
+            document.graph.tools[target].controls = (named + rest).filter { seen.insert($0).inserted }
+        }
+    }
+
+    /// Adds a control to `tool` (nil: in no tool), names it `label`, and cables it into each
+    /// of `drives`. It takes over the value of the first input it drives, and a range made
+    /// for that input (`ControlRange.suggest`); `inputs` set its own inputs over those. One
+    /// undo step. Nil when `kind` is not a control.
+    @discardableResult
+    public func addControl(
+        _ kind: String, to tool: UUID?, label: String? = nil, drives: [PortRef] = [], inputs: [String: Value] = [:]
+    ) -> NodeID? {
+        guard PatchKind.controls.contains(kind) else { return nil }
+        var id: NodeID?
+        transaction("Add Control") {
+            let node = addPatch(kind, home: nil)
+            id = node
+            if let label, !label.trimmingCharacters(in: .whitespaces).isEmpty { renamePatch(node, to: label) }
+            for (port, value) in seeded(kind, from: drives.first).merging(inputs, uniquingKeysWith: { _, given in given }) {
+                setLiteral(value, node: node, port: port)
+            }
+            for target in drives {
+                connect(from: PortRef(node: node, port: output(of: kind, into: target)), to: target)
+            }
+            apply("Add Control") { document in
+                // In the level of what it drives, under what is there.
+                document.settleHomes(only: [node])
+                if let tool, let index = document.graph.tools.firstIndex(where: { $0.id == tool }) {
+                    document.graph.tools[index].controls.append(node)
+                }
+            }
+            let home = document.graph.node(node)?.home
+            let spot = freeSpot(inLevel: home)
+            apply("Add Control") { $0.graph.update(node) { $0.position = spot } }
+        }
+        return id
+    }
+
+    /// Takes the control off the panel and out of the graph. With `keepValue` what it gives
+    /// now is written into each input it drives, so the design looks as it did. A Value
+    /// Graph is taken out of its cable instead, joining what fed it to what it fed.
+    public func removeControl(_ id: NodeID, keepValue: Bool = true) {
+        guard let node = document.graph.node(id), PatchKind.controls.contains(node.kind) else { return }
+        transaction(keepValue ? "Remove Control and Keep Value" : "Remove Control") {
+            bake(node, keepValue: keepValue)
+            apply("Remove Control") { $0.graph.remove(id) }
+        }
+    }
+
+    /// Removes a tool and its controls, keeping or not what they give. One undo step.
+    public func removeTool(_ id: UUID, keepValues: Bool = true) {
+        guard let tool = tools.first(where: { $0.id == id }) else { return }
+        transaction(keepValues ? "Remove Tool and Keep Values" : "Remove Tool") {
+            for control in tool.controls {
+                guard let node = document.graph.node(control) else { continue }
+                bake(node, keepValue: keepValues)
+                apply("Remove Control") { $0.graph.remove(control) }
+            }
+            apply("Remove Tool") { $0.graph.tools.removeAll { $0.id == id } }
+        }
+    }
+
+    // MARK: Helpers
+
+    private static func toolName(_ name: String) -> String {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? "Tool" : trimmed
+    }
+
+    /// Which output of a control goes into an input: a Spring Editor's Response into a
+    /// Response, its Damping into a Damping; an XY Pad's point into a point, else its X, or
+    /// its Y into an input named for height or y; every other control's first output.
+    func output(of kind: String, into target: PortRef) -> String {
+        let id = target.port.lowercased()
+        switch kind {
+        case PatchKind.springControl:
+            return id.contains("damp") ? "damping" : "response"
+        case PatchKind.curve:
+            return "curve"
+        case PatchKind.pad:
+            let type = document.graph.node(target.node).flatMap { registry.ports(for: $0).input(target.port)?.type }
+            if type == .point { return "value" }
+            return id.hasSuffix("y") || id.contains("height") ? "y" : "x"
+        default:
+            return "value"
+        }
+    }
+
+    /// A new control's own values, from the input it drives first: that input's value, and a
+    /// range made for it.
+    private func seeded(_ kind: String, from target: PortRef?) -> [String: Value] {
+        guard let target, let node = document.graph.node(target.node),
+              let port = registry.ports(for: node).input(target.port) else { return [:] }
+        let current = literal(for: port, of: node)
+        switch kind {
+        case PatchKind.slider, PatchKind.stepper:
+            let value = current.numberValue
+            var range = ControlRange.suggest(port: target.port, value: value)
+            if kind == PatchKind.stepper { range.step = max(range.step.rounded(), 1) }
+            // A value already outside the usual range widens it.
+            range.min = min(range.min, value)
+            range.max = max(range.max, value)
+            return ["value": .number(value), "min": .number(range.min), "max": .number(range.max), "step": .number(range.step)]
+        case PatchKind.graph:
+            return ["value": .number(current.numberValue)]
+        case PatchKind.springControl:
+            // The other of the pair comes from the same patch, when it has one.
+            var out: [String: Value] = [:]
+            for (mine, theirs) in [("response", "response"), ("damping", "damping")] {
+                if let other = registry.ports(for: node).input(theirs) { out[mine] = .number(literal(for: other, of: node).numberValue) }
+            }
+            return out
+        case PatchKind.curve:
+            guard let bezier = CubicBezier(current.textValue) else { return [:] }
+            return ["x1": .number(bezier.x1), "y1": .number(bezier.y1), "x2": .number(bezier.x2), "y2": .number(bezier.y2)]
+        case PatchKind.pad:
+            if case let .point(point) = current {
+                let x = ControlRange.suggest(port: "x", value: point.x), y = ControlRange.suggest(port: "y", value: point.y)
+                return [
+                    "value": current,
+                    "min": .point(Point2(x: min(x.min, point.x), y: min(y.min, point.y))),
+                    "max": .point(Point2(x: max(x.max, point.x), y: max(y.max, point.y))),
+                ]
+            }
+            return [:]
+        case PatchKind.picker:
+            let text = current.textValue
+            let options = port.options.isEmpty ? (text.isEmpty ? [] : [text]) : port.options
+            return ["value": .text(text), "options": .text(options.isEmpty ? "A, B" : options.joined(separator: ", "))]
+        case PatchKind.toggle, PatchKind.colorControl, PatchKind.textControl:
+            return ["value": current]
+        default:
+            return [:]
+        }
+    }
+
+    /// Writes what a control gives into each input it drives (`keepValue`), or for a Value
+    /// Graph joins what fed it to what it fed.
+    private func bake(_ node: PatchNode, keepValue: Bool) {
+        let cables = document.graph.connections.filter { $0.from.node == node.id }
+        if node.kind == PatchKind.graph,
+           let feed = document.graph.connections.first(where: { $0.to.node == node.id && $0.to.port == "value" }) {
+            for cable in cables { connect(from: feed.from, to: cable.to) }
+            return
+        }
+        guard keepValue else { return }
+        let outputs = registry.outputsAlone(of: node)
+        for cable in cables {
+            guard let value = outputs[cable.from.port], let target = document.graph.node(cable.to.node) else { continue }
+            let type = registry.ports(for: target).input(cable.to.port)?.type
+            disconnect(input: cable.to)
+            setLiteral(type.flatMap { value.coerced(to: $0) } ?? value, node: cable.to.node, port: cable.to.port)
+        }
+    }
+}
