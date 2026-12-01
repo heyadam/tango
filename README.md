@@ -22,7 +22,7 @@ open build/Build/Products/Debug/Tango.app
 ### The iOS player
 
 ```bash
-xcodebuild -project Tango.xcodeproj -scheme TangoPlayer -destination 'platform=iOS Simulator,name=iPhone 17 Pro' -derivedDataPath build build
+xcodebuild -project Tango.xcodeproj -scheme TangoPlayer -destination 'platform=iOS Simulator,name=iPhone 18 Pro,OS=27.2' -derivedDataPath build build
 ```
 
 To run it on your own iPhone, make `Player/Signing.local.xcconfig` with your team and a bundle id you own (`Player/Signing.xcconfig` shows the two lines) and run the `TangoPlayer` scheme from Xcode. Then turn on Play on iPhone from the Mac app's toolbar and scan the code it shows.

@@ -13,9 +13,11 @@ xcodebuild -project Tango.xcodeproj -scheme Tango -configuration Debug -derivedD
 open build/Build/Products/Debug/Tango.app
 
 # the iOS player, in the simulator (after touching anything it links: swift test never compiles its UIKit code)
-xcodebuild -project Tango.xcodeproj -scheme TangoPlayer -destination 'platform=iOS Simulator,name=iPhone 17 Pro,OS=27.0' -derivedDataPath build build
+xcodebuild -project Tango.xcodeproj -scheme TangoPlayer -destination 'platform=iOS Simulator,name=iPhone 18 Pro,OS=27.2' -derivedDataPath build build
 scripts/player-shots.sh [gallery id…]   # its pictures beside the Mac's, in build/player-shots
 ```
+
+The player runs only on an **iPhone 18 Pro with iOS 27.2** (`OS=27.2`). The older iOS 27.0 simulators (the iPhone 17 Pro among them) carry a beta runtime whose FoundationModels lacks symbols the 27.2 SDK links, so the app builds there and then aborts at launch with "Symbol not found". Never build, install or launch on them.
 
 CI (`.github/workflows/ci.yml`) runs `swift test` and the `TangoPlayer` simulator build on every pull request and push to `main`. Releases (a signed, notarized DMG on GitHub, from a `v*` tag) are `scripts/release.sh` and `.github/workflows/release.yml`; `RELEASING.md` has the steps and the signing setup. Hardened runtime is on in Release only, so a new device capability needs its entitlement in `project.yml`.
 
