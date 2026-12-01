@@ -375,10 +375,13 @@ public final class Runtime {
         /// first of them (x, y, width, height follow in order). nil leaves them alone, so
         /// a view nobody reads costs nothing.
         let frameSlot: Int?
+        /// The number of the layer the patch is attached to in the running tree
+        /// (`LayerPlan`), when it is in it.
+        let layerNumber: Int?
 
         init(
             id: NodeID, kind: String, valueType: PortType, role: Role, ports: NodePorts, sources: [Source],
-            pulseOutputs: [Int], script: String?, repeatsLayer: LayerID?, frameSlot: Int?
+            pulseOutputs: [Int], script: String?, repeatsLayer: LayerID?, frameSlot: Int?, layerNumber: Int?
         ) {
             self.id = id
             self.kind = kind
@@ -396,6 +399,7 @@ public final class Runtime {
             self.script = script
             self.repeatsLayer = repeatsLayer
             self.frameSlot = frameSlot
+            self.layerNumber = layerNumber
         }
     }
 
@@ -411,6 +415,8 @@ public final class Runtime {
     /// patch before the one the component's own root has inside.
     private struct DrivenView {
         let layer: LayerID
+        /// Its number in the running tree; nil when it is not in it, and nothing reaches it.
+        var number: Int?
         /// Ports that are a whole property.
         var properties: [(property: LayerProperty, feed: Feed)] = []
         /// The four numbers that are half a position or size: x, y, width, height.
@@ -448,7 +454,7 @@ public final class Runtime {
             }
         }
         drivenViews = order.map { layer in
-            var view = DrivenView(layer: layer)
+            var view = DrivenView(layer: layer, number: layerNumbers[layer])
             let stored = layersByID[layer]
             view.storedPosition = stored?.value(.position) ?? LayerProperty.position.defaultValue(for: .view)
             view.storedSize = stored?.value(.size) ?? LayerProperty.size.defaultValue(for: .view)
@@ -825,7 +831,8 @@ public final class Runtime {
                 // A patch from an extension runs the script its definition has.
                 script: node.script ?? registry.definition(node.kind)?.script,
                 repeatsLayer: repeatsLayer,
-                frameSlot: frameSlot
+                frameSlot: frameSlot,
+                layerNumber: node.layerID.flatMap { layerNumbers[$0] }
             )
         }
         framedLayers = Set(nodes.compactMap { node -> LayerID? in
@@ -1261,8 +1268,16 @@ public final class Runtime {
         fieldsClearedBefore = fieldsCleared
         fieldsCleared = []
 
-        var overrides: [LayerID: [LayerProperty: [Value]]] = [:]
-        var repeats: [LayerID: Int] = [:]
+        // What the graph brings to the tree this frame, by each layer's number.
+        var overrides = [[LayerProperty: [Value]]?](repeating: nil, count: layerIDs.count)
+        var repeats = [Int?](repeating: nil, count: layerIDs.count)
+        func drive(_ number: Int, _ property: LayerProperty, _ loop: [Value]) {
+            if overrides[number] == nil {
+                overrides[number] = [property: loop]
+            } else {
+                overrides[number]?[property] = loop
+            }
+        }
         var stillActive = !pendingEvents.isEmpty
 
         for index in nodes.indices {
@@ -1271,7 +1286,10 @@ public final class Runtime {
             // Gathered before this patch's pulses are cleared, so a patch cabled to itself
             // (a field's Submitted into its own Clear) reads its pulse from the last frame,
             // as any back edge does. Cleared after, it never saw it.
-            let inputs = gatherInputs(for: node)
+            // They are brought into `lastInputs` where last frame's were, which says on the
+            // way whether they are different.
+            let changed = refreshInputs(at: index, node)
+            guard let inputs = lastInputs[index] else { continue }
 
             // A pulse lasts one frame: it is cleared here, at the emitting patch's own turn,
             // so patches later in the order saw it this frame and back-edge readers see it
@@ -1295,7 +1313,7 @@ public final class Runtime {
                     evaluateScroll(at: index, layer: layer, inputs: [
                         axis, .number(min(room, 0)), .number(0), shown?.value(.pageSize) ?? .number(0),
                     ], dt: dt)
-                    overrides[layer, default: [:]][.contentOffset] = [outputs[index][0][0]]
+                    if let number = node.layerNumber { drive(number, .contentOffset, [outputs[index][0][0]]) }
                 }
                 if let slot = node.frameSlot { outputs[index] = frameRows(at: index, slot: slot, of: layer) }
             case let .interaction(layer):
@@ -1414,7 +1432,7 @@ public final class Runtime {
                 outputs[index] = rows
             case let .device(definition, keys):
                 // Requests for effects run like any patch: when an input changes.
-                if lastInputs[index] != inputs {
+                if changed {
                     evaluate(definition, at: index, inputs: inputs, dt: dt)
                 }
                 var row = outputs[index].first ?? node.ports.outputs.map(\.defaultValue)
@@ -1474,20 +1492,19 @@ public final class Runtime {
                 // A pulse that arrives two frames running is two pulses, though the inputs
                 // look the same as last frame: two taps a frame apart count twice.
                 let pulsed = node.constantInputs != nil ? node.constantPulsed : inputs.contains { $0.contains(where: \.pulseValue) }
-                if wantsFrame[index] || pulsed || lastInputs[index] != inputs
+                if wantsFrame[index] || pulsed || changed
                     || (!scriptReplies.isEmpty && scriptReplies[node.id] != nil) {
                     evaluate(definition, at: index, inputs: inputs, dt: dt)
                 }
-                if let layer = node.repeatsLayer {
+                if node.repeatsLayer != nil, let number = node.layerNumber {
                     let count = outputs[index].count
-                    let known = repeats[layer]
-                    repeats[layer] = (known == 0 || count == 0) ? 0 : max(known ?? 1, count)
+                    let known = repeats[number]
+                    repeats[number] = (known == 0 || count == 0) ? 0 : max(known ?? 1, count)
                 }
             case .unknown:
                 break
             }
 
-            lastInputs[index] = inputs
             if wantsFrame[index] { stillActive = true }
             if outputs[index].contains(where: { row in node.pulseOutputs.contains { row[$0].pulseValue } }) {
                 stillActive = true
@@ -1508,22 +1525,20 @@ public final class Runtime {
             let device = resolved.size
             for page in navigation.pages {
                 let placement = navigation.placement(of: page, in: device)
+                guard let number = layerNumbers[page] else { continue }
                 if !placement.visible {
-                    overrides[page, default: [:]][.visible] = [.bool(false)]
+                    drive(number, .visible, [.bool(false)])
                     continue
                 }
-                if placement.offset != .zero { overrides[page, default: [:]][.position] = [.point(placement.offset)] }
-                if placement.opacity != 1 { overrides[page, default: [:]][.opacity] = [.number(placement.opacity)] }
+                if placement.offset != .zero { drive(number, .position, [.point(placement.offset)]) }
+                if placement.opacity != 1 { drive(number, .opacity, [.number(placement.opacity)]) }
             }
         }
         // What cables bring to view patches this frame: each patch left it in `lastInputs`.
         func brought(_ feed: Feed) -> [Value] { lastInputs[feed.node]?[feed.slot] ?? [] }
         for view in drivenViews { apply(view, brought: brought, in: &overrides) }
         var counts = [Int](repeating: 0, count: layerIDs.count)
-        var tree = ResolvedLayer.resolve(
-            plan, loops: LayerPlan.byNumber(overrides, layerNumbers), repeats: LayerPlan.byNumber(repeats, layerNumbers),
-            counts: &counts
-        )
+        var tree = ResolvedLayer.resolve(plan, loops: overrides, repeats: repeats, counts: &counts)
         if let front = navigation.front { tree.bringPageToFront(front) }
         // A screen presented as a sheet covers the tab bar too, and takes its touches.
         if navigation.hasPages, !showsEveryScreen {
@@ -1620,10 +1635,13 @@ public final class Runtime {
     /// stored value otherwise: the longest loop sets how many, shorter ones repeat, and an
     /// empty one leaves none.
     private func apply(
-        _ view: DrivenView, brought: (Feed) -> [Value], in overrides: inout [LayerID: [LayerProperty: [Value]]]
+        _ view: DrivenView, brought: (Feed) -> [Value], in overrides: inout [[LayerProperty: [Value]]?]
     ) {
-        let layer = view.layer
-        var result = overrides[layer] ?? [:]
+        guard let number = view.number else { return }
+        // Taken out while it is added to, and with room for all of it made at once.
+        var result = overrides[number] ?? [:]
+        overrides[number] = nil
+        result.reserveCapacity(result.count + view.properties.count + 2)
         for (property, feed) in view.properties { result[property] = brought(feed) }
         for (first, second) in [(ViewInput.Part.x, ViewInput.Part.y), (.width, .height)] where !view.parts.isEmpty {
             let parts = [first, second].compactMap { part in view.parts[part].map { (ViewInput(part), brought($0)) } }
@@ -1642,7 +1660,7 @@ public final class Runtime {
                 }
             }
         }
-        overrides[layer] = result
+        overrides[number] = result
     }
 
     /// The frames of the layers something reads, in one walk of the laid-out tree.
@@ -1801,6 +1819,49 @@ public final class Runtime {
 
     /// Per input port, every value arriving on it this frame: one for a literal or a plain
     /// cable, one per index for a loop.
+    /// Brings what arrives on a patch's inputs this frame into `lastInputs`, and says
+    /// whether it differs from what was there, exactly as comparing the two as arrays
+    /// would: by count, then value by value with `==` (so a number that is not a number
+    /// differs from itself, and a patch fed one runs every frame, as it always has).
+    ///
+    /// The arrays of last frame are written over where they are when the loops are as long
+    /// as they were, so a frame makes none for a patch whose cables bring what they did.
+    /// Every value is written, equal or not: equal is not always the same bits.
+    private func refreshInputs(at index: Int, _ node: CompiledNode) -> Bool {
+        if let constant = node.constantInputs {
+            guard lastInputs[index] == nil else { return false }
+            lastInputs[index] = constant
+            return true
+        }
+        guard var held = lastInputs[index] else {
+            lastInputs[index] = gatherInputs(for: node)
+            return true
+        }
+        // Taken out, so `held` alone has it and writing does not copy it.
+        lastInputs[index] = nil
+        var changed = false
+        for slot in node.sources.indices {
+            // A stored value is the same array it was.
+            guard case let .cable(sourceNode, output) = node.sources[slot] else { continue }
+            let type = node.inputTypes[slot]
+            let rows = outputs[sourceNode]
+            guard held[slot].count == rows.count else {
+                held[slot] = rows.map { $0[output].coerced(to: type) ?? node.inputDefaults[slot] }
+                changed = true
+                continue
+            }
+            for row in rows.indices {
+                let value = rows[row][output]
+                let fitted = value.type == type ? value : value.coerced(to: type) ?? node.inputDefaults[slot]
+                if !changed, held[slot][row] != fitted { changed = true }
+                held[slot][row] = fitted
+            }
+        }
+        lastInputs[index] = held
+        return changed
+    }
+
+    /// The same, as arrays made anew: for a patch's first frame.
     private func gatherInputs(for node: CompiledNode) -> [[Value]] {
         if let constant = node.constantInputs { return constant }
         var values: [[Value]] = []
