@@ -213,6 +213,11 @@ private struct AssistantTranscript: View {
 
     private static let bottomAnchor = "assistant-transcript-bottom"
 
+    static func isThinking(_ blocks: [AssistantBlock]) -> Bool {
+        guard case let .entry(entry)? = blocks.last else { return false }
+        return entry.kind == .thought && entry.seconds == nil
+    }
+
     var body: some View {
         let blocks = AssistantBlock.blocks(of: session.entries)
         ScrollViewReader { proxy in
@@ -225,13 +230,15 @@ private struct AssistantTranscript: View {
                             AssistantEntryRow(
                                 entry: entry,
                                 session: session,
-                                isStreaming: isLastBlock && session.isWorking && entry.kind == .assistant
+                                isStreaming: isLastBlock && session.isWorking
+                                    && (entry.kind == .assistant || entry.kind == .thought && entry.seconds == nil)
                             )
                         case let .steps(_, entries):
                             AssistantSteps(entries: entries, isActive: isLastBlock && session.isWorking)
                         }
                     }
-                    if session.isWorking {
+                    // A thought being written says it is thinking itself.
+                    if session.isWorking, !Self.isThinking(blocks) {
                         AssistantWorkingRow(status: session.status)
                     }
                     Color.clear
@@ -572,6 +579,8 @@ private struct AssistantEntryRow: View {
             AssistantUserMessage(entry: entry, store: session.store)
         case .assistant:
             AssistantResponseView(entry: entry, isStreaming: isStreaming)
+        case .thought:
+            AssistantThought(entry: entry, isLive: isStreaming)
         case .action, .problem:
             AssistantSteps(entries: [entry])
         case .notice:
@@ -618,6 +627,75 @@ private struct AssistantEntryRow: View {
             .overlay {
                 RoundedRectangle(cornerRadius: AssistantStyle.radius, style: .continuous)
                     .strokeBorder(Color.orange.opacity(0.25), lineWidth: 1)
+            }
+        }
+    }
+}
+
+/// What the model thought, as it thinks: open and following the words while it is live,
+/// then folded to "Thought for 12 s", to open again.
+struct AssistantThought: View {
+    let entry: AssistantSession.Entry
+    let isLive: Bool
+    @State private var userExpanded: Bool?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private var isExpanded: Bool { userExpanded ?? isLive }
+
+    static func title(seconds: TimeInterval?) -> String {
+        guard let seconds else { return "Thinking…" }
+        return seconds < 1 ? "Thought briefly" : "Thought for \(AssistantTiming.duration(seconds))"
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Button {
+                withAnimation(.snappy(duration: 0.2)) { userExpanded = !isExpanded }
+            } label: {
+                HStack(spacing: AssistantStyle.iconGap) {
+                    Image(systemName: isLive ? "sparkles" : "brain")
+                        .font(.system(size: 11.5, weight: .medium))
+                        .foregroundStyle(isLive ? AnyShapeStyle(AssistantStyle.aiGradient) : AnyShapeStyle(AssistantStyle.dim))
+                        .symbolEffect(.variableColor.iterative, isActive: isLive && !reduceMotion)
+                        .frame(width: AssistantStyle.iconColumn)
+                    if isLive {
+                        AssistantShimmerText(text: Self.title(seconds: nil))
+                    } else {
+                        Text(Self.title(seconds: entry.seconds)).foregroundStyle(AssistantStyle.dim)
+                    }
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 8.5, weight: .semibold))
+                        .foregroundStyle(AssistantStyle.faint)
+                        .rotationEffect(.degrees(isExpanded ? 90 : 0))
+                }
+                .font(AssistantStyle.small)
+                .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .help(isExpanded ? "Hide what the model thought" : "Show what the model thought")
+
+            if isExpanded {
+                HStack(alignment: .top, spacing: AssistantStyle.iconGap) {
+                    Rectangle()
+                        .fill(AssistantStyle.subtleLine)
+                        .frame(width: 1)
+                        .frame(width: AssistantStyle.iconColumn)
+                    ScrollView {
+                        Text(entry.text)
+                            .font(AssistantStyle.small)
+                            .foregroundStyle(AssistantStyle.dim)
+                            .lineSpacing(2)
+                            .textSelection(.enabled)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    // While it is written the newest words stay in sight, in a short window.
+                    .defaultScrollAnchor(.bottom)
+                    .scrollIndicators(.automatic)
+                    .frame(maxHeight: isLive ? 120 : 320)
+                    .fixedSize(horizontal: false, vertical: true)
+                }
+                .transition(.opacity)
             }
         }
     }

@@ -7,7 +7,11 @@ import PaperModel
 /// reference of every view, property, patch and component generated from the code, so it
 /// never goes stale.
 public enum AssistantPrompt {
-    public static func system(registry: PatchRegistry, components: [ComponentDefinition], agents: Bool = false) -> String {
+    /// `compact` leaves out what only a large model manages (shaders, scenes, design tools,
+    /// the component shelf), so a model on this Mac reads a third less before its first word.
+    public static func system(
+        registry: PatchRegistry, components: [ComponentDefinition], agents: Bool = false, compact: Bool = false
+    ) -> String {
         """
         You are the assistant inside tango, a macOS app for designing interactive mobile \
         prototypes. The person you work with is a designer looking at the app right now. You build \
@@ -27,13 +31,13 @@ public enum AssistantPrompt {
         springs or eases, then build that with patches and check it with `interact_prototype`, \
         looking at the same moments.
         \(agents ? "\n" + AgentTools.prompt + "\n" : "")
-        \(reference(registry: registry, components: components))
+        \(reference(registry: registry, components: components, compact: compact))
         """
     }
 
     /// How a prototype is made and everything that can go in one. Also what an outside agent
     /// reads through `get_reference`.
-    public static func reference(registry: PatchRegistry, components: [ComponentDefinition]) -> String {
+    public static func reference(registry: PatchRegistry, components: [ComponentDefinition], compact: Bool = false) -> String {
         """
         # How a prototype is made
 
@@ -279,6 +283,53 @@ public enum AssistantPrompt {
         and published, and the card is cabled from outside by the published name:
         \(publishExample)
 
+        \(compact ? leftOut : designToolsAndShaders)
+        \(compact ? "" : scenes)
+
+        \(assets())
+
+        # Views and their properties
+
+        \(layers())
+
+        # Patches
+
+        Written as `kind` Name: summary, then inputs and outputs as id:type (=default). "generic" \
+        ports take the patch's `type`.
+
+        \(patches(registry))
+        \(extensions(registry))
+        \(compact ? "" : shelf(components + registry.shelves.flatMap(\.components)))
+        """
+    }
+
+    /// The component shelf and the templates, which a compact reference leaves out.
+    static func shelf(_ components: [ComponentDefinition]) -> String {
+        """
+        # Components
+
+        \(self.components(components))
+
+        # Templates
+
+        \(self.templates(ComponentLibrary.templates))
+        """
+    }
+
+    /// What a compact reference says in place of what it leaves out.
+    static let leftOut = """
+        # Left out
+
+        These instructions are shortened for a model running on this Mac. They leave out shader \
+        and scene views, design tools and the built-in component shelf. Build with views and \
+        patches; if the person asks for one of those, say that a larger model (Claude, for one) \
+        handles it better, and offer a version made of views.
+
+        """
+
+    /// Design tools and shader views, which a compact reference leaves out.
+    static var designToolsAndShaders: String {
+        """
         # Design tools
 
         A design tool is a small panel of controls beside the Viewer, for the person to tune a \
@@ -380,29 +431,6 @@ public enum AssistantPrompt {
 
         A glow over everything that brightens while the card is open:
         \(shaderExample)
-
-        \(scenes)
-
-        \(assets())
-
-        # Views and their properties
-
-        \(layers())
-
-        # Patches
-
-        Written as `kind` Name: summary, then inputs and outputs as id:type (=default). "generic" \
-        ports take the patch's `type`.
-
-        \(patches(registry))
-        \(extensions(registry))
-        # Components
-
-        \(self.components(components + registry.shelves.flatMap(\.components)))
-
-        # Templates
-
-        \(self.templates(ComponentLibrary.templates))
         """
     }
 

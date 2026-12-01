@@ -147,12 +147,13 @@ import PaperModel
             ["op": "set_properties", "view": "A", "properties": ["width": 120]],
         ]
         for line in Self.call("edit_document", ["operations": operations], piece: 7) { events += stream.read(line) }
-        #expect(events.map { $0["type"] as? String } == ["thinking", "text", "text", "tool_start", "tool_item", "tool_item"])
+        #expect(events.map { $0["type"] as? String } == ["thinking", "thought", "thought", "text", "text", "tool_start", "tool_item", "tool_item"])
+        #expect(events.compactMap { $0["type"] as? String == "thought" ? $0["delta"] as? String : nil }.joined() == "Let me think some more")
         // Each operation is known as soon as it is closed, braces in its text and all.
         let items = events.compactMap { $0["item"] as? [String: Any] }
         #expect(items.first?["name"] as? String == "A {brace} \"quoted\" [name]")
         #expect(items.last?["op"] as? String == "set_properties")
-        #expect(events[3]["useId"] as? String == "use-3-0")
+        #expect(events[5]["useId"] as? String == "use-3-0")
         let call = try #require(stream.calls.first)
         #expect(call.id == "call_a" && call.name == "edit_document")
         #expect((call.input?["operations"] as? [[String: Any]])?.count == 2)
@@ -335,6 +336,39 @@ import PaperModel
 
     private func wait(for type: String, in heard: () -> [[String: Any]]) async {
         await eventually { heard().contains(where: { $0["type"] as? String == type }) }
+    }
+
+    @Test func aLocalModelReadsItsInstructionsWhileTheFirstMessageIsTyped() async throws {
+        let server = Server([(200, ["{}"]), (200, [Self.words("Red it is.")])])
+        let local = config("http://localhost:1234/v1", effort: false)
+        let store = DocumentStore()
+        let session = AssistantSession(store: store, model: .init(.local, "qwen")) {
+            let transport = ChatTransport(local)
+            transport.lines = server.lines
+            return transport
+        }
+        session.warmUp()
+        session.warmUp()
+        await eventually { server.requests.count == 1 }
+        let warm = server.bodies[0]
+        #expect(warm["stream"] as? Bool == false && warm["max_tokens"] as? Int == 1)
+
+        await session.send("Make it red")
+        await finished(session)
+        #expect(server.requests.count == 2)
+        // The request that answers starts as the warm-up did, so the server has that part read.
+        let real = server.bodies[1]
+        let first = { (body: [String: Any]) in (body["messages"] as? [[String: Any]])?.first?["content"] as? String }
+        #expect(first(warm) != nil && first(warm) == first(real))
+        #expect(NSArray(array: warm["tools"] as? [Any] ?? []).isEqual(to: real["tools"] as? [Any] ?? []))
+        #expect(real["stream"] as? Bool == true && real["max_tokens"] == nil)
+
+        // After the first message, and for models elsewhere, there is nothing to warm.
+        session.warmUp()
+        let (_, remote) = self.session(server)
+        remote.warmUp()
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(server.requests.count == 2)
     }
 
     @Test func stoppedWhileAToolIsAwaitedTheConversationStaysWhole() async throws {

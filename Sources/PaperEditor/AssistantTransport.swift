@@ -14,6 +14,14 @@ public protocol AssistantTransport: AnyObject {
     func start(progress: @escaping (String) -> Void) async throws
     func send(_ message: [String: Any])
     func stop()
+    /// Has the model read the instructions before the first message, so a server that keeps
+    /// what it read (oMLX) answers that message sooner. Only a line to a server on this Mac
+    /// does; the task it gives can be cancelled to give the request up.
+    func warm(systemPrompt: String, agents: Bool) -> Task<Void, Never>?
+}
+
+extension AssistantTransport {
+    public func warm(systemPrompt: String, agents: Bool) -> Task<Void, Never>? { nil }
 }
 
 public struct AssistantSetupError: Error, LocalizedError {

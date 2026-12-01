@@ -14,6 +14,7 @@
 //   here -> app  : {type:"model", model}
 //                  {type:"text", delta}
 //                  {type:"thinking"}                  (the model began to think)
+//                  {type:"thought", delta}            (what it thought, when the model shows it)
 //                  {type:"tool_start", name, useId}   (the model began to write a call)
 //                  {type:"tool_item", name, useId, item}   (one operation or step of it, written out)
 //                  {type:"tool_call", id, name, input, useId?}   (useId: the call that was written)
@@ -289,6 +290,9 @@ async function run(start) {
       if (event.type === "content_block_stop") writing.delete(event.index);
       if (event.type === "content_block_start" && event.content_block?.type === "text" && wroteText) {
         send({ type: "text", delta: "\n\n" });
+      }
+      if (event.type === "content_block_delta" && event.delta?.type === "thinking_delta" && event.delta.thinking) {
+        send({ type: "thought", delta: event.delta.thinking });
       }
       if (event.type === "content_block_delta" && event.delta?.type === "text_delta") {
         wroteText = true;
