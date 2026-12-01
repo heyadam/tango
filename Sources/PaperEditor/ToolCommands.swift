@@ -212,6 +212,19 @@ extension DocumentStore {
         }
     }
 
+    /// Updates a slider or stepper's min, max, and step bounds in one undo step.
+    public func setRange(min low: Double, max high: Double, step: Double, of control: NodeID) {
+        guard low.isFinite, high.isFinite, step.isFinite, let node = document.graph.node(control) else { return }
+        let orderedLow = min(low, high)
+        let orderedHigh = max(low, high)
+        let cleanStep = max(step, 0)
+        transaction("Change \(label(ofControl: node)) Range") {
+            setLiteral(.number(orderedLow), node: control, port: "min")
+            setLiteral(.number(orderedHigh), node: control, port: "max")
+            setLiteral(.number(cleanStep), node: control, port: "step")
+        }
+    }
+
     // MARK: What a control drives
 
     /// The patches, cables and views a control reaches, following cables downstream through
