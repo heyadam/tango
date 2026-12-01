@@ -3,6 +3,7 @@ import Testing
 import PaperModel
 @testable import PaperEngine
 @testable import PaperGallery
+import PaperFixtures
 
 @Suite struct DeviceTests {
     func press(_ runtime: Runtime, _ point: Point2) {
@@ -13,7 +14,7 @@ import PaperModel
     }
 
     @Test func theShutterAsksForAPhotoAndGivesFeedback() {
-        let example = SampleDocuments.camera()
+        let example = Fixtures.camera()
         let runtime = Runtime(document: example.document)
         runtime.advance(seconds: 0.1)
         func layer(_ id: LayerID) -> ResolvedLayer { runtime.resolved.find(id)! }

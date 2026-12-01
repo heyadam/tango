@@ -3,6 +3,7 @@ import Testing
 import PaperModel
 @testable import PaperEngine
 @testable import PaperGallery
+import PaperFixtures
 
 @Suite struct ComponentTests {
     typealias Builder = SampleDocuments.Builder
@@ -47,14 +48,14 @@ import PaperModel
 
     func tap(_ runtime: Runtime, _ point: Point2) { tap(runtime, point.x, point.y) }
 
-    func started() -> (Runtime, SampleDocuments.Controls) {
-        let example = SampleDocuments.controls()
+    func started() -> (Runtime, Fixtures.Controls) {
+        let example = Fixtures.controls()
         let runtime = Runtime(document: example.document)
         runtime.advance(seconds: 0.2)
         return (runtime, example)
     }
 
-    func port(_ example: SampleDocuments.Controls, _ node: String, _ component: String, _ name: String) -> PortRef {
+    func port(_ example: Fixtures.Controls, _ node: String, _ component: String, _ name: String) -> PortRef {
         PortRef(node: example.nodes[node]!, port: ComponentLibrary.iOS(component).output(named: name)!)
     }
 
@@ -785,7 +786,7 @@ import PaperModel
     }
 
     @Test func documentsWithComponentsRoundTripAndOlderDocumentsStillOpen() throws {
-        let document = SampleDocuments.controls().document
+        let document = Fixtures.controls().document
         #expect(try Document.decode(from: document.encoded()) == document)
 
         let card = SampleDocuments.card().document

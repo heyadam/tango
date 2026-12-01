@@ -3,6 +3,7 @@ import Testing
 import PaperModel
 @testable import PaperEngine
 @testable import PaperGallery
+import PaperFixtures
 
 @Suite struct GestureTests {
     func scene() -> (Runtime, NodeID) {
@@ -143,7 +144,7 @@ import PaperModel
     }
 
     @Test func aListFromARequestShowsLoadingThenRowsAndSelectsOne() {
-        let example = SampleDocuments.liveList()
+        let example = Fixtures.liveList()
         let runtime = Runtime(document: example.document)
         var sent: [NetworkRequest] = []
         runtime.requestHandler = { sent.append($0) }
@@ -151,7 +152,7 @@ import PaperModel
         func layer(_ id: LayerID) -> ResolvedLayer { runtime.resolved.find(id)! }
 
         // Loading: the request went out, no rows yet.
-        #expect(sent.map(\.url) == [SampleDocuments.LiveList.url])
+        #expect(sent.map(\.url) == [Fixtures.LiveList.url])
         #expect(sent[0].method == "GET")
         #expect(layer(example.loading).opacity == 1)
         #expect(layer(example.problem).opacity == 0)
@@ -177,7 +178,7 @@ import PaperModel
     }
 
     @Test func aFailedRequestShowsTheErrorAndCanBeRetried() {
-        let example = SampleDocuments.liveList()
+        let example = Fixtures.liveList()
         let runtime = Runtime(document: example.document)
         var sent: [NetworkRequest] = []
         runtime.requestHandler = { sent.append($0) }
@@ -213,7 +214,7 @@ import PaperModel
     }
 
     @Test func commentsAreSavedWithTheGraph() throws {
-        let document = SampleDocuments.liveList().document
+        let document = Fixtures.liveList().document
         #expect(document.graph.comments.count == 2)
         #expect(try Document.decode(from: document.encoded()) == document)
     }

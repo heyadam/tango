@@ -62,8 +62,14 @@ let package = Package(
             dependencies: ["PaperModel", "PaperEngine", "PaperGallery", "PaperEditor", "PaperLink"],
             swiftSettings: [.defaultIsolation(MainActor.self)]
         ),
+        // Test fixtures for engine and editor features that no longer ship in the gallery.
+        // Isolation-free like PaperGallery; only test targets depend on it.
+        .target(
+            name: "PaperFixtures",
+            dependencies: ["PaperModel", "PaperEngine", "PaperGallery"]
+        ),
         .testTarget(name: "PaperModelTests", dependencies: ["PaperModel"]),
-        .testTarget(name: "PaperEngineTests", dependencies: ["PaperEngine", "PaperGallery", "PaperModel"]),
+        .testTarget(name: "PaperEngineTests", dependencies: ["PaperEngine", "PaperGallery", "PaperFixtures", "PaperModel"]),
         .testTarget(
             name: "PaperRenderTests",
             dependencies: ["PaperRender", "PaperEngine", "PaperModel"],
@@ -72,7 +78,7 @@ let package = Package(
         .testTarget(name: "PaperLinkTests", dependencies: ["PaperLink", "PaperModel"]),
         .testTarget(
             name: "PaperPlayerTests",
-            dependencies: ["PaperPlayer", "PaperLink", "PaperHost", "PaperEngine", "PaperGallery", "PaperModel"],
+            dependencies: ["PaperPlayer", "PaperLink", "PaperHost", "PaperEngine", "PaperGallery", "PaperFixtures", "PaperModel"],
             swiftSettings: [.defaultIsolation(MainActor.self)]
         ),
         .testTarget(
@@ -82,7 +88,7 @@ let package = Package(
         ),
         .testTarget(
             name: "PaperEditorTests",
-            dependencies: ["PaperEditor", "PaperPlayer", "PaperLink", "PaperHost", "PaperEngine", "PaperGallery", "PaperModel"],
+            dependencies: ["PaperEditor", "PaperPlayer", "PaperLink", "PaperHost", "PaperEngine", "PaperGallery", "PaperFixtures", "PaperModel"],
             swiftSettings: [.defaultIsolation(MainActor.self)]
         ),
     ],

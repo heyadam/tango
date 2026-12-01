@@ -3,6 +3,7 @@ import Network
 import Testing
 import PaperEngine
 import PaperGallery
+import PaperFixtures
 import PaperHost
 import PaperLink
 import PaperModel
@@ -153,7 +154,7 @@ final class FakeMac {
         #expect(!first.isStopped)
 
         // Another prototype: the first stops, so its speech, video and requests end.
-        try mac.offer(Gallery.item("signin")!.package(), prototype: "other", name: "Sign In", revision: 3)
+        try mac.offer(DocumentPackage(document: Fixtures.signIn().document), prototype: "other", name: "Sign In", revision: 3)
         try await wait("the other prototype") { phone.live?.id == "other" }
         #expect(first.isStopped)
         #expect(!first.isOnScreen)
