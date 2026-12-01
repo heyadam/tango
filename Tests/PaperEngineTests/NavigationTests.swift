@@ -354,7 +354,7 @@ import PaperModel
         #expect(!runtime.needsAnotherFrame)
     }
 
-    @Test func theGalleryExamplePushesPresentsAndGoesBack() {
+    @Test func theGalleryExamplePushesMorphsPresentsAndGoesBack() throws {
         let made = SampleDocuments.screenFlow()
         let runtime = Runtime(document: made.document)
         runtime.tick(dt: frame)
@@ -363,15 +363,44 @@ import PaperModel
             tap(runtime, box.midX, box.midY)
             rest(runtime)
         }
+        func tapBarBack(_ bar: LayerID) throws {
+            let nav = try #require(runtime.resolved.find(bar))
+            let back = try #require(nav.children.first { $0.name == "Back" })
+            tap(runtime, nav.frame.minX + back.frame.midX, nav.frame.minY + back.frame.midY)
+            rest(runtime)
+        }
+        func tapBarAction(_ bar: LayerID) throws {
+            let nav = try #require(runtime.resolved.find(bar))
+            let action = try #require(nav.children.first { $0.name == "Action" })
+            tap(runtime, nav.frame.minX + action.frame.midX, nav.frame.minY + action.frame.midY)
+            rest(runtime)
+        }
+
+        // Push and Back via Navigation Bar.
         #expect(runtime.navigation.current == made.inbox)
         tapOn(made.row)
         #expect(runtime.navigation.current == made.message)
-        tapOn(made.back)
+        try tapBarBack(made.messageBar)
         #expect(runtime.navigation.current == made.inbox)
+
+        // Morph from Card to Story and back.
+        let card = try #require(runtime.resolved.find(made.card)).frame
+        tap(runtime, card.midX, card.midY)
+        runtime.tick(dt: frame)
+        let starting = try #require(runtime.resolved.find(made.bigCard)).frame
+        #expect(abs(starting.width - card.width) < 60)
+        rest(runtime)
+        #expect(runtime.navigation.current == made.story)
+        #expect(runtime.navigation.stack.last?.style == .morph)
+        try tapBarBack(made.storyBar)
+        #expect(runtime.navigation.current == made.inbox)
+        #expect(runtime.resolved.find(made.card)?.frame == card)
+
+        // Modal and Cancel via Navigation Bar Action.
         tapOn(made.write)
         #expect(runtime.navigation.current == made.compose)
         #expect(runtime.navigation.stack.last?.style == .modal)
-        tapOn(made.close)
+        try tapBarAction(made.composeBar)
         #expect(runtime.navigation.current == made.inbox)
         #expect(!runtime.needsAnotherFrame)
     }

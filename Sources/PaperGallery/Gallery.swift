@@ -39,7 +39,7 @@ public enum Gallery {
                     section: .patterns, fileName: "Card") { SampleDocuments.card().document },
         GalleryItem(id: "kit", title: "Settings from the Shelf", summary: "A whole screen from the iOS components: bars, grouped rows, a switch, an alert. Three cables.",
                     section: .patterns, fileName: "SystemKit") { SampleDocuments.systemKit().document },
-        GalleryItem(id: "flow", title: "Screens and Flows", summary: "Three screens: a row pushes one in, a button brings one up, and each goes back.",
+        GalleryItem(id: "flow", title: "Screens and Flows", summary: "Four screens and three transitions: a row pushes one in, a card morphs into a story, and a button brings up a sheet.",
                     section: .patterns, fileName: "ScreenFlow") { SampleDocuments.screenFlow().document },
         GalleryItem(id: "header", title: "Sticky Header", summary: "A tall header that shrinks to a bar as the trips scroll under it.",
                     section: .patterns, fileName: "StickyHeader") { SampleDocuments.stickyHeader().document },
@@ -49,7 +49,7 @@ public enum Gallery {
                     section: .patterns, fileName: "VideoScrubbing", assets: { SampleDocuments.VideoScrubbing.assets }) {
             SampleDocuments.videoScrubbing().document
         },
-        GalleryItem(id: "product", title: "Product in 3D", summary: "A speaker drawn in three dimensions with real light: drag to circle it and it springs back, and a swatch gives it another finish.",
+        GalleryItem(id: "product", title: "Product in 3D", summary: "A speaker with a glass lens in three dimensions: drag to circle it, pick a finish, or tune materials with its tool.",
                     section: .patterns, fileName: "ProductScene") { SampleDocuments.productScene().document },
     ]
 
