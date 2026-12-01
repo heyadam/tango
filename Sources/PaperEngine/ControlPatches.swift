@@ -9,7 +9,55 @@ import PaperModel
 extension StandardPatches {
     static let controls: [PatchDefinition] = [
         slider, stepper, toggle, colorControl, picker, textControl, pad, springControl, curve, graph,
+        prompt, button, samples, monitor,
     ]
+
+    static let prompt = PatchDefinition(
+        kind: PatchKind.prompt, name: "Prompt Editor", category: .control,
+        summary: "A prompt in the Tools panel, written over several lines: a system prompt or instructions for an AI patch, edited while the prototype runs.",
+        inputs: [PortSpec("value", "Value", .text)],
+        outputs: [PortSpec("value", "Value", .text)]
+    ) { ctx in ctx.outputs[0] = .text(ctx.text(0)) }
+
+    /// Its Pressed pulse is fired by the runtime when the person presses it in the panel
+    /// (`Runtime.press(control:)`); nothing that arrives makes it fire.
+    static let button = PatchDefinition(
+        kind: PatchKind.button, name: "Button", category: .control,
+        summary: "A button in the Tools panel that pulses when pressed: Send to an AI patch again, regenerate, reset.",
+        outputs: [PortSpec("pressed", "Pressed", .pulse)]
+    )
+
+    static let samples = PatchDefinition(
+        kind: PatchKind.samples, name: "Sample Inputs", category: .control,
+        summary: "Inputs to try one after another from the Tools panel, such as prompts to send an AI patch. One a line, or separated by lines of ---.",
+        inputs: [
+            PortSpec("samples", "Samples", .text, .text("First sample\nSecond sample")),
+            PortSpec("index", "Index", .number, .number(0)),
+        ],
+        outputs: [
+            PortSpec("value", "Value", .text, .text("First sample")),
+            PortSpec("index", "Index", .number),
+            PortSpec("count", "Count", .number, .number(2)),
+        ]
+    ) { ctx in
+        let samples = PatchKind.samples(ctx.text(0))
+        // Past either end it goes round, so Next on the last is the first again.
+        let index = samples.isEmpty ? 0 : ((ctx.number(1).whole % samples.count) + samples.count) % samples.count
+        ctx.outputs[0] = .text(samples.isEmpty ? "" : samples[index])
+        ctx.outputs[1] = .number(Double(index))
+        ctx.outputs[2] = .number(Double(samples.count))
+    }
+
+    static let monitor = PatchDefinition(
+        kind: PatchKind.monitor, name: "Value Monitor", category: .control,
+        summary: "Shows in the Tools panel what passes through it as the prototype runs, such as a model's answer as it streams or the JSON it makes, and passes it on.",
+        inputs: [.generic("value", "Value")],
+        outputs: [.generic("value", "Value")],
+        genericTypes: [.text] + loopValue.filter { $0 != .text }
+    ) { ctx in
+        let value = ctx.inputs[0]
+        ctx.outputs[0] = value.isFinite ? value : Value.defaultValue(for: ctx.valueType)
+    }
 
     static let slider = PatchDefinition(
         kind: PatchKind.slider, name: "Slider", category: .control,

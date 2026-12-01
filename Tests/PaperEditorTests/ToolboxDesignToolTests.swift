@@ -2,6 +2,7 @@ import Foundation
 import Testing
 import PaperEngine
 import PaperModel
+import SwiftUI
 @testable import PaperEditor
 
 /// The design tool operations an agent edits with, and what `get_document` tells of them.
@@ -140,5 +141,68 @@ import PaperModel
         #expect(edit(store, [["op": "add_design_tool", "name": "T", "controls": [
             ["kind": "graph", "from": ["from": "a", "output": "value"], "drives": [["to": "card", "input": "opacity"]]],
         ]]]) == [])
+    }
+}
+
+@MainActor
+@Suite struct AIDesignToolTests {
+    func edit(_ store: DocumentStore, _ operations: [[String: Any]]) -> [String] {
+        let result = AssistantToolbox(store: store).call("edit_document", input: ["operations": operations])
+        let answer = (try? JSONSerialization.jsonObject(with: Data(result.text.utf8))) as? [String: Any] ?? [:]
+        return (answer["errors"] as? [[String: Any]] ?? []).compactMap { $0["error"] as? String }
+    }
+
+    /// The reference's example for a design with a model in it runs as written.
+    @Test func theReferenceExampleWiresAModelUp() throws {
+        let store = DocumentStore()
+        let operations = try #require(try JSONSerialization.jsonObject(with: Data(AssistantPrompt.aiToolExample.utf8)) as? [[String: Any]])
+        let errors = edit(store, operations)
+        #expect(errors == [], "\(errors)")
+        let tool = try #require(store.tools.first)
+        let kinds = tool.controls.compactMap { store.document.graph.node($0)?.kind }
+        #expect(kinds == [PatchKind.prompt, PatchKind.picker, PatchKind.samples, PatchKind.button, PatchKind.monitor])
+        let ask = try #require(store.document.graph.patches.first { $0.kind == "aiText" })
+        func control(_ kind: String) throws -> PatchNode { try #require(tool.controls.compactMap { store.document.graph.node($0) }.first { $0.kind == kind }) }
+
+        // The model picker offers the patch's models and starts on its own.
+        let picker = try control(PatchKind.picker)
+        #expect(PatchKind.choices(picker.inputs["options"]?.textValue ?? "") == AIRequest.textModels)
+        #expect(picker.inputs["value"]?.textValue == AIRequest.textModels[0])
+        // The button sends; the samples feed the prompt; the monitor watches the reply as text.
+        let cables = store.document.graph.connections
+        #expect(cables.contains { $0.from == PortRef(node: try! control(PatchKind.button).id, port: "pressed") && $0.to == PortRef(node: ask.id, port: "send") })
+        #expect(cables.contains { $0.from.node == (try! control(PatchKind.samples).id) && $0.to == PortRef(node: ask.id, port: "prompt") })
+        let monitor = try control(PatchKind.monitor)
+        #expect(store.registry.valueType(for: monitor) == .text)
+        #expect(cables.contains { $0.from == PortRef(node: ask.id, port: "text") && $0.to == PortRef(node: monitor.id, port: "value") })
+
+        // The prompt runs into the model's instructions as the prototype runs.
+        let runtime = Runtime(document: store.runtimeDocument, registry: store.registry)
+        runtime.tick(dt: 1.0 / 60)
+        #expect(runtime.outputValue(PortRef(node: try control(PatchKind.samples).id, port: "value"))?.textValue == "What should I cook tonight?")
+
+        // Taking the monitor out leaves the reply cabled straight to the view; the button
+        // leaves nothing behind.
+        store.transaction("Out") {
+            store.removeControl(monitor.id)
+            store.removeControl(try! control(PatchKind.button).id)
+        }
+        let reply = try #require(store.document.screen.flattened.first { $0.name == "Reply" })
+        let view = try #require(store.viewNode(for: reply.id))
+        #expect(store.document.graph.connections.contains { $0.from == PortRef(node: ask.id, port: "text") && $0.to == PortRef(node: view.id, port: "text") })
+        #expect(store.document.graph.node(ask.id)?.inputs["send"] == nil)
+    }
+
+    @Test func aMonitorTakesOnTheTypeOfWhatItWatches() throws {
+        let store = DocumentStore()
+        #expect(edit(store, [["op": "add_patch", "kind": "aiObject", "ref": "make"]]) == [])
+        let make = try #require(store.document.graph.patches.first { $0.kind == "aiObject" })
+        #expect(edit(store, [["op": "add_design_tool", "name": "T", "controls": [
+            ["kind": "monitor", "label": "Object", "from": ["from": "make", "output": "object"]],
+        ]]]) == [])
+        let monitor = try #require(store.document.graph.patches.first { $0.kind == PatchKind.monitor })
+        #expect(store.registry.valueType(for: monitor) == .json)
+        #expect(store.document.graph.connections.contains { $0.from == PortRef(node: make.id, port: "object") })
+        #expect(MonitorView<Text>.text(of: .object(["b": .number(1), "a": .text("x")])) == "{\n  \"a\" : \"x\",\n  \"b\" : 1\n}")
     }
 }

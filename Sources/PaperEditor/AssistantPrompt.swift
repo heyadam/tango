@@ -294,6 +294,11 @@ public enum AssistantPrompt {
         `curve` drives an Easing Animation's curve; `graph` goes into a cable (`drives` an input \
         that has one) and plots what passes; `picker` takes `options` separated by commas and \
         gives `value` and `index`; `pad` gives a point, or its `x` and `y`.
+        - For a design with an AI patch in it: a `prompt` on its instructions (the system \
+        prompt), a `picker` on its model (it offers the patch's models by itself), `samples` on \
+        its prompt or text to try inputs one after another, a `button` on Send (its output is \
+        `pressed`) to ask again, and a `monitor` in the cable from its text or object to see \
+        what the model returns as it streams.
         - A control drives an input that holds a value, not one with a cable.
         - The person's tuning lives in the controls: `get_document` lists them under \
         `design_tools` with their values. Read them before changing what they drive, and use \
@@ -301,6 +306,9 @@ public enum AssistantPrompt {
 
         Controls for the card above:
         \(toolExample)
+
+        And for a reply written by a model:
+        \(aiToolExample)
 
         # Shaders
 
@@ -417,6 +425,18 @@ public enum AssistantPrompt {
       {"kind":"slider","label":"Open height","drives":[{"to":"height","input":"end"}],"inputs":{"min":300,"max":700,"step":10}},
       {"kind":"slider","label":"Corners","drives":[{"to":"card","input":"cornerRadius"}]},
       {"kind":"graph","label":"Progress","drives":[{"to":"height","input":"progress"}]}]}]
+    """
+
+    static let aiToolExample = """
+    [{"op":"add_view","kind":"text","name":"Reply","ref":"reply","properties":{"x":24,"y":120,"width":340,"height":300}},
+     {"op":"add_patch","kind":"aiText","ref":"ask","name":"Ask"},
+     {"op":"connect","from":"ask","output":"text","to":"reply","input":"text"},
+     {"op":"add_design_tool","name":"Assistant","controls":[
+      {"kind":"prompt","label":"System Prompt","drives":[{"to":"ask","input":"instructions"}],"inputs":{"value":"Answer in one friendly sentence."}},
+      {"kind":"picker","label":"Model","drives":[{"to":"ask","input":"model"}]},
+      {"kind":"samples","label":"Questions","drives":[{"to":"ask","input":"prompt"}],"inputs":{"samples":"What should I cook tonight?\\nHow do I fix a flat tire?"}},
+      {"kind":"button","label":"Ask Again","drives":[{"to":"ask","input":"send"}]},
+      {"kind":"monitor","label":"Raw Reply","drives":[{"to":"reply","input":"text"}]}]}]
     """
 
     /// The control kinds as the reference names them.

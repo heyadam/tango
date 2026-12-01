@@ -80,6 +80,12 @@ extension DocumentStore {
             let node = addPatch(kind, home: nil)
             id = node
             if let label, !label.trimmingCharacters(in: .whitespaces).isEmpty { renamePatch(node, to: label) }
+            // A monitor carries what the input it watches takes, so it changes nothing on the way.
+            if kind == PatchKind.monitor, let first = drives.first, let target = document.graph.node(first.node),
+               let type = registry.ports(for: target).input(first.port)?.type,
+               registry.definition(kind)?.genericTypes.contains(type) == true {
+                setValueType(type, node: node)
+            }
             let seed = seeded(kind, from: drives)
             for (port, value) in seed.merging(inputs, uniquingKeysWith: { _, given in given }) {
                 setLiteral(value, node: node, port: port)
@@ -137,6 +143,21 @@ extension DocumentStore {
 
     /// A control's inputs that are its range or choices, not its value.
     static let rangePorts: Set<String> = ["min", "max", "step", "options"]
+
+    /// Makes a control's values now the ones Reset goes back to: for values given when it
+    /// was made (an agent's starting prompt), which are where the tool starts, not changes.
+    public func rememberStart(ofControl id: NodeID) {
+        guard let node = document.graph.node(id) else { return }
+        let ports = registry.ports(for: node)
+        let values = Dictionary(uniqueKeysWithValues: ports.inputs
+            .filter { !Self.rangePorts.contains($0.id) }
+            .map { ($0.id, registry.literal(for: $0, of: node)) }
+            .filter { $0.1.isFinite })
+        apply("Add Control") { document in
+            guard let index = document.graph.tools.firstIndex(where: { $0.controls.contains(id) }), !values.isEmpty else { return }
+            document.graph.tools[index].originals[id] = values
+        }
+    }
 
     /// The design's values a control took over, when it is in a tool that knows them.
     public func original(ofControl id: NodeID) -> [String: Value]? {
@@ -250,6 +271,8 @@ extension DocumentStore {
             return id.contains("damp") ? "damping" : "response"
         case PatchKind.curve:
             return "curve"
+        case PatchKind.button:
+            return "pressed"
         case PatchKind.pad:
             let type = document.graph.node(target.node).flatMap { registry.ports(for: $0).input(target.port)?.type }
             if type == .point { return "value" }
@@ -286,6 +309,12 @@ extension DocumentStore {
             return ["value": .number(value), "min": .number(range.min), "max": .number(range.max), "step": .number(range.step)]
         case PatchKind.graph:
             return ["value": .number(current.numberValue)]
+        case PatchKind.monitor, PatchKind.prompt:
+            return ["value": current]
+        case PatchKind.samples:
+            // What is there now is the first sample, so taking it over changes nothing.
+            let text = current.textValue
+            return ["samples": .text(text.isEmpty ? "First sample\nSecond sample" : text), "index": .number(0)]
         case PatchKind.springControl:
             // The other of the pair comes from the same patch, when it has one.
             var out: [String: Value] = [:]
@@ -343,12 +372,13 @@ extension DocumentStore {
     /// as the panel shows it, when the prototype is running.
     private func bake(_ node: PatchNode, keepValue: Bool) {
         let cables = document.graph.connections.filter { $0.from.node == node.id }
-        if node.kind == PatchKind.graph,
+        if PatchKind.watchers.contains(node.kind),
            let feed = document.graph.connections.first(where: { $0.to.node == node.id && $0.to.port == "value" }) {
             for cable in cables { connect(from: feed.from, to: cable.to) }
             return
         }
-        guard keepValue else { return }
+        // A button gives nothing to keep: its pulse is a moment, not a value.
+        guard keepValue, node.kind != PatchKind.button else { return }
         let outputs = registry.outputsAlone(of: node)
         let fed = document.graph.connections.contains { $0.to.node == node.id }
         for cable in cables {

@@ -530,6 +530,19 @@ public final class Runtime {
         needsFrame = true
     }
 
+    /// Buttons of the Tools panel pressed since the last frame (`press(control:)`).
+    private var pressedControls: Set<NodeID> = []
+
+    /// Fires a Button control's Pressed pulse on the next frame, as the person pressed it in
+    /// the Tools panel. Not an edit of the document: a press is not undone.
+    public func press(control id: NodeID) {
+        // Inside a component the id is the patch as written; it runs under its instance's.
+        let id = inspectionMap?(id) ?? id
+        guard indexByID[id] != nil else { return }
+        pressedControls.insert(id)
+        needsFrame = true
+    }
+
     /// For tests: every update compiles the whole document, as the quick way is checked against.
     var compilesWhole = false
 
@@ -1445,6 +1458,9 @@ public final class Runtime {
                 let pulsed = inputs.contains { $0.contains(where: \.pulseValue) }
                 if wantsFrame[index] || pulsed || lastInputs[index] != inputs || scriptReplies[node.id] != nil {
                     evaluate(definition, at: index, inputs: inputs, dt: dt)
+                }
+                if node.kind == PatchKind.button, pressedControls.remove(node.id) != nil {
+                    for row in outputs[index].indices where !outputs[index][row].isEmpty { outputs[index][row][0] = .pulse(true) }
                 }
                 if let layer = node.repeatsLayer {
                     let count = outputs[index].count

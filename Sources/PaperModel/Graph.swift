@@ -51,9 +51,28 @@ public enum PatchKind {
     public static let springControl = "control.spring"
     public static let curve = "control.curve"
     public static let graph = "control.graph"
+    /// For designs with AI in them: a system prompt to edit, a button to send, inputs to try
+    /// one after another, and what a model answers, as it streams.
+    public static let prompt = "control.prompt"
+    public static let button = "control.button"
+    public static let samples = "control.samples"
+    public static let monitor = "control.monitor"
     public static let controls: Set<String> = [
         slider, stepper, toggle, colorControl, picker, textControl, pad, springControl, curve, graph,
+        prompt, button, samples, monitor,
     ]
+    /// Controls that go into a cable to watch what passes, rather than set a value.
+    public static let watchers: Set<String> = [graph, monitor]
+
+    /// A Sample Inputs control's samples: one a line, or, when a line is just "---", the
+    /// text between such lines, so a sample can run over several lines.
+    public static func samples(_ text: String) -> [String] {
+        let lines = text.components(separatedBy: .newlines)
+        let pieces: [String] = lines.contains { $0.trimmingCharacters(in: .whitespaces) == "---" }
+            ? text.components(separatedBy: "\n").split { $0.trimmingCharacters(in: .whitespaces) == "---" }.map { $0.joined(separator: "\n") }
+            : lines
+        return pieces.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+    }
 
     /// Choices given as text separated by commas: a picker's Options, a published text
     /// input's.

@@ -1362,8 +1362,8 @@ public struct AssistantToolbox {
             let id = try nodeID(toKey, batch)
             let destination = try node(id)
             let input = try port(inputKey, in: inputs(of: destination), of: destination, "input")
-            if store.document.graph.connections.contains(where: { $0.to == PortRef(node: id, port: input.id) }), kind != PatchKind.graph {
-                throw Problem("The input \"\(input.id)\" of \(store.title(for: destination)) already has a cable. A control drives an input that holds a value; put a Value Graph in a cable to watch it.")
+            if store.document.graph.connections.contains(where: { $0.to == PortRef(node: id, port: input.id) }), !PatchKind.watchers.contains(kind) {
+                throw Problem("The input \"\(input.id)\" of \(store.title(for: destination)) already has a cable. A control drives an input that holds a value; put a graph or a monitor in a cable to watch it.")
             }
             // What the control gives must be able to go in: a slider gives a number, not a color.
             let ref = PortRef(node: id, port: input.id)
@@ -1376,7 +1376,7 @@ public struct AssistantToolbox {
         }
         let source: PortRef?
         if let from = spec["from"] as? [String: Any] {
-            guard kind == PatchKind.graph else { throw Problem("Only a graph control takes \"from\": what it plots.") }
+            guard PatchKind.watchers.contains(kind) else { throw Problem("Only a graph or a monitor takes \"from\": what it watches.") }
             let (fromKey, outputKey) = try endpoint(from, "from", "output")
             let id = try nodeID(fromKey, batch)
             let patch = try node(id)
@@ -1389,21 +1389,21 @@ public struct AssistantToolbox {
         // Every input it drives must already be fed the same way (or none of them), and
         // `from` must be that feed: watching a cable never rewires the prototype.
         var watched: PortRef?
-        if kind == PatchKind.graph {
+        if PatchKind.watchers.contains(kind) {
             let feeds = drives.map { ref in store.document.graph.connections.first { $0.to == ref }?.from }
             if Set(feeds.map { $0.map { "\($0.node).\($0.port)" } ?? "" }).count > 1 {
-                throw Problem("A graph goes into one cable. The inputs in \"drives\" are fed from different places (or some from none): add a graph for each.")
+                throw Problem("A graph or monitor goes into one cable. The inputs in \"drives\" are fed from different places (or some from none): add one for each.")
             }
             watched = feeds.first ?? nil
             if let source, let watched, source != watched {
                 throw Problem("\"from\" is not what feeds the inputs in \"drives\". Leave out \"from\" to watch the cable that is there.")
             }
             if let source, watched == nil, !drives.isEmpty {
-                throw Problem("A graph with \"from\" and \"drives\" would cable \"from\" into inputs it does not feed now. Give one or the other.")
+                throw Problem("A watcher with \"from\" and \"drives\" would cable \"from\" into inputs it does not feed now. Give one or the other.")
             }
             // A graph passes on a number. In a cable that carries anything else (a switch into
             // a text) it would change what arrives: "1" where "true" was.
-            if let feed = source ?? watched,
+            if kind == PatchKind.graph, let feed = source ?? watched,
                let type = store.document.graph.node(feed.node).flatMap({ store.registry.ports(for: $0).output(feed.port)?.type }),
                type != .number {
                 throw Problem("A graph plots a number, and that cable carries a \(type.rawValue). Watch a number instead.")
@@ -1422,6 +1422,8 @@ public struct AssistantToolbox {
             }
         }
         try setInputs(spec["inputs"], of: id)
+        // Values given with the control are where the tool starts: Reset comes back to them.
+        if spec["inputs"] != nil { store.rememberStart(ofControl: id) }
         let control = try node(id)
         let ports = store.registry.ports(for: control).inputs
         func number(_ port: String) -> Double? {

@@ -722,6 +722,40 @@ public struct PatchGuide: Sendable {
             outputs: ["value": "The same number, passed on."],
             tags: ["control", "design tool", "tools", "plot", "chart", "scope", "monitor", "debug", "watch", "oscilloscope"]
         ),
+        PatchKind.prompt: PatchGuide(
+            "A prompt in the Tools panel, written over several lines and counted in words and tokens: the system prompt or instructions of a Generate Text, Generate Object or Generate Speech patch, tuned while the prototype runs.",
+            tip: "Cable it into Generate Text's Instructions, add a Button on Send, and rewrite the voice of the answers without leaving the Viewer.",
+            inputs: ["value": "The prompt."],
+            outputs: ["value": "The prompt."],
+            tags: ["control", "design tool", "tools", "ai", "prompt", "system prompt", "instructions", "llm", "prompt engineering"]
+        ),
+        PatchKind.button: PatchGuide(
+            "A button in the Tools panel. Pressing it pulses Pressed in the running prototype: send to an AI patch again, regenerate, reset, replay.",
+            tip: "Cable Pressed into Generate Text's Send to ask again after changing the prompt.",
+            outputs: ["pressed": "Pulses when the button is pressed in the Tools panel."],
+            tags: ["control", "design tool", "tools", "ai", "send", "regenerate", "trigger", "run", "fire", "pulse"]
+        ),
+        PatchKind.samples: PatchGuide(
+            "Inputs to try one after another from the Tools panel, stepped through with ‹ ›: prompts to send a model, names, messages, anything a design should be seen with. One a line, or separated by lines of ---.",
+            tip: "Cable Value into Generate Text's Prompt and a Button into Send, and walk through ten user questions to see how the design holds up.",
+            inputs: [
+                "samples": "The samples, one a line, or separated by lines of --- for samples over several lines.",
+                "index": "Which sample, from 0; past either end it goes round.",
+            ],
+            outputs: [
+                "value": "The sample in use.",
+                "index": "Where it is in the list, from 0.",
+                "count": "How many samples there are.",
+            ],
+            tags: ["control", "design tool", "tools", "ai", "samples", "test inputs", "examples", "dataset", "eval", "cases"]
+        ),
+        PatchKind.monitor: PatchGuide(
+            "Shows in the Tools panel what passes through it as the prototype runs, and passes it on: a model's answer as it streams, the JSON Generate Object makes, laid out to read, with its length and a way to copy it.",
+            tip: "Put it in the cable from Generate Object's Object to see exactly what the model returned beside the design that shows it.",
+            inputs: ["value": "What to show."],
+            outputs: ["value": "The same value, passed on."],
+            tags: ["control", "design tool", "tools", "ai", "monitor", "inspect", "debug", "output", "response", "json", "log"]
+        ),
         "spring": PatchGuide(
             "Moves towards its target the way a real object on a spring would: quickly at first, settling with or without a bounce, and keeping its speed when the target changes mid-way, so interrupted motion stays smooth. Response is roughly how long it takes; damping below 1 bounces, 1 does not. Hold lets a finger take the value directly and hands it back to the spring on release, with the finger's speed.",
             tip: "Cable a Switch's On / Off into Target and Value through a Transition into a view's Y to slide a sheet up and down. For a sheet you can drag, put the Interaction's Down into Hold and its Drag's Y into Follow.",

@@ -20,6 +20,12 @@ Built outside the spec, like the assistant. A **design tool** is a small panel o
 | `control.spring` | response .4, damping .8 | response, damping |
 | `control.curve` | x1 .42, y1 0, x2 .58, y2 1 | curve, as `cubic-bezier(x1, y1, x2, y2)` |
 | `control.graph` | value, min 0, max 0 (both 0 fit what it has seen) | value, passed on |
+| `control.prompt` | value (text, over several lines) | value |
+| `control.button` | none | pressed (pulse) |
+| `control.samples` | samples (one a line, or separated by lines of `---`), index | value, index, count |
+| `control.monitor` | value (any type; it takes the type of what it watches) | value, passed on |
+
+**For designs with AI in them.** People tuning a design that calls a model change its system prompt, its model, and what is asked of it, and want to see what comes back. A Prompt Editor goes on an AI patch's instructions (counted in tokens, with a larger editor); a Picker on its model already offers the patch's models; Sample Inputs feed its prompt one test input after another (‹ ›, going round at the ends); a Button on its Send asks again; a Value Monitor in the cable from its text or object shows the answer as it streams, JSON laid out, with a way to copy it. A Button's pulse is fired by `Runtime.press(control:)` from the panel, not by an edit, so a press is never an undo step; on the player, with no panel, it never fires. A Button bakes to nothing; a Monitor, like a Value Graph, is spliced out of its cable. Values an agent gives a control when making it are where the tool starts (`rememberStart`), so Reset comes back to them.
 
 - **The engine never clamps.** A control passes its value on (finite: not-a-number is 0); the panel clamps and snaps what it writes (`ControlRange.fit`). So removing a control keeps exactly what it gave, and editing a range never changes a value.
 - A picker's `value` port offers the choices its own `options` lists (`PatchRegistry.ports(for:)`, parsed by `PatchKind.choices`). Options change ports, so an options edit is never a values-only change (`DocumentStore.changesOnlyValues`, `Runtime.literalChanges`).

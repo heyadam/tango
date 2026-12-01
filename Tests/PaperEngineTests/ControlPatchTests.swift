@@ -102,3 +102,59 @@ import PaperModel
         #expect(EasingCurve.function(for: "nonsense")(0.5) == EasingCurve.easeInOut.apply(0.5))
     }
 }
+
+/// The controls for designs with AI in them.
+@Suite struct AIControlPatchTests {
+    @Test func samplesAreLinesOrPiecesBetweenRules() {
+        #expect(PatchKind.samples("One\n\n Two \nThree") == ["One", "Two", "Three"])
+        #expect(PatchKind.samples("First line\nstill first\n---\nSecond\n ---\n\nThird") == ["First line\nstill first", "Second", "Third"])
+        #expect(PatchKind.samples("").isEmpty)
+    }
+
+    @Test func sampleInputsGoRoundPastEitherEnd() {
+        var rig = Rig()
+        let samples = rig.add(PatchKind.samples, ["samples": .text("A\nB\nC"), "index": .number(4)])
+        let back = rig.add(PatchKind.samples, ["samples": .text("A\nB\nC"), "index": .number(-1)])
+        let empty = rig.add(PatchKind.samples, ["samples": .text(""), "index": .number(.greatestFiniteMagnitude)])
+        let runtime = Runtime(document: rig.document)
+        runtime.tick(dt: 1.0 / 60)
+        #expect(runtime.outputValue(PortRef(node: samples, port: "value"))?.textValue == "B")
+        #expect(runtime.number(samples, "index") == 1)
+        #expect(runtime.number(samples, "count") == 3)
+        #expect(runtime.outputValue(PortRef(node: back, port: "value"))?.textValue == "C")
+        #expect(runtime.outputValue(PortRef(node: empty, port: "value"))?.textValue == "")
+        #expect(runtime.number(empty, "count") == 0)
+    }
+
+    @Test func aPressedButtonPulsesOnceAndNothingElseFiresIt() {
+        var rig = Rig()
+        let button = rig.add(PatchKind.button)
+        let toggle = rig.add("switch")
+        rig.connect(button, "pressed", toggle, "flip")
+        let runtime = Runtime(document: rig.document)
+        runtime.advance(seconds: 0.1)
+        #expect(!runtime.bool(toggle, "on"))
+        runtime.press(control: button)
+        runtime.tick(dt: 1.0 / 60)
+        #expect(runtime.bool(toggle, "on"))
+        runtime.advance(seconds: 0.2)
+        // One press, one flip.
+        #expect(runtime.bool(toggle, "on"))
+        runtime.press(control: button)
+        runtime.advance(seconds: 0.1)
+        #expect(!runtime.bool(toggle, "on"))
+        // A press for something that is not there is nothing.
+        runtime.press(control: UUID())
+        #expect(!runtime.bool(toggle, "on"))
+    }
+
+    @Test func aMonitorPassesOnWhatItIsGivenAsItIs() {
+        var rig = Rig()
+        let monitor = rig.add(PatchKind.monitor, type: .json, ["value": .object(["title": .text("Hi")])])
+        let text = rig.add(PatchKind.monitor, ["value": .text("streaming…")])
+        let runtime = Runtime(document: rig.document)
+        runtime.tick(dt: 1.0 / 60)
+        #expect(runtime.outputValue(PortRef(node: monitor, port: "value")) == .object(["title": .text("Hi")]))
+        #expect(runtime.outputValue(PortRef(node: text, port: "value"))?.textValue == "streaming…")
+    }
+}

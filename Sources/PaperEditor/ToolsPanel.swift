@@ -153,7 +153,7 @@ struct ControlRow: View {
 
     var body: some View {
         Group {
-            if node.kind != PatchKind.graph, ports.inputs.contains(where: { cabled($0.id) }) {
+            if !PatchKind.watchers.contains(node.kind), ports.inputs.contains(where: { cabled($0.id) }) {
                 LabeledContent(label) { ControlLiveValue(store: store, ref: PortRef(node: node.id, port: ports.outputs.first?.id ?? "value")) }
                     .help("This control's value comes from a cable")
             } else {
@@ -287,6 +287,30 @@ struct ControlRow: View {
                 LabeledContent(label) { ControlLiveValue(store: store, ref: PortRef(node: node.id, port: "value")) }
                 LiveGraphView(store: store, ref: PortRef(node: node.id, port: "value"), low: number("min"), high: number("max"))
             }
+        case PatchKind.prompt:
+            PromptEditor(title: title, text: value("value").textValue) { text, done in
+                store.setLiteral(.text(text), node: node.id, port: "value", interactive: true)
+                if done { store.endInteractive("Edit \(label)") } else { store.endInteractiveSoon("Edit \(label)") }
+            }
+        case PatchKind.button:
+            ControlButton(label: label, running: store.runtime != nil) { store.runtime?.press(control: node.id) }
+        case PatchKind.samples:
+            SamplesRow(
+                title: title, samples: PatchKind.samples(value("samples").textValue), index: number("index"),
+                step: { by in
+                    let count = PatchKind.samples(value("samples").textValue).count
+                    guard count > 0 else { return }
+                    let next = ((number("index").whole + by) % count + count) % count
+                    store.transaction(by > 0 ? "Next Sample" : "Previous Sample") {
+                        store.setLiteral(.number(Double(next)), node: node.id, port: "index")
+                    }
+                },
+                edit: { text in
+                    store.transaction("Edit \(label)") { store.setLiteral(.text(text), node: node.id, port: "samples") }
+                }
+            )
+        case PatchKind.monitor:
+            MonitorView(store: store, title: title, ref: PortRef(node: node.id, port: "value"))
         default:
             LabeledContent(label) { Text(node.kind).foregroundStyle(.secondary) }
         }
@@ -335,6 +359,8 @@ struct ControlTitle: View {
     var body: some View {
         HStack(spacing: 5) {
             Text(text)
+                .lineLimit(1)
+                .layoutPriority(1)
             if changed {
                 Circle().fill(.tint).frame(width: 6, height: 6)
                     .help("Changed from the design's value. Right-click to reset it.")
@@ -406,6 +432,201 @@ private struct ControlTextField<Title: View>: View {
                 .onAppear { draft = text }
                 .onChange(of: text) { _, new in if !focused { draft = new } }
         } label: { title }
+    }
+}
+
+// MARK: Controls for designs with AI
+
+/// A prompt over several lines: a system prompt, instructions. Its size in words and,
+/// roughly, in tokens (a token is about four characters of English), and a larger editor.
+/// Typing is one undo step a pause; leaving the field ends it.
+struct PromptEditor<Title: View>: View {
+    let title: Title
+    let text: String
+    /// The text, and whether the edit is over.
+    let onChange: (String, Bool) -> Void
+    @State private var draft = ""
+    @State private var expanded = false
+    @FocusState private var focused: Bool
+
+    static func measure(_ text: String) -> String {
+        let tokens = Int((Double(text.count) / 4).rounded(.up))
+        return "~\(tokens) tokens"
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 6) {
+                title
+                Spacer()
+                Text(Self.measure(draft)).font(PanelStyle.caption).foregroundStyle(.secondary)
+                    .help("\(draft.split { $0.isWhitespace || $0.isNewline }.count) words; a token is about four characters")
+                Button("Edit in a Larger Window", systemImage: "arrow.up.left.and.arrow.down.right") { expanded = true }
+                    .labelStyle(.iconOnly)
+                    .buttonStyle(.borderless)
+                    .help("Edit in a larger window")
+                    .popover(isPresented: $expanded, arrowEdge: .leading) {
+                        editor(minHeight: 320)
+                            .frame(width: 440)
+                            .padding(12)
+                    }
+            }
+            editor(minHeight: 84)
+        }
+        .onAppear { draft = text }
+        .onChange(of: text) { _, now in if !focused, !expanded { draft = now } }
+    }
+
+    private func editor(minHeight: CGFloat) -> some View {
+        TextEditor(text: $draft)
+            .font(.system(size: 12))
+            .scrollContentBackground(.hidden)
+            .padding(6)
+            .frame(minHeight: minHeight, maxHeight: minHeight * 1.6)
+            .background(Canvas2.well())
+            .focused($focused)
+            .onChange(of: draft) { _, now in if now != text { onChange(now, false) } }
+            .onChange(of: focused) { _, now in if !now { onChange(draft, true) } }
+    }
+}
+
+/// A button across the column that fires its control's pulse in the running prototype.
+struct ControlButton: View {
+    let label: String
+    let running: Bool
+    let press: () -> Void
+
+    var body: some View {
+        Button(action: press) {
+            Text(label).frame(maxWidth: .infinity)
+        }
+        .buttonStyle(.bordered)
+        .controlSize(.regular)
+        .disabled(!running)
+        .help(running ? "Press it in the running prototype" : "Open the Viewer to press it")
+    }
+}
+
+/// Inputs to try one after another: the one in use, where it is in the list, and ‹ ›.
+struct SamplesRow<Title: View>: View {
+    let title: Title
+    let samples: [String]
+    let index: Double
+    let step: (Int) -> Void
+    let edit: (String) -> Void
+    @State private var editing = false
+    @State private var draft = ""
+
+    var body: some View {
+        let count = samples.count
+        let at = count == 0 ? 0 : ((index.whole % count) + count) % count
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 6) {
+                title
+                Spacer()
+                Text(count == 0 ? "None" : "\(at + 1) of \(count)").font(PanelStyle.caption).foregroundStyle(.secondary)
+                Button("Edit Samples", systemImage: "list.bullet") {
+                    draft = samples.joined(separator: samples.contains { $0.contains("\n") } ? "\n---\n" : "\n")
+                    editing = true
+                }
+                .labelStyle(.iconOnly)
+                .buttonStyle(.borderless)
+                .help("Edit the samples: one a line, or separated by lines of ---")
+                .popover(isPresented: $editing, arrowEdge: .leading) {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("One sample a line, or separated by lines of ---").font(PanelStyle.caption).foregroundStyle(.secondary)
+                        TextEditor(text: $draft)
+                            .font(.system(size: 12))
+                            .scrollContentBackground(.hidden)
+                            .padding(6)
+                            .frame(width: 400, height: 240)
+                            .background(Canvas2.well())
+                        HStack {
+                            Spacer()
+                            Button("Cancel", role: .cancel) { editing = false }
+                            Button("Save") {
+                                edit(draft)
+                                editing = false
+                            }
+                            .keyboardShortcut(.defaultAction)
+                        }
+                    }
+                    .padding(12)
+                }
+            }
+            HStack(spacing: 6) {
+                Button("Previous Sample", systemImage: "chevron.left") { step(-1) }
+                Text(count == 0 ? "No samples" : samples[at])
+                    .lineLimit(3)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 6)
+                    .background(Canvas2.well())
+                Button("Next Sample", systemImage: "chevron.right") { step(1) }
+            }
+            .labelStyle(.iconOnly)
+            .buttonStyle(.borderless)
+            .disabled(count < 2)
+        }
+    }
+}
+
+/// What passes through a Value Monitor as the prototype runs: a model's answer as it
+/// streams, JSON laid out to read, with its length and a way to copy it.
+struct MonitorView<Title: View>: View {
+    let store: DocumentStore
+    let title: Title
+    let ref: PortRef
+
+    static func text(of value: Value) -> String {
+        switch value {
+        case .object, .array:
+            let plain = AssistantToolbox.plain(value)
+            guard JSONSerialization.isValidJSONObject(plain),
+                  let data = try? JSONSerialization.data(withJSONObject: plain, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes])
+            else { return value.textValue }
+            return String(decoding: data, as: UTF8.self)
+        default:
+            return ControlLiveValue.format(value)
+        }
+    }
+
+    var body: some View {
+        _ = store.liveTick
+        let value = store.runtime?.outputValue(ref)
+        let text = value.map(Self.text) ?? ""
+        return VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 6) {
+                title
+                Spacer()
+                if !text.isEmpty {
+                    Text("\(text.count) characters").font(PanelStyle.caption).foregroundStyle(.secondary)
+                    Button("Copy", systemImage: "doc.on.doc") {
+                        NSPasteboard.general.clearContents()
+                        NSPasteboard.general.setString(text, forType: .string)
+                    }
+                    .labelStyle(.iconOnly)
+                    .buttonStyle(.borderless)
+                    .help("Copy what it shows")
+                }
+            }
+            ScrollView {
+                Text(text)
+                    .font(.system(size: 11, design: .monospaced))
+                    .textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(8)
+            }
+            // A streaming answer stays in sight as it grows.
+            .defaultScrollAnchor(.bottom)
+            .frame(height: 120)
+            .background(Canvas2.well())
+            .overlay {
+                if text.isEmpty {
+                    Text("Shows what passes as the prototype runs").font(PanelStyle.caption).foregroundStyle(.tertiary)
+                }
+            }
+        }
     }
 }
 
