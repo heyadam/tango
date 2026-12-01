@@ -1417,36 +1417,102 @@ public final class Runtime {
                 let single = zip(inputs, node.ports.inputs).map { $0.first ?? $1.defaultValue }
                 if evaluateNetwork(at: index, inputs: single) { stillActive = true }
             case let .ai(task):
-                let single = zip(inputs, node.ports.inputs).map { $0.first ?? $1.defaultValue }
-                var state = states[index].first as? AIState ?? AIState()
-                var row = outputs[index].first ?? node.ports.outputs.map(\.defaultValue)
-                let before = row
-                let waitedOn = state.waitingOn
-                evaluateAI(task, state: &state, inputs: single, row: &row, updates: { id in
-                    self.aiUpdates.removeValue(forKey: id) ?? []
-                }, send: { request in
-                    if request.phase == .cancel {
-                        self.openAIRequests[request.id] = nil
-                        self.aiUpdates[request.id] = nil
-                    } else {
-                        self.openAIRequests[request.id] = request.task
+                // Lifted over loops like any patch: one request, state and row of outputs per
+                // index, so each card of a repeated list asks for its own. The longest loop
+                // sets the count and shorter ones repeat; an empty one reads as the port's
+                // default rather than emptying the patch, as before loops were lifted here.
+                let count = max(1, inputs.map(\.count).max() ?? 1)
+                var rows = outputs[index]
+                var rowStates = states[index]
+                // Rows that came or went change what readers see, as a changed value does.
+                if rows.count != count { stillActive = true }
+                func stop(_ state: AIState) {
+                    for id in state.waitingOn {
+                        guard let task = openAIRequests.removeValue(forKey: id) else { continue }
+                        aiUpdates[id] = nil
+                        aiHandler?(AIRequest(id: id, task: task, phase: .cancel, model: ""))
                     }
-                    if let handler = self.aiHandler {
-                        handler(request)
-                    } else if request.phase == .send || request.phase == .startRecording {
-                        self.aiUpdates[request.id, default: []].append(.failed("This player cannot use AI."))
-                    }
-                })
-                // A request the patch no longer waits on is forgotten: what comes for it is ignored.
-                for id in waitedOn.subtracting(state.waitingOn) {
-                    openAIRequests[id] = nil
-                    aiUpdates[id] = nil
                 }
-                outputs[index] = [row]
-                states[index] = [state]
-                // An answer queued for this patch, or one that changed what it shows, is
-                // seen on the next frame.
-                if row != before || state.waitingOn.contains(where: { aiUpdates[$0] != nil }) { stillActive = true }
+                // A row that left the loop stops what it asked for. Rows go by place, as for
+                // every patch: one taken from the middle of a list shifts those after it, and
+                // the last row is the one that goes.
+                if rowStates.count > count {
+                    for gone in rowStates[count...] { if let gone = gone as? AIState { stop(gone) } }
+                }
+                // An input that just became an empty loop (the list emptied) is the last row
+                // leaving too: what it asked for stops and it starts over. One that stays empty
+                // reads as its default, and the patch still sends.
+                let emptied = count == 1 && inputs.contains(where: \.isEmpty)
+                if emptied, var first = rowStates.first as? AIState, !first.emptied {
+                    stop(first)
+                    first = AIState()
+                    first.emptied = true
+                    rowStates[0] = first
+                    if !rows.isEmpty { rows[0] = node.ports.outputs.map(\.defaultValue) }
+                    stillActive = true
+                } else if !emptied, var first = rowStates.first as? AIState, first.emptied {
+                    first.emptied = false
+                    rowStates[0] = first
+                }
+                // One press sends at most `AIRequest.mostSentAtOnce` requests to a cloud model:
+                // a loop of three hundred must not spend the person's credit three hundred
+                // times on one tap. Apple's models cost nothing and are not counted.
+                var sentToCloud = 0
+                let defaults = node.ports.outputs.map(\.defaultValue)
+                rows.removeLast(max(rows.count - count, 0))
+                rowStates.removeLast(max(rowStates.count - count, 0))
+                while rows.count < count { rows.append(defaults) }
+                while rowStates.count < count { rowStates.append(nil) }
+                for item in 0..<count {
+                    // A pulse that is itself a loop (a repeated button's tap) is one row's
+                    // own: rows past its end are not pressed, rather than repeating another
+                    // row's press and sending a request nobody asked for. One pulse still
+                    // reaches every row.
+                    let single = zip(inputs, node.ports.inputs).map { values, port in
+                        if values.isEmpty { return port.defaultValue }
+                        if port.type == .pulse, values.count > 1, item >= values.count { return .pulse(false) }
+                        return values[item % values.count]
+                    }
+                    // A patch whose input is empty from the start has had no list emptied.
+                    var state = rowStates[item] as? AIState ?? AIState(emptied: emptied)
+                    var row = rows[item]
+                    let before = row
+                    let waitedOn = state.waitingOn
+                    evaluateAI(task, state: &state, inputs: single, row: &row, updates: { id in
+                        self.aiUpdates.removeValue(forKey: id) ?? []
+                    }, send: { request in
+                        if request.phase == .cancel {
+                            self.openAIRequests[request.id] = nil
+                            self.aiUpdates[request.id] = nil
+                        } else {
+                            self.openAIRequests[request.id] = request.task
+                        }
+                        if request.phase == .send, request.provider.needsKey {
+                            sentToCloud += 1
+                            if sentToCloud > AIRequest.mostSentAtOnce {
+                                self.aiUpdates[request.id, default: []].append(.failed(AIRequest.tooManyAtOnce))
+                                return
+                            }
+                        }
+                        if let handler = self.aiHandler {
+                            handler(request)
+                        } else if request.phase == .send || request.phase == .startRecording {
+                            self.aiUpdates[request.id, default: []].append(.failed("This player cannot use AI."))
+                        }
+                    })
+                    // A request the patch no longer waits on is forgotten: what comes for it is ignored.
+                    for id in waitedOn.subtracting(state.waitingOn) {
+                        openAIRequests[id] = nil
+                        aiUpdates[id] = nil
+                    }
+                    rows[item] = row
+                    rowStates[item] = state
+                    // An answer queued for this row, or one that changed what it shows, is
+                    // seen on the next frame.
+                    if row != before || state.waitingOn.contains(where: { aiUpdates[$0] != nil }) { stillActive = true }
+                }
+                outputs[index] = rows
+                states[index] = rowStates
             case let .receive(broadcaster):
                 // Port order of Broadcast is name, value. A broadcast loop arrives as a loop.
                 if let broadcaster, let sent = lastInputs[broadcaster], sent.count > 1 {

@@ -125,13 +125,19 @@ public final class AppleIntelligence {
         }
     }
 
+    /// What a patch says when the picture an input names is not one the prototype has. The
+    /// cloud providers (`AIService` on the Mac) say the same.
+    public static func missingPicture(_ input: String) -> String {
+        "The picture in \(input) could not be found: name one of the document's pictures, or cable one from a Camera, a Network Request or Generate Image."
+    }
+
     static let noImages = "Apple's models do not make pictures from code. Use an OpenAI image model."
 
     /// An error from a model, in words a person can act on.
     static func words(for error: any Error) -> String {
         if let error = error as? LanguageModelError {
             switch error {
-            case .contextSizeExceeded: return "The conversation is too long for the on-device model. Reset it, or turn Remember off."
+            case .contextSizeExceeded: return "This is too long for the on-device model: shorten the prompt or the instructions."
             case .guardrailViolation: return "Apple's model declined: the prompt or the answer tripped its safety guardrails."
             case .refusal: return "Apple's model declined to answer that."
             case .unsupportedLanguageOrLocale: return "Apple's on-device model does not speak this language yet."
@@ -155,25 +161,90 @@ public final class AppleIntelligence {
         if let unavailable = Self.unavailable { return deliver(id, .failed(unavailable)) }
         let image = request.picture.isEmpty ? nil : picture(request.picture)
         if !request.picture.isEmpty, image == nil, request.prompt.isEmpty {
-            return deliver(id, .failed("The picture in Image could not be found."))
+            return deliver(id, .failed(Self.missingPicture("Image")))
         }
-        let session = LanguageModelSession(transcript: Self.transcript(instructions: request.instructions, history: request.conversation))
         let deliver = self.deliver
         run(id) {
-            do {
-                let stream = Self.stream(session, prompt: request.prompt, image: image)
-                var text = ""
-                for try await snapshot in stream {
-                    if Task.isCancelled { return }
-                    text = snapshot.content
-                    deliver(id, .partial(text))
-                }
+            // The on-device model's context is small (a few thousand tokens), so a chat with
+            // Remember on outgrows it in a few turns. The oldest exchanges are left out until
+            // it fits, and again if the model still says it is too long, rather than the
+            // chat stopping with an error.
+            var history = await Self.fitting(request.conversation, instructions: request.instructions, prompt: request.prompt)
+            var text = ""
+            while true {
                 if Task.isCancelled { return }
-                deliver(id, .finished(text: text, picture: ""))
-            } catch {
-                if !Task.isCancelled { deliver(id, .failed(Self.words(for: error))) }
+                let session = LanguageModelSession(transcript: Self.transcript(instructions: request.instructions, history: history))
+                do {
+                    for try await snapshot in Self.stream(session, prompt: request.prompt, image: image) {
+                        if Task.isCancelled { return }
+                        text = snapshot.content
+                        deliver(id, .partial(text))
+                    }
+                    if Task.isCancelled { return }
+                    return deliver(id, .finished(text: text, picture: ""))
+                } catch {
+                    if Task.isCancelled { return }
+                    // Too long all the same: before a word, one exchange fewer; once it was
+                    // answering (the answer counts against the context too), half the chat,
+                    // so it starts over once rather than once an exchange.
+                    if case .contextSizeExceeded? = error as? LanguageModelError, !history.isEmpty {
+                        history = text.isEmpty ? Self.withoutOldestExchange(history) : Self.laterHalf(history)
+                        text = ""
+                        deliver(id, .partial(""))
+                        continue
+                    }
+                    return deliver(id, .failed(Self.words(for: error)))
+                }
             }
         }
+    }
+
+    /// `history` less its oldest exchanges, until it, the instructions and the prompt leave
+    /// room for an answer in the model's context. As it was when the model cannot count.
+    /// The cut is searched for among the places an exchange starts, so a long chat is
+    /// counted a handful of times rather than once for every exchange it loses.
+    static func fitting(_ history: [AITurn], instructions: String, prompt: String) async -> [AITurn] {
+        guard !history.isEmpty else { return history }
+        let model = SystemLanguageModel.default
+        let budget = model.contextSize - min(1024, model.contextSize / 4)
+        guard budget > 0, let asked = try? await model.tokenCount(for: Prompt(prompt.isEmpty ? "Describe this picture." : prompt)) else { return history }
+        /// Whether the chat from `cut` on fits; nil when the model cannot say.
+        func fits(from cut: Int) async -> Bool? {
+            guard let used = try? await model.tokenCount(for: transcript(instructions: instructions, history: Array(history[cut...]))) else { return nil }
+            return used + asked <= budget
+        }
+        guard let whole = await fits(from: 0) else { return history }
+        if whole { return history }
+        // Where each exchange starts, and the end (nothing kept). The first place that fits
+        // is found by halving: what is kept only shrinks as the cut moves on.
+        let cuts = exchangeStarts(history) + [history.count]
+        var low = 0, high = cuts.count - 1
+        while low < high {
+            let middle = (low + high) / 2
+            guard let fitting = await fits(from: cuts[middle]) else { return Array(history[cuts[high]...]) }
+            if fitting { high = middle } else { low = middle + 1 }
+        }
+        return Array(history[cuts[low]...])
+    }
+
+    /// Where each exchange of `history` after the first starts: a question after an answer,
+    /// or after a question left without one.
+    static func exchangeStarts(_ history: [AITurn]) -> [Int] {
+        history.indices.dropFirst().filter { history[$0].role == .user }
+    }
+
+    /// The newer half of `history`, cut where an exchange starts.
+    static func laterHalf(_ history: [AITurn]) -> [AITurn] {
+        guard let cut = exchangeStarts(history).first(where: { $0 >= history.count / 2 }) else { return [] }
+        return Array(history[cut...])
+    }
+
+    /// `history` less its oldest question and the answers to it, so it still starts with a
+    /// question.
+    static func withoutOldestExchange(_ history: [AITurn]) -> [AITurn] {
+        var rest = history.dropFirst()
+        while rest.first?.role == .assistant { rest = rest.dropFirst() }
+        return Array(rest)
     }
 
     private static func stream(_ session: LanguageModelSession, prompt: String, image: CGImage?) -> LanguageModelSession.ResponseStream<String> {
@@ -217,7 +288,7 @@ public final class AppleIntelligence {
         let image = request.picture.isEmpty ? nil : picture(request.picture)
         // As for text: a picture that is not there is only an error when it was all there was.
         if !request.picture.isEmpty, image == nil, request.prompt.isEmpty {
-            return deliver(id, .failed("The picture in Image could not be found."))
+            return deliver(id, .failed(Self.missingPicture("Image")))
         }
         let session = LanguageModelSession(transcript: Self.transcript(instructions: request.instructions, history: []))
         let words = request.prompt.isEmpty ? "Fill these in from the picture." : request.prompt

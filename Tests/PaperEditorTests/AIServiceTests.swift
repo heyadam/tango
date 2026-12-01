@@ -2,6 +2,7 @@ import AppKit
 import Foundation
 import Testing
 import PaperEngine
+import PaperHost
 import PaperModel
 @testable import PaperEditor
 
@@ -331,5 +332,38 @@ import PaperModel
         #expect(asked == 0)
         #expect(sent == 0)
         #expect(vault.readCount == 0)
+    }
+    /// A picture an input names that the prototype does not have: asked about alone, or to
+    /// be changed, it fails before anything is sent; with words to go on, the words go.
+    @Test func aMissingPictureFailsBeforeSpendingAnything() async throws {
+        let defaults = try #require(UserDefaults(suiteName: "AIServiceTests.picture"))
+        defaults.removePersistentDomain(forName: "AIServiceTests.picture")
+        let keys = AIKeys(vault: MemoryVault(), defaults: defaults)
+        try keys.set("sk-ant-1", for: .anthropic)
+        try keys.set("sk-oa-1", for: .openAI)
+        let service = AIService(keys: keys)
+        var updates: [AIUpdate] = []
+        var streamed = 0, sent = 0
+        service.deliver = { _, update in updates.append(update) }
+        service.lines = { _ in
+            streamed += 1
+            return (200, AsyncThrowingStream { $0.finish() })
+        }
+        service.send = { _ in sent += 1; return (Data(), 500) }
+        // Checked before the key question: a "no" to a request that could never go out
+        // would hold for every request after it.
+        var asked = 0
+        service.ask = { _, answer in asked += 1; answer(true) }
+
+        service.handle(AIRequest(task: .text, model: AIRequest.claudeOpus, picture: "nowhere"))
+        #expect(updates == [.failed(AppleIntelligence.missingPicture("Image"))])
+        service.handle(AIRequest(task: .image, model: "gpt-image-2.6-flare", prompt: "Make it blue", picture: "nowhere"))
+        #expect(updates.last == .failed(AppleIntelligence.missingPicture("Reference")))
+        #expect(streamed == 0 && sent == 0 && asked == 0)
+
+        service.handle(AIRequest(task: .text, model: AIRequest.claudeOpus, prompt: "Hi", picture: "nowhere"))
+        for _ in 0..<100 where streamed == 0 { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(streamed == 1)
+        defaults.removePersistentDomain(forName: "AIServiceTests.picture")
     }
 }
