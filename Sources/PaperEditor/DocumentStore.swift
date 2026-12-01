@@ -192,6 +192,8 @@ public final class DocumentStore {
     public var tool: CanvasTool = .select
     /// Whether the floating Viewer window is open.
     public var showsViewer = true
+    /// Whether the Viewer shows the design tools beside the prototype (`docs/tools.md`).
+    public var showsTools = true
     /// Whether the Viewer is being recorded.
     public var isRecording = false
     /// The other prototypes shown beside this document's in its Viewer window, such as
@@ -987,5 +989,7 @@ extension DocumentStore {
 public struct AgentRefs: Equatable {
     public var layers: [String: LayerID] = [:]
     public var nodes: [String: NodeID] = [:]
+    /// Design tools, by the ref an `add_design_tool` gave.
+    public var tools: [String: UUID] = [:]
     public init() {}
 }

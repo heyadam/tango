@@ -156,6 +156,8 @@ public struct AssistantToolbox {
         }
         out["cables"] = document.graph.connections.map { "\(end($0.from)) -> \(end($0.to))" }
         if !document.graph.comments.isEmpty { out["comments"] = document.graph.comments.map(\.text) }
+        let tools = describeTools(end: end)
+        if !tools.isEmpty { out["design_tools"] = tools }
         out["selected_views"] = store.selectedLayers.map(Self.short).sorted()
         out["selected_patches"] = document.graph.patches.filter { store.selectedNodes.contains($0.id) }.map { Self.short($0.id) }.sorted()
         return out
@@ -417,6 +419,7 @@ public struct AssistantToolbox {
     fileprivate final class Batch {
         var layers: [String: LayerID] = [:]
         var nodes: [String: NodeID] = [:]
+        var tools: [String: UUID] = [:]
         var created: [String: String] = [:]
         var placed: Set<NodeID> = []
         /// Patches whose level was given with `inside`.
@@ -520,6 +523,7 @@ public struct AssistantToolbox {
         // Refs outlive the batch, so the next one can name what this one made.
         store.agentRefs.layers.merge(batch.layers) { $1 }
         store.agentRefs.nodes.merge(batch.nodes) { $1 }
+        store.agentRefs.tools.merge(batch.tools) { $1 }
         guard !operations.isEmpty else {
             return AssistantToolResult(text: "No operations given.", isError: true, summary: "Nothing to change")
         }
@@ -1272,6 +1276,40 @@ public struct AssistantToolbox {
                 }
             }
 
+        case "add_design_tool":
+            let tool = store.addTool(named: (operation["name"] as? String) ?? "Tool")
+            if let ref {
+                batch.tools[ref] = tool
+                batch.created[ref] = Self.short(tool)
+            }
+            for spec in try controlSpecs(operation["controls"]) { try addControl(spec, to: tool, batch) }
+            store.showsTools = true
+            store.showsViewer = true
+
+        case "update_design_tool":
+            let tool = try toolID(operation["tool"], batch)
+            if let name = operation["name"] as? String { store.renameTool(tool, to: name) }
+            let keep = operation["keep_values"] as? Bool ?? true
+            for key in operation["remove"] as? [Any] ?? [] {
+                let id = try nodeID(key, batch)
+                guard store.tools.first(where: { $0.id == tool })?.controls.contains(id) == true else {
+                    throw Problem("\(store.title(for: try node(id))) is not a control of that tool.")
+                }
+                store.removeControl(id, keepValue: keep)
+            }
+            for spec in try controlSpecs(operation["add"]) { try addControl(spec, to: tool, batch) }
+            if let order = operation["order"] as? [Any] {
+                let ids = try order.map { try nodeID($0, batch) }
+                for id in ids where !PatchKind.controls.contains(try node(id).kind) {
+                    throw Problem("\(store.title(for: try node(id))) is not a control. \"order\" lists a tool's controls.")
+                }
+                store.setToolOrder(tool, ids)
+            }
+            store.showsTools = true
+
+        case "remove_design_tool":
+            store.removeTool(try toolID(operation["tool"], batch), keepValues: operation["keep_values"] as? Bool ?? true)
+
         case "add_comment":
             let nodes = try (operation["patches"] as? [Any] ?? []).map { try nodeID($0, batch) }
             batch.comments.append((try text(operation, "text"), Set(nodes)))
@@ -1282,6 +1320,119 @@ public struct AssistantToolbox {
         default:
             throw Problem("Unknown operation \"\(name)\".")
         }
+    }
+
+    // MARK: Design tools
+
+    private func controlSpecs(_ any: Any?) throws -> [[String: Any]] {
+        guard let any else { return [] }
+        guard let list = any as? [[String: Any]] else { throw Problem("\"controls\" is a list of controls: [{kind, label, drives: [{to, input}]}].") }
+        return list
+    }
+
+    /// A tool by ref, name or id.
+    private func toolID(_ any: Any?, _ batch: Batch) throws -> UUID {
+        guard let key = any as? String, !key.isEmpty else { throw Problem("Missing tool.") }
+        let tools = store.tools
+        let names = tools.map(\.name).joined(separator: ", ")
+        if let id = batch.tools[key] ?? store.agentRefs.tools[key], tools.contains(where: { $0.id == id }) { return id }
+        let byName = tools.filter { $0.name.lowercased() == key.lowercased() }
+        if byName.count == 1 { return byName[0].id }
+        if key.count >= Self.shortIDLength {
+            let byID = tools.filter { $0.id.uuidString.lowercased().hasPrefix(key.lowercased()) }
+            if byID.count == 1 { return byID[0].id }
+        }
+        if byName.count > 1 { throw Problem("More than one tool is called \"\(key)\". Use its id from get_document.") }
+        throw Problem("No tool \"\(key)\". Tools: \(names.isEmpty ? "none" : names).")
+    }
+
+    /// Adds one control a spec describes: `{kind, label?, ref?, drives?: [{to, input}],
+    /// from?: {from, output}, inputs?}`.
+    private func addControl(_ spec: [String: Any], to tool: UUID, _ batch: Batch) throws {
+        let given = try text(spec, "kind")
+        let kind = given.hasPrefix("control.") ? given : "control.\(given)"
+        guard PatchKind.controls.contains(kind) else {
+            let kinds = PatchKind.controls.map { $0.replacingOccurrences(of: "control.", with: "") }.sorted()
+            throw Problem("Unknown control \"\(given)\". Controls: \(kinds.joined(separator: ", ")).")
+        }
+        var drives: [PortRef] = []
+        for raw in spec["drives"] as? [Any] ?? [] {
+            guard let target = raw as? [String: Any] else { throw Problem("Each of \"drives\" is {to, input}.") }
+            let (toKey, inputKey) = try endpoint(target, "to", "input")
+            let id = try nodeID(toKey, batch)
+            let destination = try node(id)
+            let input = try port(inputKey, in: inputs(of: destination), of: destination, "input")
+            if store.document.graph.connections.contains(where: { $0.to == PortRef(node: id, port: input.id) }), kind != PatchKind.graph {
+                throw Problem("The input \"\(input.id)\" of \(store.title(for: destination)) already has a cable. A control drives an input that holds a value; put a Value Graph in a cable to watch it.")
+            }
+            drives.append(PortRef(node: id, port: input.id))
+        }
+        let source: PortRef?
+        if let from = spec["from"] as? [String: Any] {
+            guard kind == PatchKind.graph else { throw Problem("Only a graph control takes \"from\": what it plots.") }
+            let (fromKey, outputKey) = try endpoint(from, "from", "output")
+            let id = try nodeID(fromKey, batch)
+            let patch = try node(id)
+            source = PortRef(node: id, port: try port(outputKey, in: outputs(of: patch), of: patch, "output").id)
+        } else {
+            source = nil
+        }
+        // A Value Graph goes into the cable it watches: what fed the input it drives now
+        // feeds the graph.
+        let watched = kind == PatchKind.graph
+            ? drives.lazy.compactMap { ref in self.store.document.graph.connections.first { $0.to == ref }?.from }.first
+            : nil
+        guard let id = store.addControl(kind, to: tool, label: spec["label"] as? String, drives: drives) else {
+            throw Problem("The control could not be added.")
+        }
+        if let ref = spec["ref"] as? String {
+            batch.nodes[ref] = id
+            batch.created[ref] = Self.short(id)
+        }
+        if let feed = source ?? watched {
+            guard store.connect(from: feed, to: PortRef(node: id, port: "value")) else {
+                throw Problem("A graph plots a number; that output is not one.")
+            }
+        }
+        try setInputs(spec["inputs"], of: id)
+        let control = try node(id)
+        let ports = store.registry.ports(for: control).inputs
+        func number(_ port: String) -> Double? {
+            ports.first { $0.id == port }.map { store.registry.literal(for: $0, of: control).numberValue }
+        }
+        if let low = number("min"), let high = number("max"), kind != PatchKind.graph, kind != PatchKind.pad, !(low < high) {
+            throw Problem("A control's min must be less than its max (got \(Value.format(low)) and \(Value.format(high))).")
+        }
+        if let step = number("step"), step < 0 { throw Problem("A control's step is 0 (slides freely) or more.") }
+        if kind == PatchKind.picker, PatchKind.choices(control.inputs["options"]?.textValue ?? "").isEmpty {
+            throw Problem("A picker needs options, separated by commas.")
+        }
+    }
+
+    /// The tools, for `describe`: each control's value, range and what it drives.
+    private func describeTools(end: (PortRef) -> String) -> [[String: Any]] {
+        let graph = store.document.graph
+        let registry = store.registry
+        func control(_ id: NodeID) -> [String: Any]? {
+            guard let node = graph.node(id) else { return nil }
+            var out: [String: Any] = [
+                "id": Self.short(id), "kind": node.kind.replacingOccurrences(of: "control.", with: ""),
+                "label": store.label(ofControl: node),
+            ]
+            for port in registry.ports(for: node).inputs {
+                out[port.id] = Self.plain(registry.literal(for: port, of: node))
+            }
+            let drives = graph.connections.filter { $0.from.node == id }.map { end($0.to) }
+            if !drives.isEmpty { out["drives"] = drives }
+            if let feed = graph.connections.first(where: { $0.to.node == id }) { out["from"] = end(feed.from) }
+            return out
+        }
+        var out = store.tools.map { tool -> [String: Any] in
+            ["id": Self.short(tool.id), "name": tool.name, "controls": tool.controls.compactMap(control)]
+        }
+        let loose = graph.looseControls.compactMap(control)
+        if !loose.isEmpty { out.append(["name": "Controls", "loose": true, "controls": loose]) }
+        return out
     }
 
     private func set(_ any: Any?, on layer: inout Layer) throws {
