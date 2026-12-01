@@ -25,15 +25,20 @@ struct ToolsPanelView: View {
                 }
             }
             if !loose.isEmpty {
-                Section("Controls") {
+                Section {
                     ForEach(loose, id: \.self) { id in
                         if let node = store.document.graph.node(id) { ControlRow(store: store, node: node) }
                     }
+                } header: {
+                    Text("Controls").font(PanelStyle.header).foregroundStyle(.secondary)
                 }
             }
         }
         .formStyle(.grouped)
         .controlSize(.small)
+        // One size for every name and value, as an inspector has: the Form's own rows and
+        // the drawn ones alike.
+        .font(PanelStyle.body)
         .scrollContentBackground(.hidden)
         .background(.background)
     }
@@ -44,6 +49,16 @@ struct ToolsPanelView: View {
     }
 }
 
+/// The panel's measures: the type of an inspector, and the size of the drawn controls.
+enum PanelStyle {
+    static let body = Font.system(size: 12)
+    static let header = Font.system(size: 12, weight: .semibold)
+    static let caption = Font.system(size: 10.5).monospacedDigit()
+    /// The height of a drawn control (a pad, a curve), so every one sits the same.
+    static let canvasHeight: CGFloat = 112
+    static let corner: CGFloat = 6
+}
+
 /// A tool's name, and what can be done with the whole tool.
 private struct ToolHeader: View {
     let store: DocumentStore
@@ -52,8 +67,11 @@ private struct ToolHeader: View {
     @State private var name = ""
 
     var body: some View {
-        HStack {
+        HStack(spacing: 6) {
             Text(tool.name)
+                .font(PanelStyle.header)
+                .foregroundStyle(.primary)
+                .lineLimit(1)
             Spacer()
             Menu {
                 Button("Rename…") {
@@ -70,7 +88,8 @@ private struct ToolHeader: View {
                 Button("Remove and Keep Values") { store.removeTool(tool.id, keepValues: true) }
                 Button("Remove and Restore Values") { store.removeTool(tool.id, keepValues: false) }
             } label: {
-                Image(systemName: "ellipsis.circle")
+                Image(systemName: "ellipsis")
+                    .foregroundStyle(.secondary)
             }
             .menuStyle(.borderlessButton)
             .menuIndicator(.hidden)
@@ -114,6 +133,15 @@ struct ControlRow: View {
 
     private func set(_ port: String, _ value: Value) {
         store.setLiteral(value, node: node.id, port: port)
+    }
+
+    /// Sets all four handles at once, as one step.
+    private func setCurve(_ bezier: CubicBezier) {
+        store.transaction("Change \(label)") {
+            for (port, n) in [("x1", bezier.x1), ("y1", bezier.y1), ("x2", bezier.x2), ("y2", bezier.y2)] {
+                store.setLiteral(.number(n), node: node.id, port: port)
+            }
+        }
     }
 
     private func editing(_ began: Bool) {
@@ -165,29 +193,46 @@ struct ControlRow: View {
         case PatchKind.stepper:
             let range = ControlRange(min: number("min"), max: number("max"), step: max(number("step"), 0.0001))
             let unit = store.unit(ofControl: node.id)
-            LabeledContent { 
-                Stepper(
-                    unit?.format(number("value")) ?? Value.format(number("value")),
-                    value: Binding(get: { number("value") }, set: { set("value", .number(range.fit($0))) }),
-                    in: min(range.min, range.max)...max(range.min, range.max), step: range.step
-                )
-                .monospacedDigit()
+            LabeledContent {
+                HStack(spacing: 4) {
+                    ControlNumberField(value: number("value"), unit: unit) { store.type($0, into: node.id) }
+                    Stepper(
+                        "",
+                        value: Binding(get: { number("value") }, set: { set("value", .number(range.fit($0))) }),
+                        in: min(range.min, range.max)...max(range.min, range.max), step: range.step
+                    )
+                    .labelsHidden()
+                }
             } label: { title }
         case PatchKind.toggle:
             Toggle(isOn: Binding(get: { value("value").boolValue }, set: { set("value", .bool($0)) })) { title }
         case PatchKind.colorControl:
-            ColorPicker(selection: Binding(
-                get: { value("value").colorValue.color },
-                set: { drag("value", .color(ColorValue($0))) }
-            )) { title }
+            LabeledContent {
+                HStack(spacing: 8) {
+                    Text(value("value").colorValue.hex).font(PanelStyle.caption.monospaced()).foregroundStyle(.secondary)
+                    ColorPicker("", selection: Binding(
+                        get: { value("value").colorValue.color },
+                        set: { drag("value", .color(ColorValue($0))) }
+                    ))
+                    .labelsHidden()
+                }
+            } label: { title }
         case PatchKind.picker:
             let options = PatchKind.choices(value("options").textValue)
             let picker = Picker(selection: Binding(get: { value("value").textValue }, set: { set("value", .text($0)) })) {
                 ForEach(options, id: \.self) { Text($0).tag($0) }
             } label: { title }
-            if options.count <= 3 { picker.pickerStyle(.segmented) } else { picker.pickerStyle(.menu) }
+            if options.count <= 3 {
+                // A few choices as segments across the column, under the name.
+                VStack(alignment: .leading, spacing: 6) {
+                    title
+                    picker.labelsHidden().pickerStyle(.segmented).frame(maxWidth: .infinity)
+                }
+            } else {
+                picker.pickerStyle(.menu)
+            }
         case PatchKind.textControl:
-            ControlTextField(label: label, text: value("value").textValue) { set("value", .text($0)) }
+            ControlTextField(title: title, text: value("value").textValue) { set("value", .text($0)) }
         case PatchKind.pad:
             VStack(alignment: .leading, spacing: 6) {
                 LabeledContent {
@@ -214,9 +259,19 @@ struct ControlRow: View {
             }
         case PatchKind.curve:
             VStack(alignment: .leading, spacing: 6) {
+                let bezier = CubicBezier(x1: number("x1"), y1: number("y1"), x2: number("x2"), y2: number("y2"))
                 LabeledContent {
-                    Text(CubicBezier(x1: number("x1"), y1: number("y1"), x2: number("x2"), y2: number("y2")).text)
-                        .font(.caption.monospaced()).foregroundStyle(.secondary).lineLimit(1)
+                    Menu {
+                        ForEach(CurvePreset.all, id: \.name) { preset in
+                            Button(preset.name) { setCurve(preset.bezier) }
+                        }
+                    } label: {
+                        Text(CurvePreset.name(of: bezier) ?? CurvePreset.numbers(of: bezier))
+                            .font(PanelStyle.caption).foregroundStyle(.secondary).lineLimit(1)
+                    }
+                    .menuStyle(.borderlessButton)
+                    .fixedSize()
+                    .help("Choose a curve to start from")
                 } label: { title }
                 BezierEditor(
                     bezier: CubicBezier(x1: number("x1"), y1: number("y1"), x2: number("x2"), y2: number("y2")),
@@ -329,21 +384,28 @@ struct ControlNumberField: View {
     }
 }
 
-/// A text field that writes its text when Return is pressed or it loses focus.
-private struct ControlTextField: View {
-    let label: String
+/// A text field that writes its text when Return is pressed or it loses focus: its name
+/// on the left, a field that looks like one on the right.
+private struct ControlTextField<Title: View>: View {
+    let title: Title
     let text: String
     let onCommit: (String) -> Void
     @State private var draft = ""
     @FocusState private var focused: Bool
 
     var body: some View {
-        TextField(label, text: $draft)
-            .focused($focused)
-            .onSubmit { onCommit(draft) }
-            .onChange(of: focused) { _, now in if !now, draft != text { onCommit(draft) } }
-            .onAppear { draft = text }
-            .onChange(of: text) { _, new in if !focused { draft = new } }
+        LabeledContent {
+            TextField("Text", text: $draft)
+                .labelsHidden()
+                .textFieldStyle(.roundedBorder)
+                .multilineTextAlignment(.leading)
+                .frame(maxWidth: 150)
+                .focused($focused)
+                .onSubmit { onCommit(draft) }
+                .onChange(of: focused) { _, now in if !now, draft != text { onCommit(draft) } }
+                .onAppear { draft = text }
+                .onChange(of: text) { _, new in if !focused { draft = new } }
+        } label: { title }
     }
 }
 
@@ -374,7 +436,26 @@ struct ControlLiveValue: View {
 
 // MARK: Drawn controls
 
-/// A square to drag a point in, between `low` (top left) and `high` (bottom right).
+/// The well a drawn control sits in, its faint guides, and its handles: one look for all.
+private enum Canvas2 {
+    static func well() -> some View {
+        RoundedRectangle(cornerRadius: PanelStyle.corner, style: .continuous)
+            .fill(.quaternary.opacity(0.6))
+            .overlay(RoundedRectangle(cornerRadius: PanelStyle.corner, style: .continuous).strokeBorder(.quaternary, lineWidth: 0.5))
+    }
+
+    /// A handle: a white dot ringed in the accent, as Apple's curve editors draw one.
+    static func handle(active: Bool) -> some View {
+        Circle()
+            .fill(.white)
+            .overlay(Circle().strokeBorder(.tint, lineWidth: 2))
+            .frame(width: active ? 14 : 12, height: active ? 14 : 12)
+            .shadow(color: .black.opacity(0.25), radius: 1.5, y: 0.5)
+    }
+}
+
+/// A pad to drag a point in, between `low` (top left) and `high` (bottom right). The point
+/// is never drawn past the edge, and the middle of each axis is marked.
 struct XYPad: View {
     let point: Point2
     let low: Point2
@@ -384,32 +465,41 @@ struct XYPad: View {
     @State private var active = false
     /// Resets when the drag ends or is cut off, which `onEnded` does not hear of.
     @GestureState private var held = false
+    private static let inset: CGFloat = 8
 
     var body: some View {
         GeometryReader { geometry in
-            let size = geometry.size
-            let x = Self.fraction(point.x, low.x, high.x) * size.width
-            let y = Self.fraction(point.y, low.y, high.y) * size.height
+            let area = CGRect(origin: .zero, size: geometry.size).insetBy(dx: Self.inset, dy: Self.inset)
+            let x = area.minX + Self.fraction(point.x, low.x, high.x) * area.width
+            let y = area.minY + Self.fraction(point.y, low.y, high.y) * area.height
             ZStack(alignment: .topLeading) {
-                RoundedRectangle(cornerRadius: 6).fill(.quaternary)
+                Canvas2.well()
+                // The middle of each axis, and where the point is on each.
                 Path { path in
-                    path.move(to: CGPoint(x: x, y: 0)); path.addLine(to: CGPoint(x: x, y: size.height))
-                    path.move(to: CGPoint(x: 0, y: y)); path.addLine(to: CGPoint(x: size.width, y: y))
+                    path.move(to: CGPoint(x: area.midX, y: area.minY)); path.addLine(to: CGPoint(x: area.midX, y: area.maxY))
+                    path.move(to: CGPoint(x: area.minX, y: area.midY)); path.addLine(to: CGPoint(x: area.maxX, y: area.midY))
                 }
-                .stroke(.tertiary, lineWidth: 1)
-                Circle().fill(.tint).frame(width: 12, height: 12).position(x: x, y: y)
+                .stroke(.quaternary, style: StrokeStyle(lineWidth: 1, dash: [2, 3]))
+                Path { path in
+                    path.move(to: CGPoint(x: x, y: area.minY)); path.addLine(to: CGPoint(x: x, y: area.maxY))
+                    path.move(to: CGPoint(x: area.minX, y: y)); path.addLine(to: CGPoint(x: area.maxX, y: y))
+                }
+                .stroke(Color.accentColor.opacity(0.35), lineWidth: 1)
+                Canvas2.handle(active: active).position(x: x, y: y)
             }
             .contentShape(Rectangle())
             .gesture(DragGesture(minimumDistance: 0).updating($held) { _, state, _ in state = true }.onChanged { drag in
                 if !active { active = true; onEditing(true) }
-                let fx = (drag.location.x / max(size.width, 1)).clampedFinite(0...1)
-                let fy = (drag.location.y / max(size.height, 1)).clampedFinite(0...1)
+                let fx = ((drag.location.x - area.minX) / max(area.width, 1)).clampedFinite(0...1)
+                let fy = ((drag.location.y - area.minY) / max(area.height, 1)).clampedFinite(0...1)
                 onChange(Point2(x: Self.round(low.x + (high.x - low.x) * fx), y: Self.round(low.y + (high.y - low.y) * fy)))
             })
         }
-        .aspectRatio(1.6, contentMode: .fit)
+        .frame(height: PanelStyle.canvasHeight)
         .onChange(of: held) { _, now in finish(now) }
         .onDisappear { finish(false) }
+        .accessibilityLabel("Point")
+        .accessibilityValue("\(Value.format(point.x)), \(Value.format(point.y))")
     }
 
     private func finish(_ stillHeld: Bool) {
@@ -422,40 +512,95 @@ struct XYPad: View {
     private static func round(_ v: Double) -> Double { (v * 1000).rounded() / 1000 }
 }
 
-/// How a spring with this response and damping moves from 0 to 1: the curve
-/// `Spring.step` draws, over a little more than its response.
+/// How a spring with this response and damping moves from start to target: the curve
+/// `Spring.step` draws, over the time it takes to settle, so the whole width is motion.
 struct SpringCurveView: View {
     let response: Double
     let damping: Double
 
-    var body: some View {
-        Canvas { context, size in
-            let seconds = max(min(response, 2), 0.05) * 2.5
-            let steps = 120
-            var position = 0.0, velocity = 0.0
-            var points: [CGPoint] = [CGPoint(x: 0, y: size.height * 0.8)]
-            for step in 1...steps {
-                (position, velocity) = Spring.step(
-                    position: position, velocity: velocity, target: 1, response: response, dampingRatio: damping, dt: seconds / Double(steps)
-                )
-                let y = size.height * 0.8 - position.clampedFinite(-0.2...1.6) * size.height * 0.6
-                points.append(CGPoint(x: size.width * Double(step) / Double(steps), y: y))
+    /// The spring's path from 0 to 1, a sample a frame, until it settles (four seconds at most).
+    static func path(response: Double, damping: Double) -> (values: [Double], seconds: Double) {
+        var position = 0.0, velocity = 0.0
+        var values = [0.0]
+        let dt = 1.0 / 120
+        // Settled to the eye: within 1% of the target, and staying there.
+        var settledAt: Int?
+        for index in 1...480 {
+            (position, velocity) = Spring.step(position: position, velocity: velocity, target: 1, response: response, dampingRatio: damping, dt: dt)
+            values.append(position)
+            if abs(position - 1) < 0.01, abs(velocity) < 0.1 {
+                if settledAt == nil { settledAt = index }
+            } else {
+                settledAt = nil
             }
-            var target = Path()
-            target.move(to: CGPoint(x: 0, y: size.height * 0.2))
-            target.addLine(to: CGPoint(x: size.width, y: size.height * 0.2))
-            context.stroke(target, with: .style(.tertiary), style: StrokeStyle(lineWidth: 1, dash: [3, 3]))
-            var curve = Path()
-            curve.addLines(points)
-            context.stroke(curve, with: .style(.tint), lineWidth: 2)
+            // A little of the rest is shown after it, so the end reads as still.
+            if let settledAt, index >= settledAt + max(settledAt / 6, 6) { break }
         }
-        .frame(height: 64)
-        .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 6))
+        return (values, Double(settledAt ?? values.count - 1) * dt)
+    }
+
+    var body: some View {
+        let (values, seconds) = Self.path(response: response, damping: damping)
+        let peak = max(values.max() ?? 1, 1)
+        ZStack(alignment: .bottomTrailing) {
+            Canvas { context, size in
+                let area = CGRect(origin: .zero, size: size).insetBy(dx: 8, dy: 10)
+                // Room above the target for an overshoot, as much as there is.
+                let top = min(peak, 1.6)
+                func point(_ index: Int, _ value: Double) -> CGPoint {
+                    CGPoint(
+                        x: area.minX + area.width * Double(index) / Double(max(values.count - 1, 1)),
+                        y: area.maxY - value.clampedFinite(-0.2...top) / top * area.height
+                    )
+                }
+                var guides = Path()
+                for level in [0.0, 1.0] {
+                    guides.move(to: point(0, level))
+                    guides.addLine(to: point(values.count - 1, level))
+                }
+                context.stroke(guides, with: .style(.quaternary), style: StrokeStyle(lineWidth: 1, dash: [2, 3]))
+                var curve = Path()
+                curve.addLines(values.enumerated().map { point($0.offset, $0.element) })
+                context.stroke(curve, with: .style(.tint), style: StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
+            }
+            Text("settles in \(Value.format((seconds * 100).rounded() / 100)) s")
+                .font(PanelStyle.caption)
+                .foregroundStyle(.secondary)
+                .padding(6)
+        }
+        .frame(height: 72)
+        .background(Canvas2.well())
+        .accessibilityElement()
+        .accessibilityLabel("Spring curve, settles in \(Value.format((seconds * 100).rounded() / 100)) seconds")
+    }
+}
+
+/// Timing curves to start from, by name: the Easing patch's own and a few more.
+enum CurvePreset {
+    static let all: [(name: String, bezier: CubicBezier)] = EasingCurve.allCases.map { ($0.rawValue, $0.bezier) } + [
+        ("Gentle", CubicBezier(x1: 0.25, y1: 0.1, x2: 0.25, y2: 1)),
+        ("Snappy", CubicBezier(x1: 0.2, y1: 0.9, x2: 0.3, y2: 1)),
+        ("Overshoot", CubicBezier(x1: 0.34, y1: 1.56, x2: 0.64, y2: 1)),
+        ("Anticipate", CubicBezier(x1: 0.36, y1: -0.3, x2: 0.66, y2: 1)),
+    ]
+
+    /// The preset this curve is, to within a hair.
+    static func name(of bezier: CubicBezier) -> String? {
+        all.first { preset in
+            zip([preset.bezier.x1, preset.bezier.y1, preset.bezier.x2, preset.bezier.y2], [bezier.x1, bezier.y1, bezier.x2, bezier.y2])
+                .allSatisfy { abs($0 - $1) < 0.006 }
+        }?.name
+    }
+
+    /// Its four numbers, short.
+    static func numbers(of bezier: CubicBezier) -> String {
+        [bezier.x1, bezier.y1, bezier.x2, bezier.y2].map { Value.format(($0 * 100).rounded() / 100) }.joined(separator: ", ")
     }
 }
 
 /// A cubic Bézier timing curve with its two handles to drag. Time runs left to right,
-/// progress bottom to top; a handle may go past the top or bottom, for an overshoot.
+/// progress bottom to top, between faint lines at the start and the end; a handle may go
+/// past them, for an overshoot.
 struct BezierEditor: View {
     let bezier: CubicBezier
     let onEditing: (Bool) -> Void
@@ -467,27 +612,28 @@ struct BezierEditor: View {
     var body: some View {
         GeometryReader { geometry in
             let size = geometry.size
-            // Progress from -0.5 to 1.5 fits in the square, so overshoots show.
-            let inset = size.height * 0.25
-            let unit = size.height - 2 * inset
             let start = Self.place(0, 0, size), end = Self.place(1, 1, size)
             let first = Self.place(bezier.x1, bezier.y1, size), second = Self.place(bezier.x2, bezier.y2, size)
             ZStack {
-                RoundedRectangle(cornerRadius: 6).fill(.quaternary.opacity(0.5))
+                Canvas2.well()
+                Path { path in
+                    for level in [0.0, 1.0] {
+                        path.move(to: Self.place(0, level, size)); path.addLine(to: Self.place(1, level, size))
+                    }
+                }
+                .stroke(.quaternary, style: StrokeStyle(lineWidth: 1, dash: [2, 3]))
                 Path { path in
                     path.move(to: start); path.addLine(to: first)
                     path.move(to: end); path.addLine(to: second)
                 }
-                .stroke(.secondary, lineWidth: 1)
+                .stroke(Color.accentColor.opacity(0.45), lineWidth: 1)
                 Path { path in
                     path.move(to: start)
                     path.addCurve(to: end, control1: first, control2: second)
                 }
-                .stroke(.tint, lineWidth: 2)
-                ForEach([first, second].indices, id: \.self) { index in
-                    Circle().fill(.background).stroke(.tint, lineWidth: 2).frame(width: 12, height: 12)
-                        .position([first, second][index])
-                }
+                .stroke(.tint, style: StrokeStyle(lineWidth: 2, lineCap: .round))
+                Canvas2.handle(active: held == 0).position(first)
+                Canvas2.handle(active: held == 1).position(second)
             }
             .contentShape(Rectangle())
             .gesture(DragGesture(minimumDistance: 0).updating($dragging) { _, state, _ in state = true }.onChanged { drag in
@@ -497,17 +643,18 @@ struct BezierEditor: View {
                     held = handle
                     onEditing(true)
                 }
-                let x = (drag.location.x / max(size.width, 1)).clampedFinite(0...1)
-                let y = ((size.height - inset - drag.location.y) / max(unit, 1)).clampedFinite(-0.5...1.5)
+                let (x, y) = Self.unplace(drag.location, size)
                 var next = bezier
                 if handle == 0 { next = CubicBezier(x1: x, y1: y, x2: bezier.x2, y2: bezier.y2) }
                 else { next = CubicBezier(x1: bezier.x1, y1: bezier.y1, x2: x, y2: y) }
                 onChange(next)
             })
         }
-        .aspectRatio(1.6, contentMode: .fit)
+        .frame(height: PanelStyle.canvasHeight)
         .onChange(of: dragging) { _, now in finish(now) }
         .onDisappear { finish(false) }
+        .accessibilityLabel("Timing curve")
+        .accessibilityValue(CurvePreset.name(of: bezier) ?? CurvePreset.numbers(of: bezier))
     }
 
     private func finish(_ stillHeld: Bool) {
@@ -516,13 +663,24 @@ struct BezierEditor: View {
         onEditing(false)
     }
 
+    /// Progress from -0.35 to 1.35 fits top to bottom, so overshoots show; time fits across
+    /// inside a margin, so the end handles are never cut.
+    private static let margin: CGFloat = 10
     private static func place(_ x: Double, _ y: Double, _ size: CGSize) -> CGPoint {
-        let inset = size.height * 0.25
-        return CGPoint(x: x * size.width, y: size.height - inset - y * (size.height - 2 * inset))
+        let width = size.width - 2 * margin, unit = (size.height - 2 * margin) / 1.7
+        return CGPoint(x: margin + x * width, y: size.height - margin - (y + 0.35) * unit)
+    }
+
+    private static func unplace(_ point: CGPoint, _ size: CGSize) -> (Double, Double) {
+        let width = size.width - 2 * margin, unit = (size.height - 2 * margin) / 1.7
+        let x = ((point.x - margin) / max(width, 1)).clampedFinite(0...1)
+        let y = ((size.height - margin - point.y) / max(unit, 1) - 0.35).clampedFinite(-0.35...1.35)
+        return ((x * 100).rounded() / 100, (y * 100).rounded() / 100)
     }
 }
 
-/// The last few seconds of a number as the prototype runs: what a Value Graph passes on.
+/// The last few seconds of a number as the prototype runs: what a Value Graph passes on,
+/// with the highest and lowest it shows.
 struct LiveGraphView: View {
     let store: DocumentStore
     let ref: PortRef
@@ -533,24 +691,40 @@ struct LiveGraphView: View {
     var body: some View {
         _ = samples.revision
         let values = samples.values
-        return Canvas { context, size in
-            guard values.count > 1 else { return }
-            let fits = low == 0 && high == 0
-            let bottom = fits ? (values.min() ?? 0) : min(low, high)
-            var top = fits ? (values.max() ?? 1) : max(low, high)
-            if top - bottom < 1e-9 { top = bottom + 1 }
-            var path = Path()
-            for (index, value) in values.enumerated() {
-                let point = CGPoint(
-                    x: size.width * Double(index) / Double(GraphSamples.capacity - 1),
-                    y: size.height - ((value - bottom) / (top - bottom)).clampedFinite(-0.1...1.1) * size.height
-                )
-                if index == 0 { path.move(to: point) } else { path.addLine(to: point) }
+        let fits = low == 0 && high == 0
+        let bottom = fits ? (values.min() ?? 0) : min(low, high)
+        let top = { (t: Double) in t - bottom < 1e-9 ? bottom + 1 : t }(fits ? (values.max() ?? 1) : max(low, high))
+        return ZStack {
+            Canvas { context, size in
+                guard values.count > 1 else { return }
+                let area = CGRect(origin: .zero, size: size).insetBy(dx: 6, dy: 8)
+                var path = Path()
+                for (index, value) in values.enumerated() {
+                    let point = CGPoint(
+                        x: area.minX + area.width * Double(index) / Double(GraphSamples.capacity - 1),
+                        y: area.maxY - ((value - bottom) / (top - bottom)).clampedFinite(-0.05...1.05) * area.height
+                    )
+                    if index == 0 { path.move(to: point) } else { path.addLine(to: point) }
+                }
+                context.stroke(path, with: .style(.tint), style: StrokeStyle(lineWidth: 1.5, lineCap: .round, lineJoin: .round))
             }
-            context.stroke(path, with: .style(.tint), lineWidth: 1.5)
+            if values.count > 1 {
+                VStack {
+                    Text(Value.format(top)).frame(maxWidth: .infinity, alignment: .trailing)
+                    Spacer()
+                    Text(Value.format(bottom)).frame(maxWidth: .infinity, alignment: .trailing)
+                }
+                .font(PanelStyle.caption)
+                .foregroundStyle(.tertiary)
+                .padding(4)
+            } else {
+                Text("Plots as the prototype runs")
+                    .font(PanelStyle.caption)
+                    .foregroundStyle(.tertiary)
+            }
         }
-        .frame(height: 56)
-        .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 6))
+        .frame(height: 64)
+        .background(Canvas2.well())
         .onAppear {
             let samples = samples, ref = ref
             store.addFrameObserver(samples) { [weak store] in
@@ -584,10 +758,11 @@ public enum ToolsPicture {
     /// Whether `store`'s document has any controls to draw.
     public static func hasControls(_ store: DocumentStore) -> Bool { ToolsPanelView.hasControls(store) }
 
-    public static func bitmap(of store: DocumentStore, appearance: NSAppearance) -> NSBitmapImageRep? {
+    /// `height` draws that much of the column; without it, about as tall as the controls.
+    public static func bitmap(of store: DocumentStore, appearance: NSAppearance, height: CGFloat? = nil) -> NSBitmapImageRep? {
         let tools = NSHostingView(rootView: ToolsPanelView(store: store))
         tools.appearance = appearance
-        tools.frame = CGRect(x: 0, y: 0, width: ViewerRowView.toolsWidth, height: 1200)
+        tools.frame = CGRect(x: 0, y: 0, width: ViewerRowView.toolsWidth, height: 3000)
         let window = NSWindow(contentRect: tools.frame, styleMask: [.borderless], backing: .buffered, defer: false)
         window.appearance = appearance
         window.contentView = tools
@@ -598,7 +773,7 @@ public enum ToolsPicture {
         settle(0.3)
         tools.layoutSubtreeIfNeeded()
         // As tall as the controls, so the picture has no empty space under them.
-        let height = min(max(tools.fittingSize.height, 200), 1200)
+        let height = height ?? min(max(tools.fittingSize.height, 200), 3000)
         window.setContentSize(NSSize(width: ViewerRowView.toolsWidth, height: height))
         settle(0.3)
         tools.layoutSubtreeIfNeeded()

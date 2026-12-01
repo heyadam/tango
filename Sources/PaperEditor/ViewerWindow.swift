@@ -442,11 +442,14 @@ final class ViewerPanelController: NSObject, NSWindowDelegate {
 final class ViewerRowView: NSView {
     let deck: ViewerDeckView
     let tools: NSView
+    /// A hairline between the prototypes and the tools, as a split view draws one.
+    private let divider = NSBox()
     static let toolsWidth: CGFloat = 280
 
     var showsTools = false {
         didSet {
             tools.isHidden = !showsTools
+            divider.isHidden = !showsTools
             place()
         }
     }
@@ -458,8 +461,11 @@ final class ViewerRowView: NSView {
         self.tools = tools
         super.init(frame: .zero)
         tools.isHidden = true
+        divider.boxType = .separator
+        divider.isHidden = true
         addSubview(deck)
         addSubview(tools)
+        addSubview(divider)
     }
 
     @available(*, unavailable)
@@ -486,6 +492,7 @@ final class ViewerRowView: NSView {
         let width = max(bounds.width - toolsWidth, 1)
         deck.frame = NSRect(x: 0, y: 0, width: width, height: bounds.height)
         tools.frame = NSRect(x: width, y: 0, width: toolsWidth, height: bounds.height)
+        divider.frame = NSRect(x: width, y: 0, width: 1, height: bounds.height)
     }
 }
 

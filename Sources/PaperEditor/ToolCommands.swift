@@ -315,7 +315,10 @@ extension DocumentStore {
         var value = Point2(x: 0.5, y: 0.5)
         var low = Point2(x: 0, y: 0), high = Point2(x: 1, y: 1)
         func take(_ axis: String, _ v: Double, port: String) {
-            let range = ControlRange.suggest(port: port, value: v)
+            // An offset of nothing sits in the middle of the pad, free to go either way.
+            let range = v == 0 && ControlRange.suggest(port: port, value: 0).min == 0
+                ? ControlRange(min: -50, max: 50, step: 1)
+                : ControlRange.suggest(port: port, value: v)
             if axis == "x" {
                 (value.x, low.x, high.x) = (v, min(range.min, v), max(range.max, v))
             } else {
