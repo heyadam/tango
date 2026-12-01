@@ -369,6 +369,42 @@ final class ShaderSurface {
     /// The last shader that compiled, kept drawing while the source is being changed.
     private var working: ShaderCompiler.Program?
 
+    /// Everything the result is drawn from beside the views in `content`: the renderer
+    /// draws again only when this or one of those views is not what it was.
+    struct Drawn: Equatable {
+        var shader: ResolvedShader
+        var size: CGSize
+        var scale: CGFloat
+        var fill: ColorValue
+        var margin: CGFloat
+        var behind: Behind?
+    }
+
+    /// Where the picture of what is behind a view was taken, for a shader that reads it.
+    struct Behind: Equatable {
+        var place: CGRect
+        var scale: CGFloat
+        var surroundings: LayerRenderer.Surroundings
+    }
+
+    /// What the result on show was drawn from; nil when there is none, or it could not be drawn.
+    var drawn: Drawn?
+    /// The view's fill, which is under the views in `content`.
+    var fill = ColorValue(white: 0, alpha: 0)
+    /// Whether the views in `content` are others, or in another order, than last frame.
+    var contentChanged = true
+    /// The place in the tree, as the renderer counts its visits, after the last view in `content`.
+    var end = 0
+    private var noted: AnyObject?
+
+    /// Whether `display` shows another result than when this was last asked: a frame was
+    /// drawn and has been shown since, at once or once the GPU had finished it.
+    func showsAnother() -> Bool {
+        let shown = display.contents as AnyObject?
+        defer { noted = shown }
+        return shown !== noted
+    }
+
     static let colorSpace = CGColorSpace(name: CGColorSpace.sRGB)!
     /// Whether the root drawn off screen is flipped, so the views inside a shader view
     /// reach the shader the right way up. Its own constant: what draws it is a
@@ -393,22 +429,27 @@ final class ShaderSurface {
     /// `behind` is a picture of what is behind the view, reaching `margin` points past it
     /// on every side, for a shader that reads it.
     /// `synchronous` waits for the GPU to finish (see `ShaderCompiler.submit`).
-    func draw(_ shader: ResolvedShader, size: CGSize, scale: CGFloat, behind: MTLTexture? = nil, margin: CGFloat = 0, synchronous: Bool = true) {
+    /// Returns whether it was drawn (or, having no size, shows nothing): not when there
+    /// was nothing to draw into or with, which may be otherwise the next time.
+    @discardableResult
+    func draw(
+        _ shader: ResolvedShader, size: CGSize, scale: CGFloat, behind: MTLTexture? = nil, margin: CGFloat = 0, synchronous: Bool = true
+    ) -> Bool {
         let scale = min(max(scale.isFinite ? scale : 1, 0.25), 8)
         var width = (size.width * scale).rounded(.up), height = (size.height * scale).rounded(.up)
         guard width.isFinite, height.isFinite, width >= 1, height >= 1 else {
             // A frame still in flight must not come back on screen after this.
             ring.settle()
             display.contents = nil
-            return
+            return true
         }
         width = min(width, ShaderSurface.limit)
         height = min(height, ShaderSurface.limit)
-        guard resize(width: Int(width), height: Int(height)), let renderer, let contentTexture, ring.isReady else { return }
+        guard resize(width: Int(width), height: Int(height)), let renderer, let contentTexture, ring.isReady else { return false }
         let output = ring.next()
 
         if let program = compiler.program(for: shader.source) { working = program }
-        guard let program = working ?? compiler.program(for: ShaderCompiler.passThrough) else { return }
+        guard let program = working ?? compiler.program(for: ShaderCompiler.passThrough) else { return false }
 
         CATransaction.begin()
         CATransaction.setDisableActions(true)
@@ -438,7 +479,7 @@ final class ShaderSurface {
         pass.colorAttachments[0].clearColor = MTLClearColor(red: 0, green: 0, blue: 0, alpha: 0)
         pass.colorAttachments[0].storeAction = .store
         guard let buffer = compiler.queue.makeCommandBuffer(),
-              let encoder = buffer.makeRenderCommandEncoder(descriptor: pass) else { return }
+              let encoder = buffer.makeRenderCommandEncoder(descriptor: pass) else { return false }
         encoder.setRenderPipelineState(program.pipeline)
         encoder.setFragmentBytes(&frame, length: frame.count * MemoryLayout<Float>.stride, index: 0)
         encoder.setFragmentBytes(&inputs, length: inputs.count, index: 1)
@@ -451,6 +492,7 @@ final class ShaderSurface {
         encoder.endEncoding()
         // Pictures and recordings are taken right after a frame, so then the result has to be there.
         ring.submit(buffer, synchronous: synchronous)
+        return true
     }
 
     /// Shows the frame still on the GPU, once it is finished: before a picture is taken.
