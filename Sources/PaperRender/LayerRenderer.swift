@@ -126,9 +126,16 @@ public final class LayerRenderer {
         Surroundings(root: rootLayer.bounds, origin: contentLayer.position, zoom: contentLayer.affineTransform())
     }
 
+    /// Marks the view at a place as changed. A place past the end (only if something
+    /// called from `sync` rendered another tree meanwhile) is left out.
+    private func mark(_ place: Int) {
+        if changed.indices.contains(place) { changed[place] = true }
+    }
+
     /// Whether any view at these places is marked in `changed`, or was drawn again since.
     private func isChanged(in places: Range<Int>) -> Bool {
-        let lower = min(max(places.lowerBound, 0), changed.count), upper = min(max(places.upperBound, lower), changed.count)
+        let most = min(changed.count, changedBefore.count - 1)
+        let lower = min(max(places.lowerBound, 0), most), upper = min(max(places.upperBound, lower), most)
         if changedBefore[upper] > changedBefore[lower] { return true }
         return redrawn.contains { $0 >= lower && $0 < upper }
     }
@@ -251,7 +258,7 @@ public final class LayerRenderer {
         }
         if contentLayer.sublayers?.first !== screen || contentLayer.sublayers?.count != 1 {
             contentLayer.sublayers = [screen]
-            changed[0] = true
+            mark(0)
         }
         for key in layers.keys where !seen.contains(key) {
             layers[key] = nil
@@ -666,8 +673,8 @@ public final class LayerRenderer {
             apply(given, of: node, to: layer)
             applied[key] = (layer, given)
         }
-        if !same || changesByItself(node) { changed[order] = true }
-        if insideShader > 0, node.kind == .text || node.kind == .textField, fades(layer, key: key, given: !same) { changed[order] = true }
+        if !same || changesByItself(node) { mark(order) }
+        if insideShader > 0, node.kind == .text || node.kind == .textField, fades(layer, key: key, given: !same) { mark(order) }
 
         if let surface, let shader = node.shader {
             // The view's fill and the views in it go into a picture; the layer on screen
@@ -685,7 +692,7 @@ public final class LayerRenderer {
             surface.contentChanged = current.count != children.count || !zip(current, children).allSatisfy({ $0 === $1 })
             if surface.contentChanged {
                 surface.content.sublayers = children
-                changed[order] = true
+                mark(order)
             }
             surface.fill = node.value(.fill).colorValue
             surface.content.backgroundColor = surface.fill.cgColor
@@ -694,7 +701,7 @@ public final class LayerRenderer {
             surface.display.cornerRadius = layer.cornerRadius
             if layer.sublayers?.first !== surface.display || layer.sublayers?.count != 1 {
                 layer.sublayers = [surface.display]
-                changed[order] = true
+                mark(order)
             }
             layer.backgroundColor = nil
             layer.masksToBounds = false
@@ -751,7 +758,7 @@ public final class LayerRenderer {
         let current = host.sublayers ?? []
         if current.count != children.count || !zip(current, children).allSatisfy({ $0 === $1 }) {
             host.sublayers = children
-            changed[order] = true
+            mark(order)
         }
         return layer
     }
@@ -798,7 +805,7 @@ public final class LayerRenderer {
             entry.stamp = drawing.stamp
             entry.size = size
             entry.scale = scale
-            changed[order] = true
+            mark(order)
         }
         entry.layer.frame = CGRect(origin: .zero, size: size)
         entry.layer.cornerRadius = layer.cornerRadius
