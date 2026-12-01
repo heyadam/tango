@@ -202,6 +202,7 @@ enum EditorColors {
             case .ai: Palette.indigo
             case .media: Palette.brown
             case .device: Palette.red
+            case .control: Palette.mint
             case .utility: Palette.gray
             case .component: Palette.teal
             case .layer: Palette.blue

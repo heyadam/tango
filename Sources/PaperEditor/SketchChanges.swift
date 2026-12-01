@@ -323,17 +323,28 @@ struct SketchChanges {
     }
 
     /// An easing's numbers. The patch's curves are cubic, so SwiftUI gets the matching
-    /// timing curve and not its own, slightly different, ease.
-    static func easingCode(duration: Double, curve: EasingCurve) -> [String: String] {
+    /// timing curve and not its own, slightly different, ease. A `cubic-bezier(…)` from a
+    /// Curve Editor is given as it is.
+    static func easingCode(duration: Double, curve: String) -> [String: String] {
         let seconds = Value.format(duration)
         let milliseconds = Value.format((duration * 1000).rounded())
-        let (swiftui, reanimated): (String, String) = switch curve {
-        case .linear: (".linear(duration: \(seconds))", "Easing.linear")
-        case .easeIn: (".timingCurve(0.55, 0.055, 0.675, 0.19, duration: \(seconds))", "Easing.in(Easing.cubic)")
-        case .easeOut: (".timingCurve(0.215, 0.61, 0.355, 1, duration: \(seconds))", "Easing.out(Easing.cubic)")
-        case .easeInOut: (".timingCurve(0.645, 0.045, 0.355, 1, duration: \(seconds))", "Easing.inOut(Easing.cubic)")
+        let (swiftui, reanimated): (String, String)
+        if EasingCurve(rawValue: curve) == nil, let bezier = CubicBezier(curve) {
+            let handles = [bezier.x1, bezier.y1, bezier.x2, bezier.y2].map(Value.format).joined(separator: ", ")
+            (swiftui, reanimated) = (".timingCurve(\(handles), duration: \(seconds))", "Easing.bezier(\(handles))")
+        } else {
+            (swiftui, reanimated) = switch EasingCurve(rawValue: curve) ?? .easeInOut {
+            case .linear: (".linear(duration: \(seconds))", "Easing.linear")
+            case .easeIn: (".timingCurve(0.55, 0.055, 0.675, 0.19, duration: \(seconds))", "Easing.in(Easing.cubic)")
+            case .easeOut: (".timingCurve(0.215, 0.61, 0.355, 1, duration: \(seconds))", "Easing.out(Easing.cubic)")
+            case .easeInOut: (".timingCurve(0.645, 0.045, 0.355, 1, duration: \(seconds))", "Easing.inOut(Easing.cubic)")
+            }
         }
         return ["swiftui": swiftui, "reanimated": "withTiming(value, { duration: \(milliseconds), easing: \(reanimated) })"]
+    }
+
+    static func easingCode(duration: Double, curve: EasingCurve) -> [String: String] {
+        easingCode(duration: duration, curve: curve.rawValue)
     }
 
     private static func format(_ number: Double) -> String { Value.format((number * 10).rounded() / 10) }
@@ -345,22 +356,38 @@ struct SketchChanges {
             let before = old.nodes[node.id]
             let drives = self.drives(node, in: new, registry)
             let drove = before.map { self.drives($0, in: old, registry) }
-            guard before == nil || before?.inputs != node.inputs || drove != drives else { continue }
 
-            func number(_ port: String, _ fallback: Double, of node: PatchNode) -> Double { node.inputs[port]?.numberValue ?? fallback }
-            func numbers(of node: PatchNode) -> [String: String] {
-                if node.kind == "spring" {
-                    return Self.springCode(response: number("response", 0.4, of: node), damping: number("damping", 0.8, of: node))
-                }
-                let curve = EasingCurve(rawValue: node.inputs["curve"]?.textValue ?? "") ?? .easeInOut
-                return Self.easingCode(duration: number("duration", 0.3, of: node), curve: curve)
+            /// An input's value: its own, or what a control cabled into it gives (a Spring
+            /// Editor's Response, a Curve Editor's curve), so tuning a design tool is a change.
+            func input(_ port: String, of node: PatchNode, in side: Side) -> Value? {
+                guard let cable = side.graph.connections.first(where: { $0.to.node == node.id && $0.to.port == port }),
+                      let control = side.nodes[cable.from.node], PatchKind.controls.contains(control.kind)
+                else { return node.inputs[port] }
+                let definition = registry.definition(control.kind)
+                let ports = registry.ports(for: control)
+                var context = EvalContext(
+                    inputs: ports.inputs.map { control.inputs[$0.id]?.coerced(to: $0.type) ?? $0.defaultValue },
+                    outputs: ports.outputs.map(\.defaultValue), state: nil, dt: 0, time: 0, valueType: .number
+                )
+                definition?.evaluate(&context)
+                return ports.outputs.firstIndex { $0.id == cable.from.port }.map { context.outputs[$0] }
             }
+            func numbers(of node: PatchNode, in side: Side) -> [String: String] {
+                func number(_ port: String, _ fallback: Double) -> Double { input(port, of: node, in: side)?.numberValue ?? fallback }
+                if node.kind == "spring" {
+                    return Self.springCode(response: number("response", 0.4), damping: number("damping", 0.8))
+                }
+                return Self.easingCode(duration: number("duration", 0.3), curve: input("curve", of: node, in: side)?.textValue ?? "")
+            }
+            let code = numbers(of: node, in: new)
+            let codeBefore = before.map { numbers(of: $0, in: old) }
+            guard before == nil || before?.inputs != node.inputs || codeBefore != code || drove != drives else { continue }
 
             var entry: [String: Any] = ["animation": title(node, in: new, registry), "kind": node.kind]
             entry["status"] = before == nil ? "new" : "changed"
             if let source = node.source { entry["source"] = source }
-            entry["code"] = numbers(of: node)
-            if let before, before.inputs != node.inputs { entry["code_before"] = numbers(of: before) }
+            entry["code"] = code
+            if let before, let codeBefore, before.inputs != node.inputs || codeBefore != code { entry["code_before"] = codeBefore }
             if !drives.isEmpty { entry["drives"] = drives }
             if let drove, drove != drives, !drove.isEmpty { entry["drove_before"] = drove }
             if let start = started(node, in: new, registry) { entry["started_by"] = start }

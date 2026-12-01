@@ -26,7 +26,7 @@ enum PatchStyle {
 
     static func tone(for node: PatchNode, category: PatchCategory) -> NodeTone {
         if node.kind == PatchKind.view || node.kind == PatchKind.componentOutput { return .consumer }
-        if category == .input || node.kind == PatchKind.componentInput { return .provider }
+        if category == .input || category == .control || node.kind == PatchKind.componentInput { return .provider }
         if category == .loop { return .loop }
         return .neutral
     }

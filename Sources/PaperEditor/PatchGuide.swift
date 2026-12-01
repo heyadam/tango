@@ -618,6 +618,110 @@ public struct PatchGuide: Sendable {
     }()
 
     static let animation: [String: PatchGuide] = [
+        PatchKind.slider: PatchGuide(
+            "A slider in the Tools panel, beside the Viewer. Cable its Value into what it tunes, and dragging it changes the prototype as it runs. Min, Max and Step set the slider's range; the value itself is never changed by them, so removing the slider can keep exactly what it gave.",
+            tip: "Ask the assistant for a design tool and it makes sliders like this one, already cabled to what you want to tune.",
+            inputs: [
+                "value": "The number the slider is at.",
+                "min": "The left end of the slider.",
+                "max": "The right end of the slider.",
+                "step": "What the slider moves in; 0 slides freely.",
+            ],
+            outputs: ["value": "The number the slider is at."],
+            tags: ["control", "design tool", "tools", "tweak", "tune", "knob", "parameter", "range", "dial", "uislider"]
+        ),
+        PatchKind.stepper: PatchGuide(
+            "A stepper in the Tools panel: a number that goes up and down by Step, between Min and Max.",
+            tip: "Use it for counts, such as how many cards a stack shows.",
+            inputs: [
+                "value": "The number it is at.",
+                "min": "The lowest it goes.",
+                "max": "The highest it goes.",
+                "step": "How much each press adds or takes away.",
+            ],
+            outputs: ["value": "The number it is at."],
+            tags: ["control", "design tool", "tools", "tweak", "count", "increment", "uistepper"]
+        ),
+        PatchKind.toggle: PatchGuide(
+            "A switch in the Tools panel, to turn part of a design on and off while it runs.",
+            tip: "Cable it into a view's Visible to compare a design with and without something.",
+            inputs: ["value": "Whether it is on."],
+            outputs: ["value": "Whether it is on."],
+            tags: ["control", "design tool", "tools", "switch", "checkbox", "flag", "on off", "uiswitch"]
+        ),
+        PatchKind.colorControl: PatchGuide(
+            "A color well in the Tools panel, to try colors on a running design.",
+            inputs: ["value": "The color picked."],
+            outputs: ["value": "The color picked."],
+            tags: ["control", "design tool", "tools", "color", "colour", "swatch", "colorpicker", "fill", "tint"]
+        ),
+        PatchKind.picker: PatchGuide(
+            "A picker in the Tools panel: one of a few choices, given as Options separated by commas. Index says where the choice is in the list, from 0, to pick between values with an Option Picker.",
+            tip: "Options such as \"Compact, Regular, Large\" with Index into an Option Picker's Index chooses between three sizes.",
+            inputs: [
+                "value": "The choice picked.",
+                "options": "The choices, separated by commas.",
+            ],
+            outputs: [
+                "value": "The choice picked.",
+                "index": "Where the choice is in Options, from 0; -1 when it is not one of them.",
+            ],
+            tags: ["control", "design tool", "tools", "menu", "segmented", "choice", "dropdown", "select", "variant"]
+        ),
+        PatchKind.textControl: PatchGuide(
+            "A text field in the Tools panel, to try different words in a running design.",
+            inputs: ["value": "The text typed."],
+            outputs: ["value": "The text typed."],
+            tags: ["control", "design tool", "tools", "copy", "string", "label", "textfield"]
+        ),
+        PatchKind.pad: PatchGuide(
+            "A pad in the Tools panel: drag a point between Min and Max, to tune two numbers at once, such as a shadow's offset.",
+            inputs: [
+                "value": "The point the pad is at.",
+                "min": "The pad's top left corner.",
+                "max": "The pad's bottom right corner.",
+            ],
+            outputs: [
+                "value": "The point the pad is at.",
+                "x": "Its x.",
+                "y": "Its y.",
+            ],
+            tags: ["control", "design tool", "tools", "xy", "2d", "joystick", "offset", "position", "trackpad"]
+        ),
+        PatchKind.springControl: PatchGuide(
+            "A spring editor in the Tools panel: a spring's Response and Damping, drawn as the curve they make. Cable both into a Spring Animation to tune how it feels.",
+            tip: "Ask the assistant to let you tweak a spring and it cables one of these into it.",
+            inputs: [
+                "response": "Roughly how long the motion takes, in seconds.",
+                "damping": "How much bounce: 1 settles without overshooting, lower bounces more.",
+            ],
+            outputs: [
+                "response": "The response, for a Spring Animation's Response.",
+                "damping": "The damping, for a Spring Animation's Damping.",
+            ],
+            tags: ["control", "design tool", "tools", "spring", "bounce", "physics", "motion", "feel", "stiffness"]
+        ),
+        PatchKind.curve: PatchGuide(
+            "A curve editor in the Tools panel: a cubic Bézier timing curve, as CSS writes it, with two handles to drag. Cable Curve into an Easing Animation's Curve.",
+            inputs: [
+                "x1": "The first handle's time, from 0 to 1.",
+                "y1": "The first handle's progress; past 0 or 1 overshoots.",
+                "x2": "The second handle's time, from 0 to 1.",
+                "y2": "The second handle's progress; past 0 or 1 overshoots.",
+            ],
+            outputs: ["curve": "The curve, as cubic-bezier(x1, y1, x2, y2)."],
+            tags: ["control", "design tool", "tools", "bezier", "cubic-bezier", "easing", "timing", "curve", "ease"]
+        ),
+        PatchKind.graph: PatchGuide(
+            "A graph in the Tools panel that plots a number over the last few seconds, and passes it on unchanged. Put it in a cable to watch a spring settle or a value follow a finger.",
+            inputs: [
+                "value": "The number to plot.",
+                "min": "The bottom of the graph.",
+                "max": "The top of the graph; with Min both 0, the graph fits what it has seen.",
+            ],
+            outputs: ["value": "The same number, passed on."],
+            tags: ["control", "design tool", "tools", "plot", "chart", "scope", "monitor", "debug", "watch", "oscilloscope"]
+        ),
         "spring": PatchGuide(
             "Moves towards its target the way a real object on a spring would: quickly at first, settling with or without a bounce, and keeping its speed when the target changes mid-way, so interrupted motion stays smooth. Response is roughly how long it takes; damping below 1 bounces, 1 does not. Hold lets a finger take the value directly and hands it back to the spring on release, with the finger's speed.",
             tip: "Cable a Switch's On / Off into Target and Value through a Transition into a view's Y to slide a sheet up and down. For a sheet you can drag, put the Interaction's Down into Hold and its Drag's Y into Follow.",

@@ -38,6 +38,28 @@ public enum PatchKind {
     /// instead of repeating the component.
     public static let passLoopInside = "Pass Inside"
     public static let repeatComponent = "Repeat Component"
+
+    /// The controls a design tool is made of (`DesignTool`): patches the Tools panel shows
+    /// as a slider, a switch, a curve and so on.
+    public static let slider = "control.slider"
+    public static let stepper = "control.stepper"
+    public static let toggle = "control.toggle"
+    public static let colorControl = "control.color"
+    public static let picker = "control.picker"
+    public static let textControl = "control.text"
+    public static let pad = "control.pad"
+    public static let springControl = "control.spring"
+    public static let curve = "control.curve"
+    public static let graph = "control.graph"
+    public static let controls: Set<String> = [
+        slider, stepper, toggle, colorControl, picker, textControl, pad, springControl, curve, graph,
+    ]
+
+    /// Choices given as text separated by commas: a picker's Options, a published text
+    /// input's.
+    public static func choices(_ options: String) -> [String] {
+        options.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+    }
 }
 
 /// The grid patches sit on in the Patch Editor. Patch sizes and port rows are whole
