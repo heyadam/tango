@@ -92,7 +92,7 @@ final class ViewerPanelController: NSObject, NSWindowDelegate {
         let restart = NSHostingView(rootView: ViewerTitleControls(store: store) { [weak self] in
             self?.toggleRecording()
         })
-        restart.frame.size = restart.fittingSize
+        restart.frame.size = titleControlsSize(restart)
         let accessory = NSTitlebarAccessoryViewController()
         accessory.view = restart
         accessory.layoutAttribute = .trailing
@@ -180,10 +180,18 @@ final class ViewerPanelController: NSObject, NSWindowDelegate {
 
     private func refreshTitleControls() {
         DispatchQueue.main.async { [weak self] in
-            guard let controls = self?.titleControls else { return }
-            let fitting = controls.fittingSize
-            if controls.frame.size != fitting { controls.frame.size = fitting }
+            guard let self, let controls = self.titleControls else { return }
+            let size = self.titleControlsSize(controls)
+            if controls.frame.size != size { controls.frame.size = size }
         }
+    }
+
+    /// As wide as the controls need and as tall as the title bar, so they sit on its middle
+    /// line with the window buttons and the title (a shorter view is pinned to its bottom).
+    private func titleControlsSize(_ controls: NSView) -> NSSize {
+        let fitting = controls.fittingSize
+        let bar = panel.frame.height - panel.contentLayoutRect.height
+        return NSSize(width: fitting.width, height: max(bar, fitting.height))
     }
 
     /// Grows or shrinks the window to the deck's slots. Every prototype keeps its height,
@@ -665,33 +673,44 @@ struct ViewerTitleControls: View {
     var body: some View {
         HStack(spacing: 10) {
             if !store.viewerDeck.slots.isEmpty {
-                Button("Mirror Touches", systemImage: mirrorsTouches ? "hand.tap.fill" : "hand.tap") {
+                Button {
                     mirrorsTouches.toggle()
                     if !mirrorsTouches { store.viewerDeck.mirror.letGo() }
-                }
+                } label: { icon("Mirror Touches", mirrorsTouches ? "hand.tap.fill" : "hand.tap") }
                 .foregroundStyle(mirrorsTouches ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
                 .help(mirrorsTouches
                     ? "Your touches on one prototype are mirrored to the others. Click to touch one at a time."
                     : "Mirror your touches on one prototype to the others")
             }
             if ToolsPanelView.hasAnyControls(store) {
-                Button(store.showsTools ? "Hide Tools" : "Show Tools", systemImage: "slider.horizontal.3") {
-                    store.showsTools.toggle()
+                Button { store.showsTools.toggle() } label: {
+                    icon(store.showsTools ? "Hide Tools" : "Show Tools", "slider.horizontal.3")
                 }
                 .foregroundStyle(store.showsTools ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
                 .help(store.showsTools ? "Hide design tools" : "Show design tools")
             }
-            Button(store.isRecording ? "Stop Recording" : "Record", systemImage: store.isRecording ? "stop.circle.fill" : "record.circle") {
-                toggleRecording()
+            Button { toggleRecording() } label: {
+                icon(store.isRecording ? "Stop Recording" : "Record", store.isRecording ? "stop.circle.fill" : "record.circle")
             }
             .foregroundStyle(store.isRecording ? AnyShapeStyle(.red) : AnyShapeStyle(.secondary))
             .help(store.isRecording ? "Stop and save the recording" : "Record the prototype as a movie")
-            Button("Restart", systemImage: "arrow.counterclockwise") { store.restartPrototype() }
+            Button { store.restartPrototype() } label: { icon("Restart", "arrow.counterclockwise") }
                 .help("Restart the prototype")
         }
         .labelStyle(.iconOnly)
         .buttonStyle(.borderless)
         .padding(.horizontal, 8)
+    }
+
+    /// A title bar icon in a square of its own, so symbols drawn at different heights
+    /// (the sliders, the circles) line up on their centres.
+    private func icon(_ title: String, _ symbol: String) -> some View {
+        Label {
+            Text(title)
+        } icon: {
+            Image(systemName: symbol)
+                .frame(width: 20, height: 20)
+        }
     }
 }
 
