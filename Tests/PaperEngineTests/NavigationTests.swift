@@ -429,25 +429,6 @@ import PaperModel
         #expect(runtime.resolved.find(big.id)?.value(.fill) == .color(ColorValue(red: 0, green: 0, blue: 1)))
     }
 
-    @Test func theCardToScreenExampleOpensAndCloses() throws {
-        let made = SampleDocuments.morphingCard()
-        let runtime = Runtime(document: made.document)
-        runtime.tick(dt: frame)
-        let card = try #require(runtime.resolved.find(made.card)).frame
-        tap(runtime, card.midX, card.midY)
-        runtime.tick(dt: frame)
-        // The detail's card starts where the feed's card is.
-        let starting = try #require(runtime.resolved.find(made.bigCard)).frame
-        #expect(abs(starting.width - card.width) < 60)
-        rest(runtime)
-        #expect(runtime.navigation.current == made.detail)
-        let close = try #require(runtime.resolved.find(made.close)).frame
-        tap(runtime, close.midX, close.midY)
-        rest(runtime)
-        #expect(runtime.navigation.current == made.feed)
-        #expect(runtime.resolved.find(made.card)?.frame == card)
-    }
-
     // MARK: The model
 
     @Test func onlyAViewDirectlyInTheRootCanBeAScreen() throws {

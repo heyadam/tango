@@ -110,6 +110,17 @@ case "examples":
     let directory = URL(fileURLWithPath: arguments[1])
     try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
     let examples = Gallery.items.map { ($0.fileName, $0.package()) }
+    let expected = Set(examples.map { "\($0.0).\(DocumentPackage.fileExtension)" })
+    if let existing = try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil) {
+        for url in existing where url.pathExtension == DocumentPackage.fileExtension && !expected.contains(url.lastPathComponent) {
+            do {
+                try FileManager.default.removeItem(at: url)
+                print("Removed \(url.path)")
+            } catch {
+                fail("Could not remove \(url.path): \(error)")
+            }
+        }
+    }
     for (name, package) in examples {
         let url = directory.appendingPathComponent("\(name).\(DocumentPackage.fileExtension)")
         do {
