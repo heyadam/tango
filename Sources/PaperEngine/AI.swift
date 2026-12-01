@@ -178,7 +178,8 @@ extension AIRequest {
     }
 
     /// How many requests to Claude or OpenAI one AI patch sends in a frame, over all the
-    /// rows of its loop. The rest fail with `tooManyAtOnce`.
+    /// rows of its loop, recordings to be transcribed included. The rest fail with
+    /// `tooManyAtOnce`.
     public static let mostSentAtOnce = 16
     public static let tooManyAtOnce = "Only \(mostSentAtOnce) items of a loop are sent to Claude or OpenAI at once, so one tap cannot spend much of your credit. Send the rest in smaller loops, or use \(onDevice)."
 

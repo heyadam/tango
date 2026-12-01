@@ -238,6 +238,21 @@ import PaperModel
         #expect(errors.dropFirst(AIRequest.mostSentAtOnce).allSatisfy { $0 == AIRequest.tooManyAtOnce })
         #expect(outs(runtime, ai, "loading").filter { $0 == .bool(true) }.count == AIRequest.mostSentAtOnce)
 
+        // Recordings count when they start: each one let go is sent to OpenAI to be heard,
+        // so those past the limit never record, and nothing is stopped for them.
+        let (listening, _, transcribe, recorded) = looped("aiTranscribe", port: "model", items: Array(repeating: .text("gpt-transcribe"), count: 40), send: "record")
+        var document = listening.document
+        document.graph.disconnect(input: PortRef(node: transcribe, port: "record"))
+        document.graph.nodes[document.graph.nodes.firstIndex { $0.id == transcribe }!].inputs["record"] = .bool(true)
+        listening.update(document: document)
+        listening.tick(dt: frame)
+        #expect(recorded.value.filter { $0.phase == .startRecording }.count == AIRequest.mostSentAtOnce)
+        #expect(outs(listening, transcribe, "error").filter { $0.textValue == AIRequest.tooManyAtOnce }.count == 40 - AIRequest.mostSentAtOnce)
+        document.graph.nodes[document.graph.nodes.firstIndex { $0.id == transcribe }!].inputs["record"] = .bool(false)
+        listening.update(document: document)
+        listening.tick(dt: frame)
+        #expect(recorded.value.filter { $0.phase == .stopRecording }.count == AIRequest.mostSentAtOnce)
+
         // Apple's models cost nothing and are not counted.
         let (device, _, _, asked) = looped("aiText", items: Array(items.prefix(40)), inputs: ["model": .text(AIRequest.onDevice)])
         tap(device)

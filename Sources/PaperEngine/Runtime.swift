@@ -1487,7 +1487,9 @@ public final class Runtime {
                         } else {
                             self.openAIRequests[request.id] = request.task
                         }
-                        if request.phase == .send, request.provider.needsKey {
+                        // A recording is counted when it starts: each one let go is sent to
+                        // the cloud to be heard, and one never started sends nothing.
+                        if request.phase == .send || request.phase == .startRecording, request.provider.needsKey {
                             sentToCloud += 1
                             if sentToCloud > AIRequest.mostSentAtOnce {
                                 self.aiUpdates[request.id, default: []].append(.failed(AIRequest.tooManyAtOnce))
