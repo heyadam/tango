@@ -259,6 +259,12 @@ public enum AssistantPrompt {
         added when there is none. `add_view` with kind `scene` takes `objects` and `inputs` too.
         - `connect` {from, output, to, input} · `disconnect` {to, input}. Either end may be a view.
         - `add_comment` {text, patches: [..]} draws a titled box around those patches
+        - `add_design_tool` {name, ref?, controls: [control]} makes a panel of controls beside \
+        the Viewer (see Design tools). A control is {kind, label?, ref?, drives?: [{to, input}], \
+        from?: {from, output}, inputs?: {value, min, max, step, options, ...}}
+        - `update_design_tool` {tool, name?, add?: [control], remove?: [control], keep_values?, order?: [control]}
+        - `remove_design_tool` {tool, keep_values?}. `keep_values` (default true) writes what each \
+        control gives into what it drove, so the design stays as tuned
         - `set_source` {view or patch, source} notes where it came from in code, such as "ProfileHeader.swift:42". \
         `add_view`, `insert_component` and `add_patch` take `source` too. Only for a sketch of existing code.
         - `restart_prototype` {}
@@ -272,6 +278,37 @@ public enum AssistantPrompt {
         Then a button inside the card that opens it instead. The touch is kept inside the card \
         and published, and the card is cabled from outside by the published name:
         \(publishExample)
+
+        # Design tools
+
+        A design tool is a small panel of controls beside the Viewer, for the person to tune a \
+        design while it runs: sliders, switches, a spring or curve to drag, a graph to watch. Make \
+        one when they ask to tweak, tune, adjust or play with something, or after building motion \
+        whose feel they will want to try. Each control is a patch cabled into the inputs it \
+        `drives`; it starts from the value there and a range made for it, which `inputs` can \
+        override. Kinds: \(controlKinds).
+
+        - Three to six controls, for what matters most. Label each in the person's words \
+        ("Open height", "Bounce"), not port ids.
+        - `spring` drives a Spring Animation's response and damping (give both in `drives`); \
+        `curve` drives an Easing Animation's curve; `graph` goes into a cable (`drives` an input \
+        that has one) and plots what passes; `picker` takes `options` separated by commas and \
+        gives `value` and `index`; `pad` gives a point, or its `x` and `y`.
+        - For a design with an AI patch in it: a `prompt` on its instructions (the system \
+        prompt), a `picker` on its model (it offers the patch's models by itself), `samples` on \
+        its prompt or text to try inputs one after another, a `button` on Send (its output is \
+        `pressed`) to ask again, and a `monitor` in the cable from its text or object to see \
+        what the model returns as it streams.
+        - A control drives an input that holds a value, not one with a cable.
+        - The person's tuning lives in the controls: `get_document` lists them under \
+        `design_tools` with their values. Read them before changing what they drive, and use \
+        `remove_design_tool` (keeping values) when they are done.
+
+        Controls for the card above:
+        \(toolExample)
+
+        And for a reply written by a model:
+        \(aiToolExample)
 
         # Shaders
 
@@ -381,6 +418,31 @@ public enum AssistantPrompt {
      {"op":"connect","from":"spring","output":"value","to":"height","input":"progress"},
      {"op":"connect","from":"height","output":"value","to":"card","input":"height"}]
     """
+
+    static let toolExample = """
+    [{"op":"add_design_tool","name":"Card","ref":"card tool","controls":[
+      {"kind":"spring","label":"Open feel","drives":[{"to":"spring","input":"response"},{"to":"spring","input":"damping"}]},
+      {"kind":"slider","label":"Open height","drives":[{"to":"height","input":"end"}],"inputs":{"min":300,"max":700,"step":10}},
+      {"kind":"slider","label":"Corners","drives":[{"to":"card","input":"cornerRadius"}]},
+      {"kind":"graph","label":"Progress","drives":[{"to":"height","input":"progress"}]}]}]
+    """
+
+    static let aiToolExample = """
+    [{"op":"add_view","kind":"text","name":"Reply","ref":"reply","properties":{"x":24,"y":120,"width":340,"height":300}},
+     {"op":"add_patch","kind":"aiText","ref":"ask","name":"Ask"},
+     {"op":"connect","from":"ask","output":"text","to":"reply","input":"text"},
+     {"op":"add_design_tool","name":"Assistant","controls":[
+      {"kind":"prompt","label":"System Prompt","drives":[{"to":"ask","input":"instructions"}],"inputs":{"value":"Answer in one friendly sentence."}},
+      {"kind":"picker","label":"Model","drives":[{"to":"ask","input":"model"}]},
+      {"kind":"samples","label":"Questions","drives":[{"to":"ask","input":"prompt"}],"inputs":{"samples":"What should I cook tonight?\\nHow do I fix a flat tire?"}},
+      {"kind":"button","label":"Ask Again","drives":[{"to":"ask","input":"send"}]},
+      {"kind":"monitor","label":"Raw Reply","drives":[{"to":"reply","input":"text"}]}]}]
+    """
+
+    /// The control kinds as the reference names them.
+    static var controlKinds: String {
+        PatchKind.controls.map { $0.replacingOccurrences(of: "control.", with: "") }.sorted().joined(separator: ", ")
+    }
 
     static let flowExample = """
     [{"op":"add_view","kind":"screen","name":"Home","ref":"home","properties":{"fill":"#F2F2F7"}},

@@ -38,6 +38,50 @@ public enum PatchKind {
     /// instead of repeating the component.
     public static let passLoopInside = "Pass Inside"
     public static let repeatComponent = "Repeat Component"
+
+    /// The controls a design tool is made of (`DesignTool`): patches the Tools panel shows
+    /// as a slider, a switch, a curve and so on.
+    public static let slider = "control.slider"
+    public static let stepper = "control.stepper"
+    public static let toggle = "control.toggle"
+    public static let colorControl = "control.color"
+    public static let picker = "control.picker"
+    public static let textControl = "control.text"
+    public static let pad = "control.pad"
+    public static let springControl = "control.spring"
+    public static let curve = "control.curve"
+    public static let graph = "control.graph"
+    /// For designs with AI in them: a system prompt to edit, a button to send, inputs to try
+    /// one after another, and what a model answers, as it streams.
+    public static let prompt = "control.prompt"
+    public static let button = "control.button"
+    public static let samples = "control.samples"
+    public static let monitor = "control.monitor"
+    public static let controls: Set<String> = [
+        slider, stepper, toggle, colorControl, picker, textControl, pad, springControl, curve, graph,
+        prompt, button, samples, monitor,
+    ]
+    /// Controls that go into a cable to watch what passes, rather than set a value.
+    public static let watchers: Set<String> = [graph, monitor]
+
+    /// A Sample Inputs control's samples: one a line, or, when a line is just "---", the
+    /// text between such lines, so a sample can run over several lines.
+    public static func samples(_ text: String) -> [String] {
+        // Pasted text may end its lines the Windows way, or the old Mac way.
+        let lines = text.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n")
+            .components(separatedBy: "\n")
+        let isRule = { (line: String) in line.trimmingCharacters(in: .whitespaces) == "---" }
+        let pieces: [String] = lines.contains(where: isRule)
+            ? lines.split(whereSeparator: isRule).map { $0.joined(separator: "\n") }
+            : lines
+        return pieces.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+    }
+
+    /// Choices given as text separated by commas: a picker's Options, a published text
+    /// input's.
+    public static func choices(_ options: String) -> [String] {
+        options.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+    }
 }
 
 /// The grid patches sit on in the Patch Editor. Patch sizes and port rows are whole
@@ -218,12 +262,58 @@ public struct GraphComment: Codable, Hashable, Sendable, Identifiable {
     }
 }
 
+/// A panel of controls for tuning a design while it runs: sliders, switches, curves
+/// (`docs/tools.md`). The controls are patches in the same graph (`PatchKind.controls`),
+/// cabled to what they tune; a tool only names them and keeps their order in the panel.
+public struct DesignTool: Codable, Hashable, Sendable, Identifiable {
+    public var id: UUID
+    public var name: String
+    /// The control patches, in the order the panel shows them.
+    public var controls: [NodeID]
+    /// The design's own values before each control took them over, by control: what Reset
+    /// puts back, and what the panel marks a control as changed from. A control's values,
+    /// not its range.
+    public var originals: [NodeID: [String: Value]] = [:]
+
+    public init(id: UUID = UUID(), name: String, controls: [NodeID] = [], originals: [NodeID: [String: Value]] = [:]) {
+        self.id = id
+        self.name = name
+        self.controls = controls
+        self.originals = originals
+    }
+    private enum CodingKeys: String, CodingKey { case id, name, controls, originals }
+
+    /// A tool written by hand may leave out its name or controls; it still opens.
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
+        name = try container.decodeIfPresent(String.self, forKey: .name) ?? "Tool"
+        controls = try container.decodeIfPresent([NodeID].self, forKey: .controls) ?? []
+        // Written keyed by the control's id as text, so the file reads as an object.
+        let written = try container.decodeIfPresent([String: [String: Value]].self, forKey: .originals) ?? [:]
+        originals = Dictionary(written.compactMap { key, value in UUID(uuidString: key).map { ($0, value) } }, uniquingKeysWith: { first, _ in first })
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(id, forKey: .id)
+        try container.encode(name, forKey: .name)
+        try container.encode(controls, forKey: .controls)
+        if !originals.isEmpty {
+            let written = Dictionary(originals.map { ($0.key.uuidString, $0.value) }, uniquingKeysWith: { first, _ in first })
+            try container.encode(written, forKey: .originals)
+        }
+    }
+}
+
 /// A set of patches and the cables between them. Kept as its own type so a component can
 /// own a nested graph later.
 public struct Graph: Codable, Hashable, Sendable {
     public var nodes: [PatchNode]
     public private(set) var connections: [Connection]
     public var comments: [GraphComment] = []
+    /// The design tools of this level: the screen's, or a component's inside it.
+    public var tools: [DesignTool] = []
 
     public init(nodes: [PatchNode] = [], connections: [Connection] = []) {
         self.nodes = nodes
@@ -326,7 +416,31 @@ public struct Graph: Codable, Hashable, Sendable {
 
     // MARK: Codable (re-validates the one-cable-per-input rule on load)
 
-    private enum CodingKeys: String, CodingKey { case nodes, connections, comments }
+    /// Keeps each tool naming only control patches that are here, each in one tool once.
+    /// Idempotent.
+    public mutating func settleTools() {
+        guard !tools.isEmpty else { return }
+        let controls = Set(nodes.lazy.filter { PatchKind.controls.contains($0.kind) }.map(\.id))
+        var seen = Set<NodeID>()
+        for index in tools.indices {
+            tools[index].controls = tools[index].controls.filter { controls.contains($0) && seen.insert($0).inserted }
+            // A value that is not a number cannot be written, nor kept for a control gone.
+            let kept = Set(tools[index].controls)
+            let originals = tools[index].originals
+                .filter { kept.contains($0.key) }
+                .mapValues { $0.filter(\.value.isFinite) }
+                .filter { !$0.value.isEmpty }
+            if originals != tools[index].originals { tools[index].originals = originals }
+        }
+    }
+
+    /// Control patches no tool names, in graph order: the panel shows them last.
+    public var looseControls: [NodeID] {
+        let named = Set(tools.flatMap(\.controls))
+        return nodes.filter { PatchKind.controls.contains($0.kind) && !named.contains($0.id) }.map(\.id)
+    }
+
+    private enum CodingKeys: String, CodingKey { case nodes, connections, comments, tools }
 
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
@@ -334,6 +448,7 @@ public struct Graph: Codable, Hashable, Sendable {
         let connections = try container.decode([Connection].self, forKey: .connections)
         self.init(nodes: nodes, connections: connections)
         comments = try container.decodeIfPresent([GraphComment].self, forKey: .comments) ?? []
+        tools = try container.decodeIfPresent([DesignTool].self, forKey: .tools) ?? []
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -341,5 +456,6 @@ public struct Graph: Codable, Hashable, Sendable {
         try container.encode(nodes, forKey: .nodes)
         try container.encode(connections, forKey: .connections)
         if !comments.isEmpty { try container.encode(comments, forKey: .comments) }
+        if !tools.isEmpty { try container.encode(tools, forKey: .tools) }
     }
 }

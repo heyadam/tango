@@ -135,6 +135,7 @@ extension PatchCategory {
         case .ai: "sparkles"
         case .media: "photo.on.rectangle.angled"
         case .device: "iphone"
+        case .control: "slider.horizontal.3"
         case .utility: "wrench.and.screwdriver"
         case .component: "puzzlepiece"
         case .layer: "square.on.square"

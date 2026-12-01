@@ -122,6 +122,12 @@ public struct PatchRegistry: Sendable {
                 ))
             }
         }
+        // A picker offers the choices its own Options input lists.
+        if node.kind == PatchKind.picker, let index = inputs.firstIndex(where: { $0.id == "value" }) {
+            let value = inputs[index]
+            let choices = PatchKind.choices(node.inputs["options"]?.textValue ?? "A, B")
+            inputs[index] = Port(id: value.id, name: value.name, type: value.type, defaultValue: value.defaultValue, options: choices)
+        }
         return NodePorts(inputs: inputs, outputs: definition.outputs.map(resolve))
     }
 

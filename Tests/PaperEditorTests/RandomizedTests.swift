@@ -399,6 +399,7 @@ struct AgentSession {
         "add_view", "set_properties", "rename_view", "delete_view", "move_view", "group_views", "add_patch",
         "set_inputs", "set_type", "rename_patch", "delete_patch", "connect", "disconnect", "publish_port",
         "unpublish_port", "rename_port", "open_view", "change_view", "set_ports", "add_comment", "insert_component", "add_flow",
+        "add_design_tool", "update_design_tool", "remove_design_tool",
     ]
 
     /// How many operations were applied and how many refused.
@@ -480,6 +481,30 @@ struct AgentSession {
         if chance.bool(0.2) { operation["type"] = chance.pick(PortType.allCases.map(\.rawValue) + ["nope"])! }
         if chance.bool(0.2) { operation["ports"] = [chance.pick(properties)!] }
         if chance.bool(0.2) { operation["component"] = chance.pick(["Button", "Switch", "nope"])! }
+        if op.hasSuffix("design_tool") {
+            let kinds = PatchKind.controls.map { $0.replacingOccurrences(of: "control.", with: "") } + ["knob", "control.slider"]
+            func control(_ chance: inout Chance) -> [String: Any] {
+                var spec: [String: Any] = ["kind": chance.pick(kinds)!]
+                if chance.bool(0.5) { spec["label"] = chance.text() }
+                if chance.bool(0.7) {
+                    spec["drives"] = (0..<chance.int(0..<3)).map { _ in
+                        ["to": reference(&chance), "input": chance.pick(["value", "opacity", "response", "damping", "curve", "x", "nope"])!]
+                    }
+                }
+                if chance.bool(0.3) { spec["from"] = ["from": reference(&chance), "output": chance.pick(["value", "x", "nope"])!] }
+                if chance.bool(0.4) {
+                    spec["inputs"] = ["min": value(&chance), "max": chance.number(), "step": chance.number(), "options": chance.text()]
+                }
+                return spec
+            }
+            let tool: Any = chance.pick(store.tools).map { chance.bool(0.5) ? $0.name : String($0.id.uuidString.prefix(8)).lowercased() } ?? reference(&chance)
+            if op != "add_design_tool" { operation["tool"] = tool }
+            if chance.bool(0.8) { operation[op == "add_design_tool" ? "controls" : "add"] = (0..<chance.int(0..<4)).map { _ in control(&chance) } }
+            let controls = store.document.graph.patches.filter { PatchKind.controls.contains($0.kind) }
+            if chance.bool(0.3) { operation["remove"] = (0..<chance.int(0..<3)).map { _ in chance.pick(controls).map { store.title(for: $0) } ?? reference(&chance) } }
+            if chance.bool(0.3) { operation["order"] = (chance.bool(0.5) ? Array(controls.reversed()) : controls).map { String($0.id.uuidString.prefix(8)).lowercased() } }
+            if chance.bool(0.4) { operation["keep_values"] = chance.bool() }
+        }
         return operation
     }
 }

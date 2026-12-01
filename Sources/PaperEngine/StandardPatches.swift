@@ -9,7 +9,7 @@ enum StandardPatches {
     static let blendable: [PortType] = [.number, .point, .size, .color]
 
     static var all: [PatchDefinition] {
-        input + state + [dragValue] + logic + math + animation + [impulse] + loops + data + ai + media + device + utility + [Script.definition] + components
+        input + state + [dragValue] + logic + math + animation + [impulse] + loops + data + ai + media + device + controls + utility + [Script.definition] + components
     }
 
     // MARK: Input
@@ -776,12 +776,12 @@ enum StandardPatches {
 
             let rawDuration = ctx.number(1)
             let duration = rawDuration.isFinite ? max(rawDuration, 0) : 0
-            let curve = EasingCurve(rawValue: ctx.text(2)) ?? .easeInOut
+            let curve = EasingCurve.function(for: ctx.text(2))
             let t = duration == 0 ? 1 : (state.elapsed / duration).clampedFinite(0...1)
             if t >= 1 {
                 state.value = state.to
             } else {
-                let u = curve.apply(t)
+                let u = curve(t)
                 // The difference of two huge numbers can overflow; the weighted sum cannot.
                 let next = state.from + (state.to - state.from) * u
                 let fallback = state.from * (1 - u) + state.to * u

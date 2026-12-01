@@ -198,6 +198,24 @@ import PaperModel
         #expect(again.first?["code_before"] == nil)
     }
 
+    /// A slider watched by a Value Graph on its way into a spring: the code carried back has
+    /// the slider's number, not the graph's own.
+    @Test func motionCodeFollowsAControlThroughAGraph() throws {
+        let store = try sketch()
+        #expect(edit(store, [
+            ["op": "add_design_tool", "name": "Feel", "controls": [
+                ["kind": "slider", "ref": "bounce", "drives": [["to": "Open Spring", "input": "damping"]]],
+            ]],
+            ["op": "add_design_tool", "name": "Watch", "controls": [
+                ["kind": "graph", "drives": [["to": "Open Spring", "input": "damping"]]],
+            ]],
+            ["op": "set_inputs", "patch": "bounce", "inputs": ["value": 0.3]],
+        ]) == [])
+        let motion = try #require(try changes(store)["motion"] as? [[String: Any]])
+        let code = try #require(motion.first?["code"] as? [String: String])
+        #expect(code["swiftui"] == ".spring(response: 0.4, dampingFraction: 0.3)", "\(code)")
+    }
+
     /// The stiffness and damping handed to Reanimated describe the spring the patch runs.
     @Test func theReanimatedNumbersAreTheSameSpring() {
         for (response, ratio) in [(0.45, 0.7), (0.3, 1.0), (0.8, 0.35)] {
