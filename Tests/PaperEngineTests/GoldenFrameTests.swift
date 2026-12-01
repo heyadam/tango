@@ -1,3 +1,4 @@
+import CoreText
 import Foundation
 import Testing
 import PaperModel
@@ -21,10 +22,13 @@ import PaperModel
 /// `python3 -c "import sys,zlib;sys.stdout.buffer.write(zlib.decompress(open(sys.argv[1],'rb').read(),-15))" card.frames.txt.z`.
 ///
 /// Text is measured by Core Text, so a machine whose fonts measure differently lays out
-/// differently. Each recording starts with a few measurements made when it was recorded
-/// (`probe`); where those come out differently the comparison is skipped (and says so),
-/// since every number after a text could differ. On the machine that recorded, and on any
-/// with the same fonts, the comparison is exact.
+/// differently. `probe.txt` beside the recordings says which fonts the recorder had and
+/// how a text measured in them (`GoldenProbe`, made with Core Text alone, never with
+/// Tango's own measuring, so a change to that fails here rather than being taken for
+/// another machine); where that comes out differently the comparison is skipped and a line
+/// says why, since every number after a text could differ. On the machine that recorded,
+/// and on any with the same fonts, the comparison is exact. (Recordings made before the
+/// probe had a file of its own still carry a `probe` line; it is not read.)
 @Suite struct GoldenFrameTests {
     static let fixtures = URL(fileURLWithPath: #filePath)
         .deletingLastPathComponent().deletingLastPathComponent()
@@ -200,27 +204,29 @@ import PaperModel
         return frames
     }
 
-    /// A few texts measured: what tells a machine whose fonts are the recorder's from one
-    /// whose fonts are not.
-    static func probe() -> String {
-        var parts: [String] = []
-        for (family, size, weight, width) in [
-            ("", 17.0, 400.0, nil), ("", 12, 600, nil), ("", 34, 700, nil), ("", 15, 400, 120.0 as Double?),
-            ("SF Mono", 13, 400, nil), ("SF Pro Rounded", 20, 600, nil),
-        ] {
-            let measured = TextMeasurer.measure(
-                "Hamburgefonstiv 0123456789 — The quick brown fox", fontSize: size, weight: weight, family: family, maxWidth: width
-            )
-            parts.append("\(measured.width)x\(measured.height)")
-        }
-        return parts.joined(separator: " ")
-    }
+    /// What tells a machine whose fonts are the recorder's from one whose fonts are not
+    /// (`GoldenProbe`), and where the recorder's is kept.
+    static let probeFile = fixtures.appendingPathComponent("probe.txt")
+    static let probe = GoldenProbe.text()
+
+    /// Whether this machine's fonts are the recorder's. The first time it is asked and
+    /// they are not, it says so, once, with the first line that differs, so a skip is never
+    /// silent.
+    static let isRecordersMachine: Bool = {
+        let recorded = (try? String(contentsOf: probeFile, encoding: .utf8)) ?? "(no probe.txt)"
+        guard recorded != probe else { return true }
+        print("""
+            GoldenFrameTests: not compared, text measures differently here than where the frames were \
+            recorded: \(GoldenProbe.firstDifference(recorded: recorded, here: probe))
+            """)
+        return false
+    }()
 
     /// The frames as a file: the first whole, and of each one after only the lines that are
     /// not the frame before's (`+path` and its line for a view that is new there or
     /// changed, `-path` for one that is gone), which is most of what keeps it small.
-    static func recording(_ frames: [Frame], probe: String) -> String {
-        var out = "golden frames 1\nprobe \(probe)\n"
+    static func recording(_ frames: [Frame]) -> String {
+        var out = "golden frames 2\n"
         var before: [String: String] = [:]
         for (index, frame) in frames.enumerated() {
             out += "@\(index) \(frame.wantsAnother ? "wants another" : "rests") views=\(frame.paths.count)\n"
@@ -233,9 +239,9 @@ import PaperModel
         return out
     }
 
-    /// A file read back into frames, with the probe it was recorded with.
-    static func frames(ofRecording text: String) -> (probe: String, frames: [Frame]) {
-        var probe = ""
+    /// A file read back into frames. (The `probe` line a recording of the first version
+    /// has is passed over, as the header is: `probe.txt` is read instead.)
+    static func frames(ofRecording text: String) -> [Frame] {
         var frames: [Frame] = []
         var lines: [String: String] = [:]
         var header: Substring?
@@ -244,9 +250,7 @@ import PaperModel
             frames.append(Frame(wantsAnother: header.contains("wants another"), paths: [], lines: lines))
         }
         for line in text.split(separator: "\n", omittingEmptySubsequences: true) {
-            if line.hasPrefix("probe ") {
-                probe = String(line.dropFirst(6))
-            } else if line.hasPrefix("@") {
+            if line.hasPrefix("@") {
                 close()
                 header = line
             } else if line.hasPrefix("+") {
@@ -257,7 +261,7 @@ import PaperModel
             }
         }
         close()
-        return (probe, frames)
+        return frames
     }
 
     /// Paths in the order of the tree: `0.2` before `0.10`.
@@ -323,26 +327,23 @@ import PaperModel
         let item = try #require(Gallery.items.first { $0.id == id })
         let environment = ProcessInfo.processInfo.environment
         let played = Self.play(item.make())
-        let probe = Self.probe()
         let file = Self.fixtures.appendingPathComponent("\(id).frames.txt.z")
         if environment["GOLDEN_RECORD"] != nil {
             try FileManager.default.createDirectory(at: Self.fixtures, withIntermediateDirectories: true)
-            let text = Data(Self.recording(played, probe: probe).utf8)
+            try Self.probe.write(to: Self.probeFile, atomically: true, encoding: .utf8)
+            let text = Data(Self.recording(played).utf8)
             try (text as NSData).compressed(using: .zlib).write(to: file, options: .atomic)
             return
         }
         if let folder = environment["GOLDEN_OUT"] {
-            try Self.recording(played, probe: probe).write(toFile: "\(folder)/\(id).frames.txt", atomically: true, encoding: .utf8)
+            try Self.recording(played).write(toFile: "\(folder)/\(id).frames.txt", atomically: true, encoding: .utf8)
         }
         let text = try (Data(contentsOf: file) as NSData).decompressed(using: .zlib) as Data
         let recorded = Self.frames(ofRecording: String(decoding: text, as: UTF8.self))
-        guard recorded.probe == probe else {
-            // Other fonts: every size after a text may differ, so nothing here can be held
-            // to the recording (see the suite's comment).
-            print("GoldenFrameTests: \(id) not compared, text measures differently here than where it was recorded")
-            return
-        }
-        if let difference = Self.difference(recorded: recorded.frames, played: played) {
+        // Other fonts: every size after a text may differ, so nothing here can be held to
+        // the recording (see the suite's comment). Saying so is done once, for every example.
+        guard Self.isRecordersMachine else { return }
+        if let difference = Self.difference(recorded: recorded, played: played) {
             Issue.record("\(id) no longer plays as recorded: \(difference)")
         }
     }
@@ -354,23 +355,50 @@ import PaperModel
         #expect(Set(files) == Set(Gallery.items.map { "\($0.id).frames.txt.z" }))
     }
 
+    /// What decides "this is the recorder's machine" is Core Text's, not Tango's: the
+    /// probe's file can reach nothing of Tango's, so a change to how Tango measures text
+    /// (`TextMeasurer`, `FontBook`) cannot change the probe and make both golden suites
+    /// skip; it fails them instead. And the sizes in it are Core Text's own: a single line
+    /// is as wide as Core Text lays the sample out in that font.
+    @Test func theProbeIsCoreTextsNotTangos() throws {
+        let file = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("GoldenProbe.swift")
+        let source = try String(contentsOf: file, encoding: .utf8)
+        let imports = source.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { $0.hasPrefix("import ") || $0.hasPrefix("@testable import ") || $0.hasPrefix("@_exported import ") }
+        #expect(imports.sorted() == ["import CoreText", "import Foundation"])
+
+        let lines = Self.probe.split(separator: "\n").map(String.init)
+        #expect(lines.count == GoldenProbe.fonts.count)
+        for (line, asked) in zip(lines, GoldenProbe.fonts) where asked.width == nil {
+            let font = GoldenProbe.font(family: asked.family, size: asked.size, weight: asked.weight)
+            let set = CTLineCreateWithAttributedString(NSAttributedString(
+                string: GoldenProbe.sample, attributes: [NSAttributedString.Key(kCTFontAttributeName as String): font]
+            ))
+            let width = CTLineGetTypographicBounds(set, nil, nil, nil)
+            #expect(line.contains(CTFontCopyPostScriptName(font) as String))
+            #expect(line.contains(" \(width)x"), "\(line): Core Text sets the sample \(width) wide")
+        }
+    }
+
     /// The comparison itself: it finds a frame that differs and says what differs in it.
     @Test func aFrameThatDiffersIsFoundAndDescribed() throws {
         let item = try #require(Gallery.items.first { $0.id == "card" })
         var document = item.make()
         let played = Self.play(document, atMost: 30)
         // Written and read back, a recording is the frames it was made from.
-        let read = Self.frames(ofRecording: Self.recording(played, probe: "p"))
-        #expect(read.probe == "p")
-        #expect(read.frames.map(\.lines) == played.map(\.lines))
-        #expect(read.frames.map(\.wantsAnother) == played.map(\.wantsAnother))
-        #expect(Self.difference(recorded: read.frames, played: played) == nil)
+        let read = Self.frames(ofRecording: Self.recording(played))
+        #expect(read.map(\.lines) == played.map(\.lines))
+        #expect(read.map(\.wantsAnother) == played.map(\.wantsAnother))
+        #expect(Self.difference(recorded: read, played: played) == nil)
+        // One of the first version, with a probe line of its own, reads the same.
+        let older = Self.recording(played).replacingOccurrences(of: "golden frames 2\n", with: "golden frames 1\nprobe 1.0x2.0\n")
+        #expect(Self.frames(ofRecording: older).map(\.lines) == played.map(\.lines))
         // The smallest change there is to one number of one view.
         let first = try #require(document.screen.children.first)
         let opacity = first.value(.opacity).numberValue
         document.screen.children[0].properties[.opacity] = .number(opacity.nextDown)
         let changed = Self.play(document, atMost: 30)
-        let difference = try #require(Self.difference(recorded: read.frames, played: changed))
+        let difference = try #require(Self.difference(recorded: read, played: changed))
         #expect(difference.contains("frame 0 "))
         #expect(difference.contains("view 0.0"))
         #expect(difference.contains("opacity="))

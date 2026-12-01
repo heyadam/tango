@@ -1,0 +1,9 @@
+font system 17.0 0.0: .SFNS-Regular (22.0d5e1) 410.81396484375x20.0
+font system 12.0 0.3: .SFNS-Semibold (22.0d5e1) 317.2594084739685x15.0
+font system 34.0 0.4: .SFNS-Bold (22.0d5e1) 854.85595703125x41.0
+font system 15.0 0.0 in 120.0: .SFNS-Regular (22.0d5e1) 117.890625x73.0
+font system mono 13.0 0.0: .AppleSystemUIFontMonospaced-Regular (22.0d3e3) 385.734375x16.0
+font system rounded 20.0 0.3: .AppleSystemUIFontRounded-Semibold (22.0d3e2) 499.8120331764221x24.0
+font system serif 17.0 0.0: .NewYork-Regular (22.0d4e2) 418.0903251171112x21.0
+font Helvetica Neue 15.0 0.0: HelveticaNeue (22.0d2e1) 362.19000000000005x18.0
+font Menlo 13.0 0.0: Menlo-Regular (22.0d2e1) 375.6796875x16.0
