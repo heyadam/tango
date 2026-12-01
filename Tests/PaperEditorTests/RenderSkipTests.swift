@@ -319,6 +319,56 @@ import Testing
         #expect(kept.skipped > 1000)
     }
 
+    /// Draws each tree in turn with a renderer that lives through them all and with one new
+    /// to each, and wants the same bytes from both every time.
+    static func drawsWhatANewOneDoes(_ trees: [(name: String, tree: ResolvedLayer)], waits: Bool = true) -> LayerRenderer {
+        let kept = LayerRenderer()
+        kept.waitsForGPU = waits
+        kept.contentsScale = 1
+        kept.rootLayer.bounds = CGRect(origin: .zero, size: screenSize)
+        for (name, tree) in trees {
+            kept.render(tree)
+            let fresh = LayerRenderer()
+            fresh.contentsScale = 1
+            fresh.rootLayer.bounds = CGRect(origin: .zero, size: screenSize)
+            fresh.render(tree)
+            #expect(picture(kept) == picture(fresh), "\(name)")
+        }
+        return kept
+    }
+
+    /// A blurring view that comes to be in a shader view blurs nothing there (it is not on
+    /// screen), and the shader view around it, which is drawn first, must not show the
+    /// picture it had.
+    @Test(arguments: [true, false])
+    func aBlurMovedIntoAShaderViewShowsNoOldPicture(waits: Bool) throws {
+        try #require(ShaderCompiler.shared != nil)
+        let color = Stage.color, layer = Stage.layer
+        let stripe = layer("Stripe", .view, 0, 0, 240, 120, [.fill: color("#E5484D")], [])
+        var frosted = layer("Frosted", .view, 20, 80, 120, 80, [
+            .fill: .color(ColorValue(white: 1, alpha: 0.1)), .backgroundBlur: .number(12),
+        ], [])
+        var tinted = layer("Tinted", .view, 20, 140, 200, 90, [.fill: color("#3E63DD")], [])
+        tinted.shader = ShaderUse(source: """
+        float4 shader(Frame frame) { return content(frame, frame.position); }
+        """)
+        func screen(_ children: [Layer]) -> ResolvedLayer {
+            ResolvedLayer(Layer(name: "Screen", kind: .screen, properties: [
+                .size: .size(Size2(width: 240, height: 240)), .fill: color("#FFFFFF"),
+            ], children: children))
+        }
+        let apart = screen([stripe, frosted, tinted])
+        frosted.properties[.position] = .point(Point2(x: 10, y: 5))
+        tinted.children = [frosted]
+        let inside = screen([stripe, tinted])
+        let kept = Self.drawsWhatANewOneDoes([
+            ("apart", apart), ("apart again", apart),
+            ("the blur moved into the shader view", inside), ("nothing new", inside), ("still nothing new", inside),
+            ("the blur out again", apart), ("nothing new, out", apart),
+        ], waits: waits)
+        #expect(kept.backdropSkips > 0)
+    }
+
     /// Not part of a normal run. `FRAME_PERF=1` prints what a frame in which nothing changed
     /// costs the renderer, for every gallery example: the same tree drawn again and again,
     /// beside `FramePerformanceTests`, whose finger changes something in most frames.

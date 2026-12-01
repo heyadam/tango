@@ -304,6 +304,14 @@ public final class LayerRenderer {
         // A picture of what is behind a view is taken on the CPU, so what the GPU drew
         // before it has to be finished first, whether or not this renderer waits.
         let waits = waitsForGPU || !behind.isEmpty
+        // A blurring view in a shader view is not on screen and blurs nothing. What it
+        // showed before is taken away before any shader view is drawn, since the one around
+        // it shows it, and is drawn after anything in it.
+        behind.removeAll { reader in
+            guard case let .blur(view, backdrop, _, order) = reader, !isOnScreen(view) else { return false }
+            clearBackdrop(backdrop, key: readerKeys[order], order: order)
+            return true
+        }
         for item in staged {
             draw(item.scene, on: item.surface, size: item.size, synchronous: waits)
             // A scene the same as the one on show is not drawn again (`SceneSurface`), and
@@ -580,11 +588,7 @@ public final class LayerRenderer {
         guard radius.isFinite, radius > 0, area.origin.x.isFinite, area.origin.y.isFinite,
               area.width >= 1, area.height >= 1,
               let taken = picture(of: area.insetBy(dx: -margin, dy: -margin), without: view, scale: scale) else {
-            CATransaction.begin()
-            CATransaction.setDisableActions(true)
-            if back.sublayers?.first?.contents != nil { redrawn.append(order) }
-            back.sublayers?.first?.contents = nil
-            CATransaction.commit()
+            clearBackdrop(back, key: key, order: order)
             return
         }
         let context = taken.context
@@ -609,6 +613,18 @@ public final class LayerRenderer {
         redrawn.append(order)
         backdropDraws += 1
         if let key { backdropDrawn[key] = (back, from) }
+    }
+
+    /// Takes the picture off a backdrop that has nothing to show, which counts as drawing
+    /// it again if it had one.
+    private func clearBackdrop(_ back: CALayer, key: Key?, order: Int) {
+        if let key { backdropDrawn[key] = nil }
+        guard back.sublayers?.first?.contents != nil else { return }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        back.sublayers?.first?.contents = nil
+        CATransaction.commit()
+        redrawn.append(order)
     }
 
     /// The Core Animation layer currently showing a document layer.
