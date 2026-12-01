@@ -16,17 +16,19 @@ enum PatchStyle {
 
     /// A patch's role, which its card's color says (Origami's scheme): gray processing,
     /// purple providers that bring values in, blue consumers that send them out to views
-    /// or out of a component, green loops.
+    /// or out of a component, green loops; and mint for the controls of a design tool.
     enum NodeTone {
         case neutral
         case provider
         case consumer
         case loop
+        case control
     }
 
     static func tone(for node: PatchNode, category: PatchCategory) -> NodeTone {
         if node.kind == PatchKind.view || node.kind == PatchKind.componentOutput { return .consumer }
-        if category == .input || category == .control || node.kind == PatchKind.componentInput { return .provider }
+        if category == .control { return .control }
+        if category == .input || node.kind == PatchKind.componentInput { return .provider }
         if category == .loop { return .loop }
         return .neutral
     }
@@ -100,6 +102,7 @@ enum PatchStyle {
         case .provider: EditorColors.Patch.provider
         case .consumer: EditorColors.Patch.consumer
         case .loop: EditorColors.Patch.loop
+        case .control: EditorColors.Patch.control
         }
     }
 

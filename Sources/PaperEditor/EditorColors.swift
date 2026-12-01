@@ -184,10 +184,12 @@ enum EditorColors {
         )
         // Patch colors say a patch's role, as in Origami: gray processes, purple brings
         // values in (interactions, component inputs), blue sends them out (views, component
-        // outputs), green works on loops.
+        // outputs), green works on loops. Mint, a color no other role has, marks the
+        // controls of a design tool: values a person sets from the Tools panel.
         static let provider = shade(from: Palette.purple)
         static let consumer = shade(from: Palette.blue)
         static let loop = shade(from: Palette.green)
+        static let control = shade(from: Palette.mint)
 
         /// Semantic category colors shared by the Patch Graph, Patch Library, and Inspector.
         static func category(_ category: PatchCategory) -> NSColor {
