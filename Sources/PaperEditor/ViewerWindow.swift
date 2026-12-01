@@ -446,18 +446,46 @@ final class ViewerPanelController: NSObject, NSWindowDelegate {
 
     func windowDidMove(_ notification: Notification) { keepFrame() }
 
-    /// The row's width follows from its height, so a drag of either edge resizes both:
-    /// whichever the person moved more decides.
+    /// The row's width follows from its height, so a drag of either edge resizes both.
     func windowWillResize(_ sender: NSWindow, to frameSize: NSSize) -> NSSize {
         let current = sender.frame.size
         let proposed = sender.contentRect(forFrameRect: NSRect(origin: .zero, size: frameSize)).size
-        let wider = abs(frameSize.width - current.width) > abs(frameSize.height - current.height)
-        let asked = wider
-            ? row.prototypeHeight(forContentWidth: proposed.width)
-            : row.prototypeHeight(forContentHeight: proposed.height)
+        // Which edges this drag moves, kept for the whole drag: deciding afresh on every
+        // event by which moved more flips between the two on a corner, and the window
+        // jitters between the two sizes they give.
+        if frameSize.width != current.width { resizeAxes.insert(.width) }
+        if frameSize.height != current.height { resizeAxes.insert(.height) }
+        let byWidth = row.prototypeHeight(forContentWidth: proposed.width)
+        let byHeight = row.prototypeHeight(forContentHeight: proposed.height)
+        let asked = Self.prototypeHeight(byWidth: byWidth, byHeight: byHeight, axes: resizeAxes)
         let height = max(asked, Self.narrowest / max(deck.documentShape, 0.01))
         return sender.frameRect(forContentRect: NSRect(origin: .zero, size: row.contentSize(prototypeHeight: height))).size
     }
+
+    /// The edges a resize drag moves.
+    struct ResizeAxes: OptionSet {
+        let rawValue: Int
+        static let width = ResizeAxes(rawValue: 1)
+        static let height = ResizeAxes(rawValue: 2)
+    }
+
+    private var resizeAxes: ResizeAxes = []
+
+    /// The prototype height a resize asks for. A side edge follows the width, a top or
+    /// bottom edge the height, and a corner whichever reaches the pointer: the larger, so
+    /// the size changes smoothly as the pointer crosses the screen's diagonal.
+    static func prototypeHeight(byWidth: CGFloat, byHeight: CGFloat, axes: ResizeAxes) -> CGFloat {
+        switch axes {
+        case .width: byWidth
+        case .height: byHeight
+        case []: byHeight
+        default: max(byWidth, byHeight)
+        }
+    }
+
+    func windowWillStartLiveResize(_ notification: Notification) { resizeAxes = [] }
+
+    func windowDidEndLiveResize(_ notification: Notification) { resizeAxes = [] }
 
     func windowDidResize(_ notification: Notification) {
         prototypeHeight = row.prototypeHeight(forContentHeight: panel.contentRect(forFrameRect: panel.frame).height)
