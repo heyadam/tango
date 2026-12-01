@@ -53,7 +53,7 @@ extension SampleDocuments {
             clip, rail, played, knob, scrubber,
             S.text("Caption", "It plays and loops on its own. Under a finger it stops and follows; let go and it plays on.",
                    at: Point2(x: S.margin, y: 436), size: 15, color: S.secondary, width: S.column, height: 44),
-            S.hint("Drag along the bar", symbol: "hand.draw.fill"),
+            S.hint(S.pointing(mac: "Click or drag along the bar", touch: "Drag along the bar"), symbol: "hand.draw.fill"),
         ])
 
         var b = Builder(screen: screen)
@@ -66,18 +66,18 @@ extension SampleDocuments {
         let clamp = b.add("clamp", at: Point2(x: 912, y: 96))
         let seconds = b.add("multiply", at: Point2(x: 1200, y: 96), name: "Seconds")
         // It plays except under the finger.
-        let still = b.add("not", at: Point2(x: 912, y: 336), name: "Not Touching")
+        let still = b.add("not", at: Point2(x: 336, y: 264), name: "Not Touching")
         let video = b.view(clip.id, at: Point2(x: 1488, y: 96))
         // The bar follows the clip.
-        let time = b.attach(PatchKind.videoTime, to: clip.id, at: Point2(x: 48, y: 552))
-        let fill = b.add("transition", at: Point2(x: 624, y: 552), name: "Played Width", type: .number, inputs: [
+        let time = b.attach(PatchKind.videoTime, to: clip.id, at: Point2(x: 48, y: 528))
+        let fill = b.add("transition", at: Point2(x: 336, y: 528), name: "Played Width", type: .number, inputs: [
             "start": .number(0), "end": .number(track.width),
         ])
-        let slide = b.add("transition", at: Point2(x: 624, y: 720), name: "Knob X", type: .number, inputs: [
+        let slide = b.add("transition", at: Point2(x: 336, y: 696), name: "Knob X", type: .number, inputs: [
             "start": .number(track.x - 12), "end": .number(track.x + track.width - 12),
         ])
-        let playedView = b.view(played.id, at: Point2(x: 1488, y: 552))
-        let knobView = b.view(knob.id, at: Point2(x: 1488, y: 720))
+        let playedView = b.view(played.id, at: Point2(x: 912, y: 528))
+        let knobView = b.view(knob.id, at: Point2(x: 912, y: 696))
         b.connect(touch, "position", to: split, "point")
         b.connect(split, "x", to: along, "value")
         b.connect(along, "progress", to: clamp, "value")

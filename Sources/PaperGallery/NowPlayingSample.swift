@@ -172,33 +172,33 @@ extension SampleDocuments {
         ])
         let screen = Layer(name: "Screen", kind: .screen, properties: [.fill: .color(.black)], children: [
             background, collapse, source, playlist, more, cover, title, artist, heart, track, played, elapsed, remaining,
-            controls, S.hint("Tap pause, then play", y: 740, dark: true), dock,
+            controls, S.hint(S.pointing(mac: "Click pause, then play", touch: "Tap pause, then play"), y: 740, dark: true), dock,
         ])
 
         var b = Builder(screen: screen)
         // Playing or not.
         let tap = b.interaction(on: play.id, at: Point2(x: 48, y: 96))
-        let playing = b.add("switch", at: Point2(x: 336, y: 96), name: "Playing", inputs: ["start": .bool(true)])
-        let symbol = b.add("if", at: Point2(x: 624, y: 96), name: "Play or Pause", type: .text, inputs: [
+        let playing = b.add("switch", at: Point2(x: 48, y: 96), name: "Playing", inputs: ["start": .bool(true)])
+        let symbol = b.add("if", at: Point2(x: 336, y: 96), name: "Play or Pause", type: .text, inputs: [
             "then": .text("pause.fill"), "else": .text("play.fill"),
         ])
-        let glyphSymbol = b.property(.symbol, of: glyph.id, at: Point2(x: 912, y: 96))
+        let glyphSymbol = b.property(.symbol, of: glyph.id, at: Point2(x: 624, y: 96))
         b.connect(tap, "tap", to: playing, "flip")
         b.connect(playing, "on", to: symbol, "condition")
         b.connect(symbol, "value", to: glyphSymbol, "value")
 
         // How alive everything is: one spring, read by both shaders and the cover.
-        let energy = b.add("spring", at: Point2(x: 336, y: 408), name: "Energy", inputs: [
+        let energy = b.add("spring", at: Point2(x: 48, y: 384), name: "Energy", inputs: [
             "target": .number(1), "response": .number(0.7), "damping": .number(0.9),
         ])
-        let grow = b.add("transition", at: Point2(x: 624, y: 408), name: "Cover Size", type: .number, inputs: [
+        let grow = b.add("transition", at: Point2(x: 336, y: 384), name: "Cover Size", type: .number, inputs: [
             "start": .number(0.82), "end": .number(1),
         ])
-        let lift = b.add("transition", at: Point2(x: 624, y: 576), name: "Cover Shadow", type: .number, inputs: [
+        let lift = b.add("transition", at: Point2(x: 336, y: 552), name: "Cover Shadow", type: .number, inputs: [
             "start": .number(12), "end": .number(36),
         ])
-        let light = b.view(background.id, at: Point2(x: 912, y: 408))
-        let coverView = b.view(cover.id, at: Point2(x: 1200, y: 408))
+        let light = b.view(background.id, at: Point2(x: 912, y: 384))
+        let coverView = b.view(cover.id, at: Point2(x: 1200, y: 384))
         b.connect(playing, "on", to: energy, "target")
         b.connect(energy, "value", to: light, ShaderUse.portID("energy"))
         b.connect(energy, "value", to: coverView, ShaderUse.portID("energy"))
@@ -208,9 +208,9 @@ extension SampleDocuments {
         b.connect(lift, "value", to: coverView, LayerProperty.shadowRadius.rawValue)
 
         // The clock runs only while playing; a script writes it as the player shows it.
-        let time = b.add("time", at: Point2(x: 336, y: 840))
+        let time = b.add("time", at: Point2(x: 48, y: 816))
         let clock = b.document.graph.add(PatchNode(
-            kind: PatchKind.javascript, position: PatchGrid.snap(Point2(x: 624, y: 840)), name: "Clock",
+            kind: PatchKind.javascript, position: PatchGrid.snap(Point2(x: 336, y: 816)), name: "Clock",
             script: """
             // Seconds played, as the times beside the bar and how far along it is.
             inputs = { seconds: 0 };
@@ -229,12 +229,12 @@ extension SampleDocuments {
             }
             """
         ))
-        let width = b.add("transition", at: Point2(x: 912, y: 840), name: "Played Width", type: .number, inputs: [
+        let width = b.add("transition", at: Point2(x: 624, y: 816), name: "Played Width", type: .number, inputs: [
             "start": .number(0), "end": .number(NowPlaying.trackWidth),
         ])
-        let elapsedText = b.property(.text, of: elapsed.id, at: Point2(x: 1200, y: 792))
-        let remainingText = b.property(.text, of: remaining.id, at: Point2(x: 1200, y: 960))
-        let playedView = b.view(played.id, at: Point2(x: 1200, y: 1128))
+        let elapsedText = b.property(.text, of: elapsed.id, at: Point2(x: 912, y: 768))
+        let remainingText = b.property(.text, of: remaining.id, at: Point2(x: 912, y: 936))
+        let playedView = b.view(played.id, at: Point2(x: 912, y: 1104))
         b.connect(playing, "on", to: time, "running")
         b.connect(time, "time", to: clock, "seconds")
         b.connect(clock, "elapsed", to: elapsedText, "value")
@@ -242,8 +242,8 @@ extension SampleDocuments {
         b.connect(clock, "progress", to: width, "progress")
         b.connect(width, "value", to: playedView, "width")
 
-        b.note("Play · A tap flips Playing", around: [tap, playing, symbol])
-        b.note("Energy · Both shaders and the cover follow one spring", around: [energy, grow, lift])
+        b.note("Play · A tap flips Playing", around: [playing, symbol])
+        b.note("Energy · One spring drives shaders and cover", around: [energy, grow, lift])
         b.note("Clock · Runs while playing", around: [time, clock, width])
 
         return NowPlaying(

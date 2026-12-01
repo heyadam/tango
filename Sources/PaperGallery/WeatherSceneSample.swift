@@ -180,7 +180,7 @@ extension SampleDocuments {
 
         let screen = Layer(name: "Screen", kind: .screen, properties: [.fill: .color(ColorValue(hex: "#3A86D6")!)],
                            children: [sky, place, city, temperature, condition, range, stage, card, heading, rule, pill] + days
-                               + [S.hint("Tap a day · Drag the sky", symbol: "hand.tap.fill", y: 792, dark: true)])
+                               + [S.hint(S.pointing(mac: "Click a day · Drag the sky", touch: "Tap a day · Drag the sky"), symbol: "hand.tap.fill", y: 792, dark: true)])
 
         var b = Builder(screen: screen)
         let view = b.view(stage.id, at: Point2(x: 1488, y: 96))

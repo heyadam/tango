@@ -100,12 +100,7 @@ extension SampleDocuments {
                 ]),
             ])
         }
-        let compose = page("Compose", fill: S.surface, [
-            S.text("Heading", "New Message", at: Point2(x: S.margin, y: 132), size: 28, weight: 700),
-            line("To", "To:", y: 180), line("Subject", "Subject:", y: 228),
-            S.text("Note", "This screen came up from the bottom, as a sheet does. Cancel sends it back down.",
-                   at: Point2(x: S.margin, y: 300), color: S.secondary, width: S.column, height: 50),
-        ])
+        let compose = page("Compose", fill: S.surface, [])
 
         let screen = Layer(name: "Device", kind: .screen, properties: [
             .fill: .color(.black),
@@ -125,6 +120,14 @@ extension SampleDocuments {
         let composeBar = b.place(Library.iOS("Navigation Bar"), name: "Compose Bar", in: compose.id, at: Point2(x: 0, y: S.top), width: size.width, inputs: [
             "Title": .text("New Message"), "Shows Back": .bool(false), "Action": .text("Cancel"),
         ], patchAt: Point2(x: 48, y: 96))
+        for child in [
+            S.text("Heading", "New Message", at: Point2(x: S.margin, y: 132), size: 28, weight: 700),
+            line("To", "To:", y: 180), line("Subject", "Subject:", y: 228),
+            S.text("Note", "This screen came up from the bottom, as a sheet does. Cancel sends it back down.",
+                   at: Point2(x: S.margin, y: 300), color: S.secondary, width: S.column, height: 50),
+        ] {
+            b.document.screen.insert(child, into: compose.id)
+        }
 
         // Triggers on Inbox, Navigate Back on each destination, and Navigate patches at Device level.
         let tapRow = b.attach(PatchKind.tap, to: row.id, at: Point2(x: 48, y: 96))

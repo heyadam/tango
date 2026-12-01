@@ -66,7 +66,7 @@ extension SampleDocuments {
         let title = S.text("Title", "Journeys", at: titleStart, size: 36, weight: 700, color: .white)
         let screen = Layer(name: "Screen", kind: .screen, properties: [
             .fill: .color(S.paper),
-        ], children: [list, header, title, S.hint("Drag the list up", symbol: "hand.draw.fill")])
+        ], children: [list, header, title, S.hint(S.pointing(mac: "Drag the list up", touch: "Swipe the list up"), symbol: "hand.draw.fill")])
 
         var b = Builder(screen: screen)
         let scroll = b.view(list.id, at: Point2(x: 48, y: 96))
@@ -95,7 +95,7 @@ extension SampleDocuments {
         b.connect(fontSize, "value", to: titleSize, "value")
         b.connect(place, "value", to: titlePosition, "value")
         b.note("Collapse · Scrolled 0 to 94 points is 0 to 1", around: [scroll, collapse, clamp])
-        b.note("Shrink · Header and title follow", around: [height, fontSize, place])
+        b.note("Shrink · Header follows", around: [height, fontSize, place])
         return StickyHeader(document: b.document, header: header.id, title: title.id, list: list.id)
     }
 }

@@ -200,7 +200,7 @@ extension SampleDocuments {
                    color: white, width: S.column, align: "Center"),
             S.text("Promise", "Answered on this device. Nothing is sent.", at: Point2(x: S.margin, y: 402),
                    size: 15, color: faint(0.5), width: S.column, align: "Center"),
-            S.hint("Tap a suggestion, type, or hold the mic", y: 548, dark: true),
+            S.hint(S.pointing(mac: "Click a suggestion, type, or hold the mic", touch: "Tap a suggestion, type, or hold the mic"), y: 548, dark: true),
             suggestions,
         ])
 
@@ -522,8 +522,8 @@ extension SampleDocuments {
         b.connect(thinking, "value", to: glowView, ShaderUse.portID("strength"))
         b.connect(phase, "time", to: glowView, ShaderUse.portID("phase"))
 
-        b.note("Start · One card per suggestion", around: [fills, eachFill, titles, details, prompts, eachTitle, eachDetail, eachPrompt, tapped, picked, pickedPrompt])
-        b.note("Ask · Apple's model on this device keeps the chat", around: [typing, press, hold, sendGate, stopGate, talkHeld, holding, listen, typed, spoken, asked, saidOrTyped, prompt, fresh, chat])
+        b.note("Pick · Chosen suggestion prompt", around: [prompts, eachPrompt, picked, pickedPrompt])
+        b.note("Ask · Apple's model on this device keeps the chat", around: [sendGate, stopGate, talkHeld, holding, listen, typed, spoken, asked, saidOrTyped, prompt, chat])
         b.note("Composer · Talk, send or stop", around: [composerLook])
         b.note("Thread · What fits, newest last", around: [thread, eachMessage])
         b.note("Style · Bubble or plain words", around: [style])

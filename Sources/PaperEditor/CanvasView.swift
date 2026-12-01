@@ -379,8 +379,10 @@ public final class CanvasView: NSView, NSTextFieldDelegate {
             needsOverlays = true
         }
         // Entering or leaving a component shows a different screen: frame it afresh.
+        var needsFit = false
         if document.screen.id != resolved.id {
             hasFitted = false
+            needsFit = true
             needsLayout = true
         }
         // The picture is made again only when what it shows changed, not for a selection.
@@ -403,7 +405,10 @@ public final class CanvasView: NSView, NSTextFieldDelegate {
             documentLayers = Set(document.screen.flattened.map(\.id))
             pictureChanged = true
             // A screen added or removed: show them all again, unless the person has taken over.
-            if before.frames.count != board.frames.count, !hasFitted { needsLayout = true }
+            if before.frames.count != board.frames.count, !hasFitted {
+                needsFit = true
+                needsLayout = true
+            }
             if let edited = editedText ?? editedName, document.layer(edited) == nil { endTextEditing(commit: false) }
         }
         let marksChanged = selection != self.selection || selectedNodes != chosenNodes || tool != self.tool
@@ -413,6 +418,8 @@ public final class CanvasView: NSView, NSTextFieldDelegate {
         var fitted = false
         if fitRequest != self.fitRequest {
             self.fitRequest = fitRequest
+            fitted = fitBoard()
+        } else if needsFit, bounds.width > 40, bounds.height > 40 {
             fitted = fitBoard()
         }
         // The screens are drawn again only when their picture or the zoom changed; a new
@@ -465,12 +472,17 @@ public final class CanvasView: NSView, NSTextFieldDelegate {
         for index in tree.children.indices { move(&tree.children[index], moved) }
     }
 
+    private var isRedrawing = false
+
     public override func layout() {
         super.layout()
+        // ShaderSurface.draw flushes Core Animation while redraw() is already running;
+        // do not re-enter layout() mid-redraw for a window layout pass at the same size.
+        guard !isRedrawing else { return }
         // Keep the board fitted while panes settle and resize, until the person takes
         // over by panning or zooming.
         if !hasFitted, bounds.width > 40, bounds.height > 40 {
-            zoomToFit()
+            _ = fitBoard()
         }
         redraw()
     }
@@ -509,6 +521,8 @@ public final class CanvasView: NSView, NSTextFieldDelegate {
     var rendererIDs: [ObjectIdentifier] { renderers.map(ObjectIdentifier.init) }
 
     private func redraw() {
+        isRedrawing = true
+        defer { isRedrawing = false }
         screenDrawings += 1
         // The board's corner is on a whole pixel, so every screen starts on one.
         offset = pixel(offset)

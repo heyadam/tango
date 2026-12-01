@@ -148,7 +148,7 @@ extension SampleDocuments {
             S.text("Blurb", "Our rarest tier. Free shipping, early access and a lounge at every flagship store.",
                    at: Point2(x: S.margin, y: 452), size: 15, color: faint(0.6), width: S.column, height: 44),
             stats,
-            S.hint("Drag the card to tilt it", symbol: "hand.draw.fill", y: 716, dark: true),
+            S.hint(S.pointing(mac: "Click and drag the card to tilt", touch: "Drag the card to tilt it"), symbol: "hand.draw.fill", y: 716, dark: true),
             wallet,
         ])
 
@@ -187,11 +187,11 @@ extension SampleDocuments {
         let turn = b.add("transition", at: Point2(x: 912, y: 264), name: "Turn", type: .number, inputs: [
             "start": .number(0), "end": .number(6),
         ])
-        let held = b.add("spring", at: Point2(x: 336, y: 696), name: "Held", inputs: ["response": .number(0.35), "damping": .number(0.7)])
-        let grow = b.add("transition", at: Point2(x: 912, y: 696), name: "Lift", type: .number, inputs: [
+        let held = b.add("spring", at: Point2(x: 48, y: 696), name: "Held", inputs: ["response": .number(0.35), "damping": .number(0.7)])
+        let grow = b.add("transition", at: Point2(x: 336, y: 696), name: "Lift", type: .number, inputs: [
             "start": .number(1), "end": .number(1.05),
         ])
-        let shine = b.add("transition", at: Point2(x: 912, y: 864), name: "Shine", type: .number, inputs: [
+        let shine = b.add("transition", at: Point2(x: 336, y: 864), name: "Shine", type: .number, inputs: [
             "start": .number(0.55), "end": .number(1),
         ])
         b.connect(tiltX, "value", to: turn, "progress")
@@ -203,7 +203,7 @@ extension SampleDocuments {
         b.connect(shine, "value", to: cardView, ShaderUse.portID("shine"))
 
         b.note("Tilt · Held, each spring follows the drag", around: [pan, split, reach, reachY, tiltX, tiltY])
-        b.note("Foil · One point tilts the foil and the light", around: [both, turn])
+        b.note("Foil · Tilt and turn", around: [both, turn])
         b.note("Lift · Held, the card grows and shines", around: [held, grow, shine])
 
         return HoloCard(document: b.document, card: card.id, pan: pan, tiltX: tiltX, tiltY: tiltY)
