@@ -130,5 +130,5 @@ Each stage is its own commit and passes `swift test`.
 - [x] Stage 3: store commands
 - [x] Stage 4: the assistant
 - [x] Stage 5: measure the drag (kit 6.1 ms → 0.81 ms a step in release; store ≤ 0.1 ms)
-- [ ] Stage 6: the Tools column
+- [x] Stage 6: the Tools column
 - [ ] Stage 7: papertool, example, docs

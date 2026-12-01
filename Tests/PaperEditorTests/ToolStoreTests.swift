@@ -4,6 +4,7 @@ import Testing
 import PaperEngine
 import PaperGallery
 import PaperModel
+import SwiftUI
 @testable import PaperEditor
 
 /// Design tools in the store: a control takes over what it drives, removing one keeps
@@ -272,5 +273,51 @@ import PaperModel
             print("CONTROL_STORE worst \(worst.0) \(Int(worst.1)) us: " + lines.map { "\($0.0) \(Int($0.1))" }.joined(separator: ", "))
         }
         #expect(lines.allSatisfy { $0.1 < 50_000 }, "\(lines.filter { $0.1 >= 50_000 })")
+    }
+}
+
+/// The Tools column in the Viewer's window: it widens the window to the right and leaves the
+/// prototype as large as it was.
+@MainActor
+@Suite struct ViewerToolsColumnTests {
+    @Test func theColumnWidensTheWindowAndKeepsThePrototype() throws {
+        let store = DocumentStore()
+        let controller = ViewerPanelController(store: store)
+        controller.viewerView.usesDevice = false
+        defer { controller.close() }
+        let panel = controller.viewerPanel
+        func content() -> NSSize { panel.contentRect(forFrameRect: panel.frame).size }
+        func update(_ tools: Bool) {
+            controller.update(document: store.runtimeDocument, restartToken: store.restartToken, shown: false, tools: tools)
+        }
+        update(false)
+        let alone = content()
+        update(true)
+        let with = content()
+        #expect(abs(with.width - (alone.width + ViewerRowView.toolsWidth)) <= 1)
+        #expect(abs(with.height - alone.height) <= 1)
+        let row = controller.rowView
+        row.layoutSubtreeIfNeeded()
+        #expect(abs(row.deck.frame.width - alone.width) <= 1)
+        #expect(!row.tools.isHidden && abs(row.tools.frame.width - ViewerRowView.toolsWidth) <= 1)
+        // A resize by width gives the prototype what is left beside the column.
+        #expect(abs(row.prototypeHeight(forContentWidth: with.width) - row.prototypeHeight(forContentHeight: with.height)) <= 2)
+        update(false)
+        #expect(abs(content().width - alone.width) <= 1)
+        #expect(row.tools.isHidden)
+    }
+
+    @Test func thePanelShowsEveryKindOfControl() throws {
+        let store = DocumentStore()
+        var tool: UUID!
+        store.transaction("Rig") {
+            tool = store.addTool(named: "Everything")
+            for kind in PatchKind.controls.sorted() { _ = store.addControl(kind, to: tool) }
+        }
+        #expect(ToolsPanelView.hasControls(store))
+        let host = NSHostingView(rootView: ToolsPanelView(store: store))
+        host.frame = NSRect(x: 0, y: 0, width: ViewerRowView.toolsWidth, height: 900)
+        host.layoutSubtreeIfNeeded()
+        #expect(host.fittingSize.height > 100)
     }
 }

@@ -113,7 +113,7 @@ import PaperModel
             viewer.frame = NSRect(x: 0, y: 0, width: 200, height: 400)
             viewer.layoutSubtreeIfNeeded()
 
-            #expect(controller.viewerPanel.contentView === controller.deckView)
+            #expect(controller.viewerPanel.contentView === controller.rowView && controller.deckView.superview === controller.rowView)
             #expect(controller.deckView.documentViewer === viewer)
             #expect(viewer.hasOcclusionObserver)
             #expect(viewer.hasArrivalObserver)
