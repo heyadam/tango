@@ -119,6 +119,9 @@ extension Document {
                 components: components, measure: measure
             )
         }
+        // Last, once the patches of views that are gone have gone too.
+        graph.settleTools()
+        for index in self.components.indices { self.components[index].graph.settleTools() }
     }
 
     /// Keeps every number in the graph one that can be saved: a literal that is not finite

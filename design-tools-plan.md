@@ -126,7 +126,7 @@ Each stage is its own commit and passes `swift test`.
 ## Progress
 
 - [x] Stage 1: control patches
-- [ ] Stage 2: the model
+- [x] Stage 2: the model
 - [ ] Stage 3: store commands
 - [ ] Stage 4: the assistant
 - [ ] Stage 5: measure the drag

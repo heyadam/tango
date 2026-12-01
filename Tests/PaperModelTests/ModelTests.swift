@@ -236,3 +236,53 @@ import Testing
         #expect(Set(placed.map { "\($0.x),\($0.y)" }).count == placed.count)
     }
 }
+
+@Suite struct DesignToolModelTests {
+    func sample() -> (Document, slider: NodeID, toggle: NodeID) {
+        let box = Layer(name: "Box", kind: .view)
+        var document = Document(screen: Layer(kind: .screen, children: [box]))
+        let slider = document.graph.add(PatchNode(kind: PatchKind.slider, position: Point2(x: 0, y: 0)))
+        let toggle = document.graph.add(PatchNode(kind: PatchKind.toggle, position: Point2(x: 0, y: 120)))
+        document.graph.tools = [DesignTool(name: "Card", controls: [toggle, slider])]
+        return (document, slider, toggle)
+    }
+
+    @Test func aFileWithoutToolsOpensAndOneWithNoneWritesNone() throws {
+        let plain = Document(screen: Layer(kind: .screen))
+        let json = String(decoding: try plain.encoded(), as: UTF8.self)
+        #expect(!json.contains("\"tools\""))
+        #expect(try Document.decode(from: plain.encoded()).graph.tools.isEmpty)
+    }
+
+    @Test func toolsRoundTripInTheirOrder() throws {
+        let (document, slider, toggle) = sample()
+        let decoded = try Document.decode(from: document.encoded())
+        #expect(decoded == document)
+        #expect(decoded.graph.tools.first?.controls == [toggle, slider])
+    }
+
+    @Test func normalizeKeepsOnlyControlsThatAreThereOnceEach() {
+        var (document, slider, toggle) = sample()
+        let spring = document.graph.add(PatchNode(kind: "spring", position: Point2(x: 300, y: 0)))
+        document.graph.tools[0].controls += [UUID(), spring, slider]
+        document.graph.tools.append(DesignTool(name: "Again", controls: [toggle]))
+        document.normalize()
+        #expect(document.graph.tools[0].controls == [toggle, slider])
+        #expect(document.graph.tools[1].controls.isEmpty)
+        let once = document
+        document.normalize()
+        #expect(document == once)
+
+        document.graph.remove(slider)
+        document.normalize()
+        #expect(document.graph.tools[0].controls == [toggle])
+    }
+
+    @Test func aControlInNoToolIsLoose() {
+        var (document, slider, _) = sample()
+        let extra = document.graph.add(PatchNode(kind: PatchKind.curve, position: Point2(x: 300, y: 0)))
+        #expect(document.graph.looseControls == [extra])
+        document.graph.tools = []
+        #expect(Set(document.graph.looseControls).contains(slider))
+    }
+}

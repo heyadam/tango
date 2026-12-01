@@ -961,9 +961,11 @@ extension DocumentStore {
 
     private static func sameShape(_ old: Graph, _ new: Graph) -> Bool {
         guard old.nodes.count == new.nodes.count, old.comments.count == new.comments.count,
-              old.connections == new.connections else { return false }
+              old.connections == new.connections, old.tools == new.tools else { return false }
         for (a, b) in zip(old.nodes, new.nodes) where a != b {
+            // A picker's Options are its value port's choices: a change of ports.
             guard a.id == b.id, a.kind != PatchKind.componentInput, a.kind != PatchKind.componentOutput,
+                  a.kind != PatchKind.picker || a.inputs["options"] == b.inputs["options"],
                   b.position.x.isFinite, b.position.y.isFinite, onlyValuesChanged(a.inputs, b.inputs) else { return false }
             var plain = a
             plain.position = b.position

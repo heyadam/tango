@@ -240,12 +240,30 @@ public struct GraphComment: Codable, Hashable, Sendable, Identifiable {
     }
 }
 
+/// A panel of controls for tuning a design while it runs: sliders, switches, curves
+/// (`docs/tools.md`). The controls are patches in the same graph (`PatchKind.controls`),
+/// cabled to what they tune; a tool only names them and keeps their order in the panel.
+public struct DesignTool: Codable, Hashable, Sendable, Identifiable {
+    public var id: UUID
+    public var name: String
+    /// The control patches, in the order the panel shows them.
+    public var controls: [NodeID]
+
+    public init(id: UUID = UUID(), name: String, controls: [NodeID] = []) {
+        self.id = id
+        self.name = name
+        self.controls = controls
+    }
+}
+
 /// A set of patches and the cables between them. Kept as its own type so a component can
 /// own a nested graph later.
 public struct Graph: Codable, Hashable, Sendable {
     public var nodes: [PatchNode]
     public private(set) var connections: [Connection]
     public var comments: [GraphComment] = []
+    /// The design tools of this level: the screen's, or a component's inside it.
+    public var tools: [DesignTool] = []
 
     public init(nodes: [PatchNode] = [], connections: [Connection] = []) {
         self.nodes = nodes
@@ -348,7 +366,24 @@ public struct Graph: Codable, Hashable, Sendable {
 
     // MARK: Codable (re-validates the one-cable-per-input rule on load)
 
-    private enum CodingKeys: String, CodingKey { case nodes, connections, comments }
+    /// Keeps each tool naming only control patches that are here, each in one tool once.
+    /// Idempotent.
+    public mutating func settleTools() {
+        guard !tools.isEmpty else { return }
+        let controls = Set(nodes.lazy.filter { PatchKind.controls.contains($0.kind) }.map(\.id))
+        var seen = Set<NodeID>()
+        for index in tools.indices {
+            tools[index].controls = tools[index].controls.filter { controls.contains($0) && seen.insert($0).inserted }
+        }
+    }
+
+    /// Control patches no tool names, in graph order: the panel shows them last.
+    public var looseControls: [NodeID] {
+        let named = Set(tools.flatMap(\.controls))
+        return nodes.filter { PatchKind.controls.contains($0.kind) && !named.contains($0.id) }.map(\.id)
+    }
+
+    private enum CodingKeys: String, CodingKey { case nodes, connections, comments, tools }
 
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
@@ -356,6 +391,7 @@ public struct Graph: Codable, Hashable, Sendable {
         let connections = try container.decode([Connection].self, forKey: .connections)
         self.init(nodes: nodes, connections: connections)
         comments = try container.decodeIfPresent([GraphComment].self, forKey: .comments) ?? []
+        tools = try container.decodeIfPresent([DesignTool].self, forKey: .tools) ?? []
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -363,5 +399,6 @@ public struct Graph: Codable, Hashable, Sendable {
         try container.encode(nodes, forKey: .nodes)
         try container.encode(connections, forKey: .connections)
         if !comments.isEmpty { try container.encode(comments, forKey: .comments) }
+        if !tools.isEmpty { try container.encode(tools, forKey: .tools) }
     }
 }
