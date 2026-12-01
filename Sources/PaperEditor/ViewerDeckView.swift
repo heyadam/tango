@@ -219,16 +219,14 @@ final class ViewerDeckCell: NSView {
     /// Height of this cell's bottom tools tray (0 when hidden or solo).
     var bottomToolsHeight: CGFloat = 0 {
         didSet {
-            if bottomToolsHeight > 0 {
-                if toolsView == nil, let store {
-                    let host = NSHostingView(rootView: DeckCellToolsTray(store: store))
-                    addSubview(host)
-                    toolsView = host
-                }
-            } else {
-                toolsView?.removeFromSuperview()
-                toolsView = nil
+            // Hidden rather than removed, so the tray keeps what it remembers (which sections
+            // are collapsed) when the tools are turned off and on.
+            if bottomToolsHeight > 0, toolsView == nil, let store {
+                let host = NSHostingView(rootView: DeckCellToolsTray(store: store))
+                addSubview(host)
+                toolsView = host
             }
+            toolsView?.isHidden = bottomToolsHeight <= 0
             needsLayout = true
         }
     }
@@ -303,7 +301,7 @@ final class ViewerDeckCell: NSView {
     override func layout() {
         super.layout()
         let caption = captionView == nil ? 0 : ViewerDeckView.captionHeight
-        let tools = toolsView == nil ? 0 : bottomToolsHeight
+        let tools = toolsView == nil ? 0 : max(bottomToolsHeight, 0)
         captionView?.frame = NSRect(x: 0, y: bounds.height - caption, width: bounds.width, height: caption)
         toolsView?.frame = NSRect(x: 0, y: 0, width: bounds.width, height: tools)
         viewer.frame = NSRect(x: 0, y: tools, width: bounds.width, height: max(bounds.height - caption - tools, 0))

@@ -729,6 +729,9 @@ import SwiftUI
         #expect(node.inputs["min"] == .number(10))
         #expect(node.inputs["max"] == .number(50))
         #expect(node.inputs["step"] == .number(0))
+        // The value is brought inside the new range, in the same step.
+        let value = store.registry.ports(for: node).input("value").map { store.registry.literal(for: $0, of: node).numberValue }
+        #expect(value.map { (10...50).contains($0) } == true)
         undo.undo()
         #expect(store.document.graph.node(slider)?.inputs["max"] != .number(50))
     }

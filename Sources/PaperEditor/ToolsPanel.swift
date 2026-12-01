@@ -18,63 +18,28 @@ struct ToolsPanelView: View {
         let loose = store.document.graph.looseControls
         Form {
             ForEach(store.tools) { tool in
-                let isCollapsed = collapsed.contains(tool.id)
-                Section {
-                    if !isCollapsed {
-                        if tool.controls.isEmpty {
-                            Text("No controls yet").foregroundStyle(.secondary)
-                        }
-                        ForEach(tool.controls, id: \.self) { id in
-                            if let node = store.document.graph.node(id) {
-                                ControlRow(store: store, node: node, compact: compact)
-                            }
+                Section(isExpanded: expansion(of: tool.id)) {
+                    if tool.controls.isEmpty {
+                        Text("No controls yet").foregroundStyle(.secondary)
+                    }
+                    ForEach(tool.controls, id: \.self) { id in
+                        if let node = store.document.graph.node(id) {
+                            ControlRow(store: store, node: node, compact: compact)
                         }
                     }
                 } header: {
-                    ToolHeader(
-                        store: store,
-                        tool: tool,
-                        isCollapsed: isCollapsed,
-                        toggleCollapse: {
-                            withAnimation(.snappy(duration: 0.18)) {
-                                if isCollapsed { collapsed.remove(tool.id) } else { collapsed.insert(tool.id) }
-                            }
-                        }
-                    )
+                    ToolHeader(store: store, tool: tool)
                 }
             }
             if !loose.isEmpty {
-                Section {
-                    if !looseCollapsed {
-                        ForEach(loose, id: \.self) { id in
-                            if let node = store.document.graph.node(id) {
-                                ControlRow(store: store, node: node, compact: compact)
-                            }
+                Section(isExpanded: Binding(get: { !looseCollapsed }, set: { looseCollapsed = !$0 })) {
+                    ForEach(loose, id: \.self) { id in
+                        if let node = store.document.graph.node(id) {
+                            ControlRow(store: store, node: node, compact: compact)
                         }
                     }
                 } header: {
-                    Button {
-                        withAnimation(.snappy(duration: 0.18)) { looseCollapsed.toggle() }
-                    } label: {
-                        HStack(spacing: 5) {
-                            Image(systemName: "chevron.right")
-                                .font(.system(size: 9, weight: .bold))
-                                .foregroundStyle(.tertiary)
-                                .rotationEffect(.degrees(looseCollapsed ? 0 : 90))
-                                .frame(width: 10)
-                            Text("Controls")
-                                .font(PanelStyle.header)
-                                .foregroundStyle(.secondary)
-                            if looseCollapsed {
-                                Text("\(loose.count)")
-                                    .font(PanelStyle.caption)
-                                    .foregroundStyle(.tertiary)
-                            }
-                            Spacer()
-                        }
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
+                    Text("Controls").font(PanelStyle.header).foregroundStyle(.secondary)
                 }
             }
         }
@@ -86,6 +51,14 @@ struct ToolsPanelView: View {
         .scrollContentBackground(.hidden)
         .background(.regularMaterial)
         .background(.background.opacity(0.65))
+    }
+
+    /// Whether a tool's section is open, as the standard disclosure of a `Section` reads it.
+    private func expansion(of id: UUID) -> Binding<Bool> {
+        Binding(
+            get: { !collapsed.contains(id) },
+            set: { open in if open { collapsed.remove(id) } else { collapsed.insert(id) } }
+        )
     }
 
     /// Whether this store's document has any controls to show.
@@ -111,12 +84,11 @@ enum PanelStyle {
     static let corner: CGFloat = 7
 }
 
-/// A tool's collapsible header: disclosure chevron, name, 1-click Reset when tuned, and tool menu.
+/// A tool's header: name, 1-click Reset when tuned, and tool menu. The section opens and
+/// closes with the standard disclosure (`Section(isExpanded:)`).
 private struct ToolHeader: View {
     let store: DocumentStore
     let tool: DesignTool
-    let isCollapsed: Bool
-    let toggleCollapse: () -> Void
     @State private var renaming = false
     @State private var name = ""
 
@@ -126,27 +98,10 @@ private struct ToolHeader: View {
 
     var body: some View {
         HStack(spacing: 6) {
-            Button(action: toggleCollapse) {
-                HStack(spacing: 5) {
-                    Image(systemName: "chevron.right")
-                        .font(.system(size: 9, weight: .bold))
-                        .foregroundStyle(.tertiary)
-                        .rotationEffect(.degrees(isCollapsed ? 0 : 90))
-                        .frame(width: 10)
-                    Text(tool.name)
-                        .font(PanelStyle.header)
-                        .foregroundStyle(.primary)
-                        .lineLimit(1)
-                    if isCollapsed, !tool.controls.isEmpty {
-                        Text("\(tool.controls.count)")
-                            .font(PanelStyle.caption)
-                            .foregroundStyle(.tertiary)
-                    }
-                }
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .help(isCollapsed ? "Expand \(tool.name)" : "Collapse \(tool.name)")
+            Text(tool.name)
+                .font(PanelStyle.header)
+                .foregroundStyle(.primary)
+                .lineLimit(1)
 
             Spacer(minLength: 4)
 
@@ -230,10 +185,6 @@ struct ControlRow: View {
     private func number(_ port: String) -> Double { value(port).numberValue }
     private func originalNumber(_ port: String) -> Double? {
         store.original(ofControl: node.id)?[port]?.numberValue
-    }
-    private func originalPoint(_ port: String) -> Point2? {
-        guard case let .point(point)? = store.original(ofControl: node.id)?[port] else { return nil }
-        return point
     }
     private func cabled(_ port: String) -> Bool {
         store.document.graph.connections.contains { $0.to == PortRef(node: node.id, port: port) }
@@ -353,7 +304,12 @@ struct ControlRow: View {
                 }
             } label: { title }
         case PatchKind.toggle:
-            Toggle(isOn: Binding(get: { value("value").boolValue }, set: { set("value", .bool($0)) })) { title }
+            // The name (and its reset button) sits outside the switch, so a click on reset
+            // does not also flip it.
+            LabeledContent {
+                Toggle("", isOn: Binding(get: { value("value").boolValue }, set: { set("value", .bool($0)) }))
+                    .labelsHidden()
+            } label: { title }
         case PatchKind.colorControl:
             let current = value("value").colorValue
             LabeledContent {
@@ -410,9 +366,8 @@ struct ControlRow: View {
                 XYPad(
                     point: point, low: low, high: high, compact: compact,
                     onReset: {
-                        if let orig = originalPoint("value") {
+                        if store.original(ofControl: node.id) != nil {
                             store.reset(control: node.id)
-                            _ = orig
                         } else {
                             let mid = Point2(x: (low.x + high.x) / 2, y: (low.y + high.y) / 2)
                             store.transaction("Center \(label)") { set("value", .point(mid)) }
@@ -790,7 +745,14 @@ private struct RangeEditorPopover: View {
     @State private var stepText = ""
 
     private var scale: Double { unit?.scale ?? 1 }
-    private func display(_ value: Double) -> String { Value.format(value * scale) }
+    /// The number at full precision, not the two places `Value.format` shows: Apply writes
+    /// every field back, so one the person did not touch must read back as it was.
+    private func display(_ value: Double) -> String {
+        let scaled = value * scale
+        guard scaled.isFinite else { return "0" }
+        let rounded = (scaled * 1e9).rounded() / 1e9
+        return rounded == rounded.rounded() && abs(rounded) < 1e15 ? String(rounded.whole) : String(rounded)
+    }
     private func parse(_ text: String, fallback: Double) -> Double {
         (unit ?? ControlUnit(suffix: "", scale: 1)).parse(text) ?? fallback
     }
@@ -1316,13 +1278,15 @@ struct XYPad: View {
                 }
             }
             .contentShape(Rectangle())
-            .gesture(DragGesture(minimumDistance: 0).updating($held) { _, state, _ in state = true }.onChanged { drag in
+            // The drag waits for the pointer to move, so the clicks of a double-click reset the
+            // point instead of each moving it.
+            .gesture(DragGesture(minimumDistance: 1).updating($held) { _, state, _ in state = true }.onChanged { drag in
                 if !active { active = true; onEditing(true) }
                 let fx = ((drag.location.x - area.minX) / max(area.width, 1)).clampedFinite(0...1)
                 let fy = ((drag.location.y - area.minY) / max(area.height, 1)).clampedFinite(0...1)
                 onChange(Point2(x: Self.round(low.x + (high.x - low.x) * fx), y: Self.round(low.y + (high.y - low.y) * fy)))
             })
-            .onTapGesture(count: 2) { onReset?() }
+            .simultaneousGesture(TapGesture(count: 2).onEnded { onReset?() })
         }
         .frame(height: compact ? PanelStyle.compactCanvasHeight : PanelStyle.canvasHeight)
         .onChange(of: held) { _, now in finish(now) }
@@ -1548,6 +1512,9 @@ struct BezierEditor: View {
     @State private var held: Int?
     /// Resets when the drag ends or is cut off, which `onEnded` does not hear of.
     @GestureState private var dragging = false
+    /// The vertical range a drag began in, kept until it ends so the mapping holds still
+    /// under the pointer.
+    @State private var dragRange: ClosedRange<Double>?
 
     static let minY: Double = -0.5
     static let maxY: Double = 1.65
@@ -1574,12 +1541,12 @@ struct BezierEditor: View {
         let span = max(yRange.upperBound - yRange.lowerBound, 0.01)
         let x = ((point.x - margin) / width).clampedFinite(0...1)
         let fy = (size.height - margin - point.y) / height
-        let y = (yRange.lowerBound + fy * span).clampedFinite(minY...maxY)
+        let y = (yRange.lowerBound + fy * span).clampedFinite(yRange)
         return ((x * 100).rounded() / 100, (y * 100).rounded() / 100)
     }
 
     var body: some View {
-        let range = Self.yRange(for: bezier)
+        let range = dragRange ?? Self.yRange(for: bezier)
         GeometryReader { geometry in
             let size = geometry.size
             let start = Self.place(0, 0, in: size, yRange: range)
@@ -1635,6 +1602,7 @@ struct BezierEditor: View {
                 let handle = held ?? (hypot(drag.startLocation.x - first.x, drag.startLocation.y - first.y)
                     <= hypot(drag.startLocation.x - second.x, drag.startLocation.y - second.y) ? 0 : 1)
                 if held == nil {
+                    dragRange = range
                     held = handle
                     onEditing(true)
                 }
@@ -1655,6 +1623,7 @@ struct BezierEditor: View {
     private func finish(_ stillHeld: Bool) {
         guard !stillHeld, held != nil else { return }
         held = nil
+        dragRange = nil
         onEditing(false)
     }
 }

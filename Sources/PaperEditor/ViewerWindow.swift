@@ -27,6 +27,8 @@ final class ViewerPanelController: NSObject, NSWindowDelegate {
     private let ownMirror: TouchMirror?
     /// Slots that came or went during a recording, to show once it is over.
     private var waitingSlots: [ViewerSlot]?
+    /// Whether the title bar last measured with its Tools button.
+    private var titleShowsTools: Bool?
     /// Whether the design tools are asked for; a movie keeps its size, so a change waits
     /// for the recording to end.
     private var wantsTools = false
@@ -119,7 +121,13 @@ final class ViewerPanelController: NSObject, NSWindowDelegate {
             setSlots(slots)
             applyTools()
         }
-        refreshTitleControls()
+        // The title bar's Tools button comes and goes with the controls; re-measure only then
+        // (the slots re-measure it themselves), not on every edit.
+        let hasTools = ToolsPanelView.hasAnyControls(store)
+        if hasTools != titleShowsTools {
+            titleShowsTools = hasTools
+            refreshTitleControls()
+        }
         wantsShown = shown
         syncVisibility()
     }
