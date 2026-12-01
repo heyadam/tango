@@ -45,7 +45,7 @@ public final class LayerRenderer {
     private var scenes: [Key: SceneSurface] = [:]
     /// The scene views of the tree being rendered. They are drawn before anything that
     /// reads the picture of the tree: a shader view they are in, a blur over them.
-    private var pendingScenes: [(surface: SceneSurface, scene: SceneUse, size: CGSize)] = []
+    private var pendingScenes: [(surface: SceneSurface, scene: SceneUse, size: CGSize, key: Key, order: Int)] = []
     /// For video views: the layer showing the picture, a glyph for when there is none,
     /// what the view plays and, in a Viewer that plays video, its player.
     private final class VideoEntry {
@@ -70,6 +70,68 @@ public final class LayerRenderer {
     /// How many views `sync` has visited in the tree being rendered: a view is visited
     /// before the views in it and after the views before it, so a lower count is further back.
     private var visits = 0
+
+    // What a frame leaves as it was. A shader view, glass and a blurred backdrop are drawn
+    // again only when something they are drawn from is not what it was the last time they
+    // were drawn: their own inputs (kept beside each as what it was `drawn` from) or a
+    // view they show. Which views those are is known by place: a view shows the views in
+    // it, which `sync` visits right after it, and what is behind a view is everything
+    // visited before it.
+
+    /// For each view of the tree being rendered, by its place in `visits`: whether what it
+    /// shows may be another picture than the frame before. Its layer was given something
+    /// else, or the layers in it are others or in another order, or it shows what changes
+    /// with no word from the tree (a camera, a video, a caret, text fading to a new string).
+    private var changed: [Bool] = []
+    /// How many of `changed` are set before each place.
+    private var changedBefore: [Int] = [0]
+    /// The places of what was drawn again after `sync`: scenes, shader views, backdrops.
+    private var redrawn: [Int] = []
+    /// Glass inside a shader view that was drawn again last frame, after the shader view
+    /// around it was: that one shows it a frame late, so it is drawn again this frame.
+    private var redrawnLate: Set<Key> = []
+    private var redrawnBefore: Set<Key> = []
+    /// The views that read what is behind them in the tree being rendered, by their place.
+    private var readerKeys: [Int: Key] = [:]
+    /// How many shader views `sync` is inside of: what is in one is drawn off screen.
+    private var insideShader = 0
+    /// Text in shader views that was changing when it was last drawn (`fades`).
+    private var fadingTexts: Set<Key> = []
+    /// What each scene view showed after it was last drawn.
+    private var sceneShown: [Key: AnyObject] = [:]
+    /// What each backdrop was last drawn from, and the layer it was drawn for.
+    private var backdropDrawn: [Key: (layer: CALayer, from: Backing)] = [:]
+    /// How often shader views and backdrops were drawn, and left as they were; for tests.
+    private(set) var shaderDraws = 0
+    private(set) var shaderSkips = 0
+    private(set) var backdropDraws = 0
+    private(set) var backdropSkips = 0
+
+    /// What a blurred backdrop is drawn from, beside the views behind it.
+    private struct Backing: Equatable {
+        var area: CGRect
+        var radius: CGFloat
+        var scale: CGFloat
+        var surroundings: Surroundings
+    }
+
+    /// Where the tree is in the root: a picture of what is behind a view is taken there.
+    struct Surroundings: Equatable {
+        var root: CGRect
+        var origin: CGPoint
+        var zoom: CGAffineTransform
+    }
+
+    private var surroundings: Surroundings {
+        Surroundings(root: rootLayer.bounds, origin: contentLayer.position, zoom: contentLayer.affineTransform())
+    }
+
+    /// Whether any view at these places is marked in `changed`, or was drawn again since.
+    private func isChanged(in places: Range<Int>) -> Bool {
+        let lower = min(max(places.lowerBound, 0), changed.count), upper = min(max(places.upperBound, lower), changed.count)
+        if changedBefore[upper] > changedBefore[lower] { return true }
+        return redrawn.contains { $0 >= lower && $0 < upper }
+    }
     private static let blurContext = CIContext(options: [.cacheIntermediates: false])
     /// The shader views of the tree being rendered, innermost first, so that one inside
     /// another is drawn before the outer one reads it; each with its place in `visits`.
@@ -175,6 +237,12 @@ public final class LayerRenderer {
         CATransaction.setDisableActions(true)
         drawing = []
         visits = 0
+        changed.removeAll(keepingCapacity: true)
+        redrawn.removeAll(keepingCapacity: true)
+        readerKeys.removeAll(keepingCapacity: true)
+        redrawnBefore = redrawnLate
+        redrawnLate.removeAll(keepingCapacity: true)
+        insideShader = 0
         var seen: Set<Key> = []
         let screen = sync(tree, seen: &seen)
         if drawing != drawn {
@@ -183,11 +251,15 @@ public final class LayerRenderer {
         }
         if contentLayer.sublayers?.first !== screen || contentLayer.sublayers?.count != 1 {
             contentLayer.sublayers = [screen]
+            changed[0] = true
         }
         for key in layers.keys where !seen.contains(key) {
             layers[key] = nil
             kinds[key] = nil
             applied[key] = nil
+            sceneShown[key] = nil
+            backdropDrawn[key] = nil
+            fadingTexts.remove(key)
             clippers[key] = nil
             surfaces[key] = nil
             drawings[key] = nil
@@ -196,6 +268,13 @@ public final class LayerRenderer {
             videos.removeValue(forKey: key)?.player?.stop()
         }
         CATransaction.commit()
+        changedBefore.removeAll(keepingCapacity: true)
+        changedBefore.append(0)
+        var count = 0
+        for flag in changed {
+            if flag { count += 1 }
+            changedBefore.append(count)
+        }
         let staged = pendingScenes
         pendingScenes = []
         let shaders = pendingShaders
@@ -218,23 +297,69 @@ public final class LayerRenderer {
         // A picture of what is behind a view is taken on the CPU, so what the GPU drew
         // before it has to be finished first, whether or not this renderer waits.
         let waits = waitsForGPU || !behind.isEmpty
-        for item in staged { draw(item.scene, on: item.surface, size: item.size, synchronous: waits) }
-        for item in plain { item.surface.draw(item.shader, size: item.size, scale: contentsScale, synchronous: waits) }
+        for item in staged {
+            draw(item.scene, on: item.surface, size: item.size, synchronous: waits)
+            // A scene the same as the one on show is not drawn again (`SceneSurface`), and
+            // one that is drawn shows another surface once it is finished.
+            let shown = item.surface.display.contents as AnyObject?
+            if shown !== sceneShown[item.key] { redrawn.append(item.order) }
+            sceneShown[item.key] = shown
+        }
+        for item in plain {
+            let surface = item.surface
+            let from = ShaderSurface.Drawn(shader: item.shader, size: item.size, scale: contentsScale, fill: surface.fill, margin: 0, behind: nil)
+            var drew = false
+            if !surface.contentChanged, surface.drawn == from, !isChanged(in: item.order + 1..<surface.end) {
+                // Nothing it is drawn from is new: what it shows stays. The frame before
+                // may still be on its way to the screen, and is waited for as it would be.
+                surface.settle()
+                shaderSkips += 1
+            } else {
+                drew = surface.draw(item.shader, size: item.size, scale: contentsScale, synchronous: waits)
+                surface.drawn = drew ? from : nil
+                shaderDraws += 1
+            }
+            if surface.showsAnother() || drew { redrawn.append(item.order) }
+        }
         for (index, reader) in behind.enumerated() {
             switch reader {
-            case let .blur(view, backdrop, radius, _):
-                drawBackdrop(backdrop, behind: view, radius: radius)
-            case let .glass(surface, shader, size, view, _):
+            case let .blur(view, backdrop, radius, order):
+                drawBackdrop(backdrop, behind: view, radius: radius, key: readerKeys[order], order: order)
+            case let .glass(surface, shader, size, view, order):
                 let scale = min(max(contentsScale.isFinite ? contentsScale : 1, 0.25), LayerRenderer.behindScale)
-                let texture = picture(behind: view, margin: LayerRenderer.behindMargin, scale: scale).flatMap { taken in
-                    ShaderCompiler.shared?.texture(from: taken.context)
-                }
+                // What is behind it where it stands and a margin of its own points around
+                // it, off the screen included. A view in a shader view is not on screen: it
+                // is drawn into a picture of its own, with nothing behind it to read.
+                let onScreen = isOnScreen(view)
+                let reach = LayerRenderer.behindMargin * zoom(of: view)
+                let place = onScreen ? view.convert(view.bounds, to: rootLayer).insetBy(dx: -reach, dy: -reach) : nil
+                let from = ShaderSurface.Drawn(
+                    shader: shader, size: size, scale: contentsScale, fill: surface.fill, margin: LayerRenderer.behindMargin,
+                    behind: place.map { ShaderSurface.Behind(place: $0, scale: scale, surroundings: surroundings) }
+                )
                 // Only the last one drawn is read by no picture after it.
                 let last = index == behind.count - 1
-                surface.draw(
-                    shader, size: size, scale: contentsScale, behind: texture, margin: LayerRenderer.behindMargin,
-                    synchronous: waitsForGPU || !last
-                )
+                var drew = false
+                // On screen it shows everything painted before it, and itself where it
+                // stands; off screen only the views in it.
+                if !surface.contentChanged, surface.drawn == from, !isChanged(in: (onScreen ? 0 : order + 1)..<surface.end) {
+                    surface.settle()
+                    shaderSkips += 1
+                } else {
+                    let taken = place.flatMap { picture(of: $0, without: view, scale: scale) }
+                    let texture = taken.flatMap { ShaderCompiler.shared?.texture(from: $0.context) }
+                    drew = surface.draw(
+                        shader, size: size, scale: contentsScale, behind: texture, margin: LayerRenderer.behindMargin,
+                        synchronous: waitsForGPU || !last
+                    )
+                    // A picture that could not be handed to the GPU is tried again.
+                    surface.drawn = drew && (taken == nil) == (texture == nil) ? from : nil
+                    shaderDraws += 1
+                }
+                if surface.showsAnother() || drew {
+                    redrawn.append(order)
+                    if !onScreen, let key = readerKeys[order] { redrawnLate.insert(key) }
+                }
             }
         }
     }
@@ -380,14 +505,6 @@ public final class LayerRenderer {
         }
     }
 
-    /// What is behind a view where it stands and `margin` of its own points around it, off
-    /// the screen included.
-    private func picture(behind view: CALayer, margin: CGFloat, scale: CGFloat) -> (context: CGContext, place: CGRect)? {
-        guard isOnScreen(view) else { return nil }
-        let reach = margin * zoom(of: view)
-        return picture(of: view.convert(view.bounds, to: rootLayer).insetBy(dx: -reach, dy: -reach), without: view, scale: scale)
-    }
-
     /// How large one of a view's points is in the root: the Viewer's or the Canvas's zoom.
     private func zoom(of view: CALayer) -> CGFloat {
         let width = view.bounds.width
@@ -432,24 +549,33 @@ public final class LayerRenderer {
         back.sublayers?.last?.backgroundColor = fill
         layer.backgroundColor = nil
         pendingBackdrops.append((layer, back, radius, order))
+        readerKeys[order] = key
         return back
     }
 
     /// Takes a picture of what is drawn before `view` where it stands, blurs it, lays the
     /// view's fill over it and gives it to `back`. The picture is made the way snapshots
     /// are, so it is the same in a window, in a recording and with no window at all.
-    private func drawBackdrop(_ back: CALayer, behind view: CALayer, radius: CGFloat) {
+    /// Left as it is when it was last drawn from the same, with nothing changed before it.
+    private func drawBackdrop(_ back: CALayer, behind view: CALayer, radius: CGFloat, key: Key?, order: Int) {
         // The radius is in the prototype's points; on screen it is as much larger as the view is.
         let radius = finite(radius) * zoom(of: view)
         let area = isOnScreen(view) ? view.convert(view.bounds, to: rootLayer).intersection(rootLayer.bounds) : .zero
         // Half the pixels are plenty for something blurred, and a quarter of the work.
         let scale = min(max(contentsScale.isFinite ? contentsScale : 1, 0.25), 1) * (radius >= 4 ? 0.5 : 1)
         let margin = (radius * 2).rounded(.up)
+        let from = Backing(area: area, radius: radius, scale: scale, surroundings: surroundings)
+        if let key, let last = backdropDrawn[key], last.layer === back, last.from == from, !isChanged(in: 0..<order + 1) {
+            backdropSkips += 1
+            return
+        }
+        if let key { backdropDrawn[key] = nil }
         guard radius.isFinite, radius > 0, area.origin.x.isFinite, area.origin.y.isFinite,
               area.width >= 1, area.height >= 1,
               let taken = picture(of: area.insetBy(dx: -margin, dy: -margin), without: view, scale: scale) else {
             CATransaction.begin()
             CATransaction.setDisableActions(true)
+            if back.sublayers?.first?.contents != nil { redrawn.append(order) }
             back.sublayers?.first?.contents = nil
             CATransaction.commit()
             return
@@ -473,6 +599,9 @@ public final class LayerRenderer {
         }
         back.sublayers?.first?.contents = image
         CATransaction.commit()
+        redrawn.append(order)
+        backdropDraws += 1
+        if let key { backdropDrawn[key] = (back, from) }
     }
 
     /// The Core Animation layer currently showing a document layer.
@@ -506,6 +635,7 @@ public final class LayerRenderer {
         seen.insert(key)
         let order = visits
         visits += 1
+        changed.append(!redrawnBefore.isEmpty && redrawnBefore.contains(key))
         let layer: CALayer
         let surface = node.kind == .view && node.shader != nil ? surfaces[key] ?? ShaderCompiler.shared.map(ShaderSurface.init) : nil
         if let existing = layers[key], kinds[key] == node.kind, (surfaces[key] == nil) == (surface == nil) {
@@ -529,12 +659,15 @@ public final class LayerRenderer {
         let last = applied[key]
         let given = given(to: node, fillElsewhere: (surface != nil && node.shader != nil) || blur > 0, last: last?.given)
         // A layer that was given all of this the last time is left as it is.
-        if let last, last.layer === layer, given.isKept, last.given == given {
+        let same = last.map { $0.layer === layer && $0.given == given } ?? false
+        if same, given.isKept {
             skipped += 1
         } else {
             apply(given, of: node, to: layer)
             applied[key] = (layer, given)
         }
+        if !same || changesByItself(node) { changed[order] = true }
+        if insideShader > 0, node.kind == .text || node.kind == .textField, fades(layer, key: key, given: !same) { changed[order] = true }
 
         if let surface, let shader = node.shader {
             // The view's fill and the views in it go into a picture; the layer on screen
@@ -544,19 +677,29 @@ public final class LayerRenderer {
             scenes[key] = nil
             backdrops[key] = nil
             videos.removeValue(forKey: key)?.player?.stop()
+            insideShader += 1
             let children = node.children.map { sync($0, seen: &seen) }
+            insideShader -= 1
+            surface.end = visits
             let current = surface.content.sublayers ?? []
-            if current.count != children.count || !zip(current, children).allSatisfy({ $0 === $1 }) {
+            surface.contentChanged = current.count != children.count || !zip(current, children).allSatisfy({ $0 === $1 })
+            if surface.contentChanged {
                 surface.content.sublayers = children
+                changed[order] = true
             }
-            surface.content.backgroundColor = node.value(.fill).colorValue.cgColor
+            surface.fill = node.value(.fill).colorValue
+            surface.content.backgroundColor = surface.fill.cgColor
             surface.display.bounds = layer.bounds
             surface.display.position = .zero
             surface.display.cornerRadius = layer.cornerRadius
-            if layer.sublayers?.first !== surface.display || layer.sublayers?.count != 1 { layer.sublayers = [surface.display] }
+            if layer.sublayers?.first !== surface.display || layer.sublayers?.count != 1 {
+                layer.sublayers = [surface.display]
+                changed[order] = true
+            }
             layer.backgroundColor = nil
             layer.masksToBounds = false
             pendingShaders.append((surface, shader, layer.bounds.size, layer, order))
+            readerKeys[order] = key
             return layer
         }
 
@@ -583,7 +726,7 @@ public final class LayerRenderer {
         var children = node.children.map { sync($0, seen: &seen) }
         // What an extension drew goes under the views inside the view.
         if let drawing = node.drawing {
-            children.insert(drawn(drawing, for: key, in: layer), at: 0)
+            children.insert(drawn(drawing, for: key, in: layer, order: order), at: 0)
         } else {
             drawings[key] = nil
         }
@@ -594,7 +737,7 @@ public final class LayerRenderer {
             surface.display.cornerRadius = layer.cornerRadius
             surface.display.cornerCurve = layer.cornerCurve
             children.insert(surface.display, at: 0)
-            pendingScenes.append((surface, scene, layer.bounds.size))
+            pendingScenes.append((surface, scene, layer.bounds.size, key, order))
         } else {
             scenes[key] = nil
         }
@@ -608,13 +751,41 @@ public final class LayerRenderer {
         let current = host.sublayers ?? []
         if current.count != children.count || !zip(current, children).allSatisfy({ $0 === $1 }) {
             host.sublayers = children
+            changed[order] = true
         }
         return layer
     }
 
+    /// Whether a view may show another picture this frame though its layer was given the
+    /// same: a camera's and a video's pictures come from outside, and a text field being
+    /// typed in has a caret that blinks.
+    private func changesByItself(_ node: ResolvedLayer) -> Bool {
+        switch node.kind {
+        case .camera, .video: true
+        case .textField: node.isEditing
+        default: false
+        }
+    }
+
+    /// Whether text in a shader view may show another picture this frame. Core Animation
+    /// fades text drawn off screen from the picture it had to its new one, over a quarter
+    /// of a second of the clock, so it goes on changing after the frame that changed it.
+    /// It counts as changed in the frame after it was given something else, for as long
+    /// as it has an animation, and for one frame more: Core Animation may let a finished
+    /// animation go before it is seen here to be over.
+    private func fades(_ layer: CALayer, key: Key, given: Bool) -> Bool {
+        let text = layer is CATextLayer ? layer : layer.sublayers?.first?.sublayers?.first
+        let fading = !(text?.animationKeys() ?? []).isEmpty
+        if given || fading {
+            fadingTexts.insert(key)
+            return true
+        }
+        return fadingTexts.remove(key) != nil
+    }
+
     /// The layer that shows a drawing, with its picture made again if the drawing, the
     /// view's size or the scale changed.
-    private func drawn(_ drawing: Drawing, for key: Key, in layer: CALayer) -> CALayer {
+    private func drawn(_ drawing: Drawing, for key: Key, in layer: CALayer, order: Int) -> CALayer {
         let size = layer.bounds.size
         let scale = safeContentsScale
         var entry = drawings[key] ?? (CALayer(), -1, .zero, 0)
@@ -627,6 +798,7 @@ public final class LayerRenderer {
             entry.stamp = drawing.stamp
             entry.size = size
             entry.scale = scale
+            changed[order] = true
         }
         entry.layer.frame = CGRect(origin: .zero, size: size)
         entry.layer.cornerRadius = layer.cornerRadius
@@ -691,6 +863,22 @@ public final class LayerRenderer {
         var asset: String?
     }
 
+    /// What a text field is given. `applyField` reads the view itself and is run every
+    /// frame; this is everything it reads, to know whether the field shows another picture.
+    private struct Field: Equatable {
+        var fill: ColorValue
+        var strokeWidth: Double
+        var strokeColor: ColorValue
+        var text: String
+        var placeholder: String
+        var face: Face
+        var fontSize: Double
+        var textColor: ColorValue
+        var padding: Double
+        var alignment: String
+        var isEditing: Bool
+    }
+
     /// What the kinds of view are given beyond what every view is.
     private enum Content: Equatable {
         case screen(fill: ColorValue)
@@ -701,7 +889,7 @@ public final class LayerRenderer {
         case view(fill: ColorValue, strokeWidth: Double, strokeColor: ColorValue, shadow: Shadow, clips: Bool)
         case ellipse(fill: ColorValue, strokeWidth: Double, strokeColor: ColorValue?, shadow: Shadow)
         case text(string: String, face: Face, fontSize: Double, color: ColorValue, singleLine: Bool, sizesItself: Bool, alignment: String)
-        case textField(fill: ColorValue, strokeWidth: Double, strokeColor: ColorValue)
+        case textField(Field)
         case image(picture: Picture?, pending: Bool)
     }
 
@@ -793,10 +981,14 @@ public final class LayerRenderer {
                 sizesItself: node.value(.widthMode).textValue == "Auto", alignment: node.value(.textAlignment).textValue
             )
         case .textField:
-            content = .textField(
+            let fontSize = finite(node.value(.fontSize).numberValue, or: 1).clampedFinite(FontBook.sizes)
+            content = .textField(Field(
                 fill: node.value(.fill).colorValue, strokeWidth: node.value(.strokeWidth).numberValue,
-                strokeColor: node.value(.strokeColor).colorValue
-            )
+                strokeColor: node.value(.strokeColor).colorValue, text: node.value(.text).textValue,
+                placeholder: node.value(.placeholder).textValue, face: Face(font: font(of: node, size: fontSize)), fontSize: fontSize,
+                textColor: node.value(.textColor).colorValue, padding: node.value(.padding).numberValue,
+                alignment: node.value(.textAlignment).textValue, isEditing: node.isEditing
+            ))
         case .image:
             let name = node.value(.image).textValue
             content = .image(
@@ -929,12 +1121,12 @@ public final class LayerRenderer {
             default: text.alignmentMode = .left
             }
 
-        case let .textField(fill, strokeWidth, strokeColor):
-            layer.backgroundColor = fill.cgColor
+        case let .textField(field):
+            layer.backgroundColor = field.fill.cgColor
             layer.cornerRadius = cornerRadius
             layer.cornerCurve = .continuous
-            layer.borderWidth = max(finite(strokeWidth), 0)
-            layer.borderColor = strokeColor.cgColor
+            layer.borderWidth = max(finite(field.strokeWidth), 0)
+            layer.borderColor = field.strokeColor.cgColor
             applyField(node, to: layer, width: width, height: height)
 
         case let .image(picture, pending):

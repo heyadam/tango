@@ -92,7 +92,7 @@ import Testing
     struct Stage {
         var screen: Layer
         var card: Layer, dot: Layer, title: Layer, fetched: Layer, star: Layer, heart: Layer, home: Layer
-        var photo: Layer, tinted: Layer, chip: Layer, frosted: Layer, glass: Layer, clipped: Layer, field: Layer
+        var photo: Layer, tinted: Layer, label: Layer, chip: Layer, frosted: Layer, glass: Layer, clipped: Layer, field: Layer
 
         static func color(_ hex: String) -> Value { .color(ColorValue(hex: hex)!) }
 
@@ -126,7 +126,7 @@ import Testing
             heart = layer("Heart", .symbol, 204, 12, 28, 28, [.symbol: .text("lucide:heart"), .fill: color("#E5484D")], [])
             home = layer("Home", .symbol, 170, 46, 28, 28, [.symbol: .text("material:home"), .fill: color("#111111")], [])
             photo = layer("Photo", .image, 170, 84, 60, 44, [.image: .text("fetched:photo"), .cornerRadius: .number(8)], [])
-            let label = layer("Tinted Label", .text, 6, 8, 80, 20, [
+            label = layer("Tinted Label", .text, 6, 8, 80, 20, [
                 .text: .text("In a shader"), .fontSize: .number(13), .textColor: color("#FFFFFF"),
             ], [])
             chip = layer("Chip", .view, 60, 22, 24, 12, [.fill: color("#30A46C"), .cornerRadius: .number(6)], [])
@@ -210,6 +210,12 @@ import Testing
         let skippedAtFirst = kept.skipped
         frame("nothing new")
         #expect(kept.skipped > skippedAtFirst)
+        // By now neither shader view nor the backdrop is drawn again for a frame like the last.
+        let drawnAtFirst = (shaders: kept.shaderDraws, backdrops: kept.backdropDraws)
+        let leftAtFirst = (shaders: kept.shaderSkips, backdrops: kept.backdropSkips)
+        frame("still nothing new")
+        #expect(kept.shaderDraws == drawnAtFirst.shaders && kept.backdropDraws == drawnAtFirst.backdrops)
+        #expect(kept.shaderSkips == leftAtFirst.shaders + 4 && kept.backdropSkips == leftAtFirst.backdrops + 2)
 
         // One property of one view at a time, of every kind.
         set(stage.card, .fill, color("#0090FF")); #expect(frame("a view's fill"))
@@ -290,8 +296,24 @@ import Testing
         set(stage.card, .visible, .bool(true)); #expect(frame("a view behind the blur back"))
         set(stage.field, .position, .point(Point2(x: 60, y: 110))); #expect(frame("a field moved behind glass"))
         // After the glass in the tree, so not behind it: the glass is as it was.
+        let drawnBefore = (shaders: kept.shaderDraws, backdrops: kept.backdropDraws)
         set(stage.clipped, .fill, color("#FFD60A")); #expect(frame("a view after the glass"))
+        #expect(kept.shaderDraws == drawnBefore.shaders && kept.backdropDraws == drawnBefore.backdrops)
+        // Before the glass and the blurring view, not in the other shader view: those two are drawn again, once.
+        set(stage.photo, .cornerRadius, .number(2)); #expect(frame("a picture's corners behind glass"))
+        #expect(kept.shaderDraws == drawnBefore.shaders + 1 && kept.backdropDraws == drawnBefore.backdrops + 1)
         world.time = 2; frame("another time, which no shader here reads")
+        #expect(kept.shaderDraws == drawnBefore.shaders + 1)
+
+        // Text drawn off screen fades to its new string over a quarter of a second of the
+        // clock: the shader view it is in is drawn until it has, and then shows the new one.
+        set(stage.label, .text, .text("Other"))
+        for _ in 0..<3 {
+            world.give(kept)
+            kept.render(world.tree(stage.screen))
+        }
+        Thread.sleep(forTimeInterval: 0.4)
+        #expect(frame("a text in a shader, once it has faded in"))
 
         #expect(changes > 55)
         #expect(kept.skipped > 1000)
