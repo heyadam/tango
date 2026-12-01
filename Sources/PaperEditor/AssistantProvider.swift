@@ -1,6 +1,7 @@
 import CryptoKit
 import Foundation
 import PaperEngine
+import PaperModel
 
 /// Who can answer in the assistant. Claude runs through the Agent SDK in the Node program
 /// (`ProcessTransport`); everyone else is spoken to directly, in the Chat Completions
@@ -103,16 +104,18 @@ public enum AssistantProvider: String, CaseIterable, Identifiable, Sendable {
             }
             let base = provider.baseURL(defaults: defaults)
             if base == nil { problem = "The local server's address in Settings (Command-comma) is not one that can be reached." }
+            // A key taken from oMLX goes to oMLX only.
+            let keyFor = { provider == .local ? AssistantSettings.localKey(for: base, keys: keys, defaults: defaults) : keys.key(account: provider.keyAccount) }
             let transport = ChatTransport(
                 ChatTransport.Config(
                     name: provider == .local ? "The local model" : provider.name,
-                    base: base ?? URL(string: "http://localhost")!, key: key, model: model.rawValue,
+                    base: base ?? URL(string: "http://localhost")!, key: keyFor(), model: model.rawValue,
                     sendsPictures: provider != .local || AssistantSettings.localSeesPictures(defaults),
                     sendsEffort: provider != .local, sendsFast: provider == .openAI, dialect: provider.dialect
                 ),
                 problem: problem
             )
-            transport.currentKey = { keys.key(account: provider.keyAccount) }
+            transport.currentKey = keyFor
             return transport
         }
     }
@@ -124,6 +127,9 @@ enum AssistantSettings {
     static let claudeUsesKeyKey = "assistantClaudeUsesKey"
     static let localURLKey = "assistantLocalURL"
     static let localSeesPicturesKey = "assistantLocalSeesPictures"
+    /// Whether local models get the full instructions; off, they get the compact ones,
+    /// which they read much sooner.
+    static let localFullPromptKey = "assistantLocalFullPrompt"
     /// The models the local server listed when it was last asked, so the menu has them
     /// without asking again.
     static let localModelsKey = "assistantLocalModels"
@@ -139,15 +145,52 @@ enum AssistantSettings {
     static func fast(_ defaults: UserDefaults = .standard) -> Bool { defaults.bool(forKey: fastKey) }
     static func agents(_ defaults: UserDefaults = .standard) -> Bool { defaults.bool(forKey: agentsKey) }
 
-    /// Servers people run, and where each listens unless told otherwise.
-    static let localPresets: [(name: String, url: String)] = [
-        ("oMLX", "http://localhost:8000/v1"),
-        ("Ollama", "http://localhost:11434/v1"),
-        ("LM Studio", "http://localhost:1234/v1"),
-    ]
+    /// Servers people run, and where each listens: oMLX where its own settings say, the
+    /// others where they listen unless told otherwise.
+    static var localPresets: [(name: String, url: String)] {
+        [
+            ("oMLX", OMLXSettings.read()?.url ?? OMLXSettings.standardURL),
+            ("Ollama", "http://localhost:11434/v1"),
+            ("LM Studio", "http://localhost:1234/v1"),
+        ]
+    }
+
+    /// The address a local key was taken from oMLX for. While set, the key goes to that
+    /// server only; a key typed in goes to whichever server is set, and clears it.
+    static let localKeyServerKey = "assistantLocalKeyServer"
+
+    /// The local key to send to a server: none when it was taken for another.
+    static func localKey(for base: URL?, keys: AIKeys = .shared, defaults: UserDefaults = .standard) -> String? {
+        guard let key = keys.key(account: AIKeys.local) else { return nil }
+        if let scope = defaults.string(forKey: localKeyServerKey), !scope.isEmpty, !sameServer(url(from: scope), base) { return nil }
+        return key
+    }
+
+    /// Whether an address is a server on this Mac.
+    static func isOnThisMac(_ url: URL?) -> Bool {
+        ["localhost", "127.0.0.1", "::1", "[::1]"].contains(url?.host?.lowercased() ?? "")
+    }
+
+    /// The preset an address is, counting localhost and 127.0.0.1 as the same Mac.
+    static func preset(for address: String) -> String? {
+        guard let url = url(from: address) else { return nil }
+        return localPresets.first { sameServer(Self.url(from: $0.url), url) }?.name
+    }
+
+    static func sameServer(_ a: URL?, _ b: URL?) -> Bool {
+        func loopback(_ host: String?) -> String? {
+            ["localhost", "127.0.0.1", "::1"].contains(host?.lowercased() ?? "") ? "localhost" : host?.lowercased()
+        }
+        guard let a, let b else { return false }
+        return a.scheme == b.scheme && loopback(a.host) == loopback(b.host) && a.port == b.port && a.path == b.path
+    }
 
     static func claudeUsesKey(_ defaults: UserDefaults = .standard) -> Bool {
         defaults.bool(forKey: claudeUsesKeyKey)
+    }
+
+    static func localCompact(_ defaults: UserDefaults = .standard) -> Bool {
+        !defaults.bool(forKey: localFullPromptKey)
     }
 
     static func localSeesPictures(_ defaults: UserDefaults = .standard) -> Bool {
@@ -278,5 +321,35 @@ extension AssistantSession {
             guard !words.isEmpty else { return id }
             return (words + (version.isEmpty ? [] : [version.joined(separator: ".")])).joined(separator: " ")
         }
+    }
+}
+
+/// What oMLX keeps in `~/.omlx/settings.json` that a client needs: where it listens (its
+/// menu bar app lets a person change the port, so 8000 is only where it starts) and the key
+/// it asks for.
+struct OMLXSettings: Equatable {
+    static let standardURL = "http://localhost:8000/v1"
+
+    var url: String
+    var key: String?
+
+    static func read(home: URL = FileManager.default.homeDirectoryForCurrentUser) -> OMLXSettings? {
+        let file = home.appending(path: ".omlx/settings.json")
+        guard let data = try? Data(contentsOf: file) else { return nil }
+        return parse(data)
+    }
+
+    static func parse(_ data: Data) -> OMLXSettings? {
+        guard let root = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { return nil }
+        let server = root["server"] as? [String: Any] ?? [:]
+        let port = (server["port"] as? NSNumber)?.doubleValue.whole ?? 8000
+        guard (1...65535).contains(port) else { return nil }
+        // A server listening everywhere is reached here on this Mac.
+        var host = server["host"] as? String ?? "127.0.0.1"
+        if ["", "0.0.0.0", "::"].contains(host) { host = "127.0.0.1" }
+        if host.contains(":") { host = "[\(host)]" }
+        let auth = root["auth"] as? [String: Any] ?? [:]
+        let key = (auth["api_key"] as? String).flatMap { $0.isEmpty ? nil : $0 }
+        return OMLXSettings(url: "http://\(host):\(port)/v1", key: key)
     }
 }

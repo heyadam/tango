@@ -12,6 +12,8 @@ public final class AssistantSession: Identifiable {
         public enum Kind: Equatable {
             case user
             case assistant
+            /// What the model thought before it answered, when it shows it.
+            case thought
             /// Something the assistant did to the document.
             case action
             case problem
@@ -37,6 +39,8 @@ public final class AssistantSession: Identifiable {
         public var team: AgentTeam?
         /// Where the time of the answer went, on the answer's last entry.
         public var timing: String?
+        /// How long a thought took, once it is over.
+        public var seconds: TimeInterval?
     }
 
     /// The edits one answer made, kept so they can be undone together from the chat.
@@ -232,6 +236,12 @@ public final class AssistantSession: Identifiable {
     @ObservationIgnored private var timing = AssistantTiming()
     /// The clock timings are read from; tests set their own.
     @ObservationIgnored var now: () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }
+    /// The chat, model and instructions last warmed up, so typing on does not ask again.
+    @ObservationIgnored private var warmed: WarmKey?
+    /// The warm-up being read, to give up if the chat is.
+    @ObservationIgnored private var warming: Task<Void, Never>?
+    /// When the thought being written began; nil when none is.
+    @ObservationIgnored private var thoughtBegan: TimeInterval?
     /// Set by Stop: the queue then waits for the person instead of going out by itself.
     @ObservationIgnored private var holdsQueue = false
 
@@ -474,7 +484,7 @@ public final class AssistantSession: Identifiable {
         let message = AssistantMessage.make(next.text, references: next.references, selection: notesSelection, store: store)
         entries.append(Entry(kind: .user, text: next.text, chips: next.chips))
         isWorking = true
-        status = "Thinking…"
+        status = waitingStatus
         timing = AssistantTiming(waitingFor: model.provider.waitName)
         timing.enter(.waiting, at: now())
         turnBefore = nil
@@ -537,6 +547,7 @@ public final class AssistantSession: Identifiable {
     /// Stops the answer in progress.
     public func stop() {
         stops &+= 1
+        endThought()
         for team in teams { team.stopAll() }
         guard isWorking else { return }
         holdsQueue = true
@@ -577,6 +588,8 @@ public final class AssistantSession: Identifiable {
     /// conversation over with the model.
     public func close() {
         for team in teams { team.close() }
+        endThought()
+        coolDown()
         chat += 1
         starting?.cancel()
         starting = nil
@@ -594,7 +607,10 @@ public final class AssistantSession: Identifiable {
     /// Only the line is stopped here. A batch still being built is settled by `close` or
     /// `newChat`, which everything that lets a chat go calls first: settling ends an undo
     /// step, which must not happen at whatever moment the last reference is let go.
-    isolated deinit { stopLine() }
+    isolated deinit {
+        warming?.cancel()
+        stopLine()
+    }
 
     /// Whether a batch is being built, holding the store's transaction open.
     var isBuilding: Bool { liveStart != nil || !liveEdits.isEmpty }
@@ -615,6 +631,8 @@ public final class AssistantSession: Identifiable {
     public func newChat() {
         for team in teams { team.close() }
         teams = []
+        thoughtBegan = nil
+        coolDown()
         chat += 1
         starting?.cancel()
         starting = nil
@@ -668,6 +686,51 @@ public final class AssistantSession: Identifiable {
 
     // MARK: The line to the model
 
+    /// The instructions a chat starts with. A warm-up must send exactly these, or the server
+    /// has read the wrong start.
+    private func systemPrompt(agents: Bool) -> String {
+        AssistantPrompt.system(
+            registry: store.registry, components: store.fullDocument.components, agents: agents,
+            compact: model.provider == .local && AssistantSettings.localCompact()
+        )
+    }
+
+    /// While the person types the first message to a local model, has the server read the
+    /// instructions, which is most of the wait for its first word. Once per chat and set of
+    /// instructions; after the first message the server already has them.
+    public func warmUp() {
+        guard model.provider == .local, transport == nil, starting == nil, !isWorking, entries.isEmpty else { return }
+        // Asked on every keystroke, so what the instructions are made from is compared
+        // before they are written out.
+        let key = WarmKey(
+            chat: chat, model: model.id, agents: agents, compact: AssistantSettings.localCompact(),
+            components: store.fullDocument.components, library: store.registry.library.count
+        )
+        guard warmed != key else { return }
+        warmed = key
+        warming?.cancel()
+        let line = makeTransport?() ?? AssistantProvider.transport(for: model)
+        warming = line.warm(systemPrompt: systemPrompt(agents: agents), agents: agents)
+    }
+
+    /// Gives up a warm-up still running, when its chat, model or window is let go, so the
+    /// server is not kept reading instructions no one will send.
+    private func coolDown() {
+        warming?.cancel()
+        warming = nil
+        warmed = nil
+    }
+
+    /// What a chat's instructions are made from, to warm them once.
+    struct WarmKey: Equatable {
+        var chat: Int
+        var model: String
+        var agents: Bool
+        var compact: Bool
+        var components: [ComponentDefinition]
+        var library: Int
+    }
+
     private func connect() async -> Bool {
         if transport != nil, starting == nil {
             guard credentials(model) != transportCredentials else { return true }
@@ -700,7 +763,7 @@ public final class AssistantSession: Identifiable {
             self.status = ""
         }
         let leads = agents
-        let prompt = AssistantPrompt.system(registry: store.registry, components: store.fullDocument.components, agents: leads)
+        let prompt = systemPrompt(agents: leads)
         let model = self.model.rawValue
         let task = Task { [weak self] in
             do {
@@ -715,7 +778,7 @@ public final class AssistantSession: Identifiable {
                 if self.fast { start["fast"] = true }
                 if leads { start["agents"] = true }
                 transport.send(start)
-                self.status = "Thinking…"
+                self.status = self.waitingStatus
                 return true
             } catch {
                 guard let self, self.transport === transport else { return false }
@@ -734,6 +797,7 @@ public final class AssistantSession: Identifiable {
         switch message["type"] as? String {
         case "text":
             guard let delta = message["delta"] as? String else { return }
+            endThought()
             timing.enter(.answering, at: now())
             if let last = entries.indices.last, entries[last].kind == .assistant {
                 entries[last].text += delta
@@ -743,8 +807,24 @@ public final class AssistantSession: Identifiable {
             status = ""
         case "thinking":
             timing.enter(.thinking, at: now())
+            // Asked to stop: a second Stop closes the line only while this still says so.
+            if status != Self.stopping { status = "Thinking…" }
+        case "thought":
+            // Thoughts that arrive after Stop are not shown: the answer is being given up.
+            guard status != Self.stopping, let delta = message["delta"] as? String, !delta.isEmpty else { return }
+            if thoughtBegan != nil, let last = entries.indices.last, entries[last].kind == .thought {
+                entries[last].text += delta
+            } else {
+                // A thought starts once it has words: blank lines before it are not one.
+                guard !delta.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+                endThought()
+                thoughtBegan = now()
+                entries.append(Entry(kind: .thought, text: String(delta.drop { $0.isNewline })))
+            }
+            timing.enter(.thinking, at: now())
             status = "Thinking…"
         case "tool_start":
+            endThought()
             // The call is being written: say so now rather than when it is finished.
             let name = message["name"] as? String ?? ""
             timing.enter(name == "edit_document" ? .writingChanges : .planning, at: now())
@@ -772,6 +852,8 @@ public final class AssistantSession: Identifiable {
             closeLiveTransaction()
         case "tool_call":
             guard let id = message["id"] as? String, let name = message["name"] as? String else { return }
+            // A line that sends calls whole, with no start, ends the thought here.
+            endThought()
             let input = message["input"] as? [String: Any] ?? [:]
             timing.enter(["view_prototype", "interact_prototype"].contains(name) ? .looking : .applying, at: now())
             // Work handed to agents is answered when they have finished, not now.
@@ -817,6 +899,7 @@ public final class AssistantSession: Identifiable {
         case "error":
             report(message["message"] as? String ?? "Something went wrong.")
         case "done":
+            endThought()
             settleLive()
             isWorking = false
             finishedAnswers += 1
@@ -838,6 +921,23 @@ public final class AssistantSession: Identifiable {
         default:
             break
         }
+    }
+
+    // MARK: Thoughts
+
+    /// What is said before the first word. A model on this Mac reads the whole request
+    /// before it can think, which is most of the wait.
+    var waitingStatus: String {
+        model.provider == .local ? "Reading the request…" : "Thinking…"
+    }
+
+    /// Closes the thought being written, if one is, with how long it took.
+    private func endThought() {
+        guard let began = thoughtBegan else { return }
+        thoughtBegan = nil
+        guard let index = entries.lastIndex(where: { $0.kind == .thought }) else { return }
+        entries[index].text = entries[index].text.trimmingCharacters(in: .whitespacesAndNewlines)
+        entries[index].seconds = max(0, now() - began)
     }
 
     // MARK: Building as the model writes
@@ -938,6 +1038,7 @@ public final class AssistantSession: Identifiable {
     }
 
     private func report(_ problem: String) {
+        endThought()
         let signedOut = Self.isSignInProblem(problem)
         if signedOut, model.provider == .claude, AssistantSettings.claudeUsesKey() {
             entries.append(Entry(kind: .problem, text: "Claude refused the API key. Check it in Settings (Command-comma)."))
