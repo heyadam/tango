@@ -137,10 +137,19 @@ extension DocumentStore {
         case PatchKind.pad:
             let type = document.graph.node(target.node).flatMap { registry.ports(for: $0).input(target.port)?.type }
             if type == .point { return "value" }
-            return id.hasSuffix("y") || id.contains("height") ? "y" : "x"
+            return Self.namesY(target.port) ? "y" : "x"
         default:
             return "value"
         }
+    }
+
+    /// Whether an input is the Y of something: `y`, `offset.y`, `positionY`, `height`; not
+    /// `opacity` or `delay`, which only end in the letter.
+    static func namesY(_ port: String) -> Bool {
+        let lower = port.lowercased()
+        if lower == "y" || lower.hasSuffix(".y") || lower.hasSuffix("_y") || lower.contains("height") { return true }
+        // A capital Y ending a name in camel case: positionY, shadowOffsetY.
+        return port.count > 1 && port.hasSuffix("Y") && port.dropLast().last?.isLowercase == true
     }
 
     /// A new control's own values, from the input it drives first: that input's value, and a

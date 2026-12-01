@@ -359,11 +359,25 @@ struct SketchChanges {
 
             /// An input's value: its own, or what a control cabled into it gives (a Spring
             /// Editor's Response, a Curve Editor's curve), so tuning a design tool is a change.
+            /// A control that passes on what its own input is fed (a Value Graph in the cable,
+            /// a slider fed from another) is followed back to the control that sets the value.
             func input(_ port: String, of node: PatchNode, in side: Side) -> Value? {
                 guard let cable = side.graph.connections.first(where: { $0.to.node == node.id && $0.to.port == port }),
-                      let control = side.nodes[cable.from.node], PatchKind.controls.contains(control.kind)
+                      side.nodes[cable.from.node].map({ PatchKind.controls.contains($0.kind) }) == true
                 else { return node.inputs[port] }
-                return registry.outputsAlone(of: control)[cable.from.port]
+                var output = cable.from
+                var seen: Set<NodeID> = []
+                while seen.insert(output.node).inserted, let control = side.nodes[output.node] {
+                    // The output passes on the input of the same name, when that is fed by
+                    // another control.
+                    if let feed = side.graph.connections.first(where: { $0.to.node == control.id && $0.to.port == output.port }),
+                       side.nodes[feed.from.node].map({ PatchKind.controls.contains($0.kind) }) == true {
+                        output = feed.from
+                        continue
+                    }
+                    return registry.outputsAlone(of: control)[output.port]
+                }
+                return side.nodes[output.node].flatMap { registry.outputsAlone(of: $0)[output.port] }
             }
             func numbers(of node: PatchNode, in side: Side) -> [String: String] {
                 func number(_ port: String, _ fallback: Double) -> Double { input(port, of: node, in: side)?.numberValue ?? fallback }

@@ -466,4 +466,16 @@ import SwiftUI
         #expect(store.document.graph.node(slider)?.inputs["value"] != .number(0.9))
         #expect(store.document.graph.node(color)?.inputs["value"] == .color(.black))
     }
+
+    @Test func anXYPadDrivesYOnlyForInputsNamedForIt() {
+        for port in ["y", "offset.y", "positionY", "shadowOffsetY", "height"] { #expect(DocumentStore.namesY(port), "\(port)") }
+        for port in ["x", "opacity", "delay", "velocity", "intensity", "width", "Y1"] { #expect(!DocumentStore.namesY(port), "\(port)") }
+    }
+
+    @Test func aToolWrittenWithoutANameOrControlsStillOpens() throws {
+        let json = #"{"nodes":[],"connections":[],"tools":[{"id":"3E3B5D5A-8B0B-4D6A-9C61-2F1D0B5B1A11"}]}"#
+        let graph = try JSONDecoder().decode(Graph.self, from: Data(json.utf8))
+        #expect(graph.tools.first?.name == "Tool")
+        #expect(graph.tools.first?.controls.isEmpty == true)
+    }
 }

@@ -254,6 +254,15 @@ public struct DesignTool: Codable, Hashable, Sendable, Identifiable {
         self.name = name
         self.controls = controls
     }
+    private enum CodingKeys: String, CodingKey { case id, name, controls }
+
+    /// A tool written by hand may leave out its name or controls; it still opens.
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
+        name = try container.decodeIfPresent(String.self, forKey: .name) ?? "Tool"
+        controls = try container.decodeIfPresent([NodeID].self, forKey: .controls) ?? []
+    }
 }
 
 /// A set of patches and the cables between them. Kept as its own type so a component can

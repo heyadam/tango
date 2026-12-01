@@ -127,6 +127,8 @@ struct ControlRow: View {
                 control
             }
         }
+        // A row taken away mid-drag (an undo, the assistant) ends its drag.
+        .onDisappear { if dragging { editing(false) } }
         .contextMenu {
             Button("Show in Graph") { store.show(node.id) }
             Button("Remove and Keep Value") { store.removeControl(node.id, keepValue: true) }
@@ -289,6 +291,8 @@ struct XYPad: View {
     let onEditing: (Bool) -> Void
     let onChange: (Point2) -> Void
     @State private var active = false
+    /// Resets when the drag ends or is cut off, which `onEnded` does not hear of.
+    @GestureState private var held = false
 
     var body: some View {
         GeometryReader { geometry in
@@ -305,17 +309,22 @@ struct XYPad: View {
                 Circle().fill(.tint).frame(width: 12, height: 12).position(x: x, y: y)
             }
             .contentShape(Rectangle())
-            .gesture(DragGesture(minimumDistance: 0).onChanged { drag in
+            .gesture(DragGesture(minimumDistance: 0).updating($held) { _, state, _ in state = true }.onChanged { drag in
                 if !active { active = true; onEditing(true) }
                 let fx = (drag.location.x / max(size.width, 1)).clampedFinite(0...1)
                 let fy = (drag.location.y / max(size.height, 1)).clampedFinite(0...1)
                 onChange(Point2(x: Self.round(low.x + (high.x - low.x) * fx), y: Self.round(low.y + (high.y - low.y) * fy)))
-            }.onEnded { _ in
-                active = false
-                onEditing(false)
             })
         }
         .aspectRatio(1.6, contentMode: .fit)
+        .onChange(of: held) { _, now in finish(now) }
+        .onDisappear { finish(false) }
+    }
+
+    private func finish(_ stillHeld: Bool) {
+        guard !stillHeld, active else { return }
+        active = false
+        onEditing(false)
     }
 
     private static func fraction(_ v: Double, _ a: Double, _ b: Double) -> Double { b == a ? 0.5 : ((v - a) / (b - a)).clampedFinite(0...1) }
@@ -361,6 +370,8 @@ struct BezierEditor: View {
     let onEditing: (Bool) -> Void
     let onChange: (CubicBezier) -> Void
     @State private var held: Int?
+    /// Resets when the drag ends or is cut off, which `onEnded` does not hear of.
+    @GestureState private var dragging = false
 
     var body: some View {
         GeometryReader { geometry in
@@ -388,7 +399,7 @@ struct BezierEditor: View {
                 }
             }
             .contentShape(Rectangle())
-            .gesture(DragGesture(minimumDistance: 0).onChanged { drag in
+            .gesture(DragGesture(minimumDistance: 0).updating($dragging) { _, state, _ in state = true }.onChanged { drag in
                 let handle = held ?? (hypot(drag.startLocation.x - first.x, drag.startLocation.y - first.y)
                     <= hypot(drag.startLocation.x - second.x, drag.startLocation.y - second.y) ? 0 : 1)
                 if held == nil {
@@ -401,12 +412,17 @@ struct BezierEditor: View {
                 if handle == 0 { next = CubicBezier(x1: x, y1: y, x2: bezier.x2, y2: bezier.y2) }
                 else { next = CubicBezier(x1: bezier.x1, y1: bezier.y1, x2: x, y2: y) }
                 onChange(next)
-            }.onEnded { _ in
-                held = nil
-                onEditing(false)
             })
         }
         .aspectRatio(1.6, contentMode: .fit)
+        .onChange(of: dragging) { _, now in finish(now) }
+        .onDisappear { finish(false) }
+    }
+
+    private func finish(_ stillHeld: Bool) {
+        guard !stillHeld, held != nil else { return }
+        held = nil
+        onEditing(false)
     }
 
     private static func place(_ x: Double, _ y: Double, _ size: CGSize) -> CGPoint {
