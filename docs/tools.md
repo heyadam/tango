@@ -6,7 +6,7 @@ Built outside the spec, like the assistant. A **design tool** is a small panel o
 
 ## Controls are patches
 
-- Each control is a real patch in the Controls category (`PatchCategory.control`, kinds in `PatchKind.controls`, definitions in `Sources/PaperEngine/ControlPatches.swift`), drawn in mint, a card color no other patch has (`EditorColors.Patch.control`), and cabled into the inputs it drives. Its range and choices are its own inputs. So tools save with the document, undo, run on the iPhone player, and any patch or extension works with them with no second system.
+- Each control is a real patch in the Controls category (`PatchCategory.control`, kinds in `PatchKind.controls`, definitions in `Sources/PaperEngine/ControlPatches.swift`), drawn in orange, a card color no other patch has (`EditorColors.Patch.control`), and cabled into the inputs it drives. Its range and choices are its own inputs. So tools save with the document, undo, run on the iPhone player, and any patch or extension works with them with no second system.
 
 | kind | inputs (default) | outputs |
 |---|---|---|

@@ -16,7 +16,7 @@ enum PatchStyle {
 
     /// A patch's role, which its card's color says (Origami's scheme): gray processing,
     /// purple providers that bring values in, blue consumers that send them out to views
-    /// or out of a component, green loops; and mint for the controls of a design tool.
+    /// or out of a component, green loops; and orange for the controls of a design tool.
     enum NodeTone {
         case neutral
         case provider
