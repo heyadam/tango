@@ -34,18 +34,19 @@ A good gallery example:
 |---|---|
 | `AGENTS.md` ("Views are patches", "How the engine works"), then `docs/engine-and-patches.md` (the same two sections, continued, and "Gallery examples") and `docs/screens-and-flows.md` | the model. Skip the rest unless a section below sends you there |
 | `Sources/PaperGallery/ExampleStyle.swift` | the shared look: sizes, palette, `text`, `symbol`, `header`, `hint`, `button`, `roundButton`, `avatar`, `scene` |
-| `Sources/PaperGallery/Samples.swift`, lines 1–130 | `SampleDocuments.Builder`: `add`, `attach`, `interaction`, `view`, `property`, `connect`, `note` |
-| `Sources/PaperGallery/Patterns.swift`, `signIn()` and `screenFlow()`, then `Gallery.items` at the end | two finished examples to copy the shape of, and the list you add to |
+| `Sources/PaperGallery/Builder.swift` | `SampleDocuments.Builder`: `add`, `attach`, `interaction`, `view`, `property`, `connect`, `note`, `tool` |
+| `Sources/PaperGallery/CardSample.swift`, `Sources/PaperGallery/ScreenFlowSample.swift`, and `Sources/PaperGallery/Gallery.swift` | two finished examples to copy the shape of, and the `Gallery.items` list you add to |
 | `Tests/PaperEngineTests/ShowcaseTests.swift`, the first 50 lines | how a test plays an example |
 | The output of `swift run papertool reference` | **every patch kind with its exact port ids, every view property, every shelf component and template, icons and fonts.** Save it to a file and search it, rather than guessing a port name |
 
 Read more only when your idea needs it:
 
-- iOS components (Toggle, Tab Bar, List Row, Sheet…): `Sources/PaperGallery/Samples.swift`,
-  `controls()`, and `Builder.place` / `Builder.wire` in `Library/ComponentLibrary.swift`.
-- A JavaScript patch: `nowPlaying()` in `Sources/PaperGallery/MarqueeSamples.swift` (search
+- iOS components (Toggle, Tab Bar, List Row, Sheet…): `Sources/PaperGallery/Library/SystemKitSample.swift`,
+  `ScreenFlowSample.swift`, and `Builder.place` / `Builder.wire` in `Library/ComponentLibrary.swift`.
+- A JavaScript patch: `nowPlaying()` in `Sources/PaperGallery/NowPlayingSample.swift` (search
   `PatchKind.javascript`).
-- A shader or glass: "Shader views" in `docs/rendering.md`, and `Sources/PaperGallery/ShaderSamples.swift`.
+- A shader or glass: "Shader views" in `docs/rendering.md`, and `Sources/PaperGallery/HoloCardSample.swift`
+  or `Sources/PaperGallery/NowPlayingSample.swift`.
 
 Do **not** read or change the engine, the renderer, the editor or other examples to make
 yours work. If the engine cannot do what you want, change the idea, or stop and report the
@@ -76,10 +77,11 @@ gap (see "When to stop").
    `.point` or `.size`) → the property. One spring can drive many transitions; that is
    the house style ("one spring moves everything together").
 8. A loop repeats a view: an array into a view's input makes one copy per value. The loop
-   must reach the view that should repeat as a whole (see `searchList()`'s "Every Row").
+   must reach the view that should repeat as a whole (see `recipe()` in
+   `Sources/PaperGallery/RecipeSample.swift`).
 9. Several screens: `Layer.newPage(name:)` pages inside a `.screen` named "Device"; a
-   `navigate` patch attached to a page with `go` from a Tap, and `navigateBack`. See
-   `screenFlow()`.
+   `navigate` patch attached to a page with `go` from a Tap (using `Navigation.Style.*.rawValue`),
+   and `navigateBack`. See `screenFlow()` in `Sources/PaperGallery/ScreenFlowSample.swift`.
 10. The runtime is deterministic and has no clock. A test sends touches and ticks frames.
     Nothing does network or device work in a test or a gallery picture.
 
@@ -87,11 +89,13 @@ gap (see "When to stop").
 
 ### 1. Pick the idea and its section
 
-`GalleryItem.Section`: `.patterns` (one reusable solution, a few views), `.examples` (a
-whole little workflow), `.showcase` (polished: shaders, glass and motion together). Most new
-items are patterns. Write the card's title (two to four words) and summary (one sentence
-saying what the person will see) before you write code. Check `Gallery.items` so you do not
-repeat an existing idea.
+`GalleryItem.Section` has two sections: `.showcase` (polished prototypes where shaders, glass,
+3D, AI and motion work together) and `.patterns` (one reusable solution, a few views). The
+gallery is intentionally small and curated: **a new item must either replace an existing item
+or cover a capability none of the current items demonstrates.** Write the card's title (two to
+four words) and summary (one sentence saying what the person will see) before you write code.
+Check `Gallery.items` in `Sources/PaperGallery/Gallery.swift` so you do not repeat an existing
+idea.
 
 ### 2. Write the builder in its own file
 
@@ -155,7 +159,7 @@ before you rely on it: that list is the truth.)
 
 ### 3. Add it to the gallery
 
-Append a `GalleryItem` to `Gallery.items` in `Sources/PaperGallery/Patterns.swift`, in its
+Append a `GalleryItem` to `Gallery.items` in `Sources/PaperGallery/Gallery.swift`, in its
 section's group:
 
 ```swift
@@ -219,8 +223,8 @@ after a tap on the field. Hover: see `aRestingPointerLiftsTheButton` in `Pattern
 - **Gestures.** `tap` (`taps: 2` for a double tap), `longPress`, `pan` (`translation`,
   `velocity`, `ended`; `direction` to share a scroll view), `swipe` (`left`, `right`…),
   `pinch` and `rotation` (together they move, zoom and turn), `hover`, `textInput` on a text
-  field. A pan released with a spring that settles open or closed is the classic pattern
-  (see `sheet()` in `Samples.swift`).
+  field. A pan released with a spring that settles back is the classic pattern
+  (see `holoCard()` in `HoloCardSample.swift` and `productScene()` in `ProductSceneSample.swift`).
 - **Frame outputs.** Every view patch can output its laid-out `frameX`, `frameY`,
   `frameWidth`, `frameHeight` (one frame late), for following a view or measuring text.
 - **Screens and flows.** Push, Modal, Fade, Instant and Morph (views with the same name on
@@ -269,7 +273,8 @@ The graph is half of what an example teaches. Rules:
   the one color things that act are drawn in `S.accent`, a few others for pictures (`coral`,
   `amber`, `sage`, `sky`, `plum`, `rose`, `teal`).
 - `S.margin` (20) at the sides, `S.header("Kicker", "Title")` at the top, `S.hint("…")` near
-  the bottom saying what to try (it takes no touches, so it never blocks one).
+  the bottom saying what to try (use `S.pointing(mac:touch:)` when wording differs between
+  mouse and touch; the hint takes no touches, so it never blocks one).
 - For a picture use `S.scene(…)` (drawn with views). No image files.
 - Text sizes: 34/700 for a title, 17 for body, 15 or 13 for secondary.
 - Real words: names, places, times, prices. Keep to a few views; a person must be able to
@@ -327,8 +332,9 @@ That rewrites **every** file in `Examples/` with new ids. Keep only your new fil
 - Do not add files to `Sources/PaperGallery/Media` or assets to the item unless the idea is
   about media; examples draw their pictures with views.
 - Keep the example offline: no `networkRequest` to a real address, no AI patches that need a
-  key. (`apple-on-device` models are allowed only in showcase items, and need a test that
-  skips when the model is missing; see `OnDeviceChatTests`.)
+  key. (`apple-on-device` models are allowed only in showcase items, and need a fake-host test
+  plus a live test that skips when the model is missing; see `OnDeviceChatTests`,
+  `RecipeExampleTests` and `AppleIntelligenceTests`.)
 
 ## When to stop and ask
 

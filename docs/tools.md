@@ -70,4 +70,4 @@ Each slider step hands the runtime a new document. When only stored values of th
 swift run papertool editor card out.png --tools tools.png --viewer row.png
 ```
 
-The Card example (`card`) has a tool: its opening spring, corners and dimming.
+Two gallery examples ship with design tools: `card` (opening spring, corners and dimming) and `product` (Speaker finish, roughness, metalness and glass IOR).
