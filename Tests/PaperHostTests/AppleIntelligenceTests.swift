@@ -3,6 +3,7 @@ import FoundationModels
 import Testing
 import Translation
 import PaperEngine
+import PaperGallery
 import PaperModel
 @testable import PaperHost
 
@@ -139,6 +140,29 @@ import PaperModel
         #expect(error.isEmpty, "\(error)")
         let answer = host.runtime.outputValue(PortRef(node: ai, port: "text"))?.textValue ?? ""
         #expect(!answer.isEmpty)
+    }
+
+    @Test(.enabled(if: modelIsHere, "Apple Intelligence is not on in this Mac"))
+    func theRecipeShowcaseStreamsFromTheOnDeviceModel() async throws {
+        let example = SampleDocuments.recipe()
+        let host = PrototypeHost(package: DocumentPackage(document: example.document))
+        let chip = Point2(x: ExampleStyle.margin + 40, y: SampleDocuments.Recipe.chipsY + 17)
+        host.send(.touchDown(chip))
+        host.step(dt: 1 / 60)
+        host.send(.touchUp(chip))
+        host.step(dt: 1 / 60)
+        host.step(dt: 1 / 60)
+        let deadline = Date().addingTimeInterval(60)
+        while Date() < deadline {
+            host.step(dt: 1 / 60)
+            if host.runtime.outputValue(PortRef(node: example.generate, port: "loading")) == .bool(false) { break }
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        let error = host.runtime.outputValue(PortRef(node: example.generate, port: "error"))?.textValue ?? ""
+        #expect(error.isEmpty, "\(error)")
+        let title = host.runtime.resolved.find(example.recipeTitle)?.value(.text).textValue ?? ""
+        #expect(!title.isEmpty)
+        #expect(host.runtime.resolved.find(example.recipeContent) != nil)
     }
 
     @Test func translationRunsOnTheDeviceWhereTheLanguagesAre() async throws {

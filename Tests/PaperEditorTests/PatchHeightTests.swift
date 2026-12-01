@@ -11,7 +11,7 @@ import PaperFixtures
 /// must be what the Patch Editor draws, or patches placed automatically overlap.
 @Suite struct PatchHeightTests {
     /// Views with published ports, scroll views, components and shaders, among others.
-    nonisolated static let examples = ["card", "list", "kit", "lens", "aurora", "flow", "people", "carousels"]
+    nonisolated static let examples = ["card", "list", "kit", "lens", "aurora", "flow", "people", "carousels", "recipe"]
 
     private static func document(for id: String) throws -> DocumentPackage {
         switch id {

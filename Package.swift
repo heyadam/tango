@@ -83,7 +83,7 @@ let package = Package(
         ),
         .testTarget(
             name: "PaperHostTests",
-            dependencies: ["PaperHost", "PaperEngine", "PaperModel"],
+            dependencies: ["PaperHost", "PaperEngine", "PaperGallery", "PaperModel"],
             swiftSettings: [.defaultIsolation(MainActor.self)]
         ),
         .testTarget(

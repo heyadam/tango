@@ -29,6 +29,8 @@ public enum Gallery {
     public static let items: [GalleryItem] = [
         GalleryItem(id: "chat", title: "On-Device Chat", summary: "A chat answered by Apple's model on this device: answers stream in, the chat is kept, and the composer glows while it thinks.",
                     section: .showcase, fileName: "OnDeviceChat") { SampleDocuments.onDeviceChat().document },
+        GalleryItem(id: "recipe", title: "Recipe from What You Have", summary: "Type ingredients or tap a chip: Apple's on-device model streams a structured recipe card with cook time, ingredients and steps.",
+                    section: .showcase, fileName: "Recipe") { SampleDocuments.recipe().document },
         GalleryItem(id: "player", title: "Now Playing", summary: "A music player alive while it plays: a shader mesh of light, a shimmering cover and glass controls, all following one spring.",
                     section: .showcase, fileName: "NowPlaying") { SampleDocuments.nowPlaying().document },
         GalleryItem(id: "holo", title: "Holographic Card", summary: "Drag the card to tilt it: its foil shader slides a rainbow and moves the glare, and it settles back with a spring.",
