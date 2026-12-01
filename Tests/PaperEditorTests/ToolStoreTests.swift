@@ -2,6 +2,7 @@ import AppKit
 import Foundation
 import Testing
 import PaperEngine
+import PaperGallery
 import PaperModel
 @testable import PaperEditor
 
@@ -242,5 +243,34 @@ import PaperModel
         #expect(range.fit(0.34) == 0.3)
         #expect(range.fit(7) == 1)
         #expect(range.fit(.nan) == 0)
+    }
+}
+
+/// What a slider step costs the store, the other half of `ControlLatencyTests`: a value
+/// changed `interactive`, which settles nothing when only values moved.
+@MainActor
+@Suite struct ControlStoreLatencyTests {
+    @Test func aSliderStepIsCheapForTheStore() throws {
+        let environment = ProcessInfo.processInfo.environment
+        let steps = environment["ENGINE_PERF"] != nil ? 120 : 10
+        var lines: [(String, Double)] = []
+        for item in Gallery.items {
+            let store = DocumentStore(package: DocumentPackage(document: item.make()))
+            let view = store.document.screen.children.first.flatMap { store.viewNode(for: $0.id) }
+            let slider = try #require(store.addControl(PatchKind.slider, to: nil, drives: view.map { [PortRef(node: $0.id, port: "opacity")] } ?? []))
+            let clock = ContinuousClock()
+            let elapsed = clock.measure {
+                for step in 0..<steps {
+                    store.setLiteral(.number(Double(step % 100) / 100), node: slider, port: "value", interactive: true)
+                }
+                store.endInteractive("Change Slider")
+            }
+            lines.append((item.id, (Double(elapsed.components.seconds) * 1e6 + Double(elapsed.components.attoseconds) / 1e12) / Double(steps)))
+        }
+        if environment["ENGINE_PERF"] != nil {
+            let worst = lines.max { $0.1 < $1.1 }!
+            print("CONTROL_STORE worst \(worst.0) \(Int(worst.1)) us: " + lines.map { "\($0.0) \(Int($0.1))" }.joined(separator: ", "))
+        }
+        #expect(lines.allSatisfy { $0.1 < 50_000 }, "\(lines.filter { $0.1 >= 50_000 })")
     }
 }

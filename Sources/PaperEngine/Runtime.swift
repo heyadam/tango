@@ -517,10 +517,77 @@ public final class Runtime {
     /// Switch stays on and a spring keeps moving while the graph is rewired.
     public func update(document: Document) {
         guard document != self.document else { return }
+        // A slider in the Tools panel changes one stored value many times a second. When
+        // that is all that changed, only the patches it is on are made again.
+        if !compilesWhole, let changed = Self.literalChanges(from: self.document, to: document), updateLiterals(changed) {
+            self.document = document
+            needsFrame = true
+            return
+        }
         self.document = document
         expanded = ComponentExpansion.expand(document)
         compile(keepingState: true)
         needsFrame = true
+    }
+
+    /// For tests: every update compiles the whole document, as the quick way is checked against.
+    var compilesWhole = false
+
+    /// Patches whose stored values say something about the shape of what runs, rather than
+    /// a value passed along: a change to one of them is compiled whole.
+    private static let shapedByValues: Set<String> = [
+        PatchKind.view, PatchKind.componentInput, PatchKind.componentOutput, PatchKind.component,
+        PatchKind.layerProperty, "broadcast", "receive",
+    ]
+
+    /// The patches of the screen's graph whose stored values are all that differs between
+    /// the two documents; nil when anything else differs too.
+    private static func literalChanges(from old: Document, to new: Document) -> [PatchNode]? {
+        guard old.graph.nodes.count == new.graph.nodes.count, old.graph.connections == new.graph.connections else { return nil }
+        var changed: [PatchNode] = []
+        for (a, b) in zip(old.graph.nodes, new.graph.nodes) where a != b {
+            guard a.id == b.id, a.kind == b.kind, !shapedByValues.contains(a.kind),
+                  a.kind != PatchKind.picker || a.inputs["options"] == b.inputs["options"] else { return nil }
+            var plain = a
+            plain.inputs = b.inputs
+            guard plain == b else { return nil }
+            changed.append(b)
+        }
+        guard !changed.isEmpty else { return nil }
+        var rest = old
+        rest.graph = new.graph
+        return rest == new ? changed : nil
+    }
+
+    /// Gives each of these patches its new stored values, in the expanded graph and as it
+    /// runs, and has it evaluated again. False, changing nothing, when one of them does not
+    /// run as it is written (it was expanded into something else).
+    private func updateLiterals(_ changed: [PatchNode]) -> Bool {
+        var places: [(expanded: Int, compiled: Int)] = []
+        for node in changed {
+            guard let e = expanded.graph.nodes.firstIndex(where: { $0.id == node.id }),
+                  let c = indexByID[node.id], nodes[c].kind == node.kind, nodes[c].ports.inputs.count == nodes[c].sources.count
+            else { return false }
+            var written = expanded.graph.nodes[e]
+            written.inputs = node.inputs
+            guard written == node else { return false }
+            places.append((e, c))
+        }
+        for (node, place) in zip(changed, places) {
+            expanded.graph.nodes[place.expanded] = node
+            let old = nodes[place.compiled]
+            let sources: [Source] = zip(old.ports.inputs, old.sources).map { port, source in
+                if case .literal = source { return .literal(registry.literal(for: port, of: node)) }
+                return source
+            }
+            nodes[place.compiled] = CompiledNode(
+                id: old.id, kind: old.kind, valueType: old.valueType, role: old.role, ports: old.ports, sources: sources,
+                pulseOutputs: old.pulseOutputs, script: old.script, repeatsLayer: old.repeatsLayer, frameSlot: old.frameSlot
+            )
+            // Evaluated once more, as every patch is after an edit.
+            lastInputs[place.compiled] = nil
+        }
+        return true
     }
 
     /// Replaces the patch definitions, as when an extension is installed, updated or
