@@ -98,3 +98,37 @@ import PaperModel
         #expect(store.document.screen.flattened.first { $0.name == "Card" }?.value(.cornerRadius) == .number(16))
     }
 }
+
+@MainActor
+@Suite struct ToolboxDesignToolReviewTests {
+    func edit(_ store: DocumentStore, _ operations: [[String: Any]]) -> [String] {
+        let result = AssistantToolbox(store: store).call("edit_document", input: ["operations": operations])
+        let answer = (try? JSONSerialization.jsonObject(with: Data(result.text.utf8))) as? [String: Any] ?? [:]
+        return (answer["errors"] as? [[String: Any]] ?? []).compactMap { $0["error"] as? String }
+    }
+
+    @Test func aControlThatCannotGoInIsRefusedAndAGraphNeverRewires() {
+        let store = DocumentStore()
+        #expect(edit(store, [
+            ["op": "add_view", "kind": "view", "name": "Card", "ref": "card"],
+            ["op": "add_patch", "kind": "spring", "ref": "a", "name": "A"],
+            ["op": "add_patch", "kind": "spring", "ref": "b", "name": "B"],
+            ["op": "connect", "from": "a", "output": "value", "to": "card", "input": "opacity"],
+            ["op": "connect", "from": "b", "output": "value", "to": "card", "input": "scale"],
+        ]) == [])
+        let before = store.document
+        let errors = edit(store, [
+            ["op": "add_design_tool", "name": "T", "controls": [["kind": "slider", "drives": [["to": "card", "input": "fill"]]]]],
+            ["op": "add_design_tool", "name": "T", "controls": [["kind": "graph", "drives": [["to": "card", "input": "opacity"], ["to": "card", "input": "scale"]]]]],
+            ["op": "add_design_tool", "name": "T", "controls": [["kind": "graph", "from": ["from": "b", "output": "value"], "drives": [["to": "card", "input": "opacity"]]]]],
+            ["op": "add_design_tool", "name": "T", "controls": [["kind": "graph", "from": ["from": "b", "output": "value"], "drives": [["to": "card", "input": "cornerRadius"]]]]],
+        ])
+        #expect(errors.count == 4, "\(errors)")
+        #expect(errors.first?.contains("gives a number") == true)
+        #expect(store.document == before)
+        // Watching what is there is fine.
+        #expect(edit(store, [["op": "add_design_tool", "name": "T", "controls": [
+            ["kind": "graph", "from": ["from": "a", "output": "value"], "drives": [["to": "card", "input": "opacity"]]],
+        ]]]) == [])
+    }
+}

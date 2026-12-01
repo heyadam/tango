@@ -27,6 +27,9 @@ final class ViewerPanelController: NSObject, NSWindowDelegate {
     private let ownMirror: TouchMirror?
     /// Slots that came or went during a recording, to show once it is over.
     private var waitingSlots: [ViewerSlot]?
+    /// Whether the design tools are asked for; a movie keeps its size, so a change waits
+    /// for the recording to end.
+    private var wantsTools = false
     private weak var host: NSWindow?
     private var wantsShown = true
     private var artboardSize = Size2(width: 390, height: 844)
@@ -96,12 +99,8 @@ final class ViewerPanelController: NSObject, NSWindowDelegate {
 
     func update(document: PaperModel.Document, restartToken: Int, shown: Bool, slots: [ViewerSlot] = [], tools: Bool = false) {
         viewer.update(document: document, restartToken: restartToken)
-        if tools != row.showsTools, !viewer.isRecording {
-            // The column comes and goes to the right; the prototype keeps its size.
-            row.showsTools = tools
-            fit()
-            keepFrame()
-        }
+        wantsTools = tools
+        if !viewer.isRecording { applyTools() }
         let size = document.screen.value(.size).sizeValue
         if size != artboardSize, size.width > 0, size.height > 0 {
             artboardSize = size
@@ -116,6 +115,15 @@ final class ViewerPanelController: NSObject, NSWindowDelegate {
         }
         wantsShown = shown
         syncVisibility()
+    }
+
+    /// Shows or hides the design tools as asked. The column comes and goes to the right;
+    /// the prototype keeps its size.
+    private func applyTools() {
+        guard wantsTools != row.showsTools else { return }
+        row.showsTools = wantsTools
+        fit()
+        keepFrame()
     }
 
     /// Grows or shrinks the window to the deck's slots. Every prototype keeps its height,
@@ -150,6 +158,7 @@ final class ViewerPanelController: NSObject, NSWindowDelegate {
                     self.waitingSlots = nil
                     self.setSlots(waiting)
                 }
+                self.applyTools()
                 guard let movie else {
                     Self.alert("Could not finish the recording", "The movie could not be written.")
                     return

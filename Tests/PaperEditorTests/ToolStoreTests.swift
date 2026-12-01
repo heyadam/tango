@@ -321,3 +321,149 @@ import SwiftUI
         #expect(host.fittingSize.height > 100)
     }
 }
+
+/// What Codex's review of the branch found, held.
+@MainActor
+@Suite struct ToolReviewTests {
+    func makeStore() -> (DocumentStore, UndoManager) {
+        let store = DocumentStore()
+        let undo = UndoManager()
+        undo.groupsByEvent = false
+        store.undoManager = undo
+        return (store, undo)
+    }
+
+    func step(_ undo: UndoManager, _ body: () -> Void) {
+        undo.beginUndoGrouping()
+        body()
+        undo.endUndoGrouping()
+    }
+
+    @Test func aControlThatCannotBeCabledIsNotAddedAtAll() throws {
+        let (store, undo) = makeStore()
+        var layer: LayerID!
+        step(undo) { layer = store.addLayer(.view, frame: CGRect(x: 0, y: 0, width: 50, height: 50)) }
+        let view = try #require(store.viewNode(for: layer))
+        let before = store.fullDocument
+        var made: NodeID?
+        step(undo) {
+            made = store.addControl(PatchKind.slider, to: nil, drives: [
+                PortRef(node: view.id, port: "opacity"), PortRef(node: view.id, port: "fill"),
+            ])
+        }
+        #expect(made == nil)
+        #expect(store.fullDocument == before)
+    }
+
+    @Test func aCurveEditorOnANamedCurveKeepsItsShape() throws {
+        let (store, undo) = makeStore()
+        var easing: NodeID!
+        step(undo) {
+            easing = store.addPatch("easing", home: nil)
+            store.setLiteral(.text("Ease In"), node: easing, port: "curve")
+        }
+        var curve: NodeID!
+        step(undo) { curve = store.addControl(PatchKind.curve, to: nil, drives: [PortRef(node: easing, port: "curve")]) }
+        let node = try #require(store.document.graph.node(curve))
+        #expect(node.inputs["x1"] == .number(0.55))
+        #expect(node.inputs["y2"] == .number(0.19))
+        // The same curve, to within what anyone could see.
+        let given = CubicBezier(x1: 0.55, y1: 0.055, x2: 0.675, y2: 0.19)
+        for t in stride(from: 0.0, through: 1.0, by: 0.1) {
+            #expect(abs(given.apply(t) - EasingCurve.easeIn.apply(t)) < 0.05)
+        }
+        // An easing left at its default is In and Out.
+        var other: NodeID!
+        step(undo) {
+            let plain = store.addPatch("easing", home: nil)
+            other = store.addControl(PatchKind.curve, to: nil, drives: [PortRef(node: plain, port: "curve")])
+        }
+        #expect(store.document.graph.node(other)?.inputs["x1"] == .number(0.645))
+    }
+
+    @Test func anXYPadTakesEachAxisFromTheNumberItDrives() throws {
+        let (store, undo) = makeStore()
+        var layer: LayerID!
+        step(undo) { layer = store.addLayer(.view, frame: CGRect(x: 120, y: 80, width: 50, height: 50)) }
+        let view = try #require(store.viewNode(for: layer))
+        var pad: NodeID!
+        step(undo) {
+            pad = store.addControl(PatchKind.pad, to: nil, drives: [PortRef(node: view.id, port: "x"), PortRef(node: view.id, port: "y")])
+        }
+        let node = try #require(store.document.graph.node(pad))
+        #expect(node.inputs["value"] == .point(Point2(x: 120, y: 80)))
+        #expect(node.inputs["max"] == .point(Point2(x: 240, y: 160)))
+        #expect(store.document.layer(layer)?.value(.position) == .point(Point2(x: 120, y: 80)))
+        let cables = store.document.graph.connections.filter { $0.from.node == pad }
+        #expect(Set(cables.map { "\($0.from.port)>\($0.to.port)" }) == ["x>x", "y>y"])
+    }
+
+    @Test func removingACabledControlKeepsWhatArrives() throws {
+        let (store, undo) = makeStore()
+        var spring: NodeID!, feed: NodeID!, slider: NodeID!
+        step(undo) {
+            spring = store.addPatch("spring", home: nil)
+            slider = store.addControl(PatchKind.slider, to: nil, drives: [PortRef(node: spring, port: "response")])
+            store.setLiteral(.number(0.2), node: slider, port: "value")
+            feed = store.addPatch("value", home: nil)
+            store.setLiteral(.number(0.8), node: feed, port: "value")
+            store.connect(from: PortRef(node: feed, port: "value"), to: PortRef(node: slider, port: "value"))
+        }
+        let runtime = Runtime(document: store.runtimeDocument, registry: store.registry)
+        store.runtime = runtime
+        runtime.tick(dt: 1.0 / 60)
+        step(undo) { store.removeControl(slider) }
+        #expect(store.document.graph.node(spring)?.inputs["response"] == .number(0.8))
+    }
+
+    @Test func makingAComponentTakesTheToolOfTheControlsThatGoInside() throws {
+        let (store, undo) = makeStore()
+        var card: LayerID!, other: LayerID!
+        step(undo) {
+            card = store.addLayer(.view, frame: CGRect(x: 0, y: 0, width: 100, height: 100), name: "Card")
+            other = store.addLayer(.view, frame: CGRect(x: 0, y: 200, width: 100, height: 100), name: "Other")
+        }
+        var inside: UUID!, mixed: UUID!
+        var corners: NodeID?, fade: NodeID?, stays: NodeID?
+        step(undo) {
+            let cardView = store.viewNode(for: card)!.id, otherView = store.viewNode(for: other)!.id
+            inside = store.addTool(named: "Card")
+            corners = store.addControl(PatchKind.slider, to: inside, label: "Corners", drives: [PortRef(node: cardView, port: "cornerRadius")])
+            fade = store.addControl(PatchKind.slider, to: inside, label: "Fade", drives: [PortRef(node: cardView, port: "opacity")])
+            mixed = store.addTool(named: "Both")
+            stays = store.addControl(PatchKind.slider, to: mixed, label: "Other", drives: [PortRef(node: otherView, port: "opacity")])
+            store.moveControl(fade!, to: mixed)
+        }
+        store.selectedLayers = [card]
+        var component: ComponentID!
+        step(undo) { component = store.createComponentFromSelection(named: "Card") }
+        let definition = try #require(store.document.component(component))
+        #expect(definition.graph.tools.map(\.name) == ["Card", "Both"])
+        #expect(definition.graph.tools.map(\.controls) == [[corners!], [fade!]])
+        // Outside: the tool all of whose controls went is gone; the other keeps what stayed.
+        #expect(store.tools.map(\.name) == ["Both"])
+        #expect(store.tools.first?.controls == [stays!])
+        #expect(!store.tools.map(\.id).contains(inside))
+    }
+
+    @Test func aDragStartedWhileAColorChangeEndsIsItsOwnStep() throws {
+        let (store, undo) = makeStore()
+        var color: NodeID!, slider: NodeID!
+        step(undo) {
+            color = store.addControl(PatchKind.colorControl, to: nil)
+            slider = store.addControl(PatchKind.slider, to: nil)
+        }
+        step(undo) {
+            store.setLiteral(.color(.black), node: color, port: "value", interactive: true)
+            store.endInteractiveSoon("Change Color")
+        }
+        step(undo) {
+            store.beginGesture()
+            store.setLiteral(.number(0.9), node: slider, port: "value", interactive: true)
+            store.endInteractive("Change Slider")
+        }
+        undo.undo()
+        #expect(store.document.graph.node(slider)?.inputs["value"] != .number(0.9))
+        #expect(store.document.graph.node(color)?.inputs["value"] == .color(.black))
+    }
+}

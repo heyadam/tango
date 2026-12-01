@@ -1365,7 +1365,14 @@ public struct AssistantToolbox {
             if store.document.graph.connections.contains(where: { $0.to == PortRef(node: id, port: input.id) }), kind != PatchKind.graph {
                 throw Problem("The input \"\(input.id)\" of \(store.title(for: destination)) already has a cable. A control drives an input that holds a value; put a Value Graph in a cable to watch it.")
             }
-            drives.append(PortRef(node: id, port: input.id))
+            // What the control gives must be able to go in: a slider gives a number, not a color.
+            let ref = PortRef(node: id, port: input.id)
+            let outputID = store.output(of: kind, into: ref)
+            if let output = store.registry.definition(kind)?.outputs.first(where: { $0.id == outputID }),
+               case let .fixed(type) = output.type, !Value.canConnect(from: type, to: input.type) {
+                throw Problem("A \(given.replacingOccurrences(of: "control.", with: "")) gives a \(type.rawValue), which cannot go into the \(input.type.rawValue) input \"\(input.id)\" of \(store.title(for: destination)).")
+            }
+            drives.append(ref)
         }
         let source: PortRef?
         if let from = spec["from"] as? [String: Any] {
@@ -1379,11 +1386,24 @@ public struct AssistantToolbox {
         }
         // A Value Graph goes into the cable it watches: what fed the input it drives now
         // feeds the graph.
-        let watched = kind == PatchKind.graph
-            ? drives.lazy.compactMap { ref in self.store.document.graph.connections.first { $0.to == ref }?.from }.first
-            : nil
+        // Every input it drives must already be fed the same way (or none of them), and
+        // `from` must be that feed: watching a cable never rewires the prototype.
+        var watched: PortRef?
+        if kind == PatchKind.graph {
+            let feeds = drives.map { ref in store.document.graph.connections.first { $0.to == ref }?.from }
+            if Set(feeds.map { $0.map { "\($0.node).\($0.port)" } ?? "" }).count > 1 {
+                throw Problem("A graph goes into one cable. The inputs in \"drives\" are fed from different places (or some from none): add a graph for each.")
+            }
+            watched = feeds.first ?? nil
+            if let source, let watched, source != watched {
+                throw Problem("\"from\" is not what feeds the inputs in \"drives\". Leave out \"from\" to watch the cable that is there.")
+            }
+            if let source, watched == nil, !drives.isEmpty {
+                throw Problem("A graph with \"from\" and \"drives\" would cable \"from\" into inputs it does not feed now. Give one or the other.")
+            }
+        }
         guard let id = store.addControl(kind, to: tool, label: spec["label"] as? String, drives: drives) else {
-            throw Problem("The control could not be added.")
+            throw Problem("The control could not be cabled into what \"drives\" names. Call get_document and use the inputs it lists.")
         }
         if let ref = spec["ref"] as? String {
             batch.nodes[ref] = id

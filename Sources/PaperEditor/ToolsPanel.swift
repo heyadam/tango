@@ -112,6 +112,8 @@ struct ControlRow: View {
     }
 
     private func editing(_ began: Bool) {
+        // A change still ending (a color picked a moment ago) is its own step, not this drag's.
+        if began { store.beginGesture() }
         dragging = began
         if !began { store.endInteractive("Change \(label)") }
     }

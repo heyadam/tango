@@ -144,6 +144,17 @@ public struct CubicBezier: Sendable, Hashable {
 }
 
 extension EasingCurve {
+    /// The cubic Bézier that draws this curve, as CSS and SwiftUI's `timingCurve` take it.
+    /// The patch's own curves are cubic polynomials; these are their usual Bézier forms.
+    public var bezier: CubicBezier {
+        switch self {
+        case .linear: CubicBezier(x1: 0, y1: 0, x2: 1, y2: 1)
+        case .easeIn: CubicBezier(x1: 0.55, y1: 0.055, x2: 0.675, y2: 0.19)
+        case .easeOut: CubicBezier(x1: 0.215, y1: 0.61, x2: 0.355, y2: 1)
+        case .easeInOut: CubicBezier(x1: 0.645, y1: 0.045, x2: 0.355, y2: 1)
+        }
+    }
+
     /// The curve a Curve input names: one of the patch's own, or a `cubic-bezier(…)`.
     /// Anything else eases in and out.
     public static func function(for text: String) -> @Sendable (Double) -> Double {

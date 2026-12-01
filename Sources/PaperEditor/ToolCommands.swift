@@ -57,22 +57,27 @@ extension DocumentStore {
     /// Adds a control to `tool` (nil: in no tool), names it `label`, and cables it into each
     /// of `drives`. It takes over the value of the first input it drives, and a range made
     /// for that input (`ControlRange.suggest`); `inputs` set its own inputs over those. One
-    /// undo step. Nil when `kind` is not a control.
+    /// undo step. Nil, changing nothing, when `kind` is not a control or a cable into one of
+    /// `drives` cannot be made (a slider into a color).
     @discardableResult
     public func addControl(
         _ kind: String, to tool: UUID?, label: String? = nil, drives: [PortRef] = [], inputs: [String: Value] = [:]
     ) -> NodeID? {
         guard PatchKind.controls.contains(kind) else { return nil }
         var id: NodeID?
+        let start = snapshot
         transaction("Add Control") {
             let node = addPatch(kind, home: nil)
             id = node
             if let label, !label.trimmingCharacters(in: .whitespaces).isEmpty { renamePatch(node, to: label) }
-            for (port, value) in seeded(kind, from: drives.first).merging(inputs, uniquingKeysWith: { _, given in given }) {
+            for (port, value) in seeded(kind, from: drives).merging(inputs, uniquingKeysWith: { _, given in given }) {
                 setLiteral(value, node: node, port: port)
             }
-            for target in drives {
-                connect(from: PortRef(node: node, port: output(of: kind, into: target)), to: target)
+            for target in drives where !connect(from: PortRef(node: node, port: output(of: kind, into: target)), to: target) {
+                // Half wired is not what was asked for: put everything back.
+                restore(start)
+                id = nil
+                return
             }
             apply("Add Control") { document in
                 // In the level of what it drives, under what is there.
@@ -139,9 +144,10 @@ extension DocumentStore {
     }
 
     /// A new control's own values, from the input it drives first: that input's value, and a
-    /// range made for it.
-    private func seeded(_ kind: String, from target: PortRef?) -> [String: Value] {
-        guard let target, let node = document.graph.node(target.node),
+    /// range made for it. An XY Pad takes each axis from the input it drives with it.
+    private func seeded(_ kind: String, from drives: [PortRef]) -> [String: Value] {
+        if kind == PatchKind.pad { return seededPad(drives) }
+        guard let target = drives.first, let node = document.graph.node(target.node),
               let port = registry.ports(for: node).input(target.port) else { return [:] }
         let current = literal(for: port, of: node)
         switch kind {
@@ -163,18 +169,10 @@ extension DocumentStore {
             }
             return out
         case PatchKind.curve:
-            guard let bezier = CubicBezier(current.textValue) else { return [:] }
+            // A named curve becomes its Bézier, so taking it over changes nothing.
+            let text = current.textValue
+            let bezier = CubicBezier(text) ?? EasingCurve(rawValue: text)?.bezier ?? EasingCurve.easeInOut.bezier
             return ["x1": .number(bezier.x1), "y1": .number(bezier.y1), "x2": .number(bezier.x2), "y2": .number(bezier.y2)]
-        case PatchKind.pad:
-            if case let .point(point) = current {
-                let x = ControlRange.suggest(port: "x", value: point.x), y = ControlRange.suggest(port: "y", value: point.y)
-                return [
-                    "value": current,
-                    "min": .point(Point2(x: min(x.min, point.x), y: min(y.min, point.y))),
-                    "max": .point(Point2(x: max(x.max, point.x), y: max(y.max, point.y))),
-                ]
-            }
-            return [:]
         case PatchKind.picker:
             let text = current.textValue
             let options = port.options.isEmpty ? (text.isEmpty ? [] : [text]) : port.options
@@ -186,8 +184,35 @@ extension DocumentStore {
         }
     }
 
+    /// An XY Pad's point and range: a point input it drives gives both axes, a number input
+    /// the axis it drives with its X or Y. An axis nothing gives stays at the middle of 0…1.
+    private func seededPad(_ drives: [PortRef]) -> [String: Value] {
+        var value = Point2(x: 0.5, y: 0.5)
+        var low = Point2(x: 0, y: 0), high = Point2(x: 1, y: 1)
+        func take(_ axis: String, _ v: Double, port: String) {
+            let range = ControlRange.suggest(port: port, value: v)
+            if axis == "x" {
+                (value.x, low.x, high.x) = (v, min(range.min, v), max(range.max, v))
+            } else {
+                (value.y, low.y, high.y) = (v, min(range.min, v), max(range.max, v))
+            }
+        }
+        for target in drives.reversed() {
+            guard let node = document.graph.node(target.node), let port = registry.ports(for: node).input(target.port) else { continue }
+            let current = literal(for: port, of: node)
+            if case let .point(point) = current {
+                take("x", point.x, port: "x")
+                take("y", point.y, port: "y")
+            } else {
+                take(output(of: PatchKind.pad, into: target), current.numberValue, port: target.port)
+            }
+        }
+        return ["value": .point(value), "min": .point(low), "max": .point(high)]
+    }
+
     /// Writes what a control gives into each input it drives (`keepValue`), or for a Value
-    /// Graph joins what fed it to what it fed.
+    /// Graph joins what fed it to what it fed. A control fed by a cable gives what arrives,
+    /// as the panel shows it, when the prototype is running.
     private func bake(_ node: PatchNode, keepValue: Bool) {
         let cables = document.graph.connections.filter { $0.from.node == node.id }
         if node.kind == PatchKind.graph,
@@ -197,8 +222,10 @@ extension DocumentStore {
         }
         guard keepValue else { return }
         let outputs = registry.outputsAlone(of: node)
+        let fed = document.graph.connections.contains { $0.to.node == node.id }
         for cable in cables {
-            guard let value = outputs[cable.from.port], let target = document.graph.node(cable.to.node) else { continue }
+            let live = fed ? runtime?.outputValue(cable.from).flatMap { $0.isFinite ? $0 : nil } : nil
+            guard let value = live ?? outputs[cable.from.port], let target = document.graph.node(cable.to.node) else { continue }
             let type = registry.ports(for: target).input(cable.to.port)?.type
             disconnect(input: cable.to)
             setLiteral(type.flatMap { value.coerced(to: $0) } ?? value, node: cable.to.node, port: cable.to.port)
