@@ -52,8 +52,15 @@ extension ResolvedLayer {
     /// The tree with layout applied: sizes and positions of arranged layers are final.
     public func laidOut() -> ResolvedLayer {
         var copy = self
-        copy.layout(width: nil, height: nil, known: nil, at: 0)
+        copy.layOut()
         return copy
+    }
+
+    /// Applies layout to the tree where it is. `laidOut()` leaves the tree it is asked of
+    /// as it was, so every view in it is copied on the way; a tree nothing else holds is
+    /// laid out without that.
+    mutating func layOut() {
+        layout(width: nil, height: nil, known: nil, at: 0)
     }
 
     /// The size a view wants (`preferredSize()`), worked out once for a whole subtree before

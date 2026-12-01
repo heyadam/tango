@@ -489,6 +489,14 @@ public final class Runtime {
     private var nodes: [CompiledNode] = []
     /// The layers that run, by id, for the stored half of a position or size driven in part.
     private var layersByID: [LayerID: Layer] = [:]
+    /// The tree that runs, numbered and ready to be resolved each frame (`LayerPlan`).
+    private var plan: LayerPlan
+    /// Each layer's number in it, and the layer of each number.
+    private var layerNumbers: [LayerID: Int] = [:]
+    private var layerIDs: [LayerID] = []
+    /// How many copies of each layer the last tree had, by number: `instanceCounts` as the
+    /// tree's own making counted it. nil after a compile, which numbers the layers anew.
+    private var shownCounts: [Int]?
     private var indexByID: [NodeID: Int] = [:]
 
     // Per-node storage, parallel to `nodes`. A patch fed by a loop runs once per loop index,
@@ -596,6 +604,8 @@ public final class Runtime {
         self.painter = painter
         expanded = ComponentExpansion.expand(document)
         resolved = ResolvedLayer(expanded.screen)
+        var numbers: [LayerID: Int] = [:]
+        plan = LayerPlan(expanded.screen, numbers: &numbers)
         instanceCounts = resolved.instanceCounts()
         compile(keepingState: false)
     }
@@ -692,6 +702,13 @@ public final class Runtime {
         for node in graph.nodes { visit(node.id) }
 
         layersByID = Dictionary(expanded.screen.flattened.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        var numbers: [LayerID: Int] = [:]
+        plan = LayerPlan(expanded.screen, numbers: &numbers)
+        layerNumbers = numbers
+        var ids = [LayerID](repeating: expanded.screen.id, count: numbers.count)
+        for (id, number) in numbers { ids[number] = id }
+        layerIDs = ids
+        shownCounts = nil
         let shaders = layersByID.values.compactMap(\.shader)
         hasShaders = !shaders.isEmpty
         hasCustomViews = layersByID.values.contains { $0.custom != nil }
@@ -1502,7 +1519,11 @@ public final class Runtime {
         // What cables bring to view patches this frame: each patch left it in `lastInputs`.
         func brought(_ feed: Feed) -> [Value] { lastInputs[feed.node]?[feed.slot] ?? [] }
         for view in drivenViews { apply(view, brought: brought, in: &overrides) }
-        var tree = ResolvedLayer(expanded.screen, loops: overrides, repeats: repeats)
+        var counts = [Int](repeating: 0, count: layerIDs.count)
+        var tree = ResolvedLayer.resolve(
+            plan, loops: LayerPlan.byNumber(overrides, layerNumbers), repeats: LayerPlan.byNumber(repeats, layerNumbers),
+            counts: &counts
+        )
         if let front = navigation.front { tree.bringPageToFront(front) }
         // A screen presented as a sheet covers the tab bar too, and takes its touches.
         if navigation.hasPages, !showsEveryScreen {
@@ -1536,7 +1557,9 @@ public final class Runtime {
             }
             tree.setSceneInputs(keyed: inputs)
         }
-        resolved = tree.laidOut()
+        // Laid out where it is: the tree has one owner, so layout copies none of it.
+        resolved = consume tree
+        resolved.layOut()
         // Morph blends the two screens view by view, from where layout put each.
         if let move = navigation.move, move.style == .morph, navigation.hasPages, !showsEveryScreen {
             resolved.morph(over: move.over, under: move.under, shown: move.shown)
@@ -1553,10 +1576,15 @@ public final class Runtime {
         // The tree is final for this frame: scroll views are found in it again when asked.
         shownScrollViews = nil
         // A loop that changed length changes how many values looped Interactions report.
-        let counts = resolved.instanceCounts()
-        if counts != instanceCounts {
-            instanceCounts = counts
-            stillActive = true
+        // Counted as the tree was made: nothing since has added a view or taken one away.
+        if counts != shownCounts {
+            shownCounts = counts
+            var byLayer: [LayerID: Int] = [:]
+            for (number, count) in counts.enumerated() where count > 0 { byLayer[layerIDs[number]] = count }
+            if byLayer != instanceCounts {
+                instanceCounts = byLayer
+                stillActive = true
+            }
         }
         // Video Time patches report where each video was at the end of this frame.
         for (index, node) in nodes.enumerated() where !stillActive {
