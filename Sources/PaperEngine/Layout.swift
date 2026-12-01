@@ -35,6 +35,44 @@ extension ResolvedLayer {
 
     private var takesPartInLayout: Bool { !isPage && !value(.absolute).boolValue }
 
+    /// How a view is sized along one side, as far as layout tells sizings apart.
+    private enum Sizing { case grow, auto, other }
+
+    private func sizing(_ property: LayerProperty) -> Sizing {
+        switch mode(property) {
+        case "Grow": .grow
+        case "Auto": .auto
+        default: .other
+        }
+    }
+
+    /// What layout asks of a view again and again: its parent of how it is sized and
+    /// whether it takes part, itself of what kind of container it is. None of it changes
+    /// while a tree is laid out (layout writes sizes, positions and content lengths, and
+    /// nothing else), so it is read once, when the view's wanted size is, and kept with it.
+    private struct Facts {
+        var widthMode: Sizing
+        var heightMode: Sizing
+        /// `takesPartInLayout`.
+        var flows: Bool
+        var isGrid: Bool
+        /// `arrangement`.
+        var axis: Axis?
+    }
+
+    private var facts: Facts {
+        Facts(
+            widthMode: sizing(.widthMode), heightMode: sizing(.heightMode), flows: takesPartInLayout,
+            isGrid: isGrid, axis: arrangement
+        )
+    }
+
+    /// A child's facts: those kept with its wanted size when there are any, else asked.
+    private func childFacts(_ index: Int, known: [Wanted]?, slots: [Int]?) -> Facts {
+        if let known, let slots { return known[slots[index]].facts }
+        return children[index].facts
+    }
+
     /// A screen fills the device whatever the root does with its other children. Where it
     /// is told to be (by the runtime, while it moves in or out) counts from the corner.
     private mutating func placePages(in size: Size2) {
@@ -71,14 +109,16 @@ extension ResolvedLayer {
     private struct Wanted {
         var size: Size2
         var count: Int
+        var facts: Facts
     }
 
     /// Appends the wanted sizes of this subtree, the children's before the view's own.
     private func wanted(into list: inout [Wanted]) {
         let slot = list.count
-        list.append(Wanted(size: .zero, count: 0))
+        let facts = self.facts
+        list.append(Wanted(size: .zero, count: 0, facts: facts))
         for child in children { child.wanted(into: &list) }
-        list[slot] = Wanted(size: preferredSize(known: list, at: slot), count: list.count - slot)
+        list[slot] = Wanted(size: preferredSize(known: list, at: slot), count: list.count - slot, facts: facts)
     }
 
     /// The size this layer wants before any space is handed out by its parent. `known`
@@ -88,8 +128,9 @@ extension ResolvedLayer {
         let stored = size
         var width = assigned ?? stored.width
         var height = stored.height
-        let autoWidth = assigned == nil && mode(.widthMode) == "Auto"
-        let autoHeight = mode(.heightMode) == "Auto"
+        let facts = known?[slot].facts ?? self.facts
+        let autoWidth = assigned == nil && facts.widthMode == .auto
+        let autoHeight = facts.heightMode == .auto
         guard autoWidth || autoHeight else { return Size2(width: width, height: height) }
 
         if kind == .text {
@@ -104,12 +145,12 @@ extension ResolvedLayer {
             )
             if autoWidth { width = measured.width }
             if autoHeight { height = measured.height }
-        } else if isGrid {
+        } else if facts.isGrid {
             if autoHeight {
                 var copy = self
                 height = copy.layoutGrid(width: width, place: false, known: known, at: slot)
             }
-        } else if let axis = arrangement {
+        } else if let axis = facts.axis {
             let cross: Axis = axis == .horizontal ? .vertical : .horizontal
             let (mainPadding, crossPadding) = (padding(axis), padding(cross))
             let spacing = value(.spacing).numberValue
@@ -119,10 +160,11 @@ extension ResolvedLayer {
             var childSlot = slot + 1
             for child in children {
                 defer { if let known { childSlot += known[childSlot].count } }
-                guard child.takesPartInLayout else { continue }
+                let childFacts = known?[childSlot].facts ?? child.facts
+                guard childFacts.flows else { continue }
                 flowCount += 1
                 let wanted = known?[childSlot].size ?? child.preferredSize()
-                let growsOnMain = child.mode(axis == .horizontal ? .widthMode : .heightMode) == "Grow"
+                let growsOnMain = (axis == .horizontal ? childFacts.widthMode : childFacts.heightMode) == .grow
                 main += growsOnMain ? 0 : (axis == .horizontal ? wanted.width : wanted.height)
                 crossLength = max(crossLength, axis == .horizontal ? wanted.height : wanted.width)
             }
@@ -162,15 +204,16 @@ extension ResolvedLayer {
         let columns = columnCount
         let cell = ((width - padding.start - padding.end - spacing * Double(columns - 1)) / Double(columns))
             .clampedFinite(0...Double.greatestFiniteMagnitude)
-        let flow = children.indices.filter { children[$0].takesPartInLayout }
         let slots = childSlots(known: known, at: slot)
+        let childFacts = children.indices.map { self.childFacts($0, known: known, slots: slots) }
+        let flow = children.indices.filter { childFacts[$0].flows }
         var y = verticalPadding.start
         var row = 0
         while row * columns < flow.count {
             let members = flow[(row * columns)..<min((row + 1) * columns, flow.count)]
             var rowHeight = 0.0
             for index in members {
-                let grows = children[index].mode(.widthMode) == "Grow"
+                let grows = childFacts[index].widthMode == .grow
                 if place {
                     children[index].layout(width: grows ? cell : nil, height: nil, known: known, at: slots?[index] ?? 0)
                     rowHeight = max(rowHeight, children[index].size.height)
@@ -185,7 +228,7 @@ extension ResolvedLayer {
             if place {
                 for (column, index) in members.enumerated() {
                     let placed = children[index].size
-                    if children[index].mode(.heightMode) == "Grow", placed.height != rowHeight {
+                    if childFacts[index].heightMode == .grow, placed.height != rowHeight {
                         // Laid out once already, so what it wants is asked again.
                         children[index].layout(width: placed.width, height: rowHeight, known: nil, at: 0)
                     }
@@ -203,7 +246,7 @@ extension ResolvedLayer {
             row += 1
         }
         if place {
-            for index in children.indices where !children[index].takesPartInLayout {
+            for index in children.indices where !childFacts[index].flows {
                 children[index].layout(width: nil, height: nil, known: memo(known, for: index), at: slots?[index] ?? 0)
             }
         }
@@ -232,13 +275,14 @@ extension ResolvedLayer {
         if size != self.size { overrides[.size] = .size(size) }
         placePages(in: size)
 
-        if isGrid {
+        let facts = known[slot].facts
+        if facts.isGrid {
             layoutGrid(width: size.width, place: true, known: known, at: slot)
             return
         }
 
         let slots = childSlots(known: known, at: slot) ?? []
-        guard let axis = arrangement else {
+        guard let axis = facts.axis else {
             for index in children.indices {
                 children[index].layout(width: nil, height: nil, known: memo(known, for: index), at: slots[index])
             }
@@ -249,17 +293,18 @@ extension ResolvedLayer {
         let crossPadding = padding(axis == .horizontal ? .vertical : .horizontal)
         var spacing = value(.spacing).numberValue
         let alignment = value(.alignment).textValue
-        let mainMode: LayerProperty = axis == .horizontal ? .widthMode : .heightMode
-        let crossMode: LayerProperty = axis == .horizontal ? .heightMode : .widthMode
+        let (centered, atEnd) = (alignment == "Center", alignment == "End")
         let mainLength = axis == .horizontal ? size.width : size.height
         let crossLength = ((axis == .horizontal ? size.height : size.width) - crossPadding.start - crossPadding.end).clampedFinite
 
         var flowCount = 0
         var fixedTotal = 0.0
         var growCount = 0
-        for index in children.indices where children[index].takesPartInLayout {
+        for index in children.indices {
+            let childFacts = known[slots[index]].facts
+            guard childFacts.flows else { continue }
             flowCount += 1
-            if children[index].mode(mainMode) == "Grow" {
+            if (axis == .horizontal ? childFacts.widthMode : childFacts.heightMode) == .grow {
                 growCount += 1
             } else {
                 let wanted = known[slots[index]].size
@@ -284,12 +329,13 @@ extension ResolvedLayer {
         }
         if value(.scrolls).boolValue { cursor += value(.contentOffset).numberValue }
         for index in children.indices {
-            guard children[index].takesPartInLayout else {
+            let childFacts = known[slots[index]].facts
+            guard childFacts.flows else {
                 children[index].layout(width: nil, height: nil, known: memo(known, for: index), at: slots[index])
                 continue
             }
-            let growsMain = children[index].mode(mainMode) == "Grow"
-            let growsCross = children[index].mode(crossMode) == "Grow"
+            let growsMain = (axis == .horizontal ? childFacts.widthMode : childFacts.heightMode) == .grow
+            let growsCross = (axis == .horizontal ? childFacts.heightMode : childFacts.widthMode) == .grow
             let main: Double? = growsMain ? growLength : nil
             let cross: Double? = growsCross ? max(crossLength, 0) : nil
             if axis == .horizontal {
@@ -302,10 +348,12 @@ extension ResolvedLayer {
             let childMain = axis == .horizontal ? placed.width : placed.height
             let childCross = axis == .horizontal ? placed.height : placed.width
             let crossOffset: Double
-            switch alignment {
-            case "Center": crossOffset = crossPadding.start + (crossLength - childCross) / 2
-            case "End": crossOffset = crossPadding.start + crossLength - childCross
-            default: crossOffset = crossPadding.start
+            if centered {
+                crossOffset = crossPadding.start + (crossLength - childCross) / 2
+            } else if atEnd {
+                crossOffset = crossPadding.start + crossLength - childCross
+            } else {
+                crossOffset = crossPadding.start
             }
             let origin = axis == .horizontal
                 ? Point2(x: cursor, y: crossOffset)
