@@ -369,6 +369,38 @@ import Testing
         #expect(kept.backdropSkips > 0)
     }
 
+    /// What a backdrop was drawn from holds the backdrop's layer and its picture: it goes
+    /// with the backdrop, whichever way the view stops blurring.
+    @Test func aBackdropLetGoIsForgottenWithWhatItWasDrawnFrom() {
+        let color = Stage.color, layer = Stage.layer
+        let stripe = layer("Stripe", .view, 0, 0, 240, 120, [.fill: color("#E5484D")], [])
+        let frosted = layer("Frosted", .view, 20, 80, 120, 80, [
+            .fill: .color(ColorValue(white: 1, alpha: 0.1)), .backgroundBlur: .number(12),
+        ], [])
+        func screen(_ frosted: Layer) -> ResolvedLayer {
+            ResolvedLayer(Layer(name: "Screen", kind: .screen, properties: [
+                .size: .size(Size2(width: 240, height: 240)), .fill: color("#FFFFFF"),
+            ], children: [stripe, frosted]))
+        }
+        var plain = frosted
+        plain.properties[.backgroundBlur] = .number(0)
+        var shaded = frosted
+        shaded.shader = ShaderUse(source: "float4 shader(Frame frame) { return content(frame, frame.position); }")
+        var round = frosted
+        round.kind = .ellipse
+        var cases = [("no blur", plain), ("another kind", round)]
+        if ShaderCompiler.shared != nil { cases.append(("a shader view", shaded)) }
+        for (name, other) in cases {
+            let renderer = LayerRenderer()
+            renderer.rootLayer.bounds = CGRect(origin: .zero, size: Self.screenSize)
+            renderer.render(screen(frosted))
+            #expect(renderer.hasBackdropRecord(for: frosted.id), "\(name): blurring")
+            renderer.render(screen(other))
+            #expect(!renderer.hasBackdropEntry(for: frosted.id), "\(name)")
+            #expect(!renderer.hasBackdropRecord(for: frosted.id), "\(name)")
+        }
+    }
+
     /// Not part of a normal run. `FRAME_PERF=1` prints what a frame in which nothing changed
     /// costs the renderer, for every gallery example: the same tree drawn again and again,
     /// beside `FramePerformanceTests`, whose finger changes something in most frames.

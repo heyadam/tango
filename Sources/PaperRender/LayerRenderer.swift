@@ -265,13 +265,12 @@ public final class LayerRenderer {
             kinds[key] = nil
             applied[key] = nil
             sceneShown[key] = nil
-            backdropDrawn[key] = nil
             fadingTexts.remove(key)
             clippers[key] = nil
             surfaces[key] = nil
             drawings[key] = nil
             scenes[key] = nil
-            backdrops[key] = nil
+            dropBackdrop(key)
             videos.removeValue(forKey: key)?.player?.stop()
         }
         CATransaction.commit()
@@ -615,6 +614,12 @@ public final class LayerRenderer {
         if let key { backdropDrawn[key] = (back, from) }
     }
 
+    /// Lets go of a view's backdrop, and of what it was last drawn from, which holds it too.
+    private func dropBackdrop(_ key: Key) {
+        backdrops[key] = nil
+        backdropDrawn[key] = nil
+    }
+
     /// Takes the picture off a backdrop that has nothing to show, which counts as drawing
     /// it again if it had one.
     private func clearBackdrop(_ back: CALayer, key: Key?, order: Int) {
@@ -635,6 +640,7 @@ public final class LayerRenderer {
     func hasVideoEntry(for id: LayerID, instance: Int = 0) -> Bool { videos[Key(id: id, instance: instance)] != nil }
     func hasDrawingEntry(for id: LayerID, instance: Int = 0) -> Bool { drawings[Key(id: id, instance: instance)] != nil }
     func hasBackdropEntry(for id: LayerID, instance: Int = 0) -> Bool { backdrops[Key(id: id, instance: instance)] != nil }
+    func hasBackdropRecord(for id: LayerID, instance: Int = 0) -> Bool { backdropDrawn[Key(id: id, instance: instance)] != nil }
 
     // MARK: Reconciliation
 
@@ -668,7 +674,7 @@ public final class LayerRenderer {
                 clippers[key] = nil
                 drawings[key] = nil
                 scenes[key] = nil
-                backdrops[key] = nil
+                dropBackdrop(key)
                 videos.removeValue(forKey: key)?.player?.stop()
             }
             layer = makeLayer(for: node.kind)
@@ -698,7 +704,7 @@ public final class LayerRenderer {
             clippers[key] = nil
             drawings[key] = nil
             scenes[key] = nil
-            backdrops[key] = nil
+            dropBackdrop(key)
             videos.removeValue(forKey: key)?.player?.stop()
             insideShader += 1
             let children = node.children.map { sync($0, seen: &seen) }
@@ -730,7 +736,7 @@ public final class LayerRenderer {
         // A text field's sublayers are its text and caret, managed there too.
         if node.kind != .view {
             scenes[key] = nil
-            backdrops[key] = nil
+            dropBackdrop(key)
         }
         if node.kind != .video {
             videos.removeValue(forKey: key)?.player?.stop()
@@ -768,7 +774,7 @@ public final class LayerRenderer {
         if blur > 0 {
             children.insert(backdrop(for: key, in: layer, node: node, radius: min(blur, 100), order: order), at: 0)
         } else {
-            backdrops[key] = nil
+            dropBackdrop(key)
         }
         let host = contentHost(of: node, key: key, in: layer)
         let current = host.sublayers ?? []
