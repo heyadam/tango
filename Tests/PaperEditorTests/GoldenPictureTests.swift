@@ -30,8 +30,9 @@ import UniformTypeIdentifiers
 /// so that they stay small. They are compared with a small allowance (`allowance`) rather than exactly:
 /// text is antialiased and shader and scene views are drawn by the GPU, neither to the
 /// last bit the same everywhere. On another machine even that is too strict, so the
-/// recording says which it was made on (`probe.txt`: how a few texts measure and the
-/// GPU's name) and anywhere else the comparison is skipped, and says so.
+/// recording says which it was made on (`probe.txt`: which fonts it had and how a text
+/// measured in them, by Core Text alone as `GoldenProbe` says, and the GPU's name) and
+/// anywhere else the comparison is skipped, and says so once with the line that differs.
 @Suite struct GoldenPictureTests {
     static let fixtures = URL(fileURLWithPath: #filePath)
         .deletingLastPathComponent().deletingLastPathComponent()
@@ -201,21 +202,27 @@ import UniformTypeIdentifiers
         return CGImageSourceCreateImageAtIndex(source, 0, nil)
     }
 
-    /// What tells the machine that recorded from another: how a few texts measure, and
-    /// which GPU draws shader and scene views.
+    /// What tells the machine that recorded from another: which fonts it has and how a
+    /// text measures in them, by Core Text alone (`GoldenProbe`: never by Tango's own
+    /// measuring or drawing, whose changes this suite is here to catch), and which GPU
+    /// draws shader and scene views.
     static func probe() -> String {
-        var parts: [String] = []
-        for (family, size, weight, width) in [
-            ("", 17.0, 400.0, nil), ("", 12, 600, nil), ("", 34, 700, nil), ("", 15, 400, 120.0 as Double?),
-            ("SF Mono", 13, 400, nil), ("SF Pro Rounded", 20, 600, nil),
-        ] {
-            let measured = TextMeasurer.measure(
-                "Hamburgefonstiv 0123456789 — The quick brown fox", fontSize: size, weight: weight, family: family, maxWidth: width
-            )
-            parts.append("\(measured.width)x\(measured.height)")
-        }
-        return "text " + parts.joined(separator: " ") + "\ngpu " + (MTLCreateSystemDefaultDevice()?.name ?? "none") + "\n"
+        GoldenProbe.text() + "gpu " + (MTLCreateSystemDefaultDevice()?.name ?? "none") + "\n"
     }
+
+    /// Whether this is the machine that recorded. The first time it is asked and it is
+    /// not, it says so, once, with the first line that differs, so a skip is never silent.
+    static let isRecordersMachine: Bool = {
+        let (recorded, here) = ((try? String(contentsOf: probeFile, encoding: .utf8)) ?? "(no probe.txt)", probe())
+        guard recorded != here else { return true }
+        print("""
+            GoldenPictureTests: not compared, this is not the machine the pictures were recorded on: \
+            \(GoldenProbe.firstDifference(recorded: recorded, here: here))
+            """)
+        return false
+    }()
+
+    static let probeFile = fixtures.appendingPathComponent("probe.txt")
 
     static func file(_ id: String, _ name: String) -> URL {
         fixtures.appendingPathComponent("\(id).\(name.replacingOccurrences(of: " ", with: "-")).png")
@@ -234,15 +241,12 @@ import UniformTypeIdentifiers
     /// and surfaces on the GPU, for as long as all of them take.
     @Test(.serialized, arguments: examples) func anExampleIsDrawnAsRecorded(id: String) async throws {
         let item = try #require(Gallery.items.first { $0.id == id })
-        let probe = Self.probe()
-        let probeFile = Self.fixtures.appendingPathComponent("probe.txt")
         if Self.isRecording {
             try FileManager.default.createDirectory(at: Self.fixtures, withIntermediateDirectories: true)
-            try probe.write(to: probeFile, atomically: true, encoding: .utf8)
-        } else if try String(contentsOf: probeFile, encoding: .utf8) != probe {
+            try Self.probe().write(to: Self.probeFile, atomically: true, encoding: .utf8)
+        } else if !Self.isRecordersMachine {
             // Another machine: its text and its GPU do not draw to within the allowance
-            // of the recorder's (see the suite's comment).
-            print("GoldenPictureTests: \(id) not compared, this is not the machine the pictures were recorded on")
+            // of the recorder's (see the suite's comment). Said once, for every example.
             return
         }
         let pictures = await Self.pictures(of: item)
