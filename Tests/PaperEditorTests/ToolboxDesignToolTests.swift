@@ -126,6 +126,16 @@ import PaperModel
         #expect(errors.count == 4, "\(errors)")
         #expect(errors.first?.contains("gives a number") == true)
         #expect(store.document == before)
+        // A graph in a cable that carries no number would change what arrives.
+        #expect(edit(store, [
+            ["op": "add_view", "kind": "text", "name": "Label", "ref": "label"],
+            ["op": "add_patch", "kind": "switch", "ref": "on", "name": "On"],
+            ["op": "connect", "from": "on", "output": "on", "to": "label", "input": "text"],
+        ]) == [])
+        let wired = store.document
+        let refused = edit(store, [["op": "add_design_tool", "name": "T", "controls": [["kind": "graph", "drives": [["to": "label", "input": "text"]]]]]])
+        #expect(refused.first?.contains("carries a bool") == true, "\(refused)")
+        #expect(store.document == wired)
         // Watching what is there is fine.
         #expect(edit(store, [["op": "add_design_tool", "name": "T", "controls": [
             ["kind": "graph", "from": ["from": "a", "output": "value"], "drives": [["to": "card", "input": "opacity"]]],

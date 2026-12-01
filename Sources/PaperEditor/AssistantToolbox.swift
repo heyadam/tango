@@ -1401,6 +1401,13 @@ public struct AssistantToolbox {
             if let source, watched == nil, !drives.isEmpty {
                 throw Problem("A graph with \"from\" and \"drives\" would cable \"from\" into inputs it does not feed now. Give one or the other.")
             }
+            // A graph passes on a number. In a cable that carries anything else (a switch into
+            // a text) it would change what arrives: "1" where "true" was.
+            if let feed = source ?? watched,
+               let type = store.document.graph.node(feed.node).flatMap({ store.registry.ports(for: $0).output(feed.port)?.type }),
+               type != .number {
+                throw Problem("A graph plots a number, and that cable carries a \(type.rawValue). Watch a number instead.")
+            }
         }
         guard let id = store.addControl(kind, to: tool, label: spec["label"] as? String, drives: drives) else {
             throw Problem("The control could not be cabled into what \"drives\" names. Call get_document and use the inputs it lists.")
