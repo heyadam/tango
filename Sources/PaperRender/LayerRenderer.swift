@@ -4,6 +4,7 @@ import Foundation
 import PaperEngine
 import PaperModel
 import QuartzCore
+import Synchronization
 
 #if canImport(AppKit)
 import AppKit
@@ -1165,13 +1166,38 @@ extension ColorValue {
         func component(_ value: Double, fallback: Double = 0) -> CGFloat {
             value.isFinite ? min(max(value, 0), 1) : fallback
         }
-        return CGColor(
-            srgbRed: component(red),
-            green: component(green),
-            blue: component(blue),
-            alpha: component(alpha, fallback: 1)
-        )
+        // Every view's colors are asked for on every frame it is drawn: the color made
+        // for the same four numbers is given again.
+        let asked = MadeColors.Asked(red: component(red), green: component(green), blue: component(blue), alpha: component(alpha, fallback: 1))
+        if let known = MadeColors.kept.withLock({ $0[asked] }) { return known.color }
+        let color = CGColor(srgbRed: asked.red, green: asked.green, blue: asked.blue, alpha: asked.alpha)
+        MadeColors.kept.withLock { kept in
+            if kept.count >= MadeColors.most { kept.removeAll(keepingCapacity: true) }
+            kept[asked] = MadeColors.Made(color: color)
+        }
+        return color
     }
+}
+
+/// The colors `ColorValue.cgColor` made, by their components as Core Graphics is given them.
+nonisolated enum MadeColors {
+    struct Asked: Hashable, Sendable {
+        var red: CGFloat
+        var green: CGFloat
+        var blue: CGFloat
+        var alpha: CGFloat
+    }
+
+    struct Made: @unchecked Sendable {
+        let color: CGColor
+    }
+
+    static let kept = Mutex<[Asked: Made]>([:])
+    /// The most colors kept; past it they are all let go, since a color that changes
+    /// every frame would otherwise fill it for ever.
+    static let most = 1024
+    /// How many colors are kept now; for tests.
+    static var count: Int { kept.withLock(\.count) }
 }
 
 /// Pictures kept by a name, the one used longest ago let go first, held to a number of
