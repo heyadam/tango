@@ -158,3 +158,26 @@ import PaperModel
         #expect(runtime.outputValue(PortRef(node: text, port: "value"))?.textValue == "streaming…")
     }
 }
+
+/// What Codex's second review found in the controls for AI, held.
+@Suite struct AIControlReviewTests {
+    @Test func aPressWakesTheHost() {
+        var rig = Rig()
+        let button = rig.add(PatchKind.button)
+        let runtime = Runtime(document: rig.document)
+        runtime.advance(seconds: 0.1)
+        final class Count: @unchecked Sendable { var wakes = 0 }
+        let count = Count()
+        runtime.onWake = { count.wakes += 1 }
+        runtime.press(control: button)
+        #expect(count.wakes == 1)
+        #expect(runtime.needsAnotherFrame)
+    }
+
+    @Test func aMonitorCarriesListsAndPulsesAndSamplesTakeAnyLineEnding() throws {
+        let definition = try #require(PatchRegistry.standard.definition(PatchKind.monitor))
+        #expect(definition.genericTypes.contains(.array) && definition.genericTypes.contains(.pulse))
+        #expect(PatchKind.samples("One\r\nstill one\r\n---\r\nTwo") == ["One\nstill one", "Two"])
+        #expect(PatchKind.samples("A\rB") == ["A", "B"])
+    }
+}

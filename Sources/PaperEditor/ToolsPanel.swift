@@ -296,7 +296,8 @@ struct ControlRow: View {
             ControlButton(label: label, running: store.runtime != nil) { store.runtime?.press(control: node.id) }
         case PatchKind.samples:
             SamplesRow(
-                title: title, samples: PatchKind.samples(value("samples").textValue), index: number("index"),
+                title: title, written: value("samples").textValue,
+                samples: PatchKind.samples(value("samples").textValue), index: number("index"),
                 step: { by in
                     let count = PatchKind.samples(value("samples").textValue).count
                     guard count > 0 else { return }
@@ -377,9 +378,20 @@ struct ControlNumberField: View {
     let unit: ControlUnit?
     let onCommit: (Double) -> Void
     @State private var draft = ""
+    /// What the field held when it was clicked into: leaving it as it was writes nothing.
+    @State private var opened = ""
+    @State private var cancelled = false
     @FocusState private var focused: Bool
 
     private var shown: String { unit?.format(value) ?? Value.format(value) }
+
+    /// The number in full, to edit: 0.333 stays 0.333, where the display shows 0.33.
+    private var exact: String {
+        let scaled = value * (unit?.scale ?? 1)
+        guard scaled.isFinite else { return "0" }
+        let rounded = (scaled * 1e9).rounded() / 1e9
+        return rounded == rounded.rounded() && abs(rounded) < 1e15 ? String(Int(rounded)) : String(rounded)
+    }
 
     var body: some View {
         TextField("Value", text: $draft)
@@ -393,10 +405,18 @@ struct ControlNumberField: View {
             .onAppear { draft = shown }
             .onChange(of: shown) { _, now in if !focused { draft = now } }
             .onChange(of: focused) { _, now in
-                if now { draft = Value.format(value * (unit?.scale ?? 1)) } else { commit() }
+                if now {
+                    draft = exact
+                    opened = draft
+                    cancelled = false
+                } else {
+                    commit()
+                }
             }
             .onSubmit { commit() }
             .onExitCommand {
+                // Escape leaves the value as it was.
+                cancelled = true
                 draft = shown
                 focused = false
             }
@@ -404,6 +424,11 @@ struct ControlNumberField: View {
     }
 
     private func commit() {
+        defer { cancelled = false }
+        guard !cancelled, draft != opened else {
+            draft = shown
+            return
+        }
         let parsed = (unit ?? ControlUnit(suffix: "", scale: 1)).parse(draft)
         if let parsed, parsed != value { onCommit(parsed) }
         draft = unit?.format(parsed ?? value) ?? Value.format(parsed ?? value)
@@ -510,6 +535,8 @@ struct ControlButton: View {
 /// Inputs to try one after another: the one in use, where it is in the list, and ‹ ›.
 struct SamplesRow<Title: View>: View {
     let title: Title
+    /// The samples as written, rules and all, which the editor opens.
+    let written: String
     let samples: [String]
     let index: Double
     let step: (Int) -> Void
@@ -526,7 +553,7 @@ struct SamplesRow<Title: View>: View {
                 Spacer()
                 Text(count == 0 ? "None" : "\(at + 1) of \(count)").font(PanelStyle.caption).foregroundStyle(.secondary)
                 Button("Edit Samples", systemImage: "list.bullet") {
-                    draft = samples.joined(separator: samples.contains { $0.contains("\n") } ? "\n---\n" : "\n")
+                    draft = written
                     editing = true
                 }
                 .labelStyle(.iconOnly)
@@ -591,10 +618,10 @@ struct MonitorView<Title: View>: View {
         }
     }
 
+    @State private var feed = MonitorFeed()
+
     var body: some View {
-        _ = store.liveTick
-        let value = store.runtime?.outputValue(ref)
-        let text = value.map(Self.text) ?? ""
+        let text = feed.text
         return VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 6) {
                 title
@@ -627,6 +654,28 @@ struct MonitorView<Title: View>: View {
                 }
             }
         }
+        // Read every frame, not every few: the last piece of a streamed answer can arrive on
+        // the frame before the prototype goes still.
+        .onAppear {
+            let feed = feed, ref = ref
+            feed.show(store.runtime?.outputValue(ref))
+            store.addFrameObserver(feed) { [weak store] in feed.show(store?.runtime?.outputValue(ref)) }
+        }
+        .onDisappear { store.removeFrameObserver(feed) }
+    }
+}
+
+/// What a Value Monitor shows, changed only when what passes changes.
+@Observable final class MonitorFeed {
+    private(set) var text = ""
+    /// A pulse shows for a moment after it passes, not for the one frame it lasts.
+    @ObservationIgnored private var pulseShown: Date?
+
+    func show(_ value: Value?) {
+        var next = value.map { MonitorView<EmptyView>.text(of: $0) } ?? ""
+        if case .pulse(true) = value { pulseShown = Date() }
+        if case .pulse = value, let pulseShown, Date().timeIntervalSince(pulseShown) < 0.4 { next = "Pulse" }
+        if next != text { text = next }
     }
 }
 
@@ -649,6 +698,8 @@ struct ControlLiveValue: View {
         case let .number(n): Value.format(n)
         case let .bool(b): b ? "On" : "Off"
         case let .point(p): "\(Value.format(p.x)), \(Value.format(p.y))"
+        case let .size(s): "\(Value.format(s.width)) × \(Value.format(s.height))"
+        case let .pulse(p): p ? "Pulse" : "–"
         case let .color(c): c.hex
         default: value.textValue
         }
@@ -740,7 +791,7 @@ struct SpringCurveView: View {
     let damping: Double
 
     /// The spring's path from 0 to 1, a sample a frame, until it settles (four seconds at most).
-    static func path(response: Double, damping: Double) -> (values: [Double], seconds: Double) {
+    static func path(response: Double, damping: Double) -> (values: [Double], seconds: Double, settles: Bool) {
         var position = 0.0, velocity = 0.0
         var values = [0.0]
         let dt = 1.0 / 120
@@ -757,11 +808,12 @@ struct SpringCurveView: View {
             // A little of the rest is shown after it, so the end reads as still.
             if let settledAt, index >= settledAt + max(settledAt / 6, 6) { break }
         }
-        return (values, Double(settledAt ?? values.count - 1) * dt)
+        return (values, Double(settledAt ?? values.count - 1) * dt, settledAt != nil)
     }
 
     var body: some View {
-        let (values, seconds) = Self.path(response: response, damping: damping)
+        let (values, seconds, settles) = Self.path(response: response, damping: damping)
+        let settling = settles ? "settles in \(Value.format((seconds * 100).rounded() / 100)) s" : "still moving after 4 s"
         let peak = max(values.max() ?? 1, 1)
         ZStack(alignment: .bottomTrailing) {
             Canvas { context, size in
@@ -784,7 +836,7 @@ struct SpringCurveView: View {
                 curve.addLines(values.enumerated().map { point($0.offset, $0.element) })
                 context.stroke(curve, with: .style(.tint), style: StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
             }
-            Text("settles in \(Value.format((seconds * 100).rounded() / 100)) s")
+            Text(settling)
                 .font(PanelStyle.caption)
                 .foregroundStyle(.secondary)
                 .padding(6)
@@ -792,7 +844,7 @@ struct SpringCurveView: View {
         .frame(height: 72)
         .background(Canvas2.well())
         .accessibilityElement()
-        .accessibilityLabel("Spring curve, settles in \(Value.format((seconds * 100).rounded() / 100)) seconds")
+        .accessibilityLabel("Spring curve, \(settling)")
     }
 }
 

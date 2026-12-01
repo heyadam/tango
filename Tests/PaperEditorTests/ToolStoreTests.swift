@@ -585,3 +585,51 @@ import SwiftUI
         #expect(store.reach(ofControl: feel.id).layers.isSuperset(of: [example.card, example.dim, example.close]))
     }
 }
+
+/// What Codex's second review found, held.
+@MainActor
+@Suite struct ToolSecondReviewTests {
+    @Test func aMonitorTakesTheTypeOfWhatFeedsTheCable() throws {
+        let store = DocumentStore()
+        var monitor: NodeID!
+        store.transaction("Rig") {
+            let source = store.addPatch("value", home: nil)
+            store.setLiteral(.number(2), node: source, port: "value")
+            let flag = store.addPatch("switch", home: nil)
+            store.connect(from: PortRef(node: source, port: "value"), to: PortRef(node: flag, port: "start"))
+            monitor = store.addControl(PatchKind.monitor, to: nil, drives: [PortRef(node: flag, port: "start")])
+        }
+        let node = try #require(store.document.graph.node(monitor))
+        #expect(store.registry.valueType(for: node) == .number)
+    }
+
+    @Test func samplesTakeAPromptOverSeveralLinesWhole() throws {
+        let store = DocumentStore()
+        var samples: NodeID!
+        store.transaction("Rig") {
+            let ask = store.addPatch("aiText", home: nil)
+            store.setLiteral(.text("Write a haiku\nabout the sea"), node: ask, port: "prompt")
+            samples = store.addControl(PatchKind.samples, to: nil, drives: [PortRef(node: ask, port: "prompt")])
+        }
+        let written = try #require(store.document.graph.node(samples)?.inputs["samples"]?.textValue)
+        #expect(PatchKind.samples(written) == ["Write a haiku\nabout the sea"])
+    }
+
+    @Test func aTimingInputKeepsItsOwnUnit() throws {
+        let store = DocumentStore()
+        var slider: NodeID!
+        store.transaction("Rig") {
+            let layer = store.addLayer(.view, frame: CGRect(x: 0, y: 0, width: 10, height: 10))
+            let easing = store.addPatch("easing", home: nil)
+            store.connect(from: PortRef(node: easing, port: "value"), to: PortRef(node: store.viewNode(for: layer)!.id, port: "opacity"))
+            slider = store.addControl(PatchKind.slider, to: nil, drives: [PortRef(node: easing, port: "duration")])
+        }
+        #expect(store.unit(ofControl: slider) == .seconds)
+    }
+
+    @Test func aSizeReadsAsOneAndASpringThatNeverSettlesSaysSo() {
+        #expect(ControlLiveValue.format(.size(Size2(width: 320, height: 180))) == "320 × 180")
+        #expect(!SpringCurveView.path(response: 2, damping: 0.1).settles)
+        #expect(SpringCurveView.path(response: 0.4, damping: 0.8).settles)
+    }
+}

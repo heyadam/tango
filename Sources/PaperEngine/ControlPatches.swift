@@ -53,7 +53,7 @@ extension StandardPatches {
         summary: "Shows in the Tools panel what passes through it as the prototype runs, such as a model's answer as it streams or the JSON it makes, and passes it on.",
         inputs: [.generic("value", "Value")],
         outputs: [.generic("value", "Value")],
-        genericTypes: [.text] + loopValue.filter { $0 != .text }
+        genericTypes: [.text] + loopValue.filter { $0 != .text } + [.array, .pulse]
     ) { ctx in
         let value = ctx.inputs[0]
         ctx.outputs[0] = value.isFinite ? value : Value.defaultValue(for: ctx.valueType)

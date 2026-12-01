@@ -532,6 +532,9 @@ public final class Runtime {
 
     /// Buttons of the Tools panel pressed since the last frame (`press(control:)`).
     private var pressedControls: Set<NodeID> = []
+    /// Told when something from outside the document wants a frame while the host may be
+    /// idle (a press of a Tools button), so its frame clock starts again.
+    public var onWake: (() -> Void)?
 
     /// Fires a Button control's Pressed pulse on the next frame, as the person pressed it in
     /// the Tools panel. Not an edit of the document: a press is not undone.
@@ -541,6 +544,7 @@ public final class Runtime {
         guard indexByID[id] != nil else { return }
         pressedControls.insert(id)
         needsFrame = true
+        onWake?()
     }
 
     /// For tests: every update compiles the whole document, as the quick way is checked against.

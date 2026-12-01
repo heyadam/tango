@@ -369,9 +369,13 @@ struct SketchChanges {
                 var seen: Set<NodeID> = []
                 while seen.insert(output.node).inserted, let control = side.nodes[output.node] {
                     // The output passes on the input of the same name, when that is fed by
-                    // another control.
+                    // another control of the same type: a Toggle fed a number turns it into on
+                    // or off, so it is the Toggle's value that counts there.
+                    let ports = registry.ports(for: control)
                     if let feed = side.graph.connections.first(where: { $0.to.node == control.id && $0.to.port == output.port }),
-                       side.nodes[feed.from.node].map({ PatchKind.controls.contains($0.kind) }) == true {
+                       let source = side.nodes[feed.from.node], PatchKind.controls.contains(source.kind),
+                       let given = registry.ports(for: source).output(feed.from.port)?.type,
+                       given == ports.input(output.port)?.type, given == ports.output(output.port)?.type {
                         output = feed.from
                         continue
                     }

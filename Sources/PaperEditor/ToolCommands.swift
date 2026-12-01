@@ -80,11 +80,18 @@ extension DocumentStore {
             let node = addPatch(kind, home: nil)
             id = node
             if let label, !label.trimmingCharacters(in: .whitespaces).isEmpty { renamePatch(node, to: label) }
-            // A monitor carries what the input it watches takes, so it changes nothing on the way.
-            if kind == PatchKind.monitor, let first = drives.first, let target = document.graph.node(first.node),
-               let type = registry.ports(for: target).input(first.port)?.type,
-               registry.definition(kind)?.genericTypes.contains(type) == true {
-                setValueType(type, node: node)
+            // A monitor carries what the cable it goes into carries, so it changes nothing on the
+            // way: the type of what feeds the inputs it drives, or with no feed, of the input.
+            if kind == PatchKind.monitor, let first = drives.first {
+                let graph = document.graph
+                let fed = drives.lazy.compactMap { ref -> PortType? in
+                    guard let cable = graph.connections.first(where: { $0.to == ref }), let source = graph.node(cable.from.node) else { return nil }
+                    return self.registry.ports(for: source).output(cable.from.port)?.type
+                }.first
+                let input = graph.node(first.node).flatMap { self.registry.ports(for: $0).input(first.port)?.type }
+                if let type = fed ?? input, registry.definition(kind)?.genericTypes.contains(type) == true {
+                    setValueType(type, node: node)
+                }
             }
             let seed = seeded(kind, from: drives)
             for (port, value) in seed.merging(inputs, uniquingKeysWith: { _, given in given }) {
@@ -249,7 +256,12 @@ extension DocumentStore {
     }
 
     /// How a control's number reads: points, degrees, a percentage, seconds.
+    /// The input a control is cabled into says first (an Easing's Duration is seconds,
+    /// whatever the animation moves); only when it has no unit of its own does the view
+    /// property the value ends up in say.
     public func unit(ofControl id: NodeID) -> ControlUnit? {
+        let direct = document.graph.connections.filter { $0.from.node == id }.map(\.to.port)
+        if let own = direct.lazy.compactMap(ControlUnit.of(port:)).first { return own }
         guard let port = destination(ofControl: id) else { return nil }
         return ControlUnit.of(port: port)
     }
@@ -312,9 +324,11 @@ extension DocumentStore {
         case PatchKind.monitor, PatchKind.prompt:
             return ["value": current]
         case PatchKind.samples:
-            // What is there now is the first sample, so taking it over changes nothing.
-            let text = current.textValue
-            return ["samples": .text(text.isEmpty ? "First sample\nSecond sample" : text), "index": .number(0)]
+            // What is there now is the first sample, whole, so taking it over changes nothing:
+            // text over several lines is kept as one sample by a rule after it.
+            let text = current.textValue.trimmingCharacters(in: .whitespacesAndNewlines)
+            let sample = text.contains(where: \.isNewline) ? text + "\n---" : text
+            return ["samples": .text(text.isEmpty ? "First sample\nSecond sample" : sample), "index": .number(0)]
         case PatchKind.springControl:
             // The other of the pair comes from the same patch, when it has one.
             var out: [String: Value] = [:]

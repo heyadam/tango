@@ -487,6 +487,8 @@ public final class ViewerView: NSView {
             CATransaction.begin()
             CATransaction.setDisableActions(true)
             secondFinger.isHidden = true
+            // What the Tools panel lights up is the editor's, not the prototype's.
+            highlightLayer.isHidden = true
             // Mirrored fingers are touches too: a movie without touches shows none of them.
             if !recordsTouches {
                 for finger in ghostFingers { finger.isHidden = true }
@@ -505,6 +507,7 @@ public final class ViewerView: NSView {
             firstFinger.isHidden = true
             recordedTwin.isHidden = true
             secondFinger.isHidden = !twinShown
+            highlightLayer.isHidden = false
             CATransaction.commit()
             if !recordsTouches { drawGhosts() }
         }
@@ -614,12 +617,14 @@ public final class ViewerView: NSView {
             highlightLayer.path = nil
             return
         }
+        // The whole tree the Viewer draws: views over every screen (a tab bar) are in it,
+        // and a screen sliding in is where it is drawn. Inside a component the ids are the
+        // ones written, which run under the instance's.
         let tree = runtime.resolved
-        // With screens, the one showing fills the device: views are drawn from its corner.
-        let base = runtime.navigation.hasPages ? runtime.navigation.current.flatMap { tree.find($0) } ?? tree : tree
         let path = CGMutablePath()
-        for id in highlightedLayers {
-            guard let found = base.find(id), let transform = base.transform(toRootFrom: id) else { continue }
+        for written in highlightedLayers {
+            let id = runtime.inspectionMap?(written) ?? written
+            guard let found = tree.find(id), let transform = tree.transform(toRootFrom: id) else { continue }
             let size = found.size
             let corners = [CGPoint.zero, CGPoint(x: size.width, y: 0), CGPoint(x: size.width, y: size.height), CGPoint(x: 0, y: size.height)]
                 .map { $0.applying(transform) }

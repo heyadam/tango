@@ -67,9 +67,12 @@ public enum PatchKind {
     /// A Sample Inputs control's samples: one a line, or, when a line is just "---", the
     /// text between such lines, so a sample can run over several lines.
     public static func samples(_ text: String) -> [String] {
-        let lines = text.components(separatedBy: .newlines)
-        let pieces: [String] = lines.contains { $0.trimmingCharacters(in: .whitespaces) == "---" }
-            ? text.components(separatedBy: "\n").split { $0.trimmingCharacters(in: .whitespaces) == "---" }.map { $0.joined(separator: "\n") }
+        // Pasted text may end its lines the Windows way, or the old Mac way.
+        let lines = text.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n")
+            .components(separatedBy: "\n")
+        let isRule = { (line: String) in line.trimmingCharacters(in: .whitespaces) == "---" }
+        let pieces: [String] = lines.contains(where: isRule)
+            ? lines.split(whereSeparator: isRule).map { $0.joined(separator: "\n") }
             : lines
         return pieces.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
     }
