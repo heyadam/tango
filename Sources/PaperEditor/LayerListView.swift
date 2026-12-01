@@ -408,7 +408,8 @@ struct LayerRow: View {
                                     : AnyShapeStyle(EditorColors.Text.secondary.swiftUI)
                         )
                 }
-                .menuStyle(.borderlessButton)
+                .menuStyle(.button)
+                .buttonStyle(.plain)
                 .menuIndicator(.hidden)
                 .fixedSize()
                 .opacity(hasInteraction || isHovered || isSelected ? 1 : 0)
