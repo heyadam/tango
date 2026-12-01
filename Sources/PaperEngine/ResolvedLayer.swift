@@ -35,6 +35,7 @@ final class LayerPlan: Sendable {
     let isPage: Bool
     let stored: [LayerProperty: Value]
     let storedMask: PropertyMask
+    let storedFacts: ResolvedLayer.LayoutFacts
     let shader: ResolvedShader?
     let custom: ResolvedCustom?
     let scene: SceneUse?
@@ -49,6 +50,7 @@ final class LayerPlan: Sendable {
         isPage = layer.isPage
         stored = layer.properties
         storedMask = PropertyMask(layer.properties)
+        storedFacts = ResolvedLayer.LayoutFacts(kind: layer.kind, isPage: layer.isPage, value: layer.value)
         shader = layer.shader.map { ResolvedShader(source: $0.source, values: $0.inputs) }
         custom = layer.custom.map { ResolvedCustom(kind: $0.kind, values: $0.inputs) }
         scene = layer.scene
@@ -88,6 +90,9 @@ public struct ResolvedLayer: Sendable, Hashable, Identifiable {
     private let stored: [LayerProperty: Value]
     /// Which properties `stored` holds, so asking for one it does not is no lookup.
     private let storedMask: PropertyMask
+    /// What layout asks of the view, as its stored values alone answer: what holds while
+    /// nothing is in `overrides`.
+    let storedFacts: LayoutFacts
     public var children: [ResolvedLayer]
     /// Set on the text field the person is typing in.
     public var isEditing = false
@@ -217,6 +222,7 @@ public struct ResolvedLayer: Sendable, Hashable, Identifiable {
         isPage = layer.isPage
         stored = layer.properties
         storedMask = PropertyMask(layer.properties)
+        storedFacts = LayoutFacts(kind: layer.kind, isPage: layer.isPage, value: layer.value)
         shader = layer.shader.map { ResolvedShader(source: $0.source, values: $0.inputs) }
         custom = layer.custom.map { ResolvedCustom(kind: $0.kind, values: $0.inputs) }
         scene = layer.scene
@@ -261,6 +267,7 @@ public struct ResolvedLayer: Sendable, Hashable, Identifiable {
         isPage = plan.isPage
         stored = plan.stored
         storedMask = plan.storedMask
+        storedFacts = plan.storedFacts
         shader = plan.shader
         custom = plan.custom
         scene = plan.scene
