@@ -33,6 +33,270 @@ import Testing
         ]
     }
 
+    // MARK: A renderer that has drawn every frame against one new to each
+
+    static let screenSize = CGSize(width: 240, height: 240)
+
+    /// The root layer as it is drawn now, as bytes.
+    static func picture(_ renderer: LayerRenderer) -> Data {
+        let size = screenSize
+        let rep = NSBitmapImageRep(
+            bitmapDataPlanes: nil, pixelsWide: Int(size.width), pixelsHigh: Int(size.height), bitsPerSample: 8,
+            samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0
+        )
+        guard let rep, let context = NSGraphicsContext(bitmapImageRep: rep) else { return Data() }
+        renderer.finishGPUWork()
+        renderer.rootLayer.render(in: context.cgContext)
+        return bytes(rep)
+    }
+
+    static func solid(_ color: ColorValue) -> CGImage {
+        let context = CGContext(
+            data: nil, width: 8, height: 8, bitsPerComponent: 8, bytesPerRow: 0,
+            space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        )!
+        context.setFillColor(color.cgColor)
+        context.fill(CGRect(x: 0, y: 0, width: 8, height: 8))
+        return context.makeImage()!
+    }
+
+    /// What a frame is drawn from: the tree, and everything a renderer is given from outside it.
+    struct World {
+        var overrides: [LayerID: [LayerProperty: Value]] = [:]
+        var shaderInputs: [LayerID: [String: [Value]]] = [:]
+        var time = 0.0
+        var pictures: [String: CGImage] = [:]
+        var icon: VectorGlyph?
+        var density: CGFloat = 1
+        var zoom: CGFloat = 1
+        var offset = CGPoint.zero
+
+        func tree(_ screen: Layer) -> ResolvedLayer {
+            var tree = ResolvedLayer(screen, overrides: overrides)
+            tree.setShaderInputs(shaderInputs, time: time)
+            return tree
+        }
+
+        func give(_ renderer: LayerRenderer) {
+            let pictures = pictures, icon = icon
+            renderer.contentsScale = density
+            renderer.imageProvider = { pictures[$0] }
+            renderer.iconProvider = { _, _ in icon }
+            renderer.setViewport(scale: zoom, offset: offset)
+        }
+    }
+
+    /// A screen with one of everything `LayerRenderer` leaves alone when it can: every kind
+    /// of view, text in a family that may not be here yet, an icon and a picture that
+    /// arrive late, a shader over the views in it, glass and a blur over what is behind them.
+    struct Stage {
+        var screen: Layer
+        var card: Layer, dot: Layer, title: Layer, fetched: Layer, star: Layer, heart: Layer, home: Layer
+        var photo: Layer, tinted: Layer, chip: Layer, frosted: Layer, glass: Layer, clipped: Layer, field: Layer
+
+        static func color(_ hex: String) -> Value { .color(ColorValue(hex: hex)!) }
+
+        static func layer(
+            _ name: String, _ kind: LayerKind, _ x: Double, _ y: Double, _ width: Double, _ height: Double,
+            _ properties: [LayerProperty: Value], children: [Layer] = []
+        ) -> Layer {
+            var all = properties
+            all[.position] = .point(Point2(x: x, y: y))
+            all[.size] = .size(Size2(width: width, height: height))
+            return Layer(name: name, kind: kind, properties: all, children: children)
+        }
+
+        init() {
+            let color = Self.color, layer = Self.layer
+            card = layer("Card", .view, 10, 10, 90, 70, [
+                .fill: color("#E5484D"), .cornerRadius: .number(12), .shadowRadius: .number(6),
+                .shadowColor: .color(ColorValue(white: 0, alpha: 0.4)), .shadowOffset: .point(Point2(x: 0, y: 3)),
+                .strokeWidth: .number(2), .strokeColor: color("#1B1B1F"),
+            ], [])
+            dot = layer("Dot", .ellipse, 110, 14, 50, 50, [
+                .fill: color("#30A46C"), .strokeWidth: .number(3), .strokeColor: color("#0B3B2E"),
+            ], [])
+            title = layer("Title", .text, 14, 92, 150, 22, [
+                .text: .text("Left alone"), .fontSize: .number(17), .fontWeight: .number(600), .textColor: color("#111111"),
+            ], [])
+            fetched = layer("Fetched", .text, 14, 116, 150, 22, [
+                .text: .text("A family on its way"), .fontSize: .number(15), .fontFamily: .text("ABeeZee"), .textColor: color("#3E63DD"),
+            ], [])
+            star = layer("Star", .symbol, 170, 12, 28, 28, [.symbol: .text("star.fill"), .fill: color("#F5A623")], [])
+            heart = layer("Heart", .symbol, 204, 12, 28, 28, [.symbol: .text("lucide:heart"), .fill: color("#E5484D")], [])
+            home = layer("Home", .symbol, 170, 46, 28, 28, [.symbol: .text("material:home"), .fill: color("#111111")], [])
+            photo = layer("Photo", .image, 170, 84, 60, 44, [.image: .text("fetched:photo"), .cornerRadius: .number(8)], [])
+            let label = layer("Tinted Label", .text, 6, 8, 80, 20, [
+                .text: .text("In a shader"), .fontSize: .number(13), .textColor: color("#FFFFFF"),
+            ], [])
+            chip = layer("Chip", .view, 60, 22, 24, 12, [.fill: color("#30A46C"), .cornerRadius: .number(6)], [])
+            tinted = layer("Tinted", .view, 10, 150, 96, 40, [.fill: color("#3E63DD"), .cornerRadius: .number(10)], [label, chip])
+            tinted.shader = ShaderUse(source: """
+            struct Inputs { float amount = 0.25; };
+            float4 shader(Frame frame, Inputs in) {
+                float4 color = content(frame, frame.position);
+                return float4(mix(color.rgb, float3(1, 0.8, 0), in.amount * frame.uv.x), color.a);
+            }
+            """)
+            frosted = layer("Frosted", .view, 60, 30, 80, 76, [
+                .fill: .color(ColorValue(white: 1, alpha: 0.2)), .cornerRadius: .number(14), .backgroundBlur: .number(8),
+            ], [])
+            glass = layer("Glass", .view, 120, 70, 90, 70, [.fill: .color(ColorValue(white: 1, alpha: 0)), .cornerRadius: .number(16)], [])
+            glass.shader = ShaderUse(source: """
+            struct Inputs { float bend = 6; };
+            float4 shader(Frame frame, Inputs in) {
+                float2 from = frame.position + (frame.uv - 0.5) * in.bend;
+                float4 back = behind(frame, from);
+                return float4(mix(back.rgb, float3(1), 0.15), 1);
+            }
+            """)
+            let inside = layer("Inside", .view, -10, -10, 60, 30, [.fill: color("#8E4EC6")], [])
+            clipped = layer("Clipped", .view, 120, 150, 60, 40, [
+                .fill: color("#F2F2F7"), .cornerRadius: .number(10), .clips: .bool(true), .shadowRadius: .number(4),
+                .shadowColor: .color(ColorValue(white: 0, alpha: 0.3)),
+            ], [inside])
+            field = layer("Field", .textField, 10, 200, 180, 30, [
+                .placeholder: .text("Type here"), .fill: color("#F2F2F7"), .cornerRadius: .number(8),
+            ], [])
+            screen = Layer(name: "Screen", kind: .screen, properties: [
+                .size: .size(Size2(width: 240, height: 240)), .fill: color("#FFFFFF"),
+            ], children: [card, dot, title, fetched, star, heart, home, photo, tinted, frosted, glass, clipped, field])
+        }
+    }
+
+    /// Draws frame after frame with one renderer that lives through them all, which may
+    /// leave alone whatever it finds unchanged, and with a renderer made new for each, which
+    /// can leave nothing alone. Every frame must be the same picture from both. One thing
+    /// changes at a time, and after each change comes a frame in which nothing does.
+    @Test(arguments: [true, false])
+    func aRendererThatHasDrawnEveryFrameDrawsWhatANewOneDoes(waits: Bool) throws {
+        try #require(ShaderCompiler.shared != nil)
+        let stage = Stage()
+        var world = World()
+        let kept = LayerRenderer()
+        kept.waitsForGPU = waits
+        kept.rootLayer.bounds = CGRect(origin: .zero, size: Self.screenSize)
+        var last = Data()
+        var changes = 0
+
+        /// Draws the world as it is with both, twice over, and says whether the picture
+        /// is another than the frame before.
+        @discardableResult func frame(_ name: String) -> Bool {
+            var changed = false
+            for again in [false, true] {
+                let tree = world.tree(stage.screen)
+                world.give(kept)
+                kept.render(tree)
+                let fresh = LayerRenderer()
+                fresh.rootLayer.bounds = CGRect(origin: .zero, size: Self.screenSize)
+                world.give(fresh)
+                fresh.render(tree)
+                let old = Self.picture(kept), new = Self.picture(fresh)
+                #expect(old == new, "\(name)\(again ? ", drawn again" : "")")
+                if again {
+                    #expect(old == last, "\(name): a frame with nothing new is another picture")
+                } else {
+                    changed = old != last
+                }
+                last = old
+            }
+            if changed { changes += 1 }
+            return changed
+        }
+        func set(_ layer: Layer, _ property: LayerProperty, _ value: Value) { world.overrides[layer.id, default: [:]][property] = value }
+        func color(_ hex: String) -> Value { Stage.color(hex) }
+
+        frame("as it starts")
+        let skippedAtFirst = kept.skipped
+        frame("nothing new")
+        #expect(kept.skipped > skippedAtFirst)
+
+        // One property of one view at a time, of every kind.
+        set(stage.card, .fill, color("#0090FF")); #expect(frame("a view's fill"))
+        set(stage.card, .position, .point(Point2(x: 24, y: 18))); #expect(frame("a view moved behind the blur"))
+        set(stage.card, .cornerRadius, .number(30)); #expect(frame("a view's corners"))
+        set(stage.card, .shadowRadius, .number(0)); #expect(frame("a shadow gone"))
+        set(stage.card, .shadowRadius, .number(9)); #expect(frame("a shadow back"))
+        set(stage.card, .shadowOffset, .point(Point2(x: 6, y: 6))); #expect(frame("a shadow's offset"))
+        set(stage.card, .shadowColor, color("#FF0000")); #expect(frame("a shadow's color"))
+        set(stage.card, .strokeWidth, .number(0)); #expect(frame("a border gone"))
+        set(stage.card, .opacity, .number(0.6)); #expect(frame("a view's opacity"))
+        set(stage.card, .rotation, .number(12)); #expect(frame("a view turned"))
+        set(stage.card, .scale, .number(0.9)); #expect(frame("a view scaled"))
+        set(stage.dot, .strokeColor, color("#FF00FF")); #expect(frame("an ellipse's stroke"))
+        set(stage.dot, .strokeWidth, .number(0)); #expect(frame("an ellipse's stroke gone"))
+        set(stage.dot, .size, .size(Size2(width: 60, height: 40))); #expect(frame("an ellipse's size"))
+        set(stage.title, .text, .text("Changed")); #expect(frame("a text's string"))
+        set(stage.title, .textColor, color("#E5484D")); #expect(frame("a text's color"))
+        set(stage.title, .fontWeight, .number(300)); #expect(frame("a text's weight"))
+        set(stage.title, .fontSize, .number(20)); #expect(frame("a text's size"))
+        set(stage.title, .italic, .bool(true)); #expect(frame("a text's slant"))
+        set(stage.title, .fontFamily, .text("Georgia")); #expect(frame("a text's family"))
+        set(stage.title, .textAlignment, .text("Right")); #expect(frame("a text's alignment"))
+        set(stage.star, .fill, color("#0090FF")); #expect(frame("a symbol's color"))
+        set(stage.star, .symbol, .text("moon.fill")); #expect(frame("a symbol's name"))
+        set(stage.star, .size, .size(Size2(width: 36, height: 36))); #expect(frame("a symbol's size"))
+        set(stage.heart, .fontWeight, .number(700)); #expect(frame("an icon's weight"))
+        set(stage.photo, .cornerRadius, .number(20)); frame("a picture's corners, with no picture yet")
+        set(stage.field, .text, .text("Typed")); #expect(frame("a field's text"))
+        set(stage.field, .fill, color("#D9F2E3")); #expect(frame("a field's fill"))
+        set(stage.clipped, .clips, .bool(false)); #expect(frame("a view that clips no more"))
+        set(stage.clipped, .clips, .bool(true)); #expect(frame("a view that clips again"))
+        set(stage.clipped, .shadowRadius, .number(0)); #expect(frame("a clipping view without its shadow"))
+
+        // What arrives late from outside the tree, which stays as it is.
+        world.pictures["fetched:photo"] = Self.solid(ColorValue(hex: "#30A46C")!); #expect(frame("a picture arrived"))
+        world.pictures["fetched:photo"] = Self.solid(ColorValue(hex: "#8E4EC6")!); #expect(frame("another picture under the same name"))
+        world.pictures["fetched:photo"] = nil; #expect(frame("a picture gone"))
+        world.pictures["fetched:photo"] = Self.solid(ColorValue(hex: "#30A46C")!); #expect(frame("a picture back"))
+        world.icon = VectorGlyph(box: CGRect(x: 0, y: 0, width: 24, height: 24), filled: CGPath(rect: CGRect(x: 4, y: 4, width: 16, height: 16), transform: nil))
+        #expect(frame("an icon arrived"))
+        let family = try #require(GoogleFonts.family("abeezee"))
+        let file = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Fixtures/fonts/ABeeZee-400.ttf")
+        // Registering is for the whole process, so another test may have done it already.
+        let here = FontBook.isAvailable("ABeeZee")
+        #expect(FontBook.register(try Data(contentsOf: file), named: GoogleFonts.assetName(family: family, style: "400")))
+        let arrived = frame("a font arrived")
+        if !here { #expect(arrived) }
+        world.density = 2; frame("another density")
+        world.zoom = 0.75; world.offset = CGPoint(x: 20, y: 12); #expect(frame("another viewport"))
+        world.zoom = 1; world.offset = .zero; #expect(frame("the viewport back"))
+
+        // Shaders, glass and blur: their own inputs, what is in them, what is behind them.
+        world.shaderInputs[stage.tinted.id] = ["amount": [.number(0.9)]]; #expect(frame("a shader's input"))
+        // (Not its text: Core Animation fades a text drawn off screen into its new string
+        // over a quarter of a second of the clock, in any renderer that drew the old one.)
+        set(stage.chip, .fill, color("#FFD60A")); #expect(frame("a view's fill in a shader"))
+        set(stage.chip, .position, .point(Point2(x: 40, y: 6))); #expect(frame("a view moved in a shader"))
+        set(stage.tinted, .fill, color("#111111")); #expect(frame("a shader view's fill"))
+        set(stage.tinted, .size, .size(Size2(width: 80, height: 50))); #expect(frame("a shader view's size"))
+        set(stage.tinted, .position, .point(Point2(x: 16, y: 146))); #expect(frame("a shader view moved"))
+        set(stage.chip, .visible, .bool(false)); #expect(frame("a view in a shader gone"))
+        set(stage.chip, .visible, .bool(true)); #expect(frame("a view in a shader back"))
+        world.shaderInputs[stage.glass.id] = ["bend": [.number(30)]]; #expect(frame("glass's input"))
+        set(stage.photo, .position, .point(Point2(x: 150, y: 80))); #expect(frame("a picture moved behind glass"))
+        set(stage.dot, .fill, color("#111111")); #expect(frame("a color behind glass and the blur"))
+        set(stage.glass, .position, .point(Point2(x: 100, y: 60))); #expect(frame("glass moved"))
+        set(stage.glass, .cornerRadius, .number(4)); #expect(frame("glass's corners"))
+        set(stage.glass, .size, .size(Size2(width: 110, height: 60))); #expect(frame("glass's size"))
+        set(stage.frosted, .backgroundBlur, .number(20)); #expect(frame("more blur"))
+        set(stage.frosted, .fill, .color(ColorValue(red: 1, green: 0, blue: 0, alpha: 0.3))); #expect(frame("the blurring view's fill"))
+        set(stage.frosted, .position, .point(Point2(x: 30, y: 20))); #expect(frame("the blurring view moved"))
+        set(stage.frosted, .backgroundBlur, .number(0)); #expect(frame("no blur"))
+        set(stage.frosted, .backgroundBlur, .number(8)); #expect(frame("blur again"))
+        set(stage.title, .text, .text("Behind")); #expect(frame("a text behind the blur"))
+        set(stage.card, .visible, .bool(false)); #expect(frame("a view behind the blur gone"))
+        set(stage.card, .visible, .bool(true)); #expect(frame("a view behind the blur back"))
+        set(stage.field, .position, .point(Point2(x: 60, y: 110))); #expect(frame("a field moved behind glass"))
+        // After the glass in the tree, so not behind it: the glass is as it was.
+        set(stage.clipped, .fill, color("#FFD60A")); #expect(frame("a view after the glass"))
+        world.time = 2; frame("another time, which no shader here reads")
+
+        #expect(changes > 55)
+        #expect(kept.skipped > 1000)
+    }
+
     /// Not part of a normal run. `FRAME_PERF=1` prints what a frame in which nothing changed
     /// costs the renderer, for every gallery example: the same tree drawn again and again,
     /// beside `FramePerformanceTests`, whose finger changes something in most frames.

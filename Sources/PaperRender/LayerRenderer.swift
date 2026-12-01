@@ -187,6 +187,7 @@ public final class LayerRenderer {
         for key in layers.keys where !seen.contains(key) {
             layers[key] = nil
             kinds[key] = nil
+            applied[key] = nil
             clippers[key] = nil
             surfaces[key] = nil
             drawings[key] = nil
@@ -523,7 +524,17 @@ public final class LayerRenderer {
         }
 
         surfaces[key] = surface
-        apply(node, to: layer)
+        // What is behind the view, blurred, when it asks for it.
+        let blur = node.kind == .view ? CGFloat(finite(node.value(.backgroundBlur).numberValue)) : 0
+        let last = applied[key]
+        let given = given(to: node, fillElsewhere: (surface != nil && node.shader != nil) || blur > 0, last: last?.given)
+        // A layer that was given all of this the last time is left as it is.
+        if let last, last.layer === layer, given.isKept, last.given == given {
+            skipped += 1
+        } else {
+            apply(given, of: node, to: layer)
+            applied[key] = (layer, given)
+        }
 
         if let surface, let shader = node.shader {
             // The view's fill and the views in it go into a picture; the layer on screen
@@ -588,7 +599,6 @@ public final class LayerRenderer {
             scenes[key] = nil
         }
         // And under that, what is behind the view, blurred, when it asks for it.
-        let blur = node.kind == .view ? CGFloat(finite(node.value(.backgroundBlur).numberValue)) : 0
         if blur > 0 {
             children.insert(backdrop(for: key, in: layer, node: node, radius: min(blur, 100), order: order), at: 0)
         } else {
@@ -648,18 +658,176 @@ public final class LayerRenderer {
         return clipper
     }
 
-    private func apply(_ node: ResolvedLayer, to layer: CALayer) {
+    // MARK: What a view's layer is given
+
+    /// A picture, the same as another only when it is that very picture.
+    private struct Picture: Equatable {
+        let image: CGImage
+
+        static func == (a: Picture, b: Picture) -> Bool { a.image === b.image }
+    }
+
+    /// A font, the same as another when Core Text says so.
+    private struct Face: Equatable {
+        let font: CTFont
+
+        static func == (a: Face, b: Face) -> Bool { a.font === b.font || CFEqual(a.font, b.font) }
+    }
+
+    private struct Shadow: Equatable {
+        var radius: Double
+        var color = ColorValue(white: 0)
+        var offset = Point2(x: 0, y: 0)
+    }
+
+    /// What a Symbol view shows, and how its picture was found: the name it is kept under
+    /// in `symbolCache`, and the fetched file it is drawn from, if it is.
+    private struct Glyph: Equatable {
+        var value: String
+        var weight: Double
+        var fill: ColorValue
+        var picture: Picture?
+        var key: String?
+        var asset: String?
+    }
+
+    /// What the kinds of view are given beyond what every view is.
+    private enum Content: Equatable {
+        case screen(fill: ColorValue)
+        case camera
+        case video(fill: ColorValue)
+        case component
+        case symbol(Glyph)
+        case view(fill: ColorValue, strokeWidth: Double, strokeColor: ColorValue, shadow: Shadow, clips: Bool)
+        case ellipse(fill: ColorValue, strokeWidth: Double, strokeColor: ColorValue?, shadow: Shadow)
+        case text(string: String, face: Face, fontSize: Double, color: ColorValue, singleLine: Bool, sizesItself: Bool, alignment: String)
+        case textField(fill: ColorValue, strokeWidth: Double, strokeColor: ColorValue)
+        case image(picture: Picture?, pending: Bool)
+    }
+
+    /// Everything `apply` gives a view's layer: read from the view (`given(to:)`) apart
+    /// from being written to the layer, so that a layer given the same again can be left
+    /// alone. Whatever `apply` writes it reads from here, with two exceptions, which are
+    /// therefore written every frame (`isKept`): a camera's live picture and a text field's
+    /// text and caret.
+    private struct Applied: Equatable {
+        var origin: Point2
+        var size: Size2
+        var scale: Double
+        var rotation: Double
+        var opacity: Double
+        /// Pixels per point.
+        var density: CGFloat
+        var cornerRadius: Double
+        var content: Content
+        /// Whether `sync` takes the fill off the layer again after `apply` put it there:
+        /// a shader view's goes into its picture, a blurring view's over its backdrop.
+        var fillElsewhere: Bool
+
+        /// Whether a layer given this can be left alone while it is given the same.
+        var isKept: Bool {
+            switch content {
+            case .camera, .textField: false
+            default: true
+            }
+        }
+    }
+
+    /// What each view's layer was last given, and the layer it was given to.
+    private var applied: [Key: (layer: CALayer, given: Applied)] = [:]
+    /// How many layers have been left alone because they were given the same again; for tests.
+    private(set) var skipped = 0
+
+    /// Reads what `apply` gives a view's layer. Whatever comes from outside the tree is
+    /// asked for here on every frame, as it always was, so that what arrives late (a
+    /// picture, an icon, a font) is another thing given and is written: the picture an
+    /// image view names, the font a text is set in, the glyph of an icon.
+    /// `last` is what the view was given before.
+    private func given(to node: ResolvedLayer, fillElsewhere: Bool, last: Applied?) -> Applied {
         let size = node.size
-        let origin = node.origin
-        let width = max(finite(size.width), 0)
-        let height = max(finite(size.height), 0)
+        let density = safeContentsScale
+        let content: Content
+        switch node.kind {
+        case .screen:
+            content = .screen(fill: node.value(.fill).colorValue)
+        case .camera:
+            content = .camera
+        case .video:
+            content = .video(fill: node.value(.fill).colorValue)
+        case .component:
+            content = .component
+        case .symbol:
+            let value = node.value(.symbol).textValue
+            let weight = finite(node.value(.fontWeight).numberValue, or: 400)
+            let fill = node.value(.fill).colorValue
+            // The same icon at the same size is under the name it was kept under: looked
+            // up there as it would be, without writing the name out again.
+            if let last, case let .symbol(glyph) = last.content, glyph.value == value, glyph.weight == weight, glyph.fill == fill,
+               last.size == size, last.density == density, let key = glyph.key, let image = symbolCache.image(for: key) {
+                if let asset = glyph.asset, onDrawnWebAssets != nil { drawing.insert(asset) }
+                content = .symbol(Glyph(value: value, weight: weight, fill: fill, picture: Picture(image: image), key: key, asset: glyph.asset))
+            } else {
+                let found = iconImage(
+                    value, weight: weight, color: fill, width: max(finite(size.width), 0), height: max(finite(size.height), 0)
+                )
+                content = .symbol(Glyph(
+                    value: value, weight: weight, fill: fill, picture: found.image.map(Picture.init), key: found.key, asset: found.asset
+                ))
+            }
+        case .view:
+            content = .view(
+                fill: node.value(.fill).colorValue, strokeWidth: node.value(.strokeWidth).numberValue,
+                strokeColor: node.value(.strokeColor).colorValue, shadow: shadow(of: node), clips: node.clips
+            )
+        case .ellipse:
+            let strokeWidth = node.value(.strokeWidth).numberValue
+            content = .ellipse(
+                fill: node.value(.fill).colorValue, strokeWidth: strokeWidth,
+                strokeColor: max(finite(strokeWidth), 0) > 0 ? node.value(.strokeColor).colorValue : nil, shadow: shadow(of: node)
+            )
+        case .text:
+            let fontSize = finite(node.value(.fontSize).numberValue, or: 1).clampedFinite(FontBook.sizes)
+            content = .text(
+                string: node.value(.text).textValue, face: Face(font: font(of: node, size: fontSize)), fontSize: fontSize,
+                color: node.value(.textColor).colorValue, singleLine: node.value(.singleLine).boolValue,
+                sizesItself: node.value(.widthMode).textValue == "Auto", alignment: node.value(.textAlignment).textValue
+            )
+        case .textField:
+            content = .textField(
+                fill: node.value(.fill).colorValue, strokeWidth: node.value(.strokeWidth).numberValue,
+                strokeColor: node.value(.strokeColor).colorValue
+            )
+        case .image:
+            let name = node.value(.image).textValue
+            content = .image(
+                picture: name.isEmpty ? nil : imageProvider?(name).map(Picture.init),
+                pending: name.hasPrefix("fetched:") || name.hasPrefix("ai:") || name.hasPrefix("capture:")
+            )
+        }
+        return Applied(
+            origin: node.origin, size: size, scale: node.scale, rotation: node.rotation, opacity: node.opacity,
+            density: density, cornerRadius: node.value(.cornerRadius).numberValue, content: content, fillElsewhere: fillElsewhere
+        )
+    }
+
+    /// A view's shadow as it is stored. Its color and offset are read only when there is one.
+    private func shadow(of node: ResolvedLayer) -> Shadow {
+        let radius = node.value(.shadowRadius).numberValue
+        guard finite(radius).clampedFinite(0...LayerRenderer.maxShadowRadius) > 0 else { return Shadow(radius: radius) }
+        return Shadow(radius: radius, color: node.value(.shadowColor).colorValue, offset: node.value(.shadowOffset).pointValue)
+    }
+
+    /// Writes what a view is given to its layer. `node` is read only for a text field.
+    private func apply(_ given: Applied, of node: ResolvedLayer, to layer: CALayer) {
+        let width = max(finite(given.size.width), 0)
+        let height = max(finite(given.size.height), 0)
         let bounds = CGRect(x: 0, y: 0, width: width, height: height)
-        let scaleFactor = safeContentsScale
+        let scaleFactor = given.density
 
         layer.bounds = bounds
-        layer.position = CGPoint(x: finite(finite(origin.x) + width / 2), y: finite(finite(origin.y) + height / 2))
-        let scale = finite(node.scale, or: 1)
-        let rotation = finite(node.rotation)
+        layer.position = CGPoint(x: finite(finite(given.origin.x) + width / 2), y: finite(finite(given.origin.y) + height / 2))
+        let scale = finite(given.scale, or: 1)
+        let rotation = finite(given.rotation)
         let transform = CGAffineTransform(rotationAngle: rotation * .pi / 180).scaledBy(x: scale, y: scale)
         if transform.a.isFinite, transform.b.isFinite, transform.c.isFinite,
            transform.d.isFinite, transform.tx.isFinite, transform.ty.isFinite {
@@ -667,7 +835,7 @@ public final class LayerRenderer {
         } else {
             layer.setAffineTransform(.identity)
         }
-        layer.opacity = Float(min(max(finite(node.opacity, or: 1), 0), 1))
+        layer.opacity = Float(min(max(finite(given.opacity, or: 1), 0), 1))
         if layer.contentsScale != scaleFactor {
             layer.contentsScale = scaleFactor
             // Text keeps the picture it made at the old density, and inside a shader view,
@@ -680,11 +848,11 @@ public final class LayerRenderer {
             }
         }
 
-        let cornerRadius = max(min(finite(node.value(.cornerRadius).numberValue), min(width, height) / 2), 0)
+        let cornerRadius = max(min(finite(given.cornerRadius), min(width, height) / 2), 0)
 
-        switch node.kind {
-        case .screen:
-            layer.backgroundColor = node.value(.fill).colorValue.cgColor
+        switch given.content {
+        case let .screen(fill):
+            layer.backgroundColor = fill.cgColor
             layer.cornerRadius = cornerRadius
             layer.cornerCurve = .continuous
             layer.masksToBounds = true
@@ -710,9 +878,9 @@ public final class LayerRenderer {
                 layer.contentsScale = scaleFactor
             }
 
-        case .video:
+        case let .video(fill):
             // The picture is a sublayer, managed in `showVideo`; around it, the fill.
-            layer.backgroundColor = node.value(.fill).colorValue.cgColor
+            layer.backgroundColor = fill.cgColor
             layer.cornerRadius = cornerRadius
             layer.cornerCurve = .continuous
             layer.masksToBounds = true
@@ -721,70 +889,59 @@ public final class LayerRenderer {
             // Only seen when the component's definition is missing.
             layer.backgroundColor = ColorValue(white: 0.5, alpha: 0.2).cgColor
 
-        case .symbol:
+        case let .symbol(glyph):
             layer.contentsGravity = .resizeAspect
-            layer.contents = iconImage(
-                node.value(.symbol).textValue,
-                weight: finite(node.value(.fontWeight).numberValue, or: 400),
-                color: node.value(.fill).colorValue,
-                width: width,
-                height: height
-            )
+            layer.contents = glyph.picture?.image
 
-        case .view:
-            layer.backgroundColor = node.value(.fill).colorValue.cgColor
+        case let .view(fill, strokeWidth, strokeColor, shadow, clips):
+            layer.backgroundColor = fill.cgColor
             layer.cornerRadius = cornerRadius
             layer.cornerCurve = .continuous
-            layer.borderWidth = max(finite(node.value(.strokeWidth).numberValue), 0)
-            layer.borderColor = node.value(.strokeColor).colorValue.cgColor
-            applyShadow(node, to: layer, path: CGPath(
+            layer.borderWidth = max(finite(strokeWidth), 0)
+            layer.borderColor = strokeColor.cgColor
+            applyShadow(shadow, to: layer, path: CGPath(
                 roundedRect: bounds, cornerWidth: cornerRadius, cornerHeight: cornerRadius, transform: nil
             ))
             // A shadow lies outside the bounds, so a view with one clips in `contentHost`.
-            layer.masksToBounds = node.clips && layer.shadowOpacity == 0
+            layer.masksToBounds = clips && layer.shadowOpacity == 0
 
-        case .ellipse:
+        case let .ellipse(fill, strokeWidth, strokeColor, shadow):
             guard let shape = layer as? CAShapeLayer else { break }
             let path = CGPath(ellipseIn: bounds, transform: nil)
             shape.path = path
-            shape.fillColor = node.value(.fill).colorValue.cgColor
-            let stroke = max(finite(node.value(.strokeWidth).numberValue), 0)
-            shape.lineWidth = stroke
-            shape.strokeColor = stroke > 0 ? node.value(.strokeColor).colorValue.cgColor : nil
-            applyShadow(node, to: layer, path: path)
+            shape.fillColor = fill.cgColor
+            shape.lineWidth = max(finite(strokeWidth), 0)
+            shape.strokeColor = strokeColor?.cgColor
+            applyShadow(shadow, to: layer, path: path)
 
-        case .text:
+        case let .text(string, face, fontSize, color, singleLine, sizesItself, alignment):
             guard let text = layer as? CATextLayer else { break }
-            let fontSize = finite(node.value(.fontSize).numberValue, or: 1).clampedFinite(FontBook.sizes)
-            text.string = node.value(.text).textValue
-            text.font = font(of: node, size: fontSize)
+            text.string = string
+            text.font = face.font
             text.fontSize = fontSize
-            text.foregroundColor = node.value(.textColor).colorValue.cgColor
-            let singleLine = node.value(.singleLine).boolValue
+            text.foregroundColor = color.cgColor
             text.isWrapped = !singleLine
             // Text that sizes itself to its content always fits, so it is never cut short.
-            text.truncationMode = singleLine && node.value(.widthMode).textValue != "Auto" ? .end : .none
-            switch node.value(.textAlignment).textValue {
+            text.truncationMode = singleLine && !sizesItself ? .end : .none
+            switch alignment {
             case "Center": text.alignmentMode = .center
             case "Right": text.alignmentMode = .right
             default: text.alignmentMode = .left
             }
 
-        case .textField:
-            layer.backgroundColor = node.value(.fill).colorValue.cgColor
+        case let .textField(fill, strokeWidth, strokeColor):
+            layer.backgroundColor = fill.cgColor
             layer.cornerRadius = cornerRadius
             layer.cornerCurve = .continuous
-            layer.borderWidth = max(finite(node.value(.strokeWidth).numberValue), 0)
-            layer.borderColor = node.value(.strokeColor).colorValue.cgColor
+            layer.borderWidth = max(finite(strokeWidth), 0)
+            layer.borderColor = strokeColor.cgColor
             applyField(node, to: layer, width: width, height: height)
 
-        case .image:
-            let name = node.value(.image).textValue
-            layer.contents = name.isEmpty ? nil : imageProvider?(name)
+        case let .image(picture, pending):
+            layer.contents = picture?.image
             // Gray says there is no picture. One that is on its way (a fetched photo, a
             // picture an AI patch makes) leaves what is behind it showing, such as the
             // photo's color; a missing asset is still gray.
-            let pending = name.hasPrefix("fetched:") || name.hasPrefix("ai:") || name.hasPrefix("capture:")
             layer.backgroundColor = layer.contents == nil && !pending ? ColorValue(white: 0.9).cgColor : nil
             layer.contentsGravity = .resizeAspectFill
             layer.cornerRadius = cornerRadius
@@ -1029,26 +1186,32 @@ public final class LayerRenderer {
 
     /// What a Symbol view shows: an SF Symbol sized to its height, or an icon of another set
     /// fitted into its frame.
-    private func iconImage(_ value: String, weight: Double, color: ColorValue, width: Double, height: Double) -> CGImage? {
-        guard let icon = IconName(value) else { return nil }
+    /// With the picture, the name it is kept under in `symbolCache` and the fetched file
+    /// it is drawn from (a `web.…` asset), for `given(to:)` to find it by the next time.
+    private func iconImage(
+        _ value: String, weight: Double, color: ColorValue, width: Double, height: Double
+    ) -> (image: CGImage?, key: String?, asset: String?) {
+        guard let icon = IconName(value) else { return (nil, nil, nil) }
         let weight = finite(weight, or: 400)
         let color = finiteColor(color)
-        if icon.set.isMaterial, onDrawnWebAssets != nil, let asset = MaterialSymbols.assetName(icon, weight: weight) {
-            drawing.insert(asset)
+        let asset = icon.set.isMaterial ? MaterialSymbols.assetName(icon, weight: weight) : nil
+        if let asset, onDrawnWebAssets != nil { drawing.insert(asset) }
+        if icon.set == .sf {
+            let found = symbolPicture(icon.name, weight: weight, color: color, height: height)
+            return (found.image, found.key, asset)
         }
-        if icon.set == .sf { return symbolImage(icon.name, weight: weight, color: color, height: height) }
-        guard width.isFinite, height.isFinite, width > 0, height > 0 else { return nil }
+        guard width.isFinite, height.isFinite, width > 0, height > 0 else { return (nil, nil, asset) }
         let limit = Double(Self.maxIconPixels)
         let scale = Double(safeContentsScale)
         let effectiveScale = min(scale, limit / max(width, height))
         let pixelWidth = max(min(Int((width * effectiveScale).rounded(.up)), Self.maxIconPixels), 1)
         let pixelHeight = max(min(Int((height * effectiveScale).rounded(.up)), Self.maxIconPixels), 1)
         let key = "\(icon.value)|\(weight.whole)|\(color.hex)|\(pixelWidth)x\(pixelHeight)"
-        if let cached = symbolCache.image(for: key) { return cached }
+        if let cached = symbolCache.image(for: key) { return (cached, key, asset) }
         let glyph = icon.set == .lucide ? LucideIcons.glyph(icon.name, weight: weight) : iconProvider?(icon, weight)
-        guard let glyph, let rendered = glyph.image(width: pixelWidth, height: pixelHeight, color: color.cgColor) else { return nil }
+        guard let glyph, let rendered = glyph.image(width: pixelWidth, height: pixelHeight, color: color.cgColor) else { return (nil, key, asset) }
         symbolCache.insert(rendered, for: key)
-        return rendered
+        return (rendered, key, asset)
     }
 
     /// Drawn icons and symbols, the one used longest ago let go first: one at a time, not
@@ -1061,25 +1224,30 @@ public final class LayerRenderer {
 
     /// A system symbol drawn in one color, sized to the layer's height.
     private func symbolImage(_ name: String, weight: Double, color: ColorValue, height: Double) -> CGImage? {
-        guard height.isFinite, height > 0, !name.isEmpty else { return nil }
+        symbolPicture(name, weight: weight, color: color, height: height).image
+    }
+
+    /// The symbol, and the name it is kept under in `symbolCache`.
+    private func symbolPicture(_ name: String, weight: Double, color: ColorValue, height: Double) -> (image: CGImage?, key: String?) {
+        guard height.isFinite, height > 0, !name.isEmpty else { return (nil, nil) }
         let weight = finite(weight, or: 400)
         let color = finiteColor(color)
         let limit = Double(Self.maxIconPixels)
         let rawPixels = (height * Double(safeContentsScale)).rounded(.up)
         let pixels = rawPixels.isFinite ? max(min(Int(min(rawPixels, limit)), Self.maxIconPixels), 1) : Self.maxIconPixels
         let key = "\(name)|\(weight.whole)|\(color.hex)|\(pixels)"
-        if let cached = symbolCache.image(for: key) { return cached }
+        if let cached = symbolCache.image(for: key) { return (cached, key) }
         let pointSize = min(height, limit) * 0.8
-        guard pointSize > 0 else { return nil }
+        guard pointSize > 0 else { return (nil, key) }
         #if canImport(AppKit)
         let configuration = NSImage.SymbolConfiguration(pointSize: pointSize, weight: fontWeight(weight))
             .applying(NSImage.SymbolConfiguration(paletteColors: [NSColor(cgColor: color.cgColor) ?? .black]))
         guard let image = NSImage(systemSymbolName: name, accessibilityDescription: nil)?
             .withSymbolConfiguration(configuration), image.size.width > 0, image.size.height > 0
-        else { return nil }
+        else { return (nil, key) }
         let scale = Double(pixels) / max(image.size.height, 1)
         let rawWidth = (image.size.width * scale).rounded(.up)
-        guard rawWidth.isFinite, rawWidth >= 1 else { return nil }
+        guard rawWidth.isFinite, rawWidth >= 1 else { return (nil, key) }
         let width: Int
         let drawHeight: Int
         if rawWidth > limit {
@@ -1093,7 +1261,7 @@ public final class LayerRenderer {
         guard let context = CGContext(
             data: nil, width: width, height: drawHeight, bitsPerComponent: 8, bytesPerRow: 0,
             space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
-        ) else { return nil }
+        ) else { return (nil, key) }
         NSGraphicsContext.saveGraphicsState()
         NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: false)
         image.draw(in: CGRect(x: 0, y: 0, width: width, height: drawHeight))
@@ -1104,10 +1272,10 @@ public final class LayerRenderer {
             .applying(UIImage.SymbolConfiguration(paletteColors: [UIColor(cgColor: color.cgColor)]))
         guard let image = UIImage(systemName: name, withConfiguration: configuration),
               image.size.width > 0, image.size.height > 0
-        else { return nil }
+        else { return (nil, key) }
         let scale = Double(pixels) / max(image.size.height, 1)
         let rawWidth = (image.size.width * scale).rounded(.up)
-        guard rawWidth.isFinite, rawWidth >= 1 else { return nil }
+        guard rawWidth.isFinite, rawWidth >= 1 else { return (nil, key) }
         let width: Int
         let drawHeight: Int
         if rawWidth > limit {
@@ -1127,18 +1295,18 @@ public final class LayerRenderer {
         }.cgImage
         #endif
         if let rendered { symbolCache.insert(rendered, for: key) }
-        return rendered
+        return (rendered, key)
     }
 
-    private func applyShadow(_ node: ResolvedLayer, to layer: CALayer, path: @autoclosure () -> CGPath) {
-        let radius = finite(node.value(.shadowRadius).numberValue).clampedFinite(0...LayerRenderer.maxShadowRadius)
+    private func applyShadow(_ shadow: Shadow, to layer: CALayer, path: @autoclosure () -> CGPath) {
+        let radius = finite(shadow.radius).clampedFinite(0...LayerRenderer.maxShadowRadius)
         guard radius > 0 else {
             layer.shadowOpacity = 0
             layer.shadowPath = nil
             return
         }
-        let color = finiteColor(node.value(.shadowColor).colorValue)
-        let offset = node.value(.shadowOffset).pointValue
+        let color = finiteColor(shadow.color)
+        let offset = shadow.offset
         layer.shadowColor = ColorValue(red: color.red, green: color.green, blue: color.blue).cgColor
         layer.shadowOpacity = Float(min(max(finite(color.alpha, or: 1), 0), 1))
         layer.shadowRadius = radius
@@ -1205,8 +1373,9 @@ nonisolated enum MadeColors {
 struct ImageCache {
     let mostBytes: Int
     let mostEntries: Int
-    private var images: [String: (image: CGImage, cost: Int)] = [:]
-    private var order: [String] = []
+    /// Each picture with what it weighs and when it was last used, as a count of uses.
+    private var images: [String: (image: CGImage, cost: Int, used: Int)] = [:]
+    private var uses = 0
     private(set) var bytes = 0
 
     init(mostBytes: Int, mostEntries: Int) {
@@ -1218,26 +1387,23 @@ struct ImageCache {
 
     /// The picture, which now counts as just used.
     mutating func image(for key: String) -> CGImage? {
-        guard let entry = images[key] else { return nil }
-        if order.last != key, let index = order.firstIndex(of: key) {
-            order.remove(at: index)
-            order.append(key)
-        }
-        return entry.image
+        guard let index = images.index(forKey: key) else { return nil }
+        uses += 1
+        images.values[index].used = uses
+        return images.values[index].image
     }
 
     mutating func insert(_ image: CGImage, for key: String) {
-        if let old = images.removeValue(forKey: key) {
-            bytes -= old.cost
-            order.removeAll { $0 == key }
-        }
+        if let old = images.removeValue(forKey: key) { bytes -= old.cost }
         let cost = max(image.bytesPerRow * image.height, image.width * image.height * 4)
-        images[key] = (image, cost)
-        order.append(key)
+        uses += 1
+        images[key] = (image, cost, uses)
         bytes += cost
-        while order.count > 1, order.count > mostEntries || bytes > mostBytes {
-            let first = order.removeFirst()
-            if let gone = images.removeValue(forKey: first) { bytes -= gone.cost }
+        // The one just put in was used last, so it is never the one let go.
+        while images.count > 1, images.count > mostEntries || bytes > mostBytes {
+            guard let first = images.min(by: { $0.value.used < $1.value.used })?.key,
+                  let gone = images.removeValue(forKey: first) else { break }
+            bytes -= gone.cost
         }
     }
 }
