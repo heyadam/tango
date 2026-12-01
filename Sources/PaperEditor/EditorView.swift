@@ -236,9 +236,9 @@ public struct EditorView: View {
             ToolbarItemGroup(placement: .principal) {
                 Toggle("Viewer", systemImage: viewerSymbol, isOn: $store.showsViewer)
                     .help("Show or hide the Viewer window (Option-Command-V)")
-                if ToolsPanelView.hasControls(store) {
+                if ToolsPanelView.hasAnyControls(store) {
                     Toggle("Tools", systemImage: "slider.horizontal.3", isOn: $store.showsTools)
-                        .help("Show or hide the design tools beside the prototype in the Viewer")
+                        .help("Show or hide the design tools in the Viewer")
                 }
                 Button {
                     store.restartPrototype()
@@ -341,7 +341,7 @@ private struct ViewerPane: View {
             shown: store.showsViewer && store.editingScript == nil && !coveredBySheet,
             slots: store.viewerDeck.slots,
             keys: extensions.keys,
-            tools: store.showsTools && ToolsPanelView.hasControls(store),
+            tools: store.showsTools && ToolsPanelView.hasAnyControls(store),
             highlight: store.toolHighlight?.layers ?? []
         )
     }
@@ -742,7 +742,7 @@ struct EditorCommands: Commands {
                 store?.showsTools.toggle()
                 if store?.showsTools == true { store?.showsViewer = true }
             }
-            .disabled(store.map { !ToolsPanelView.hasControls($0) } ?? true)
+            .disabled(store.map { !ToolsPanelView.hasAnyControls($0) } ?? true)
             Divider()
             Toggle("Show Touches in Recordings", isOn: $recordsTouches)
             Toggle("Show Assistant Using the Prototype", isOn: $showsAssistantTouches)

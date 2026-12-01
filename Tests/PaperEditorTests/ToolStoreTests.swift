@@ -633,3 +633,130 @@ import SwiftUI
         #expect(SpringCurveView.path(response: 0.4, damping: 0.8).settles)
     }
 }
+
+/// Modular Viewer tools layout (right side solo, bottom per-cell in variations) and control UX upgrades.
+@MainActor
+@Suite struct ModularToolsUXTests {
+    @Test func toolsMoveToTheBottomOfEachPrototypeInAVariationDeck() throws {
+        let store = DocumentStore()
+        let controller = ViewerPanelController(store: store)
+        controller.viewerView.usesDevice = false
+        defer { controller.close() }
+        let panel = controller.viewerPanel
+        let row = controller.rowView
+        let deck = controller.deckView
+        func content() -> NSSize { panel.contentRect(forFrameRect: panel.frame).size }
+        func update(_ tools: Bool) {
+            controller.update(
+                document: store.runtimeDocument, restartToken: store.restartToken,
+                shown: false, slots: store.viewerDeck.slots, tools: tools
+            )
+        }
+
+        // Solo without tools -> solo with tools on the right side.
+        update(false)
+        let alone = content()
+        update(true)
+        #expect(row.showsTools && !deck.showsBottomTools)
+        #expect(abs(content().width - (alone.width + ViewerRowView.toolsWidth)) <= 1)
+        #expect(abs(content().height - alone.height) <= 1)
+
+        // Adding a variation slot moves tools to the bottom of every prototype cell.
+        let variationStore = DocumentStore()
+        store.viewerDeck.add(ViewerSlot(id: "v1", title: "Variation 1", store: variationStore))
+        update(true)
+        #expect(!row.showsTools && deck.showsBottomTools)
+        let multi = content()
+        #expect(abs(multi.width - (alone.width * 2 + ViewerDeckView.gap)) <= 2)
+        #expect(abs(multi.height - (alone.height + ViewerDeckView.captionHeight + ViewerDeckView.bottomToolsHeight)) <= 2)
+
+        // Hiding tools collapses the bottom trays cleanly.
+        update(false)
+        #expect(!row.showsTools && !deck.showsBottomTools)
+        #expect(abs(content().height - (alone.height + ViewerDeckView.captionHeight)) <= 2)
+
+        // Removing variation slots returns tools to the right side when shown again.
+        store.viewerDeck.close(id: "v1")
+        update(true)
+        #expect(row.showsTools && !deck.showsBottomTools)
+        #expect(abs(content().width - (alone.width + ViewerRowView.toolsWidth)) <= 1)
+    }
+
+    @Test func hasAnyControlsDetectsToolsInsideVariationSlots() {
+        let main = DocumentStore()
+        let variation = DocumentStore()
+        #expect(!ToolsPanelView.hasAnyControls(main))
+        main.viewerDeck.add(ViewerSlot(id: "v1", title: "V1", store: variation))
+        #expect(!ToolsPanelView.hasAnyControls(main))
+        variation.transaction("Add Tool") {
+            let tool = variation.addTool(named: "Feel")
+            _ = variation.addControl(PatchKind.slider, to: tool, label: "Speed")
+        }
+        #expect(!ToolsPanelView.hasControls(main))
+        #expect(ToolsPanelView.hasAnyControls(main))
+    }
+
+    @Test func resizingSideAndBottomToolsClampsToBounds() {
+        let store = DocumentStore()
+        let controller = ViewerPanelController(store: store)
+        controller.viewerView.usesDevice = false
+        defer { controller.close() }
+        let row = controller.rowView
+        let deck = controller.deckView
+        row.currentToolsWidth = 999
+        #expect(row.currentToolsWidth == ViewerRowView.maxToolsWidth)
+        row.currentToolsWidth = 40
+        #expect(row.currentToolsWidth == ViewerRowView.minToolsWidth)
+        deck.currentBottomToolsHeight = 999
+        #expect(deck.currentBottomToolsHeight == ViewerDeckView.maxBottomToolsHeight)
+        deck.currentBottomToolsHeight = 10
+        #expect(deck.currentBottomToolsHeight == ViewerDeckView.minBottomToolsHeight)
+    }
+
+    @Test func setRangeUpdatesBoundsInOneUndoStep() throws {
+        let store = DocumentStore()
+        let undo = UndoManager()
+        undo.groupsByEvent = false
+        store.undoManager = undo
+        var slider: NodeID!
+        undo.beginUndoGrouping()
+        slider = store.addControl(PatchKind.slider, to: nil, label: "Blur")
+        undo.endUndoGrouping()
+        undo.beginUndoGrouping()
+        store.setRange(min: 50, max: 10, step: -2, of: slider)
+        undo.endUndoGrouping()
+        let node = try #require(store.document.graph.node(slider))
+        #expect(node.inputs["min"] == .number(10))
+        #expect(node.inputs["max"] == .number(50))
+        #expect(node.inputs["step"] == .number(0))
+        // The value is brought inside the new range, in the same step.
+        let value = store.registry.ports(for: node).input("value").map { store.registry.literal(for: $0, of: node).numberValue }
+        #expect(value.map { (10...50).contains($0) } == true)
+        undo.undo()
+        #expect(store.document.graph.node(slider)?.inputs["max"] != .number(50))
+    }
+
+    @Test func springPresetsAndCurveBoundsKeepHandlesInsideWell() {
+        #expect(SpringPreset.name(response: 0.3, damping: 0.85) == "Snappy")
+        #expect(SpringPreset.name(response: 0.4, damping: 0.55) == "Bouncy")
+        #expect(SpringPreset.name(response: 1.7, damping: 0.2) == nil)
+        let frac = SpringCurveView.handleFraction(response: 0.5, damping: 0.8)
+        let back = SpringCurveView.parameters(forFraction: frac)
+        #expect(abs(back.response - 0.5) <= 0.01 && abs(back.damping - 0.8) <= 0.01)
+
+        // Overshoot (y1 = 1.56) and Anticipate (y1 = -0.3) must always sit inside the well.
+        let size = CGSize(width: 240, height: 112)
+        for preset in CurvePreset.all {
+            let range = BezierEditor.yRange(for: preset.bezier)
+            let p1 = BezierEditor.place(preset.bezier.x1, preset.bezier.y1, in: size, yRange: range)
+            let p2 = BezierEditor.place(preset.bezier.x2, preset.bezier.y2, in: size, yRange: range)
+            #expect(p1.y >= 10 && p1.y <= size.height - 10, "\(preset.name) p1 out of well: \(p1)")
+            #expect(p2.y >= 10 && p2.y <= size.height - 10, "\(preset.name) p2 out of well: \(p2)")
+        }
+
+        // Smart picker layout: short labels segment, long model names use a menu.
+        #expect(ControlPickerLayout.usesSegmented(options: ["Compact", "Regular", "Cozy"]))
+        #expect(!ControlPickerLayout.usesSegmented(options: ["claude-sonnet-4-5", "claude-opus-4-6", "gemini-2.5-pro"]))
+        #expect(!ControlPickerLayout.usesSegmented(options: ["A", "B", "C", "D"]))
+    }
+}
