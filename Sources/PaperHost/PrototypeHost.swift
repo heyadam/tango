@@ -111,6 +111,8 @@ public final class PrototypeHost {
         }
         layer.masksToBounds = true
         layer.addSublayer(renderer.rootLayer)
+        // A press of a Tools button reaches the runtime, not the host: it wakes the host too.
+        runtime.onWake = { [weak self] in self?.onWake?() }
         renderer.imageProvider = { [weak self, pictures] name in
             pictures.picture(named: name, assets: self?.assets ?? [:], registry: self?.registry)
         }

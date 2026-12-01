@@ -52,8 +52,13 @@ struct PatchLibraryTests {
     @Test func searchFindsPatchesByWhatTheyAreFor() {
         func first(_ query: String) -> String? { LibraryItem.search(query, in: everything).first?.name }
         #expect(first("spring") == "Spring Animation")
-        #expect(first("toggle") == "Switch")
-        #expect(first("slider") == "Drag Value")
+        func top(_ query: String) -> [String] { LibraryItem.search(query, in: everything).prefix(3).map(\.name) }
+        // The Tools panel's controls are named for what they are; the patches that make one
+        // in the prototype come right after.
+        #expect(first("toggle") == "Toggle")
+        #expect(top("toggle").contains("Switch"))
+        #expect(first("slider") == "Slider")
+        #expect(top("slider").contains("Drag Value"))
         #expect(first("http") == "Network Request")
         #expect(first("fetch") == "Network Request")
         #expect(first("long press") == "Long Press")

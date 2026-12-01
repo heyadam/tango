@@ -50,6 +50,24 @@ import PaperModel
         #expect(try evaluate("round", [.number(2.6)]).outputs[0] == .number(3))
     }
 
+    /// A control passes its value on untouched, but never one that is not a number.
+    @Test func controlsGiveFiniteValues() throws {
+        for edge in Self.edges {
+            for kind in [PatchKind.slider, PatchKind.stepper, PatchKind.graph] {
+                let out = try evaluate(kind, [.number(edge), .number(edge), .number(edge), .number(edge)])
+                #expect(finite(out.outputs[0]), "\(kind)(\(edge)) gave \(out.outputs[0])")
+            }
+            let pad = try evaluate(PatchKind.pad, [.point(Point2(x: edge, y: edge)), .point(.zero), .point(Point2(x: edge, y: 1))])
+            #expect(pad.outputs.allSatisfy(finite), "pad(\(edge)) gave \(pad.outputs)")
+            let spring = try evaluate(PatchKind.springControl, [.number(edge), .number(edge)])
+            #expect(spring.outputs.allSatisfy(finite))
+            let curve = try evaluate(PatchKind.curve, [.number(edge), .number(edge), .number(edge), .number(edge)])
+            #expect(CubicBezier(curve.outputs[0].textValue) != nil, "curve(\(edge)) gave \(curve.outputs[0])")
+            let color = try evaluate(PatchKind.colorControl, [.color(ColorValue(red: edge, green: 0, blue: 0))])
+            #expect(finite(color.outputs[0]))
+        }
+    }
+
     @Test func transitionAndLerpStayFinite() throws {
         for edge in Self.edges {
             let cases: [(Value, Value, Double)] = [

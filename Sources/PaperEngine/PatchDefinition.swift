@@ -13,6 +13,8 @@ public enum PatchCategory: String, Sendable, CaseIterable {
     /// Icons, fonts and photos from outside the app.
     case media = "Media"
     case device = "Device"
+    /// Sliders, switches and curves the Tools panel shows (`DesignTool`).
+    case control = "Controls"
     case utility = "Utility"
     case component = "Component"
     case layer = "Layer"

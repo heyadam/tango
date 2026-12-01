@@ -171,7 +171,7 @@ import Testing
         func content() -> NSSize { panel.contentRect(forFrameRect: panel.frame).size }
         update()
         let alone = content()
-        #expect(deck.viewers.count == 1 && panel.contentView === deck)
+        #expect(deck.viewers.count == 1 && deck.superview === panel.contentView)
 
         let team = await lead.startTeam(briefs(2))
         update()

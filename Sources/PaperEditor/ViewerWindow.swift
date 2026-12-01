@@ -14,6 +14,8 @@ final class ViewerPanelController: NSObject, NSWindowDelegate {
     private let viewer: ViewerView
     /// The row the window shows: the document's Viewer, and one for each slot of its deck.
     private let deck: ViewerDeckView
+    /// The deck, and the design tools beside it when there are any to show.
+    private let row: ViewerRowView
     private let panel: NSPanel
     private var titleControls: NSView?
     /// How tall each prototype is drawn. The window's size follows from it.
@@ -25,6 +27,9 @@ final class ViewerPanelController: NSObject, NSWindowDelegate {
     private let ownMirror: TouchMirror?
     /// Slots that came or went during a recording, to show once it is over.
     private var waitingSlots: [ViewerSlot]?
+    /// Whether the design tools are asked for; a movie keeps its size, so a change waits
+    /// for the recording to end.
+    private var wantsTools = false
     private weak var host: NSWindow?
     private var wantsShown = true
     private var artboardSize = Size2(width: 390, height: 844)
@@ -38,6 +43,7 @@ final class ViewerPanelController: NSObject, NSWindowDelegate {
     var viewerView: ViewerView { viewer }
     var viewerPanel: NSPanel { panel }
     var deckView: ViewerDeckView { deck }
+    var rowView: ViewerRowView { row }
 
     private static let autosaveName = "TangoViewer"
     /// Marks the Viewer's window, so the menus know it stands for its document.
@@ -59,6 +65,7 @@ final class ViewerPanelController: NSObject, NSWindowDelegate {
         deck = ViewerDeckView(documentViewer: viewer, mirror: mirror)
         deck.sendsRequests = live
         deck.keyLookup = keys?.lookup
+        row = ViewerRowView(deck: deck, tools: NSHostingView(rootView: ToolsPanelView(store: store)))
         panel = NSPanel(
             contentRect: CGRect(x: 0, y: 0, width: 300, height: 650),
             styleMask: [.titled, .closable, .resizable],
@@ -72,7 +79,7 @@ final class ViewerPanelController: NSObject, NSWindowDelegate {
         panel.hidesOnDeactivate = true
         panel.becomesKeyOnlyIfNeeded = false
         panel.isMovableByWindowBackground = false
-        panel.contentView = deck
+        panel.contentView = row
         panel.delegate = self
         deck.onShapeChange = { [weak self] in self?.fit() }
         deck.onClose = { [weak store] id in store?.viewerDeck.close(id: id) }
@@ -90,8 +97,14 @@ final class ViewerPanelController: NSObject, NSWindowDelegate {
         applyAspect(resize: true)
     }
 
-    func update(document: PaperModel.Document, restartToken: Int, shown: Bool, slots: [ViewerSlot] = []) {
+    func update(
+        document: PaperModel.Document, restartToken: Int, shown: Bool, slots: [ViewerSlot] = [], tools: Bool = false,
+        highlight: Set<LayerID> = []
+    ) {
         viewer.update(document: document, restartToken: restartToken)
+        viewer.highlightedLayers = highlight
+        wantsTools = tools
+        if !viewer.isRecording { applyTools() }
         let size = document.screen.value(.size).sizeValue
         if size != artboardSize, size.width > 0, size.height > 0 {
             artboardSize = size
@@ -106,6 +119,15 @@ final class ViewerPanelController: NSObject, NSWindowDelegate {
         }
         wantsShown = shown
         syncVisibility()
+    }
+
+    /// Shows or hides the design tools as asked. The column comes and goes to the right;
+    /// the prototype keeps its size.
+    private func applyTools() {
+        guard wantsTools != row.showsTools else { return }
+        row.showsTools = wantsTools
+        fit()
+        keepFrame()
     }
 
     /// Grows or shrinks the window to the deck's slots. Every prototype keeps its height,
@@ -140,6 +162,7 @@ final class ViewerPanelController: NSObject, NSWindowDelegate {
                     self.waitingSlots = nil
                     self.setSlots(waiting)
                 }
+                self.applyTools()
                 guard let movie else {
                     Self.alert("Could not finish the recording", "The movie could not be written.")
                     return
@@ -278,7 +301,7 @@ final class ViewerPanelController: NSObject, NSWindowDelegate {
 
     /// The smallest the window may be made: the document's prototype at its narrowest.
     private func applyLimits() {
-        panel.contentMinSize = deck.contentSize(prototypeHeight: Self.narrowest / max(deck.documentShape, 0.01))
+        panel.contentMinSize = row.contentSize(prototypeHeight: Self.narrowest / max(deck.documentShape, 0.01))
     }
 
     /// The document's screen changed shape. The window keeps the screen's proportions, so
@@ -297,7 +320,7 @@ final class ViewerPanelController: NSObject, NSWindowDelegate {
     private func fit() {
         applyLimits()
         let top = NSPoint(x: panel.frame.minX, y: panel.frame.maxY)
-        panel.setContentSize(deck.contentSize(prototypeHeight: prototypeHeight))
+        panel.setContentSize(row.contentSize(prototypeHeight: prototypeHeight))
         if hasPlaced {
             panel.setFrameTopLeftPoint(top)
             if let host { keepOnScreen(near: host) }
@@ -311,17 +334,17 @@ final class ViewerPanelController: NSObject, NSWindowDelegate {
         guard let visible = (panel.screen ?? host.screen ?? NSScreen.main)?.visibleFrame else { return }
         let chrome = panel.frame.height - panel.contentRect(forFrameRect: panel.frame).height
         var height = prototypeHeight
-        if deck.contentSize(prototypeHeight: height).height + chrome > visible.height {
-            height = deck.prototypeHeight(forContentHeight: visible.height - chrome)
+        if row.contentSize(prototypeHeight: height).height + chrome > visible.height {
+            height = row.prototypeHeight(forContentHeight: visible.height - chrome)
         }
-        if deck.contentSize(prototypeHeight: height).width > visible.width {
-            height = min(height, deck.prototypeHeight(forContentWidth: visible.width))
+        if row.contentSize(prototypeHeight: height).width > visible.width {
+            height = min(height, row.prototypeHeight(forContentWidth: visible.width))
         }
         var frame = panel.frame
         if height != prototypeHeight {
             prototypeHeight = height
             let top = frame.maxY
-            frame.size = panel.frameRect(forContentRect: NSRect(origin: .zero, size: deck.contentSize(prototypeHeight: height))).size
+            frame.size = panel.frameRect(forContentRect: NSRect(origin: .zero, size: row.contentSize(prototypeHeight: height))).size
             frame.origin.y = top - frame.height
         }
         frame.origin.x = min(max(frame.minX, visible.minX), visible.maxX - frame.width)
@@ -334,12 +357,12 @@ final class ViewerPanelController: NSObject, NSWindowDelegate {
         hasPlaced = true
         if panel.setFrameUsingName(Self.autosaveName) {
             // Its height is what counts: the width follows from the screen's shape now.
-            prototypeHeight = deck.prototypeHeight(forContentHeight: panel.contentRect(forFrameRect: panel.frame).height)
+            prototypeHeight = row.prototypeHeight(forContentHeight: panel.contentRect(forFrameRect: panel.frame).height)
             fit()
         } else {
             // First time: as tall as fits, toward the right of the document window.
             prototypeHeight = min(650, host.frame.height - 140)
-            panel.setContentSize(deck.contentSize(prototypeHeight: prototypeHeight))
+            panel.setContentSize(row.contentSize(prototypeHeight: prototypeHeight))
             panel.setFrameOrigin(NSPoint(
                 x: host.frame.maxX - panel.frame.width - 330,
                 y: host.frame.midY - panel.frame.height / 2 - 20
@@ -366,14 +389,14 @@ final class ViewerPanelController: NSObject, NSWindowDelegate {
         let proposed = sender.contentRect(forFrameRect: NSRect(origin: .zero, size: frameSize)).size
         let wider = abs(frameSize.width - current.width) > abs(frameSize.height - current.height)
         let asked = wider
-            ? deck.prototypeHeight(forContentWidth: proposed.width)
-            : deck.prototypeHeight(forContentHeight: proposed.height)
+            ? row.prototypeHeight(forContentWidth: proposed.width)
+            : row.prototypeHeight(forContentHeight: proposed.height)
         let height = max(asked, Self.narrowest / max(deck.documentShape, 0.01))
-        return sender.frameRect(forContentRect: NSRect(origin: .zero, size: deck.contentSize(prototypeHeight: height))).size
+        return sender.frameRect(forContentRect: NSRect(origin: .zero, size: row.contentSize(prototypeHeight: height))).size
     }
 
     func windowDidResize(_ notification: Notification) {
-        prototypeHeight = deck.prototypeHeight(forContentHeight: panel.contentRect(forFrameRect: panel.frame).height)
+        prototypeHeight = row.prototypeHeight(forContentHeight: panel.contentRect(forFrameRect: panel.frame).height)
         keepFrame()
     }
 
@@ -410,6 +433,66 @@ final class ViewerPanelController: NSObject, NSWindowDelegate {
         if viewer.isRecording { toggleRecording() }
         deck.setActive(false)
         store.showsViewer = false
+    }
+}
+
+/// What the Viewer window holds: the row of prototypes, and to its right the design tools
+/// (`ToolsPanelView`) while there are any and they are shown. The size math goes through
+/// here, so the window fits both.
+final class ViewerRowView: NSView {
+    let deck: ViewerDeckView
+    let tools: NSView
+    /// A hairline between the prototypes and the tools, as a split view draws one.
+    private let divider = NSBox()
+    static let toolsWidth: CGFloat = 280
+
+    var showsTools = false {
+        didSet {
+            tools.isHidden = !showsTools
+            divider.isHidden = !showsTools
+            place()
+        }
+    }
+
+    private var toolsWidth: CGFloat { showsTools ? Self.toolsWidth : 0 }
+
+    init(deck: ViewerDeckView, tools: NSView) {
+        self.deck = deck
+        self.tools = tools
+        super.init(frame: .zero)
+        tools.isHidden = true
+        divider.boxType = .separator
+        divider.isHidden = true
+        addSubview(deck)
+        addSubview(tools)
+        addSubview(divider)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
+
+    func contentSize(prototypeHeight height: CGFloat) -> NSSize {
+        let size = deck.contentSize(prototypeHeight: height)
+        return NSSize(width: size.width + toolsWidth, height: size.height)
+    }
+
+    func prototypeHeight(forContentHeight height: CGFloat) -> CGFloat { deck.prototypeHeight(forContentHeight: height) }
+
+    func prototypeHeight(forContentWidth width: CGFloat) -> CGFloat { deck.prototypeHeight(forContentWidth: width - toolsWidth) }
+
+    // Placed as soon as the window resizes, as the deck was when it filled the window.
+    override func resizeSubviews(withOldSize oldSize: NSSize) { place() }
+
+    override func layout() {
+        super.layout()
+        place()
+    }
+
+    private func place() {
+        let width = max(bounds.width - toolsWidth, 1)
+        deck.frame = NSRect(x: 0, y: 0, width: width, height: bounds.height)
+        tools.frame = NSRect(x: width, y: 0, width: toolsWidth, height: bounds.height)
+        divider.frame = NSRect(x: width, y: 0, width: 1, height: bounds.height)
     }
 }
 
@@ -454,6 +537,10 @@ struct ViewerWindowBridge: NSViewRepresentable {
     let shown: Bool
     var slots: [ViewerSlot] = []
     var keys: ExtensionKeys?
+    /// Whether the design tools show beside the prototype.
+    var tools = false
+    /// The views the control under the pointer changes.
+    var highlight: Set<LayerID> = []
 
     final class Anchor: NSView {
         var onWindow: ((NSWindow?) -> Void)?
@@ -474,7 +561,7 @@ struct ViewerWindowBridge: NSViewRepresentable {
     }
 
     func updateNSView(_ anchor: Anchor, context: Context) {
-        context.coordinator.update(document: document, restartToken: restartToken, shown: shown, slots: slots)
+        context.coordinator.update(document: document, restartToken: restartToken, shown: shown, slots: slots, tools: tools, highlight: highlight)
     }
 
     static func dismantleNSView(_ anchor: Anchor, coordinator: ViewerPanelController) {

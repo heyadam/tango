@@ -111,6 +111,45 @@ public enum SampleDocuments {
             let target = input == "value" ? handles[to] ?? PortRef(node: to, port: input) : PortRef(node: to, port: input)
             storage.graph.connect(from: PortRef(node: from, port: output), to: target)
         }
+
+        /// One control of a design tool: its kind (`PatchKind.slider`…), its label, where
+        /// its patch goes, its own values, and the inputs it is cabled into, each as a patch
+        /// (or `property` handle) and an input, and the control's output that feeds it.
+        public struct Control {
+            public var kind: String
+            public var label: String
+            public var at: Point2
+            public var inputs: [String: Value]
+            public var drives: [(output: String, to: NodeID, input: String)]
+
+            public init(_ kind: String, _ label: String, at: Point2, inputs: [String: Value] = [:],
+                        drives: [(output: String, to: NodeID, input: String)]) {
+                self.kind = kind
+                self.label = label
+                self.at = at
+                self.inputs = inputs
+                self.drives = drives
+            }
+        }
+
+        /// A design tool (`docs/tools.md`): its controls, cabled into what they tune, and
+        /// shown in this order beside the Viewer. A control takes over the value of what it
+        /// drives, so give it the same value.
+        @discardableResult
+        public mutating func tool(_ name: String, _ controls: [Control]) -> UUID {
+            var ids: [NodeID] = []
+            var originals: [NodeID: [String: Value]] = [:]
+            for control in controls {
+                let id = add(control.kind, at: control.at, name: control.label, inputs: control.inputs)
+                for drive in control.drives { connect(id, drive.output, to: drive.to, drive.input) }
+                ids.append(id)
+                // What Reset puts back: the values given, which are the design's.
+                originals[id] = control.inputs.filter { !["min", "max", "step", "options"].contains($0.key) }
+            }
+            let tool = DesignTool(name: name, controls: ids, originals: originals)
+            storage.graph.tools.append(tool)
+            return tool.id
+        }
     }
 
     public struct Card {
@@ -219,6 +258,19 @@ public enum SampleDocuments {
         b.note("Tap · Each tap flips Open on or off", around: [touch, expanded])
         b.note("Spring · Glides 0 to 1", around: [spring])
         b.note("Mapping · One value, four properties", around: [position, size, corners, dimming])
+
+        // A design tool beside the Viewer, to tune how the card opens while it runs.
+        b.tool("Card", [
+            .init(PatchKind.springControl, "Opening Feel", at: Point2(x: 336, y: 432),
+                  inputs: ["response": .number(0.5), "damping": .number(0.82)],
+                  drives: [("response", spring, "response"), ("damping", spring, "damping")]),
+            .init(PatchKind.slider, "Corners", at: Point2(x: 624, y: 432),
+                  inputs: ["value": .number(28), "min": .number(0), "max": .number(60), "step": .number(1)],
+                  drives: [("value", corners, "start")]),
+            .init(PatchKind.slider, "Dimming", at: Point2(x: 624, y: 600),
+                  inputs: ["value": .number(0.4), "min": .number(0), "max": .number(1), "step": .number(0.05)],
+                  drives: [("value", dimming, "end")]),
+        ])
 
         return Card(document: b.document, card: card.id, dim: dim.id, close: close.id, spring: spring, expanded: expanded)
     }

@@ -192,6 +192,11 @@ public final class DocumentStore {
     public var tool: CanvasTool = .select
     /// Whether the floating Viewer window is open.
     public var showsViewer = true
+    /// Whether the Viewer shows the design tools beside the prototype (`docs/tools.md`).
+    public var showsTools = true
+    /// What the control under the pointer in the Tools panel reaches, lit up in the graph
+    /// and the Viewer.
+    public var toolHighlight: ToolHighlight?
     /// Whether the Viewer is being recorded.
     public var isRecording = false
     /// The other prototypes shown beside this document's in its Viewer window, such as
@@ -961,9 +966,11 @@ extension DocumentStore {
 
     private static func sameShape(_ old: Graph, _ new: Graph) -> Bool {
         guard old.nodes.count == new.nodes.count, old.comments.count == new.comments.count,
-              old.connections == new.connections else { return false }
+              old.connections == new.connections, old.tools == new.tools else { return false }
         for (a, b) in zip(old.nodes, new.nodes) where a != b {
+            // A picker's Options are its value port's choices: a change of ports.
             guard a.id == b.id, a.kind != PatchKind.componentInput, a.kind != PatchKind.componentOutput,
+                  a.kind != PatchKind.picker || a.inputs["options"] == b.inputs["options"],
                   b.position.x.isFinite, b.position.y.isFinite, onlyValuesChanged(a.inputs, b.inputs) else { return false }
             var plain = a
             plain.position = b.position
@@ -985,5 +992,7 @@ extension DocumentStore {
 public struct AgentRefs: Equatable {
     public var layers: [String: LayerID] = [:]
     public var nodes: [String: NodeID] = [:]
+    /// Design tools, by the ref an `add_design_tool` gave.
+    public var tools: [String: UUID] = [:]
     public init() {}
 }

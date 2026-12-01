@@ -75,8 +75,7 @@ public struct ComponentDefinition: Codable, Hashable, Sendable, Identifiable {
             .sorted { ($0.position.y, $0.position.x) < ($1.position.y, $1.position.x) }
             .map { node in
                 let type = node.valueType ?? .number
-                let choices = (node.inputs["options"]?.textValue ?? "")
-                    .split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+                let choices = PatchKind.choices(node.inputs["options"]?.textValue ?? "")
                 return ComponentPort(
                     id: node.id.uuidString,
                     name: node.name ?? (kind == PatchKind.componentInput ? "Input" : "Output"),

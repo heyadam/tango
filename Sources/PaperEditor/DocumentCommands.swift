@@ -1444,6 +1444,13 @@ extension DocumentStore {
             }
         }
 
+        // Controls that go inside keep their tool there, with its name and their order; a
+        // tool left with none outside goes.
+        innerGraph.tools = graph.tools.compactMap { tool in
+            let moved = tool.controls.filter(inner.contains)
+            return moved.isEmpty ? nil : DesignTool(id: tool.id, name: tool.name, controls: moved, originals: tool.originals)
+        }
+        let emptied = Set(graph.tools.filter { !$0.controls.isEmpty && $0.controls.allSatisfy(inner.contains) }.map(\.id))
         let definition = ComponentDefinition(id: instance.component!.id, name: componentName, root: root, graph: innerGraph)
         let insertIndex = topIndex - (members.count - 1)
         apply("Create Component") { document in
@@ -1453,6 +1460,7 @@ extension DocumentStore {
                 parent.children.insert(instance, at: min(max(insertIndex, 0), parent.children.count))
             }
             for id in inner { document.graph.remove(id) }
+            document.graph.tools.removeAll { emptied.contains($0.id) }
             document.graph.add(instancePatch)
             for connection in outerConnections { document.graph.connect(from: connection.from, to: connection.to) }
         }

@@ -199,8 +199,9 @@ import Synchronization
         let dimPatch = store.document.graph.viewNode(layer: example.dim)!
         let trace = store.upstream(of: dimPatch.id)
         let kinds = Set(trace.nodes.compactMap { store.document.graph.node($0)?.kind })
-        #expect(kinds == ["view", "transition", "spring", "switch", "interaction"])
-        #expect(trace.connections.count == 4)
+        // The example's design tool tunes the spring and the dimming, so it drives it too.
+        #expect(kinds == ["view", "transition", "spring", "switch", "interaction", PatchKind.springControl, PatchKind.slider])
+        #expect(trace.connections.count == 7)
     }
 
     @Test func valueParsing() {
