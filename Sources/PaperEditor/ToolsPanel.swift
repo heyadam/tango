@@ -468,3 +468,33 @@ struct LiveGraphView: View {
         if added % 2 == 0 { revision &+= 1 }
     }
 }
+
+/// The design tools drawn as the Viewer's column shows them, off screen: for
+/// `papertool editor --tools`.
+public enum ToolsPicture {
+    /// Whether `store`'s document has any controls to draw.
+    public static func hasControls(_ store: DocumentStore) -> Bool { ToolsPanelView.hasControls(store) }
+
+    public static func bitmap(of store: DocumentStore, appearance: NSAppearance) -> NSBitmapImageRep? {
+        let tools = NSHostingView(rootView: ToolsPanelView(store: store))
+        tools.appearance = appearance
+        tools.frame = CGRect(x: 0, y: 0, width: ViewerRowView.toolsWidth, height: 1200)
+        let window = NSWindow(contentRect: tools.frame, styleMask: [.borderless], backing: .buffered, defer: false)
+        window.appearance = appearance
+        window.contentView = tools
+        window.setFrameOrigin(CGPoint(x: -10000, y: -10000))
+        window.orderBack(nil)
+        defer { window.orderOut(nil) }
+        func settle(_ seconds: Double) { RunLoop.main.run(until: Date().addingTimeInterval(seconds)) }
+        settle(0.3)
+        tools.layoutSubtreeIfNeeded()
+        // As tall as the controls, so the picture has no empty space under them.
+        let height = min(max(tools.fittingSize.height, 200), 1200)
+        window.setContentSize(NSSize(width: ViewerRowView.toolsWidth, height: height))
+        settle(0.3)
+        tools.layoutSubtreeIfNeeded()
+        guard let bitmap = tools.bitmapImageRepForCachingDisplay(in: tools.bounds) else { return nil }
+        appearance.performAsCurrentDrawingAppearance { tools.cacheDisplay(in: tools.bounds, to: bitmap) }
+        return bitmap
+    }
+}

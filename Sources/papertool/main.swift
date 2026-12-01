@@ -442,6 +442,12 @@ case "editor":
         guard let picture else { fail("Could not draw the Viewer") }
         writePNG(picture, to: path)
     }
+    // --tools is the design tools as the column beside the Viewer shows them.
+    if let path = option("--tools", in: arguments) {
+        guard ToolsPicture.hasControls(store) else { fail("The document has no design tools") }
+        guard let bitmap = ToolsPicture.bitmap(of: store, appearance: appearance) else { fail("Could not draw the tools") }
+        writePNG(bitmap, to: path)
+    }
 
 case "assistant":
     // One request to the assistant without the app: prints the conversation and, with
@@ -574,7 +580,13 @@ final class RehearsedTransport: AssistantTransport {
             onMessage?(["type": "tool_call", "id": "2", "name": "edit_document", "input": ["operations": [
                 ["op": "add_view", "kind": "text", "name": "Caption", "properties": ["text": "Hello", "x": 40, "y": 80]],
             ]]])
-            onMessage?(["type": "tool_call", "id": "3", "name": "view_prototype", "input": [:]])
+            onMessage?(["type": "tool_call", "id": "3", "name": "edit_document", "input": ["operations": [
+                ["op": "add_design_tool", "name": "Caption", "controls": [
+                    ["kind": "slider", "label": "Size", "drives": [["to": "Caption", "input": "fontSize"]]],
+                    ["kind": "toggle", "label": "Shown", "drives": [["to": "Caption", "input": "visible"]]],
+                ]],
+            ]]])
+            onMessage?(["type": "tool_call", "id": "4", "name": "view_prototype", "input": [:]])
             onMessage?(["type": "text", "delta": answer])
             onMessage?(["type": "done"])
         }
