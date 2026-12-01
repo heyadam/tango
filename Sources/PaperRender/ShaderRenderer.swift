@@ -378,6 +378,17 @@ final class ShaderSurface {
         var fill: ColorValue
         var margin: CGFloat
         var behind: Behind?
+
+        /// The shader's values and time are compared bit for bit, not as numbers: 0 and -0
+        /// are equal numbers that reach the GPU as other bytes (a shader can tell them apart),
+        /// and a number that is not a number is equal to nothing, itself included.
+        static func == (lhs: Drawn, rhs: Drawn) -> Bool {
+            lhs.size == rhs.size && lhs.scale == rhs.scale && lhs.margin == rhs.margin && lhs.behind == rhs.behind
+                && lhs.fill.isBitwise(rhs.fill) && lhs.shader.source == rhs.shader.source
+                && lhs.shader.time.bitPattern == rhs.shader.time.bitPattern
+                && lhs.shader.values.count == rhs.shader.values.count
+                && lhs.shader.values.allSatisfy { name, value in rhs.shader.values[name].map(value.isBitwise) ?? false }
+        }
     }
 
     /// Where the picture of what is behind a view was taken, for a shader that reads it.
@@ -557,5 +568,31 @@ final class ShaderSurface {
             guard offset < bytes.count else { return }
             bytes[offset] = value.boolValue ? 1 : 0
         }
+    }
+}
+
+// Bit for bit: what makes a shader's inputs the same bytes, where `==` takes 0 and -0 for
+// one number and a number that is not a number for none.
+extension Value {
+    func isBitwise(_ other: Value) -> Bool {
+        switch (self, other) {
+        case let (.number(a), .number(b)): a.bitPattern == b.bitPattern
+        case let (.bool(a), .bool(b)), let (.pulse(a), .pulse(b)): a == b
+        case let (.text(a), .text(b)): a == b
+        case let (.color(a), .color(b)): a.isBitwise(b)
+        case let (.point(a), .point(b)): a.x.bitPattern == b.x.bitPattern && a.y.bitPattern == b.y.bitPattern
+        case let (.size(a), .size(b)): a.width.bitPattern == b.width.bitPattern && a.height.bitPattern == b.height.bitPattern
+        case let (.array(a), .array(b)): a.count == b.count && zip(a, b).allSatisfy { $0.isBitwise($1) }
+        case let (.object(a), .object(b)):
+            a.count == b.count && a.allSatisfy { name, value in b[name].map(value.isBitwise) ?? false }
+        default: false
+        }
+    }
+}
+
+extension ColorValue {
+    func isBitwise(_ other: ColorValue) -> Bool {
+        red.bitPattern == other.red.bitPattern && green.bitPattern == other.green.bitPattern
+            && blue.bitPattern == other.blue.bitPattern && alpha.bitPattern == other.alpha.bitPattern
     }
 }

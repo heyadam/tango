@@ -401,6 +401,35 @@ import Testing
         }
     }
 
+    /// A shader's input is the bytes it is given: 0 and -0 are one number to Swift and two
+    /// to a shader, and a number that is not a number (given as 0) is the same each frame.
+    @Test(arguments: [true, false])
+    func aShaderInputOfAnotherSignIsDrawnAgain(waits: Bool) throws {
+        try #require(ShaderCompiler.shared != nil)
+        var tinted = Stage.layer("Tinted", .view, 20, 20, 200, 200, [.fill: Stage.color("#3E63DD")], children: [])
+        tinted.shader = ShaderUse(source: """
+        struct Inputs { float amount = 1; };
+        float4 shader(Frame frame, Inputs in) {
+            return as_type<uint>(in.amount) == 0 ? float4(0, 1, 0, 1) : float4(1, 0, 0, 1);
+        }
+        """)
+        let screen = Layer(name: "Screen", kind: .screen, properties: [
+            .size: .size(Size2(width: 240, height: 240)), .fill: Stage.color("#FFFFFF"),
+        ], children: [tinted])
+        func tree(_ amount: Double) -> ResolvedLayer {
+            var tree = ResolvedLayer(screen)
+            let inputs: [String: [Value]] = ["amount": [.number(amount)]]
+            tree.setShaderInputs([tinted.id: inputs], time: 0)
+            return tree
+        }
+        let kept = Self.drawsWhatANewOneDoes([
+            ("0", tree(0)), ("0 again", tree(0)), ("-0", tree(-0.0)), ("-0 again", tree(-0.0)), ("0 back", tree(0)),
+            ("not a number", tree(.nan)), ("not a number again", tree(.nan)),
+        ], waits: waits)
+        // Drawn for 0, -0, 0 and the first that is not a number; left alone for the rest.
+        #expect(kept.shaderDraws == 4 && kept.shaderSkips == 3)
+    }
+
     /// Not part of a normal run. `FRAME_PERF=1` prints what a frame in which nothing changed
     /// costs the renderer, for every gallery example: the same tree drawn again and again,
     /// beside `FramePerformanceTests`, whose finger changes something in most frames.
