@@ -76,7 +76,9 @@ extension ResolvedLayer {
     /// A view nothing drives has the facts its stored values give, worked out when it was
     /// made (for the runtime, once for the layer); any other is asked.
     private var facts: Facts {
-        overrides.isEmpty ? storedFacts : Facts(kind: kind, isPage: isPage, value: value)
+        // What is driven is seldom one of the few properties the facts are read from.
+        if overrides.isEmpty || PropertyMask(overrides.keys).isDisjoint(with: .layoutFacts) { return storedFacts }
+        return Facts(kind: kind, isPage: isPage, value: value)
     }
 
     /// Writes what layout decided. A view layout touches nearly always ends with both a

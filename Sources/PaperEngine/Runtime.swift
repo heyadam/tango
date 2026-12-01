@@ -303,8 +303,15 @@ public final class Runtime {
     /// Runs the scripts of views that extensions draw.
     private let painter: ViewPainter
 
+    /// A patch's definition, held by reference: a definition is a dozen texts, arrays and
+    /// closures, and reading a role each frame copied every one of them.
+    private final class Definition {
+        let patch: PatchDefinition
+        init(_ patch: PatchDefinition) { self.patch = patch }
+    }
+
     private enum Role {
-        case patch(PatchDefinition)
+        case patch(Definition)
         /// A view's patch: each cabled input drives that property of the layer. `instance`
         /// marks the patch of a component instance, which wins over the patch the
         /// component's own root has inside when both drive the same input.
@@ -329,7 +336,7 @@ public final class Runtime {
         case navigate(LayerID?)
         case navigateBack
         /// Outputs come from the player's hardware; the definition may also ask for effects.
-        case device(PatchDefinition, keys: [String])
+        case device(Definition, keys: [String])
         case network
         /// An AI patch: the host makes the call (`aiHandler`) and reports back.
         case ai(AIRequest.Task)
@@ -366,6 +373,11 @@ public final class Runtime {
         /// whole `Port` read each frame is two texts and an array retained and let go.
         let inputTypes: [PortType]
         let inputDefaults: [Value]
+        /// The default of each output: a row a patch has before it has run.
+        let outputDefaults: [Value]
+        /// Whether the patch runs only when its inputs differ from last frame's, so they
+        /// have to be compared.
+        let comparesInputs: Bool
         let pulseOutputs: [Int]
         let script: String?
         /// Set on a component's published input fed by a cable: a loop arriving there
@@ -395,6 +407,11 @@ public final class Runtime {
             constantPulsed = fixed.count == sources.count && fixed.contains { $0.contains(where: \.pulseValue) }
             inputTypes = ports.inputs.map(\.type)
             inputDefaults = ports.inputs.map(\.defaultValue)
+            outputDefaults = ports.outputs.map(\.defaultValue)
+            switch role {
+            case .patch, .device: comparesInputs = true
+            default: comparesInputs = false
+            }
             self.pulseOutputs = pulseOutputs
             self.script = script
             self.repeatsLayer = repeatsLayer
@@ -486,6 +503,8 @@ public final class Runtime {
 
     /// The layers whose frame is read by a View Size patch or a view's frame outputs.
     private var framedLayers: Set<LayerID> = []
+    /// The layers of the running tree that have one of those somewhere inside them.
+    private var framedPaths: Set<LayerID> = []
     /// Their frames in the last layout, one per repetition. Patches read them on the next
     /// frame, since layout runs after every patch: a view's outputs can feed its own inputs
     /// without a cycle inside one frame.
@@ -768,7 +787,7 @@ public final class Runtime {
             } else if let task = StandardPatches.aiTasks[node.kind] {
                 role = .ai(task)
             } else if let definition = registry.definition(node.kind), let keys = definition.deviceOutputs {
-                role = .device(definition, keys: keys)
+                role = .device(Definition(definition), keys: keys)
             } else if node.kind == "receive" {
                 role = .receive(broadcaster: broadcaster(for: node, in: graph).flatMap { indexByID[$0] })
             } else if node.kind == "keyboard" {
@@ -777,7 +796,7 @@ public final class Runtime {
                       !["interaction", "scroll", "layerSize", PatchKind.videoTime, "networkRequest", "textInput", "swipe", "pinch", "hover",
                         PatchKind.navigate, PatchKind.navigateBack, PatchKind.tap, PatchKind.longPress, PatchKind.pan, PatchKind.rotation].contains(node.kind),
                       StandardPatches.aiTasks[node.kind] == nil {
-                role = .patch(definition)
+                role = .patch(Definition(definition))
             } else {
                 role = .unknown
             }
@@ -842,7 +861,16 @@ public final class Runtime {
             default: nil
             }
         })
+        framedPaths = []
+        if !framedLayers.isEmpty {
+            func mark(_ layer: Layer, under: [LayerID]) {
+                if framedLayers.contains(layer.id) { framedPaths.formUnion(under) }
+                for child in layer.children { mark(child, under: under + [layer.id]) }
+            }
+            mark(expanded.screen, under: [])
+        }
         planDrivenViews()
+        // `resolved` may still be the tree of the document before an edit: all of it is looked at.
         laidOut = frames(in: resolved)
         scrollOwners = [:]
         shownScrollViews = nil
@@ -1433,9 +1461,9 @@ public final class Runtime {
             case let .device(definition, keys):
                 // Requests for effects run like any patch: when an input changes.
                 if changed {
-                    evaluate(definition, at: index, inputs: inputs, dt: dt)
+                    evaluate(definition.patch, at: index, inputs: inputs, dt: dt)
                 }
-                var row = outputs[index].first ?? node.ports.outputs.map(\.defaultValue)
+                var row = outputs[index].first ?? node.outputDefaults
                 for (slot, key) in keys.enumerated() where slot < row.count {
                     let port = node.ports.outputs[slot]
                     if port.type == .pulse {
@@ -1451,7 +1479,7 @@ public final class Runtime {
             case let .ai(task):
                 let single = zip(inputs, node.ports.inputs).map { $0.first ?? $1.defaultValue }
                 var state = states[index].first as? AIState ?? AIState()
-                var row = outputs[index].first ?? node.ports.outputs.map(\.defaultValue)
+                var row = outputs[index].first ?? node.outputDefaults
                 let before = row
                 let waitedOn = state.waitingOn
                 evaluateAI(task, state: &state, inputs: single, row: &row, updates: { id in
@@ -1494,7 +1522,7 @@ public final class Runtime {
                 let pulsed = node.constantInputs != nil ? node.constantPulsed : inputs.contains { $0.contains(where: \.pulseValue) }
                 if wantsFrame[index] || pulsed || changed
                     || (!scriptReplies.isEmpty && scriptReplies[node.id] != nil) {
-                    evaluate(definition, at: index, inputs: inputs, dt: dt)
+                    evaluate(definition.patch, at: index, inputs: inputs, dt: dt)
                 }
                 if node.repeatsLayer != nil, let number = node.layerNumber {
                     let count = outputs[index].count
@@ -1537,8 +1565,23 @@ public final class Runtime {
         // What cables bring to view patches this frame: each patch left it in `lastInputs`.
         func brought(_ feed: Feed) -> [Value] { lastInputs[feed.node]?[feed.slot] ?? [] }
         for view in drivenViews { apply(view, brought: brought, in: &overrides) }
-        var counts = [Int](repeating: 0, count: layerIDs.count)
-        var tree = ResolvedLayer.resolve(plan, loops: overrides, repeats: repeats, counts: &counts)
+        var resolving = ResolvedLayer.Resolving(loops: overrides, repeats: repeats, layers: layerIDs.count)
+        if hasShaders {
+            // Shader views get what cables bring, and the time, as they are made.
+            var pass = ResolvedLayer.ShaderPass(time: time)
+            if drivesShaders {
+                for view in drivenViews {
+                    guard let number = view.number else { continue }
+                    if !view.shaderInputs.isEmpty { pass.inputs[number] = view.shaderInputs.map { ($0.name, brought($0.feed)) } }
+                    if let feed = view.shaderCode { pass.code[number] = brought(feed) }
+                }
+            }
+            resolving.shaders = pass
+        }
+        var tree = ResolvedLayer.resolve(plan, &resolving)
+        let counts = resolving.counts
+        // A shader that reads the time is drawn every frame.
+        if resolving.shadersMove { stillActive = true }
         if let front = navigation.front { tree.bringPageToFront(front) }
         // A screen presented as a sheet covers the tab bar too, and takes its touches.
         if navigation.hasPages, !showsEveryScreen {
@@ -1546,18 +1589,6 @@ public final class Runtime {
             if !covering.isEmpty { tree.liftToTop(covering) }
         }
         if !fieldText.isEmpty { tree.setTyped(fieldText) }
-        if hasShaders {
-            var inputs: [LayerID: [String: [Value]]] = [:]
-            var code: [LayerID: [Value]] = [:]
-            if drivesShaders {
-                for view in drivenViews {
-                    for (name, feed) in view.shaderInputs { inputs[view.layer, default: [:]][name] = brought(feed) }
-                    if let feed = view.shaderCode { code[view.layer] = brought(feed) }
-                }
-            }
-            // A shader that reads the time is drawn every frame.
-            if tree.setShaderInputs(inputs, code: code, time: time) { stillActive = true }
-        }
         if hasCustomViews, drivesCustomViews {
             var inputs: [LayerID: [String: [Value]]] = [:]
             for view in drivenViews {
@@ -1608,7 +1639,7 @@ public final class Runtime {
         // View Size patches and views' frame outputs report this frame's layout on the next
         // one. Only a frame that changed asks for that frame, so a still prototype idles.
         if !framedLayers.isEmpty {
-            laidOut = frames(in: resolved)
+            laidOut = frames(in: resolved, pruned: true)
             for (index, node) in nodes.enumerated() where !stillActive {
                 switch node.role {
                 case let .layerSize(layer):
@@ -1643,7 +1674,11 @@ public final class Runtime {
         overrides[number] = nil
         result.reserveCapacity(result.count + view.properties.count + 2)
         for (property, feed) in view.properties { result[property] = brought(feed) }
-        for (first, second) in [(ViewInput.Part.x, ViewInput.Part.y), (.width, .height)] where !view.parts.isEmpty {
+        guard !view.parts.isEmpty else {
+            overrides[number] = result
+            return
+        }
+        for (first, second) in [(ViewInput.Part.x, ViewInput.Part.y), (.width, .height)] {
             let parts = [first, second].compactMap { part in view.parts[part].map { (ViewInput(part), brought($0)) } }
             guard !parts.isEmpty else { continue }
             let property = first.property
@@ -1664,7 +1699,9 @@ public final class Runtime {
     }
 
     /// The frames of the layers something reads, in one walk of the laid-out tree.
-    private func frames(in tree: ResolvedLayer) -> [LayerID: [LaidOutFrame]] {
+    /// `pruned` looks only where the running tree can have such a layer (`framedPaths`):
+    /// for the tree a frame has just made from it.
+    private func frames(in tree: ResolvedLayer, pruned: Bool = false) -> [LayerID: [LaidOutFrame]] {
         guard !framedLayers.isEmpty else { return [:] }
         var found: [LayerID: [(copy: Int, frame: LaidOutFrame)]] = [:]
         // Not a number would never equal last frame's and keep the prototype awake.
@@ -1677,7 +1714,7 @@ public final class Runtime {
                     x: finite(position.x), y: finite(position.y), width: finite(size.width), height: finite(size.height)
                 )))
             }
-            node.children.forEach(walk)
+            if !pruned || framedPaths.contains(node.id) { node.children.forEach(walk) }
         }
         walk(tree)
         // Row k is copy k: a copy left out (`visible` off) gives a row of zeros, so the
@@ -1708,7 +1745,7 @@ public final class Runtime {
     /// Output rows of a view's patch with its frame outputs filled in: one per repetition
     /// of the view, each keeping the other outputs (a scroll view's offset) of the first row.
     private func frameRows(at index: Int, slot: Int, of layer: LayerID) -> [[Value]] {
-        let base = outputs[index].first ?? nodes[index].ports.outputs.map(\.defaultValue)
+        let base = outputs[index].first ?? nodes[index].outputDefaults
         guard slot + 3 < base.count else { return outputs[index] }
         return laidOutFrames(of: layer).map { frame in
             var row = base
@@ -1827,6 +1864,8 @@ public final class Runtime {
     /// The arrays of last frame are written over where they are when the loops are as long
     /// as they were, so a frame makes none for a patch whose cables bring what they did.
     /// Every value is written, equal or not: equal is not always the same bits.
+    ///
+    /// A patch that does not ask (`comparesInputs`) is told they differ without looking.
     private func refreshInputs(at index: Int, _ node: CompiledNode) -> Bool {
         if let constant = node.constantInputs {
             guard lastInputs[index] == nil else { return false }
@@ -1839,7 +1878,8 @@ public final class Runtime {
         }
         // Taken out, so `held` alone has it and writing does not copy it.
         lastInputs[index] = nil
-        var changed = false
+        let outputs = self.outputs
+        var changed = !node.comparesInputs
         for slot in node.sources.indices {
             // A stored value is the same array it was.
             guard case let .cable(sourceNode, output) = node.sources[slot] else { continue }
@@ -1895,10 +1935,10 @@ public final class Runtime {
             )
             // A patch that sees its whole loop makes its requests once, as row 0.
             let node = nodes[index].id
-            context.replies = (scriptReplies.removeValue(forKey: node) ?? []).map(\.reply)
+            context.replies = scriptReplies.isEmpty ? [] : (scriptReplies.removeValue(forKey: node) ?? []).map(\.reply)
             evaluateLoop(&context)
             for asked in context.requests { send(asked, for: definition, node: node, row: 0) }
-            let defaults = nodes[index].ports.outputs.map(\.defaultValue)
+            let defaults = nodes[index].outputDefaults
             outputs[index] = context.outputs.map { Self.fitted($0, to: defaults) }
             states[index] = [context.state]
             wantsFrame[index] = context.wantsNextFrame
@@ -1910,7 +1950,7 @@ public final class Runtime {
         let count = inputs.contains(where: \.isEmpty) ? 0 : (inputs.map(\.count).max() ?? 1)
         var rows = outputs[index]
         var rowStates = states[index]
-        let defaults = nodes[index].ports.outputs.map(\.defaultValue)
+        let defaults = nodes[index].outputDefaults
         rows.removeLast(max(rows.count - count, 0))
         rowStates.removeLast(max(rowStates.count - count, 0))
         while rows.count < count { rows.append(defaults) }
@@ -1918,7 +1958,7 @@ public final class Runtime {
 
         // An item that left a loop takes its script with it, and what that was waiting for.
         let node = nodes[index].id
-        let arrived = scriptReplies.removeValue(forKey: node) ?? []
+        let arrived = scriptReplies.isEmpty ? [] : scriptReplies.removeValue(forKey: node) ?? []
         if scriptRequests.contains(where: { $0.value.node == node && $0.value.row >= count }) {
             forgetScriptRequests { $0.node == node && $0.row >= count }
         }
@@ -1983,7 +2023,7 @@ public final class Runtime {
     private func rows(at index: Int, for layer: LayerID) -> [[Value]] {
         let count = max(instanceCounts[layer] ?? 0, 1)
         var rows = outputs[index]
-        let defaults = nodes[index].ports.outputs.map(\.defaultValue)
+        let defaults = nodes[index].outputDefaults
         rows.removeLast(max(rows.count - count, 0))
         while rows.count < count { rows.append(defaults) }
         return rows
@@ -2027,7 +2067,7 @@ public final class Runtime {
         // removed for good.
         let count = max(instanceCounts[layer] ?? 0, 1)
         var rows = outputs[index]
-        let defaults = nodes[index].ports.outputs.map(\.defaultValue)
+        let defaults = nodes[index].outputDefaults
         rows.removeLast(max(rows.count - count, 0))
         while rows.count < count { rows.append(defaults) }
         for row in 0..<count {
@@ -2058,7 +2098,7 @@ public final class Runtime {
         // Inputs: url, method, body, send, auto, headers, query.
         // Outputs: loading, response, text, done, failed, hasError, error, status, image.
         var state = states[index].first as? NetworkState ?? NetworkState()
-        var row = outputs[index].first ?? nodes[index].ports.outputs.map(\.defaultValue)
+        var row = outputs[index].first ?? nodes[index].outputDefaults
         var changed = false
 
         let wantsSend = inputs[3].pulseValue || (!state.started && inputs[4].boolValue)
@@ -2216,7 +2256,7 @@ public final class Runtime {
         wantsFrame[index] = moving
         // Only the first three outputs are the scroll's: a scroll view's patch has its
         // frame outputs after them.
-        var row = outputs[index].first ?? nodes[index].ports.outputs.map(\.defaultValue)
+        var row = outputs[index].first ?? nodes[index].outputDefaults
         let values: [Value] = [
             .number(state.offset),
             .number(state.velocity),

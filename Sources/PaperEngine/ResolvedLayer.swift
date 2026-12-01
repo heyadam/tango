@@ -2,27 +2,60 @@ import CoreGraphics
 import Foundation
 import PaperModel
 
-/// Which properties a view has stored, as bits. Most of what layout asks a view is about a
-/// property it does not hold, and a bit answers that without hashing anything.
+/// A set of properties, as bits: which ones a view has stored. Most of what layout asks a
+/// view is about a property it does not hold, and a bit answers that without hashing
+/// anything; for one it does hold, the bits before it say where its value is kept.
 struct PropertyMask: Sendable, Hashable {
-    private var low: UInt64 = 0
-    private var high: UInt64 = 0
+    // A property is one byte, its case's number (`EnginePerformanceTests` holds that), so
+    // four words have a bit for any there can be.
+    private var a: UInt64 = 0
+    private var b: UInt64 = 0
+    private var c: UInt64 = 0
+    private var d: UInt64 = 0
 
-    init(_ stored: [LayerProperty: Value]) {
-        for property in stored.keys {
-            // A property is one byte, its case's number (`EnginePerformanceTests` holds that).
-            let number = UInt64(unsafeBitCast(property, to: UInt8.self))
-            if number < 64 { low |= 1 << number } else if number < 128 { high |= 1 << (number - 64) }
+    init(_ properties: some Sequence<LayerProperty>) {
+        for property in properties {
+            let number = PropertyMask.number(property)
+            let bit = UInt64(1) << UInt64(number & 63)
+            switch number >> 6 {
+            case 0: a |= bit
+            case 1: b |= bit
+            case 2: c |= bit
+            default: d |= bit
+            }
         }
     }
 
-    /// False only when the property is surely not stored.
-    @inline(__always) func mayHold(_ property: LayerProperty) -> Bool {
-        let number = UInt64(unsafeBitCast(property, to: UInt8.self))
-        if number < 64 { return low & (1 << number) != 0 }
-        if number < 128 { return high & (1 << (number - 64)) != 0 }
-        return true
+    @inline(__always) private static func number(_ property: LayerProperty) -> Int {
+        Int(unsafeBitCast(property, to: UInt8.self))
     }
+
+    /// Where a property's value is in `values(of:)`; nil when the property is not in the set.
+    @inline(__always) func slot(of property: LayerProperty) -> Int? {
+        let number = PropertyMask.number(property)
+        let bit = UInt64(1) << UInt64(number & 63)
+        let before = bit &- 1
+        switch number >> 6 {
+        case 0: return a & bit == 0 ? nil : (a & before).nonzeroBitCount
+        case 1: return b & bit == 0 ? nil : a.nonzeroBitCount + (b & before).nonzeroBitCount
+        case 2: return c & bit == 0 ? nil : a.nonzeroBitCount + b.nonzeroBitCount + (c & before).nonzeroBitCount
+        default:
+            return d & bit == 0 ? nil : a.nonzeroBitCount + b.nonzeroBitCount + c.nonzeroBitCount + (d & before).nonzeroBitCount
+        }
+    }
+
+    func isDisjoint(with other: PropertyMask) -> Bool {
+        a & other.a == 0 && b & other.b == 0 && c & other.c == 0 && d & other.d == 0
+    }
+
+    /// What a view has stored, in the order of the properties' numbers: the value of the
+    /// property at `slot(of:)` of the mask of its keys.
+    static func values(of stored: [LayerProperty: Value]) -> [Value] {
+        stored.sorted { number($0.key) < number($1.key) }.map(\.value)
+    }
+
+    /// The properties layout's facts about a view are read from (`LayoutFacts`).
+    static let layoutFacts = PropertyMask([.widthMode, .heightMode, .absolute, .layout, .axis])
 }
 
 /// A layer tree made ready to be resolved again and again: every layer numbered, so what
@@ -33,10 +66,12 @@ final class LayerPlan: Sendable {
     let kind: LayerKind
     let name: String
     let isPage: Bool
-    let stored: [LayerProperty: Value]
+    let stored: [Value]
     let storedMask: PropertyMask
     let storedFacts: ResolvedLayer.LayoutFacts
     let shader: ResolvedShader?
+    /// Whether the view's own shader reads the time.
+    let shaderAnimates: Bool
     let custom: ResolvedCustom?
     let scene: SceneUse?
     let number: Int
@@ -48,10 +83,11 @@ final class LayerPlan: Sendable {
         kind = layer.kind
         name = layer.name
         isPage = layer.isPage
-        stored = layer.properties
-        storedMask = PropertyMask(layer.properties)
+        stored = PropertyMask.values(of: layer.properties)
+        storedMask = PropertyMask(layer.properties.keys)
         storedFacts = ResolvedLayer.LayoutFacts(kind: layer.kind, isPage: layer.isPage, value: layer.value)
         shader = layer.shader.map { ResolvedShader(source: $0.source, values: $0.inputs) }
+        shaderAnimates = layer.shader.map { ShaderSource.interface(of: $0.source).animates } ?? false
         custom = layer.custom.map { ResolvedCustom(kind: $0.kind, values: $0.inputs) }
         scene = layer.scene
         if let known = numbers[layer.id] {
@@ -87,8 +123,10 @@ public struct ResolvedLayer: Sendable, Hashable, Identifiable {
     /// Whether this is one of the prototype's screens: the root's layout makes it fill the device.
     public let isPage: Bool
     public var overrides: [LayerProperty: Value]
-    private let stored: [LayerProperty: Value]
-    /// Which properties `stored` holds, so asking for one it does not is no lookup.
+    /// The values the layer has stored, in the order of their properties' numbers, and
+    /// which properties those are (`PropertyMask`): asking for one is counting bits, where
+    /// a dictionary hashed the property each time, some forty times a view a frame.
+    private let stored: [Value]
     private let storedMask: PropertyMask
     /// What layout asks of the view, as its stored values alone answer: what holds while
     /// nothing is in `overrides`.
@@ -220,8 +258,8 @@ public struct ResolvedLayer: Sendable, Hashable, Identifiable {
         kind = layer.kind
         name = layer.name
         isPage = layer.isPage
-        stored = layer.properties
-        storedMask = PropertyMask(layer.properties)
+        stored = PropertyMask.values(of: layer.properties)
+        storedMask = PropertyMask(layer.properties.keys)
         storedFacts = LayoutFacts(kind: layer.kind, isPage: layer.isPage, value: layer.value)
         shader = layer.shader.map { ResolvedShader(source: $0.source, values: $0.inputs) }
         custom = layer.custom.map { ResolvedCustom(kind: $0.kind, values: $0.inputs) }
@@ -238,28 +276,50 @@ public struct ResolvedLayer: Sendable, Hashable, Identifiable {
     public init(_ layer: Layer, loops: [LayerID: [LayerProperty: [Value]]], repeats: [LayerID: Int] = [:]) {
         var numbers: [LayerID: Int] = [:]
         let plan = LayerPlan(layer, numbers: &numbers)
-        var counts = [Int](repeating: 0, count: numbers.count)
-        self = ResolvedLayer.resolve(
-            plan, loops: LayerPlan.byNumber(loops, numbers), repeats: LayerPlan.byNumber(repeats, numbers), counts: &counts
+        var resolving = Resolving(
+            loops: LayerPlan.byNumber(loops, numbers), repeats: LayerPlan.byNumber(repeats, numbers), layers: numbers.count
         )
+        self = ResolvedLayer.resolve(plan, &resolving)
     }
 
-    /// The same for a tree already planned, as the runtime's is: `loops` and `repeats` are
-    /// by each layer's number. `counts`, as long and all zeros, comes back as what
-    /// `instanceCounts()` would say of the tree, by number, with 0 for a layer not in it.
-    static func resolve(
-        _ plan: LayerPlan, loops: [[LayerProperty: [Value]]?], repeats: [Int?], counts: inout [Int]
-    ) -> ResolvedLayer {
+    /// What a planned tree is resolved with, and what resolving it finds on the way.
+    struct Resolving {
+        /// What the graph brings to each layer's properties, and how often a layer repeats
+        /// without that, by the layer's number.
+        var loops: [[LayerProperty: [Value]]?]
+        var repeats: [Int?]
+        /// Comes back as what `instanceCounts()` would say of the tree, by number, with 0
+        /// for a layer that is not in it.
+        var counts: [Int]
+        /// What shader views are given as they are made, when the tree has any.
+        var shaders: ShaderPass?
+        /// Comes back true when a shader in the tree reads the time.
+        var shadersMove = false
+
+        init(loops: [[LayerProperty: [Value]]?], repeats: [Int?], layers: Int) {
+            self.loops = loops
+            self.repeats = repeats
+            counts = [Int](repeating: 0, count: layers)
+        }
+    }
+
+    /// What `setShaderInputs` gives shader views, by layer number: the values cables bring
+    /// to their inputs, the code a cable brings, and the time.
+    struct ShaderPass {
+        var inputs: [Int: [(name: String, loop: [Value])]] = [:]
+        var code: [Int: [Value]] = [:]
+        var time: Double
+    }
+
+    /// The same as `init(_:loops:repeats:)` for a tree already planned, as the runtime's is.
+    static func resolve(_ plan: LayerPlan, _ resolving: inout Resolving) -> ResolvedLayer {
         // The root is there whatever its `visible` says.
-        ResolvedLayer(plan, loops: loops, repeats: repeats, index: 0, inherited: false, isRoot: true, counts: &counts)!
+        ResolvedLayer(plan, index: 0, inherited: false, isRoot: true, &resolving)!
     }
 
     /// nil for a view that is not there (`visible` off), which is left out with everything
     /// in it; the root is always there.
-    private init?(
-        _ plan: LayerPlan, loops: [[LayerProperty: [Value]]?], repeats: [Int?],
-        index: Int, inherited: Bool, isRoot: Bool, counts: inout [Int]
-    ) {
+    private init?(_ plan: LayerPlan, index: Int, inherited: Bool, isRoot: Bool, _ resolving: inout Resolving) {
         id = plan.id
         instance = index
         kind = plan.kind
@@ -272,8 +332,8 @@ public struct ResolvedLayer: Sendable, Hashable, Identifiable {
         custom = plan.custom
         scene = plan.scene
         var values: [LayerProperty: Value] = [:]
-        var repeated = inherited || (repeats[plan.number] ?? 1) > 1
-        if let driven = loops[plan.number] {
+        var repeated = inherited || (resolving.repeats[plan.number] ?? 1) > 1
+        if let driven = resolving.loops[plan.number] {
             for (property, loop) in driven where !loop.isEmpty {
                 values[property] = loop[index % loop.count]
                 if loop.count > 1 { repeated = true }
@@ -284,15 +344,30 @@ public struct ResolvedLayer: Sendable, Hashable, Identifiable {
         // Whether it is there depends on nothing inside it, so what is inside a view that
         // is not is never made.
         if !isRoot, !isThere { return nil }
-        counts[plan.number] = max(counts[plan.number], min(index, 9_999) + 1)
+        resolving.counts[plan.number] = max(resolving.counts[plan.number], min(index, 9_999) + 1)
+        // A shader view gets what cables bring and the time here, as `setShaderInputs`
+        // gives them, with whether its own code reads the time already known.
+        if var own = shader, let pass = resolving.shaders {
+            var animates = plan.shaderAnimates
+            if let loop = pass.code[plan.number], !loop.isEmpty, case let text = loop[index % loop.count].textValue, !text.isEmpty {
+                own.source = text
+                animates = ShaderSource.interface(of: text).animates
+            }
+            if let driven = pass.inputs[plan.number] {
+                for (name, loop) in driven where !loop.isEmpty { own.values[name] = loop[index % loop.count] }
+            }
+            if animates {
+                own.time = pass.time
+                resolving.shadersMove = true
+            }
+            shader = own
+        }
         guard !plan.children.isEmpty else { return }
         let inside = repeated && !isRoot
         children.reserveCapacity(plan.children.count)
         for child in plan.children {
             if inside {
-                if let one = ResolvedLayer(
-                    child, loops: loops, repeats: repeats, index: index, inherited: true, isRoot: false, counts: &counts
-                ) {
+                if let one = ResolvedLayer(child, index: index, inherited: true, isRoot: false, &resolving) {
                     children.append(one)
                 }
                 continue
@@ -300,21 +375,19 @@ public struct ResolvedLayer: Sendable, Hashable, Identifiable {
             // The longest loop decides how often the layer repeats; an empty loop removes it.
             var longest: Int?
             var removed = false
-            if let driven = loops[child.number] {
+            if let driven = resolving.loops[child.number] {
                 for loop in driven.values {
                     if loop.isEmpty { removed = true }
                     longest = max(longest ?? loop.count, loop.count)
                 }
             }
-            if let extra = repeats[child.number] {
+            if let extra = resolving.repeats[child.number] {
                 if extra == 0 { removed = true }
                 longest = max(longest ?? extra, extra)
             }
             let count = removed ? 0 : (longest ?? 1)
             for copy in 0..<count {
-                if let one = ResolvedLayer(
-                    child, loops: loops, repeats: repeats, index: copy, inherited: false, isRoot: false, counts: &counts
-                ) {
+                if let one = ResolvedLayer(child, index: copy, inherited: false, isRoot: false, &resolving) {
                     children.append(one)
                 }
             }
@@ -337,7 +410,7 @@ public struct ResolvedLayer: Sendable, Hashable, Identifiable {
 
     public func value(_ property: LayerProperty) -> Value {
         if !overrides.isEmpty, let own = overrides[property] { return own }
-        if storedMask.mayHold(property), let own = stored[property] { return own }
+        if let slot = storedMask.slot(of: property) { return stored[slot] }
         if let followed = property.follows { return value(followed) }
         return property.defaultValue(for: kind)
     }
