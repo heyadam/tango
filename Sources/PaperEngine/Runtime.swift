@@ -356,6 +356,16 @@ public final class Runtime {
         /// For each input with no cable, its value as the one-row loop every frame gives
         /// the patch; made once, so gathering inputs makes no array for it.
         let literals: [[Value]?]
+        /// Every input, when none has a cable: what the patch is given in every frame, as
+        /// one array made once. Its inner arrays are `literals`', so comparing it with last
+        /// frame's finds the same storage and stops there, as comparing the rows always did.
+        let constantInputs: [[Value]]?
+        /// Whether any of those is a pulse that fires (a document built in code can hold one).
+        let constantPulsed: Bool
+        /// The type and default of each input, for a cable's values to be made to fit: a
+        /// whole `Port` read each frame is two texts and an array retained and let go.
+        let inputTypes: [PortType]
+        let inputDefaults: [Value]
         let pulseOutputs: [Int]
         let script: String?
         /// Set on a component's published input fed by a cable: a loop arriving there
@@ -377,6 +387,11 @@ public final class Runtime {
             self.ports = ports
             self.sources = sources
             literals = sources.map { if case let .literal(value) = $0 { [value] } else { nil } }
+            let fixed = literals.compactMap { $0 }
+            constantInputs = fixed.count == sources.count ? fixed : nil
+            constantPulsed = fixed.count == sources.count && fixed.contains { $0.contains(where: \.pulseValue) }
+            inputTypes = ports.inputs.map(\.type)
+            inputDefaults = ports.inputs.map(\.defaultValue)
             self.pulseOutputs = pulseOutputs
             self.script = script
             self.repeatsLayer = repeatsLayer
@@ -1441,8 +1456,9 @@ public final class Runtime {
             case let .patch(definition):
                 // A pulse that arrives two frames running is two pulses, though the inputs
                 // look the same as last frame: two taps a frame apart count twice.
-                let pulsed = inputs.contains { $0.contains(where: \.pulseValue) }
-                if wantsFrame[index] || pulsed || lastInputs[index] != inputs || scriptReplies[node.id] != nil {
+                let pulsed = node.constantInputs != nil ? node.constantPulsed : inputs.contains { $0.contains(where: \.pulseValue) }
+                if wantsFrame[index] || pulsed || lastInputs[index] != inputs
+                    || (!scriptReplies.isEmpty && scriptReplies[node.id] != nil) {
                     evaluate(definition, at: index, inputs: inputs, dt: dt)
                 }
                 if let layer = node.repeatsLayer {
@@ -1758,15 +1774,23 @@ public final class Runtime {
     /// Per input port, every value arriving on it this frame: one for a literal or a plain
     /// cable, one per index for a loop.
     private func gatherInputs(for node: CompiledNode) -> [[Value]] {
+        if let constant = node.constantInputs { return constant }
         var values: [[Value]] = []
         values.reserveCapacity(node.sources.count)
         for (slot, source) in node.sources.enumerated() {
-            let port = node.ports.inputs[slot]
             switch source {
             case .literal:
                 values.append(node.literals[slot] ?? [])
             case let .cable(sourceNode, output):
-                values.append(outputs[sourceNode].map { $0[output].coerced(to: port.type) ?? port.defaultValue })
+                let type = node.inputTypes[slot]
+                let rows = outputs[sourceNode]
+                if rows.count == 1 {
+                    // Nearly every cable: one value, already of the type the input takes.
+                    let value = rows[0][output]
+                    values.append([value.type == type ? value : value.coerced(to: type) ?? node.inputDefaults[slot]])
+                } else {
+                    values.append(rows.map { $0[output].coerced(to: type) ?? node.inputDefaults[slot] })
+                }
             }
         }
         return values
