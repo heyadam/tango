@@ -61,30 +61,65 @@ struct WelcomeAIStatus: Equatable {
         return WelcomeAIStatus(readyProviders: ready, localModels: localModels, preferredModel: chosen)
     }
 
-    /// Non-blocking check for whether this Mac looks signed in to a Claude account with a
-    /// supported Node runtime for `ProcessTransport`. Never opens Keychain prompts.
+    /// Whether this Mac is signed in to a Claude account the agent can answer on, with a Node
+    /// runtime for `ProcessTransport`. Asks Claude Code itself (`claude auth status`) off the
+    /// main thread: files such as `~/.claude.json` stay behind after signing out, so they
+    /// prove nothing. Never opens a Keychain prompt of Tango's own.
     static func probeClaudeAccount(
         home: URL = FileManager.default.homeDirectoryForCurrentUser,
         environment: [String: String] = ProcessInfo.processInfo.environment
     ) async -> Bool {
-        let hasAccountFiles = hasClaudeAccountArtifacts(home: home, environment: environment)
-        guard hasAccountFiles else { return false }
+        let signedIn: Bool
+        if let token = environment["CLAUDE_CODE_OAUTH_TOKEN"], !token.isEmpty {
+            signedIn = true
+        } else if let claude = claudeProgram(home: home) {
+            signedIn = await authStatus(of: claude).map(isSignedIn(authStatus:)) ?? false
+        } else {
+            signedIn = false
+        }
+        guard signedIn else { return false }
         return (try? await ProcessTransport.findNode()) != nil
     }
 
-    static func hasClaudeAccountArtifacts(
+    /// The Claude Code program to ask: the one the agent's own SDK installed, else one the
+    /// person installed where its installers put it (an app's PATH does not reach them).
+    static func claudeProgram(
         home: URL,
-        environment: [String: String],
-        exists: (String) -> Bool = { FileManager.default.fileExists(atPath: $0) }
-    ) -> Bool {
-        if let token = environment["CLAUDE_CODE_OAUTH_TOKEN"], !token.isEmpty { return true }
-        if let key = environment["ANTHROPIC_API_KEY"], !key.isEmpty { return true }
-        let paths = [
-            home.appendingPathComponent(".claude.json").path,
-            home.appendingPathComponent(".claude/.credentials.json").path,
-            home.appendingPathComponent(".claude/settings.json").path,
+        bundled: URL? = ProcessTransport.claudeExecutable,
+        isExecutable: (String) -> Bool = { FileManager.default.isExecutableFile(atPath: $0) }
+    ) -> URL? {
+        if let bundled { return bundled }
+        let candidates = [
+            home.appendingPathComponent(".local/bin/claude").path,
+            home.appendingPathComponent(".claude/local/claude").path,
+            "/opt/homebrew/bin/claude",
+            "/usr/local/bin/claude",
         ]
-        return paths.contains(where: exists)
+        return candidates.first(where: isExecutable).map { URL(fileURLWithPath: $0) }
+    }
+
+    /// What `claude auth status` printed, or nil when it failed or took over five seconds.
+    private static func authStatus(of claude: URL) async -> Data? {
+        await Task.detached(priority: .utility) { () -> Data? in
+            let process = Process()
+            process.executableURL = claude
+            process.arguments = ["auth", "status"]
+            let output = Pipe()
+            process.standardOutput = output
+            process.standardError = FileHandle.nullDevice
+            process.standardInput = FileHandle.nullDevice
+            do { try process.run() } catch { return nil }
+            let deadline = Date().addingTimeInterval(5)
+            while process.isRunning, Date() < deadline { usleep(50_000) }
+            if process.isRunning { process.terminate(); return nil }
+            return output.fileHandleForReading.readDataToEndOfFile()
+        }.value
+    }
+
+    /// Reads `claude auth status`'s JSON: signed in only when it says `"loggedIn": true`.
+    static func isSignedIn(authStatus data: Data) -> Bool {
+        guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return false }
+        return object["loggedIn"] as? Bool == true
     }
 }
 
@@ -102,6 +137,14 @@ final class WelcomePromptLaunch {
     static let maxAge: TimeInterval = 15
     private var pending: Request?
 
+    private struct Held { weak var window: AnyObject? }
+    /// Every editor that has appeared (a window, or a tab brought forward again), so a request
+    /// goes only to one opened after it was made: the window the Welcome window just opened,
+    /// never a restored window or an older tab coming back to the front.
+    private var appeared: [Held] = []
+    /// The editors already open when the pending request was made.
+    private var openBefore: [Held] = []
+
     func enqueue(
         prompt: String,
         model: AssistantSession.Model,
@@ -109,17 +152,29 @@ final class WelcomePromptLaunch {
     ) {
         let trimmed = prompt.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
+        appeared.removeAll { $0.window == nil }
+        openBefore = appeared
         pending = Request(prompt: trimmed, model: model, createdAt: now)
     }
 
-    func consume(now: TimeInterval = ProcessInfo.processInfo.systemUptime) -> Request? {
+    /// Called by every editor as it appears, with something that stands for it (its store).
+    /// Returns the pending request only to an editor that was not open when it was made.
+    func consume(for window: AnyObject, now: TimeInterval = ProcessInfo.processInfo.systemUptime) -> Request? {
+        defer {
+            if !appeared.contains(where: { $0.window === window }) { appeared.append(Held(window: window)) }
+        }
         guard let request = pending else { return nil }
+        guard !openBefore.contains(where: { $0.window === window }) else { return nil }
         pending = nil
+        openBefore = []
         guard now - request.createdAt <= Self.maxAge else { return nil }
         return request
     }
 
-    func clear() { pending = nil }
+    func clear() {
+        pending = nil
+        openBefore = []
+    }
 }
 
 /// Floating Liquid Glass AI prompt dock shown at the bottom of the Welcome window when

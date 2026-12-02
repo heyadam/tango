@@ -297,7 +297,7 @@ public struct EditorView: View {
             // A prototype of several screens is opened where they can be seen side by side,
             // without changing what other windows open with.
             if !store.screens.isEmpty { store.showCanvasForThisDocument() }
-            if let launch = WelcomePromptLaunch.shared.consume() {
+            if let launch = WelcomePromptLaunch.shared.consume(for: store) {
                 assistant.setModel(launch.model)
                 store.sidebarMode = .assistant
                 store.showsSidebar = true

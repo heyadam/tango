@@ -68,6 +68,9 @@ struct WelcomeView: View {
     @State private var selectedModel: AssistantSession.Model = AssistantSettings.model()
     @State private var remixItem: GalleryItem?
     @FocusState private var isPromptFocused: Bool
+    /// The carousel takes the keyboard (Left, Right, Return) while the prompt does not:
+    /// `onKeyPress` only hears keys when its view or one inside it has focus.
+    @FocusState private var isStageFocused: Bool
 
     private var aiStatus: WelcomeAIStatus {
         WelcomeAIStatus.resolve(
@@ -128,12 +131,10 @@ struct WelcomeView: View {
         .onAppear {
             reload()
             syncSelectedModel()
-            // Keep the prompt bar calm on launch so the gallery owns initial focus.
+            // Keep the prompt bar calm on launch: the gallery owns the keyboard.
             DispatchQueue.main.async {
                 isPromptFocused = false
-                if let window = NSApp.windows.first(where: { $0.identifier?.rawValue.hasPrefix(Self.windowID) == true }) {
-                    window.makeFirstResponder(nil)
-                }
+                isStageFocused = true
             }
         }
         .task {
@@ -141,33 +142,14 @@ struct WelcomeView: View {
             claudeAccountReady = ready
             syncSelectedModel()
         }
-        .task(id: browseMode) {
+        // The cards in sight first, again whenever the carousel moves: the rest wait until
+        // they come near, so launch does not render every example on the main actor at once.
+        .task(id: ThumbnailWindow(mode: browseMode, center: carouselPosition.rounded())) {
             guard browseMode.isGallery else { return }
             await preloadGalleryThumbnails()
         }
         .onChange(of: aiStatus) { _, _ in
             syncSelectedModel()
-        }
-        // Keyboard navigation for the carousel when not typing in the prompt field.
-        .onKeyPress(.leftArrow) {
-            guard browseMode.isGallery, !isPromptFocused else { return .ignored }
-            withAnimation(.spring(response: 0.44, dampingFraction: 0.82)) {
-                carouselPosition = carouselPosition.rounded() - 1
-            }
-            return .handled
-        }
-        .onKeyPress(.rightArrow) {
-            guard browseMode.isGallery, !isPromptFocused else { return .ignored }
-            withAnimation(.spring(response: 0.44, dampingFraction: 0.82)) {
-                carouselPosition = carouselPosition.rounded() + 1
-            }
-            return .handled
-        }
-        .onKeyPress(.return) {
-            guard browseMode.isGallery, !isPromptFocused, !filteredItems.isEmpty else { return .ignored }
-            let idx = InfiniteCarouselMath.wrappedIndex(Int(carouselPosition.rounded()), count: filteredItems.count)
-            openExample(filteredItems[idx])
-            return .handled
         }
         // Recents change while the window is away (a document opened from the Finder).
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)
@@ -329,6 +311,36 @@ struct WelcomeView: View {
                 onOpen: openExample,
                 onRemix: startRemix
             )
+            .focusable()
+            .focusEffectDisabled()
+            .focused($isStageFocused)
+            // Keyboard navigation for the carousel when not typing in the prompt field.
+            .onKeyPress(.leftArrow) {
+                guard !isPromptFocused else { return .ignored }
+                withAnimation(.spring(response: 0.44, dampingFraction: 0.82)) {
+                    carouselPosition = carouselPosition.rounded() - 1
+                }
+                return .handled
+            }
+            .onKeyPress(.rightArrow) {
+                guard !isPromptFocused else { return .ignored }
+                withAnimation(.spring(response: 0.44, dampingFraction: 0.82)) {
+                    carouselPosition = carouselPosition.rounded() + 1
+                }
+                return .handled
+            }
+            .onKeyPress(.return) {
+                guard !isPromptFocused, !filteredItems.isEmpty else { return .ignored }
+                let idx = InfiniteCarouselMath.wrappedIndex(Int(carouselPosition.rounded()), count: filteredItems.count)
+                openExample(filteredItems[idx])
+                return .handled
+            }
+            // Dragging or clicking the carousel hands the keyboard back to it from the prompt.
+            // (Auto-advance never runs while the prompt has focus, so this is always the person.)
+            .onChange(of: carouselPosition.rounded()) { _, _ in
+                if isPromptFocused { isPromptFocused = false }
+                isStageFocused = true
+            }
 
             Spacer(minLength: 22)
         }
@@ -470,7 +482,8 @@ struct WelcomeView: View {
         }
     }
 
-    /// Loads center and neighboring carousel cards first, then fills the remaining gallery items.
+    /// Renders the cards the carousel shows (the center, then outward to its three a side);
+    /// the rest are rendered as the carousel brings them near.
     private func preloadGalleryThumbnails() async {
         let items = filteredItems
         guard !items.isEmpty else { return }
@@ -482,9 +495,6 @@ struct WelcomeView: View {
             let item = items[InfiniteCarouselMath.wrappedIndex(center + offset, count: items.count)]
             if seen.insert(item.id).inserted { ordered.append(item) }
         }
-        for item in Gallery.items where seen.insert(item.id).inserted {
-            ordered.append(item)
-        }
         for item in ordered {
             guard !Task.isCancelled else { break }
             if pictures[item.id] != nil, accents[item.id] != nil { continue }
@@ -494,6 +504,12 @@ struct WelcomeView: View {
             }
         }
     }
+}
+
+/// Which cards the thumbnails are rendered around: the mode shown and the slot in the middle.
+private struct ThumbnailWindow: Hashable {
+    let mode: WelcomeView.BrowseMode
+    let center: Double
 }
 
 // MARK: - Model

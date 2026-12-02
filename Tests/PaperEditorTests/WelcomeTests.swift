@@ -136,25 +136,54 @@ struct WelcomeTests {
         #expect(status.preferredModel == .sonnet)
     }
 
-    @Test func claudeAccountArtifactDetectionChecksEnvAndHomeFiles() {
+    @Test func claudeSignInIsWhatAuthStatusSays() {
+        #expect(WelcomeAIStatus.isSignedIn(authStatus: Data(#"{"loggedIn": true, "authMethod": "claude.ai"}"#.utf8)))
+        #expect(!WelcomeAIStatus.isSignedIn(authStatus: Data(#"{"loggedIn": false}"#.utf8)))
+        #expect(!WelcomeAIStatus.isSignedIn(authStatus: Data("Not logged in".utf8)))
+        #expect(!WelcomeAIStatus.isSignedIn(authStatus: Data()))
+    }
+
+    @Test func claudeProgramPrefersTheBundledOneThenKnownInstalls() {
         let home = URL(fileURLWithPath: "/Users/me")
-        #expect(!WelcomeAIStatus.hasClaudeAccountArtifacts(home: home, environment: [:], exists: { _ in false }))
-        #expect(WelcomeAIStatus.hasClaudeAccountArtifacts(home: home, environment: ["CLAUDE_CODE_OAUTH_TOKEN": "tok"], exists: { _ in false }))
-        #expect(WelcomeAIStatus.hasClaudeAccountArtifacts(home: home, environment: [:], exists: { $0 == "/Users/me/.claude.json" }))
+        let bundled = URL(fileURLWithPath: "/Bundled/claude")
+        #expect(WelcomeAIStatus.claudeProgram(home: home, bundled: bundled, isExecutable: { _ in true }) == bundled)
+        #expect(WelcomeAIStatus.claudeProgram(home: home, bundled: nil, isExecutable: { $0 == "/opt/homebrew/bin/claude" })?.path == "/opt/homebrew/bin/claude")
+        #expect(WelcomeAIStatus.claudeProgram(home: home, bundled: nil, isExecutable: { _ in false }) == nil)
     }
 
     @MainActor @Test func promptLaunchConsumesOnceAndExpiresStaleRequests() {
         let launch = WelcomePromptLaunch()
+        let window = NSObject()
         launch.enqueue(prompt: "   ", model: .opus, now: 100)
-        #expect(launch.consume(now: 101) == nil)
+        #expect(launch.consume(for: window, now: 101) == nil)
 
         launch.enqueue(prompt: "  Build a timer  ", model: .sonnet, now: 100)
-        let first = launch.consume(now: 105)
+        let opened = NSObject()
+        let first = launch.consume(for: opened, now: 105)
         #expect(first?.prompt == "Build a timer")
         #expect(first?.model == .sonnet)
-        #expect(launch.consume(now: 106) == nil)
+        #expect(launch.consume(for: NSObject(), now: 106) == nil)
 
         launch.enqueue(prompt: "Expired prompt", model: .opus, now: 200)
-        #expect(launch.consume(now: 200 + WelcomePromptLaunch.maxAge + 1) == nil)
+        #expect(launch.consume(for: NSObject(), now: 200 + WelcomePromptLaunch.maxAge + 1) == nil)
+    }
+
+    /// A window already open when the prompt was sent (a tab brought forward, a restored
+    /// window) never takes it; the window opened for it does.
+    @MainActor @Test func promptLaunchGoesOnlyToAWindowOpenedAfterIt() {
+        let launch = WelcomePromptLaunch()
+        let older = NSObject()
+        #expect(launch.consume(for: older, now: 10) == nil)
+
+        launch.enqueue(prompt: "Build a timer", model: .opus, now: 100)
+        #expect(launch.consume(for: older, now: 101) == nil)
+        let opened = NSObject()
+        #expect(launch.consume(for: opened, now: 102)?.prompt == "Build a timer")
+
+        // The next prompt is not for that window either, once it is open.
+        launch.enqueue(prompt: "Another", model: .opus, now: 200)
+        #expect(launch.consume(for: opened, now: 201) == nil)
+        #expect(launch.consume(for: older, now: 201) == nil)
+        #expect(launch.consume(for: NSObject(), now: 202)?.prompt == "Another")
     }
 }
