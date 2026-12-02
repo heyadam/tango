@@ -85,8 +85,8 @@ extension ResolvedLayer {
             let anchor = self.anchor
             overrides[.size] = .size(Size2(width: frame.width, height: frame.height))
             overrides[.position] = .point(Point2(
-                x: (frame.minX - parent.tx + anchor.x * frame.width).clampedFinite,
-                y: (frame.minY - parent.ty + anchor.y * frame.height).clampedFinite
+                x: (frame.minX - parent.tx - anchorOffset.x + anchor.x * frame.width).clampedFinite,
+                y: (frame.minY - parent.ty - anchorOffset.y + anchor.y * frame.height).clampedFinite
             ))
             for property in ResolvedLayer.morphedProperties {
                 let from = start.layer.value(property), to = value(property)

@@ -42,8 +42,9 @@ public struct PatchGuide: Sendable {
         "scene.cameraYaw": "How far round the scene the camera stands, in degrees: 0 looks at its front, 90 at its right side.",
         "scene.cameraPitch": "How far above the horizon the camera stands, in degrees: 0 is level, 90 looks straight down.",
         "backgroundBlur": "How much what is behind the view is blurred where the view covers it, in points. With a fill that is partly clear, the view is a material: a bar or a sheet that what scrolls under shows through.",
-        "x": "Distance of the view's anchor from the left edge of the view it is in, in points. Dimmed when a stack or grid places it.",
-        "y": "Distance of the view's anchor from the top edge of the view it is in, in points. Dimmed when a stack or grid places it.",
+        "x": "How far right the view's anchor is from the same point of the view it is in, in points: from its left edge with the anchor at the top-left, from its middle with the anchor centered. Dimmed when a stack or grid places it.",
+        "y": "How far down the view's anchor is from the same point of the view it is in, in points: from its top edge with the anchor at the top-left, from its bottom edge with the anchor at the bottom. Dimmed when a stack or grid places it.",
+        "anchor": "Which point of the view the position places, and which point of the view it is in it counts from, from 0 to 1 across each: (0, 0) the top-left corner, (0.5, 0.5) the middle, (1, 1) the bottom-right. With (1, 1) and a position of (-16, -16) the view sits 16 points in from the bottom-right corner, however big what it is in is. A stack or grid's child counts from the corner it is given. Rotation and scale turn on the view's middle whatever the anchor.",
         "width": "How wide the view is, in points.",
         "height": "How tall the view is, in points.",
         "fill": "The color it is filled with. Clear lets what is behind it show through.",
@@ -72,8 +73,8 @@ public struct PatchGuide: Sendable {
 
     /// What every view's patch reports about where layout put it.
     public static let frameOutputs: [String: String] = [
-        "frameX": "Where the view's anchor ended up from the left edge of the view it is in, after layout: a stack's child reports where the stack placed it. Read on the next frame.",
-        "frameY": "Where the view's anchor ended up from the top edge of the view it is in, after layout. Read on the next frame.",
+        "frameX": "The view's x after layout, counted as the x input counts it: a stack's child reports where the stack placed its anchor from the left edge. Read on the next frame.",
+        "frameY": "The view's y after layout, counted as the y input counts it: a stack's child reports where the stack placed its anchor from the top edge. Read on the next frame.",
         "frameWidth": "How wide the view was laid out, which for a Grow or Auto view is what the stack gave it.",
         "frameHeight": "How tall the view was laid out, which for a Grow or Auto view is what the stack gave it.",
     ]

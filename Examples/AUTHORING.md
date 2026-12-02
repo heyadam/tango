@@ -66,7 +66,9 @@ gap (see "When to stop").
    root), `.view` (a box; a stack or grid when it has `layout`), `.text`, `.textField`,
    `.symbol` (an icon), `.ellipse`, `.image`, `.video`. Properties are
    `[LayerProperty: Value]`, such as `.fill: .color(…)`, `.size: .size(Size2(…))`.
-2. Coordinates are points, the origin is the parent's top-left, y goes down. The screen is
+2. Coordinates are points, the origin is the parent's top-left, y goes down (with the default
+   anchor; a view's `.anchor`, say (1, 1), counts its position from that point of the parent
+   instead, as Origami's position anchor does). The screen is
    402 × 874 (`ExampleStyle.device`). Keep content below `ExampleStyle.top` (62, the status
    bar) and above `device.height - ExampleStyle.bottom` (the home indicator).
 3. A view in a stack (`.layout: .text("Stack")`) is placed by the stack; its x and y are

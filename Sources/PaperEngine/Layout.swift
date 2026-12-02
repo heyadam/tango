@@ -49,6 +49,22 @@ extension ResolvedLayer {
         }
     }
 
+    /// A child that is not arranged (in a plain view, or set absolute) counts its position
+    /// from its anchor's point on this view, so (0.5, 1) with a position of zero sits at the
+    /// middle of the bottom edge however big this view is. Arranged children and screens
+    /// are given their place, so theirs counts from the corner.
+    private mutating func anchorFreeChildren(in size: Size2) {
+        let arranged = arrangement != nil || isGrid
+        for index in children.indices {
+            let child = children[index]
+            let free = !child.isPage && (!arranged || !child.takesPartInLayout)
+            let anchor = child.anchor
+            children[index].anchorOffset = free
+                ? Point2(x: (anchor.x * size.width).clampedFinite, y: (anchor.y * size.height).clampedFinite)
+                : .zero
+        }
+    }
+
     /// The tree with layout applied: sizes and positions of arranged layers are final.
     public func laidOut() -> ResolvedLayer {
         var copy = self
@@ -224,6 +240,7 @@ extension ResolvedLayer {
         size = Size2(width: size.width.clampedFinite, height: size.height.clampedFinite)
         if size != self.size { overrides[.size] = .size(size) }
         placePages(in: size)
+        anchorFreeChildren(in: size)
 
         if isGrid {
             layoutGrid(width: size.width, place: true, known: known, at: slot)

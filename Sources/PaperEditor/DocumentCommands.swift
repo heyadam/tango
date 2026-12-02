@@ -533,6 +533,26 @@ extension DocumentStore {
         }
     }
 
+    /// Where the children of a view appear in it, after layout: the corner a stack or grid
+    /// gives one it arranges, and its anchor counted on the view for one it leaves free.
+    /// Sized as layout sized each, so text that fits its words is measured. A child layout
+    /// leaves out (not visible) is placed from its stored values. `laid` is the document
+    /// laid out already, when the caller has it.
+    func laidOutFrames(in container: LayerID, laid: ResolvedLayer? = nil) -> [LayerID: CGRect] {
+        guard let view = document.layer(container) else { return [:] }
+        let shown = (laid ?? ResolvedLayer(document.screen).laidOut()).find(container)
+        let room = shown?.size ?? view.value(.size).sizeValue
+        var frames: [LayerID: CGRect] = [:]
+        for child in view.children {
+            if let placed = shown?.children.first(where: { $0.id == child.id && $0.instance == 0 }) {
+                frames[child.id] = placed.frame
+            } else {
+                frames[child.id] = ResolvedLayer(child).frame(in: room)
+            }
+        }
+        return frames
+    }
+
     /// Wraps the selected sibling layers in a new group that covers them, and selects it.
     public func groupSelectedLayers() {
         if let group = groupViews(selectedLayers) { selectedLayers = [group] }
@@ -551,19 +571,15 @@ extension DocumentStore {
         guard members.count == chosen.count, !members.contains(where: \.isPage) else { return nil }
         guard !members.isEmpty, let topIndex = parent.children.lastIndex(where: { chosen.contains($0.id) }) else { return nil }
 
+        let frames = laidOutFrames(in: parent.id)
         let bounds = members
-            .map { ResolvedLayer($0).frame }
+            .compactMap { frames[$0.id] }
             .reduce(CGRect.null) { $0.union($1) }
         let given = name?.trimmingCharacters(in: .whitespaces) ?? ""
         var group = Layer(name: given.isEmpty ? uniqueLayerName("Group") : given, kind: .view)
         group.set(.position, .point(Point2(x: bounds.minX, y: bounds.minY)))
         group.set(.size, .size(Size2(width: bounds.width, height: bounds.height)))
-        group.children = members.map { member in
-            var moved = member
-            let position = member.value(.position).pointValue
-            moved.set(.position, .point(Point2(x: position.x - bounds.minX, y: position.y - bounds.minY)))
-            return moved
-        }
+        group.children = members.map { $0.placed(at: frames[$0.id], from: bounds) }
         let insertIndex = topIndex - (members.count - 1)
 
         apply("Group") { document in
@@ -614,13 +630,16 @@ extension DocumentStore {
               let parent = document.screen.parent(of: id),
               let index = parent.children.firstIndex(where: { $0.id == id })
         else { return }
-        let origin = ResolvedLayer(group).origin
-        let children = group.children.map { child in
-            var moved = child
-            let position = child.value(.position).pointValue
-            moved.set(.position, .point(Point2(x: position.x + origin.x, y: position.y + origin.y)))
-            return moved
-        }
+        let laid = ResolvedLayer(document.screen).laidOut()
+        let room = laid.find(parent.id)?.size ?? parent.value(.size).sizeValue
+        let origin = laid.find(id)?.origin ?? {
+            let frame = ResolvedLayer(group).frame(in: room)
+            return Point2(x: frame.minX, y: frame.minY)
+        }()
+        // Where each child appears in the group, carried out into what holds the group.
+        let frames = laidOutFrames(in: id, laid: laid)
+        let outside = CGRect(x: -origin.x, y: -origin.y, width: room.width, height: room.height)
+        let children = group.children.map { $0.placed(at: frames[$0.id], from: outside) }
         apply("Ungroup") { document in
             document.screen.update(parent.id) { parent in
                 parent.children.remove(at: index)
@@ -1356,16 +1375,12 @@ extension DocumentStore {
         let graph = document.graph
 
         // Layers: a root group covering the selection, like Group.
-        let bounds = members.map { ResolvedLayer($0).frame }.reduce(CGRect.null) { $0.union($1) }
+        let frames = laidOutFrames(in: parent.id)
+        let bounds = members.compactMap { frames[$0.id] }.reduce(CGRect.null) { $0.union($1) }
         let componentName = uniqueComponentName(name ?? (members.count == 1 ? members[0].name : "Component"))
         var root = Layer(name: componentName, kind: .view)
         root.set(.size, .size(Size2(width: bounds.width, height: bounds.height)))
-        root.children = members.map { member in
-            var moved = member
-            let position = member.value(.position).pointValue
-            moved.set(.position, .point(Point2(x: position.x - bounds.minX, y: position.y - bounds.minY)))
-            return moved
-        }
+        root.children = members.map { $0.placed(at: frames[$0.id], from: bounds) }
         let movedLayers = Set(members.flatMap { $0.flattened.map(\.id) })
 
         // Patches: those bound to the moved layers; those that sit between them (fed by one
@@ -1666,5 +1681,22 @@ extension Value {
         guard values.count > 1 else { return first.summary }
         let shown = values.prefix(3).map(\.summary).joined(separator: ", ")
         return "\(values.count) values: \(shown)\(values.count > 3 ? ", …" : "")"
+    }
+}
+
+private extension Layer {
+    /// This view moved into a container whose frame, in the coordinates `frame` is in, is
+    /// `container`, staying where `frame` says it appears: its anchor is counted on the
+    /// container's size, and on its own size as layout gave it (the frame's), which is what
+    /// layout gives it again. Without a frame it keeps its position.
+    func placed(at frame: CGRect?, from container: CGRect) -> Layer {
+        guard let frame else { return self }
+        var moved = self
+        moved.set(.position, .point(ResolvedLayer.position(
+            placing: Point2(x: frame.minX - container.minX, y: frame.minY - container.minY),
+            size: Size2(width: frame.width, height: frame.height), anchor: value(.anchor).pointValue,
+            in: Size2(width: container.width, height: container.height)
+        )))
+        return moved
     }
 }

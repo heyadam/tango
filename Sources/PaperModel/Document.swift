@@ -2,7 +2,7 @@ import Foundation
 
 /// A prototype: its visible layers and the graph that gives them behavior.
 public struct Document: Codable, Hashable, Sendable {
-    public static let currentVersion = 4
+    public static let currentVersion = 5
 
     public var version: Int
     /// The root of the layer tree. Always of kind `.screen`.
@@ -35,6 +35,7 @@ public struct Document: Codable, Hashable, Sendable {
         // Before version 4 the whole graph was one level. Each patch now goes in the view
         // whose children it works on.
         if version < 4 { settleHomes() }
+        if version < 5 { countAnchorsOnParents() }
         version = Document.currentVersion
     }
 
@@ -94,6 +95,55 @@ public struct Document: Codable, Hashable, Sendable {
             throw LoadError.unsupportedVersion(document.version)
         }
         return document
+    }
+}
+
+// MARK: Anchors counted on the parent (version 5)
+
+extension Document {
+    /// Before version 5 a position counted from the parent's top-left corner whatever the
+    /// anchor. Now the anchor names the same point on the parent too (Origami's position
+    /// anchor), so a view the parent leaves where it is put has its anchor's share of the
+    /// parent's size taken off its position, and stays where it was. The parent's size is
+    /// the one it stores (a screen's is the device's); a size a cable or a stack gives it
+    /// was not known when the file was written, and is not followed; nor is the size of a
+    /// component's instance, which lays the component's views out on its own size where
+    /// this counts them on the component root's.
+    /// A sketch's baseline is turned over the same way, so comparing against it still
+    /// finds only what the person changed.
+    mutating func countAnchorsOnParents() {
+        Document.countAnchors(screen: &screen, components: &components)
+        if var sketch {
+            Document.countAnchors(screen: &sketch.baseline.screen, components: &sketch.baseline.components)
+            self.sketch = sketch
+        }
+    }
+
+    private static func countAnchors(screen: inout Layer, components: inout [ComponentDefinition]) {
+        let device = screen.value(.size).sizeValue
+        countAnchors(in: &screen, room: device, device: device)
+        for index in components.indices {
+            countAnchors(in: &components[index].root, room: components[index].root.value(.size).sizeValue, device: device)
+        }
+    }
+
+    private static func countAnchors(in layer: inout Layer, room: Size2, device: Size2) {
+        let arranged = layer.arrangement != .view
+        for index in layer.children.indices {
+            var child = layer.children[index]
+            let anchor = child.value(.anchor).pointValue
+            // A view with no position of its own stood at the default, which moves too.
+            if !child.isPage, !arranged || child.value(.absolute).boolValue, anchor != .zero {
+                let stood = child.value(.position).pointValue
+                child.set(.position, .point(Point2(
+                    x: (stood.x - anchor.x * room.width).clampedFinite,
+                    y: (stood.y - anchor.y * room.height).clampedFinite
+                )))
+            }
+            let inner = child.isPage ? device : child.value(.size).sizeValue
+            countAnchors(in: &child, room: inner, device: device)
+            layer.children[index] = child
+        }
     }
 }
 

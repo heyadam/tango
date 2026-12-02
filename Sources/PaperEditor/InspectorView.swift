@@ -728,6 +728,89 @@ struct LiveValueText: View {
     }
 }
 
+/// The position anchor as Origami shows it: the nine points of a view's bounds, joined by
+/// its edges, the one in use filled. A click picks the nearest point; the X and Y beside it
+/// take any other (0.25, say), which leaves none of the nine filled.
+struct AnchorPicker: View {
+    let anchor: Point2
+    let pick: (Point2) -> Void
+
+    static let size = CGSize(width: 64, height: 44)
+    private static let dot: CGFloat = 9
+    private static let presets: [(name: String, point: Point2)] = [
+        ("Top Left", Point2(x: 0, y: 0)), ("Top", Point2(x: 0.5, y: 0)), ("Top Right", Point2(x: 1, y: 0)),
+        ("Left", Point2(x: 0, y: 0.5)), ("Center", Point2(x: 0.5, y: 0.5)), ("Right", Point2(x: 1, y: 0.5)),
+        ("Bottom Left", Point2(x: 0, y: 1)), ("Bottom", Point2(x: 0.5, y: 1)), ("Bottom Right", Point2(x: 1, y: 1)),
+    ]
+    @State private var hovered: Point2?
+
+    /// Where a point of the bounds is drawn.
+    private static func spot(_ point: Point2) -> CGPoint {
+        let inset = dot / 2 + 0.5
+        return CGPoint(
+            x: inset + (size.width - 2 * inset) * point.x,
+            y: inset + (size.height - 2 * inset) * point.y
+        )
+    }
+
+    private static func nearest(to location: CGPoint) -> Point2 {
+        presets.map(\.point).min { a, b in
+            let p = spot(a), q = spot(b)
+            return hypot(p.x - location.x, p.y - location.y) < hypot(q.x - location.x, q.y - location.y)
+        } ?? .zero
+    }
+
+    var body: some View {
+        let chosen = anchor
+        let hovered = self.hovered
+        Canvas { context, _ in
+            // The view's edges run between the outer points and stop at each, so an empty
+            // point is a ring on whatever the row is, with nothing drawn through it.
+            let ring = Self.dot / 2
+            let around: [Point2] = [
+                Point2(x: 0, y: 0), Point2(x: 0.5, y: 0), Point2(x: 1, y: 0), Point2(x: 1, y: 0.5),
+                Point2(x: 1, y: 1), Point2(x: 0.5, y: 1), Point2(x: 0, y: 1), Point2(x: 0, y: 0.5),
+            ]
+            var edges = Path()
+            for index in around.indices {
+                let a = Self.spot(around[index]), b = Self.spot(around[(index + 1) % around.count])
+                let length = hypot(b.x - a.x, b.y - a.y)
+                guard length > 2 * ring else { continue }
+                let unit = CGPoint(x: (b.x - a.x) / length, y: (b.y - a.y) / length)
+                edges.move(to: CGPoint(x: a.x + unit.x * ring, y: a.y + unit.y * ring))
+                edges.addLine(to: CGPoint(x: b.x - unit.x * ring, y: b.y - unit.y * ring))
+            }
+            context.stroke(edges, with: .style(.secondary), lineWidth: 1)
+            for preset in Self.presets {
+                let center = Self.spot(preset.point)
+                let circle = Path(ellipseIn: CGRect(
+                    x: center.x - ring + 0.5, y: center.y - ring + 0.5, width: Self.dot - 1, height: Self.dot - 1
+                ))
+                if preset.point == chosen {
+                    context.fill(circle, with: .color(.accentColor))
+                } else {
+                    context.stroke(circle, with: .style(preset.point == hovered ? .primary : .secondary), lineWidth: 1)
+                }
+            }
+        }
+        .frame(width: Self.size.width, height: Self.size.height)
+        .contentShape(.rect)
+        .onTapGesture { location in pick(Self.nearest(to: location)) }
+        .onContinuousHover { phase in
+            switch phase {
+            case let .active(location): self.hovered = Self.nearest(to: location)
+            case .ended: self.hovered = nil
+            }
+        }
+        .help("Which point of the view its position places, counted from the same point of what it is in")
+        .accessibilityRepresentation {
+            Picker("Anchor", selection: Binding(get: { anchor }, set: pick)) {
+                ForEach(Self.presets, id: \.name) { Text($0.name).tag($0.point) }
+            }
+        }
+    }
+}
+
 struct PropertyEditor: View {
     let store: DocumentStore
     let layer: Layer
@@ -743,6 +826,16 @@ struct PropertyEditor: View {
         switch property.type {
         case .number:
             NumberField(label: nil, value: value.numberValue) { set(.number($0)) }
+        case .point where property == .anchor:
+            let point = value.pointValue
+            // The picker beside X over Y, so the boxes keep the width every number box has.
+            HStack(spacing: 6) {
+                AnchorPicker(anchor: point) { set(.point($0)) }
+                VStack(spacing: 4) {
+                    NumberField(label: "X", value: point.x) { set(.point(Point2(x: $0, y: point.y))) }
+                    NumberField(label: "Y", value: point.y) { set(.point(Point2(x: point.x, y: $0))) }
+                }
+            }
         case .point:
             let point = value.pointValue
             HStack(spacing: 6) {

@@ -71,8 +71,11 @@ extension LayerProperty {
 /// by a cable through a layer property patch.
 ///
 /// Coordinate convention: logical points, origin at the parent's top-left, y down.
-/// `position` places the layer's anchor; `anchor` is in unit coordinates of the layer's own
-/// bounds (0,0 = top-left, the default). Scale and rotation pivot around the layer's center.
+/// `anchor` is in unit coordinates (0,0 = top-left, the default) and names a point of the
+/// layer's own bounds and the same point of its parent's; `position` is how far the first is
+/// from the second (Origami's position anchor), so (1,1) with (-16,-16) sits 16 points in
+/// from the parent's bottom-right corner. A child a stack or grid places counts from the
+/// corner it is given. Scale and rotation pivot around the layer's center.
 public enum LayerProperty: String, Codable, Sendable, CaseIterable, CodingKeyRepresentable {
     case position
     case size
