@@ -2,6 +2,7 @@ import AppKit
 import Foundation
 import PaperEngine
 import PaperGallery
+import PaperFixtures
 import PaperModel
 import PaperRender
 import Testing
@@ -236,7 +237,7 @@ import Testing
 
     @Test func anAgentLooksWhileAFingerIsHeld() throws {
         try #require(ShaderCompiler.shared != nil)
-        let store = DocumentStore(package: DocumentPackage(document: SampleDocuments.shaderLens().document))
+        let store = DocumentStore(package: DocumentPackage(document: Fixtures.shaderLens().document))
         let result = AssistantToolbox(store: store).call("interact_prototype", input: ["steps": [
             ["do": "look"],
             ["do": "down", "at": ["x": 195, "y": 300]], ["do": "wait", "seconds": 1], ["do": "look"],
@@ -350,7 +351,7 @@ import Testing
 
     @Test func theLensBendsWhatIsUnderIt() throws {
         try #require(ShaderCompiler.shared != nil)
-        var document = SampleDocuments.shaderLens().document
+        var document = Fixtures.shaderLens().document
         let lens = try #require(document.screen.children.first)
         let flat = ViewerSnapshot.bitmap(of: document)
         // With the lens shown at rest, without the cables that drive it.

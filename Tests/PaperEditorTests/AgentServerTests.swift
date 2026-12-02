@@ -2,6 +2,7 @@ import Foundation
 import Testing
 import PaperEngine
 import PaperGallery
+import PaperFixtures
 import PaperModel
 @testable import PaperEditor
 
@@ -154,7 +155,7 @@ import PaperModel
     }
 
     @Test func touchesInARowGiveAPictureAtEachLook() throws {
-        let store = DocumentStore(package: DocumentPackage(document: SampleDocuments.scrollingList().document))
+        let store = DocumentStore(package: DocumentPackage(document: Fixtures.scrollingList().document))
         let server = server(("List", store))
         let result = try call(server, "interact_prototype", ["steps": [
             ["do": "look"],
@@ -209,7 +210,7 @@ import PaperModel
     }
 
     @Test func aDragMovesWhatItTouches() throws {
-        let document = SampleDocuments.scrollingList().document
+        let document = Fixtures.scrollingList().document
         // A wait longer than what is left of the limit is cut to it, not refused. A small
         // limit says so as well as the default 30 seconds, which takes ten to run.
         let pictures = ViewerSnapshot.bitmaps(of: document, steps: [

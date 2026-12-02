@@ -4,7 +4,7 @@ import PaperModel
 @testable import PaperEngine
 @testable import PaperGallery
 
-/// The three showcase examples do what their hints say.
+/// Showcase examples do what their hints say.
 @Suite struct ShowcaseTests {
     let frame = 1.0 / 60.0
 
@@ -47,28 +47,6 @@ import PaperModel
         let paused = played()
         runtime.advance(seconds: 2)
         #expect(played() == paused)
-    }
-
-    @Test func draggingTheCardScrubsTheHourAndItStaysThere() {
-        typealias Weather = SampleDocuments.Weather
-        let example = SampleDocuments.weather()
-        let runtime = Runtime(document: example.document)
-        runtime.advance(seconds: 0.2)
-        func hour() -> Double { runtime.number(example.hour, "value") }
-        func clock() -> String { runtime.resolved.find(example.clock)!.value(.text).textValue }
-        #expect(abs(hour() - Weather.startHour) < 0.001)
-        #expect(clock() == "5:30 PM")
-
-        // Leftwards across the card, a quarter of the track: six hours earlier.
-        drag(runtime, from: Point2(x: 300, y: 700), to: Point2(x: 300 - Weather.track.width / 4, y: 700))
-        runtime.advance(seconds: 1)
-        // A raw touch has no slop: the hour moves with the finger from the start.
-        let moved = 6.0
-        #expect(abs(hour() - (Weather.startHour - moved)) < 0.05)
-        runtime.advance(seconds: 2)
-        #expect(abs(hour() - (Weather.startHour - moved)) < 0.05)
-        #expect(clock().hasSuffix("AM") || clock().hasPrefix("12"))
-        #expect(runtime.resolved.find(example.temperature)!.value(.text).textValue.hasSuffix("°"))
     }
 
     @Test func draggingTheCardTiltsItAndLettingGoSettlesIt() {

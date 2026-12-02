@@ -3,6 +3,7 @@ import Foundation
 import Testing
 import PaperEngine
 import PaperGallery
+import PaperFixtures
 import PaperHost
 import PaperModel
 @testable import PaperEditor
@@ -133,7 +134,7 @@ import PaperModel
     }
 
     @Test func aPictureRightAfterATouchShowsTheTouch() throws {
-        let document = SampleDocuments.signIn().document
+        let document = Fixtures.signIn().document
         // No wait between the tap, the typing and the picture.
         let pictures = ViewerSnapshot.bitmaps(of: document, steps: [.look, .tap(Point2(x: 100, y: 372)), .type("Ada"), .look])
             .compactMap { $0.representation(using: .png, properties: [:]) }
@@ -141,7 +142,7 @@ import PaperModel
         #expect(pictures[0] != pictures[1])
 
         // A swipe has fired by the time the picture is taken.
-        let menu = SampleDocuments.swipeMenu()
+        let menu = Fixtures.swipeMenu()
         let store = DocumentStore(package: DocumentPackage(document: menu.document))
         let swiped = call(store, "interact_prototype", ["steps": [
             ["do": "look"],
@@ -155,7 +156,7 @@ import PaperModel
 
     @Test func picturesSendNothingOverTheNetwork() {
         // The live-data example asks for its list at start. In a picture it just stays loading.
-        let live = SampleDocuments.liveList().document
+        let live = Fixtures.liveList().document
         // A Viewer made for pictures never hands a request on, even the one on its first frame.
         let quiet = ViewerView(store: DocumentStore(package: DocumentPackage(document: live)), sendsRequests: false)
         for _ in 0..<30 { quiet.advance(by: 1.0 / 60.0) }

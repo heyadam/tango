@@ -64,6 +64,19 @@ import PaperModel
         // A stretch is clipped to the cable, and nothing of it past the end is drawn.
         #expect(line.path(from: -50, to: 40) != nil)
         #expect(line.path(from: line.length + 1, to: line.length + 90) == nil)
+        // A stretch holds exactly the points between its ends, found without walking the line.
+        func points(_ path: CGPath?) -> [CGPoint] {
+            var found: [CGPoint] = []
+            path?.applyWithBlock { found.append($0.pointee.points[0]) }
+            return found
+        }
+        for (start, end) in [(0.0, 40.0), (37.5, 210.0), (-20, line.length + 20), (line.length - 3, line.length)] {
+            let inside = zip(line.points, line.lengths).filter { $0.1 > max(0, start) && $0.1 < min(line.length, end) }.map(\.0)
+            let expected = [line.point(atDistance: start)] + inside + [line.point(atDistance: end)]
+            #expect(points(line.path(from: start, to: end)) == expected)
+        }
+        #expect(line.point(atDistance: 0) == line.points[0])
+        #expect(line.point(atDistance: line.lengths[10]) == line.points[10])
     }
 
     @Test func aStreakCrossesTheWholeCableAndDrainsIntoTheInput() {

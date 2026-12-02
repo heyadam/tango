@@ -3,6 +3,7 @@ import Testing
 import PaperModel
 @testable import PaperEngine
 @testable import PaperGallery
+import PaperFixtures
 
 @Suite struct SpringTests {
     @Test func settlesOnItsTarget() {
@@ -203,10 +204,10 @@ import PaperModel
     }
 
     @Test func sheetFollowsTheFingerAndSettlesWithoutAJump() {
-        let example = SampleDocuments.sheet()
+        let example = Fixtures.sheet()
         let runtime = Runtime(document: example.document)
         runtime.tick(dt: frame)
-        typealias Sheet = SampleDocuments.Sheet
+        typealias Sheet = Fixtures.Sheet
 
         func y() -> Double { runtime.resolved.find(example.sheet)!.position.y }
         #expect(y() == Sheet.closedY)
@@ -260,7 +261,7 @@ import PaperModel
     }
 
     @Test func grabbingTheSheetMidFlightDoesNotJump() {
-        let example = SampleDocuments.sheet()
+        let example = Fixtures.sheet()
         let runtime = Runtime(document: example.document)
         runtime.tick(dt: frame)
         func y() -> Double { runtime.resolved.find(example.sheet)!.position.y }
@@ -272,7 +273,7 @@ import PaperModel
         runtime.send(.touchUp(Point2(x: 195, y: 380)))
         runtime.advance(seconds: 0.08)
         let midFlight = y()
-        #expect(midFlight != SampleDocuments.Sheet.openY)
+        #expect(midFlight != Fixtures.Sheet.openY)
 
         // Catch it wherever it is.
         runtime.send(.touchDown(Point2(x: 195, y: midFlight + 20)))
@@ -284,7 +285,7 @@ import PaperModel
     }
 
     @Test func examplesSurviveSerialization() throws {
-        for document in [SampleDocuments.card().document, SampleDocuments.sheet().document] {
+        for document in [SampleDocuments.card().document, Fixtures.sheet().document] {
             #expect(try Document.decode(from: document.encoded()) == document)
         }
     }

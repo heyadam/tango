@@ -87,7 +87,7 @@ let arguments = Array(CommandLine.arguments.dropFirst())
 guard let command = arguments.first else {
     fail("""
     usage:
-      papertool examples <directory>
+      papertool examples <directory> [--prune]
       papertool sample-video <out.mov>
       papertool json <document>
       papertool link <document> [--port n] [--edit "<text>"]
@@ -110,6 +110,20 @@ case "examples":
     let directory = URL(fileURLWithPath: arguments[1])
     try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
     let examples = Gallery.items.map { ($0.fileName, $0.package()) }
+    let expected = Set(examples.map { "\($0.0).\(DocumentPackage.fileExtension)" })
+    // Removing what is not in the gallery only when asked: the folder may hold the person's
+    // own documents beside the examples.
+    if arguments.contains("--prune"),
+       let existing = try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil) {
+        for url in existing where url.pathExtension == DocumentPackage.fileExtension && !expected.contains(url.lastPathComponent) {
+            do {
+                try FileManager.default.removeItem(at: url)
+                print("Removed \(url.path)")
+            } catch {
+                fail("Could not remove \(url.path): \(error)")
+            }
+        }
+    }
     for (name, package) in examples {
         let url = directory.appendingPathComponent("\(name).\(DocumentPackage.fileExtension)")
         do {

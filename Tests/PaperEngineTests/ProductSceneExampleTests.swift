@@ -57,7 +57,34 @@ import PaperModel
             runtime.settle(within: 2)
             #expect(body() == .color(P.finishes[index]), "\(index)")
         }
-        // The band keeps its metal whatever the finish.
+        // The band keeps its metal whatever the finish, and the lens stays clear glass.
         #expect(scene(runtime, example).object(P.band)?.number("metalness") == 1)
+        let dome = scene(runtime, example).object(P.dome)
+        #expect((dome?.number("transmission") ?? 0) > 0.8)
+        #expect((dome?.number("ior") ?? 0) > 1.4)
+    }
+
+    @Test func theDesignToolTunesFinishAndMaterials() {
+        let example = SampleDocuments.productScene()
+        #expect(example.document.graph.tools.count == 1)
+        let tool = example.document.graph.tools[0]
+        #expect(tool.name == "Speaker")
+        #expect(tool.controls.count == 4)
+
+        var edited = example.document
+        let green = ColorValue(hex: "#2E8B57")!
+        edited.graph.update(tool.controls[0]) { $0.inputs["value"] = .color(green) }
+        edited.graph.update(tool.controls[1]) { $0.inputs["value"] = .number(0.2) }
+        edited.graph.update(tool.controls[2]) { $0.inputs["value"] = .number(0.8) }
+        edited.graph.update(tool.controls[3]) { $0.inputs["value"] = .number(1.9) }
+
+        let runtime = Runtime(document: edited)
+        runtime.settle(within: 2)
+        typealias P = SampleDocuments.ProductScene
+        let stage = scene(runtime, example)
+        #expect(stage.object(P.body)?.value("color") == .color(green))
+        #expect(abs((stage.object(P.body)?.number("roughness") ?? 0) - 0.2) < 0.01)
+        #expect(abs((stage.object(P.body)?.number("metalness") ?? 0) - 0.8) < 0.01)
+        #expect(abs((stage.object(P.dome)?.number("ior") ?? 0) - 1.9) < 0.01)
     }
 }
