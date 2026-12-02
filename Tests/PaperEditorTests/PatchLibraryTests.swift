@@ -70,6 +70,7 @@ struct PatchLibraryTests {
         #expect(first("icon") == "Icon")
         #expect(first("google fonts") == "Font")
         #expect(first("stock photo") == "Unsplash Photo")
+        #expect(first("hdri") == "Poly Haven HDRI")
         #expect(first("vibrate") == "Haptic Feedback")
         #expect(LibraryItem.search("tween", in: everything).map(\.name).contains("Easing Animation"))
         #expect(LibraryItem.search("qqqzzz", in: everything).isEmpty)

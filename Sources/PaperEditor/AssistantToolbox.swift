@@ -218,8 +218,8 @@ public struct AssistantToolbox {
                 "inputs": Dictionary(uniqueKeysWithValues: SceneUse.inputs.map { ($0.id, Self.plain(scene.value($0.id))) }),
                 "objects": scene.objects.map { object -> [String: Any] in
                     var described: [String: Any] = ["name": object.name, "shape": object.shape.rawValue]
-                    if let model = object.model { described["model"] = model }
                     for input in SceneObject.inputs(for: object.shape) { described[input.id] = Self.plain(object.value(input.id)) }
+                    if let model = object.modelName { described["model"] = model }
                     if object.shape == .model, let problem = SceneSections.problem(with: object, store: store) { described["shape_error"] = problem }
                     return described
                 },
@@ -1527,15 +1527,21 @@ public struct AssistantToolbox {
                     object.shape = known
                     if known != .model { object.model = nil }
                 }
-                if let model = described["model"] as? String {
+                if let model = described["model"] as? String, let name = PolyHaven.Name(model) {
+                    // A Poly Haven model is an input, which a cable could bring as well.
+                    if object.shape != .particles { object.shape = .model }
+                    object.model = nil
+                    object.values["model"] = .text(name.description)
+                } else if let model = described["model"] as? String {
                     let files = store.assets.keys.filter { LayerRenderer.modelExtensions.contains(($0 as NSString).pathExtension.lowercased()) }.sorted()
                     guard files.contains(model) else {
                         throw Problem("There is no model file \"\(model)\" in the document. \(files.isEmpty ? "It has none: the person adds one in the Inspector (Add to Scene > Model from File). Use shapes meanwhile." : "Its model files: \(files.joined(separator: ", ")).")")
                     }
                     object.shape = .model
                     object.model = model
+                    object.values["model"] = nil
                 }
-                guard object.shape != .model || object.model != nil else { throw Problem("A model needs \"model\": the name of a file in the document.") }
+                guard object.shape != .model || object.modelName != nil else { throw Problem("A model needs \"model\": the name of a file in the document, or a Poly Haven model (polyhaven:<id>@1k).") }
                 for (key, raw) in described.sorted(by: { $0.key < $1.key }) where !["name", "shape", "model"].contains(key) {
                     let input = try find(key, in: SceneObject.inputs, of: "An object")
                     object.values[input.id] = try Self.value(raw, as: input.type, options: input.options)

@@ -1144,6 +1144,72 @@ public struct PatchGuide: Sendable {
             ],
             tags: ["photo", "picture", "stock photo", "image search", "placeholder", "unsplash", "random image", "lorem picsum"]
         ),
+        "polyHavenHDRI": PatchGuide(
+            "Finds an HDRI, a photograph of everything round a place, to light a scene view: its reflections, its shading and, with the scene's Backdrop on, what stands behind it. Assets come from Poly Haven (polyhaven.com), free under CC0 with no key. The listing is fetched once a run; the files are downloaded the first time a scene draws the asset, kept on this Mac and copied into the document when it is saved, so the scene then shows offline and on iPhone.",
+            tip: "Environment into a scene's Environment with Backdrop on; Next on a button's Tap to try one place after another.",
+            inputs: [
+                "query": "Words to look for in the asset's name, tags and categories. Empty lists them all, the most downloaded first.",
+                "category": "Only assets in this Poly Haven category.",
+                "index": "Which of the assets found, from 0. A loop of indexes gives a loop of assets.",
+                "next": "A pulse moves on to the next asset (or asks again after a failed listing).",
+                "resolution": "1K, 2K or 4K across. 1K lights a scene well; a sharp backdrop wants 4K.",
+            ],
+            outputs: [
+                "environment": "The HDRI as a scene's Environment takes it, such as polyhaven:sunset_jhbcentral@1k.",
+                "name": "The asset's name on Poly Haven.",
+                "authors": "Who made it.",
+                "thumbnail": "A small picture of it, for an Image view's Image.",
+                "id": "Its id on Poly Haven, as in polyhaven.com/a/<id>.",
+                "count": "How many assets match.",
+                "loading": "On while the listing or a thumbnail is on its way. Files download when a scene draws them.",
+                "error": "What went wrong, such as nothing matching.",
+            ],
+            tags: ["hdri", "hdr", "environment map", "image based lighting", "ibl", "skybox", "sky", "reflection", "lighting", "poly haven", "polyhaven"]
+        ),
+        "polyHavenModel": PatchGuide(
+            "Finds a 3D model, with its color, bump, roughness and metal maps, to stand in a scene view as a Model object. Assets come from Poly Haven (polyhaven.com), free under CC0 with no key. The listing is fetched once a run; the files are downloaded the first time a scene draws the asset, kept on this Mac and copied into the document when it is saved, so the scene then shows offline and on iPhone.",
+            tip: "Model into a Model object's Model; Thumbnail into an Image view for a picker.",
+            inputs: [
+                "query": "Words to look for in the asset's name, tags and categories. Empty lists them all, the most downloaded first.",
+                "category": "Only assets in this Poly Haven category.",
+                "index": "Which of the assets found, from 0. A loop of indexes gives a loop of assets.",
+                "next": "A pulse moves on to the next asset (or asks again after a failed listing).",
+                "resolution": "1K or 2K textures.",
+            ],
+            outputs: [
+                "model": "The model as a scene object's Model takes it, such as polyhaven:food_apple_01@1k.",
+                "name": "The asset's name on Poly Haven.",
+                "authors": "Who made it.",
+                "thumbnail": "A small picture of it, for an Image view's Image.",
+                "id": "Its id on Poly Haven, as in polyhaven.com/a/<id>.",
+                "count": "How many assets match.",
+                "loading": "On while the listing or a thumbnail is on its way. Files download when a scene draws them.",
+                "error": "What went wrong, such as nothing matching.",
+            ],
+            tags: ["3d model", "mesh", "object", "prop", "furniture", "usd", "usdz", "asset", "poly haven", "polyhaven"]
+        ),
+        "polyHavenTexture": PatchGuide(
+            "Finds a material scanned from life (wood, brick, fabric, rock) as maps of color, bumps, roughness and metal, to cover any object of a scene view. Assets come from Poly Haven (polyhaven.com), free under CC0 with no key. The listing is fetched once a run; the files are downloaded the first time a scene draws the asset, kept on this Mac and copied into the document when it is saved, so the scene then shows offline and on iPhone.",
+            tip: "Texture into a box or plane's Texture, and its Texture Scale up to repeat it across a large floor.",
+            inputs: [
+                "query": "Words to look for in the asset's name, tags and categories. Empty lists them all, the most downloaded first.",
+                "category": "Only assets in this Poly Haven category.",
+                "index": "Which of the assets found, from 0. A loop of indexes gives a loop of assets.",
+                "next": "A pulse moves on to the next asset (or asks again after a failed listing).",
+                "resolution": "1K, 2K or 4K across.",
+            ],
+            outputs: [
+                "texture": "The material as a scene object's Texture takes it, such as polyhaven:rock_wall_08@1k.",
+                "name": "The asset's name on Poly Haven.",
+                "authors": "Who made it.",
+                "thumbnail": "A small picture of it, for an Image view's Image.",
+                "id": "Its id on Poly Haven, as in polyhaven.com/a/<id>.",
+                "count": "How many assets match.",
+                "loading": "On while the listing or a thumbnail is on its way. Files download when a scene draws them.",
+                "error": "What went wrong, such as nothing matching.",
+            ],
+            tags: ["texture", "material", "pbr", "normal map", "roughness map", "wood", "brick", "fabric", "surface", "poly haven", "polyhaven"]
+        ),
     ]
 
     static let device: [String: PatchGuide] = [

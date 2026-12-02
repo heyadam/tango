@@ -287,8 +287,8 @@ public final class LayerRenderer {
         // Where each model's file is now: another file under the same name is another picture.
         var files: [String: URL] = [:]
         var stamp = Hasher()
-        for object in scene.objects where object.shape == .model || (object.shape == .particles && object.model != nil) {
-            guard let name = object.model, let url = modelURL?(name) else { continue }
+        for object in scene.objects where object.shape == .model || (object.shape == .particles && object.modelName != nil) {
+            guard let name = object.modelName, let url = modelURL?(name) else { continue }
             files[object.id] = url
             stamp.combine(object.id)
             stamp.combine(url)
