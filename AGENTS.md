@@ -22,7 +22,7 @@ The player runs only on an **iPhone 18 Pro with iOS 27.2** (`OS=27.2`). The olde
 
 CI (`.github/workflows/ci.yml`) runs on pull requests only (and by hand): `swift test` when `Sources/`, `Tests/`, `Extensions/` (which `ExampleExtensionTests` reads) or `Package.swift` changed, and the `TangoPlayer` simulator build when something the player links changed (not the editor, papertool or the fixtures). A skipped job counts as passed for the required checks. Releases (a signed, notarized DMG on GitHub, from a `v*` tag) are `scripts/release.sh` and `.github/workflows/release.yml`; `RELEASING.md` has the steps and the signing setup. Hardened runtime is on in Release only, so a new device capability needs its entitlement in `project.yml`.
 
-The app icon is `Icon/Tango.icon`, an Icon Composer file both apps build from (`ASSETCATALOG_COMPILER_APPICON_NAME: Tango`). It holds the full-bleed square artwork only: macOS and iOS cut the rounded shape, the margin, the shadow and the glass edge themselves, so never bake corners into `Assets/tango.png`. Edit it in Icon Composer (in Xcode's Applications), which also gives it dark and tinted looks.
+The app icon is `Icon/Tango.icon`, an Icon Composer file both apps build from (`ASSETCATALOG_COMPILER_APPICON_NAME: Tango`). It holds the full-bleed square artwork only: macOS and iOS cut the rounded shape, the margin, the shadow and the glass edge themselves, so never bake corners into its artwork, `Icon/Tango.icon/Assets/tango.png`. Edit it in Icon Composer (in Xcode's Applications), which also gives it dark and tinted looks.
 
 Requires Xcode 27 / Swift 6.4 / macOS 27 (the iPhone player iOS 27) with its Metal Toolchain (`xcodebuild -downloadComponent MetalToolchain` if `xcrun metal --version` fails: the scene shaders are compiled at build time), and `brew install xcodegen`. The assistant also needs Node.js 18 or later at run time; nothing else does.
 
@@ -38,6 +38,7 @@ swift run papertool json <doc>
 swift run papertool reference                       # what agents are told: every view property, patch and port id, component, icon set
 swift run papertool link <doc> [--port n] [--edit "<text>"]   # send a document to a player on this Mac (the simulator), as Play on iPhone does
 swift run papertool glassfit build/reference/shots blur=24:3 detail=0.3:0.04 …   # fit the glass shader to iOS 26's (after Reference/run.sh glass-checker glass-stripes glass-circle)
+swift run papertool redline <pictures> <out> [case…] | redline-motion <recordings> <out> [case…] [--dark]   # compare the shelf with real SwiftUI (docs/ios-shelf-and-player.md)
 swift run papertool assistant <doc> "<request>" [--out result.tango] [--model fable|opus|sonnet|haiku|openai:<id>|gemini:<id>|local:<id>] [--base-url http://localhost:8000/v1] [--no-pictures] [--effort low|medium|high|xhigh|max] [--fast] [--agents] [--variations n] [--attach picture-or-video,…]
 swift run papertool extension new <name> [folder] | validate <folder> | install <folder> | list | uninstall <id>
 swift run papertool extension export-component <doc> <component> <folder> | window out.png [--select id] [--review folder]

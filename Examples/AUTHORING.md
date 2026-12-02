@@ -5,6 +5,14 @@ this before you touch code. It tells you what to read, what to build, and how to
 so you do not need to look through the rest of the repository. If something here disagrees
 with the code, the code is right: say so in your report.
 
+Contents: [What you are making](#what-you-are-making) ·
+[Read these, and only these](#read-these-and-only-these) ·
+[How Tango thinks](#how-tango-thinks-the-ten-things-to-know) · [The recipe](#the-recipe) ·
+[Use the new features](#use-the-new-features-pick-what-serves-the-idea) ·
+[Comments on the graph](#comments-on-the-graph) · [Laying out the graph](#laying-out-the-graph) ·
+[The look](#the-look) · [Check your own work](#check-your-own-work) · [Hard rules](#hard-rules) ·
+[When to stop and ask](#when-to-stop-and-ask) · [Your report](#your-report)
+
 ## What you are making
 
 Tango is a native macOS app for designing interactive prototypes. A prototype is a tree of
@@ -333,8 +341,9 @@ That rewrites **every** file in `Examples/` with new ids. Keep only your new fil
   about media; examples draw their pictures with views.
 - Keep the example offline: no `networkRequest` to a real address, no AI patches that need a
   key. (`apple-on-device` models are allowed only in showcase items, and need a fake-host test
-  plus a live test that skips when the model is missing; see `OnDeviceChatTests`,
-  `RecipeExampleTests` and `AppleIntelligenceTests`.)
+  plus a live test that skips when the model is missing; see
+  `Tests/PaperEngineTests/OnDeviceChatTests.swift` and `RecipeExampleTests.swift`, which
+  extend `ShowcaseTests`, and `Tests/PaperHostTests/AppleIntelligenceTests.swift`.)
 
 ## When to stop and ask
 
