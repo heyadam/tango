@@ -12,8 +12,9 @@ import SwiftUI
 /// Window > Welcome to Tango (Shift-Command-1) brings it back.
 struct WelcomeView: View {
     static let windowID = "welcome"
-    /// Shown on the right while nothing has been opened yet.
-    static let featuredExamples = ["player", "forecast", "holo", "card", "flow"]
+    /// Shown on the right while nothing has been opened yet, in the gallery's order.
+    static let featuredExamples: Set<String> = ["player", "forecast", "holo", "card", "flow"]
+    static var featuredItems: [GalleryItem] { Gallery.items.filter { featuredExamples.contains($0.id) } }
 
     @Environment(\.dismissWindow) private var dismissWindow
     @Environment(\.openWindow) private var openWindow
@@ -24,7 +25,9 @@ struct WelcomeView: View {
         HStack(spacing: 0) {
             start
                 .frame(width: 420)
+            // Up through the hidden title bar, as the list's background beside it already goes.
             Divider()
+                .ignoresSafeArea()
             list
                 .frame(width: 340)
         }
@@ -91,7 +94,7 @@ struct WelcomeView: View {
 
     private var entries: [WelcomeEntry] {
         if !recents.isEmpty { return recents.map(WelcomeEntry.recent) }
-        return Self.featuredExamples.compactMap { id in Gallery.items.first { $0.id == id } }.map(WelcomeEntry.example)
+        return Self.featuredItems.map(WelcomeEntry.example)
     }
 
     private var list: some View {

@@ -29,4 +29,8 @@ struct WelcomeTests {
             #expect(Gallery.items.contains { $0.id == id }, "\(id)")
         }
     }
+
+    @Test func featuredExamplesFollowTheGalleryOrder() {
+        #expect(WelcomeView.featuredItems.map(\.id) == ["player", "holo", "forecast", "card", "flow"])
+    }
 }
