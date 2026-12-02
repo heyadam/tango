@@ -197,6 +197,7 @@ public final class AssistantSession: Identifiable {
         guard fast else { return nil }
         switch model.provider {
         case .gemini: return "Gemini has no fast mode here, so it answers at its usual speed."
+        case .openRouter: return "OpenRouter has no fast mode here, so it answers at its usual speed."
         case .local: return nil
         case .claude, .openAI: break
         }

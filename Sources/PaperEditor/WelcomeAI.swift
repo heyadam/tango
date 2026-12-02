@@ -7,6 +7,7 @@ import SwiftUI
 struct WelcomeAIStatus: Equatable {
     var readyProviders: [AssistantProvider]
     var localModels: [String]
+    var openRouterModels: [String] = []
     var preferredModel: AssistantSession.Model
 
     var isAvailable: Bool { !readyProviders.isEmpty }
@@ -21,6 +22,7 @@ struct WelcomeAIStatus: Equatable {
         case .claude: AssistantSession.Model.allCases
         case .openAI: AssistantSession.Model.openAI
         case .gemini: AssistantSession.Model.gemini
+        case .openRouter: openRouterModels.map { AssistantSession.Model(.openRouter, $0) }
         case .local: AssistantSession.Model.models(listed: localModels)
         }
     }
@@ -32,6 +34,7 @@ struct WelcomeAIStatus: Equatable {
         claudeUsesKey: Bool,
         claudeAccountReady: Bool,
         localModels: [String],
+        openRouterModels: [String] = [],
         rememberedModel: AssistantSession.Model
     ) -> WelcomeAIStatus {
         var ready: [AssistantProvider] = []
@@ -41,24 +44,30 @@ struct WelcomeAIStatus: Equatable {
         if claudeReady { ready.append(.claude) }
         if hasKey(AssistantProvider.openAI.keyAccount) { ready.append(.openAI) }
         if hasKey(AssistantProvider.gemini.keyAccount) { ready.append(.gemini) }
+        if hasKey(AssistantProvider.openRouter.keyAccount), !openRouterModels.isEmpty { ready.append(.openRouter) }
         if !localModels.isEmpty { ready.append(.local) }
 
         let chosen: AssistantSession.Model
-        if ready.contains(rememberedModel.provider),
-           rememberedModel.provider != .local || localModels.contains(rememberedModel.rawValue) {
+        let stillOffered = switch rememberedModel.provider {
+        case .local: localModels.contains(rememberedModel.rawValue)
+        case .openRouter: openRouterModels.contains(rememberedModel.rawValue)
+        default: true
+        }
+        if ready.contains(rememberedModel.provider), stillOffered {
             chosen = rememberedModel
         } else if let first = ready.first {
             switch first {
             case .claude: chosen = .opus
             case .openAI: chosen = AssistantSession.Model.openAI.first ?? rememberedModel
             case .gemini: chosen = AssistantSession.Model.gemini.first ?? rememberedModel
+            case .openRouter: chosen = openRouterModels.first.map { AssistantSession.Model(.openRouter, $0) } ?? rememberedModel
             case .local: chosen = localModels.first.map { AssistantSession.Model(.local, $0) } ?? rememberedModel
             }
         } else {
             chosen = rememberedModel
         }
 
-        return WelcomeAIStatus(readyProviders: ready, localModels: localModels, preferredModel: chosen)
+        return WelcomeAIStatus(readyProviders: ready, localModels: localModels, openRouterModels: openRouterModels, preferredModel: chosen)
     }
 
     /// Whether this Mac is signed in to a Claude account the agent can answer on, with a Node

@@ -151,7 +151,7 @@ AssistantView  <->  AssistantSession  <-- JSON lines on stdin/stdout -->  Assist
 
 - **Three dialects** (`ChatTransport.Dialect`, from `AssistantProvider.dialect`):
   - `anthropic`: Claude's `/v1/messages`, with `cache_control: ["type": "ephemeral"]` breakpoints on the system prompt, the tools and the latest user turn; `output_config.effort`; native `tool_result` inline images; thinking signatures kept.
-  - `completions`: OpenAI's Chat Completions, which Gemini at `generativelanguage.googleapis.com/v1beta/openai` and local servers such as oMLX, Ollama and LM Studio speak.
+  - `completions`: OpenAI's Chat Completions, which Gemini at `generativelanguage.googleapis.com/v1beta/openai`, OpenRouter at `openrouter.ai/api/v1` and local servers such as oMLX, Ollama and LM Studio speak.
   - `responses`: OpenAI itself, since its newer models refuse function tools on Chat Completions. Sent with `store: false` and `include: reasoning.encrypted_content`, every output item sent back as it came, tools not `strict`.
 - **One loop.** Everything that differs between the three is in `ChatRequest` and `ChatStream`. `ChatStream` reads the stream, and `ItemScanner` (the sidecar's, in Swift) finds each operation of a call while it is written, so these models build live too.
 - **Requests.** `ChatRequest` builds what is sent as plain functions. The six built-in tools come from `AgentServer.tools`, without `document`/`variation` and without a list of choices on a number, which Gemini refuses. `lines` is replaceable, and `ChatTransportTests` plays a server through it.
@@ -164,22 +164,34 @@ AssistantView  <->  AssistantSession  <-- JSON lines on stdin/stdout -->  Assist
 
 ### Keys and the AI pane
 
-- **Keys are the AI patches' keys** (`AIKeys`, by account name: `anthropic`, `openAI`, `gemini`, `local`, plus `unsplash` for the photo patches; the `AIProvider` calls forward).
+- **Keys are the AI patches' keys** (`AIKeys`, by account name: `anthropic`, `openAI`, `gemini`, `openrouter`, `local`, plus `unsplash` for the photo patches; the `AIProvider` calls forward).
 - **Settings' AI pane** (`AISettingsPane`) has a section per provider, each with its status beside its name, its key (`APIKeyRow`) and a footer saying what it answers in.
 - **Claude** says whether the assistant signs in with this Mac's Claude account (the default) or the saved key (`assistantClaudeUsesKey`).
   - `ProcessTransport(apiKey:needsKey:)` adds `apiKey` to `start`, and the sidecar uses a key only when sent one, never one from the environment.
   - The Node program keeps what it started with, so the session notes how Claude's credentials stood when the line opened (`AssistantProvider.credentials`: the account, or a hash of the key). If Settings changed either since, it replaces the line at the next message, saying the conversation starts over.
   - `AssistantSession.isSignInProblem` is what counts as Claude refusing who asked: signed out, `authentication_error`, `invalid x-api-key`, unauthorized or a 401.
 - **OpenAI** and **Gemini** have a key each.
+- **OpenRouter** (`OpenRouterSection`): a key, and the models the menu offers, chosen in the model picker and listed under it with their price and a remove button.
+  - Its hundreds of models are opt-in: the chosen ones are kept as JSON in `assistantOpenRouterModels` (`[CatalogModel]`), with what OpenRouter said of each, and brought up to date whenever the picker loads the catalog.
+  - The transport reads that (`ChatTransport.Config.follow`): a model OpenRouter says cannot take pictures (`input_modalities`) is not sent them, one without `reasoning` in `supported_parameters` is not given a thinking level (and the composer hides its Thinking menu, `AssistantSettings.thinks`), and one without `tools` is not sent the tools, since OpenRouter refuses such a request; that model can only talk. A model that names its levels (`reasoning.supported_efforts`) gets the one asked for or the nearest below (`ChatRequest.reasoning(_:supported:)`), so Extra High and Max reach it; others stop at high. A model never described (typed as `openrouter:<id>` to `papertool`, key in `OPENROUTER_API_KEY`) is assumed able. No fast mode.
+  - OpenRouter streams a thinking model's reasoning as `reasoning_details` too (text with its signature, or sealed data). `ChatStream` pieces it together by index (`ChatStream.merge`) and keeps it on the assistant message, because Claude and Gemini through OpenRouter refuse the request after a tool call without it.
+  - A new chat starts on the last model chosen only while it is still offered (`AssistantSettings.model`): an OpenRouter model removed, or a local one hidden, gives way to the first its provider still offers, or Opus.
+  - Nothing identifying the app or the person is sent beyond the key; OpenRouter's optional attribution headers (`HTTP-Referer`, `X-Title`) are left out.
+- **The model picker** (`ModelPickerView`, a sheet over Settings; `ModelCatalog` and `CatalogModel` hold what it does): a search field (every word must match the name, id or maker), filter chips for Tools, Pictures, Free and Chosen, a maker menu, and an order (Newest, Name, Price, Context). Each row is a checkbox with the model's name and maker, its context and price per million tokens read / written, and icons for tools, pictures and thinking; its description is its tooltip.
+  - `ModelCatalog.parse` reads OpenAI's `models` shape, Ollama's, and the details OpenRouter, vLLM and LM Studio add. A detail a server does not give is nil, and a filter hides only a model that says "no", so a local server's id-only list is never emptied by the Tools chip. An answer that is not a list of models at all is nil, an error, so it never replaces the list kept from before. OpenRouter's routers' price of -1 is shown as none.
+  - OpenRouter's catalog needs no key and is fetched at most once an hour (`OpenRouterCatalog`), afresh on Try Again; an empty answer is not kept. Its `:batch` variants are left out (only there: a local model may be called that). Its list opens on Tools, since a model that cannot call tools cannot build.
+  - The picker is given the chosen ids as a set, and the chosen models themselves, so one OpenRouter no longer lists still shows, to be taken out. When the chips hide everything it says so and offers Clear Filters; with Chosen on, a model unticked stays in the list until the filter changes.
 - **Local Models** (`LocalModelsSection`): which server (a preset or Other), its address, an optional key, and Connect, which lists the server's models into the defaults for the menu (a changed address forgets them). Also whether pictures are sent (off by default) and whether local models get the full instructions (`assistantLocalFullPrompt`, off by default).
   - The oMLX preset reads where oMLX listens from its own `~/.omlx/settings.json` (`OMLXSettings`: its menu bar app moves the port, so 8000 is only where it starts). When oMLX asks for a key and none is saved, it offers "Use oMLX's Key", read from the same file.
   - A key taken that way is tied to oMLX's address (`assistantLocalKeyServer`): `AssistantSettings.localKey(for:)` gives it to that server only, so changing the address to another server does not send it there. A key typed or removed in the key row clears the tie and goes to whichever server is set.
+  - Choose… opens the model picker on the server's own list. Models taken out are kept in `assistantLocalHiddenModels`, so a model the server lists later is in the menu until taken out (`AssistantSettings.shownLocalModels`).
   - A preset matches an address on the same Mac whether it says localhost or 127.0.0.1 (`AssistantSettings.preset(for:)`).
-- **The composer's menu** has a section per provider; one with no key, or no local models, offers Settings. The last model chosen starts the next document's chat (`assistantModel`).
+- **The composer's menu** has a section per provider; one with no key, no local models or no OpenRouter models chosen offers Settings. The last model chosen starts the next document's chat (`assistantModel`).
 - **Limits:**
   - OpenAI by key only (no ChatGPT sign-in, which only the Codex agent offers).
   - Gemini through its OpenAI-compatible endpoint, not `generateContent`.
   - No request has been made to a real OpenAI, Gemini or local server from here, so the Responses events and Gemini's signatures are as their docs and others' bug reports describe them.
+  - OpenRouter's catalog shape was read from its live `models` answer in December 2026; no chat has been sent to OpenRouter from here.
   - The Gemini ids and oMLX's port were read from their docs in November 2026 and not tried against a live account here.
   - A small local model may not manage the reference or the tools.
 

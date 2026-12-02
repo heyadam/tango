@@ -80,7 +80,7 @@ struct GeneralSettingsPane: View {
 
 // MARK: - AI
 
-/// Who can answer, one section each: Claude, OpenAI, Gemini, and a server for local
+/// Who can answer, one section each: Claude, OpenAI, Gemini, OpenRouter, and a server for local
 /// models. Each says what uses it and whether it is ready.
 struct AISettingsPane: View {
     let keys: AIKeys
@@ -121,6 +121,7 @@ struct AISettingsPane: View {
             } footer: {
                 ProviderFooter("Used by the agent.", provider: .gemini)
             }
+            OpenRouterSection(keys: keys)
             LocalModelsSection(keys: keys)
             Section {
                 APIKeyRow(keys: keys, account: AIKeys.unsplash, prompt: "Paste access key")
@@ -277,7 +278,9 @@ struct LocalModelsSection: View {
     @AppStorage(AssistantSettings.localFullPromptKey) private var fullPrompt = false
     @AppStorage(AssistantSettings.localKeyServerKey) private var keyServer = ""
     @AppStorage(AssistantSettings.localModelsKey) private var listed = ""
+    @AppStorage(AssistantSettings.localHiddenModelsKey) private var hidden = ""
     @State private var checking = false
+    @State private var picking = false
     @State private var connecting: Task<Void, Never>?
     @State private var problem: String?
 
@@ -343,6 +346,10 @@ struct LocalModelsSection: View {
                     }
                     Button(models.isEmpty ? "Connect" : "Refresh", action: connect)
                         .disabled(checking)
+                    if !models.isEmpty {
+                        Button("Choose…") { picking = true }
+                            .help("Choose which of the server's models the agent's menu offers")
+                    }
                 }
             }
             if let problem {
@@ -363,13 +370,46 @@ struct LocalModelsSection: View {
             listed = ""
             problem = nil
         }
+        .sheet(isPresented: $picking) {
+            ModelPickerView(
+                title: "\(server.wrappedValue == Self.other ? "Local" : server.wrappedValue) Models",
+                message: "Choose the models the agent's menu offers. Models the server adds later are offered until you take them out.",
+                load: { _ in try await loadCatalog() },
+                chosen: Set(AssistantSettings.shownLocalModels(listed: listed, hidden: hidden)),
+                choose: { model, on in
+                    var out = AssistantSettings.models(in: hidden).filter { $0 != model.id }
+                    if !on { out.append(model.id) }
+                    hidden = out.joined(separator: "\n")
+                }
+            )
+        }
     }
 
     private var summary: String {
-        switch models.count {
-        case 0: "None found yet"
-        case 1: models[0]
-        default: "\(models.count) models"
+        let shown = AssistantSettings.shownLocalModels(listed: listed, hidden: hidden)
+        return switch (models.count, shown.count) {
+        case (0, _): "None found yet"
+        case (1, 1): models[0]
+        case let (all, shown) where shown < all: "\(shown) of \(all) in the menu"
+        case let (all, _): "\(all) models"
+        }
+    }
+
+    /// The server's models with what it says of them, for the picker; the list the menu
+    /// follows is brought up to date with it.
+    private func loadCatalog() async throws -> [CatalogModel] {
+        guard let base = AssistantSettings.url(from: address) else {
+            throw AssistantSetupError(message: "Enter an address such as \(AssistantSettings.localPresets[0].url).")
+        }
+        do {
+            let found = try await ChatTransport.catalog(base: base, key: AssistantSettings.localKey(for: base, keys: keys))
+            if AssistantSettings.url(from: address) == base { listed = found.map(\.id).sorted().joined(separator: "\n") }
+            return found
+        } catch let error as AssistantSetupError {
+            throw error
+        } catch {
+            let config = ChatTransport.Config(name: "The server", base: base, key: nil, model: "")
+            throw AssistantSetupError(message: ChatTransport.words(for: error, config: config))
         }
     }
 
@@ -397,6 +437,107 @@ struct LocalModelsSection: View {
                 problem = ChatTransport.words(for: error, config: config)
             }
         }
+    }
+}
+
+/// OpenRouter: one key, and the models from its catalog the agent's menu offers.
+struct OpenRouterSection: View {
+    let keys: AIKeys
+    @AppStorage(AssistantSettings.openRouterModelsKey) private var chosenText = ""
+    @State private var picking = false
+
+    private var chosen: [CatalogModel] { AssistantSettings.catalog(in: chosenText) }
+
+    var body: some View {
+        Section {
+            APIKeyRow(keys: keys, account: AIKeys.openRouter)
+            LabeledContent {
+                Button(chosen.isEmpty ? "Choose Models…" : "Edit…") { picking = true }
+            } label: {
+                Text("Models")
+                Text(chosen.isEmpty ? "None in the agent's menu yet" : chosen.count == 1 ? "1 in the agent's menu" : "\(chosen.count) in the agent's menu")
+            }
+            ForEach(chosen) { model in
+                LabeledContent {
+                    HStack(spacing: 8) {
+                        if let price = ModelCatalog.price(model) {
+                            Text(price).font(.caption).monospacedDigit().foregroundStyle(.secondary)
+                        }
+                        Button("Remove \(model.name)", systemImage: "minus.circle.fill") { set(model, false) }
+                            .labelStyle(.iconOnly)
+                            .buttonStyle(.borderless)
+                            .foregroundStyle(.secondary)
+                            .help("Take it out of the agent's menu")
+                    }
+                } label: {
+                    Text(model.name)
+                    Text(model.maker.map { "\($0) · \(model.id)" } ?? model.id)
+                }
+            }
+        } header: {
+            ProviderHeader("OpenRouter", status: status)
+        } footer: {
+            ProviderFooter("Used by the agent. One key reaches hundreds of models from many makers; choose the ones its menu offers. Prices are dollars per million tokens read / written.", provider: .openRouter)
+        }
+        .sheet(isPresented: $picking) {
+            ModelPickerView(
+                title: "OpenRouter Models",
+                message: "Choose the models the agent's menu offers. The agent builds with tools, so the list starts with models that can call them.",
+                load: { force in
+                    let catalog = try await OpenRouterCatalog.load(force: force)
+                    refresh(from: catalog)
+                    return catalog
+                },
+                chosen: Set(chosen.map(\.id)),
+                choose: set,
+                kept: chosen,
+                startsWithToolsOnly: true
+            )
+        }
+    }
+
+    private var status: ProviderStatus {
+        if !keys.hasKey(account: AIKeys.openRouter) { return .off("No API key") }
+        return chosen.isEmpty ? .off("No models chosen") : .ready("Ready")
+    }
+
+    /// Puts a model in the menu, after those already there, or takes it out.
+    private func set(_ model: CatalogModel, _ on: Bool) {
+        var models = chosen.filter { $0.id != model.id }
+        if on { models.append(model) }
+        chosenText = AssistantSettings.text(of: models)
+    }
+
+    /// What OpenRouter says now of the models chosen earlier: prices and abilities change.
+    private func refresh(from catalog: [CatalogModel]) {
+        let latest = Dictionary(catalog.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        let updated = chosen.map { latest[$0.id] ?? $0 }
+        if updated != chosen { chosenText = AssistantSettings.text(of: updated) }
+    }
+}
+
+/// OpenRouter's catalog, fetched once an hour at most unless asked again: it lists every
+/// model in one answer, with no key.
+@MainActor enum OpenRouterCatalog {
+    private static var cached: (at: Date, models: [CatalogModel])?
+
+    static func load(force: Bool = false) async throws -> [CatalogModel] {
+        if !force, let cached, Date().timeIntervalSince(cached.at) < 3600 { return cached.models }
+        do {
+            let models = chattable(try await ChatTransport.catalog(base: ModelCatalog.openRouterURL, key: nil))
+            if !models.isEmpty { cached = (Date(), models) }
+            return models
+        } catch let error as AssistantSetupError {
+            throw error
+        } catch {
+            let config = ChatTransport.Config(name: "OpenRouter", base: ModelCatalog.openRouterURL, key: nil, model: "")
+            throw AssistantSetupError(message: ChatTransport.words(for: error, config: config))
+        }
+    }
+
+    /// Leaves out OpenRouter's `:batch` variants, which answer batches, not a chat.
+    static func chattable(_ models: [CatalogModel]) -> [CatalogModel] {
+        models.filter { !$0.id.hasSuffix(":batch") }
     }
 }
 

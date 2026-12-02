@@ -33,6 +33,12 @@ public final class ChatTransport: AssistantTransport {
         /// Whether it has a faster, dearer way of answering to ask for: OpenAI's Fast tier.
         public var sendsFast = false
         public var dialect = Dialect.completions
+        /// Whether the tools are sent. OpenRouter refuses a request with tools to a model it
+        /// says cannot call them, so such a model can only talk.
+        public var sendsTools = true
+        /// The thinking levels the model takes, when it said (OpenRouter's `supported_efforts`).
+        /// Nil caps them at high, as OpenAI's and Gemini's compatible APIs do.
+        public var efforts: [String]?
 
         public init(
             name: String, base: URL, key: String?, model: String, sendsPictures: Bool = true, sendsEffort: Bool = true,
@@ -397,6 +403,19 @@ public final class ChatTransport: AssistantTransport {
         }
         return ChatRequest.modelIDs(in: data)
     }
+
+    /// The models a server has, with whatever it says of each (`ModelCatalog.parse`).
+    static func catalog(base: URL, key: String?) async throws -> [CatalogModel] {
+        let (data, response) = try await PrototypeNetwork.session.data(for: ChatRequest.models(base: base, key: key))
+        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        guard status == 200 else {
+            throw AssistantSetupError(message: AIService.problem(status: status, body: data, name: "The server"))
+        }
+        guard let models = ModelCatalog.parse(data) else {
+            throw AssistantSetupError(message: "The server answered, but not with a list of models. Is the address its API's, ending in /v1?")
+        }
+        return models
+    }
 }
 
 // MARK: - Server-Sent Events
@@ -513,7 +532,7 @@ enum ChatRequest {
             body[config.dialect == .responses ? "max_output_tokens" : "max_tokens"] = 1
         }
         let outgoingMessages = prunedMessages(messages, keepingToolPictures: 2, dialect: config.dialect)
-        let level = config.sendsEffort ? reasoning(effort) : nil
+        let level = config.sendsEffort ? reasoning(effort, supported: config.efforts) : nil
         let path: String
         switch config.dialect {
         case .completions:
@@ -550,7 +569,7 @@ enum ChatRequest {
                 body["service_tier"] = "auto"
             }
         }
-        if withTools { body["tools"] = tools(for: config.dialect, agents: agents) }
+        if withTools, config.sendsTools { body["tools"] = tools(for: config.dialect, agents: agents) }
         var request = URLRequest(url: config.base.appendingPathComponent(path), timeoutInterval: 600)
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
@@ -585,9 +604,18 @@ enum ChatRequest {
         if let level { body["reasoning"] = ["effort": level] }
     }
 
-    /// The assistant's thinking levels as these APIs name them: they stop at high.
-    static func reasoning(_ effort: String?) -> String? {
-        switch effort {
+    /// The assistant's thinking levels, least first, as OpenRouter names them too.
+    static let efforts = ["minimal", "low", "medium", "high", "xhigh", "max"]
+
+    /// The assistant's thinking levels as these APIs name them: they stop at high, unless the
+    /// model said which it takes.
+    static func reasoning(_ effort: String?, supported: [String]? = nil) -> String? {
+        let taken = efforts.indices.filter { supported?.contains(efforts[$0]) == true }
+        if !taken.isEmpty, let effort, let wanted = efforts.firstIndex(of: effort) {
+            // The level asked for, or the nearest the model takes below it, or its lowest.
+            return efforts[taken.last { $0 <= wanted } ?? taken[0]]
+        }
+        return switch effort {
         case "low", "medium", "high": effort
         case "xhigh", "max": "high"
         default: nil
@@ -821,6 +849,10 @@ struct ChatStream {
     private var thinking = false
     /// Reasoning a local server left in the words.
     private var tags = ThinkTags()
+    /// What OpenRouter says of a model's thinking (`reasoning_details`), pieced together as it
+    /// streams. Sent back with the answer: Claude and Gemini through OpenRouter refuse the
+    /// request after a tool call without the thinking (and its signature) that led to it.
+    private(set) var reasoningDetails: [[String: Any]] = []
 
     init(request: Int, dialect: ChatTransport.Dialect = .completions) {
         self.request = request
@@ -856,7 +888,31 @@ struct ChatStream {
                 return item
             }
         }
+        if !reasoningDetails.isEmpty { message["reasoning_details"] = reasoningDetails }
         return message
+    }
+
+    /// Adds streamed pieces of `reasoning_details`: a piece with the index and type of one
+    /// already begun goes on with it (its text, summary or sealed data run on, other fields
+    /// are taken when given); any other begins a new one.
+    static func merge(_ pieces: [[String: Any]], into details: inout [[String: Any]]) {
+        for piece in pieces {
+            guard let index = piece["index"] as? Int,
+                  let at = details.firstIndex(where: { $0["index"] as? Int == index && $0["type"] as? String == piece["type"] as? String })
+            else {
+                details.append(piece)
+                continue
+            }
+            var detail = details[at]
+            for (key, value) in piece where !(value is NSNull) {
+                if ["text", "summary", "data"].contains(key), let more = value as? String {
+                    detail[key] = (detail[key] as? String ?? "") + more
+                } else {
+                    detail[key] = value
+                }
+            }
+            details[at] = detail
+        }
     }
 
     /// Takes one line of the stream and gives the messages for the chat that it completes.
@@ -876,6 +932,9 @@ struct ChatStream {
         // a server with no reasoning parser leaves it in the words, inside <think> tags.
         let thought = delta["reasoning_content"] as? String ?? delta["reasoning"] as? String ?? ""
         think(thought, into: &out)
+        if let details = delta["reasoning_details"] as? [[String: Any]] {
+            Self.merge(details, into: &reasoningDetails)
+        }
         if let words = delta["content"] as? String, !words.isEmpty {
             say(tags.read(words, atStart: text.isEmpty), into: &out)
         }
