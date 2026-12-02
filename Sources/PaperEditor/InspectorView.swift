@@ -804,8 +804,12 @@ struct AnchorPicker: View {
         }
         .help("Which point of the view its position places, counted from the same point of what it is in")
         .accessibilityRepresentation {
-            Picker("Anchor", selection: Binding(get: { anchor }, set: pick)) {
+            // A value none of the nine names (0.25, say) shows as Custom, so something is
+            // always chosen; choosing Custom again leaves the value as it is.
+            let custom = !Self.presets.contains { $0.point == anchor }
+            Picker("Anchor", selection: Binding(get: { anchor }, set: { if $0 != anchor { pick($0) } })) {
                 ForEach(Self.presets, id: \.name) { Text($0.name).tag($0.point) }
+                if custom { Text("Custom").tag(anchor) }
             }
         }
     }

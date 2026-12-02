@@ -87,7 +87,7 @@ public struct PatchGuide: Sendable {
             tags: ["artboard", "root", "device", "canvas", "page"]
         ),
         .view: PatchGuide(
-            "The basic building block: a rectangle with a fill, corner radius, border and shadow that can hold other views. The views inside are placed by their own x and y, measured from its top-left corner, and can be clipped to its bounds. Turn it into a Stack or Grid with Change To and its children and cables come along.",
+            "The basic building block: a rectangle with a fill, corner radius, border and shadow that can hold other views. The views inside are placed by their own x and y, counted from their anchor's point on it (its top-left corner by default), and can be clipped to its bounds. Turn it into a Stack or Grid with Change To and its children and cables come along.",
             tip: "Make a card: a View with a corner radius and a shadow, a Text and an Image inside, and an Interaction patch whose Down drives a Spring Animation into its Scale.",
             tags: ["rectangle", "box", "container", "group", "frame", "card", "div", "rect", "layer", "shape", "background", "zstack", "uiview"]
         ),

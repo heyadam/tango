@@ -175,4 +175,31 @@ import PaperModel
         #expect(card.size.width == 100)
         #expect(card.children[0].frame.origin == CGPoint(x: 70, y: 10))
     }
+
+    @Test func anAbsoluteChildCountsOnTheWholeStackWhateverItsPaddingAndScroll() {
+        var stack = Layer.new(.scrollView)
+        stack.set(.size, .size(Size2(width: 300, height: 200)))
+        stack.set(.paddingHorizontal, .number(20))
+        stack.set(.paddingVertical, .number(20))
+        stack.set(.contentOffset, .number(-50))
+        stack.children = [
+            view(40, 20, anchor: Point2(x: 1, y: 1), at: Point2(x: -10, y: -10), [.absolute: .bool(true)]),
+            view(40, 400, anchor: .zero, at: .zero),
+        ]
+        let tree = ResolvedLayer(Layer(kind: .screen, children: [stack])).laidOut().children[0]
+        // Its bottom-right corner, not the padded or scrolled content's.
+        #expect(tree.children[0].frame.origin == CGPoint(x: 250, y: 170))
+    }
+
+    @Test func theUpgradeCountsANestedViewOnTheViewItIsIn() throws {
+        let inner = container(200, 100, [view(20, 20, anchor: Point2(x: 0.5, y: 1), at: Point2(x: 100, y: 90))])
+        var screen = Layer(kind: .screen, children: [container(300, 300, [inner])])
+        screen.set(.size, .size(Size2(width: 400, height: 800)))
+        let reopened = try reopenedAsVersion4(Document(screen: screen))
+        let moved = reopened.screen.children[0].children[0].children[0]
+        // Its middle-bottom was 100 across and 90 down in the 200 × 100 view it is in.
+        #expect(moved.value(.position).pointValue == Point2(x: 0, y: -10))
+        let tree = ResolvedLayer(reopened.screen).laidOut()
+        #expect(tree.children[0].children[0].children[0].frame.origin == CGPoint(x: 90, y: 70))
+    }
 }

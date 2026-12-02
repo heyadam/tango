@@ -128,4 +128,51 @@ import PaperModel
         // Pushed past the right edge: off screen though its numbers are small.
         #expect(warns(130, 0))
     }
+
+    @Test func groupingInsideAStackAndUngroupingAnAnchoredGroupKeepViewsInPlace() {
+        let (store, undo) = makeStore()
+        let container = store.containerForNewViews.id
+        var stack = Layer.new(.stack)
+        stack.set(.position, .point(Point2(x: 20, y: 40)))
+        stack.set(.size, .size(Size2(width: 200, height: 300)))
+        for _ in 0..<3 {
+            var box = Layer.new(.view)
+            box.set(.size, .size(Size2(width: 60, height: 40)))
+            stack.children.append(box)
+        }
+        let stacked = stack.children.map(\.id)
+        // A group pinned to the bottom-right, holding views pinned to its middle and corner.
+        var group = Layer.new(.view)
+        group.set(.size, .size(Size2(width: 120, height: 80)))
+        group.set(.anchor, .point(Point2(x: 1, y: 1)))
+        group.set(.position, .point(Point2(x: -30, y: -60)))
+        for anchor in [Point2(x: 0.5, y: 0.5), Point2(x: 1, y: 0)] {
+            var inside = Layer.new(.view)
+            inside.set(.size, .size(Size2(width: 30, height: 20)))
+            inside.set(.anchor, .point(anchor))
+            group.children.append(inside)
+        }
+        let grouped = group.children.map(\.id)
+        step(undo) {
+            store.apply("Views") { document in
+                document.screen.insert(stack, into: container)
+                document.screen.insert(group, into: container)
+            }
+        }
+        let all = stacked + grouped
+        let before = all.map { shown($0, in: store) }
+
+        // Two of the stack's children grouped: the group takes their place in the stack.
+        var made: LayerID!
+        step(undo) { made = store.groupViews(Set(stacked.prefix(2))) }
+        #expect(store.document.screen.parent(of: made)?.id == stack.id)
+        #expect(all.map { shown($0, in: store) } == before)
+        step(undo) { store.ungroup(made) }
+        #expect(all.map { shown($0, in: store) } == before)
+
+        // The anchored group let go: its views stay where they were drawn.
+        step(undo) { store.ungroup(group.id) }
+        #expect(store.document.screen.parent(of: grouped[0])?.id == container)
+        #expect(all.map { shown($0, in: store) } == before)
+    }
 }
