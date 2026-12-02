@@ -109,8 +109,8 @@ final class FakeMac {
         try await wait("the phone to hear the Mac's version") { phone.notice?.contains("different versions") == true }
         try await wait("the connection to end") { phone.link == .searching }
         #expect(phone.incompatible == [endpoint])
-        // Before, the phone tried again after 1, 2, 4… seconds, for ever.
-        try await Task.sleep(for: .seconds(3.5))
+        // Before, the phone tried again after 1, 2, 4… seconds, for ever: past the first is enough.
+        try await Task.sleep(for: .seconds(1.5))
         #expect(mac.connections.count == 1)
         // The Mac goes away and comes back (updated, perhaps): it is tried once more.
         phone.foundChanged([])
