@@ -19,6 +19,23 @@ public enum ExampleStyle {
     /// The width between the margins.
     public static var column: Double { device.width - margin * 2 }
 
+    /// Anchors (Origami's position anchor): which point of a view its position places, and
+    /// which point of what it is in it counts from. A view pinned to the top-right at
+    /// (-20, 62) stays 20 points in from the right edge whatever the screen's width; one
+    /// pinned to the top at x 0 stays centered. Use them for anything that hugs an edge or
+    /// the middle, rather than working out where that is from the device's size.
+    public enum Pin {
+        public static let topLeft = Point2(x: 0, y: 0)
+        public static let top = Point2(x: 0.5, y: 0)
+        public static let topRight = Point2(x: 1, y: 0)
+        public static let left = Point2(x: 0, y: 0.5)
+        public static let center = Point2(x: 0.5, y: 0.5)
+        public static let right = Point2(x: 1, y: 0.5)
+        public static let bottomLeft = Point2(x: 0, y: 1)
+        public static let bottom = Point2(x: 0.5, y: 1)
+        public static let bottomRight = Point2(x: 1, y: 1)
+    }
+
     // MARK: Colors
 
     /// The page: a warm white, so white cards stand out from it.
@@ -98,7 +115,7 @@ public enum ExampleStyle {
         #endif
     }
 
-    public static func hint(_ words: String, symbol: String = "hand.tap.fill", y: Double = device.height - bottom - 48, dark: Bool = false) -> Layer {
+    public static func hint(_ words: String, symbol: String = "hand.tap.fill", y: Double? = nil, dark: Bool = false) -> Layer {
         let ink = dark ? ColorValue(white: 1) : ExampleStyle.ink
         let pill = Layer(name: "Pill", kind: .view, properties: [
             .size: .size(Size2(width: 100, height: 36)), .widthMode: .text("Auto"),
@@ -112,10 +129,16 @@ public enum ExampleStyle {
             ExampleStyle.symbol("Glyph", symbol, side: 15, color: dark ? ink : accent),
             text("Words", words, size: 14, weight: 600, color: ink),
         ])
-        return Layer(name: "Hint", kind: .view, properties: [
-            .position: .point(Point2(x: 0, y: y)), .size: .size(Size2(width: device.width, height: 36)),
+        let hint = Layer(name: "Hint", kind: .view, properties: [
+            .size: .size(Size2(width: device.width, height: 36)),
             .layout: .text("Stack"), .axis: .text("Horizontal"), .alignment: .text("Center"), .distribution: .text("Center"),
         ], children: [pill])
+        // At the default height it is pinned to the bottom of the screen; one given a `y`
+        // sits beside the content above it, so it counts from the top as that content does.
+        guard let y else { return hint.pinned(Pin.bottom, at: Point2(x: 0, y: -bottom - 12)) }
+        var placed = hint
+        placed.properties[.position] = .point(Point2(x: 0, y: y))
+        return placed
     }
 
     /// A picture drawn with views: a sky, a sun, two hills and something in front. Used
@@ -181,4 +204,15 @@ public enum ExampleStyle {
 
 extension ColorValue {
     func withAlpha(_ alpha: Double) -> ColorValue { ColorValue(red: red, green: green, blue: blue, alpha: alpha) }
+}
+
+extension Layer {
+    /// This view with its position counted from `anchor` (an `ExampleStyle.Pin`): the
+    /// point of it the position places, and the same point of what it is in.
+    public func pinned(_ anchor: Point2, at position: Point2) -> Layer {
+        var copy = self
+        copy.properties[.anchor] = .point(anchor)
+        copy.properties[.position] = .point(position)
+        return copy
+    }
 }

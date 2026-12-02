@@ -82,6 +82,7 @@ import PaperFixtures
 
     @Test func twoFingersMoveZoomAndTurnThePictureAtOnceAndLettingGoSpringsItBack() {
         let example = SampleDocuments.pinchZoom()
+        // The photo is pinned to the top-middle, so where it is drawn is its origin.
         let runtime = Runtime(document: example.document)
         runtime.advance(seconds: 0.2)
         func photo() -> ResolvedLayer { runtime.resolved.find(example.photo)! }
@@ -112,8 +113,8 @@ import PaperFixtures
         #expect(abs(runtime.number(example.rotation, "rotation") - 25) < 0.001)
         #expect(abs(photo().scale - 200.0 / 108) < 0.05)
         #expect(abs(photo().rotation - 25) < 1.5)
-        #expect(abs(photo().position.x - (40 + 60 - 10 * 60 / Point2(x: 60, y: 40).length)) < 3)
-        #expect(abs(photo().position.y - (180 + 40 - 10 * 40 / Point2(x: 60, y: 40).length)) < 3)
+        #expect(abs(photo().origin.x - (40 + 60 - 10 * 60 / Point2(x: 60, y: 40).length)) < 3)
+        #expect(abs(photo().origin.y - (180 + 40 - 10 * 40 / Point2(x: 60, y: 40).length)) < 3)
         // Nothing jumped on the way: the picture grew a little at a time.
         #expect(zip(seen, seen.dropFirst()).allSatisfy { $1 >= $0 && $1 - $0 < 0.06 })
 
@@ -122,7 +123,7 @@ import PaperFixtures
         runtime.advance(seconds: 2)
         #expect(abs(photo().scale - 1) < 0.01)
         #expect(abs(photo().rotation) < 0.3)
-        #expect(abs(photo().position.x - 40) < 0.5)
+        #expect(abs(photo().origin.x - 40) < 0.5)
         #expect(!runtime.needsAnotherFrame)
     }
 
@@ -138,13 +139,13 @@ import PaperFixtures
             runtime.tick(dt: 1.0 / 60)
         }
         // 60 points, less the ten that told a drag from a tap: it follows the finger.
-        #expect(abs(photo().position.x - 90) < 2.5)
+        #expect(abs(photo().origin.x - 90) < 2.5)
         #expect(photo().scale == 1)
         #expect(runtime.bool(example.pan, "panning"))
         #expect(!runtime.bool(example.pinch, "pinching"))
         runtime.send(.touchUp(Point2(x: 255, y: 400)))
         runtime.advance(seconds: 2)
-        #expect(abs(photo().position.x - 40) < 0.5)
+        #expect(abs(photo().origin.x - 40) < 0.5)
     }
 
     /// A trackpad's pinch has no fingers: the Mac recognized it, and it drives the same patches.
@@ -164,6 +165,32 @@ import PaperFixtures
         #expect(abs(photo().scale - 1) < 0.01)
         #expect(abs(photo().rotation) < 0.3)
         #expect(!runtime.needsAnotherFrame)
+    }
+
+    /// On a screen of another size, what belongs with fixed content stays with it: Card's
+    /// close button on the open card, a hint placed just under Now Playing's controls. A
+    /// hint at its default height follows the bottom edge.
+    @Test func pinsFollowTheScreenOnlyWhereTheContentDoes() {
+        let card = SampleDocuments.card()
+        var wide = card.document
+        wide.screen.properties[.size] = .size(Size2(width: 460, height: 874))
+        let runtime = Runtime(document: wide)
+        runtime.tick(dt: frame)
+        let close = runtime.resolved.find(card.close)!.frame
+        #expect(close.maxX <= SampleDocuments.Card.expandedSize.width)
+
+        var playing = SampleDocuments.nowPlaying().document
+        playing.screen.properties[.size] = .size(Size2(width: 402, height: 840))
+        let short = Runtime(document: playing)
+        short.tick(dt: frame)
+        #expect(abs(short.resolved.children.first { $0.name == "Hint" }!.frame.minY - 740) < 0.001)
+
+        var pinch = SampleDocuments.pinchZoom().document
+        pinch.screen.properties[.size] = .size(Size2(width: 402, height: 840))
+        let pinched = Runtime(document: pinch)
+        pinched.tick(dt: frame)
+        let hint = pinched.resolved.children.first { $0.name == "Hint" }!
+        #expect(abs(hint.frame.maxY - (840 - ExampleStyle.bottom - 12)) < 0.001)
     }
 
     @Test func aRestingPointerLiftsTheButton() {

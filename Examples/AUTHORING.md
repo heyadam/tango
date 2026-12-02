@@ -70,7 +70,13 @@ gap (see "When to stop").
    anchor; a view's `.anchor`, say (1, 1), counts its position from that point of the parent
    instead, as Origami's position anchor does). The screen is
    402 × 874 (`ExampleStyle.device`). Keep content below `ExampleStyle.top` (62, the status
-   bar) and above `device.height - ExampleStyle.bottom` (the home indicator).
+   bar) and above `device.height - ExampleStyle.bottom` (the home indicator). **Pin what hugs
+   an edge or the middle** rather than working out where that is from the device's size:
+   `S.roundButton(…).pinned(S.Pin.topRight, at: Point2(x: -S.margin, y: S.top + 10))` stays 20
+   in from the right, `.pinned(S.Pin.top, at: Point2(x: 0, y: 300))` stays centered, and
+   `S.Pin.bottom` with a negative y sits above the bottom edge (`S.hint` is pinned so unless it is given a `y`). Leave unpinned what belongs with content of a fixed size rather than with the screen (a hint placed just under the controls, Card's close button on the open card): pinned, it would part from that content on another screen size. Pins
+   suit views that rest; a view whose position a cable drives can be pinned too, as long as
+   what drives it counts from the same point (Pinch Zoom's photo rests at x 0, centered).
 3. A view in a stack (`.layout: .text("Stack")`) is placed by the stack; its x and y are
    ignored. `widthMode`/`heightMode` are `Fixed`, `Grow` or `Auto`.
 4. Every view has one view patch. Its inputs are the view's properties. To drive a property

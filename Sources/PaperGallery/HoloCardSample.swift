@@ -109,13 +109,14 @@ extension SampleDocuments {
         card.properties[.shadowOffset] = .point(Point2(x: 0, y: 16))
         card.children = [
             S.text("Brand", "AURORA", at: Point2(x: 24, y: 22), size: 20, weight: 800, color: white),
-            S.text("Tier", "OBSIDIAN", at: Point2(x: size.width - 124, y: 27), size: 12, weight: 700, color: faint(0.7), width: 100, align: "Right"),
+            S.text("Tier", "OBSIDIAN", size: 12, weight: 700, color: faint(0.7), width: 100, align: "Right")
+                .pinned(S.Pin.topRight, at: Point2(x: -24, y: 27)),
             chip,
             S.symbol("Contactless", "wave.3.right", at: Point2(x: 82, y: 84), side: 22, color: faint(0.7)),
             S.text("Number", "••••  ••••  ••••  4821", at: Point2(x: 24, y: 140), size: 19, weight: 600, color: white),
             S.text("Holder", "MIKA ITO", at: Point2(x: 24, y: 190), size: 13, weight: 700, color: faint(0.85)),
-            S.text("Since", "MEMBER SINCE 2024", at: Point2(x: size.width - 164, y: 191), size: 11, weight: 700,
-                   color: faint(0.55), width: 140, align: "Right"),
+            S.text("Since", "MEMBER SINCE 2024", size: 11, weight: 700,
+                   color: faint(0.55), width: 140, align: "Right").pinned(S.Pin.topRight, at: Point2(x: -24, y: 191)),
         ]
 
         func stat(_ name: String, _ value: String, _ label: String) -> Layer {
@@ -134,7 +135,7 @@ extension SampleDocuments {
             .layout: .text("Stack"), .axis: .text("Horizontal"), .spacing: .number(10),
         ], children: [stat("Points", "12,480", "POINTS"), stat("Visits", "38", "VISITS"), stat("Perks", "4", "PERKS")])
         let wallet = Layer(name: "Add to Wallet", kind: .view, properties: [
-            .position: .point(Point2(x: S.margin, y: 768)), .size: .size(Size2(width: S.column, height: 56)),
+            .anchor: .point(S.Pin.bottom), .position: .point(Point2(x: 0, y: -50)), .size: .size(Size2(width: S.column, height: 56)),
             .fill: .color(white), .cornerRadius: .number(28),
             .layout: .text("Stack"), .axis: .text("Horizontal"), .alignment: .text("Center"), .distribution: .text("Center"),
             .spacing: .number(10),

@@ -117,7 +117,7 @@ extension SampleDocuments {
 
         // The bar: a menu, the model's name, and a new chat.
         let newChat = Layer(name: "New Chat", kind: .view, properties: [
-            .position: .point(Point2(x: S.device.width - 56, y: S.top + 2)), .size: .size(Size2(width: 40, height: 40)),
+            .anchor: .point(S.Pin.topRight), .position: .point(Point2(x: -16, y: S.top + 2)), .size: .size(Size2(width: 40, height: 40)),
             .layout: .text("Stack"), .axis: .text("Horizontal"), .alignment: .text("Center"), .distribution: .text("Center"),
         ], children: [S.symbol("Glyph", "square.and.pencil", side: 22, color: white)])
         let bar = Layer(name: "Bar", kind: .view, properties: [
@@ -195,7 +195,7 @@ extension SampleDocuments {
         let welcome = Layer(name: "Welcome", kind: .view, properties: [
             .size: .size(S.device),
         ], children: [
-            S.symbol("Mark", "apple.intelligence", at: Point2(x: S.device.width / 2 - 22, y: 300), side: 44, color: white),
+            S.symbol("Mark", "apple.intelligence", side: 44, color: white).pinned(S.Pin.top, at: Point2(x: 0, y: 300)),
             S.text("Question", "What can I help with?", at: Point2(x: S.margin, y: 360), size: 28, weight: 700,
                    color: white, width: S.column, align: "Center"),
             S.text("Promise", "Answered on this device. Nothing is sent.", at: Point2(x: S.margin, y: 402),
