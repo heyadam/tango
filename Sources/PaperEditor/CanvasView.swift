@@ -543,7 +543,7 @@ public final class CanvasView: NSView, NSTextFieldDelegate {
             }
             // A video shows the frame its Time names.
             renderer.videoURL = { [weak store] source in VideoFiles.url(for: source, assets: store?.assets ?? [:]) }
-            renderer.modelURL = { [weak store] name in VideoFiles.assetURL(for: name, assets: store?.assets ?? [:]) }
+            SceneAssetClient(assets: { [weak store] in store?.assets ?? [:] }, fetches: { [weak store] in store?.keepsWebAssets ?? false }).attach(to: renderer)
             // Only a document that keeps what it fetches fetches: a picture of the editor
             // (`papertool editor --canvas`) draws what the document carries and asks nobody.
             WebAssetClient(

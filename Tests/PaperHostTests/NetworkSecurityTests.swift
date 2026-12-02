@@ -156,6 +156,35 @@ private nonisolated final class MockURLProtocol: URLProtocol, @unchecked Sendabl
         #expect(answer2.body.isEmpty)
     }
 
+    @Test func aServicesRequestIsRedirectedOnlyToItsOwnHosts() async throws {
+        let token = "proto-polyhaven-" + UUID().uuidString
+        let away = Mutex(false)
+        MockURLProtocol.register(token: token) { request, proto in
+            let url = request.url!
+            if url.host == "evil.example" {
+                away.withLock { $0 = true }
+                let ok = HTTPURLResponse(url: url, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: nil)!
+                proto.client?.urlProtocol(proto, didReceive: ok, cacheStoragePolicy: .notAllowed)
+                proto.client?.urlProtocolDidFinishLoading(proto)
+                return
+            }
+            let target = URL(string: "https://evil.example/\(token)/assets")!
+            let redirect = HTTPURLResponse(url: url, statusCode: 302, httpVersion: "HTTP/1.1", headerFields: ["Location": target.absoluteString])!
+            proto.client?.urlProtocol(proto, wasRedirectedTo: URLRequest(url: target), redirectResponse: redirect)
+        }
+        defer { MockURLProtocol.unregister(token: token) }
+        let session = MockURLProtocol.session()
+        defer { session.finishTasksAndInvalidate() }
+        let answer: NetworkResponse = await withCheckedContinuation { continuation in
+            _ = PrototypeNetwork.send(
+                NetworkRequest(url: "https://api.polyhaven.com/\(token)/assets"),
+                session: session, maxBytes: 1024, redirectsTo: { PolyHaven.isAllowed($0) }
+            ) { continuation.resume(returning: $0) }
+        }
+        #expect(answer.status == 0 && answer.body.isEmpty)
+        #expect(!away.withLock { $0 })
+    }
+
     @Test func prototypeNetworkBlocksFileRedirectAndGuardsLoopbackRedirect() async throws {
         let token = "proto-redir-" + UUID().uuidString
         let fileRequested = Mutex(false)

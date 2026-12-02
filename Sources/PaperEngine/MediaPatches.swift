@@ -4,7 +4,7 @@ import PaperModel
 /// Icons, fonts and photos from outside the app: what each is, and what is shipped or
 /// fetched, is said where each is drawn (`IconSet`, `FontBook`, `Unsplash`).
 extension StandardPatches {
-    static let media: [PatchDefinition] = [icon, font, unsplashPhoto]
+    static let media: [PatchDefinition] = [icon, font, unsplashPhoto] + polyHaven
 
     /// Names an icon of any set for a Symbol view's Symbol input.
     static let icon = PatchDefinition(

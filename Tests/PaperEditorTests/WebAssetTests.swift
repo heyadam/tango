@@ -1,4 +1,5 @@
 import AppKit
+import CryptoKit
 import Foundation
 import Testing
 @testable import PaperEditor
@@ -70,6 +71,69 @@ import PaperRender
             await Self.until { store.assets[icon] == nil && store.assets[font] == nil }
             #expect(store.assets.keys.sorted() == ["photo.png"])
         }
+    }
+
+    @Test func aPolyHavenHDRIAScenesStoresIsKeptAndLetGoWhenItIsNot() async throws {
+        let shared = PolyHavenFiles.shared
+        let before = (shared.folder, shared.transport)
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("tango-polyhaven-\(UUID().uuidString)", isDirectory: true)
+        defer {
+            (shared.folder, shared.transport) = before
+            try? FileManager.default.removeItem(at: folder)
+        }
+        let hdr = Data("#?RADIANCE\n\n-Y 1 +X 1\n".utf8) + Data([128, 128, 128, 129])
+        let md5 = Insecure.MD5.hash(data: hdr).map { String(format: "%02x", $0) }.joined()
+        let listing = try JSONSerialization.data(withJSONObject: ["hdri": ["2k": ["hdr": ["url": "https://dl.polyhaven.org/file/dusk_2k.hdr", "size": hdr.count, "md5": md5]]]])
+        shared.folder = folder
+        shared.transport = { url, _ in url.host == PolyHaven.apiHost ? listing : hdr }
+
+        var view = Layer.new(.scene)
+        view.scene = SceneUse(objects: [], values: ["environment": .text("polyhaven:dusk@2k")])
+        var document = Document()
+        document.screen.children = [view]
+        let store = DocumentStore(package: DocumentPackage(document: document))
+        store.keepsWebAssets = true
+        let asset = "web.polyhaven.dusk.2k.hdr"
+        await Self.until { store.assets[asset] != nil }
+        #expect(store.assets[asset] == hdr)
+        #expect(store.usesWebAsset(asset))
+        // Back to a preset: the file is let go with the next look.
+        store.setScene(of: view.id) { $0.values["environment"] = .text("Studio") }
+        await Self.until { store.assets[asset] == nil }
+        #expect(store.assets[asset] == nil)
+    }
+
+    @Test func aDocumentWithAPolyHavenPatchKeepsTheListingItChoseFrom() async throws {
+        let shared = PolyHavenFiles.shared
+        let before = shared.folder
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("tango-polyhaven-\(UUID().uuidString)", isDirectory: true)
+        defer {
+            shared.folder = before
+            try? FileManager.default.removeItem(at: folder)
+        }
+        shared.folder = folder
+        var document = Document()
+        document.graph.add(PatchNode(kind: PatchKind.polyHavenModel))
+        let store = DocumentStore(package: DocumentPackage(document: document))
+        store.keepsWebAssets = true
+        let name = PolyHaven.listingAsset(.model)
+        shared.keepListing(Data(#"{"chair": {"name": "Chair", "download_count": 3, "polycount": 100}}"#.utf8), of: .model)
+        await Self.until { store.assets[name] != nil }
+        let kept = try #require(store.assets[name])
+        #expect(String(decoding: kept, as: UTF8.self).contains("Chair"))
+        #expect(!String(decoding: kept, as: UTF8.self).contains("polycount"))
+        // A later listing is this device's newest, but the document keeps the one it has:
+        // its patch keeps choosing as it did.
+        shared.keepListing(Data(#"{"stool": {"name": "Stool"}}"#.utf8), of: .model)
+        #expect(String(decoding: try #require(shared.data(named: name)), as: UTF8.self).contains("Stool"))
+        store.scheduleWebAssets()
+        try? await Task.sleep(for: .milliseconds(50))
+        #expect(store.assets[name] == kept)
+        // A new document gets the newest: the one its patch has just chosen from.
+        let fresh = DocumentStore(package: DocumentPackage(document: document))
+        fresh.keepsWebAssets = true
+        await Self.until { fresh.assets[name] != nil }
+        #expect(String(decoding: try #require(fresh.assets[name]), as: UTF8.self).contains("Stool"))
     }
 
     @Test func aDocumentKeepsWhatItCameWithUntilItIsSeenToStopUsingIt() async throws {

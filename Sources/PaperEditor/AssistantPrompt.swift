@@ -570,7 +570,17 @@ public enum AssistantPrompt {
         The camera circles the middle of the scene: `cameraYaw` round it (90 looks from the \
         right), `cameraPitch` above the horizon, at `cameraDistance`. The light is a direction \
         given the same way. `environment` is what stands round the scene and shows in \
-        anything shiny.
+        anything shiny: a preset, or an HDRI, a photograph of everything round a real place, \
+        which lights the scene far more convincingly (`polyhaven:<id>@1k` from a \
+        `polyHavenHDRI` patch, or a `.hdr` file among the document's). With an HDRI set \
+        `backdrop` true to stand the scene in that place, turn it with `environmentRotation` \
+        (degrees), scale it with `environmentIntensity`, and lower `lightIntensity` (often to \
+        0-1), since the HDRI's own sun already lights it.
+        - Materials from life: an object's `texture` covers it with maps of color, bumps, \
+        roughness and metal, from a `polyHavenTexture` patch (`polyhaven:<id>@1k`: wood, brick, \
+        fabric, rock, concrete…) or a picture file among the document's (color only). \
+        `textureScale` repeats it (3 or more on a large floor). A map gives way to `color`, \
+        `roughness` or `metalness` once you set one; a set `color` tints the texture.
         - Light of its own: an object's `emission` (0 is none, 1 to 10 glows) adds light in \
         `emissionColor`, which is its `color` until you set one. A glowing object lights what \
         is near it (the four brightest do), and the scene's `bloom` (0 to about 2) spills \
@@ -601,7 +611,9 @@ public enum AssistantPrompt {
         the scene without them, so do not make a design depend on a shadow.
         - A model file (USDZ, USD, OBJ) is an object with `"model": "<file name>"`; you can \
         use one that is already among the document's files, and only the person can add one \
-        (Inspector, Add to Scene). It is fitted to 1 unit and keeps its own colors until you \
+        (Inspector, Add to Scene). Or a real 3D model from Poly Haven: `"model": \
+        "polyhaven:<id>@1k"`, or cable a `polyHavenModel` patch's `model` into "<object> Model" \
+        (furniture, plants, food, props, with their own textures). It is fitted to 1 unit and keeps its own colors until you \
         set `color`, `metalness` or `roughness` on it. `shape_error` in `get_document` says \
         why one shows nothing.
         - To move anything, `connect` to the view with the input's name: "Camera Yaw", \
@@ -613,6 +625,10 @@ public enum AssistantPrompt {
 
         A product that turns under a finger:
         \(sceneExample)
+
+        A Poly Haven model on a textured floor, lit by an HDRI that stands behind it (the files \
+        download the first time the scene is drawn, so look a moment later):
+        \(polyHavenExample)
         """
     }
 
@@ -630,6 +646,19 @@ public enum AssistantPrompt {
      {"op":"connect","from":"split","output":"x","to":"degrees","input":"a"},
      {"op":"connect","from":"degrees","output":"result","to":"weight","input":"target"},
      {"op":"connect","from":"weight","output":"value","to":"product","input":"Body Rotation Y"}]
+    """#
+
+    static let polyHavenExample = #"""
+    [{"op":"add_view","kind":"scene","name":"Still Life","ref":"still","properties":{"x":0,"y":120,"width":402,"height":420},
+      "objects":[{"name":"Fruit","shape":"model","y":-0.1,"scale":0.8},
+                 {"name":"Table","shape":"box","y":-0.55,"scaleX":3,"scaleY":0.1,"scaleZ":2,"textureScale":2}],
+      "inputs":{"backdrop":true,"lightIntensity":0.5,"cameraPitch":14}},
+     {"op":"add_patch","kind":"polyHavenHDRI","ref":"sky","inputs":{"query":"sunset","category":"Outdoor"}},
+     {"op":"add_patch","kind":"polyHavenModel","ref":"fruit","inputs":{"query":"apple","category":"Food"}},
+     {"op":"add_patch","kind":"polyHavenTexture","ref":"wood","inputs":{"query":"wood planks","category":"Wood"}},
+     {"op":"connect","from":"sky","output":"environment","to":"still","input":"Environment"},
+     {"op":"connect","from":"fruit","output":"model","to":"still","input":"Fruit Model"},
+     {"op":"connect","from":"wood","output":"texture","to":"still","input":"Table Texture"}]
     """#
 
     static let shaderExample = #"""
@@ -678,6 +707,11 @@ public enum AssistantPrompt {
         person's Unsplash access key in Settings > AI, and pictures you take of the prototype never \
         load photos (`loading` stays on), so check a photo's layout by its frame; the person sees the \
         photos in the Viewer. Use it for real-looking content: profile pictures, feeds, cards.
+        - 3D assets. `polyHavenHDRI`, `polyHavenModel` and `polyHavenTexture` patches find \
+        Poly Haven's free (CC0) HDRIs, models and materials by `query` and `category`, and give \
+        a name to cable into a scene's `environment`, an object's `model` or its `texture` (see \
+        Scenes), with `thumbnail` for an `image` view and `name` and `authors`. Their files are \
+        downloaded once and kept in the document, so they show offline and on the iPhone player.
         - Which is kept where: Lucide ships with tango. Material glyphs and Google Fonts are fetched \
         from Google once and kept in the document, so they show offline and on the iPhone player. \
         Apple's fonts are on every device and are never copied. Unsplash photos are always loaded \

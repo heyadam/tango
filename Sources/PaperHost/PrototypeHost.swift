@@ -49,12 +49,14 @@ public final class PrototypeHost {
     public private(set) var restartToken: Int
     private var started = false
     private var arrivalObserver: NSObjectProtocol?
+    private var environmentObserver: NSObjectProtocol?
     /// Network Request patches' requests still in flight, by request id: a restart or the
     /// host going away cancels them, so nothing answers a prototype that started over.
     private var inFlight: [UUID: URLSessionDataTask] = [:]
 
     isolated deinit {
         if let arrivalObserver { NotificationCenter.default.removeObserver(arrivalObserver) }
+        if let environmentObserver { NotificationCenter.default.removeObserver(environmentObserver) }
         cancelRequests()
     }
 
@@ -117,7 +119,7 @@ public final class PrototypeHost {
             pictures.picture(named: name, assets: self?.assets ?? [:], registry: self?.registry)
         }
         renderer.videoURL = { [weak self] source in VideoFiles.url(for: source, assets: self?.assets ?? [:]) }
-        renderer.modelURL = { [weak self] name in VideoFiles.assetURL(for: name, assets: self?.assets ?? [:]) }
+        SceneAssetClient(assets: { [weak self] in self?.assets ?? [:] }, fetches: sendsRequests).attach(to: renderer)
         // Fonts and Material glyphs come with the document; one a cable names that it does
         // not carry is fetched, as on the Mac.
         FontBook.register(assets: assets)
@@ -130,6 +132,14 @@ public final class PrototypeHost {
                     self.runtime.setNeedsFrame()
                     self.onWake?()
                 }
+            }
+        }
+        // An HDRI read in the background is drawn once it is ready.
+        environmentObserver = NotificationCenter.default.addObserver(forName: LayerRenderer.sceneEnvironmentDidLoad, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.runtime.setNeedsFrame()
+                self.onWake?()
             }
         }
         renderer.onVideoDuration = { [weak self] source, seconds in
@@ -164,8 +174,35 @@ public final class PrototypeHost {
             self.onWake?()
         }
         runtime.requestHandler = { [weak self] request in
-            guard sendsRequests, let self else { return }
+            guard let self else { return }
+            // A Poly Haven listing the document carries answers at once, whether or not this
+            // host sends requests: the patch then chooses as it did when it was saved.
+            let listing = request.origin == nil && request.service == PolyHaven.service
+                ? PolyHaven.listingKind(of: request.url) : nil
+            if let listing, let kept = self.assets[PolyHaven.listingAsset(listing)] {
+                return self.answer(request.id, with: NetworkResponse(status: 200, body: kept, headers: ["content-type": "application/json"]))
+            }
+            guard sendsRequests else {
+                // A Poly Haven thumbnail is answered as not loaded, so the patch's Loading
+                // settles in a picture instead of staying on.
+                if request.origin == nil, request.service == PolyHaven.service {
+                    self.answer(request.id, with: NetworkResponse(status: 0, error: "Nothing is fetched here."))
+                }
+                return
+            }
             var request = request
+            var userAgent: String?
+            var allows: @Sendable (URL?) -> Bool = { _ in true }
+            if request.origin == nil, request.service == PolyHaven.service {
+                // Poly Haven needs no key, so it is asked here, on the Mac and the phone
+                // alike, and only Poly Haven is: the service names the app to it.
+                guard let plain = Self.polyHaven(request) else {
+                    return self.answer(request.id, with: NetworkResponse(status: 0, error: "Only Poly Haven is asked for Poly Haven's assets."))
+                }
+                request = plain
+                userAgent = PrototypeNetwork.appUserAgent
+                allows = { PolyHaven.isAllowed($0) }
+            }
             if request.origin != nil || request.service != nil {
                 if let forwardsRequest = self.forwardsRequest {
                     guard let instead = forwardsRequest(request) else { return }
@@ -179,7 +216,9 @@ public final class PrototypeHost {
                 }
             }
             let id = request.id
-            let task = PrototypeNetwork.send(request) { [weak self] answer in
+            let task = PrototypeNetwork.send(request, userAgent: userAgent, redirectsTo: allows) { [weak self] answer in
+                // A listing that came back is kept on this device for the editor to copy in.
+                if let listing, answer.status == 200, answer.error == nil { PolyHavenFiles.shared.keepListing(answer.body, of: listing) }
                 // A rejected address is answered at once, before there is a task to keep.
                 // One cancelled by a restart is answered too, and the runtime ignores it.
                 self?.answer(id, with: answer)
@@ -187,6 +226,17 @@ public final class PrototypeHost {
             if let task { self.inFlight[id] = task }
         }
         if startsAtOnce { start() }
+    }
+
+    /// A request a Poly Haven patch made, as it is sent: to Poly Haven only, read only, and
+    /// with the service it named spent. nil for anything else.
+    nonisolated static func polyHaven(_ request: NetworkRequest) -> NetworkRequest? {
+        guard request.origin == nil, request.service == PolyHaven.service, request.method == "GET",
+              PolyHaven.isAllowed(URL(string: request.url))
+        else { return nil }
+        var plain = request
+        plain.service = nil
+        return plain
     }
 
     /// Runs the first frame and draws it, once. A host made with `startsAtOnce` on has.

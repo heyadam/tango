@@ -116,7 +116,20 @@ public struct SceneObject: Codable, Hashable, Sendable, Identifiable {
         SceneInput("softness", "Softness", .number(0)),
         SceneInput("emission", "Emission", .number(0)),
         SceneInput("emissionColor", "Emission Color", .color(ColorValue(white: 0.8))),
-    ] + particleInputs + cloudInputs
+        // A material's maps: a Poly Haven texture (`polyhaven:<id>@1k`) or the name of a
+        // picture among the document's assets (its color only). Each map gives way to the
+        // input it stands for once that is stored or cabled; a stored Color tints the map.
+        SceneInput("texture", "Texture", .text("")),
+        // How many times the texture repeats across the shape.
+        SceneInput("textureScale", "Texture Scale", .number(1)),
+    ] + modelInputs + particleInputs + cloudInputs
+
+    /// What only a model or an emitter of models has: the model a cable can bring, a Poly
+    /// Haven model (`polyhaven:<id>@1k`) or an asset's name. Empty is the file chosen in
+    /// the Inspector (`SceneObject.model`).
+    public static let modelInputs: [SceneInput] = [
+        SceneInput("model", "Model", .text("")),
+    ]
 
     /// What only an emitter has. Each copy is placed by a hash of its number in a box
     /// `spread` across (the object's own space, so x, y, z, its turn and scale move and size
@@ -160,11 +173,14 @@ public struct SceneObject: Codable, Hashable, Sendable, Identifiable {
     /// for an emitter.
     public static func inputs(for shape: Shape) -> [SceneInput] {
         let own: [SceneInput] = switch shape {
-        case .particles: particleInputs
+        case .model: modelInputs
+        case .particles: particleInputs + modelInputs
         case .cloud: cloudInputs + particleInputs.filter { $0.id == "seed" }
         default: []
         }
-        let others = Set((particleInputs + cloudInputs).map(\.id)).subtracting(own.map(\.id))
+        var others = Set((modelInputs + particleInputs + cloudInputs).map(\.id)).subtracting(own.map(\.id))
+        // Vapor has no surface to cover.
+        if shape == .cloud { others.formUnion(["texture", "textureScale"]) }
         return inputs.filter { !others.contains($0.id) }
     }
 
@@ -184,6 +200,22 @@ public struct SceneObject: Codable, Hashable, Sendable, Identifiable {
     }
 
     public func number(_ input: String) -> Double { value(input).numberValue }
+
+    /// The model it shows: the one its Model input brings, else the file chosen for it.
+    public var modelName: String? {
+        let cabled = value("model").textValue.trimmingCharacters(in: .whitespaces)
+        if !cabled.isEmpty { return cabled }
+        return model.flatMap { $0.isEmpty ? nil : $0 }
+    }
+
+    /// The texture it is covered with, or nil.
+    public var textureName: String? {
+        let name = value("texture").textValue.trimmingCharacters(in: .whitespaces)
+        return name.isEmpty ? nil : name
+    }
+
+    /// Whether an input is stored (or cabled, at run time): a map gives way to it.
+    public func isSet(_ input: String) -> Bool { values[input] != nil }
 
     private enum CodingKeys: String, CodingKey { case id, name, shape, model, values }
 
@@ -224,7 +256,13 @@ public struct SceneUse: Codable, Hashable, Sendable {
         SceneInput("lightPitch", "Light Pitch", .number(50)),
         SceneInput("lightIntensity", "Light Intensity", .number(3)),
         SceneInput("lightColor", "Light Color", .color(.white)),
+        // One of the presets, a Poly Haven HDRI (`polyhaven:<id>@1k`) or an `.hdr` asset.
         SceneInput("environment", "Environment", .text("Studio"), options: environments),
+        // The HDRI turned round the vertical, in degrees, and how brightly it lights.
+        SceneInput("environmentRotation", "Environment Rotation", .number(0)),
+        SceneInput("environmentIntensity", "Environment Intensity", .number(1)),
+        // The surroundings drawn behind the objects, filling the view, rather than clear.
+        SceneInput("backdrop", "Backdrop", .bool(false)),
         SceneInput("exposure", "Exposure", .number(1)),
         SceneInput("rayTracing", "Ray Tracing", .bool(true)),
         // How much of what is brighter than white spills round it as a glow.
@@ -240,6 +278,12 @@ public struct SceneUse: Codable, Hashable, Sendable {
     public func number(_ input: String) -> Double { value(input).numberValue }
 
     public func object(_ id: String) -> SceneObject? { objects.first { $0.id == id } }
+
+    /// The environment when it is not one of the presets: a Poly Haven HDRI or an asset.
+    public var environmentFile: String? {
+        let name = value("environment").textValue.trimmingCharacters(in: .whitespaces)
+        return name.isEmpty || SceneUse.environments.contains(name) ? nil : name
+    }
 
     /// The object called `name`, or with that id.
     public func object(named name: String) -> SceneObject? {

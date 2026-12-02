@@ -127,6 +127,19 @@ import simd
         #expect(SceneViewTests.isMostly(2, try SceneViewTests.color(again, at: SIMD3(0, -0.3, 0), in: painted)))
     }
 
+    @Test func aPolyHavenModelDrawsFromTheDocumentsCopyWithNothingFetched() throws {
+        try #require(LayerRenderer.drawsScenes)
+        let data = try Data(contentsOf: URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Fixtures/models/label.usdz"))
+        // The Model input names it, as a Poly Haven Model patch's cable would; no file is chosen.
+        let document = SceneViewTests.document([SceneObject(id: "thing", name: "Thing", shape: .model, values: [
+            "rotationY": .number(0), "model": .text("polyhaven:label@1k"),
+        ])])
+        let picture = ViewerSnapshot.bitmap(of: document, assets: ["web.polyhaven.label.1k.usdz": data])
+        #expect(SceneViewTests.isMostly(0, try SceneViewTests.color(picture, at: SIMD3(0.25, 0.3, 0), in: document)))
+        #expect(SceneViewTests.isMostly(1, try SceneViewTests.color(picture, at: SIMD3(0, -0.3, 0), in: document)))
+    }
+
     @Test func aMeshCutIntoPartsIsNotCopiedWholeIntoEach() throws {
         try #require(LayerRenderer.drawsScenes)
         // Two hundred separate triangles, each its own group: every part should hold three points.

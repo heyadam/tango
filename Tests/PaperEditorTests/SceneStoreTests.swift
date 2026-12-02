@@ -85,6 +85,48 @@ import Testing
         #expect(store.document.layer(id)?.scene?.object(sphere)?.name == "Planet")
     }
 
+    @Test func agentsNameAnHDRIOrAPolyHavenModelAndALaterFileWins() throws {
+        let store = DocumentStore()
+        store.assets["sky.hdr"] = Data([1])
+        let made = edit(store, [["op": "add_view", "kind": "scene", "name": "Room", "ref": "room",
+                                 "objects": [["name": "Chair", "model": "polyhaven:ArmChair_01@1k"], ["name": "Waiting", "shape": "model"]],
+                                 "inputs": ["environment": "polyhaven:lilienstein@2k", "backdrop": true]]])
+        #expect(made.errors == [], "\(made.errors)")
+        let room = try #require(store.document.screen.flattened.first { $0.name == "Room" })
+        #expect(room.scene?.value("environment") == .text("polyhaven:lilienstein@2k"))
+        #expect(room.scene?.object(named: "Chair")?.modelName == "polyhaven:ArmChair_01@1k")
+        // A model object may wait for a cable; get_document says it has none yet.
+        #expect(room.scene?.object(named: "Waiting")?.shape == .model)
+        let waiting = try #require((try described(store, "Room")["scene"] as? [String: Any])?["objects"] as? [[String: Any]])
+        #expect(waiting.first { $0["name"] as? String == "Waiting" }?["shape_error"] != nil)
+        #expect(edit(store, [["op": "set_scene", "view": room.id.uuidString, "inputs": ["environment": "sky.hdr"]]]).errors == [])
+        #expect(store.document.layer(room.id)?.scene?.value("environment") == .text("sky.hdr"))
+        #expect(edit(store, [["op": "set_scene", "view": room.id.uuidString, "inputs": ["environment": "Mars"]]]).errors.count == 1)
+        #expect(edit(store, [["op": "set_scene", "view": room.id.uuidString, "inputs": ["environment": "sunset"]]]).errors == [])
+        #expect(store.document.layer(room.id)?.scene?.value("environment") == .text("Sunset"))
+    }
+
+    @Test func aCabledModelIsWhatTheInspectorJudges() throws {
+        var document = PaperModel.Document()
+        var view = Layer.new(.scene, name: "Scene")
+        view.scene = SceneUse(objects: [SceneObject(id: "m", name: "M", shape: .model)])
+        document.screen.children = [view]
+        let store = DocumentStore(package: DocumentPackage(document: document))
+        let object = try #require(store.document.layer(view.id)?.scene?.objects.first)
+        #expect(SceneSections.problem(with: object, in: view.id, store: store)?.contains("Choose") == true)
+        let patch = try #require(store.viewNode(for: view.id))
+        store.apply("Cable") { document in
+            let value = document.graph.add(PatchNode(kind: "value", inputs: ["value": .text("polyhaven:chair@1k")], valueType: .text))
+            document.graph.connect(from: PortRef(node: value, port: "value"), to: PortRef(node: patch.id, port: "scene.m.model"))
+        }
+        // Nothing runs it: nothing is said of what the cable will bring.
+        #expect(SceneSections.problem(with: object, in: view.id, store: store) == nil)
+        let runtime = Runtime(document: store.document)
+        runtime.tick(dt: 1.0 / 60)
+        store.runtime = runtime
+        #expect(SceneSections.problem(with: object, in: view.id, store: store)?.contains("chair") == true)
+    }
+
     @Test func aViewBecomesASceneAndBackWithWhatIsInIt() throws {
         let store = DocumentStore()
         let box = store.addView(.stack)

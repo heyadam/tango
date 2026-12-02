@@ -97,6 +97,16 @@ public final class LayerRenderer {
     /// Finds the file of a model a scene shows, by the name of its asset. Without one a
     /// model draws nothing.
     public var modelURL: ((String) -> URL?)?
+    /// Finds the HDRI a scene's Environment names when it is not a preset: a Poly Haven
+    /// HDRI or a `.hdr` asset. Without one, or until its file is here, the scene stands in
+    /// the Studio.
+    public var environmentURL: ((String) -> URL?)?
+    /// Finds the maps a scene object's Texture names (a Poly Haven texture's three, or a
+    /// picture asset as its color), and those of a Poly Haven model. Without one, or until
+    /// its files are here, the object has its own color.
+    public var textureFiles: ((String) -> PolyHaven.TextureSet<URL>?)?
+    /// Finds a Poly Haven model's own normal and ARM maps, by the model's name.
+    public var modelMaps: ((String) -> PolyHaven.TextureSet<URL>?)?
     /// Whether videos are played, with sound, as in the Viewer. Otherwise each frame shows
     /// the picture at the playhead, made at once from the file, and a video from the web
     /// shows a placeholder: pictures made this way are the same every time and never
@@ -284,16 +294,48 @@ public final class LayerRenderer {
     private var models: SceneModels? { SceneRendering.shared?.models }
 
     private func draw(_ scene: SceneUse, on surface: SceneSurface, size: CGSize, synchronous: Bool) {
+        // The Poly Haven files it shows are web assets the document keeps, as fonts are.
+        if let name = scene.environmentFile.flatMap(PolyHaven.Name.init) { drawing.formUnion(name.assets(as: .hdri)) }
+        for object in scene.objects {
+            if object.shape == .model || object.shape == .particles, let name = object.modelName.flatMap(PolyHaven.Name.init) {
+                drawing.formUnion(name.assets(as: .model))
+            }
+            if let name = object.textureName.flatMap(PolyHaven.Name.init) { drawing.formUnion(name.assets(as: .texture)) }
+        }
         // Where each model's file is now: another file under the same name is another picture.
         var files: [String: URL] = [:]
         var stamp = Hasher()
-        for object in scene.objects where object.shape == .model || (object.shape == .particles && object.model != nil) {
-            guard let name = object.model, let url = modelURL?(name) else { continue }
+        for object in scene.objects where object.shape == .model || (object.shape == .particles && object.modelName != nil) {
+            guard let name = object.modelName, let url = modelURL?(name) else { continue }
             files[object.id] = url
             stamp.combine(object.id)
             stamp.combine(url)
         }
-        surface.draw(scene, size: size, scale: contentsScale, models: stamp.finalize(), synchronous: synchronous) { [models] object in
+        // Each object's maps: its own texture's, or a Poly Haven model's bumps and finish
+        // (its color is in its file).
+        var materials: [String: PolyHaven.TextureSet<URL>] = [:]
+        for object in scene.objects where object.shape != .cloud {
+            var files: PolyHaven.TextureSet<URL>?
+            if let name = object.textureName {
+                files = textureFiles?(name)
+            } else if object.shape == .model || object.shape == .particles, let name = object.modelName, PolyHaven.Name(name) != nil {
+                files = modelMaps?(name)
+            }
+            guard let files, !files.all.isEmpty else { continue }
+            materials[object.id] = files
+            stamp.combine(object.id)
+            stamp.combine(files)
+        }
+        var environment: SceneEnvironment?
+        if let name = scene.environmentFile, let url = environmentURL?(name) {
+            environment = SceneRendering.shared?.environments.environment(at: url, waits: waitsForGPU)
+            stamp.combine(url)
+            // Drawn again once it has been read in the background.
+            stamp.combine(environment != nil)
+        }
+        surface.draw(scene, size: size, scale: contentsScale, models: stamp.finalize(), synchronous: synchronous, environment: environment,
+            maps: { object in materials[object.id].flatMap { SceneRendering.shared?.textures.maps($0) } }
+        ) { [models] object in
             files[object.id].flatMap { models?.model(at: $0).parts } ?? []
         }
     }
@@ -304,6 +346,17 @@ public final class LayerRenderer {
         guard let url = modelURL?(name) else { return "There is no file called “\(name)” in the document." }
         guard let models else { return nil }
         return models.model(at: url).problem
+    }
+
+    /// Posted when an HDRI a frame did not wait for is ready: whatever shows scenes draws
+    /// again (the Viewer and the player do).
+    public static let sceneEnvironmentDidLoad = SceneEnvironments.didLoad
+
+    /// Why a scene's HDRI shows nothing, in words for the person, or nil when it can be
+    /// drawn (or is a preset).
+    public func environmentProblem(_ name: String) -> String? {
+        guard let url = environmentURL?(name) else { return nil }
+        return SceneRendering.shared?.environments.problem(at: url)
     }
 
     /// The extensions of the model files a scene can show.

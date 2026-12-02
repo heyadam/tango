@@ -58,7 +58,7 @@ extension DocumentStore {
         usedWebAssets.formUnion(wanted)
         var next = assets.filter { !WebAssetNames.isWebAsset($0.key) || wanted.contains($0.key) || !usedWebAssets.contains($0.key) }
         for name in wanted where next[name] == nil {
-            if let data = WebAssets.shared.data(named: name) { next[name] = data }
+            if let data = WebAssets.shared.data(named: name) ?? PolyHavenFiles.shared.data(named: name) { next[name] = data }
         }
         if next != assets { assets = next }
     }
@@ -80,7 +80,28 @@ extension DocumentStore {
             }
         }
         let roots = [document.screen] + document.components.map(\.root)
+        // The Poly Haven files a scene's stored values name (a cabled one is reported by
+        // the renderer that drew it).
+        let poly = PolyHavenFiles.shared
+        func polyHaven(_ value: String?, as kind: PolyHaven.Kind) {
+            guard let value, let name = PolyHaven.Name(value) else { return }
+            let wanted = name.assets(as: kind)
+            names.formUnion(wanted)
+            guard fetching, wanted.contains(where: { assets[$0] == nil }) else { return }
+            switch kind {
+            case .hdri: _ = poly.hdri(name, assets: assets, fetches: true)
+            case .model: _ = poly.model(name, assets: assets, fetches: true)
+            case .texture: _ = poly.texture(name, assets: assets, fetches: true)
+            }
+        }
         for layer in roots.flatMap(\.flattened) {
+            if let scene = layer.scene {
+                polyHaven(scene.environmentFile, as: .hdri)
+                for object in scene.objects {
+                    if object.shape == .model || object.shape == .particles { polyHaven(object.modelName, as: .model) }
+                    polyHaven(object.textureName, as: .texture)
+                }
+            }
             let weight = layer.value(.fontWeight).numberValue
             switch layer.kind {
             case .symbol: icon(layer.value(.symbol).textValue, weight: weight)
@@ -100,6 +121,11 @@ extension DocumentStore {
                     .compactMap { viewOf[$0.to.node].flatMap { layers[$0] } }
             }
             for node in graph.nodes {
+                // A Poly Haven patch chooses from a listing the document keeps.
+                let kinds: [String: PolyHaven.Kind] = [
+                    PatchKind.polyHavenHDRI: .hdri, PatchKind.polyHavenModel: .model, PatchKind.polyHavenTexture: .texture,
+                ]
+                if let kind = kinds[node.kind] { names.insert(PolyHaven.listingAsset(kind)) }
                 switch node.kind {
                 case PatchKind.icon:
                     let named = IconName.forPatch(

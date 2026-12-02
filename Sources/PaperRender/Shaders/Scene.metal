@@ -40,7 +40,19 @@ struct SceneUniforms {
     float4 settings;
     float4 glowPlace[4];
     float4 glowColor[4];
+    float4x4 inverseViewProjection;
+    // x: 1 when the surroundings are a picture (an HDRI), y: its turn round the vertical
+    // in radians, z: how brightly the surroundings light, w: unused.
+    float4 environment;
 };
+
+// The surroundings as a picture: the HDRI as it is (sharp, with its mips) and the same
+// blurred as a surface of rising roughness gathers it, one level for each fifth of
+// roughness from 0.2 to 1 (`environment_prefilter`). Bound at 3 and 4, with sampler 2.
+// Where the surroundings are a function, two pixels of no light stand in, unread.
+#define SCENE_ENVIRONMENT texture2d<float> radiance [[texture(3)]], texture2d<float> blurred [[texture(4)]], sampler around [[sampler(2)]]
+#define SCENE_ENV radiance, blurred, around
+#define SCENE_ENV_PARAMS texture2d<float> radiance, texture2d<float> blurred, sampler around
 
 struct ObjectUniforms {
     float4x4 model;
@@ -50,6 +62,9 @@ struct ObjectUniforms {
     float4 emission;
     float4 surface;    // index of refraction, softness, seed
     float4 volume;     // a cloud's density, coverage, fluffiness, drift
+    // x: 1 with a normal map, y: 1 with an ARM map, z: how many times its maps repeat,
+    // w: 1 when the ARM map gives the roughness, + 2 when it gives the metalness.
+    float4 maps;
 };
 
 struct SceneVertexIn {
@@ -148,10 +163,36 @@ vertex SceneVertex particle_vertex(SceneVertexIn in [[stage_in]], uint id [[inst
 }
 #endif
 
+// Where a direction lands on an equirectangular picture: across from the back (-z)
+// round through +x, down from straight up.
+static float2 scene_equirect(float3 direction) {
+    float3 d = scene_unit(direction, float3(0.0, 0.0, -1.0));
+    float across = atan2(d.x, -d.z) * (0.5 / M_PI_F) + 0.5;
+    float down = acos(clamp(d.y, -1.0, 1.0)) / M_PI_F;
+    return float2(across, down);
+}
+
 // The light that comes from a direction: sky above, ground below, and the lamps. A rough
 // surface gathers light from all round its direction, so for it everything is blurred:
 // the horizon softens and each lamp spreads out and dims by as much as it spreads.
-static float3 scene_surroundings(constant SceneUniforms &scene, float3 direction, float roughness) {
+// With an HDRI, the picture instead: sharp for a mirror, then its blurred levels.
+static float3 scene_surroundings(constant SceneUniforms &scene, SCENE_ENV_PARAMS, float3 direction, float roughness) {
+    if (scene.environment.x > 0.5) {
+        float turn = scene.environment.y;
+        float c = cos(turn), s = sin(turn);
+        float3 d = float3(c * direction.x + s * direction.z, direction.y, -s * direction.x + c * direction.z);
+        float2 at = scene_equirect(d);
+        float step_ = saturate(roughness) * 5.0;
+        float3 light;
+        if (step_ < 1.0) {
+            float3 sharp = radiance.sample(around, at, level(0.0)).rgb;
+            float3 soft = blurred.sample(around, at, level(0.0)).rgb;
+            light = mix(sharp, soft, step_);
+        } else {
+            light = blurred.sample(around, at, level(step_ - 1.0)).rgb;
+        }
+        return max(light, float3(0.0)) * scene.environment.z;
+    }
     float up = direction.y;
     float soft = mix(0.02, 1.0, roughness);
     float3 sky = mix(scene.horizon.rgb, scene.zenith.rgb, pow(saturate(up), mix(0.45, 1.0, roughness)));
@@ -163,8 +204,80 @@ static float3 scene_surroundings(constant SceneUniforms &scene, float3 direction
         float toward = dot(direction, scene.lampDirection[index].xyz);
         color += scene.lampColor[index].rgb * (wide / tight) * exp(wide * (toward - 1.0));
     }
-    return color;
+    return color * scene.environment.z;
 }
+
+#if !TANGO_TRACED  // one copy of these, in the library without rays
+struct BackdropVertex {
+    float4 position [[position]];
+    float2 clip;
+};
+
+// The surroundings behind everything: one triangle over the view, at the far plane.
+vertex BackdropVertex scene_backdrop_vertex(uint index [[vertex_id]]) {
+    float2 corner = float2((index << 1) & 2, index & 2) * 2.0 - 1.0;
+    BackdropVertex out;
+    out.position = float4(corner, 1.0, 1.0);
+    out.clip = corner;
+    return out;
+}
+
+fragment float4 scene_backdrop(BackdropVertex in [[stage_in]], constant SceneUniforms &scene [[buffer(1)]], SCENE_ENVIRONMENT) {
+    float4 far = scene.inverseViewProjection * float4(in.clip, 1.0, 1.0);
+    float3 way = scene_unit(far.xyz / max(abs(far.w), 1e-6) * sign(far.w) - scene.camera.xyz, float3(0.0, 0.0, -1.0));
+    return float4(scene_surroundings(scene, SCENE_ENV, way, 0.0) * scene.settings.x, 1.0);
+}
+
+// Blurs an HDRI as a surface of a roughness gathers it (GGX, the normal and the eye along
+// the way out), each sample read from a mip as wide as the share of the sphere it stands
+// for, so a few dozen samples do the work of thousands without speckle. Writes one level
+// of the blurred picture; settings: roughness, the source's width, its last mip.
+static float environment_radical(uint bits) {
+    bits = (bits << 16u) | (bits >> 16u);
+    bits = ((bits & 0x55555555u) << 1u) | ((bits & 0xAAAAAAAAu) >> 1u);
+    bits = ((bits & 0x33333333u) << 2u) | ((bits & 0xCCCCCCCCu) >> 2u);
+    bits = ((bits & 0x0F0F0F0Fu) << 4u) | ((bits & 0xF0F0F0F0u) >> 4u);
+    bits = ((bits & 0x00FF00FFu) << 8u) | ((bits & 0xFF00FF00u) >> 8u);
+    return float(bits) * 2.3283064365386963e-10;
+}
+
+kernel void environment_prefilter(texture2d<float> source [[texture(0)]],
+                                  texture2d<float, access::write> out [[texture(1)]],
+                                  constant float4 &settings [[buffer(0)]],
+                                  uint2 id [[thread_position_in_grid]]) {
+    if (id.x >= out.get_width() || id.y >= out.get_height()) { return; }
+    constexpr sampler pick(filter::linear, mip_filter::linear, s_address::repeat, t_address::clamp_to_edge);
+    float2 at = (float2(id) + 0.5) / float2(out.get_width(), out.get_height());
+    float across = (at.x - 0.5) * 2.0 * M_PI_F, down = at.y * M_PI_F;
+    float3 n = float3(sin(down) * sin(across), cos(down), -sin(down) * cos(across));
+    float3 up = abs(n.y) < 0.999 ? float3(0.0, 1.0, 0.0) : float3(1.0, 0.0, 0.0);
+    float3 x = normalize(cross(up, n)), y = cross(n, x);
+    float roughness = max(settings.x, 0.02);
+    float a = roughness * roughness, a2 = a * a;
+    float texel = 4.0 * M_PI_F / (settings.y * settings.y * 0.5);
+    float3 sum = float3(0.0);
+    float weight = 0.0;
+    const uint count = 96u;
+    for (uint index = 0u; index < count; index++) {
+        float2 xi = float2(float(index) / float(count), environment_radical(index));
+        float phi = 2.0 * M_PI_F * xi.x;
+        float cosTheta = sqrt((1.0 - xi.y) / (1.0 + (a2 - 1.0) * xi.y));
+        float sinTheta = sqrt(1.0 - cosTheta * cosTheta);
+        float3 h = x * (sinTheta * cos(phi)) + y * (sinTheta * sin(phi)) + n * cosTheta;
+        float3 l = 2.0 * dot(n, h) * h - n;
+        float nl = dot(n, l);
+        if (nl <= 0.0) { continue; }
+        float nh = saturate(dot(n, h));
+        float spread = nh * nh * (a2 - 1.0) + 1.0;
+        float pdf = a2 / (M_PI_F * spread * spread) * 0.25;
+        float share = 1.0 / (float(count) * pdf + 1e-4);
+        float lod = clamp(0.5 * log2(share / texel) + 1.0, 0.0, settings.z);
+        sum += source.sample(pick, scene_equirect(l), level(lod)).rgb * nl;
+        weight += nl;
+    }
+    out.write(float4(weight > 0.0 ? sum / weight : float3(0.0), 1.0), id);
+}
+#endif
 
 #if TANGO_TRACED
 using namespace raytracing;
@@ -334,7 +447,8 @@ fragment float4 cloud_fragment(SceneVertex in [[stage_in]],
                                constant ObjectUniforms &object [[buffer(2)]],
                                depth2d<float> solid [[texture(1)]],
                                texture3d<float> noise [[texture(2)]],
-                               sampler pick [[sampler(1)]]) {
+                               sampler pick [[sampler(1)]],
+                               SCENE_ENVIRONMENT) {
     // In the box's own space: from the eye, through this point of its near face.
     float4x4 toBox = transpose(object.normal);
     float3 eye = (toBox * float4(scene.camera.xyz, 1.0)).xyz;
@@ -366,8 +480,8 @@ fragment float4 cloud_fragment(SceneVertex in [[stage_in]],
     // Forward scattering for the silver lining, a little backward for the lit side.
     float phase = mix(cloud_phase(cosine, 0.65), cloud_phase(cosine, -0.2), 0.35);
     float sigma = 22.0 * max(object.volume.x, 0.0);
-    float3 sky = scene_surroundings(scene, float3(0.0, 1.0, 0.0), 1.0);
-    float3 ground = scene_surroundings(scene, float3(0.0, -1.0, 0.0), 1.0);
+    float3 sky = scene_surroundings(scene, SCENE_ENV, float3(0.0, 1.0, 0.0), 1.0);
+    float3 ground = scene_surroundings(scene, SCENE_ENV, float3(0.0, -1.0, 0.0), 1.0);
     float3 albedo = object.color.rgb;
 
     float through = 1.0;
@@ -480,7 +594,7 @@ kernel void cloud_noise(texture3d<float, access::write> out [[texture(0)]], uint
 // What a ray finds first among the things it may see (`mask`), lit as it is there: its
 // surroundings, the light unless something solid is in the way, the glows, a mirror of
 // its surroundings, and its own light. w is 0 when it finds nothing.
-static float4 scene_found(constant SceneUniforms &scene, instance_acceleration_structure structure,
+static float4 scene_found(constant SceneUniforms &scene, SCENE_ENV_PARAMS, instance_acceleration_structure structure,
                           const device TracedInstance *instances, float3 from, float3 direction,
                           float lift, float3 toLight, uint mask) {
     intersector<triangle_data, instancing> finder;
@@ -502,9 +616,9 @@ static float4 scene_found(constant SceneUniforms &scene, instance_acceleration_s
     float3 place = from + direction * hit.distance;
     float otherLit = saturate(dot(there, toLight));
     if (otherLit > 0.0 && scene_blocked(structure, place + there * lift, toLight, 1000.0, 1)) { otherLit = 0.0; }
-    float3 found = other.color.rgb * (1.0 - otherMetal) * (scene_surroundings(scene, there, 1.0) + scene.lightColor.rgb * otherLit / M_PI_F
+    float3 found = other.color.rgb * (1.0 - otherMetal) * (scene_surroundings(scene, SCENE_ENV, there, 1.0) + scene.lightColor.rgb * otherLit / M_PI_F
             + scene_glows(scene, place, there, saturate(other.surface.y)))
-        + mix(float3(0.04), other.color.rgb, otherMetal) * scene_surroundings(scene, reflect(direction, there), otherRough)
+        + mix(float3(0.04), other.color.rgb, otherMetal) * scene_surroundings(scene, SCENE_ENV, reflect(direction, there), otherRough)
         + other.emission.rgb;
     return float4(found, 1.0);
 }
@@ -518,13 +632,43 @@ fragment float4 SCENE_FRAGMENT(SceneVertex in [[stage_in]], bool front [[front_f
                                const device TracedInstance *instances [[buffer(4)]],
 #endif
                                texture2d<float> picture [[texture(0)]],
-                               sampler pictureSampler [[sampler(0)]]) {
+                               sampler pictureSampler [[sampler(0)]],
+                               SCENE_ENVIRONMENT,
+                               texture2d<float> bumps [[texture(5)]],
+                               texture2d<float> arm [[texture(6)]]) {
     float3 normal = scene_unit(in.normal, float3(0.0, 1.0, 0.0));
     if (!front) { normal = -normal; }
+    float2 uv = in.uv * object.maps.z;
+    if (object.maps.x > 0.5) {
+        // The normal map turns the normal within the surface's frame, found from how the
+        // place and the picture coordinates change across the pixel (Schüler's cotangent
+        // frame), so a shape or a model needs no tangents of its own. Metal's screen runs
+        // down, so `t` and `b` come out along -u and -v: red (along u) takes -t, and green,
+        // up the picture (OpenGL's convention), which is -v, takes b.
+        float3 dp1 = dfdx(in.world), dp2 = dfdy(in.world);
+        float2 duv1 = dfdx(uv), duv2 = dfdy(uv);
+        float3 dp2perp = cross(dp2, normal), dp1perp = cross(normal, dp1);
+        float3 t = dp2perp * duv1.x + dp1perp * duv2.x;
+        float3 b = dp2perp * duv1.y + dp1perp * duv2.y;
+        float most = max(dot(t, t), dot(b, b));
+        if (most > 1e-20) {
+            float scale = rsqrt(most);
+            float3 m = bumps.sample(pictureSampler, uv).xyz * 2.0 - 1.0;
+            normal = scene_unit(-t * scale * m.x + b * scale * m.y + normal * m.z, normal);
+        }
+    }
     float3 toEye = scene_unit(scene.camera.xyz - in.world, normal);
-    float3 base = object.color.rgb * picture.sample(pictureSampler, in.uv).rgb;
+    float3 base = object.color.rgb * picture.sample(pictureSampler, uv).rgb;
     float metalness = saturate(object.material.x);
     float roughness = clamp(object.material.y, 0.045, 1.0);
+    float occlusion = 1.0;
+    if (object.maps.y > 0.5) {
+        float3 packed = arm.sample(pictureSampler, uv).rgb;
+        uint from = uint(object.maps.w + 0.5);
+        if (from & 1u) { roughness = clamp(packed.g, 0.045, 1.0); }
+        if (from & 2u) { metalness = saturate(packed.b); }
+        occlusion = packed.r;
+    }
     float3 mirror = mix(float3(0.04), base, metalness);
     float3 matte = base * (1.0 - metalness);
     float facing = max(dot(normal, toEye), 1e-4);
@@ -547,7 +691,7 @@ fragment float4 SCENE_FRAGMENT(SceneVertex in [[stage_in]], bool front [[front_f
     // How much of the light arrives, and how much of its surroundings a surface sees.
     float shade = 1.0;
     float open = 1.0;
-    float3 seen = scene_surroundings(scene, reflect(-toEye, normal), roughness);
+    float3 seen = scene_surroundings(scene, SCENE_ENV, reflect(-toEye, normal), roughness);
 #if TANGO_TRACED
     if (scene.settings.y > 0.5) {
         // A ray starts a little off the surface, by more the further away it is seen
@@ -615,14 +759,14 @@ fragment float4 SCENE_FRAGMENT(SceneVertex in [[stage_in]], bool front [[front_f
         open = 1.0 - 0.85 * closed / 16.0;
         // A shiny surface mirrors the other things in the scene, lit as they are.
         if (roughness < 0.5) {
-            float4 found = scene_found(scene, structure, instances, from, reflect(-toEye, normal), lift, toLight, 0xFF);
+            float4 found = scene_found(scene, SCENE_ENV, structure, instances, from, reflect(-toEye, normal), lift, toLight, 0xFF);
             if (found.w > 0.0) { seen = mix(found.rgb, seen, smoothstep(0.25, 0.5, roughness)); }
         }
         // Through a clear thing, bent as it enters: the solid things behind it.
         if (transmission > 0.0) {
             float3 bent = refract(-toEye, normal, 1.0 / max(object.surface.x, 1.0));
             if (dot(bent, bent) < 0.25) { bent = reflect(-toEye, normal); }
-            float4 found = scene_found(scene, structure, instances, in.world - normal * lift, normalize(bent), lift, toLight, 1);
+            float4 found = scene_found(scene, SCENE_ENV, structure, instances, in.world - normal * lift, normalize(bent), lift, toLight, 1);
             if (found.w > 0.0) { through = found.rgb * base; throughCover = 1.0; }
         }
     }
@@ -658,7 +802,8 @@ fragment float4 SCENE_FRAGMENT(SceneVertex in [[stage_in]], bool front [[front_f
     float4 fit = roughness * float4(-1.0, -0.0275, -0.572, 0.022) + float4(1.0, 0.0425, 1.04, -0.04);
     float bend = min(fit.x * fit.x, exp2(-9.28 * facing)) * fit.x + fit.y;
     float2 weigh = float2(-1.04, 1.04) * bend + fit.zw;
-    float3 gathered = scene_surroundings(scene, normal, 1.0) * matte * open;
+    open *= occlusion;
+    float3 gathered = scene_surroundings(scene, SCENE_ENV, normal, 1.0) * matte * open;
     float3 mirrored = seen * (mirror * weigh.x + weigh.y) * mix(1.0, open, roughness);
 
     float3 glowing = matte * scene_glows(scene, in.world, normal, wrap);
