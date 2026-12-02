@@ -10,6 +10,9 @@ public enum AssistantProvider: String, CaseIterable, Identifiable, Sendable {
     case claude
     case openAI
     case gemini
+    /// One key for models from many makers, at openrouter.ai. The person chooses which of
+    /// its hundreds the menu offers (`ModelPickerView`).
+    case openRouter
     /// A server on this Mac or this network that speaks OpenAI's API: oMLX, Ollama, LM Studio.
     case local
 
@@ -20,6 +23,7 @@ public enum AssistantProvider: String, CaseIterable, Identifiable, Sendable {
         case .claude: "Claude"
         case .openAI: "OpenAI"
         case .gemini: "Gemini"
+        case .openRouter: "OpenRouter"
         case .local: "Local"
         }
     }
@@ -31,6 +35,7 @@ public enum AssistantProvider: String, CaseIterable, Identifiable, Sendable {
         case .claude: AIProvider.anthropic.rawValue
         case .openAI: AIProvider.openAI.rawValue
         case .gemini: AIKeys.gemini
+        case .openRouter: AIKeys.openRouter
         case .local: AIKeys.local
         }
     }
@@ -41,6 +46,7 @@ public enum AssistantProvider: String, CaseIterable, Identifiable, Sendable {
         case .claude: AIKeys.consoleURL(for: .anthropic)
         case .openAI: AIKeys.consoleURL(for: .openAI)
         case .gemini: URL(string: "https://aistudio.google.com/apikey")
+        case .openRouter: URL(string: "https://openrouter.ai/settings/keys")
         case .local: nil
         }
     }
@@ -52,7 +58,7 @@ public enum AssistantProvider: String, CaseIterable, Identifiable, Sendable {
         switch self {
         case .claude: .anthropic
         case .openAI: .responses
-        case .gemini, .local: .completions
+        case .gemini, .openRouter, .local: .completions
         }
     }
 
@@ -65,6 +71,7 @@ public enum AssistantProvider: String, CaseIterable, Identifiable, Sendable {
         case .claude: URL(string: "https://api.anthropic.com/v1")
         case .openAI: URL(string: "https://api.openai.com/v1")
         case .gemini: URL(string: "https://generativelanguage.googleapis.com/v1beta/openai")
+        case .openRouter: ModelCatalog.openRouterURL
         case .local: AssistantSettings.localURL(defaults)
         }
     }
@@ -76,11 +83,13 @@ public enum AssistantProvider: String, CaseIterable, Identifiable, Sendable {
     ) -> AssistantTransport? {
         guard let base = base ?? model.provider.baseURL() else { return nil }
         let modelID = model.provider == .claude && model.rawValue.isEmpty ? AIRequest.claudeOpus : model.rawValue
-        return ChatTransport(ChatTransport.Config(
+        var config = ChatTransport.Config(
             name: model.provider == .local ? "The local model" : model.provider.name, base: base, key: key,
             model: modelID, sendsPictures: seesPictures, sendsEffort: model.provider != .local,
             sendsFast: model.provider == .openAI || model.provider == .claude, dialect: model.provider.dialect
-        ))
+        )
+        if model.provider == .openRouter { config.follow(AssistantSettings.openRouterModel(model.rawValue)) }
+        return ChatTransport(config)
     }
 
     /// What a line to this model was opened with that only a new line can change: for Claude,
@@ -117,7 +126,7 @@ public enum AssistantProvider: String, CaseIterable, Identifiable, Sendable {
             )
             transport.currentKey = keyFor
             return transport
-        case .openAI, .gemini, .local:
+        case .openAI, .gemini, .openRouter, .local:
             var problem: String?
             if provider != .local, key == nil {
                 problem = "Add \(provider == .openAI ? "an" : "a") \(provider.name) API key in Settings (Command-comma), then send your message again."
@@ -126,18 +135,31 @@ public enum AssistantProvider: String, CaseIterable, Identifiable, Sendable {
             if base == nil { problem = "The local server's address in Settings (Command-comma) is not one that can be reached." }
             // A key taken from oMLX goes to oMLX only.
             let keyFor = { provider == .local ? AssistantSettings.localKey(for: base, keys: keys, defaults: defaults) : keys.key(account: provider.keyAccount) }
-            let transport = ChatTransport(
-                ChatTransport.Config(
-                    name: provider == .local ? "The local model" : provider.name,
-                    base: base ?? URL(string: "http://localhost")!, key: keyFor(), model: model.rawValue,
-                    sendsPictures: provider != .local || AssistantSettings.localSeesPictures(defaults),
-                    sendsEffort: provider != .local, sendsFast: provider == .openAI, dialect: provider.dialect
-                ),
-                problem: problem
+            var config = ChatTransport.Config(
+                name: provider == .local ? "The local model" : provider.name,
+                base: base ?? URL(string: "http://localhost")!, key: keyFor(), model: model.rawValue,
+                sendsPictures: provider != .local || AssistantSettings.localSeesPictures(defaults),
+                sendsEffort: provider != .local, sendsFast: provider == .openAI, dialect: provider.dialect
             )
+            if provider == .openRouter { config.follow(AssistantSettings.openRouterModel(model.rawValue, defaults)) }
+            let transport = ChatTransport(config, problem: problem)
             transport.currentKey = keyFor
             return transport
         }
+    }
+}
+
+extension ChatTransport.Config {
+    /// What OpenRouter said of a model when it was chosen: one it says cannot see is not sent
+    /// pictures, one that does not think is not given a level, one that cannot call tools is
+    /// not sent them, and one that names its levels gets the nearest. A model never described
+    /// (named on the command line) is assumed able.
+    mutating func follow(_ model: CatalogModel?) {
+        guard let model else { return }
+        if model.vision == false { sendsPictures = false }
+        if model.reasoning == false { sendsEffort = false }
+        if model.tools == false { sendsTools = false }
+        efforts = model.efforts
     }
 }
 
@@ -153,6 +175,12 @@ enum AssistantSettings {
     /// The models the local server listed when it was last asked, so the menu has them
     /// without asking again.
     static let localModelsKey = "assistantLocalModels"
+    /// The local server's models the person took out of the menu, one per line. A model the
+    /// server lists later is in the menu until taken out.
+    static let localHiddenModelsKey = "assistantLocalHiddenModels"
+    /// The OpenRouter models the menu offers, as JSON (`[CatalogModel]`), with what OpenRouter
+    /// said of each when it was chosen.
+    static let openRouterModelsKey = "assistantOpenRouterModels"
     /// The model the last chat was given, as `Model.id`.
     static let modelKey = "assistantModel"
     /// Whether answers are asked for fast, and whether the assistant may hand work to
@@ -226,6 +254,33 @@ enum AssistantSettings {
         lines.split(separator: "\n").map(String.init)
     }
 
+    /// The local models the menu offers: those listed, less those taken out.
+    static func shownLocalModels(listed: String, hidden: String) -> [String] {
+        let hidden = Set(models(in: hidden))
+        return models(in: listed).filter { !hidden.contains($0) }
+    }
+
+    static func shownLocalModels(_ defaults: UserDefaults = .standard) -> [String] {
+        shownLocalModels(listed: defaults.string(forKey: localModelsKey) ?? "", hidden: defaults.string(forKey: localHiddenModelsKey) ?? "")
+    }
+
+    static func openRouterModels(_ defaults: UserDefaults = .standard) -> [CatalogModel] {
+        catalog(in: defaults.string(forKey: openRouterModelsKey) ?? "")
+    }
+
+    static func openRouterModel(_ id: String, _ defaults: UserDefaults = .standard) -> CatalogModel? {
+        openRouterModels(defaults).first { $0.id == id }
+    }
+
+    /// Chosen models kept as text, so a view can follow them with `AppStorage`.
+    static func catalog(in text: String) -> [CatalogModel] {
+        (try? JSONDecoder().decode([CatalogModel].self, from: Data(text.utf8))) ?? []
+    }
+
+    static func text(of catalog: [CatalogModel]) -> String {
+        (try? JSONEncoder().encode(catalog)).flatMap { String(data: $0, encoding: .utf8) } ?? "[]"
+    }
+
     /// The local server's address, when what was typed is an http(s) address with a host.
     static func localURL(_ defaults: UserDefaults = .standard) -> URL? {
         url(from: defaults.string(forKey: localURLKey) ?? localPresets[0].url)
@@ -240,9 +295,23 @@ enum AssistantSettings {
         return url.path.isEmpty ? url.appendingPathComponent("v1") : url
     }
 
-    /// The model a new chat starts with: the last one chosen, or Opus.
+    /// The model a new chat starts with: the last one chosen, or Opus. An OpenRouter or local
+    /// model since taken out of the menu gives way to the first its provider still offers, so
+    /// a chat never starts on a model the person removed (and on none of what was said of it).
     static func model(_ defaults: UserDefaults = .standard) -> AssistantSession.Model {
-        defaults.string(forKey: modelKey).flatMap(AssistantSession.Model.init(stored:)) ?? .opus
+        let remembered = defaults.string(forKey: modelKey).flatMap(AssistantSession.Model.init(stored:)) ?? .opus
+        guard [.openRouter, .local].contains(remembered.provider) else { return remembered }
+        let offered = AssistantSession.Model.models(for: remembered.provider, defaults: defaults)
+        return offered.contains(remembered) ? remembered : offered.first ?? .opus
+    }
+
+    /// Whether the model takes a thinking level: not a local one, nor one OpenRouter says does not think.
+    static func thinks(_ model: AssistantSession.Model, openRouterModels: [CatalogModel]) -> Bool {
+        switch model.provider {
+        case .local: false
+        case .openRouter: openRouterModels.first { $0.id == model.rawValue }?.reasoning != false
+        default: true
+        }
     }
 
     static func remember(_ model: AssistantSession.Model, in defaults: UserDefaults = .standard) {
@@ -284,7 +353,8 @@ extension AssistantSession {
             case .claude: allCases
             case .openAI: openAI
             case .gemini: gemini
-            case .local: models(listed: AssistantSettings.localModels(defaults))
+            case .openRouter: AssistantSettings.openRouterModels(defaults).map { Model(.openRouter, $0.id) }
+            case .local: models(listed: AssistantSettings.shownLocalModels(defaults))
             }
         }
 
@@ -293,12 +363,16 @@ extension AssistantSession {
         public var id: String { "\(provider.rawValue):\(rawValue)" }
 
         public var title: String {
+            // OpenRouter's ids carry their maker (`z-ai/glm-5.4`); the menu shows its name.
+            if provider == .openRouter {
+                return AssistantSettings.openRouterModel(rawValue)?.name ?? CatalogModel.shortName(of: rawValue)
+            }
             guard provider == .claude else { return rawValue }
             return self == .standard ? "Default" : Self.name(of: rawValue)
         }
 
         /// A model as the command line names it: `fable`, `opus`, `sonnet` or `haiku` for
-        /// Claude's, and `openai:<id>`, `gemini:<id>` or `local:<id>` for anyone else's.
+        /// Claude's, and `openai:<id>`, `gemini:<id>`, `openrouter:<id>` or `local:<id>` for anyone else's.
         public init?(named name: String) {
             if let colon = name.firstIndex(of: ":") {
                 let id = String(name[name.index(after: colon)...])
@@ -309,6 +383,7 @@ extension AssistantSession {
                     self = match
                 case "openai": self = Model(.openAI, id)
                 case "gemini", "google": self = Model(.gemini, id)
+                case "openrouter": self = Model(.openRouter, id)
                 case "local": self = Model(.local, id)
                 default: return nil
                 }

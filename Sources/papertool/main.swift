@@ -58,10 +58,16 @@ func papertoolTransport(for model: AssistantSession.Model, arguments: [String]) 
     let key: String? = switch model.provider {
     case .openAI: environment["OPENAI_API_KEY"]
     case .gemini: environment["GEMINI_API_KEY"]
+    case .openRouter: environment["OPENROUTER_API_KEY"]
     default: environment["LOCAL_API_KEY"]
     }
     if model.provider != .local, key == nil {
-        fail("Set \(model.provider == .openAI ? "OPENAI_API_KEY" : "GEMINI_API_KEY") to use \(model.provider.name)")
+        let variable = switch model.provider {
+        case .openAI: "OPENAI_API_KEY"
+        case .openRouter: "OPENROUTER_API_KEY"
+        default: "GEMINI_API_KEY"
+        }
+        fail("Set \(variable) to use \(model.provider.name)")
     }
     var base: URL?
     if let address = option("--base-url", in: arguments) {
@@ -466,8 +472,9 @@ case "editor":
 case "assistant":
     // One request to the assistant without the app: prints the conversation and, with
     // --out, saves what it built. Claude uses the login on this Mac; --model openai:<id>,
-    // gemini:<id> or local:<id> asks someone else, with the key in OPENAI_API_KEY or
-    // GEMINI_API_KEY and, for a local server, its address in --base-url.
+    // gemini:<id>, openrouter:<id> or local:<id> asks someone else, with the key in
+    // OPENAI_API_KEY, GEMINI_API_KEY or OPENROUTER_API_KEY and, for a local server, its
+    // address in --base-url.
     guard arguments.count >= 3 else { fail("assistant needs a document and a request") }
     _ = NSApplication.shared
     let store = makeStore(loadDocument(arguments[1]))

@@ -55,6 +55,8 @@ struct WelcomeView: View {
 
     @AppStorage(AssistantSettings.claudeUsesKeyKey) private var claudeUsesKey = false
     @AppStorage(AssistantSettings.localModelsKey) private var localModelsRaw = ""
+    @AppStorage(AssistantSettings.localHiddenModelsKey) private var localHiddenRaw = ""
+    @AppStorage(AssistantSettings.openRouterModelsKey) private var openRouterRaw = ""
 
     @State private var browseMode: BrowseMode = .all
     @State private var hoveredMode: BrowseMode?
@@ -77,7 +79,8 @@ struct WelcomeView: View {
             hasKey: { AIKeys.shared.hasKey(account: $0) },
             claudeUsesKey: claudeUsesKey,
             claudeAccountReady: claudeAccountReady,
-            localModels: AssistantSettings.models(in: localModelsRaw),
+            localModels: AssistantSettings.shownLocalModels(listed: localModelsRaw, hidden: localHiddenRaw),
+            openRouterModels: AssistantSettings.catalog(in: openRouterRaw).map(\.id),
             rememberedModel: AssistantSettings.model()
         )
     }
@@ -432,7 +435,8 @@ struct WelcomeView: View {
         let status = aiStatus
         guard status.isAvailable else { return }
         if !status.readyProviders.contains(selectedModel.provider)
-            || (selectedModel.provider == .local && !status.localModels.contains(selectedModel.rawValue)) {
+            || (selectedModel.provider == .local && !status.localModels.contains(selectedModel.rawValue))
+            || (selectedModel.provider == .openRouter && !status.openRouterModels.contains(selectedModel.rawValue)) {
             selectedModel = status.preferredModel
         }
     }

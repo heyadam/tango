@@ -81,6 +81,9 @@ struct AssistantComposer: View {
 
     /// The local server's models, followed here so the menu has them as soon as Settings lists them.
     @AppStorage(AssistantSettings.localModelsKey) private var localModels = ""
+    @AppStorage(AssistantSettings.localHiddenModelsKey) private var hiddenLocalModels = ""
+    /// The OpenRouter models chosen in Settings, followed the same way.
+    @AppStorage(AssistantSettings.openRouterModelsKey) private var openRouterModels = ""
     @State private var highlighted = 0
     /// Shown the first time something that costs more is switched on.
     @State private var saysCost = false
@@ -247,7 +250,7 @@ struct AssistantComposer: View {
             .fixedSize()
             .help("Who answers. Changing the model starts a new chat.")
 
-            if session.model.provider != .local {
+            if AssistantSettings.thinks(session.model, openRouterModels: AssistantSettings.catalog(in: openRouterModels)) {
                 Menu {
                     Picker("Thinking", selection: $session.effort) {
                         ForEach(AssistantSession.Effort.allCases) { effort in
@@ -377,13 +380,20 @@ struct AssistantComposer: View {
 
     /// What the menu offers of one provider: its models, or the way to set it up.
     @ViewBuilder private func models(of provider: AssistantProvider) -> some View {
-        let models = provider == .local
-            ? AssistantSession.Model.models(listed: AssistantSettings.models(in: localModels))
-            : AssistantSession.Model.models(for: provider)
+        let models: [AssistantSession.Model] = switch provider {
+        case .local:
+            AssistantSession.Model.models(listed: AssistantSettings.shownLocalModels(listed: localModels, hidden: hiddenLocalModels))
+        case .openRouter:
+            AssistantSettings.catalog(in: openRouterModels).map { AssistantSession.Model(.openRouter, $0.id) }
+        default:
+            AssistantSession.Model.models(for: provider)
+        }
         if provider == .local, models.isEmpty {
-            Button("Set Up a Local Server…", action: showAISettings)
-        } else if [.openAI, .gemini].contains(provider), !AIKeys.shared.hasKey(account: provider.keyAccount) {
+            Button(AssistantSettings.models(in: localModels).isEmpty ? "Set Up a Local Server…" : "Choose Local Models…", action: showAISettings)
+        } else if [.openAI, .gemini, .openRouter].contains(provider), !AIKeys.shared.hasKey(account: provider.keyAccount) {
             Button("Add a Key in Settings…", action: showAISettings)
+        } else if provider == .openRouter, models.isEmpty {
+            Button("Choose OpenRouter Models…", action: showAISettings)
         } else {
             ForEach(models) { model in
                 Toggle(model.title, isOn: Binding(
