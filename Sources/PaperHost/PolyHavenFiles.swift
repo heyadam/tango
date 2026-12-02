@@ -86,7 +86,8 @@ public final class PolyHavenFiles {
             normal: names.normal.flatMap { file($0, assets: assets) },
             arm: names.arm.flatMap { file($0, assets: assets) }
         )
-        if fetches, found.all.isEmpty { fetch(Job(name: name, kind: kind)) }
+        // A model's download brings its maps too: they are not asked for twice.
+        if fetches, found.all.isEmpty, !inFlight.contains(Job(name: name, kind: .model)) { fetch(Job(name: name, kind: kind)) }
         return found
     }
 

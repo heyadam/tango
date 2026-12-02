@@ -3,6 +3,7 @@ import Foundation
 import ModelIO
 import PaperEngine
 import PaperModel
+import PaperRender
 import Synchronization
 import Testing
 @testable import PaperHost
@@ -218,5 +219,50 @@ import Testing
             at = start + size
         }
         return found
+    }
+}
+
+/// A host's renderer finds a Poly Haven model, HDRI and texture through `SceneAssetClient`:
+/// nothing until the files arrive, then the files; and only a host that fetches asks.
+@Suite(.serialized) struct SceneAssetClientTests {
+    @Test func aRendererFindsPolyHavenFilesOnceTheyArrive() async throws {
+        let shared = PolyHavenFiles.shared
+        let before = (shared.folder, shared.transport)
+        defer { (shared.folder, shared.transport) = before }
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("tango-polyhaven-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let hdr = Data("#?RADIANCE\n\n-Y 1 +X 1\n".utf8) + Data([128, 128, 128, 129])
+        let color = Data("color".utf8)
+        let web = PolyHavenFilesTests.FakeWeb([
+            "https://api.polyhaven.com/files/glow": PolyHavenFilesTests.listing([
+                "hdri": ["1k": ["hdr": PolyHavenFilesTests.entry("glow.hdr", hdr)]],
+                "Diffuse": ["1k": ["jpg": PolyHavenFilesTests.entry("glow_diff.jpg", color)]],
+            ]),
+            "https://dl.polyhaven.org/file/ph-assets/glow.hdr": hdr,
+            "https://dl.polyhaven.org/file/ph-assets/glow_diff.jpg": color,
+        ])
+        shared.folder = folder
+        shared.transport = web.transport
+
+        let quiet = LayerRenderer()
+        SceneAssetClient(assets: { [:] }, fetches: false).attach(to: quiet)
+        #expect(quiet.environmentURL?("polyhaven:glow@1k") == nil)
+        #expect(web.asked.withLock { $0 }.isEmpty)
+
+        let renderer = LayerRenderer()
+        SceneAssetClient(assets: { [:] }, fetches: true).attach(to: renderer)
+        #expect(renderer.environmentURL?("polyhaven:glow@1k") == nil)
+        #expect(renderer.textureFiles?("polyhaven:glow@1k")?.all.isEmpty == true)
+        let name = try #require(PolyHaven.Name("polyhaven:glow@1k"))
+        for _ in 0..<400 where shared.isFetching(name, as: .hdri) || shared.isFetching(name, as: .texture) {
+            try? await Task.sleep(for: .milliseconds(5))
+        }
+        #expect(renderer.environmentURL?("polyhaven:glow@1k")?.lastPathComponent == "web.polyhaven.glow.1k.hdr")
+        #expect(renderer.textureFiles?("polyhaven:glow@1k")?.baseColor?.lastPathComponent == "web.polyhaven.glow.1k.diff.jpg")
+        // A document's own asset by its name, as before.
+        let own = LayerRenderer()
+        SceneAssetClient(assets: { ["paint.png": color] }, fetches: false).attach(to: own)
+        #expect(own.textureFiles?("paint.png")?.baseColor != nil)
+        #expect(own.modelURL?("nothing.usdz") == nil)
     }
 }

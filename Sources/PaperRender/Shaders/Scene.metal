@@ -62,6 +62,9 @@ struct ObjectUniforms {
     float4 emission;
     float4 surface;    // index of refraction, softness, seed
     float4 volume;     // a cloud's density, coverage, fluffiness, drift
+    // x: 1 with a normal map, y: 1 with an ARM map, z: how many times its maps repeat,
+    // w: 1 when the ARM map gives the roughness, + 2 when it gives the metalness.
+    float4 maps;
 };
 
 struct SceneVertexIn {
@@ -630,13 +633,41 @@ fragment float4 SCENE_FRAGMENT(SceneVertex in [[stage_in]], bool front [[front_f
 #endif
                                texture2d<float> picture [[texture(0)]],
                                sampler pictureSampler [[sampler(0)]],
-                               SCENE_ENVIRONMENT) {
+                               SCENE_ENVIRONMENT,
+                               texture2d<float> bumps [[texture(5)]],
+                               texture2d<float> arm [[texture(6)]]) {
     float3 normal = scene_unit(in.normal, float3(0.0, 1.0, 0.0));
     if (!front) { normal = -normal; }
+    float2 uv = in.uv * object.maps.z;
+    if (object.maps.x > 0.5) {
+        // The normal map turns the normal within the surface's frame, found from how the
+        // place and the picture coordinates change across the pixel (Schüler's cotangent
+        // frame), so a shape or a model needs no tangents of its own. Green is up the
+        // picture (OpenGL's convention), along its coordinates' second axis.
+        float3 dp1 = dfdx(in.world), dp2 = dfdy(in.world);
+        float2 duv1 = dfdx(uv), duv2 = dfdy(uv);
+        float3 dp2perp = cross(dp2, normal), dp1perp = cross(normal, dp1);
+        float3 t = dp2perp * duv1.x + dp1perp * duv2.x;
+        float3 b = dp2perp * duv1.y + dp1perp * duv2.y;
+        float most = max(dot(t, t), dot(b, b));
+        if (most > 1e-20) {
+            float scale = rsqrt(most);
+            float3 m = bumps.sample(pictureSampler, uv).xyz * 2.0 - 1.0;
+            normal = scene_unit(t * scale * m.x + b * scale * m.y + normal * m.z, normal);
+        }
+    }
     float3 toEye = scene_unit(scene.camera.xyz - in.world, normal);
-    float3 base = object.color.rgb * picture.sample(pictureSampler, in.uv).rgb;
+    float3 base = object.color.rgb * picture.sample(pictureSampler, uv).rgb;
     float metalness = saturate(object.material.x);
     float roughness = clamp(object.material.y, 0.045, 1.0);
+    float occlusion = 1.0;
+    if (object.maps.y > 0.5) {
+        float3 packed = arm.sample(pictureSampler, uv).rgb;
+        uint from = uint(object.maps.w + 0.5);
+        if (from & 1u) { roughness = clamp(packed.g, 0.045, 1.0); }
+        if (from & 2u) { metalness = saturate(packed.b); }
+        occlusion = packed.r;
+    }
     float3 mirror = mix(float3(0.04), base, metalness);
     float3 matte = base * (1.0 - metalness);
     float facing = max(dot(normal, toEye), 1e-4);
@@ -770,6 +801,7 @@ fragment float4 SCENE_FRAGMENT(SceneVertex in [[stage_in]], bool front [[front_f
     float4 fit = roughness * float4(-1.0, -0.0275, -0.572, 0.022) + float4(1.0, 0.0425, 1.04, -0.04);
     float bend = min(fit.x * fit.x, exp2(-9.28 * facing)) * fit.x + fit.y;
     float2 weigh = float2(-1.04, 1.04) * bend + fit.zw;
+    open *= occlusion;
     float3 gathered = scene_surroundings(scene, SCENE_ENV, normal, 1.0) * matte * open;
     float3 mirrored = seen * (mirror * weigh.x + weigh.y) * mix(1.0, open, roughness);
 

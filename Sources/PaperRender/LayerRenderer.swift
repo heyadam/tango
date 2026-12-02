@@ -101,6 +101,10 @@ public final class LayerRenderer {
     /// HDRI or a `.hdr` asset. Without one, or until its file is here, the scene stands in
     /// the Studio.
     public var environmentURL: ((String) -> URL?)?
+    /// Finds the maps a scene object's Texture names (a Poly Haven texture's three, or a
+    /// picture asset as its color), and those of a Poly Haven model. Without one, or until
+    /// its files are here, the object has its own color.
+    public var textureFiles: ((String) -> PolyHaven.TextureSet<URL>?)?
     /// Whether videos are played, with sound, as in the Viewer. Otherwise each frame shows
     /// the picture at the playhead, made at once from the file, and a video from the web
     /// shows a placeholder: pictures made this way are the same every time and never
@@ -305,12 +309,29 @@ public final class LayerRenderer {
             stamp.combine(object.id)
             stamp.combine(url)
         }
+        // Each object's maps: its own texture's, or a Poly Haven model's bumps and finish
+        // (its color is in its file).
+        var materials: [String: PolyHaven.TextureSet<URL>] = [:]
+        for object in scene.objects where object.shape != .cloud {
+            var files: PolyHaven.TextureSet<URL>?
+            if let name = object.textureName {
+                files = textureFiles?(name)
+            } else if object.shape == .model || object.shape == .particles, let name = object.modelName, PolyHaven.Name(name) != nil {
+                files = textureFiles?(name).map { PolyHaven.TextureSet(normal: $0.normal, arm: $0.arm) }
+            }
+            guard let files, !files.all.isEmpty else { continue }
+            materials[object.id] = files
+            stamp.combine(object.id)
+            stamp.combine(files)
+        }
         var environment: SceneEnvironment?
         if let name = scene.environmentFile, let url = environmentURL?(name) {
             environment = SceneRendering.shared?.environments.environment(at: url)
             stamp.combine(url)
         }
-        surface.draw(scene, size: size, scale: contentsScale, models: stamp.finalize(), synchronous: synchronous, environment: environment) { [models] object in
+        surface.draw(scene, size: size, scale: contentsScale, models: stamp.finalize(), synchronous: synchronous, environment: environment,
+            maps: { object in materials[object.id].flatMap { SceneRendering.shared?.textures.maps($0) } }
+        ) { [models] object in
             files[object.id].flatMap { models?.model(at: $0).parts } ?? []
         }
     }

@@ -70,6 +70,8 @@ final class SceneRendering {
     /// What reads model files, for every renderer: a file is read once however many
     /// views, screens and windows show it.
     private(set) lazy var models = SceneModels(device: compiler.device)
+    /// Materials' maps, read once for every renderer.
+    private(set) lazy var textures = SceneTextures(device: compiler.device)
     /// HDRIs, read and blurred once for every renderer.
     private(set) lazy var environments = SceneEnvironments(compiler: compiler, library: library)
     /// The surroundings drawn behind everything (`backdrop`).
@@ -405,6 +407,9 @@ final class SceneRendering {
         var surface = SIMD4<Float>(1.45, 0, 0, 0)
         /// A cloud's density, coverage, fluffiness and drift.
         var volume = SIMD4<Float>(repeating: 0)
+        /// x: 1 with a normal map, y: 1 with an ARM map, z: how many times its maps
+        /// repeat, w: 1 when the ARM map gives the roughness, + 2 the metalness.
+        var maps = SIMD4<Float>(0, 0, 1, 0)
 
         /// Whether it hides what is behind it wholly: it is drawn first, and rays stop at it.
         var isSolid: Bool { material.z >= 0.999 && material.w <= 0.001 && surface.y <= 0.001 }
@@ -551,6 +556,9 @@ struct ScenePart {
     var metalness: Float?
     var roughness: Float?
     var picture: MTLTexture?
+    /// Its normal map, and its ambient occlusion, roughness and metalness (red, green, blue).
+    var normalMap: MTLTexture?
+    var armMap: MTLTexture?
     /// Whether it has one face only (a plane), so that its back is seen too.
     var isOpen = false
 }
@@ -602,6 +610,7 @@ final class SceneSurface {
     func draw(
         _ scene: SceneUse, size: CGSize, scale: CGFloat, models: Int = 0, synchronous: Bool = true,
         environment: SceneEnvironment? = nil,
+        maps: (SceneObject) -> SceneMaterialMaps? = { _ in nil },
         parts: (SceneObject) -> [ScenePart] = { _ in [] }
     ) {
         // With rays every pixel costs a few dozen of them, so a traced scene is drawn with at
@@ -654,7 +663,7 @@ final class SceneSurface {
             let drawnBefore = draws.count
             let made: [ScenePart]
             let count = object.shape == .particles ? SceneRendering.ParticleUniforms.count(of: object) : 0
-            if object.shape == .model || (object.shape == .particles && object.model != nil) {
+            if object.shape == .model || (object.shape == .particles && object.modelName != nil) {
                 made = parts(object)
             } else if object.shape == .cloud {
                 made = rendering.geometry(for: .box).map { [ScenePart(geometry: $0)] } ?? []
@@ -664,13 +673,27 @@ final class SceneSurface {
             } else {
                 made = rendering.geometry(for: object.shape).map { [ScenePart(geometry: $0, isOpen: object.shape == .plane)] } ?? []
             }
-            for part in made {
+            let material = object.shape == .cloud ? nil : maps(object)
+            // A texture of its own covers it whole: its color is tinted by a stored Color.
+            let textured = material?.baseColor != nil
+            for var part in made {
+                if let material {
+                    if let picture = material.baseColor {
+                        part.picture = picture
+                        part.color = SIMD3(1, 1, 1)
+                    }
+                    part.normalMap = material.normal ?? part.normalMap
+                    part.armMap = material.arm ?? part.armMap
+                }
                 // An emitter's copies are placed in the object's own space: a model's fitting
                 // and its parts' places belong to each copy, not to the box they are spread in.
                 let model = object.shape == .particles ? placement : placement * part.transform
                 // What is set on the object wins over what a file says; a shape has only the object's.
                 let color = object.values["color"].map { SceneRendering.linear($0.colorValue) }
                     ?? part.color ?? SceneRendering.linear(object.value("color").colorValue)
+                // A map gives the roughness and metalness unless they are set on the object.
+                let fromMap: Float = part.armMap == nil ? 0
+                    : (object.values["roughness"] == nil ? 1 : 0) + (object.values["metalness"] == nil ? 2 : 0)
                 let metalness = object.values["metalness"].map { SceneRendering.clamp($0.numberValue, 0, 1) }
                     ?? part.metalness ?? SceneRendering.clamp(object.number("metalness"), 0, 1)
                 let roughness = object.values["roughness"].map { SceneRendering.clamp($0.numberValue, 0, 1) }
@@ -679,18 +702,22 @@ final class SceneSurface {
                 let glow = (object.values["emissionColor"].map { SceneRendering.linear($0.colorValue) } ?? color) * strength
                 let opacity = SceneRendering.clamp(object.number("opacity"), 0, 1)
                 let transmission = SceneRendering.clamp(object.number("transmission"), 0, 1)
-                let own = SceneRendering.ObjectUniforms(
+                var own = SceneRendering.ObjectUniforms(
                     model: model, normal: model.inverse.transpose,
                     color: SIMD4(color, 1), material: SIMD4(metalness, roughness, opacity, transmission), emission: SIMD4(glow, 0),
                     surface: SIMD4(SceneRendering.clamp(object.number("ior"), 1, 3), SceneRendering.clamp(object.number("softness"), 0, 1), 0, 0)
+                )
+                own.maps = SIMD4(
+                    part.normalMap == nil ? 0 : 1, part.armMap == nil ? 0 : 1,
+                    SceneRendering.clamp(object.number("textureScale"), 0.001, 1000), fromMap
                 )
                 // Nothing of it shows: nothing to draw.
                 guard opacity > 0 else { continue }
                 // A size of nothing has no inverse: there is nothing to draw of it either.
                 guard (0..<4).allSatisfy({ column in (0..<4).allSatisfy { own.normal[column][$0].isFinite && own.model[column][$0].isFinite } }) else { continue }
-                // A color set on the object replaces the file's, its picture included.
-                var part = part
-                if object.values["color"] != nil { part.picture = nil }
+                // A color set on the object replaces the file's, its picture included; a
+                // texture's it tints.
+                if object.values["color"] != nil, !textured { part.picture = nil }
                 if object.shape == .particles {
                     var copies = SceneRendering.ParticleUniforms(object)
                     copies.part = part.transform
@@ -829,6 +856,8 @@ final class SceneSurface {
             encoder.setVertexBytes(&own, length: MemoryLayout<SceneRendering.ObjectUniforms>.stride, index: 2)
             encoder.setFragmentBytes(&own, length: MemoryLayout<SceneRendering.ObjectUniforms>.stride, index: 2)
             encoder.setFragmentTexture(item.part.picture ?? rendering.white, index: 0)
+            encoder.setFragmentTexture(item.part.normalMap ?? rendering.white, index: 5)
+            encoder.setFragmentTexture(item.part.armMap ?? rendering.white, index: 6)
             encoder.setVertexBuffer(item.part.geometry.vertices, offset: 0, index: 0)
             encoder.drawIndexedPrimitives(
                 type: .triangle, indexCount: item.part.geometry.indexCount, indexType: .uint32,
