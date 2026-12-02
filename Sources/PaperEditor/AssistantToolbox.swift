@@ -1651,17 +1651,21 @@ public struct AssistantToolbox {
             guard store.scope == nil else { throw Problem("Cannot change device size while editing inside a component.") }
             if let named = operation["device"] as? String, !named.isEmpty {
                 let wanted = named.lowercased()
-                guard let template = DeviceTemplate.all.first(where: {
-                    $0.name.lowercased() == wanted || $0.id.lowercased() == wanted || $0.name.lowercased().contains(wanted)
-                }) else {
+                if wanted == "resizable" || wanted == "resizeable" {
+                    store.setResizable()
+                } else if let template = DeviceTemplate.named(wanted) {
+                    store.setDevice(template)
+                } else {
                     let known = DeviceTemplate.all.map(\.name).joined(separator: ", ")
-                    throw Problem("Unknown device \"\(named)\". Devices: \(known), or pass width and height.")
+                    throw Problem("Unknown device \"\(named)\". Devices: \(known), Resizable, or pass width and height.")
                 }
-                store.setDevice(template)
             } else if let w = Self.number(operation["width"]), let h = Self.number(operation["height"]), w > 0, h > 0 {
-                store.apply("Resize Screen") { $0.screen.set(.size, .size(Size2(width: w, height: h))) }
+                store.apply("Resize Screen") {
+                    $0.screen.set(.size, .size(Size2(width: w, height: h)))
+                    $0.resizable = false
+                }
             } else {
-                throw Problem("Give \"device\" (such as \"iPhone 18 Pro\" or \"Desktop\") or \"width\" and \"height\".")
+                throw Problem("Give \"device\" (such as \"iPhone 18 Pro\" or \"MacBook Pro\") or \"width\" and \"height\".")
             }
 
         case "set_preview_screen":

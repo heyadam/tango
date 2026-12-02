@@ -35,6 +35,11 @@ final class ViewerPanelController: NSObject, NSWindowDelegate {
     private weak var host: NSWindow?
     private var wantsShown = true
     private var artboardSize = Size2(width: 390, height: 844)
+    /// Whether the window was last resizable (`isResizable`).
+    private var wasResizable = false
+    /// How many of the window's own size changes are under way (fitting, placing, keeping
+    /// it on screen), which are not the person resizing it.
+    private var arranging = 0
     private var hasPlaced = false
     /// How many times in a row the Viewer has waited for its document window to appear.
     private(set) var visibilityRetries = 0
@@ -105,6 +110,10 @@ final class ViewerPanelController: NSObject, NSWindowDelegate {
         document: PaperModel.Document, restartToken: Int, shown: Bool, slots: [ViewerSlot] = [], tools: Bool = false,
         highlight: Set<LayerID> = []
     ) {
+        // Resizable: the window writes the screen's size as it is dragged, and an update
+        // can arrive after the next step with a size already passed. The store's document is
+        // the latest, so the window never snaps back to an older size mid-drag.
+        let document = isResizable ? store.runtimeDocument : document
         viewer.update(document: document, restartToken: restartToken)
         viewer.highlightedLayers = highlight
         wantsTools = tools
@@ -113,6 +122,7 @@ final class ViewerPanelController: NSObject, NSWindowDelegate {
             artboardSize = size
             applyAspect(resize: true)
         }
+        syncResizable()
         // A movie keeps the size it began with, so the row holds still until it is over.
         if viewer.isRecording {
             waitingSlots = slots
@@ -158,7 +168,7 @@ final class ViewerPanelController: NSObject, NSWindowDelegate {
         let content = row.contentSize(prototypeHeight: prototypeHeight)
         var frame = panel.frameRect(forContentRect: NSRect(origin: .zero, size: content))
         frame.origin = NSPoint(x: rightEdge - frame.width, y: topEdge - frame.height)
-        panel.setFrame(frame, display: true)
+        arrange { panel.setFrame(frame, display: true) }
         if let host { keepOnScreen(near: host) }
         keepFrame()
     }
@@ -174,7 +184,7 @@ final class ViewerPanelController: NSObject, NSWindowDelegate {
         let content = row.contentSize(prototypeHeight: prototypeHeight)
         var frame = panel.frameRect(forContentRect: NSRect(origin: .zero, size: content))
         frame.origin = origin
-        panel.setFrame(frame, display: true)
+        arrange { panel.setFrame(frame, display: true) }
         if let host { keepOnScreen(near: host) }
     }
 
@@ -221,6 +231,7 @@ final class ViewerPanelController: NSObject, NSWindowDelegate {
             store.isRecording = false
             Task { @MainActor [viewer, panel] in
                 let movie = await viewer.stopRecording()
+                self.syncResizable()
                 // The row may change again: what waited on the recording is shown now.
                 if let waiting = self.waitingSlots {
                     self.waitingSlots = nil
@@ -260,6 +271,7 @@ final class ViewerPanelController: NSObject, NSWindowDelegate {
             do {
                 try viewer.startRecording(to: url)
                 store.isRecording = true
+                syncResizable()
             } catch {
                 Self.alert("Could not start recording", error.localizedDescription)
             }
@@ -363,9 +375,52 @@ final class ViewerPanelController: NSObject, NSWindowDelegate {
     /// The narrowest the document's prototype is drawn.
     private static let narrowest: CGFloat = 140
 
-    /// The smallest the window may be made: the document's prototype at its narrowest.
+    /// The smallest the window may be made: the document's prototype at its narrowest, or
+    /// in Resizable mode a small square of any shape.
     private func applyLimits() {
-        panel.contentMinSize = row.contentSize(prototypeHeight: Self.narrowest / max(deck.documentShape, 0.01))
+        if isResizable {
+            let tools = row.contentSize(prototypeHeight: 0).width
+            panel.contentMinSize = NSSize(width: Self.smallestResizable + tools, height: Self.smallestResizable)
+        } else {
+            panel.contentMinSize = row.contentSize(prototypeHeight: Self.narrowest / max(deck.documentShape, 0.01))
+        }
+    }
+
+    /// The smallest side of a Resizable screen.
+    private static let smallestResizable: CGFloat = 200
+
+    /// Whether the window can take any shape, its screen following it: the document is in
+    /// the Viewer's Resizable mode and alone (a row of variations keeps its proportions),
+    /// and no component is open (its preview is not the screen).
+    /// A recording keeps the size it began with.
+    private var isResizable: Bool {
+        store.fullDocument.resizable && store.scope == nil && deck.slotIDs.isEmpty && !viewer.isRecording
+    }
+
+    /// The window just became resizable or stopped being: its limits change, and a
+    /// resizable one shows the screen at its size in points.
+    private func syncResizable() {
+        guard isResizable != wasResizable else { return }
+        wasResizable = isResizable
+        if wasResizable, hasPlaced { applyAspect(resize: true) } else { applyLimits() }
+    }
+
+    /// Runs a size change the window makes itself, so `windowDidResize` leaves the
+    /// document alone.
+    private func arrange(_ change: () -> Void) {
+        arranging += 1
+        defer { arranging -= 1 }
+        change()
+    }
+
+    /// Whether the drag under way has resized the screen, so its edit is ended when the
+    /// drag is, even if the window stopped being resizable meanwhile (a variation came).
+    private var resizesScreen = false
+
+    /// The size the document's prototype has in a window whose content is `content` large.
+    private func prototypeSize(inContent content: NSSize) -> Size2 {
+        let tools = row.contentSize(prototypeHeight: 0).width
+        return Size2(width: Double(max(content.width - tools, 1)), height: Double(max(content.height, 1)))
     }
 
     /// The document's screen changed shape. The window keeps the screen's proportions, so
@@ -375,7 +430,12 @@ final class ViewerPanelController: NSObject, NSWindowDelegate {
         deck.documentShape = artboardSize.width / artboardSize.height
         applyLimits()
         guard resize else { return }
-        if deck.slotIDs.isEmpty { prototypeHeight = (width / deck.documentShape).rounded() }
+        // Resizable: the window is the screen, at its size in points (as far as it fits).
+        if isResizable {
+            prototypeHeight = CGFloat(artboardSize.height)
+        } else if deck.slotIDs.isEmpty {
+            prototypeHeight = (width / deck.documentShape).rounded()
+        }
         fit()
     }
 
@@ -384,10 +444,12 @@ final class ViewerPanelController: NSObject, NSWindowDelegate {
     private func fit() {
         applyLimits()
         let top = NSPoint(x: panel.frame.minX, y: panel.frame.maxY)
-        panel.setContentSize(row.contentSize(prototypeHeight: prototypeHeight))
-        if hasPlaced {
-            panel.setFrameTopLeftPoint(top)
-            if let host { keepOnScreen(near: host) }
+        arrange {
+            panel.setContentSize(row.contentSize(prototypeHeight: prototypeHeight))
+            if hasPlaced {
+                panel.setFrameTopLeftPoint(top)
+                if let host { keepOnScreen(near: host) }
+            }
         }
     }
 
@@ -413,26 +475,32 @@ final class ViewerPanelController: NSObject, NSWindowDelegate {
         }
         frame.origin.x = min(max(frame.minX, visible.minX), visible.maxX - frame.width)
         frame.origin.y = min(max(frame.minY, visible.minY), visible.maxY - frame.height)
-        if frame != panel.frame { panel.setFrame(frame, display: false) }
+        if frame != panel.frame { arrange { panel.setFrame(frame, display: false) } }
     }
 
     private func place(over host: NSWindow) {
         guard !hasPlaced else { return }
         hasPlaced = true
-        if panel.setFrameUsingName(Self.autosaveName) {
-            // Its height is what counts: the width follows from the screen's shape now.
-            prototypeHeight = row.prototypeHeight(forContentHeight: panel.contentRect(forFrameRect: panel.frame).height)
-            fit()
-        } else {
-            // First time: as tall as fits, toward the right of the document window.
-            prototypeHeight = min(650, host.frame.height - 140)
-            panel.setContentSize(row.contentSize(prototypeHeight: prototypeHeight))
-            panel.setFrameOrigin(NSPoint(
-                x: host.frame.maxX - panel.frame.width - 330,
-                y: host.frame.midY - panel.frame.height / 2 - 20
-            ))
+        arrange {
+            if panel.setFrameUsingName(Self.autosaveName) {
+                // Its height is what counts: the width follows from the screen's shape now.
+                // Resizable, the window is the screen at its size in points.
+                prototypeHeight = isResizable
+                    ? CGFloat(artboardSize.height)
+                    : row.prototypeHeight(forContentHeight: panel.contentRect(forFrameRect: panel.frame).height)
+                fit()
+            } else {
+                // First time: as tall as fits, toward the right of the document window.
+                prototypeHeight = isResizable ? CGFloat(artboardSize.height) : min(650, host.frame.height - 140)
+                panel.setContentSize(row.contentSize(prototypeHeight: prototypeHeight))
+                panel.setFrameOrigin(NSPoint(
+                    x: host.frame.maxX - panel.frame.width - 330,
+                    y: host.frame.midY - panel.frame.height / 2 - 20
+                ))
+            }
+            keepOnScreen(near: host)
         }
-        keepOnScreen(near: host)
+        wasResizable = isResizable
         keepFrame()
     }
 
@@ -448,6 +516,8 @@ final class ViewerPanelController: NSObject, NSWindowDelegate {
 
     /// The row's width follows from its height, so a drag of either edge resizes both.
     func windowWillResize(_ sender: NSWindow, to frameSize: NSSize) -> NSSize {
+        // Resizable: any shape, and the screen follows (`windowDidResize`).
+        if isResizable { return frameSize }
         let current = sender.frame.size
         let proposed = sender.contentRect(forFrameRect: NSRect(origin: .zero, size: frameSize)).size
         // Which edges this drag moves, kept for the whole drag: deciding afresh on every
@@ -483,12 +553,40 @@ final class ViewerPanelController: NSObject, NSWindowDelegate {
         }
     }
 
-    func windowWillStartLiveResize(_ notification: Notification) { resizeAxes = [] }
+    func windowWillStartLiveResize(_ notification: Notification) {
+        resizeAxes = []
+        // A control's change still waiting to end (a color picker) is its own undo step.
+        if isResizable { store.beginGesture() }
+    }
 
-    func windowDidEndLiveResize(_ notification: Notification) { resizeAxes = [] }
+    func windowDidEndLiveResize(_ notification: Notification) {
+        resizeAxes = []
+        if resizesScreen { store.endScreenResize() }
+        resizesScreen = false
+    }
 
     func windowDidResize(_ notification: Notification) {
-        prototypeHeight = row.prototypeHeight(forContentHeight: panel.contentRect(forFrameRect: panel.frame).height)
+        let content = panel.contentRect(forFrameRect: panel.frame).size
+        prototypeHeight = row.prototypeHeight(forContentHeight: content.height)
+        // Resized by the person in Resizable mode (a drag, zoom, tiling): the screen takes
+        // the window's size. Never when the window sized itself, so placing or fitting it
+        // never edits the document.
+        if isResizable, hasPlaced, arranging == 0 {
+            let size = prototypeSize(inContent: content)
+            let whole = Size2(width: size.width.rounded(), height: size.height.rounded())
+            deck.documentShape = CGFloat(whole.width / whole.height)
+            artboardSize = whole
+            if panel.inLiveResize {
+                resizesScreen = true
+                store.resizeScreen(to: whole, live: true)
+            } else {
+                // Zoom and tiling may move in several steps: one undo step for them all.
+                store.resizeScreen(to: whole, live: true)
+                store.endInteractiveSoon("Resize Screen")
+            }
+            // Laid out at its new size in this step, not scaled until the next update.
+            viewer.update(document: store.runtimeDocument, restartToken: store.restartToken)
+        }
         keepFrame()
     }
 

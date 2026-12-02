@@ -253,7 +253,35 @@ extension DocumentStore {
     /// places, and the Viewer takes the new proportions.
     public func setDevice(_ template: DeviceTemplate) {
         guard scope == nil else { return }
-        apply("Change Device") { $0.screen.set(.size, .size(template.size)) }
+        apply("Change Device") {
+            $0.screen.set(.size, .size(template.size))
+            $0.resizable = false
+        }
+    }
+
+    /// The Viewer's Resizable mode: the screen keeps its size until the Viewer window is
+    /// dragged, and then takes the window's (`resizeScreen`).
+    public func setResizable() {
+        guard scope == nil else { return }
+        apply("Make Viewer Resizable") { $0.resizable = true }
+    }
+
+    /// Gives the screen the size the Resizable Viewer was dragged to, in whole points.
+    /// While the drag goes on (`live`) the steps are one change, made one undo step by
+    /// `endScreenResize`.
+    public func resizeScreen(to size: Size2, live: Bool) {
+        // Inside a component an edit goes to the component, so its size is not the screen's.
+        guard fullDocument.resizable, scope == nil else { return }
+        let whole = Size2(width: max(size.width.rounded(), 1), height: max(size.height.rounded(), 1))
+        guard whole.width.isFinite, whole.height.isFinite,
+              fullDocument.screen.value(.size).sizeValue != whole else { return }
+        let change: (inout Document) -> Void = { $0.screen.set(.size, .size(whole)) }
+        if live { interactive(change) } else { apply("Resize Screen", change) }
+    }
+
+    /// Ends a drag of the Resizable Viewer's window.
+    public func endScreenResize() {
+        endInteractive("Resize Screen")
     }
 
     /// Sets one input of a view: a property, or one of x, y, width and height.

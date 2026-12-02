@@ -148,9 +148,7 @@ public final class AgentServer {
             var device: DeviceTemplate?
             if let wantedDevice = arguments["device"] as? String, !wantedDevice.isEmpty {
                 let key = wantedDevice.lowercased()
-                guard let found = DeviceTemplate.all.first(where: {
-                    $0.name.lowercased() == key || $0.id.lowercased() == key || $0.name.lowercased().contains(key)
-                }) else {
+                guard let found = DeviceTemplate.named(key) else {
                     let known = DeviceTemplate.all.map(\.name).joined(separator: ", ")
                     return reply("Unknown device \"\(wantedDevice)\". Devices: \(known).", isError: true)
                 }
@@ -652,7 +650,7 @@ public final class AgentServer {
             "Create and open a new tango document window (blank or from a gallery example) and bring it to front.",
             [
                 "name": ["type": "string", "description": "Optional title for the new document."],
-                "device": ["type": "string", "description": "Optional device template such as \"iPhone 18 Pro\" or \"Desktop\"."],
+                "device": ["type": "string", "description": "Optional device template such as \"iPhone 18 Pro\" or \"MacBook Pro\"."],
                 "from_example": ["type": "string", "description": "Optional gallery example id (e.g. \"card\", \"chat\", \"player\", \"product\")."],
             ],
             forDocument: false
