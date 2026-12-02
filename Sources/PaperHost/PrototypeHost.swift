@@ -117,7 +117,7 @@ public final class PrototypeHost {
             pictures.picture(named: name, assets: self?.assets ?? [:], registry: self?.registry)
         }
         renderer.videoURL = { [weak self] source in VideoFiles.url(for: source, assets: self?.assets ?? [:]) }
-        renderer.modelURL = { [weak self] name in VideoFiles.assetURL(for: name, assets: self?.assets ?? [:]) }
+        SceneAssetClient(assets: { [weak self] in self?.assets ?? [:] }, fetches: sendsRequests).attach(to: renderer)
         // Fonts and Material glyphs come with the document; one a cable names that it does
         // not carry is fetched, as on the Mac.
         FontBook.register(assets: assets)

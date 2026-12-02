@@ -70,6 +70,13 @@ final class SceneRendering {
     /// What reads model files, for every renderer: a file is read once however many
     /// views, screens and windows show it.
     private(set) lazy var models = SceneModels(device: compiler.device)
+    /// HDRIs, read and blurred once for every renderer.
+    private(set) lazy var environments = SceneEnvironments(compiler: compiler, library: library)
+    /// The surroundings drawn behind everything (`backdrop`).
+    let backdrop: MTLRenderPipelineState
+    /// Reads an HDRI: round and round across, stopping at the poles.
+    let aroundSampler: MTLSamplerState
+    let library: MTLLibrary
 
     init?(compiler: ShaderCompiler) {
         self.compiler = compiler
@@ -117,6 +124,13 @@ final class SceneRendering {
             return try device.makeRenderPipelineState(descriptor: descriptor)
         }
         do {
+            let descriptor = MTLRenderPipelineDescriptor()
+            descriptor.vertexFunction = try SceneRendering.function("scene_backdrop_vertex", in: library)
+            descriptor.fragmentFunction = try SceneRendering.function("scene_backdrop", in: library)
+            descriptor.colorAttachments[0].pixelFormat = SceneRendering.lightFormat
+            descriptor.depthAttachmentPixelFormat = .depth32Float
+            descriptor.rasterSampleCount = SceneRendering.samples
+            backdrop = try device.makeRenderPipelineState(descriptor: descriptor)
             pipeline = try make(traced: false)
             blended = try make(traced: false, blending: true)
             particles = try make(traced: false, vertex: "particle_vertex")
@@ -160,6 +174,12 @@ final class SceneRendering {
         noiseDescriptor.sAddressMode = .repeat
         noiseDescriptor.tAddressMode = .repeat
         noiseDescriptor.rAddressMode = .repeat
+        let aroundDescriptor = MTLSamplerDescriptor()
+        aroundDescriptor.minFilter = .linear
+        aroundDescriptor.magFilter = .linear
+        aroundDescriptor.mipFilter = .linear
+        aroundDescriptor.sAddressMode = .repeat
+        aroundDescriptor.tAddressMode = .clampToEdge
         let keptDescriptor = MTLDepthStencilDescriptor()
         keptDescriptor.depthCompareFunction = .less
         keptDescriptor.isDepthWriteEnabled = false
@@ -172,6 +192,7 @@ final class SceneRendering {
               let sampler = device.makeSamplerState(descriptor: samplerDescriptor),
               let clampedSampler = device.makeSamplerState(descriptor: clampedDescriptor),
               let noiseSampler = device.makeSamplerState(descriptor: noiseDescriptor),
+              let aroundSampler = device.makeSamplerState(descriptor: aroundDescriptor),
               let white = device.makeTexture(descriptor: textureDescriptor),
               let dark = SceneSurface.black(device: device) else { return nil }
         var pixel: [UInt8] = [255, 255, 255, 255]
@@ -182,6 +203,8 @@ final class SceneRendering {
         self.sampler = sampler
         self.clampedSampler = clampedSampler
         self.noiseSampler = noiseSampler
+        self.aroundSampler = aroundSampler
+        self.library = library
         self.white = white
         self.dark = dark
     }
@@ -283,6 +306,11 @@ final class SceneRendering {
         /// light (rgb).
         var glowPlace = (SIMD4<Float>(repeating: 0), SIMD4<Float>(repeating: 0), SIMD4<Float>(repeating: 0), SIMD4<Float>(repeating: 0))
         var glowColor = (SIMD4<Float>(repeating: 0), SIMD4<Float>(repeating: 0), SIMD4<Float>(repeating: 0), SIMD4<Float>(repeating: 0))
+        /// From the view's corners back into the scene: where the backdrop looks.
+        var inverseViewProjection = matrix_identity_float4x4
+        /// x: 1 when the surroundings are an HDRI, y: its turn round the vertical in
+        /// radians, z: how brightly the surroundings light.
+        var environment = SIMD4<Float>(0, 0, 1, 0)
 
         /// Gives the scene its glows: the brightest first, as many as the shader takes.
         mutating func setGlows(_ glows: [(place: SIMD3<Float>, size: Float, light: SIMD3<Float>)]) {
@@ -302,6 +330,13 @@ final class SceneRendering {
 
         init(_ scene: SceneUse, aspect: Float) {
             viewProjection = SceneMath.projection(of: scene, aspect: aspect) * SceneMath.view(of: scene)
+            let inverse = viewProjection.inverse
+            if (0..<4).allSatisfy({ column in (0..<4).allSatisfy { inverse[column][$0].isFinite } }) { inverseViewProjection = inverse }
+            let turn = scene.number("environmentRotation")
+            environment = SIMD4(
+                0, Float(turn.isFinite ? turn.truncatingRemainder(dividingBy: 360) : 0) * .pi / 180,
+                SceneRendering.clamp(scene.number("environmentIntensity"), 0, 1000), 0
+            )
             let eye = SceneMath.cameraPosition(of: scene)
             camera = SIMD4(eye.x, eye.y, eye.z, 1)
             let toLight = SceneMath.direction(yaw: scene.number("lightYaw"), pitch: scene.number("lightPitch"))
@@ -404,6 +439,7 @@ final class SceneRendering {
     /// Every function the pipelines are made from; each must be in the library.
     static let functions = [
         "scene_vertex", "particle_vertex", "scene_fragment", "scene_fragment_traced", "cloud_fragment", "cloud_noise",
+        "scene_backdrop_vertex", "scene_backdrop", "environment_prefilter",
         "post_vertex", "post_bright", "post_blur", "post_tone",
     ]
 
@@ -565,6 +601,7 @@ final class SceneSurface {
     /// `synchronous` waits for the GPU to finish (see `ShaderCompiler.submit`).
     func draw(
         _ scene: SceneUse, size: CGSize, scale: CGFloat, models: Int = 0, synchronous: Bool = true,
+        environment: SceneEnvironment? = nil,
         parts: (SceneObject) -> [ScenePart] = { _ in [] }
     ) {
         // With rays every pixel costs a few dozen of them, so a traced scene is drawn with at
@@ -604,6 +641,7 @@ final class SceneSurface {
         pass.depthAttachment.clearDepth = 1
         pass.depthAttachment.storeAction = .dontCare
         var uniforms = SceneRendering.SceneUniforms(scene, aspect: Float(size.width / max(size.height, 0.0001)))
+        uniforms.environment.x = environment == nil ? 0 : 1
         var draws: [(part: ScenePart, uniforms: SceneRendering.ObjectUniforms)] = []
         // Emitters, drawn many times over and not seen by rays.
         var emitters: [(part: ScenePart, uniforms: SceneRendering.ObjectUniforms, particles: SceneRendering.ParticleUniforms, count: Int)] = []
@@ -713,6 +751,9 @@ final class SceneSurface {
             encoder.setFrontFacing(.counterClockwise)
             encoder.setFragmentSamplerState(rendering.sampler, index: 0)
             encoder.setFragmentSamplerState(rendering.noiseSampler, index: 1)
+            encoder.setFragmentSamplerState(rendering.aroundSampler, index: 2)
+            encoder.setFragmentTexture(environment?.radiance ?? dark, index: 3)
+            encoder.setFragmentTexture(environment?.blurred ?? dark, index: 4)
             encoder.setVertexBytes(&uniforms, length: MemoryLayout<SceneRendering.SceneUniforms>.stride, index: 1)
             encoder.setFragmentBytes(&uniforms, length: MemoryLayout<SceneRendering.SceneUniforms>.stride, index: 1)
             if let rays {
@@ -723,6 +764,14 @@ final class SceneSurface {
             return encoder
         }
         guard var encoder = open(pass) else { return }
+        if scene.value("backdrop").boolValue {
+            // The surroundings fill the view first, at the far plane, behind everything.
+            encoder.setRenderPipelineState(rendering.backdrop)
+            encoder.setDepthStencilState(rendering.depthIgnored)
+            encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+            encoder.setDepthStencilState(rendering.depth)
+            encoder.setRenderPipelineState(rays?.pipeline ?? rendering.pipeline)
+        }
         // The nearest first: what is hidden behind it then fails the depth test before it is
         // shaded, and with rays shading is most of the cost.
         let eye = SIMD3(uniforms.camera.x, uniforms.camera.y, uniforms.camera.z)
