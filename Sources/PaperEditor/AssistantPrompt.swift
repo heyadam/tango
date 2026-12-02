@@ -317,7 +317,7 @@ public enum AssistantPrompt {
         - `duplicate_view` {view, parent?, name?, properties?, ref?} deep-clones a view, its children, and internal patches/cables
         - `create_component` {views: [..], name?, ref?} turns sibling views into a reusable component and replaces them with an instance
         - `enter_component` {component} · `exit_component` {} steps into a component's definition to edit it, then back out
-        - `set_device` {device} (such as "iPhone 18 Pro" or "Desktop") or {width, height}
+        - `set_device` {device} (such as "iPhone 18 Pro", "MacBook Pro" or "Resizable", which lets the person drag the Viewer to any size) or {width, height}
         - `set_preview_screen` {screen} shows that screen immediately in the Viewer ("first" resets to the first screen)
         - `insert_component` {component: name, name?, parent?, properties?, inputs?, ref?}
         - `set_component_inputs` {view, inputs: {input name: value}}

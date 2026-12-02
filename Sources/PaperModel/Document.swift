@@ -13,9 +13,12 @@ public struct Document: Codable, Hashable, Sendable {
     /// Set while this document is a sketch of something that lives in code: where it came
     /// from and how it looked when it was brought in.
     public var sketch: Sketch?
+    /// Whether the screen takes the size of the Viewer window: the Viewer's Resizable mode.
+    /// Off, the window keeps the screen's proportions (a device, or a custom size).
+    public var resizable = false
 
     /// `artboard` is what the root was called before version 3.
-    private enum CodingKeys: String, CodingKey { case version, screen, artboard, graph, components, sketch }
+    private enum CodingKeys: String, CodingKey { case version, screen, artboard, graph, components, sketch, resizable }
 
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
@@ -26,6 +29,7 @@ public struct Document: Codable, Hashable, Sendable {
         graph = try container.decode(Graph.self, forKey: .graph)
         components = try container.decodeIfPresent([ComponentDefinition].self, forKey: .components) ?? []
         sketch = try container.decodeIfPresent(Sketch.self, forKey: .sketch)
+        resizable = try container.decodeIfPresent(Bool.self, forKey: .resizable) ?? false
         if version < 3 { upgradeToViews() }
         normalize()
         // Before version 4 the whole graph was one level. Each patch now goes in the view
@@ -41,6 +45,7 @@ public struct Document: Codable, Hashable, Sendable {
         try container.encode(graph, forKey: .graph)
         try container.encode(components, forKey: .components)
         try container.encodeIfPresent(sketch, forKey: .sketch)
+        if resizable { try container.encode(true, forKey: .resizable) }
     }
 
     public init(screen: Layer = Layer(name: "Screen", kind: .screen), graph: Graph = Graph()) {

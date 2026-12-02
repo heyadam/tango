@@ -217,3 +217,55 @@ import PaperModel
         #expect(!FileManager.default.fileExists(atPath: source.path))
     }
 }
+
+/// The Viewer's Resizable mode: the window is the screen at its size in points, and takes
+/// any shape, except while a recording keeps the size it began with.
+@MainActor @Suite struct ResizableViewerWindowTests {
+    private func content(_ controller: ViewerPanelController) -> NSSize {
+        controller.viewerPanel.contentRect(forFrameRect: controller.viewerPanel.frame).size
+    }
+
+    @Test func theWindowIsTheScreenAtItsPointsAndFollowsUndo() throws {
+        let store = DocumentStore(package: DocumentPackage(document: .blank()))
+        let undo = UndoManager()
+        undo.groupsByEvent = false
+        store.undoManager = undo
+        undo.beginUndoGrouping()
+        store.setResizable()
+        undo.endUndoGrouping()
+        undo.beginUndoGrouping()
+        store.resizeScreen(to: Size2(width: 700, height: 500), live: false)
+        undo.endUndoGrouping()
+
+        let controller = ViewerPanelController(store: store, live: false)
+        defer { controller.close() }
+        controller.update(document: store.runtimeDocument, restartToken: store.restartToken, shown: false)
+        #expect(content(controller) == NSSize(width: 700, height: 500))
+
+        // Undone, the window comes back to the old screen's points, not a scaled copy.
+        undo.undo()
+        controller.update(document: store.runtimeDocument, restartToken: store.restartToken, shown: false)
+        #expect(content(controller) == NSSize(width: 402, height: 874))
+    }
+
+    @Test func aRecordingKeepsTheWindowsShape() throws {
+        let store = DocumentStore(package: DocumentPackage(document: .blank()))
+        store.setResizable()
+        let controller = ViewerPanelController(store: store, live: false)
+        defer { controller.close() }
+        controller.viewerView.usesDevice = false
+        controller.update(document: store.runtimeDocument, restartToken: store.restartToken, shown: false)
+        let panel = controller.viewerPanel
+        let asked = NSSize(width: 900, height: 300)
+        #expect(controller.windowWillResize(panel, to: asked) == asked)
+
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("resizable-\(UUID().uuidString.prefix(8)).mov")
+        defer { try? FileManager.default.removeItem(at: url) }
+        try controller.viewerView.startRecording(to: url, wallClock: false, touches: false)
+        let kept = controller.windowWillResize(panel, to: asked)
+        #expect(kept != asked)
+        let size = panel.contentRect(forFrameRect: NSRect(origin: .zero, size: kept)).size
+        // The screen's proportions, 402 × 874.
+        #expect(abs(size.width / size.height - 402.0 / 874.0) < 0.01)
+    }
+}

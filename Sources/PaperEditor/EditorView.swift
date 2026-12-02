@@ -78,8 +78,10 @@ public struct EditorView: View {
 
     /// Matches the Viewer toggle icon to the active screen's device form factor.
     private var viewerSymbol: String {
-        let size = store.document.screen.value(.size).sizeValue
-        return DeviceTemplate.matching(size) == .desktop ? "macwindow" : "iphone"
+        switch ViewerMode(store.fullDocument) {
+        case .device(.macBookPro), .resizable: "macwindow"
+        default: "iphone"
+        }
     }
 
     /// `assistant` is given by `papertool`, to show conversations it has prepared.
@@ -794,36 +796,77 @@ struct EditorCommands: Commands {
 
 }
 
-/// Sizes the screen for a device. A size that matches no template shows as Custom.
+/// What the Viewer is: a device, whose screen size it keeps (iPhone 18 Pro, MacBook Pro),
+/// or Resizable, where dragging the Viewer window sizes the screen. A stored size that
+/// matches no device shows as Custom.
+enum ViewerMode: Hashable {
+    case device(DeviceTemplate)
+    case resizable
+    case custom
+
+    init(_ document: PaperModel.Document) {
+        if document.resizable {
+            self = .resizable
+        } else if let template = DeviceTemplate.matching(document.screen.value(.size).sizeValue) {
+            self = .device(template)
+        } else {
+            self = .custom
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .device(let template): template == .macBookPro ? "laptopcomputer" : "iphone"
+        case .resizable: "arrow.up.left.and.arrow.down.right"
+        case .custom: "aspectratio"
+        }
+    }
+}
+
+/// Chooses the Viewer's mode: a device, or Resizable.
 struct DevicePicker: View {
     let store: DocumentStore
 
-    private static func symbol(for template: DeviceTemplate) -> String {
-        template == .desktop ? "desktopcomputer" : "iphone"
-    }
-
     var body: some View {
         let size = store.document.screen.value(.size).sizeValue
-        let current = DeviceTemplate.matching(size)
-        let title = current?.name ?? "Custom \(size.width.whole) × \(size.height.whole)"
+        let current = ViewerMode(store.fullDocument)
+        let dimensions = "\(size.width.whole) × \(size.height.whole)"
+        let title = switch current {
+        case .device(let template): template.name
+        case .resizable: "Resizable"
+        case .custom: "Custom \(dimensions)"
+        }
         Menu {
-            Picker("Device", selection: Binding(
+            Picker("Viewer", selection: Binding(
                 get: { current },
-                set: { if let template = $0 { store.setDevice(template) } }
+                set: { mode in
+                    switch mode {
+                    case .device(let template): store.setDevice(template)
+                    case .resizable: store.setResizable()
+                    case .custom: break
+                    }
+                }
             )) {
                 ForEach(DeviceTemplate.all) { template in
                     Label {
                         Text(template.name)
                         Text(template.dimensions)
                     } icon: {
-                        Image(systemName: Self.symbol(for: template))
+                        Image(systemName: ViewerMode.device(template).symbol)
                     }
-                    .tag(Optional(template))
+                    .tag(ViewerMode.device(template))
                 }
-                if current == nil {
+                Label {
+                    Text("Resizable")
+                    Text("Drag the Viewer to any size")
+                } icon: {
+                    Image(systemName: ViewerMode.resizable.symbol)
+                }
+                .tag(ViewerMode.resizable)
+                if current == .custom {
                     Divider()
-                    Label("Custom \(size.width.whole) × \(size.height.whole)", systemImage: "aspectratio")
-                        .tag(DeviceTemplate?.none)
+                    Label("Custom \(dimensions)", systemImage: ViewerMode.custom.symbol)
+                        .tag(ViewerMode.custom)
                 }
             }
             .pickerStyle(.inline)
@@ -839,7 +882,9 @@ struct DevicePicker: View {
             .padding(.horizontal, 6)
         }
         .menuIndicator(.hidden)
-        .help("The device the screen is sized for (\(size.width.whole) × \(size.height.whole))")
+        .help(current == .resizable
+            ? "The screen takes the size of the Viewer window (\(dimensions)). Drag its edges to resize it."
+            : "The device the screen is sized for (\(dimensions))")
     }
 }
 

@@ -201,7 +201,7 @@ struct IdeationHarnessTests {
             ["op": "create_component", "ref": "comp", "views": ["pill"], "name": "PillButton"],
         ]])
         #expect(!res.isError, "\(res.text)")
-        #expect(store.document.screen.value(.size).sizeValue == DeviceTemplate.desktop.size)
+        #expect(store.document.screen.value(.size).sizeValue == DeviceTemplate.macBookPro.size)
         #expect(store.document.screen.children.contains { $0.name == "Pill Copy" })
         #expect(store.fullDocument.components.contains { $0.name == "PillButton" })
 
