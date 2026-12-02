@@ -8,7 +8,13 @@ git tag v0.2 && git push origin v0.2     # CI builds it and makes a draft releas
 
 Review the draft on GitHub (notes are generated from the commits), then Publish. Publishing is also what offers the update to everyone running Tango: the draft carries `appcast.xml`, and the app reads the appcast of the newest published release (see "Updates" below). The Actions tab can also run **Release** by hand with a version, for a build from any branch.
 
-`scripts/release.sh <version>` is what CI runs, and runs the same on this Mac. It archives a Release build, exports it signed with Developer ID (hardened runtime, with the camera, microphone and location entitlements in `App/Tango.entitlements`), notarizes the app (as a zip) and staples its ticket to it, so a copy dragged out of the DMG opens offline, then puts it in a DMG with an Applications link, signs the DMG, notarizes it, staples the ticket, and checks both with Gatekeeper. It signs with one certificate named by its SHA-1 hash: the Developer ID Application certificate of `TEAM_ID` (or the only one in the keychain); with several, it stops and lists them, and `SIGN_IDENTITY=<hash>` picks one. The output is in `build/release/`. The version is what you pass; the build number is the commit count, so each release is higher than the last.
+`scripts/release.sh <version>` is what CI runs, and runs the same on this Mac. In order, it:
+
+1. archives a Release build and exports it signed with Developer ID: hardened runtime, with the entitlements in `App/Tango.entitlements` (camera, microphone, location, and JIT for JavaScriptCore). It checks that the camera, microphone and JIT entitlements and the update key (`SUPublicEDKey`) survived signing;
+2. notarizes the app (as a zip) and staples its ticket to it, so a copy dragged out of the DMG opens offline;
+3. puts it in a DMG with an Applications link, signs the DMG, notarizes it, staples the ticket, and checks both with Gatekeeper.
+
+It signs with one certificate named by its SHA-1 hash: the Developer ID Application certificate of `TEAM_ID` (or the only one in the keychain); with several, it stops and lists them, and `SIGN_IDENTITY=<hash>` picks one. The output is in `build/release/`: `Tango-<version>.dmg` and its `.sha256`. The version is what you pass (a leading `v` is dropped); the build number is the commit count, so each release is higher than the last (`BUILD_NUMBER` overrides it).
 
 ## One-time setup
 
@@ -48,8 +54,7 @@ Settings > Secrets and variables > Actions > New repository secret, or with `gh`
 | `NOTARY_KEY_P8` | `gh secret set NOTARY_KEY_P8 < AuthKey_XXXXXXXXXX.p8` |
 | `NOTARY_KEY_ID` | the API key's Key ID |
 | `NOTARY_ISSUER` | the Issuer ID |
-
-| `SPARKLE_ED_PRIVATE_KEY` | the update key (step 4) |
+| `SPARKLE_ED_PRIVATE_KEY` | `gh secret set SPARKLE_ED_PRIVATE_KEY < sparkle-key.txt` (step 4) |
 
 CI imports the certificate into a keychain of its own for the run and deletes it afterwards.
 
@@ -76,8 +81,10 @@ Keep `sparkle-key.txt` in a password manager and delete it. **Never lose it and 
 NOTARY_PROFILE=tango scripts/release.sh 0.2
 gh api repos/heyadam/tango/releases/generate-notes -f tag_name=v0.2 -f target_commitish="$(git rev-parse HEAD)" --jq .body > build/release/notes.md
 SPARKLE_KEYCHAIN=1 scripts/appcast.sh 0.2 build/release/notes.md
-gh release create v0.2 build/release/Tango-0.2.dmg build/release/Tango-0.2.dmg.sha256 build/release/appcast.xml --notes-file build/release/notes.md --draft
+gh release create v0.2 build/release/Tango-0.2.dmg build/release/Tango-0.2.dmg.sha256 build/release/appcast.xml --title "Tango 0.2" --notes-file build/release/notes.md --draft --target "$(git rev-parse HEAD)"
 ```
+
+`scripts/appcast.sh` reads the live appcast over the network and signs with `sign_update` from the release build's own Sparkle package (`build/release/DerivedData/SourcePackages/…`), so run it right after `scripts/release.sh`. `SPARKLE_KEYCHAIN=1` signs with the key `generate_keys` left in the login keychain; without it the private key is read from standard input, as CI passes it.
 
 `SKIP_NOTARIZE=1` stops after signing (to check the signing quickly). `UNSIGNED=1` needs no Apple account at all: an ad hoc build in a DMG, which other Macs will refuse to open without right-click > Open.
 
@@ -98,9 +105,10 @@ To check a release before people get it: install the previous release, publish t
 - **"More than one Developer ID Application certificate matches."** A renewed certificate beside the old one, or another team's. Set `SIGN_IDENTITY` to the hash of the one to use (the script lists them), or `TEAM_ID`.
 - **CI: "No Xcode 27 on this runner."** The runner image has not got the Xcode the project needs. Change `runs-on`, or run the script on this Mac.
 - **"No SPARKLE_PUBLIC_KEY in project.yml"** or **"No SPARKLE_ED_PRIVATE_KEY secret".** Step 4 of the setup.
+- **"The update key does not match SPARKLE_PUBLIC_KEY in project.yml."** The private key that signed the appcast is not the one whose public half is in `project.yml`. Use the original key.
 - **"Build N is not above the published build M."** The release was built from a branch with fewer commits than the last release's. Release from main.
 - **Check for Updates says the update is improperly signed.** The appcast was signed with a different key from the one in the installed app. Sign it with the original key; never make a new one.
-- **The camera, microphone or location never asks.** The hardened runtime blocks them without the entitlement; the script checks that the entitlements survived signing.
+- **The camera, microphone or location never asks.** The hardened runtime blocks them without the entitlement. The script checks that the camera, microphone and JIT entitlements survived signing, but not location: check it with `codesign -d --entitlements - build/release/export/Tango.app`.
 
 ## Not yet
 

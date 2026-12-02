@@ -13,10 +13,37 @@ assets/            pictures
 README.md          shown in the Extensions window
 ```
 
-Start one with `swift run papertool extension new "My Extension"`, or copy
-`Sampler.tangoextension`. While you write it, choose **Link Folder for Development…** in
-the Extensions window: the app then uses the folder where it is and picks up each save.
-`swift run papertool extension validate <folder>` says what is wrong with one.
+This folder holds three to read and copy: `Sampler.tangoextension` (one of everything:
+a patch, a drawn view, a shader view and a component), `Charts.tangoextension` (drawn
+views) and `AskClaude.tangoextension` (a patch that makes requests with a key).
+
+Contents: [Starting one](#starting-one) · [extension.json](#extensionjson) ·
+[A patch](#a-patch) · [A view](#a-view) · [A shader view](#a-shader-view) ·
+[A component](#a-component) · [What the person sees](#what-the-person-sees)
+
+## Starting one
+
+```sh
+swift run papertool extension new "My Extension" [folder]   # writes MyExtension.tangoextension
+swift run papertool extension validate MyExtension.tangoextension
+```
+
+`new` writes a working extension with one patch and one drawn view, in the current folder
+unless you name another; its id is `com.example.<name>`, so change that first. Or copy
+`Sampler.tangoextension`. `validate` lists what the app has, or says what is wrong.
+
+While you write it, choose **Link Folder for Development…** in the Extensions window: the
+app then uses the folder where it is and picks up each save.
+
+`papertool` can also install, list and remove extensions. Add `--extensions <folder>` to
+keep them in a folder of your own; without it they go where the app keeps them, which
+changes what the app has:
+
+```sh
+swift run papertool extension install MyExtension.tangoextension --extensions /tmp/try
+swift run papertool extension list --extensions /tmp/try
+swift run papertool extension uninstall com.example.myextension --extensions /tmp/try
+```
 
 ## extension.json
 
@@ -51,7 +78,9 @@ the Extensions window: the app then uses the folder where it is and picks up eac
   (`number`, `bool`, `pulse`, `text`, `color`, `point`, `size`, `array`, `json`), and
   optionally a `name`, a `default` and, for text, `options`. Defaults are written
   plainly: `20`, `"#FF0000"`, `[10, 20]` for a point or size.
-- `category` is one of Input, State, Logic, Math, Animation, Loop, Data, Device, Utility.
+- `category` is one of Input, State, Logic, Math, Animation, Loop, Data, AI, Media,
+  Device, Controls, Utility (any case). `validate` reports any other; such a patch, or
+  one with none, is listed under Utility.
 - `network` lists every host the scripts may contact: an exact name, or `*.example.com`.
 - `secrets` are keys the person enters. Each names the exact hosts it may be sent to.
 - Keep ids of ports, patches and views once documents use them. Changing a version
@@ -86,8 +115,10 @@ function evaluate(inputs, outputs) { if (inputs.refresh) load(inputs.city); }
 ```
 
 - `tango.fetch(url, { method, headers, body, timeout })` gives a promise that always
-  resolves, to `{ ok, status, headers, text, json, error }`. A `body` that is not text is
-  sent as JSON. `timeout` is in seconds, 120 at most.
+  resolves, to `{ ok, status, headers, text, json, error }`.
+  - `method` is GET, POST, PUT, PATCH, DELETE or HEAD.
+  - A `body` that is not text is sent as JSON.
+  - `timeout` is in seconds: 30 unless given, 120 at most.
 - What was waiting for an answer goes on in a later frame, and may set `outputs` there.
 - A request goes only to a host in `network`, over https (http to this Mac itself).
   Redirects are not followed, and cookies are neither sent nor kept.

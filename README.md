@@ -118,7 +118,7 @@ PaperModel  <-  PaperEngine  <-  PaperRender  <-  PaperHost  <-  PaperEditor  <-
 
 ## Contributing
 
-Issues and pull requests are welcome. Before opening a PR, read [`AGENTS.md`](AGENTS.md) (it is the guide for people and coding agents alike), add tests that drive `Runtime` or `DocumentStore` for what you change, and make sure `swift test` passes. CI runs the tests and the iPhone player build on every pull request.
+Issues and pull requests are welcome. Before opening a PR, read [`AGENTS.md`](AGENTS.md) (it is the guide for people and coding agents alike), add tests that drive `Runtime` or `DocumentStore` for what you change, and make sure `swift test` passes. CI runs the tests and the iPhone player build on pull requests that touch what they cover.
 
 ## License
 
