@@ -36,7 +36,7 @@ nonisolated enum RadianceHDR {
         let parts = size.split(separator: " ")
         guard parts.count == 4, parts[0] == "-Y", parts[2] == "+X",
               let height = Int(parts[1]), let width = Int(parts[3]),
-              width > 0, height > 0, width <= mostWidth, width * height <= mostPixels
+              width > 0, height > 0, width <= mostWidth, height <= mostPixels / width
         else { return nil }
 
         var pixels = [Float](repeating: 0, count: width * height * 3)

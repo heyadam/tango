@@ -83,6 +83,22 @@ import Testing
         #expect(down + 20 < flat, "down \(down), flat \(flat)")
     }
 
+    @Test func aNormalMapTurnsTheLightSidewaysTheWayItsRedSays() throws {
+        try #require(LayerRenderer.drawsScenes)
+        let name = try #require(PolyHaven.Name("polyhaven:bumps@1k"))
+        // The card's picture runs left to right as it is seen, so red (along it) turns a
+        // face to the right. Lit from the right: turned right is brighter, left darker.
+        let scene: [String: Value] = ["lightYaw": .number(60), "lightPitch": .number(0)]
+        func brightness(_ normal: [UInt8]) throws -> Int {
+            let document = Self.card(["texture": .text(name.description), "roughness": .number(1)], scene: scene)
+            let assets = Self.polyHaven(name, normal: Self.png(4, 4) { _, _ in normal })
+            return SceneViewTests.brightness(try SceneViewTests.color(ViewerSnapshot.bitmap(of: document, assets: assets), at: SIMD3(0, 0, 0.06), in: document))
+        }
+        let flat = try brightness([128, 128, 255]), right = try brightness([220, 128, 200]), left = try brightness([36, 128, 200])
+        #expect(right > flat + 20, "right \(right), flat \(flat)")
+        #expect(left + 20 < flat, "left \(left), flat \(flat)")
+    }
+
     @Test func roughnessAndMetalComeFromTheMapUntilTheyAreSet() throws {
         try #require(LayerRenderer.drawsScenes)
         let name = try #require(PolyHaven.Name("polyhaven:chrome@1k"))

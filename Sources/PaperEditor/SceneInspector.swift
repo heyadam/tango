@@ -59,7 +59,7 @@ struct SceneSections: View {
                 Label(object.name, systemImage: object.shape == .model ? "shippingbox" : object.shape == .particles ? "sparkles" : object.shape == .cloud ? "cloud" : "cube")
             } footer: {
                 if object.shape == .model || (object.shape == .particles && object.modelName != nil),
-                   let problem = SceneSections.problem(with: object, store: store) {
+                   let problem = SceneSections.problem(with: object, in: layer.id, store: store) {
                     Label(problem, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange)
                 } else if object.shape == .model {
                     Text("A model keeps the colors of its file until a Color, Metalness or Roughness is set here or cabled.")
@@ -73,6 +73,8 @@ struct SceneSections: View {
                 }
                 Divider()
                 Button("Model from File…") { SceneSections.chooseModel(store: store, layer: layer.id, replacing: nil) }
+                // A model a cable will bring, such as a Poly Haven Model patch's.
+                Button("Model for a Cable") { store.addSceneObject(.model, to: layer.id) }
             }
         }
     }
@@ -85,7 +87,20 @@ struct SceneSections: View {
     /// Why a model's file shows nothing, or nil. Asked of a renderer of its own, which
     /// reads the file the Viewer's has already read, once per file: the answer is kept on the
     /// store until its assets change, since this is asked every time the Inspector is drawn.
-    static func problem(with object: SceneObject, store: DocumentStore) -> String? {
+    static func problem(with object: SceneObject, in layer: LayerID, store: DocumentStore) -> String? {
+        // A cabled Model is what the prototype brings now, not what is stored.
+        var object = object
+        if let patch = store.viewNode(for: layer) {
+            let ref = PortRef(node: patch.id, port: SceneUse.portID(object: object.id, "model"))
+            if store.document.graph.connection(into: ref) != nil {
+                // Nothing is running (no Viewer): what the cable will bring is not known yet.
+                guard let runtime = store.runtime else { return nil }
+                guard let live = runtime.inputValue(ref)?.textValue, !live.isEmpty else {
+                    return object.model == nil ? "The cable into Model brings no model yet." : nil
+                }
+                object.values["model"] = .text(live)
+            }
+        }
         guard let name = object.modelName else { return "Choose a USDZ, USD or OBJ file, or cable in a Poly Haven Model." }
         // Read first, so the Inspector is drawn again when the assets change.
         let assets = store.assets
@@ -146,6 +161,8 @@ struct SceneSections: View {
                     guard let index = scene.objects.firstIndex(where: { $0.id == object }) else { return }
                     scene.objects[index].shape = .model
                     scene.objects[index].model = name
+                    // The file chosen now is what it shows, not a model its input named before.
+                    scene.objects[index].values["model"] = nil
                 }
             } else {
                 store.addSceneObject(.model, model: name, to: layer)

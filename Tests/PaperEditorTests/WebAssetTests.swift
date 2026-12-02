@@ -103,6 +103,30 @@ import PaperRender
         #expect(store.assets[asset] == nil)
     }
 
+    @Test func aDocumentWithAPolyHavenPatchKeepsTheListingItChoseFrom() async throws {
+        let shared = PolyHavenFiles.shared
+        let before = shared.folder
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("tango-polyhaven-\(UUID().uuidString)", isDirectory: true)
+        defer {
+            shared.folder = before
+            try? FileManager.default.removeItem(at: folder)
+        }
+        shared.folder = folder
+        var document = Document()
+        document.graph.add(PatchNode(kind: PatchKind.polyHavenModel))
+        let store = DocumentStore(package: DocumentPackage(document: document))
+        store.keepsWebAssets = true
+        let name = PolyHaven.listingAsset(.model)
+        shared.keepListing(Data(#"{"chair": {"name": "Chair", "download_count": 3, "polycount": 100}}"#.utf8), of: .model)
+        await Self.until { store.assets[name] != nil }
+        let kept = try #require(store.assets[name])
+        #expect(String(decoding: kept, as: UTF8.self).contains("Chair"))
+        #expect(!String(decoding: kept, as: UTF8.self).contains("polycount"))
+        // One kept is not replaced by a later listing: the patch keeps choosing as it did.
+        shared.keepListing(Data(#"{"stool": {"name": "Stool"}}"#.utf8), of: .model)
+        #expect(shared.data(named: name) == kept)
+    }
+
     @Test func aDocumentKeepsWhatItCameWithUntilItIsSeenToStopUsingIt() async throws {
         try await Self.withFakeGoogle { _ in
             // A glyph a script chose, which nothing stored names.

@@ -642,8 +642,9 @@ fragment float4 SCENE_FRAGMENT(SceneVertex in [[stage_in]], bool front [[front_f
     if (object.maps.x > 0.5) {
         // The normal map turns the normal within the surface's frame, found from how the
         // place and the picture coordinates change across the pixel (Schüler's cotangent
-        // frame), so a shape or a model needs no tangents of its own. Green is up the
-        // picture (OpenGL's convention), along its coordinates' second axis.
+        // frame), so a shape or a model needs no tangents of its own. Metal's screen runs
+        // down, so `t` and `b` come out along -u and -v: red (along u) takes -t, and green,
+        // up the picture (OpenGL's convention), which is -v, takes b.
         float3 dp1 = dfdx(in.world), dp2 = dfdy(in.world);
         float2 duv1 = dfdx(uv), duv2 = dfdy(uv);
         float3 dp2perp = cross(dp2, normal), dp1perp = cross(normal, dp1);
@@ -653,7 +654,7 @@ fragment float4 SCENE_FRAGMENT(SceneVertex in [[stage_in]], bool front [[front_f
         if (most > 1e-20) {
             float scale = rsqrt(most);
             float3 m = bumps.sample(pictureSampler, uv).xyz * 2.0 - 1.0;
-            normal = scene_unit(t * scale * m.x + b * scale * m.y + normal * m.z, normal);
+            normal = scene_unit(-t * scale * m.x + b * scale * m.y + normal * m.z, normal);
         }
     }
     float3 toEye = scene_unit(scene.camera.xyz - in.world, normal);

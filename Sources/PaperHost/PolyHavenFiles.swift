@@ -45,6 +45,9 @@ public final class PolyHavenFiles {
     /// Jobs that failed, and when: not tried again for a minute.
     private var failed: [Job: Date] = [:]
     private static let retryAfter: TimeInterval = 60
+    /// Maps Poly Haven does not have for an asset (some textures have no ARM map), so their
+    /// absence does not ask again.
+    private var absent: Set<String> = []
     /// Why each job failed last, for the Inspector.
     public private(set) var problems: [String: String] = [:]
 
@@ -86,9 +89,22 @@ public final class PolyHavenFiles {
             normal: names.normal.flatMap { file($0, assets: assets) },
             arm: names.arm.flatMap { file($0, assets: assets) }
         )
-        // A model's download brings its maps too: they are not asked for twice.
-        if fetches, found.all.isEmpty, !inFlight.contains(Job(name: name, kind: .model)) { fetch(Job(name: name, kind: kind)) }
+        // Any map missing is asked for (one the cache let go of comes back), unless Poly
+        // Haven was found to have no such map. A model's download brings its maps too.
+        let missing = [names.baseColor, names.normal, names.arm].compactMap { $0 }.filter { file($0, assets: assets) == nil }
+        if fetches, missing.contains(where: { !absent.contains($0) }), !inFlight.contains(Job(name: name, kind: .model)) {
+            fetch(Job(name: name, kind: kind))
+        }
         return found
+    }
+
+    /// Keeps a listing of `kind` (slimmed) for documents to carry, unless one is kept.
+    public func keepListing(_ listing: Data, of kind: PolyHaven.Kind) {
+        let name = PolyHaven.listingAsset(kind)
+        guard let folder, data(named: name) == nil, let slim = PolyHaven.slimmed(listing) else { return }
+        if !Self.write([name: slim], in: folder).isEmpty {
+            NotificationCenter.default.post(name: WebAssets.didArrive, object: name)
+        }
     }
 
     /// A kept file's bytes, read now: for the editor to copy it into a document.
@@ -138,8 +154,11 @@ public final class PolyHavenFiles {
     private func finished(_ job: Job, _ result: Result<[String: Data], Error>, written: [String]?) {
         inFlight.remove(job)
         switch result {
-        case .success where written?.isEmpty == false:
+        case .success(let files) where written?.isEmpty == false:
             problems[job.key] = nil
+            if job.kind != .hdri {
+                for asset in job.name.textureAssets.all where files[asset] == nil { absent.insert(asset) }
+            }
             for name in written ?? [] { NotificationCenter.default.post(name: WebAssets.didArrive, object: name) }
         case .success:
             failed[job] = Date()
@@ -283,13 +302,31 @@ public final class PolyHavenFiles {
         }
     }
 
+    /// Cancels a download that is, or says it will be, larger than `maxBytes`.
+    private nonisolated final class Cap: NSObject, URLSessionDownloadDelegate, Sendable {
+        let maxBytes: Int64
+
+        init(maxBytes: Int) { self.maxBytes = Int64(maxBytes) }
+
+        func urlSession(
+            _ session: URLSession, downloadTask: URLSessionDownloadTask, didWriteData bytesWritten: Int64,
+            totalBytesWritten: Int64, totalBytesExpectedToWrite: Int64
+        ) {
+            if totalBytesWritten > maxBytes || totalBytesExpectedToWrite > maxBytes { downloadTask.cancel() }
+        }
+
+        func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didFinishDownloadingTo location: URL) {}
+    }
+
     /// Asks Poly Haven, naming the app as its terms ask.
     public nonisolated static func fetchFromPolyHaven(_ url: URL, maxBytes: Int) async throws -> Data {
         guard PolyHaven.isAllowed(url) else { throw URLError(.badURL) }
         var request = URLRequest(url: url)
         request.setValue(PrototypeNetwork.appUserAgent, forHTTPHeaderField: "User-Agent")
         request.httpShouldHandleCookies = false
-        let (file, response) = try await session.download(for: request)
+        // Stopped as soon as it says it is larger, or grows larger, than allowed: never
+        // written whole to disk first.
+        let (file, response) = try await session.download(for: request, delegate: Cap(maxBytes: maxBytes))
         defer { try? FileManager.default.removeItem(at: file) }
         guard let http = response as? HTTPURLResponse, http.statusCode == 200 else { throw URLError(.badServerResponse) }
         let size = (try? file.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0

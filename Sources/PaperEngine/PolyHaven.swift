@@ -187,6 +187,29 @@ public enum PolyHaven {
 
     static func listURL(_ kind: Kind) -> String { "https://\(apiHost)/assets?type=\(kind.apiType)" }
 
+    /// The kind a listing request is for, or nil when `url` is not one.
+    public static func listingKind(of url: String) -> Kind? {
+        Kind.allCases.first { listURL($0) == url }
+    }
+
+    /// The document asset a listing is kept as. A document keeps the listing its patches
+    /// chose from, and a host answers from it before asking Poly Haven, so a patch makes the
+    /// same choice offline, on the phone and in a picture as when it was saved.
+    public static func listingAsset(_ kind: Kind) -> String { "\(assetPrefix)list.\(kind.apiType).json" }
+
+    /// A listing with only what the patches read: a fifth of its size.
+    public static func slimmed(_ listing: Data) -> Data? {
+        guard let object = try? JSONSerialization.jsonObject(with: listing) as? [String: Any] else { return nil }
+        var kept: [String: Any] = [:]
+        for (id, value) in object {
+            guard isSlug(id), let item = value as? [String: Any] else { continue }
+            var slim: [String: Any] = [:]
+            for key in ["name", "authors", "categories", "tags", "download_count"] { slim[key] = item[key] }
+            kept[id] = slim
+        }
+        return try? JSONSerialization.data(withJSONObject: kept, options: [.sortedKeys])
+    }
+
     static func thumbnailURL(_ slug: String) -> String {
         "https://\(thumbnailHost)/asset_img/thumbs/\(slug).png?width=256&height=256"
     }
@@ -300,7 +323,11 @@ public enum PolyHaven {
                 values[4] = .text(asset.id)
                 if let thumbnail = state.thumbnails[asset.id] {
                     values[3] = .text(thumbnail)
-                } else if !state.failed.contains(asset.id), !state.thumbnailTokens.values.contains(asset.id) {
+                } else if !state.failed.contains(asset.id) {
+                    // Loading until this row's thumbnail is here.
+                    values[6] = .bool(true)
+                }
+                if state.thumbnails[asset.id] == nil, !state.failed.contains(asset.id), !state.thumbnailTokens.values.contains(asset.id) {
                     state.token += 1
                     state.thumbnailTokens[state.token] = asset.id
                     ctx.requests.append(ScriptRequest(

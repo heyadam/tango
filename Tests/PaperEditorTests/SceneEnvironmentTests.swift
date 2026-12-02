@@ -54,6 +54,8 @@ import Testing
         #expect(RadianceHDR.decode(Data("not a picture".utf8)) == nil)
         #expect(RadianceHDR.decode(Data("#?RADIANCE\nFORMAT=32-bit_rle_xyze\n\n-Y 1 +X 1\n".utf8) + Data([1, 1, 1, 128])) == nil)
         #expect(RadianceHDR.decode(Data("#?RADIANCE\n\n-Y 99999 +X 99999\n".utf8)) == nil)
+        // A height so large that times the width it would not fit a number: refused, not a crash.
+        #expect(RadianceHDR.decode(Data("#?RADIANCE\n\n-Y 9223372036854775807 +X 8\n".utf8)) == nil)
         // Cut short: refused, not read past its end.
         let whole = Self.hdr(width: 16, height: 8, runLength: true) { _, _ in SIMD3<Float>(1, 1, 1) }
         #expect(RadianceHDR.decode(whole.prefix(whole.count - 10)) == nil)
@@ -138,6 +140,22 @@ import Testing
         let renderer = LayerRenderer()
         SceneAssetClient(assets: { ["sky.hdr": Data("nope".utf8)] }, fetches: false).attach(to: renderer)
         #expect(renderer.environmentProblem("sky.hdr")?.contains("Radiance") == true)
+    }
+
+    @Test func aCabledPolyHavenHDRIDrawsFromTheDocumentWithNothingFetched() throws {
+        try #require(LayerRenderer.drawsScenes)
+        // The listing the patch chose from and the HDRI it chose, as a saved document carries them.
+        let listing = try #require(PolyHaven.slimmed(Data(#"{"dusk": {"name": "Dusk", "download_count": 5, "categories": ["outdoor"], "tags": [], "authors": {"A": "All"}, "files_hash": "x"}}"#.utf8)))
+        var document = Self.scene([Self.mirror], ["rayTracing": .bool(false), "environment": .text("Studio")])
+        let view = try #require(document.screen.children.first)
+        let scenePatch = try #require(document.graph.viewNode(layer: view.id))
+        let patch = document.graph.add(PatchNode(kind: PatchKind.polyHavenHDRI))
+        document.graph.connect(from: PortRef(node: patch, port: "environment"), to: PortRef(node: scenePatch.id, port: "scene.environment"))
+        let assets = [PolyHaven.listingAsset(.hdri): listing, "web.polyhaven.dusk.1k.hdr": Self.redOverBlue]
+        let picture = ViewerSnapshot.bitmap(of: document, assets: assets, seconds: 0.1)
+        #expect(SceneViewTests.isMostly(0, try SceneViewTests.color(picture, at: SIMD3<Float>(0, 0.45, 0.4), in: document)))
+        #expect(SceneViewTests.isMostly(2, try SceneViewTests.color(picture, at: SIMD3<Float>(0, -0.45, 0.4), in: document)))
+        #expect(String(decoding: listing, as: UTF8.self).contains("files_hash") == false)
     }
 
     @Test(.enabled("this GPU traces no rays") { await LayerRenderer.tracesRays }) func raysReadTheHDRIToo() throws {

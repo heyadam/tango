@@ -105,9 +105,12 @@ public nonisolated enum PrototypeNetwork {
 
         private let state: Mutex<State>
         private let maxBytes: Int
+        /// Where a redirect may go: any web address, or (a service's request) only its hosts.
+        private let allows: @Sendable (URL?) -> Bool
 
-        init(maxBytes: Int, report: @escaping @MainActor @Sendable (NetworkResponse) -> Void) {
+        init(maxBytes: Int, allows: @escaping @Sendable (URL?) -> Bool, report: @escaping @MainActor @Sendable (NetworkResponse) -> Void) {
             self.maxBytes = maxBytes
+            self.allows = allows
             self.state = Mutex(State(report: report))
         }
 
@@ -115,7 +118,7 @@ public nonisolated enum PrototypeNetwork {
             _ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
             newRequest request: URLRequest, completionHandler: @escaping @Sendable (URLRequest?) -> Void
         ) {
-            guard PrototypeNetwork.isAllowedURL(request.url) else {
+            guard PrototypeNetwork.isAllowedURL(request.url), allows(request.url) else {
                 state.withLock { $0.rejectedRedirect = true }
                 completionHandler(nil)
                 task.cancel()
@@ -191,9 +194,10 @@ public nonisolated enum PrototypeNetwork {
     @discardableResult
     @MainActor
     public static func send(
-        _ request: NetworkRequest, userAgent: String? = nil, report: @escaping @MainActor @Sendable (NetworkResponse) -> Void
+        _ request: NetworkRequest, userAgent: String? = nil, redirectsTo allows: @escaping @Sendable (URL?) -> Bool = { _ in true },
+        report: @escaping @MainActor @Sendable (NetworkResponse) -> Void
     ) -> URLSessionDataTask? {
-        send(request, session: session, maxBytes: largestAnswer, userAgent: userAgent, report: report)
+        send(request, session: session, maxBytes: largestAnswer, userAgent: userAgent, redirectsTo: allows, report: report)
     }
 
     /// What the app calls itself to services that ask (Poly Haven's terms do).
@@ -206,6 +210,7 @@ public nonisolated enum PrototypeNetwork {
     @MainActor
     static func send(
         _ request: NetworkRequest, session: URLSession, maxBytes: Int, userAgent: String? = nil,
+        redirectsTo allows: @escaping @Sendable (URL?) -> Bool = { _ in true },
         report: @escaping @MainActor @Sendable (NetworkResponse) -> Void
     ) -> URLSessionDataTask? {
         guard let url = URL(string: request.url), isAllowedURL(url) else {
@@ -213,7 +218,7 @@ public nonisolated enum PrototypeNetwork {
             return nil
         }
         let task = session.dataTask(with: urlRequest(for: request, url: url, userAgent: userAgent))
-        task.delegate = Transfer(maxBytes: maxBytes, report: report)
+        task.delegate = Transfer(maxBytes: maxBytes, allows: allows, report: report)
         task.resume()
         return task
     }

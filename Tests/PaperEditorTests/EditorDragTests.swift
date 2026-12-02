@@ -228,7 +228,7 @@ import PaperModel
     @Test func aModelsProblemIsAskedOnceUntilTheAssetsChange() throws {
         let store = DocumentStore()
         let object = SceneObject(name: "Model", shape: .model, model: "missing.usdz", values: [:])
-        let problem = try #require(SceneSections.problem(with: object, store: store))
+        let problem = try #require(SceneSections.problem(with: object, in: LayerID(), store: store))
         #expect(problem.contains("missing.usdz"))
         #expect(store.modelProblems["missing.usdz"] != nil)
         _ = store.addAsset(Data("v 0 0 0\n".utf8), named: "other.obj")

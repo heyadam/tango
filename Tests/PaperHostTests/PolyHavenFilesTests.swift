@@ -139,6 +139,31 @@ import Testing
         #expect(try maps.baseColor.map { try Data(contentsOf: $0) } == color)
         #expect(try maps.normal.map { try Data(contentsOf: $0) } == normal)
         #expect(try maps.arm.map { try Data(contentsOf: $0) } == arm)
+
+        // The cache lets go of one map: it is asked for again.
+        try FileManager.default.removeItem(at: try #require(maps.normal))
+        let before = web.asked.withLock { $0.count }
+        #expect(files.texture(name, assets: [:], fetches: true).normal == nil)
+        await settle(files, name, as: .texture)
+        #expect(files.texture(name, assets: [:], fetches: false).normal != nil)
+        #expect(web.asked.withLock { $0.count } > before)
+    }
+
+    @Test func aMapPolyHavenDoesNotHaveIsNotAskedForAgain() async throws {
+        let color = Data("color".utf8)
+        let web = FakeWeb([
+            "https://api.polyhaven.com/files/cloth": Self.listing(["Diffuse": ["1k": ["jpg": Self.entry("cloth_diff_1k.jpg", color)]]]),
+            "https://dl.polyhaven.org/file/ph-assets/cloth_diff_1k.jpg": color,
+        ])
+        let (files, folder) = files(web)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let name = try #require(PolyHaven.Name("polyhaven:cloth@1k"))
+        _ = files.texture(name, assets: [:], fetches: true)
+        await settle(files, name, as: .texture)
+        let asked = web.asked.withLock { $0.count }
+        #expect(files.texture(name, assets: [:], fetches: true).baseColor != nil)
+        #expect(!files.isFetching(name, as: .texture))
+        #expect(web.asked.withLock { $0.count } == asked)
     }
 
     @Test func aModelIsPackedWithThePicturesItNamesThatCanBeRead() async throws {

@@ -121,6 +121,11 @@ extension DocumentStore {
                     .compactMap { viewOf[$0.to.node].flatMap { layers[$0] } }
             }
             for node in graph.nodes {
+                // A Poly Haven patch chooses from a listing the document keeps.
+                let kinds: [String: PolyHaven.Kind] = [
+                    PatchKind.polyHavenHDRI: .hdri, PatchKind.polyHavenModel: .model, PatchKind.polyHavenTexture: .texture,
+                ]
+                if let kind = kinds[node.kind] { names.insert(PolyHaven.listingAsset(kind)) }
                 switch node.kind {
                 case PatchKind.icon:
                     let named = IconName.forPatch(

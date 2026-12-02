@@ -59,6 +59,8 @@ import PaperModel
         #expect(runtime.outputValue(PortRef(node: patch, port: "name")) == .text("Studio Small 09"))
         #expect(runtime.outputValue(PortRef(node: patch, port: "authors")) == .text("Sergej Majboroda"))
         #expect(runtime.outputValue(PortRef(node: patch, port: "id")) == .text("studio_small_09"))
+        // Loading until the thumbnail is here.
+        #expect(runtime.outputValue(PortRef(node: patch, port: "loading")) == .bool(true))
         let thumbnail = try #require(sent.first { $0.url.hasPrefix("https://cdn.polyhaven.com/") })
         #expect(thumbnail.url == "https://cdn.polyhaven.com/asset_img/thumbs/studio_small_09.png?width=256&height=256")
         #expect(thumbnail.service == PolyHaven.service)

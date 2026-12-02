@@ -164,9 +164,18 @@ public final class PrototypeHost {
             self.onWake?()
         }
         runtime.requestHandler = { [weak self] request in
-            guard sendsRequests, let self else { return }
+            guard let self else { return }
+            // A Poly Haven listing the document carries answers at once, whether or not this
+            // host sends requests: the patch then chooses as it did when it was saved.
+            let listing = request.origin == nil && request.service == PolyHaven.service
+                ? PolyHaven.listingKind(of: request.url) : nil
+            if let listing, let kept = self.assets[PolyHaven.listingAsset(listing)] {
+                return self.answer(request.id, with: NetworkResponse(status: 200, body: kept, headers: ["content-type": "application/json"]))
+            }
+            guard sendsRequests else { return }
             var request = request
             var userAgent: String?
+            var allows: @Sendable (URL?) -> Bool = { _ in true }
             if request.origin == nil, request.service == PolyHaven.service {
                 // Poly Haven needs no key, so it is asked here, on the Mac and the phone
                 // alike, and only Poly Haven is: the service names the app to it.
@@ -175,6 +184,7 @@ public final class PrototypeHost {
                 }
                 request = plain
                 userAgent = PrototypeNetwork.appUserAgent
+                allows = { PolyHaven.isAllowed($0) }
             }
             if request.origin != nil || request.service != nil {
                 if let forwardsRequest = self.forwardsRequest {
@@ -189,7 +199,9 @@ public final class PrototypeHost {
                 }
             }
             let id = request.id
-            let task = PrototypeNetwork.send(request, userAgent: userAgent) { [weak self] answer in
+            let task = PrototypeNetwork.send(request, userAgent: userAgent, redirectsTo: allows) { [weak self] answer in
+                // A listing that came back is kept on this device for the editor to copy in.
+                if let listing, answer.status == 200, answer.error == nil { PolyHavenFiles.shared.keepListing(answer.body, of: listing) }
                 // A rejected address is answered at once, before there is a task to keep.
                 // One cancelled by a restart is answered too, and the runtime ignores it.
                 self?.answer(id, with: answer)
