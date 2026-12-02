@@ -36,10 +36,17 @@ public struct SceneAssetClient {
         return VideoFiles.assetURL(for: name, assets: assets()).map { PolyHaven.TextureSet(baseColor: $0) }
     }
 
+    /// A Poly Haven model's normal and ARM maps.
+    public func modelMaps(_ name: String) -> PolyHaven.TextureSet<URL>? {
+        guard let poly = PolyHaven.Name(name) else { return nil }
+        return PolyHavenFiles.shared.texture(poly, as: .model, assets: assets(), fetches: fetches())
+    }
+
     public func attach(to renderer: LayerRenderer) {
         let client = self
         renderer.modelURL = { client.model($0) }
         renderer.environmentURL = { client.environment($0) }
         renderer.textureFiles = { client.texture($0) }
+        renderer.modelMaps = { client.modelMaps($0) }
     }
 }

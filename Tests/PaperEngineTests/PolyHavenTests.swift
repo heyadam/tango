@@ -32,7 +32,8 @@ import PaperModel
         #expect(name.textureAssets.all == [
             "web.polyhaven.sunset_jhbcentral.2k.diff.jpg", "web.polyhaven.sunset_jhbcentral.2k.nor.jpg", "web.polyhaven.sunset_jhbcentral.2k.arm.jpg",
         ])
-        #expect(name.assets(as: .model).count == 4)
+        // A model's color is in its USDZ: no color map of its own.
+        #expect(name.assets(as: .model) == [name.modelAsset, name.textureAssets.normal!, name.textureAssets.arm!])
         #expect(PolyHaven.isAllowed(URL(string: "https://dl.polyhaven.org/file/x.hdr")))
         #expect(!PolyHaven.isAllowed(URL(string: "http://dl.polyhaven.org/file/x.hdr")))
         #expect(!PolyHaven.isAllowed(URL(string: "https://dl.polyhaven.org.evil.example/x")))

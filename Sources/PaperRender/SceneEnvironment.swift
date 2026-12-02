@@ -68,10 +68,29 @@ nonisolated enum RadianceHDR {
                     }
                 }
             } else {
-                // Flat: four bytes a pixel (the old run-length is not written by anyone now).
-                guard at + width * 4 <= bytes.count else { return nil }
-                for index in 0..<(width * 4) { scan[index] = bytes[at + index] }
-                at += width * 4
+                // Flat, four bytes a pixel, where a pixel of 1, 1, 1 is the old run-length:
+                // the pixel before it again, as many times as its fourth byte says (times
+                // 256 for each run straight after another), as Radiance's own reader has it.
+                var x = 0, shift = 0
+                while x < width {
+                    guard at + 4 <= bytes.count else { return nil }
+                    let pixel = bytes[at..<(at + 4)].map { $0 }
+                    at += 4
+                    if pixel[0] == 1, pixel[1] == 1, pixel[2] == 1 {
+                        guard x > 0, shift < 24 else { return nil }
+                        let count = Int(pixel[3]) << shift
+                        guard count <= width - x else { return nil }
+                        for _ in 0..<count {
+                            for channel in 0..<4 { scan[x * 4 + channel] = scan[(x - 1) * 4 + channel] }
+                            x += 1
+                        }
+                        shift += 8
+                    } else {
+                        for channel in 0..<4 { scan[x * 4 + channel] = pixel[channel] }
+                        x += 1
+                        shift = 0
+                    }
+                }
             }
             for x in 0..<width {
                 let exponent = scan[x * 4 + 3]
@@ -135,9 +154,9 @@ final class SceneEnvironments {
 
     /// The widest HDRI kept on the GPU: a 4K one is 64 MB with its mips at 16 bits a channel.
     #if os(iOS)
-    static let mostWidth = 2048
+    nonisolated static let mostWidth = 2048
     #else
-    static let mostWidth = 4096
+    nonisolated static let mostWidth = 4096
     #endif
 
     init(compiler: ShaderCompiler, library: MTLLibrary) {
@@ -145,37 +164,86 @@ final class SceneEnvironments {
         self.library = library
     }
 
-    /// The HDRI at `url`, read the first time it is asked for; nil when it cannot be read.
-    func environment(at url: URL) -> SceneEnvironment? {
+    /// Posted on the main actor when an HDRI read in the background is ready to draw: a
+    /// host that draws scenes draws again.
+    static let didLoad = Notification.Name("TangoSceneEnvironmentDidLoad")
+
+    /// An HDRI decoded and halved, ready to go to the GPU.
+    nonisolated struct Prepared: Sendable {
+        var width: Int
+        var height: Int
+        var halves: [Float16]
+    }
+
+    private var loading: Set<URL> = []
+
+    /// The HDRI at `url`, read the first time it is asked for; nil when it cannot be read,
+    /// or (unless `waits`) while it is read off the main actor, after which `didLoad` is
+    /// posted. A frame that is only shown (the Viewer, the player) does not wait: a 4K HDRI
+    /// is tens of millions of numbers to decode. A picture waits, so it is the same every time.
+    func environment(at url: URL, waits: Bool) -> SceneEnvironment? {
         if let known = kept[url] {
             if let index = order.firstIndex(of: url) { order.remove(at: index); order.append(url) }
             return known.environment
         }
-        var problem: String?
-        var made: SceneEnvironment?
-        if let data = try? Data(contentsOf: url, options: .mappedIfSafe) {
-            if let picture = RadianceHDR.decode(data) {
-                made = make(RadianceHDR.shrunk(picture, to: Self.mostWidth))
-                if made == nil { problem = "The HDRI could not be made ready to draw." }
-            } else {
-                problem = "The file is not a Radiance HDR picture."
-            }
-        } else {
-            problem = "The file could not be read."
+        if waits {
+            finish(url, Self.prepare(url))
+            return kept[url]?.environment
         }
-        kept[url] = (made, problem)
-        order.append(url)
-        while order.count > Self.mostKept { kept[order.removeFirst()] = nil }
-        return made
+        guard !loading.contains(url) else { return nil }
+        loading.insert(url)
+        Task { [weak self] in
+            let prepared = await Task.detached(priority: .userInitiated) { Self.prepare(url) }.value
+            guard let self else { return }
+            self.loading.remove(url)
+            self.finish(url, prepared)
+            NotificationCenter.default.post(name: Self.didLoad, object: url)
+        }
+        return nil
     }
 
-    /// Why the HDRI at `url` shows nothing, or nil.
+    /// Why the HDRI at `url` shows nothing, or nil (also while it is being read).
     func problem(at url: URL) -> String? {
-        _ = environment(at: url)
+        _ = environment(at: url, waits: false)
         return kept[url]?.problem
     }
 
-    private func make(_ picture: RadianceHDR.Picture) -> SceneEnvironment? {
+    /// Reads, decodes, shrinks and halves an HDRI: everything but the GPU's part.
+    nonisolated static func prepare(_ url: URL) -> Result<Prepared, Problem> {
+        guard let data = try? Data(contentsOf: url, options: .mappedIfSafe) else { return .failure(Problem("The file could not be read.")) }
+        guard let decoded = RadianceHDR.decode(data) else { return .failure(Problem("The file is not a Radiance HDR picture.")) }
+        let picture = RadianceHDR.shrunk(decoded, to: mostWidth)
+        var halves = [Float16](repeating: 0, count: picture.width * picture.height * 4)
+        for index in 0..<(picture.width * picture.height) {
+            for channel in 0..<3 {
+                let value = picture.pixels[index * 3 + channel]
+                halves[index * 4 + channel] = Float16(value.isFinite ? min(max(value, 0), 65000) : 0)
+            }
+            halves[index * 4 + 3] = 1
+        }
+        return .success(Prepared(width: picture.width, height: picture.height, halves: halves))
+    }
+
+    nonisolated struct Problem: Error {
+        var message: String
+        init(_ message: String) { self.message = message }
+    }
+
+    private func finish(_ url: URL, _ prepared: Result<Prepared, Problem>) {
+        let entry: (SceneEnvironment?, String?)
+        switch prepared {
+        case .success(let picture):
+            let made = make(picture)
+            entry = (made, made == nil ? "The HDRI could not be made ready to draw." : nil)
+        case .failure(let problem):
+            entry = (nil, problem.message)
+        }
+        kept[url] = entry
+        order.append(url)
+        while order.count > Self.mostKept { kept[order.removeFirst()] = nil }
+    }
+
+    private func make(_ picture: Prepared) -> SceneEnvironment? {
         let device = compiler.device
         let mips = Int(log2(Double(max(picture.width, picture.height)))) + 1
         let descriptor = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .rgba16Float, width: picture.width, height: picture.height, mipmapped: true)
@@ -191,15 +259,7 @@ final class SceneEnvironments {
               let function = library.makeFunction(name: "environment_prefilter"),
               let pipeline = try? device.makeComputePipelineState(function: function)
         else { return nil }
-        var halves = [Float16](repeating: 0, count: picture.width * picture.height * 4)
-        for index in 0..<(picture.width * picture.height) {
-            for channel in 0..<3 {
-                let value = picture.pixels[index * 3 + channel]
-                halves[index * 4 + channel] = Float16(value.isFinite ? min(max(value, 0), 65000) : 0)
-            }
-            halves[index * 4 + 3] = 1
-        }
-        radiance.replace(region: MTLRegionMake2D(0, 0, picture.width, picture.height), mipmapLevel: 0, withBytes: halves, bytesPerRow: picture.width * 8)
+        radiance.replace(region: MTLRegionMake2D(0, 0, picture.width, picture.height), mipmapLevel: 0, withBytes: picture.halves, bytesPerRow: picture.width * 8)
 
         guard let buffer = compiler.queue.makeCommandBuffer(), let blit = buffer.makeBlitCommandEncoder() else { return nil }
         blit.generateMipmaps(for: radiance)

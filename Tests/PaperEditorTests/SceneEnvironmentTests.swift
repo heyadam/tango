@@ -51,6 +51,12 @@ import Testing
             #expect(picture.pixels[0] == 4 && picture.pixels[2] == 0)
             #expect(picture.pixels[(7 * 16) * 3 + 2] == 0.5)
         }
+        // The old run-length: a red pixel, then "the one before, three more times".
+        let old = try #require(RadianceHDR.decode(Data("#?RADIANCE\n\n-Y 1 +X 4\n".utf8) + Data([128, 0, 0, 129, 1, 1, 1, 3])))
+        #expect(old.pixels == [1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0])
+        // A run with nothing before it, or past the row, is refused.
+        #expect(RadianceHDR.decode(Data("#?RADIANCE\n\n-Y 1 +X 4\n".utf8) + Data([1, 1, 1, 3, 128, 0, 0, 129])) == nil)
+        #expect(RadianceHDR.decode(Data("#?RADIANCE\n\n-Y 1 +X 4\n".utf8) + Data([128, 0, 0, 129, 1, 1, 1, 9])) == nil)
         #expect(RadianceHDR.decode(Data("not a picture".utf8)) == nil)
         #expect(RadianceHDR.decode(Data("#?RADIANCE\nFORMAT=32-bit_rle_xyze\n\n-Y 1 +X 1\n".utf8) + Data([1, 1, 1, 128])) == nil)
         #expect(RadianceHDR.decode(Data("#?RADIANCE\n\n-Y 99999 +X 99999\n".utf8)) == nil)
@@ -112,6 +118,22 @@ import Testing
         #expect(darker[0] + 25 < middle[0], "\(darker) against \(middle)")
     }
 
+    @Test func aFrameThatDoesNotWaitGetsTheHDRIOnceItIsReadInTheBackground() async throws {
+        let environments = try #require(SceneRendering.shared?.environments)
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("tango-sky-\(UUID().uuidString).hdr")
+        defer { try? FileManager.default.removeItem(at: file) }
+        try Self.redOverBlue.write(to: file)
+        var loaded = false
+        let observer = NotificationCenter.default.addObserver(forName: LayerRenderer.sceneEnvironmentDidLoad, object: nil, queue: nil) { note in
+            if note.object as? URL == file { MainActor.assumeIsolated { loaded = true } }
+        }
+        defer { NotificationCenter.default.removeObserver(observer) }
+        #expect(environments.environment(at: file, waits: false) == nil)
+        await eventually { loaded }
+        #expect(loaded)
+        #expect(environments.environment(at: file, waits: false) != nil)
+    }
+
     @Test func theBackdropFillsTheViewOnlyWhenAsked() throws {
         try #require(LayerRenderer.drawsScenes)
         let small = SceneObject(id: "s", shape: .sphere, values: ["scale": .number(0.2), "color": .color(.white)])
@@ -156,6 +178,11 @@ import Testing
         #expect(SceneViewTests.isMostly(0, try SceneViewTests.color(picture, at: SIMD3<Float>(0, 0.45, 0.4), in: document)))
         #expect(SceneViewTests.isMostly(2, try SceneViewTests.color(picture, at: SIMD3<Float>(0, -0.45, 0.4), in: document)))
         #expect(String(decoding: listing, as: UTF8.self).contains("files_hash") == false)
+        // Its thumbnail is not fetched in a picture, so Loading settles off.
+        let host = ViewerSnapshot.host(of: document, assets: assets, registry: .standard, margin: 0, startScreen: nil)
+        for _ in 0..<4 { host.step(dt: 1.0 / 60) }
+        #expect(host.runtime.outputValue(PortRef(node: patch, port: "loading")) == .bool(false))
+        #expect(host.runtime.outputValue(PortRef(node: patch, port: "environment")) == .text("polyhaven:dusk@1k"))
     }
 
     @Test(.enabled("this GPU traces no rays") { await LayerRenderer.tracesRays }) func raysReadTheHDRIToo() throws {

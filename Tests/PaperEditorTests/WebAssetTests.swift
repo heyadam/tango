@@ -122,9 +122,18 @@ import PaperRender
         let kept = try #require(store.assets[name])
         #expect(String(decoding: kept, as: UTF8.self).contains("Chair"))
         #expect(!String(decoding: kept, as: UTF8.self).contains("polycount"))
-        // One kept is not replaced by a later listing: the patch keeps choosing as it did.
+        // A later listing is this device's newest, but the document keeps the one it has:
+        // its patch keeps choosing as it did.
         shared.keepListing(Data(#"{"stool": {"name": "Stool"}}"#.utf8), of: .model)
-        #expect(shared.data(named: name) == kept)
+        #expect(String(decoding: try #require(shared.data(named: name)), as: UTF8.self).contains("Stool"))
+        store.scheduleWebAssets()
+        try? await Task.sleep(for: .milliseconds(50))
+        #expect(store.assets[name] == kept)
+        // A new document gets the newest: the one its patch has just chosen from.
+        let fresh = DocumentStore(package: DocumentPackage(document: document))
+        fresh.keepsWebAssets = true
+        await Self.until { fresh.assets[name] != nil }
+        #expect(String(decoding: try #require(fresh.assets[name]), as: UTF8.self).contains("Stool"))
     }
 
     @Test func aDocumentKeepsWhatItCameWithUntilItIsSeenToStopUsingIt() async throws {

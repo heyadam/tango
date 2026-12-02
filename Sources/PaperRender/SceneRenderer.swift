@@ -693,7 +693,7 @@ final class SceneSurface {
                     ?? part.color ?? SceneRendering.linear(object.value("color").colorValue)
                 // A map gives the roughness and metalness unless they are set on the object.
                 let fromMap: Float = part.armMap == nil ? 0
-                    : (object.values["roughness"] == nil ? 1 : 0) + (object.values["metalness"] == nil ? 2 : 0)
+                    : (object.isSet("roughness") ? 0 : 1) + (object.isSet("metalness") ? 0 : 2)
                 let metalness = object.values["metalness"].map { SceneRendering.clamp($0.numberValue, 0, 1) }
                     ?? part.metalness ?? SceneRendering.clamp(object.number("metalness"), 0, 1)
                 let roughness = object.values["roughness"].map { SceneRendering.clamp($0.numberValue, 0, 1) }

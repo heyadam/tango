@@ -133,7 +133,8 @@ public enum PolyHaven {
         public var modelAsset: String { "\(PolyHaven.assetPrefix)\(slug).\(resolution).usdz" }
         /// The document assets a texture is kept as: color, a normal map (OpenGL's
         /// convention, green up) and ambient occlusion, roughness and metalness packed in
-        /// red, green and blue. A model has the same maps, read the same way.
+        /// red, green and blue. A model has the normal and ARM maps too, read the same way
+        /// (its color is in its USDZ).
         public var textureAssets: TextureSet<String> {
             TextureSet(
                 baseColor: "\(PolyHaven.assetPrefix)\(slug).\(resolution).diff.jpg",
@@ -142,11 +143,16 @@ public enum PolyHaven {
             )
         }
 
+        /// A model's own maps: its normal and ARM maps.
+        public var modelMaps: TextureSet<String> {
+            TextureSet(normal: textureAssets.normal, arm: textureAssets.arm)
+        }
+
         /// The document assets the files of an asset used as `kind` are kept as.
         public func assets(as kind: Kind) -> [String] {
             switch kind {
             case .hdri: [hdriAsset]
-            case .model: [modelAsset] + textureAssets.all
+            case .model: [modelAsset] + modelMaps.all
             case .texture: textureAssets.all
             }
         }

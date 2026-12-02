@@ -64,8 +64,16 @@ public final class PolyHavenFiles {
     public func file(_ asset: String, assets: [String: Data]) -> URL? {
         if let url = VideoFiles.assetURL(for: asset, assets: assets) { return url }
         guard let url = cacheURL(for: asset), FileManager.default.fileExists(atPath: url.path) else { return nil }
+        // Trimming lets go of the files used longest ago: a file is marked used once a run.
+        if !touched.contains(asset) {
+            touched.insert(asset)
+            try? FileManager.default.setAttributes([.modificationDate: Date()], ofItemAtPath: url.path)
+        }
         return url
     }
+
+    /// Files marked used this run.
+    private var touched: Set<String> = []
 
     /// The HDRI `name` stands for, as a file.
     public func hdri(_ name: PolyHaven.Name, assets: [String: Data], fetches: Bool) -> URL? {
@@ -81,9 +89,10 @@ public final class PolyHavenFiles {
         return nil
     }
 
-    /// The maps of the material (or model) `name` stands for, each a file or nil.
+    /// The maps of the material (or, `as` `.model`, the normal and ARM maps of the model)
+    /// `name` stands for, each a file or nil.
     public func texture(_ name: PolyHaven.Name, as kind: PolyHaven.Kind = .texture, assets: [String: Data], fetches: Bool) -> PolyHaven.TextureSet<URL> {
-        let names = name.textureAssets
+        let names = kind == .model ? name.modelMaps : name.textureAssets
         let found = PolyHaven.TextureSet(
             baseColor: names.baseColor.flatMap { file($0, assets: assets) },
             normal: names.normal.flatMap { file($0, assets: assets) },
@@ -98,10 +107,12 @@ public final class PolyHavenFiles {
         return found
     }
 
-    /// Keeps a listing of `kind` (slimmed) for documents to carry, unless one is kept.
+    /// Keeps the latest listing of `kind` (slimmed) for documents to carry. A document copies
+    /// it in only when it has none, so the one it saved is never replaced; this device's is
+    /// the newest, so a document that has none gets the one its patches just chose from.
     public func keepListing(_ listing: Data, of kind: PolyHaven.Kind) {
         let name = PolyHaven.listingAsset(kind)
-        guard let folder, data(named: name) == nil, let slim = PolyHaven.slimmed(listing) else { return }
+        guard let folder, let slim = PolyHaven.slimmed(listing), slim != data(named: name) else { return }
         if !Self.write([name: slim], in: folder).isEmpty {
             NotificationCenter.default.post(name: WebAssets.didArrive, object: name)
         }
@@ -157,7 +168,8 @@ public final class PolyHavenFiles {
         case .success(let files) where written?.isEmpty == false:
             problems[job.key] = nil
             if job.kind != .hdri {
-                for asset in job.name.textureAssets.all where files[asset] == nil { absent.insert(asset) }
+                let maps = job.kind == .model ? job.name.modelMaps : job.name.textureAssets
+                for asset in maps.all where files[asset] == nil { absent.insert(asset) }
             }
             for name in written ?? [] { NotificationCenter.default.post(name: WebAssets.didArrive, object: name) }
         case .success:
@@ -189,7 +201,8 @@ public final class PolyHavenFiles {
             if job.kind == .model {
                 out[job.name.modelAsset] = try await model(files, resolution: resolution, slug: job.name.slug, transport: transport)
             }
-            let maps = job.name.textureAssets
+            // A model's color is in its USDZ: only its normal and ARM maps are taken.
+            let maps = job.kind == .model ? job.name.modelMaps : job.name.textureAssets
             for (asset, key) in [(maps.baseColor, "Diffuse"), (maps.normal, "nor_gl"), (maps.arm, "arm")] {
                 guard let asset, let file = File(files, [key, resolution, "jpg"]) else { continue }
                 out[asset] = try await file.fetch(transport)

@@ -183,7 +183,13 @@ import Testing
             "../escape.jpg": Self.entry("escape.jpg", picture),
         ]
         let web = FakeWeb([
-            "https://api.polyhaven.com/files/box": Self.listing(["usd": ["1k": ["usd": usd]]]),
+            "https://api.polyhaven.com/files/box": Self.listing([
+                "usd": ["1k": ["usd": usd]],
+                "Diffuse": ["1k": ["jpg": Self.entry("box_top_diff_1k.jpg", picture)]],
+                "nor_gl": ["1k": ["jpg": Self.entry("box_top_nor_1k.jpg", picture)]],
+            ]),
+            "https://dl.polyhaven.org/file/ph-assets/box_top_diff_1k.jpg": picture,
+            "https://dl.polyhaven.org/file/ph-assets/box_top_nor_1k.jpg": picture,
             "https://dl.polyhaven.org/file/ph-assets/box_1k.\(kind)": layer,
             "https://dl.polyhaven.org/file/ph-assets/box_diff_1k.jpg": picture,
             "https://dl.polyhaven.org/file/ph-assets/box_nor_gl_1k.exr": exr,
@@ -198,6 +204,11 @@ import Testing
         // The EXR and the path that would leave the archive are not asked for.
         let asked = web.asked.withLock { $0 }
         #expect(!asked.contains { $0.hasSuffix(".exr") || $0.hasSuffix("escape.jpg") })
+        // Its own normal map is taken; a color map is not (its color is in the USDZ).
+        #expect(asked.contains { $0.hasSuffix("box_top_nor_1k.jpg") })
+        #expect(!asked.contains { $0.hasSuffix("box_top_diff_1k.jpg") })
+        #expect(files.texture(name, as: .model, assets: [:], fetches: false).normal != nil)
+        #expect(!files.isFetching(name, as: .texture))
         // Model I/O reads the packed file whole.
         let read = MDLAsset(url: url)
         #expect(read.count > 0)
@@ -289,5 +300,22 @@ import Testing
         SceneAssetClient(assets: { ["paint.png": color] }, fetches: false).attach(to: own)
         #expect(own.textureFiles?("paint.png")?.baseColor != nil)
         #expect(own.modelURL?("nothing.usdz") == nil)
+    }
+}
+
+/// Trimming lets go of what was used longest ago, not only what was fetched longest ago.
+@Suite struct PolyHavenCacheTests {
+    @Test func aFileInUseIsMarkedUsedSoTrimmingKeepsIt() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("tango-polyhaven-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let files = PolyHavenFiles(folder: folder)
+        let old = "web.polyhaven.old.1k.hdr", new = "web.polyhaven.new.1k.hdr"
+        _ = PolyHavenFiles.write([old: Data(count: 100), new: Data(count: 100)], in: folder)
+        try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSinceNow: -3600)], ofItemAtPath: folder.appendingPathComponent(old).path)
+        // The old file is drawn now; then the cache is held to one file.
+        #expect(files.file(old, assets: [:]) != nil)
+        WebAssets.trim(folder, to: 150)
+        #expect(FileManager.default.fileExists(atPath: folder.appendingPathComponent(old).path))
+        #expect(!FileManager.default.fileExists(atPath: folder.appendingPathComponent(new).path))
     }
 }

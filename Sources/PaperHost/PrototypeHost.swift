@@ -49,12 +49,14 @@ public final class PrototypeHost {
     public private(set) var restartToken: Int
     private var started = false
     private var arrivalObserver: NSObjectProtocol?
+    private var environmentObserver: NSObjectProtocol?
     /// Network Request patches' requests still in flight, by request id: a restart or the
     /// host going away cancels them, so nothing answers a prototype that started over.
     private var inFlight: [UUID: URLSessionDataTask] = [:]
 
     isolated deinit {
         if let arrivalObserver { NotificationCenter.default.removeObserver(arrivalObserver) }
+        if let environmentObserver { NotificationCenter.default.removeObserver(environmentObserver) }
         cancelRequests()
     }
 
@@ -132,6 +134,14 @@ public final class PrototypeHost {
                 }
             }
         }
+        // An HDRI read in the background is drawn once it is ready.
+        environmentObserver = NotificationCenter.default.addObserver(forName: LayerRenderer.sceneEnvironmentDidLoad, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.runtime.setNeedsFrame()
+                self.onWake?()
+            }
+        }
         renderer.onVideoDuration = { [weak self] source, seconds in
             guard let self, self.runtime.videoDuration(of: source) != seconds else { return }
             self.runtime.setVideoDuration(seconds, for: source)
@@ -172,7 +182,14 @@ public final class PrototypeHost {
             if let listing, let kept = self.assets[PolyHaven.listingAsset(listing)] {
                 return self.answer(request.id, with: NetworkResponse(status: 200, body: kept, headers: ["content-type": "application/json"]))
             }
-            guard sendsRequests else { return }
+            guard sendsRequests else {
+                // A Poly Haven thumbnail is answered as not loaded, so the patch's Loading
+                // settles in a picture instead of staying on.
+                if request.origin == nil, request.service == PolyHaven.service {
+                    self.answer(request.id, with: NetworkResponse(status: 0, error: "Nothing is fetched here."))
+                }
+                return
+            }
             var request = request
             var userAgent: String?
             var allows: @Sendable (URL?) -> Bool = { _ in true }
