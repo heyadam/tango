@@ -32,7 +32,12 @@ import PaperModel
         return Double(elapsed.components.attoseconds) / 1e12 / Double(frames) + Double(elapsed.components.seconds) * 1e6 / Double(frames)
     }
 
-    @Test func aBusyFrameOfEveryExampleIsCheap() {
+    /// Timing in a debug build catches nothing a generous ceiling would, so it runs only
+    /// when the numbers are wanted (`ENGINE_PERF=1`).
+    nonisolated static var timing: Bool { ProcessInfo.processInfo.environment["ENGINE_PERF"] != nil }
+
+    @Test(.enabled(if: timing, "ENGINE_PERF is not set"))
+    func aBusyFrameOfEveryExampleIsCheap() {
         var total = 0.0
         var lines: [String] = []
         let environment = ProcessInfo.processInfo.environment

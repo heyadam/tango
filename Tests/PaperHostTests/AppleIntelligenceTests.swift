@@ -88,7 +88,10 @@ import PaperModel
 
     // MARK: On this Mac's own models
 
-    nonisolated static var modelIsHere: Bool { AppleIntelligence.unavailable == nil }
+    /// The real model is slow (seconds a test) and answers differently each time, so these
+    /// run only when asked: `TANGO_LIVE_AI=1 swift test --filter AppleIntelligenceTests`.
+    nonisolated static var liveAI: Bool { ProcessInfo.processInfo.environment["TANGO_LIVE_AI"] != nil }
+    nonisolated static var modelIsHere: Bool { liveAI && AppleIntelligence.unavailable == nil }
 
     /// Runs `kind` with `inputs` in a host, sends, and waits for Done or Failed.
     func run(_ kind: String, _ inputs: [String: Value], from: String = "tap", to: String = "send") async throws -> (PrototypeHost, NodeID) {
@@ -118,7 +121,7 @@ import PaperModel
         return (host, ai.id)
     }
 
-    @Test(.enabled(if: modelIsHere, "Apple Intelligence is not on in this Mac"))
+    @Test(.enabled(if: modelIsHere, "TANGO_LIVE_AI is not set, or Apple Intelligence is not on in this Mac"))
     func theOnDeviceModelMakesAnObjectWithTheFieldsAskedFor() async throws {
         let (host, ai) = try await run("aiObject", [
             "prompt": .text("A quick breakfast."),
@@ -133,7 +136,7 @@ import PaperModel
         #expect(["sweet", "savory"].contains(object.value(atPath: "mood")?.textValue ?? ""))
     }
 
-    @Test(.enabled(if: modelIsHere, "Apple Intelligence is not on in this Mac"))
+    @Test(.enabled(if: modelIsHere, "TANGO_LIVE_AI is not set, or Apple Intelligence is not on in this Mac"))
     func theOnDeviceModelAnswersInText() async throws {
         let (host, ai) = try await run("aiText", ["prompt": .text("Say the word yes."), "model": .text(AIRequest.onDevice)])
         let error = host.runtime.outputValue(PortRef(node: ai, port: "error"))?.textValue ?? ""
@@ -142,7 +145,7 @@ import PaperModel
         #expect(!answer.isEmpty)
     }
 
-    @Test(.enabled(if: modelIsHere, "Apple Intelligence is not on in this Mac"))
+    @Test(.enabled(if: modelIsHere, "TANGO_LIVE_AI is not set, or Apple Intelligence is not on in this Mac"))
     func theRecipeShowcaseStreamsFromTheOnDeviceModel() async throws {
         let example = SampleDocuments.recipe()
         let host = PrototypeHost(package: DocumentPackage(document: example.document))
@@ -165,7 +168,8 @@ import PaperModel
         #expect(host.runtime.resolved.find(example.recipeContent) != nil)
     }
 
-    @Test func translationRunsOnTheDeviceWhereTheLanguagesAre() async throws {
+    @Test(.enabled(if: liveAI, "TANGO_LIVE_AI is not set"))
+    func translationRunsOnTheDeviceWhereTheLanguagesAre() async throws {
         let status = await LanguageAvailability().status(from: .init(identifier: "en"), to: .init(identifier: "es"))
         guard status == .installed else { return }
         let (host, ai) = try await run("aiTranslate", ["text": .text("Good morning, friend."), "to": .text("Spanish")])
@@ -189,7 +193,7 @@ import PaperModel
 
     /// A chat far past the on-device model's context is cut to fit rather than failing;
     /// one that fits is sent whole.
-    @Test(.enabled(if: modelIsHere, "Apple Intelligence is not on in this Mac"))
+    @Test(.enabled(if: modelIsHere, "TANGO_LIVE_AI is not set, or Apple Intelligence is not on in this Mac"))
     func aChatTooLongForTheDeviceIsCutToFit() async {
         let long = String(repeating: "The quick brown fox jumps over the lazy dog. ", count: 60)
         var chat: [AITurn] = []
@@ -205,7 +209,7 @@ import PaperModel
         #expect(await AppleIntelligence.fitting(short, instructions: "", prompt: "Bye") == short)
     }
 
-    @Test(.enabled(if: modelIsHere, "Apple Intelligence is not on in this Mac"))
+    @Test(.enabled(if: modelIsHere, "TANGO_LIVE_AI is not set, or Apple Intelligence is not on in this Mac"))
     func aLongOnDeviceChatStillAnswers() async throws {
         let long = String(repeating: "The quick brown fox jumps over the lazy dog. ", count: 60)
         let apple = AppleIntelligence()

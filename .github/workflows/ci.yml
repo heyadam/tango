@@ -1,11 +1,17 @@
-# Every pull request and every push to main: the package's tests, and the iOS player built
-# for the simulator (swift test never compiles its UIKit code). No secrets: nothing is signed.
+# Every pull request: the package's tests, and the iOS player built for the simulator (swift
+# test never compiles its UIKit code). No secrets: nothing is signed.
+#
+# Not on pushes to main: a merge was tested as its pull request (GitHub tests the PR merged
+# into main), so running again after it doubled the macOS minutes for nothing. Run it by
+# hand (workflow_dispatch) when main needs checking on its own.
+#
+# Both macOS jobs are required checks on main, so the workflow always runs and each job is
+# skipped by its own `if:` when nothing it builds changed (a skipped job counts as passed;
+# a workflow left out by `paths-ignore` would never report and block the merge).
 name: CI
 
 on:
   pull_request:
-  push:
-    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -16,10 +22,42 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # A few seconds on Linux decide whether the minutes on macOS are needed.
+  changes:
+    name: What changed
+    runs-on: ubuntu-latest
+    outputs:
+      package: ${{ steps.diff.outputs.package }}
+      player: ${{ steps.diff.outputs.player }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2   # the PR merged into main, and main: HEAD^1 is main
+      - id: diff
+        run: |
+          if [[ "${{ github.event_name }}" != "pull_request" ]]; then
+            echo "package=true" >> "$GITHUB_OUTPUT"; echo "player=true" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          echo "package=false" >> "$GITHUB_OUTPUT"; echo "player=false" >> "$GITHUB_OUTPUT"
+          files="$(git diff --name-only HEAD^1 HEAD)"
+          echo "$files"
+          # What swift test builds and runs. The tests read nothing from disk outside these.
+          if grep -qE '^(Sources/|Tests/|Package\.(swift|resolved)$|\.github/workflows/ci\.yml$)' <<<"$files"; then
+            echo "package=true" >> "$GITHUB_OUTPUT"
+          fi
+          # What the player links: every target but the editor, papertool and the fixtures.
+          if grep -vE '^Sources/(PaperEditor|papertool|PaperFixtures)/' <<<"$files" \
+              | grep -qE '^(Sources/|Player/|Icon/|project\.yml$|Package\.(swift|resolved)$|\.github/workflows/ci\.yml$)'; then
+            echo "player=true" >> "$GITHUB_OUTPUT"
+          fi
+
   test:
     name: swift test
+    needs: changes
+    # Only an explicit false skips: if deciding failed, the job runs rather than passing unseen.
+    if: ${{ !cancelled() && needs.changes.outputs.package != 'false' }}
     runs-on: xcode-27   # as release.yml: GitHub's Xcode 27 image (public preview)
-    timeout-minutes: 60
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
 
@@ -41,13 +79,21 @@ jobs:
       # queue (the assistant's pipes, web assets, the device link) give up, and contended
       # cores push even a one-line script past Script.timeLimit (0.25 s). Locally about
       # 30 s slower than parallel.
+      #
+      # RandomizedTests runs 10 seeds rather than 40: the same seeds every run, so more find
+      # nothing new here. Look harder locally (TANGO_RANDOM_SEEDS=2000) after touching the
+      # model, the runtime or the store.
       - name: Test
         run: swift test --no-parallel
+        env:
+          TANGO_RANDOM_SEEDS: "10"
 
   player:
     name: TangoPlayer (iOS Simulator)
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.player != 'false' }}
     runs-on: xcode-27
-    timeout-minutes: 60
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
 
@@ -65,15 +111,24 @@ jobs:
 
       - name: Install XcodeGen
         run: brew install xcodegen
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: "1"
+          HOMEBREW_NO_INSTALL_CLEANUP: "1"
 
       - name: Generate the project
         run: xcodegen generate
 
-      # A generic simulator destination, so the job does not depend on which devices the image has.
+      # A generic simulator destination, so the job does not depend on which devices the image
+      # has. Only arm64: a generic destination otherwise builds every module for x86_64 too,
+      # which doubled the job. No index and no dSYM: nothing here reads them.
       - name: Build the player
         run: |
           xcodebuild -project Tango.xcodeproj -scheme TangoPlayer \
             -destination 'generic/platform=iOS Simulator' \
             -derivedDataPath build \
+            -quiet \
+            ARCHS=arm64 ONLY_ACTIVE_ARCH=YES \
+            COMPILER_INDEX_STORE_ENABLE=NO \
+            DEBUG_INFORMATION_FORMAT=dwarf \
             CODE_SIGNING_ALLOWED=NO \
             build

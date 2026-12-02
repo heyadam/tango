@@ -37,8 +37,10 @@ import PaperRender
             applied += made
             refused += failed
         }
-        // Both sides are exercised: operations that work, and ones that are turned away.
-        #expect(applied > 100 && refused > 100, "applied \(applied), refused \(refused)")
+        // Both sides are exercised: operations that work, and ones that are turned away
+        // (more than 100 of each over the default 40 seeds, in step with fewer or more).
+        let least = Self.seeds.count * 5 / 2
+        #expect(applied > least && refused > least, "applied \(applied), refused \(refused)")
     }
 }
 

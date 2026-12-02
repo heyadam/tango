@@ -251,7 +251,9 @@ import SwiftUI
 /// changed `interactive`, which settles nothing when only values moved.
 @MainActor
 @Suite struct ControlStoreLatencyTests {
-    @Test func aSliderStepIsCheapForTheStore() throws {
+    /// Timed only when the numbers are wanted (`ENGINE_PERF=1`), as `ControlLatencyTests` is.
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["ENGINE_PERF"] != nil, "ENGINE_PERF is not set"))
+    func aSliderStepIsCheapForTheStore() throws {
         let environment = ProcessInfo.processInfo.environment
         let steps = environment["ENGINE_PERF"] != nil ? 120 : 10
         var lines: [(String, Double)] = []

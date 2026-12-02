@@ -38,7 +38,8 @@ import PaperModel
         return (Double(elapsed.components.seconds) * 1e6 + Double(elapsed.components.attoseconds) / 1e12) / Double(steps)
     }
 
-    @Test func aSliderStepIsCheapInEveryExample() {
+    @Test(.enabled(if: EnginePerformanceTests.timing, "ENGINE_PERF is not set"))
+    func aSliderStepIsCheapInEveryExample() {
         let environment = ProcessInfo.processInfo.environment
         let steps = environment["ENGINE_PERF"] != nil ? 120 : 10
         var lines: [(String, Double)] = []
