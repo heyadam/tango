@@ -1539,6 +1539,8 @@ public final class CanvasView: NSView, NSTextFieldDelegate {
     // MARK: The menu under a right-click
 
     public override func menu(for event: NSEvent) -> NSMenu? {
+        // The menu takes the keyboard, so the space bar's release would never arrive here.
+        letGoOfSpace()
         endTextEditing(commit: true)
         let menu = NSMenu()
         func item(_ title: String, checked: Bool = false, to target: NSMenu? = nil, _ run: @escaping () -> Void) {
@@ -1764,6 +1766,8 @@ public final class CanvasView: NSView, NSTextFieldDelegate {
         let ended = drag
         drag = .none
         guides = nil
+        // The space bar still held after another drag: the next one would move the board.
+        if spaceDown { NSCursor.openHand.set() }
         defer { drawOverlays() }
         switch ended {
         case .none:
@@ -2033,7 +2037,8 @@ public final class CanvasView: NSView, NSTextFieldDelegate {
             // The space bar held: a drag moves the board.
             if !spaceDown {
                 spaceDown = true
-                NSCursor.openHand.set()
+                // A drag already going (a view, a handle) keeps its cursor until it ends.
+                if case .none = drag { NSCursor.openHand.set() }
             }
         case 36, 76:
             // Return steps into the selected view, or retypes the selected text.

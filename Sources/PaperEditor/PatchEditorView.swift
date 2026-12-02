@@ -30,6 +30,9 @@ public final class PatchEditorView: NSView, NSTextFieldDelegate {
         /// Dragging a comment by its title carries the patches inside it along.
         case moveComment(id: UUID, start: CGPoint, origin: Point2, originals: [NodeID: Point2])
         case resizeComment(id: UUID, start: CGPoint, size: Size2)
+        /// The space bar held: a drag moves the graph. In the view's coordinates, since the
+        /// graph's own move under the pointer.
+        case pan(start: CGPoint, origin: CGPoint)
     }
 
     static let commentTitleHeight: CGFloat = 28
@@ -50,6 +53,8 @@ public final class PatchEditorView: NSView, NSTextFieldDelegate {
     }
 
     private var drag: Drag = .none
+    private var spaceDown = false
+    private var windowObserver: NSObjectProtocol?
     private var lastMouseUp: TimeInterval = 0
     private var pulseTimes: [PortRef: CFTimeInterval] = [:]
     private var fadeScheduled = false
@@ -95,13 +100,57 @@ public final class PatchEditorView: NSView, NSTextFieldDelegate {
 
     public override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
-        if window == nil {
+        if let windowObserver { NotificationCenter.default.removeObserver(windowObserver) }
+        windowObserver = nil
+        if let window {
+            store.addFrameObserver(self) { [weak self] in self?.frameDidTick() }
+            // A space bar let go of in another window never says so here.
+            windowObserver = NotificationCenter.default.addObserver(forName: NSWindow.didResignKeyNotification, object: window, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.letGoOfSpace() }
+            }
+        } else {
             store.removeFrameObserver(self)
             releaseColorPanel()
-        } else {
-            store.addFrameObserver(self) { [weak self] in self?.frameDidTick() }
+            letGoOfSpace()
         }
     }
+
+    public override func resignFirstResponder() -> Bool {
+        let resigned = super.resignFirstResponder()
+        if resigned { letGoOfSpace() }
+        return resigned
+    }
+
+    public override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        trackingAreas.forEach(removeTrackingArea)
+        addTrackingArea(NSTrackingArea(rect: .zero, options: [.cursorUpdate, .mouseMoved, .activeInKeyWindow, .inVisibleRect], owner: self))
+    }
+
+    public override func cursorUpdate(with event: NSEvent) {
+        handCursor.set()
+    }
+
+    public override func mouseMoved(with event: NSEvent) {
+        if spaceDown { handCursor.set() }
+    }
+
+    /// The open hand while the space bar is held, the closed one while it drags.
+    private var handCursor: NSCursor {
+        if case .pan = drag { return .closedHand }
+        return spaceDown ? .openHand : .arrow
+    }
+
+    /// Forgets that the space bar is held, as when the keyboard goes elsewhere with it down.
+    func letGoOfSpace() {
+        guard spaceDown else { return }
+        spaceDown = false
+        if case .pan = drag { return }
+        handCursor.set()
+    }
+
+    /// Whether the space bar is taken as held: for tests.
+    var holdsSpace: Bool { spaceDown }
 
     // MARK: Updates
 
@@ -1372,6 +1421,12 @@ public final class PatchEditorView: NSView, NSTextFieldDelegate {
         let point = graphPoint(event)
         lastMouseGraphPoint = point
 
+        if spaceDown {
+            drag = .pan(start: convert(event.locationInWindow, from: nil), origin: pan)
+            NSCursor.closedHand.set()
+            return
+        }
+
         switch hit(at: point) {
         case let .output(ref):
             drag = .cable(source: ref, point: point, rerouting: nil)
@@ -1482,6 +1537,11 @@ public final class PatchEditorView: NSView, NSTextFieldDelegate {
         case .none, .pendingEdit:
             break
 
+        case let .pan(start, origin):
+            let cursor = convert(event.locationInWindow, from: nil)
+            pan = CGPoint(x: origin.x + cursor.x - start.x, y: origin.y + cursor.y - start.y)
+            needsDisplay = true
+
         case let .moveNodes(start, originals):
             let dx = point.x - start.x
             let dy = point.y - start.y
@@ -1550,10 +1610,15 @@ public final class PatchEditorView: NSView, NSTextFieldDelegate {
         let finished = drag
         drag = .none
         needsDisplay = true
+        // The space bar still held after another drag: the next one would move the graph.
+        if spaceDown { handCursor.set() }
 
         switch finished {
         case .none, .marquee:
             break
+
+        case .pan:
+            handCursor.set()
 
         case .moveNodes:
             store.endInteractive("Move Patch")
@@ -1610,6 +1675,8 @@ public final class PatchEditorView: NSView, NSTextFieldDelegate {
     }
 
     public override func rightMouseDown(with event: NSEvent) {
+        // The menu takes the keyboard, so the space bar's release would never arrive here.
+        letGoOfSpace()
         endEditing(commit: true)
         let point = graphPoint(event)
         lastMouseGraphPoint = point
@@ -1813,8 +1880,22 @@ public final class PatchEditorView: NSView, NSTextFieldDelegate {
         case 51, 117: store.deleteSelectedPatches()
         case 36, 76: showLibrary(at: lastMouseGraphPoint)
         case 53: store.selectedNodes = []
+        case 49:
+            // The space bar held: a drag moves the graph.
+            if !spaceDown {
+                spaceDown = true
+                // A drag already going (a patch, a cable) keeps its cursor until it ends.
+                if case .none = drag { NSCursor.openHand.set() }
+            }
         default: super.keyDown(with: event)
         }
+    }
+
+    public override func keyUp(with event: NSEvent) {
+        guard event.keyCode == 49 else { return super.keyUp(with: event) }
+        spaceDown = false
+        if case .pan = drag { return }
+        handCursor.set()
     }
 
     // MARK: Copy and paste (the Edit menu's standard actions)

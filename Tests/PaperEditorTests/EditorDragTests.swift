@@ -301,6 +301,14 @@ import PaperModel
         #expect(bench.canvas.holdsSpace)
         NotificationCenter.default.post(name: NSWindow.didResignKeyNotification, object: bench.window)
         #expect(!bench.canvas.holdsSpace)
+        // A context menu takes the keyboard, so the space bar's release never arrives.
+        bench.window.makeFirstResponder(bench.canvas)
+        bench.key(49, " ")
+        _ = bench.canvas.menu(for: NSEvent.mouseEvent(
+            with: .rightMouseDown, location: .zero, modifierFlags: [], timestamp: 1,
+            windowNumber: bench.window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1
+        )!)
+        #expect(!bench.canvas.holdsSpace)
     }
 
     @Test func whatGoneRenderersDrewIsForgotten() throws {
@@ -381,6 +389,49 @@ import PaperModel
         editor.frame = CGRect(x: 0, y: 0, width: 720, height: 500)
         _ = picture(of: editor)
         #expect(editor.gridPicturesMade == 2)
+    }
+
+    /// Holding the space bar, a drag anywhere moves the graph, even one that starts on a
+    /// patch, and moves no patch; letting go of the space bar ends it.
+    @Test func theSpaceBarHeldDragsTheGraph() throws {
+        let store = DocumentStore()
+        let layer = store.addView(.view, patchAt: Point2(x: 48, y: 48))
+        let node = try #require(store.viewNode(for: layer))
+        let editor = PatchEditorView(store: store)
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 700, height: 500), styleMask: [.titled], backing: .buffered, defer: true)
+        editor.frame = CGRect(x: 0, y: 0, width: 700, height: 500)
+        window.contentView = editor
+        editor.update(graph: store.levelGraph, selection: [], reveal: nil, layers: store.document.screen)
+        window.makeFirstResponder(editor)
+        func key(_ type: NSEvent.EventType) -> NSEvent {
+            NSEvent.keyEvent(
+                with: type, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber,
+                context: nil, characters: " ", charactersIgnoringModifiers: " ", isARepeat: false, keyCode: 49
+            )!
+        }
+        func mouse(_ type: NSEvent.EventType, _ point: CGPoint, _ time: TimeInterval) -> NSEvent {
+            NSEvent.mouseEvent(
+                with: type, location: editor.convert(point, to: nil), modifierFlags: [], timestamp: time,
+                windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1
+            )!
+        }
+        let frame = try #require(editor.layoutFrame(of: node.id))
+        let position = store.levelGraph.nodes.first { $0.id == node.id }?.position
+        let origin = editor.panOffset
+        // On the patch's header, in the view's coordinates.
+        let start = CGPoint(x: origin.x + frame.midX, y: origin.y + frame.minY + 8)
+        editor.keyDown(with: key(.keyDown))
+        #expect(editor.holdsSpace)
+        editor.mouseDown(with: mouse(.leftMouseDown, start, 1))
+        editor.mouseDragged(with: mouse(.leftMouseDragged, CGPoint(x: start.x + 40, y: start.y + 25), 1.1))
+        editor.mouseUp(with: mouse(.leftMouseUp, CGPoint(x: start.x + 40, y: start.y + 25), 1.2))
+        #expect(editor.panOffset == CGPoint(x: origin.x + 40, y: origin.y + 25))
+        #expect(store.levelGraph.nodes.first { $0.id == node.id }?.position == position)
+        editor.keyUp(with: key(.keyUp))
+        #expect(!editor.holdsSpace)
+        editor.keyDown(with: key(.keyDown))
+        window.makeFirstResponder(nil)
+        #expect(!editor.holdsSpace)
     }
 
     @Test func theColorPanelIsLetGoOfWithThePatch() throws {
