@@ -163,7 +163,7 @@ public final class ProcessTransport: AssistantTransport {
         if let process { Self.running.removeAll { $0 === process } }
         process = nil
         input = nil
-        onClose?(failed ? (detail.isEmpty ? "The assistant stopped (code \(status))." : detail) : nil)
+        onClose?(failed ? (detail.isEmpty ? "The agent stopped (code \(status))." : detail) : nil)
     }
 
     /// How long after the program exits its output may still be arriving.
@@ -393,7 +393,7 @@ public final class ProcessTransport: AssistantTransport {
         let wanted = try installStamp(in: directory)
         guard needsInstall(in: directory) else { return }
         try? files.removeItem(at: marker)
-        progress("Setting up the assistant. This takes a minute the first time.")
+        progress("Setting up the agent. This takes a minute the first time.")
         let npm = node.deletingLastPathComponent().appendingPathComponent("npm")
         guard files.isExecutableFile(atPath: npm.path) else {
             throw AssistantSetupError(message: "npm was not found next to Node at \(node.path).")
@@ -403,7 +403,7 @@ public final class ProcessTransport: AssistantTransport {
                 npm, ["ci", "--no-audit", "--no-fund"], in: directory, environment: environment(node: node), timeout: installTimeout
             )
         } catch {
-            throw AssistantSetupError(message: "Could not install the assistant: \(error.localizedDescription)")
+            throw AssistantSetupError(message: "Could not install the agent: \(error.localizedDescription)")
         }
         try wanted.write(to: marker, atomically: true, encoding: .utf8)
     }

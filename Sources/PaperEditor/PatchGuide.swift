@@ -143,7 +143,7 @@ public struct PatchGuide: Sendable {
         ),
         .shader: PatchGuide(
             "A view drawn by Metal shader code you write, run on the GPU for every pixel. The inputs declared in the code become ports on its patch, so springs and touches can drive them. A shader can draw something from scratch, such as a gradient or noise, or read what is inside the view as content and change it: blur, ripple, tint, distort. A shader that uses time animates by itself.",
-            tip: "Ask the assistant for a look (\"a liquid glass ripple where I touch\") and it writes the code and cables the touch in.",
+            tip: "Ask the agent for a look (\"a liquid glass ripple where I touch\") and it writes the code and cables the touch in.",
             tags: ["metal", "glsl", "gpu", "effect", "filter", "gradient", "noise", "blur", "distortion", "fragment", "msl", "visual effect"]
         ),
         .custom: PatchGuide("A view an extension draws with a script."),
@@ -620,7 +620,7 @@ public struct PatchGuide: Sendable {
     static let animation: [String: PatchGuide] = [
         PatchKind.slider: PatchGuide(
             "A slider in the Tools panel, beside the Viewer. Cable its Value into what it tunes, and dragging it changes the prototype as it runs. Min, Max and Step set the slider's range; the value itself is never changed by them, so removing the slider can keep exactly what it gave.",
-            tip: "Ask the assistant for a design tool and it makes sliders like this one, already cabled to what you want to tune.",
+            tip: "Ask the agent for a design tool and it makes sliders like this one, already cabled to what you want to tune.",
             inputs: [
                 "value": "The number the slider is at.",
                 "min": "The left end of the slider.",
@@ -690,7 +690,7 @@ public struct PatchGuide: Sendable {
         ),
         PatchKind.springControl: PatchGuide(
             "A spring editor in the Tools panel: a spring's Response and Damping, drawn as the curve they make. Cable both into a Spring Animation to tune how it feels.",
-            tip: "Ask the assistant to let you tweak a spring and it cables one of these into it.",
+            tip: "Ask the agent to let you tweak a spring and it cables one of these into it.",
             inputs: [
                 "response": "Roughly how long the motion takes, in seconds.",
                 "damping": "How much bounce: 1 settles without overshooting, lower bounces more.",
@@ -930,7 +930,7 @@ public struct PatchGuide: Sendable {
             tags: ["search", "contains", "includes", "match", "find", "substring", "filter", "string"]
         ),
         "networkRequest": PatchGuide(
-            "Fetches a URL from the internet and outputs what came back, as JSON when it is JSON, as a picture when it is one, and otherwise as text. It sends when the prototype starts and whenever Send pulses. Loading, Done and Failed let the interface show a spinner, the result or an error. Pictures made by the assistant and the gallery never send requests.",
+            "Fetches a URL from the internet and outputs what came back, as JSON when it is JSON, as a picture when it is one, and otherwise as text. It sends when the prototype starts and whenever Send pulses. Loading, Done and Failed let the interface show a spinner, the result or an error. Pictures made by the agent and the gallery never send requests.",
             tip: "Response into a JSON Value with a path such as results.0.name; Loading into a spinner's Opacity; Image straight into an Image view.",
             inputs: [
                 "url": "The address to fetch.",
@@ -955,7 +955,7 @@ public struct PatchGuide: Sendable {
             tags: ["fetch", "http", "https", "api", "rest", "get", "post", "put", "patch", "delete", "headers", "query", "parameters", "authorization", "image", "picture", "url", "download", "ajax", "request", "server", "endpoint", "load data", "urlsession"]
         ),
         "aiText": PatchGuide(
-            "Sends Prompt to Claude, an OpenAI model or Apple's on-device model when Send pulses, and streams the answer into Text as it is written. Instructions set how it behaves, like a system prompt. With Remember on it keeps the conversation, so the next prompt follows on; Conversation lists every turn for a chat built with a loop. Claude and OpenAI need your API key in Settings; apple-on-device needs none, costs nothing and never leaves the Mac or the phone, and runs where Apple Intelligence is on. Pictures made by the assistant and the gallery never send.",
+            "Sends Prompt to Claude, an OpenAI model or Apple's on-device model when Send pulses, and streams the answer into Text as it is written. Instructions set how it behaves, like a system prompt. With Remember on it keeps the conversation, so the next prompt follows on; Conversation lists every turn for a chat built with a loop. Claude and OpenAI need your API key in Settings; apple-on-device needs none, costs nothing and never leaves the Mac or the phone, and runs where Apple Intelligence is on. Pictures made by the agent and the gallery never send.",
             tip: "A Text Field's Submitted into Send and its text into Prompt; Conversation into Loop Over Array to draw the chat bubbles.",
             inputs: [
                 "prompt": "What to ask.",
@@ -1323,7 +1323,7 @@ public struct PatchGuide: Sendable {
         ),
         PatchKind.javascript: PatchGuide(
             "A patch you write in JavaScript, for anything the other patches cannot do. The script declares its inputs and outputs, which become ports, and a function that turns one into the other. It can keep state between frames and ask to run every frame. A script that runs too long is stopped until it is edited.",
-            tip: "Ask the assistant to write one: \"a patch that formats a number of seconds as 1:05\".",
+            tip: "Ask the agent to write one: \"a patch that formats a number of seconds as 1:05\".",
             tags: ["script", "code", "js", "javascript", "function", "expression", "formula", "custom", "program", "logic"]
         ),
         PatchKind.componentInput: PatchGuide(

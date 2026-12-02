@@ -1699,7 +1699,7 @@ public final class PatchEditorView: NSView, NSTextFieldDelegate {
                 }
             }
             menu.addItem(.separator())
-            menu.addAction(store.selectedNodes.count > 1 ? "Add \(store.selectedNodes.count) to Assistant" : "Add to Assistant") { [store] in
+            menu.addAction(store.selectedNodes.count > 1 ? "Add \(store.selectedNodes.count) to Agent" : "Add to Agent") { [store] in
                 store.addToAssistant()
             }
             // The screen's own patch is the document's root: it cannot be deleted.

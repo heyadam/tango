@@ -908,7 +908,7 @@ public final class ViewerView: NSView {
     public var isReplaying: Bool { replayIndex < replayFrames.count }
 
     /// What an AI patch says when the assistant's replay presses its Send.
-    static let notSentDuringReplay = "Not sent while the assistant shows the prototype. Try it yourself to send."
+    static let notSentDuringReplay = "Not sent while the agent shows the prototype. Try it yourself to send."
 
 
     /// Where the assistant's fingers are drawn now, in view coordinates, for tests.
@@ -1077,7 +1077,7 @@ public final class ViewerView: NSView {
 
     /// Says whose fingers these are, at the top of the Viewer, while they are at work.
     private lazy var agentBadge: CALayer = {
-        let title = NSAttributedString(string: "Assistant", attributes: [
+        let title = NSAttributedString(string: "Agent", attributes: [
             .font: NSFont.systemFont(ofSize: 11, weight: .semibold), .foregroundColor: NSColor.white,
         ])
         let size = title.size()

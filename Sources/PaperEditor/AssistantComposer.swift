@@ -266,17 +266,30 @@ struct AssistantComposer: View {
             }
 
             Menu {
-                Toggle("Fast", systemImage: "hare", isOn: boost(AssistantSettings.fastKey, get: { session.fast }) { session.fast = $0 })
-                Toggle("Multi-Agent", systemImage: "person.2", isOn: boost(AssistantSettings.agentsKey, get: { session.agents }) { on in
+                // Each item's second line is the subtitle macOS draws under it: what it does, in a few words.
+                Toggle(isOn: boost(AssistantSettings.fastKey, get: { session.fast }) { session.fast = $0 }) {
+                    Text("Fast")
+                    Text("Same model, quicker replies, higher cost")
+                }
+                Toggle(isOn: boost(AssistantSettings.agentsKey, get: { session.agents }) { on in
                     if let changeAgents { changeAgents(on) } else { session.agents = on }
-                })
+                }) {
+                    Text("Multi-Agent")
+                    Text("Hands work to several agents at once")
+                }
                 if session.agents {
-                    Picker("Variations", selection: $session.variations) {
-                        Text("Let It Decide").tag(0)
+                    Picker(selection: $session.variations) {
+                        Text("Let the Agent Decide").tag(0)
                         ForEach([2, 3, 4, 6], id: \.self) { Text("\($0)").tag($0) }
+                    } label: {
+                        Text("Variations")
+                        Text("How many versions your next message makes")
                     }
                     .pickerStyle(.menu)
-                    Toggle("Fast Workers", systemImage: "hare", isOn: $session.fastWorkers)
+                    Toggle(isOn: $session.fastWorkers) {
+                        Text("Fast Workers")
+                        Text("Agents use a lighter model for quicker drafts")
+                    }
                 }
             } label: {
                 let isActive = session.fast || session.agents
@@ -355,7 +368,7 @@ struct AssistantComposer: View {
 
     private var boostHelp: String {
         var parts = ["Fast: the same model answers quicker, at a higher price."]
-        parts.append("Multi-Agent: the assistant can hand work to several agents at once, each on a private copy, for variations to choose from.")
+        parts.append("Multi-Agent: the agent can hand work to several agents at once, each on a private copy, for variations to choose from.")
         if session.agents {
             parts.append(session.variations > 1 ? "Your next message asks for \(session.variations) variations." : "Switching Multi-Agent in a chat that has begun starts a new chat.")
         }
@@ -737,7 +750,7 @@ struct AssistantMediaPreview: View {
                     }
                 }
                 .frame(maxWidth: 520)
-                Text("The assistant sees these \(media.frames.count) stills, in order, with their times.")
+                Text("The agent sees these \(media.frames.count) stills, in order, with their times.")
                     .font(.caption)
                     .foregroundStyle(AssistantStyle.dim)
             } else if let frame = media.frames.first {

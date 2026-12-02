@@ -37,7 +37,7 @@ public struct AssistantToolbox {
     /// The undo menu's name for one batch of edits.
     public let editName: String
 
-    public init(store: DocumentStore, editName: String = "Assistant Edit") {
+    public init(store: DocumentStore, editName: String = "Agent Edit") {
         self.store = store
         self.editName = editName
     }

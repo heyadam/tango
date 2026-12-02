@@ -183,9 +183,9 @@ extension ProcessTransport {
         /// What to tell the person when nothing was found.
         var problem: String {
             guard let newest = tooOld.max(by: { $0.version < $1.version }) else {
-                return "The assistant needs Node.js, which was not found. Install it from nodejs.org or with `brew install node`, then try again."
+                return "The agent needs Node.js, which was not found. Install it from nodejs.org or with `brew install node`, then try again."
             }
-            return "The assistant needs Node.js \(NodeVersion.minimum) or later, and the newest found is \(newest.version) at \(newest.path). Update it from nodejs.org or with `brew upgrade node`, then try again."
+            return "The agent needs Node.js \(NodeVersion.minimum) or later, and the newest found is \(newest.version) at \(newest.path). Update it from nodejs.org or with `brew upgrade node`, then try again."
         }
     }
 }

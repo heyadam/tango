@@ -213,7 +213,7 @@ public final class ChatTransport: AssistantTransport {
                 turns += 1
                 let most = agents ? Self.mostTurnsLeading : Self.mostTurns
                 guard turns <= most else {
-                    failure = "The assistant stopped after \(most) steps. Send a message to let it go on."
+                    failure = "The agent stopped after \(most) steps. Send a message to let it go on."
                     break
                 }
                 requests += 1

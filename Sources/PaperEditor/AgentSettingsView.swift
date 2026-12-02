@@ -60,11 +60,11 @@ struct GeneralSettingsPane: View {
                 Text("Each finger is drawn where it touched, so a recording shows what was tapped.")
             }
             Section {
-                Toggle("Show the assistant using the prototype", isOn: $showsAssistantTouches)
+                Toggle("Show the agent using the prototype", isOn: $showsAssistantTouches)
             } header: {
                 Text("Viewer")
             } footer: {
-                Text("When the assistant tries what it built, the Viewer plays its taps and drags back for you.")
+                Text("When the agent tries what it built, the Viewer plays its taps and drags back for you.")
             }
             Section {
                 Toggle("Mirror touches across prototypes", isOn: $mirrorsTouches)
@@ -92,7 +92,7 @@ struct AISettingsPane: View {
     var body: some View {
         Form {
             Section {
-                Picker("Assistant signs in with", selection: $claudeUsesKey) {
+                Picker("Agent signs in with", selection: $claudeUsesKey) {
                     Text("Claude Account").tag(false)
                     Text("API Key").tag(true)
                 }
@@ -102,8 +102,8 @@ struct AISettingsPane: View {
             } footer: {
                 ProviderFooter(
                     claudeUsesKey
-                        ? "Answers in the assistant and in Generate Text patches."
-                        : "The assistant uses the Claude account signed in on this Mac. Generate Text patches use the API key.",
+                        ? "Used by the agent and by Generate Text patches."
+                        : "The agent uses the Claude account signed in on this Mac. Generate Text patches use the API key.",
                     provider: .claude
                 )
             }
@@ -112,14 +112,14 @@ struct AISettingsPane: View {
             } header: {
                 ProviderHeader("OpenAI", status: status(of: .openAI))
             } footer: {
-                ProviderFooter("Answers in the assistant and in Generate Text, Generate Image, Speak and Transcribe patches.", provider: .openAI)
+                ProviderFooter("Used by the agent and by Generate Text, Generate Image, Speak and Transcribe patches.", provider: .openAI)
             }
             Section {
                 APIKeyRow(keys: keys, account: AssistantProvider.gemini.keyAccount)
             } header: {
                 ProviderHeader("Gemini", status: status(of: .gemini))
             } footer: {
-                ProviderFooter("Answers in the assistant.", provider: .gemini)
+                ProviderFooter("Used by the agent.", provider: .gemini)
             }
             LocalModelsSection(keys: keys)
             Section {
@@ -356,7 +356,7 @@ struct LocalModelsSection: View {
         } header: {
             ProviderHeader("Local Models", status: models.isEmpty ? .off("Not connected") : .ready("Ready"))
         } footer: {
-            Text("Answers in the assistant, from a server that speaks the OpenAI API. Send pictures only to a model that can see them. Small models may not manage the assistant's tools.")
+            Text("Used by the agent, from a server that speaks the OpenAI API. Send pictures only to a model that can see them. Small models may not manage the agent's tools.")
         }
         // The models listed are another server's once the address changes.
         .onChange(of: address) {

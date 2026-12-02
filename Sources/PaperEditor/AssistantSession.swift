@@ -864,9 +864,9 @@ public final class AssistantSession: Identifiable {
             self.settleLive()
             self.lastAssistantDocument = self.store.fullDocument
             // The program's own error came first: its exit code adds nothing to it.
-            let onlyTheExit = problem?.hasPrefix("The assistant stopped (code") == true && self.entries.last?.kind == .problem
+            let onlyTheExit = problem?.hasPrefix("The agent stopped (code") == true && self.entries.last?.kind == .problem
             if let problem, !onlyTheExit { self.report(problem) }
-            if self.isWorking, problem == nil { self.report("The assistant stopped before it finished.") }
+            if self.isWorking, problem == nil { self.report("The agent stopped before it finished.") }
             self.isWorking = false
             self.status = ""
         }

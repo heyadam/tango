@@ -63,7 +63,7 @@ struct QuickPromptHUD: View {
                     Button("Undo") { session.undoChanges(entry) }
                         .buttonStyle(.bordered)
                         .controlSize(.mini)
-                        .help("Undo the assistant's last change")
+                        .help("Undo the agent's last change")
                 }
                 .padding(.horizontal, 4)
             }
@@ -138,7 +138,7 @@ struct QuickPromptHUD: View {
                     store.requestAssistantFocus()
                 }
                 .buttonStyle(AssistantIconButtonStyle(size: 24, iconSize: 12))
-                .help("Open full Assistant sidebar")
+                .help("Open in the Agent sidebar")
 
                 if session.isWorking, canSend {
                     Button(action: steer) {

@@ -698,7 +698,7 @@ import Testing
         edit(transports()[1], add("Bar"))
 
         // The lead's program dies while the second agent is still working.
-        transports()[0].onClose?("The assistant stopped (code 1).")
+        transports()[0].onClose?("The agent stopped (code 1).")
         #expect(!lead.isWorking)
         #expect(lead.teams[0].runs.map(\.state) == [.done, .stopped])
         #expect(transports()[2].sent("interrupt").count == 1)

@@ -425,7 +425,7 @@ struct LayerRow: View {
                     Button("Edit Component") { store.enterComponent(use.id) }
                     Button("Show Component Patch") { store.revealComponentPatch(for: layer.id) }
                 }
-                Button("Add to Assistant") {
+                Button("Add to Agent") {
                     if !store.selectedLayers.contains(layer.id) { store.selectedLayers = [layer.id] }
                     store.addToAssistant()
                 }

@@ -103,19 +103,22 @@ public struct EditorView: View {
             set: { store.showsSidebar = $0 != .detailOnly }
         )) {
             // The views or the assistant, switched from the sidebar's part of the toolbar as
-            // Xcode switches its navigators.
-            Group {
+            // Xcode switches its navigators. A ZStack, not a Group: a Group hands its modifiers
+            // to each branch, so the column width would be set twice and each side would keep
+            // its own width, snapping between the two on every switch. One container, one width.
+            ZStack {
                 switch store.sidebarMode {
                 case .views: LayerSidebar(store: store)
                 case .assistant: AssistantView(chats: assistant)
                 }
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
             .navigationSplitViewColumnWidth(min: 240, ideal: 300, max: 520)
             .toolbar {
                 ToolbarItem {
                     Picker("Sidebar", selection: $store.sidebarMode) {
                         Label("Views", systemImage: "square.3.layers.3d").tag(SidebarMode.views)
-                        Label("Assistant", systemImage: "sparkles").tag(SidebarMode.assistant)
+                        Label("Agent", systemImage: "sparkles").tag(SidebarMode.assistant)
                     }
                     .pickerStyle(.segmented)
                     .labelStyle(.iconOnly)
@@ -128,7 +131,7 @@ public struct EditorView: View {
                                 .allowsHitTesting(false)
                         }
                     }
-                    .help("Show the views or the assistant (Option-Command-A)")
+                    .help("Show the views or the agent (Option-Command-A)")
                 }
                 // One contextual button after the switch in either mode so the segmented control
                 // stays anchored in place when switching between Views and Assistant.
@@ -635,7 +638,7 @@ struct EditorCommands: Commands {
             Button(store?.showsCanvas == true ? "Hide Canvas" : "Show Canvas") { store?.showsCanvas.toggle() }
                 .keyboardShortcut("c", modifiers: [.command, .option])
                 .disabled(store == nil)
-            Button(store?.showsSidebar == true && store?.sidebarMode == .assistant ? "Show Views" : "Show Assistant") {
+            Button(store?.showsSidebar == true && store?.sidebarMode == .assistant ? "Show Views" : "Show Agent") {
                 store?.toggleAssistant()
             }
             .keyboardShortcut("a", modifiers: [.command, .option])
@@ -643,7 +646,7 @@ struct EditorCommands: Commands {
             Button("Quick Prompt…") { store?.showsQuickPrompt.toggle() }
                 .keyboardShortcut("k", modifiers: .command)
                 .disabled(store == nil)
-            Button("Add Selection to Assistant") { store?.addToAssistant() }
+            Button("Add Selection to Agent") { store?.addToAssistant() }
                 .keyboardShortcut("l", modifiers: .command)
                 .disabled(store?.selectedNodes.isEmpty != false)
             Divider()
@@ -770,7 +773,7 @@ struct EditorCommands: Commands {
             .disabled(store.map { !ToolsPanelView.hasAnyControls($0) } ?? true)
             Divider()
             Toggle("Show Touches in Recordings", isOn: $recordsTouches)
-            Toggle("Show Assistant Using the Prototype", isOn: $showsAssistantTouches)
+            Toggle("Show Agent Using the Prototype", isOn: $showsAssistantTouches)
             Toggle("Mirror Touches Across Prototypes", isOn: $mirrorsTouches)
         }
     }

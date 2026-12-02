@@ -24,13 +24,8 @@ struct WelcomeTests {
         #expect(WelcomeRecent.abbreviated("/Users/meg/Work", home: "/Users/me") == "/Users/meg/Work")
     }
 
-    @Test func everyFeaturedExampleIsInTheGallery() {
-        for id in WelcomeView.featuredExamples {
-            #expect(Gallery.items.contains { $0.id == id }, "\(id)")
-        }
-    }
-
-    @Test func featuredExamplesFollowTheGalleryOrder() {
-        #expect(WelcomeView.featuredItems.map(\.id) == ["player", "holo", "forecast", "card", "flow"])
+    @Test func featuredExamplesAreTheGallerysFirst() {
+        #expect(WelcomeView.featuredItems.map(\.id) == Gallery.items.prefix(WelcomeView.featuredCount).map(\.id))
+        #expect(WelcomeView.featuredItems.count == WelcomeView.featuredCount)
     }
 }

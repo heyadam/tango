@@ -12,9 +12,9 @@ import SwiftUI
 /// Window > Welcome to Tango (Shift-Command-1) brings it back.
 struct WelcomeView: View {
     static let windowID = "welcome"
-    /// Shown on the right while nothing has been opened yet, in the gallery's order.
-    static let featuredExamples: Set<String> = ["player", "forecast", "holo", "card", "flow"]
-    static var featuredItems: [GalleryItem] { Gallery.items.filter { featuredExamples.contains($0.id) } }
+    /// Shown on the right while nothing has been opened yet: the gallery's first few, in its order.
+    static let featuredCount = 5
+    static var featuredItems: [GalleryItem] { Array(Gallery.items.prefix(featuredCount)) }
 
     @Environment(\.dismissWindow) private var dismissWindow
     @Environment(\.openWindow) private var openWindow

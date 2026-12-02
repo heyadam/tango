@@ -138,7 +138,7 @@ private struct AssistantEmptyState: View {
                     .shadow(color: Color.accentColor.opacity(0.16), radius: 10, y: 3)
 
                     VStack(spacing: 5) {
-                        Text("Assistant")
+                        Text("Agent")
                             .font(.title3.weight(.semibold))
                             .foregroundStyle(AssistantStyle.text)
                         Text("Describe an interface, interaction, or motion to build in your prototype.")
@@ -871,14 +871,14 @@ private struct AssistantLook: View {
         .buttonStyle(.plain)
         .onHover { isHovered = $0 }
         .animation(.easeOut(duration: 0.14), value: isHovered)
-        .help("What the assistant saw. Click to enlarge.")
+        .help("What the agent saw. Click to enlarge.")
         .popover(isPresented: $isEnlarged, arrowEdge: .trailing) {
             VStack(alignment: .leading, spacing: 8) {
                 HStack {
                     Label("Prototype Snapshot", systemImage: "eye")
                         .font(AssistantStyle.small.weight(.medium))
                     Spacer(minLength: 12)
-                    Text("Seen by Assistant")
+                    Text("Seen by Agent")
                         .font(AssistantStyle.tiny)
                         .foregroundStyle(AssistantStyle.dim)
                 }

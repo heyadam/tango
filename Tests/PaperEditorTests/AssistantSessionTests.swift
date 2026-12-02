@@ -142,7 +142,7 @@ final class FakeTransport: AssistantTransport {
 
     @Test func aFailedStartIsReportedAndCanBeRetried() async {
         let transport = FakeTransport()
-        transport.startError = AssistantSetupError(message: "The assistant needs Node.js.")
+        transport.startError = AssistantSetupError(message: "The agent needs Node.js.")
         let session = AssistantSession(store: DocumentStore()) { transport }
         await session.send("Hi")
         #expect(session.entries.map(\.kind) == [.user, .problem])
@@ -204,7 +204,7 @@ final class FakeTransport: AssistantTransport {
         ] {
             #expect(AssistantSession.isSignInProblem(problem), "\(problem)")
         }
-        for problem in ["The assistant stopped (code 1).", "Overloaded", "line 4012 of sidecar.mjs", "rate_limit_error"] {
+        for problem in ["The agent stopped (code 1).", "Overloaded", "line 4012 of sidecar.mjs", "rate_limit_error"] {
             #expect(!AssistantSession.isSignInProblem(problem), "\(problem)")
         }
     }
