@@ -39,7 +39,7 @@ public enum Gallery {
                     section: .showcase, fileName: "WeatherScene", assets: { WeatherModels.assets }) { SampleDocuments.weatherScene().document },
         GalleryItem(id: "card", title: "Card That Opens", summary: "One tap opens a story: one spring value moves its place, size, corners and the dimming together.",
                     section: .patterns, fileName: "Card") { SampleDocuments.card().document },
-        GalleryItem(id: "kit", title: "Settings from the Shelf", summary: "A whole screen from the iOS components: bars, grouped rows, a switch, an alert. Three cables.",
+        GalleryItem(id: "kit", title: "Settings from the Shelf", summary: "A whole screen from the iOS components: bars, grouped rows, a switch, an alert. Two cables.",
                     section: .patterns, fileName: "SystemKit") { SampleDocuments.systemKit().document },
         GalleryItem(id: "flow", title: "Screens and Flows", summary: "Four screens and three transitions: a row pushes one in, a card morphs into a story, and a button brings up a sheet.",
                     section: .patterns, fileName: "ScreenFlow") { SampleDocuments.screenFlow().document },

@@ -472,13 +472,18 @@ public final class CanvasView: NSView, NSTextFieldDelegate {
         for index in tree.children.indices { move(&tree.children[index], moved) }
     }
 
-    private var isRedrawing = false
+    /// The bounds a redraw under way started with; nil when none is running.
+    private var redrawingBounds: CGRect?
 
     public override func layout() {
         super.layout()
         // ShaderSurface.draw flushes Core Animation while redraw() is already running;
-        // do not re-enter layout() mid-redraw for a window layout pass at the same size.
-        guard !isRedrawing else { return }
+        // do not re-enter layout() mid-redraw. A pass at the same size has nothing to do; one
+        // after a resize is asked for again, so it runs once this redraw is over.
+        if let redrawingBounds {
+            if bounds != redrawingBounds { needsLayout = true }
+            return
+        }
         // Keep the board fitted while panes settle and resize, until the person takes
         // over by panning or zooming.
         if !hasFitted, bounds.width > 40, bounds.height > 40 {
@@ -521,8 +526,8 @@ public final class CanvasView: NSView, NSTextFieldDelegate {
     var rendererIDs: [ObjectIdentifier] { renderers.map(ObjectIdentifier.init) }
 
     private func redraw() {
-        isRedrawing = true
-        defer { isRedrawing = false }
+        redrawingBounds = bounds
+        defer { redrawingBounds = nil }
         screenDrawings += 1
         // The board's corner is on a whole pixel, so every screen starts on one.
         offset = pixel(offset)

@@ -180,4 +180,244 @@ extension Fixtures {
             hearts: parts.map(\.heart), carouselPatches: carouselPatches, feedPatch: feedPatch
         )
     }
+
+    // MARK: Photo selection (kept for the engine's tap and scroll tests)
+
+    public struct PhotoSelection {
+        public let document: Document
+        public let library: LayerID
+        public let photo: LayerID
+        public let check: LayerID
+        public let title: LayerID
+        public let button: LayerID
+        public let buttonLabel: LayerID
+        public let selecting: NodeID
+        public let count: NodeID
+
+        public struct Picture: Sendable {
+            public let sky: String
+            public let ground: String
+            public let subject: String
+        }
+
+        /// What each photo shows: a sky, a hill and something in front of it.
+        public static let pictures: [Picture] = [
+            Picture(sky: "#8EC5FC", ground: "#4F9D69", subject: "tree.fill"),
+            Picture(sky: "#FFB88C", ground: "#C0603A", subject: "sun.horizon.fill"),
+            Picture(sky: "#2B3A67", ground: "#151D3B", subject: "moon.stars.fill"),
+            Picture(sky: "#A1E3D8", ground: "#2E8B8B", subject: "sailboat.fill"),
+            Picture(sky: "#F6D365", ground: "#D98E2B", subject: "sun.max.fill"),
+            Picture(sky: "#C3B1E1", ground: "#7B5EA7", subject: "camera.macro"),
+            Picture(sky: "#D4E7FF", ground: "#9DB4CF", subject: "snowflake"),
+            Picture(sky: "#FF9A9E", ground: "#D35D6E", subject: "heart.fill"),
+            Picture(sky: "#B6E388", ground: "#5E9E3A", subject: "leaf.fill"),
+            Picture(sky: "#6A82FB", ground: "#3A4CB5", subject: "bird.fill"),
+            Picture(sky: "#FDCB82", ground: "#B9783F", subject: "pawprint.fill"),
+            Picture(sky: "#84FAB0", ground: "#2F9E6E", subject: "mountain.2.fill"),
+            Picture(sky: "#FBC2EB", ground: "#B56BA6", subject: "umbrella.fill"),
+            Picture(sky: "#5EE7DF", ground: "#2A8C99", subject: "fish.fill"),
+            Picture(sky: "#3B2E5A", ground: "#1E1633", subject: "sparkles"),
+            Picture(sky: "#FFE29F", ground: "#E0A54A", subject: "cup.and.saucer.fill"),
+            Picture(sky: "#A8C0FF", ground: "#5A6FC0", subject: "cloud.sun.fill"),
+            Picture(sky: "#F5A962", ground: "#A45A2A", subject: "flame.fill"),
+            Picture(sky: "#9BE15D", ground: "#3E8E41", subject: "tortoise.fill"),
+            Picture(sky: "#E0C3FC", ground: "#8E7CC3", subject: "music.note"),
+            Picture(sky: "#96E6A1", ground: "#4DA167", subject: "bicycle"),
+        ]
+        public static let top: Double = 124
+        public static let spacing: Double = 2
+        public static let side: Double = (402 - 2 * 2) / 3
+        /// How much smaller a selected photo is drawn.
+        public static let selectedScale: Double = 0.9
+    }
+
+    /// A photo grid that is one repeated view. Select starts choosing; a tap then picks or
+    /// unpicks a photo, which shrinks into its cell, dims, and shows a checkmark, while the
+    /// title counts what is chosen. Cancel ends it and lets everything go.
+    public static func photoSelection() -> PhotoSelection {
+        typealias Photos = PhotoSelection
+        let first = Photos.pictures[0]
+        let side = Photos.side
+        let blue = ColorValue(hex: "#0A84FF")!
+        let ground = Layer(name: "Hill", kind: .ellipse, properties: [
+            .position: .point(Point2(x: -46, y: 82)), .size: .size(Size2(width: 230, height: 120)),
+            .fill: .color(ColorValue(hex: first.ground)!),
+        ])
+        let sun = Layer(name: "Sun", kind: .ellipse, properties: [
+            .position: .point(Point2(x: 88, y: 18)), .size: .size(Size2(width: 22, height: 22)),
+            .fill: .color(ColorValue(white: 1, alpha: 0.7)),
+        ])
+        let subject = Layer(name: "Subject", kind: .symbol, properties: [
+            .position: .point(Point2(x: 38, y: 40)), .size: .size(Size2(width: 52, height: 52)),
+            .symbol: .text(first.subject), .fill: .color(ColorValue(white: 1, alpha: 0.92)),
+            .shadowColor: .color(ColorValue(white: 0, alpha: 0.18)), .shadowRadius: .number(6),
+            .shadowOffset: .point(Point2(x: 0, y: 2)),
+        ])
+        let dim = Layer(name: "Dim", kind: .view, properties: [
+            .size: .size(Size2(width: side + 2, height: side + 2)), .fill: .color(.white), .opacity: .number(0),
+        ])
+        let ring = Layer(name: "Ring", kind: .symbol, properties: [
+            .position: .point(Point2(x: side - 30, y: side - 30)), .size: .size(Size2(width: 24, height: 24)),
+            .symbol: .text("circle"), .fill: .color(.white), .opacity: .number(0),
+            .shadowColor: .color(ColorValue(white: 0, alpha: 0.35)), .shadowRadius: .number(3),
+        ])
+        let check = Layer(name: "Check", kind: .view, properties: [
+            .position: .point(Point2(x: side - 31, y: side - 31)), .size: .size(Size2(width: 26, height: 26)),
+            .opacity: .number(0), .fill: .color(ColorValue(white: 1, alpha: 0)),
+        ], children: [
+            Layer(name: "Border", kind: .ellipse, properties: [
+                .size: .size(Size2(width: 26, height: 26)), .fill: .color(.white),
+            ]),
+            Layer(name: "Dot", kind: .ellipse, properties: [
+                .position: .point(Point2(x: 2, y: 2)), .size: .size(Size2(width: 22, height: 22)), .fill: .color(blue),
+            ]),
+            Layer(name: "Tick", kind: .symbol, properties: [
+                .position: .point(Point2(x: 7, y: 7)), .size: .size(Size2(width: 12, height: 12)),
+                .symbol: .text("checkmark"), .fill: .color(.white), .fontWeight: .number(800),
+            ]),
+        ])
+        let photo = Layer(name: "Photo", kind: .view, properties: [
+            .size: .size(Size2(width: side, height: side)), .widthMode: .text("Grow"),
+            .fill: .color(ColorValue(hex: first.sky)!), .clips: .bool(true), .enabled: .bool(false),
+        ], children: [sun, ground, subject, dim, ring, check])
+        let grid = Layer(name: "Grid", kind: .view, properties: [
+            .layout: .text("Grid"), .columns: .number(3), .spacing: .number(Photos.spacing),
+            .widthMode: .text("Grow"), .heightMode: .text("Auto"),
+        ], children: [photo])
+        var library = Layer.new(.scrollView, name: "Library")
+        library.set(.size, .size(ExampleStyle.device))
+        library.set(.paddingTop, .number(Photos.top))
+        library.set(.paddingBottom, .number(100))
+        library.children = [grid]
+
+        let title = caption("Title", "Library", at: Point2(x: 20, y: 70), size: 34, weight: 700)
+        let buttonLabel = Layer(name: "Label", kind: .text, properties: [
+            .position: .point(Point2(x: 0, y: 8)), .size: .size(Size2(width: 84, height: 20)),
+            .text: .text("Select"), .fontSize: .number(16), .fontWeight: .number(600),
+            .textAlignment: .text("Center"),
+        ])
+        let button = Layer(name: "Select", kind: .view, properties: [
+            .position: .point(Point2(x: 298, y: 76)), .size: .size(Size2(width: 84, height: 36)),
+            .fill: .color(ColorValue(white: 0.92)), .cornerRadius: .number(18),
+        ], children: [buttonLabel])
+        let mark = Layer(name: "Mark", kind: .view, properties: [
+            .size: .size(Size2(width: 1, height: 1)), .fill: .color(ColorValue(white: 1, alpha: 0)),
+        ])
+        let tally = Layer(name: "Picked Marks", kind: .view, properties: [
+            .layout: .text("Stack"), .axis: .text("Horizontal"), .widthMode: .text("Auto"),
+            .size: .size(Size2(width: 0, height: 1)), .opacity: .number(0),
+        ], children: [mark])
+        let bar = Layer(name: "Bar", kind: .view, properties: [
+            .size: .size(Size2(width: ExampleStyle.device.width, height: Photos.top - 6)), .fill: .color(ColorValue(white: 1, alpha: 0.94)),
+        ], children: [tally, title, button])
+        let screen = Layer(name: "Screen", kind: .screen, properties: [
+            .fill: .color(.white),
+        ], children: [library, bar, ExampleStyle.hint("Tap Select, then tap a few photos")])
+
+        var b = Builder(screen: screen)
+        // Selecting or not: the button flips it, and it decides whether photos take taps.
+        let tapButton = b.interaction(on: button.id, at: Point2(x: 40, y: 60))
+        // The bar takes the touches that land on it, so a photo scrolled under it is not picked.
+        _ = b.interaction(on: bar.id, at: Point2(x: 40, y: 2220))
+        let selecting = b.add("switch", at: Point2(x: 300, y: 60), name: "Selecting")
+        let buttonText = b.add("if", at: Point2(x: 560, y: 60), name: "Button Title", type: .text, inputs: [
+            "then": .text("Cancel"), "else": .text("Select"),
+        ])
+        let labelText = b.property(.text, of: buttonLabel.id, at: Point2(x: 820, y: 60))
+        let ended = b.add("pulse", at: Point2(x: 560, y: 660), name: "Selecting Ended")
+        let modeSpring = b.add("spring", at: Point2(x: 560, y: 240), name: "Show Rings", inputs: [
+            "response": .number(0.3), "damping": .number(1),
+        ])
+        b.connect(tapButton, "tap", to: selecting, "flip")
+        b.connect(selecting, "on", to: buttonText, "condition")
+        b.connect(buttonText, "value", to: labelText, "value")
+        b.connect(selecting, "on", to: ended, "value")
+        b.connect(selecting, "on", to: modeSpring, "target")
+
+        // The pictures: one value per photo, which is what repeats the photo.
+        func list(_ name: String, _ values: [String], type: PortType, y: Double) -> NodeID {
+            let split = b.add("splitText", at: Point2(x: 40, y: y), name: name, inputs: [
+                "text": .text(values.joined(separator: ", ")),
+            ])
+            let each = b.add("loopOverArray", at: Point2(x: 300, y: y), type: type)
+            b.connect(split, "array", to: each, "array")
+            return each
+        }
+        let skies = list("Skies", Photos.pictures.map(\.sky), type: .color, y: 960)
+        let hills = list("Hills", Photos.pictures.map(\.ground), type: .color, y: 1140)
+        let subjects = list("Subjects", Photos.pictures.map(\.subject), type: .text, y: 1320)
+        let photoFill = b.property(.fill, of: photo.id, at: Point2(x: 1080, y: 1500))
+        let hillFill = b.property(.fill, of: ground.id, at: Point2(x: 1340, y: 1140))
+        let subjectSymbol = b.property(.symbol, of: subject.id, at: Point2(x: 1340, y: 1320))
+        let ringOpacity = b.property(.opacity, of: ring.id, at: Point2(x: 820, y: 240))
+        b.connect(skies, "value", to: photoFill, "value")
+        b.connect(hills, "value", to: hillFill, "value")
+        b.connect(subjects, "value", to: subjectSymbol, "value")
+        b.connect(modeSpring, "value", to: ringOpacity, "value")
+        b.connect(selecting, "on", to: b.property(.enabled, of: photo.id, at: Point2(x: 1080, y: 1500)), "value")
+
+        // Each photo remembers whether it is picked, and shows it.
+        let touch = b.interaction(on: photo.id, at: Point2(x: 40, y: 1500))
+        let picked = b.add("switch", at: Point2(x: 300, y: 1500), name: "Picked")
+        let pickSpring = b.add("spring", at: Point2(x: 560, y: 1500), inputs: [
+            "response": .number(0.3), "damping": .number(0.75),
+        ])
+        let shrink = b.add("transition", at: Point2(x: 820, y: 1500), name: "Shrink", type: .number, inputs: [
+            "start": .number(1), "end": .number(Photos.selectedScale),
+        ])
+        let round = b.add("transition", at: Point2(x: 820, y: 1680), name: "Round", type: .number, inputs: [
+            "start": .number(0), "end": .number(10),
+        ])
+        let fade = b.add("transition", at: Point2(x: 820, y: 1860), name: "Dim", type: .number, inputs: [
+            "start": .number(0), "end": .number(0.28),
+        ])
+        let pop = b.add("transition", at: Point2(x: 820, y: 2040), name: "Check Size", type: .number, inputs: [
+            "start": .number(0.4), "end": .number(1),
+        ])
+        b.connect(touch, "tap", to: picked, "flip")
+        b.connect(ended, "turnedOff", to: picked, "turnOff")
+        b.connect(picked, "on", to: pickSpring, "target")
+        b.connect(pickSpring, "value", to: shrink, "progress")
+        b.connect(pickSpring, "value", to: round, "progress")
+        b.connect(pickSpring, "value", to: fade, "progress")
+        b.connect(pickSpring, "value", to: pop, "progress")
+        b.connect(shrink, "value", to: b.property(.scale, of: photo.id, at: Point2(x: 1080, y: 1500)), "value")
+        b.connect(round, "value", to: b.property(.cornerRadius, of: photo.id, at: Point2(x: 1080, y: 1500)), "value")
+        b.connect(fade, "value", to: b.property(.opacity, of: dim.id, at: Point2(x: 1080, y: 1860)), "value")
+        b.connect(pickSpring, "value", to: b.property(.opacity, of: check.id, at: Point2(x: 1080, y: 2040)), "value")
+        b.connect(pop, "value", to: b.property(.scale, of: check.id, at: Point2(x: 1080, y: 2040)), "value")
+
+        // Counting: every picked photo shows one invisible point-wide mark in a row of
+        // marks that sizes to fit, so the row's width is the count. It is worked out from
+        // what is picked, not from taps, so it never drifts.
+        let markVisible = b.property(.visible, of: mark.id, at: Point2(x: 560, y: 1860))
+        let count = b.attach("layerSize", to: tally.id, at: Point2(x: 820, y: 900))
+        b.connect(picked, "on", to: markVisible, "value")
+
+        // The title: the library's name, or what is chosen while choosing.
+        let counted = b.add("joinText", at: Point2(x: 1080, y: 900), name: "Count Title", inputs: ["b": .text(" Selected")])
+        let anything = b.add("if", at: Point2(x: 1340, y: 900), name: "Anything Picked", type: .text, inputs: [
+            "else": .text("Select Items"),
+        ])
+        let heading = b.add("if", at: Point2(x: 1600, y: 720), name: "Title", type: .text, inputs: [
+            "else": .text("Library"),
+        ])
+        let titleText = b.property(.text, of: title.id, at: Point2(x: 1860, y: 720))
+        b.connect(count, "width", to: counted, "a")
+        b.connect(count, "width", to: anything, "condition")
+        b.connect(counted, "text", to: anything, "then")
+        b.connect(selecting, "on", to: heading, "condition")
+        b.connect(anything, "value", to: heading, "then")
+        b.connect(heading, "value", to: titleText, "value")
+
+        b.note("Mode · Select starts and ends choosing", around: [tapButton, selecting, buttonText, ended, modeSpring])
+        b.note("Photos · One per value", around: [skies, hills, subjects])
+        b.note("Pick · Each photo remembers it is picked", around: [touch, picked, pickSpring, shrink, round, fade, pop])
+        b.note("Count · Picked photos, counted", around: [counted, anything, heading])
+
+        return PhotoSelection(
+            document: b.document, library: library.id, photo: photo.id, check: check.id, title: title.id,
+            button: button.id, buttonLabel: buttonLabel.id, selecting: selecting, count: count
+        )
+    }
 }

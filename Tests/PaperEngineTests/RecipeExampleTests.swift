@@ -116,6 +116,31 @@ extension ShowcaseTests {
         #expect(!c.runtime.needsAnotherFrame)
     }
 
+    @Test func askingAgainShowsThinkingInsteadOfTheLastRecipe() {
+        let c = Cooking()
+        c.tap(Point2(x: ExampleStyle.margin + 40, y: Recipe.chipsY + 17))
+        c.runtime.update(ai: c.lastAsk.id, .finished(text: #"{"title":"Spinach Feta Skillet","minutes":12}"#, picture: ""))
+        c.runtime.tick(dt: c.frame)
+        #expect(c.visible(c.example.recipeContent))
+
+        // A second chip: the old recipe goes and the thinking state comes back.
+        let chipWidth = ((ExampleStyle.column - 14) / 3).rounded(.down)
+        c.tap(Point2(x: ExampleStyle.margin + chipWidth + 7 + 40, y: Recipe.chipsY + 17))
+        #expect(c.lastAsk.prompt == Recipe.suggestions[1].prompt)
+        #expect(c.visible(c.example.thinkingState))
+        #expect(!c.visible(c.example.recipeContent))
+        c.runtime.update(ai: c.lastAsk.id, .partial(#"{"title":"Lemon Pasta"}"#))
+        c.runtime.tick(dt: c.frame)
+        #expect(c.runtime.resolved.find(c.example.recipeTitle)?.value(.text).textValue == "Lemon Pasta")
+    }
+
+    @Test func sendWithNothingTypedAsksNothing() {
+        let c = Cooking()
+        c.tap(Point2(x: ExampleStyle.margin + 318, y: Recipe.inputY + 20))
+        #expect(!c.sent.contains { $0.task == .object && $0.phase == .send })
+        #expect(c.visible(c.example.emptyState))
+    }
+
     @Test func typingIngredientsAndFailureShowTypedPromptAndErrorState() {
         let c = Cooking()
         // Type ingredients into the shelf Text Field and tap the Send button.

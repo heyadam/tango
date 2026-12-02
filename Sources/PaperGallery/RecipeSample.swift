@@ -116,7 +116,7 @@ extension SampleDocuments {
             .spacing: .number(10), .paddingHorizontal: .number(12), .paddingVertical: .number(0),
         ], children: [
             S.symbol("Warning", "exclamationmark.triangle.fill", side: 28, color: S.coral),
-            S.text("Error Heading", "On-device model unavailable", size: 18, weight: 700, color: S.ink, width: 280, align: "Center"),
+            S.text("Error Heading", "Couldn't make a recipe", size: 18, weight: 700, color: S.ink, width: 280, align: "Center"),
             errorBody,
         ])
 
@@ -261,14 +261,11 @@ extension SampleDocuments {
         let chip12 = b.add("eitherPulse", at: Point2(x: 336, y: 264), name: "Chip 1 or 2")
         let anyChip = b.add("eitherPulse", at: Point2(x: 336, y: 408), name: "Any Chip")
         let typedSend = b.add("eitherPulse", at: Point2(x: 336, y: 552), name: "Typed Send")
-        let typedLength = b.add("textLength", at: Point2(x: 336, y: 696), name: "Typed Length")
         let chipPrompt = b.add("optionPicker", at: Point2(x: 624, y: 96), name: "Chip Ingredients", type: .text, inputs: [
             "value0": .text(R.suggestions[0].prompt),
             "value1": .text(R.suggestions[1].prompt),
             "value2": .text(R.suggestions[2].prompt),
         ])
-        let hasTyped = b.add("not", at: Point2(x: 624, y: 312), name: "Has Typed")
-        let typedOrChip = b.add("if", at: Point2(x: 624, y: 456), name: "Typed or Chip", type: .text)
         let trigger = b.add("eitherPulse", at: Point2(x: 624, y: 648), name: "Send")
         let prompt = b.add("if", at: Point2(x: 912, y: 96), name: "Prompt", type: .text)
         let generate = b.add("aiObject", at: Point2(x: 912, y: 312), name: "Generate Recipe", inputs: [
@@ -286,17 +283,14 @@ extension SampleDocuments {
         b.connect(tap3, "tapped", to: anyChip, "b")
         b.wire(pantry.node!, "Submitted", to: typedSend, "a")
         b.wire(sendBtn.node!, "Tap", to: typedSend, "b")
-        b.wire(pantry.node!, "Text", to: typedLength, "text")
         b.connect(chipSwitch, "option", to: chipPrompt, "option")
-        b.connect(typedLength, "empty", to: hasTyped, "value")
-        b.connect(hasTyped, "result", to: typedOrChip, "condition")
-        b.wire(pantry.node!, "Text", to: typedOrChip, "then")
-        b.connect(chipPrompt, "value", to: typedOrChip, "else")
         b.connect(anyChip, "pulse", to: trigger, "a")
         b.connect(typedSend, "pulse", to: trigger, "b")
         b.connect(anyChip, "pulse", to: prompt, "condition")
         b.connect(chipPrompt, "value", to: prompt, "then")
-        b.connect(typedOrChip, "value", to: prompt, "else")
+        // Send asks with what was typed; with nothing typed the prompt is empty, and
+        // Generate Object leaves an empty send alone.
+        b.wire(pantry.node!, "Text", to: prompt, "else")
         b.connect(prompt, "value", to: generate, "prompt")
         b.connect(trigger, "pulse", to: generate, "send")
 
@@ -400,8 +394,8 @@ extension SampleDocuments {
         b.connect(phase, "time", to: glowView, ShaderUse.portID("phase"))
 
         b.note("Ask · Chip or typed ingredients into Generate Object", around: [
-            tap1, tap2, tap3, chipSwitch, chip12, anyChip, typedSend, typedLength,
-            chipPrompt, hasTyped, typedOrChip, trigger, prompt, generate,
+            tap1, tap2, tap3, chipSwitch, chip12, anyChip, typedSend,
+            chipPrompt, trigger, prompt, generate,
         ])
         b.note("Read · Stream fields and repeat rows", around: [
             titleField, minutesField, diffField, ingField, stepsField,

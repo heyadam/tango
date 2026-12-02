@@ -98,10 +98,11 @@ extension SampleDocuments {
         b.connect(finish, "option", to: color, "option")
         b.connect(color, "value", to: view, SceneUse.portID(object: P.body, "color"))
 
-        // Row three: a design tool beside the Viewer to tune finish and materials live.
+        // Row three: a design tool beside the Viewer to tune materials live. Its color is the first
+        // finish's, swatch and all, so it shows while Midnight is picked.
         let firstSwatchFill = b.property(.fill, of: swatches[0].id, at: Point2(x: 1200, y: 1056))
         b.tool("Speaker", [
-            .init(PatchKind.colorControl, "Finish", at: Point2(x: 48, y: 1056),
+            .init(PatchKind.colorControl, "Midnight Finish", at: Point2(x: 48, y: 1056),
                   inputs: ["value": .color(P.finishes[0])],
                   drives: [("value", color, "value0"), ("value", firstSwatchFill, "value")]),
             .init(PatchKind.slider, "Roughness", at: Point2(x: 336, y: 1056),

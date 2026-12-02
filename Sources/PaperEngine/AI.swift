@@ -643,6 +643,9 @@ extension Runtime {
                 if let pending = state.pending { send(AIRequest(id: pending, task: .object, phase: .cancel, model: text(3))) }
                 let request = AIRequest(task: .object, model: text(3), prompt: prompt, instructions: text(1), picture: picture, fields: text(2))
                 state.pending = request.id
+                // A new answer starts empty, as Generate Text's does: what was made for the
+                // last prompt is not shown as if it were this one's.
+                set("object", .object([:]), in: ports)
                 set("loading", .bool(true), in: ports)
                 set("error", .text(""), in: ports)
                 send(request)
