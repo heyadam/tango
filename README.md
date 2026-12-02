@@ -12,6 +12,14 @@ A native macOS app for designing interactive interfaces. Every view is a patch i
 
 Requires Xcode 27, Swift 6.4, macOS 27 (iOS 27 for the iPhone player) and `brew install xcodegen`. The assistant also needs Node.js 18 or later.
 
+The quickest way to build the Debug app is the helper script (`./build-debug.sh --run` also launches it):
+
+```bash
+./build-debug.sh
+```
+
+Or by hand:
+
 ```bash
 swift test
 xcodegen generate

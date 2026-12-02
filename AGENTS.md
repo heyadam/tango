@@ -7,6 +7,7 @@ This file is the guidance for every coding agent (Claude Code, Codex and others)
 ## Build, test, run
 
 ```bash
+./build-debug.sh [--run]        # one-step Debug build of the Mac app (checks tools, xcodegen, xcodebuild; --run launches it)
 swift test                      # all tests (Swift Testing); run after every change
 xcodegen generate               # regenerate Tango.xcodeproj from project.yml (the project is gitignored)
 xcodebuild -project Tango.xcodeproj -scheme Tango -configuration Debug -derivedDataPath build build
