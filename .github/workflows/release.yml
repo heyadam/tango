@@ -29,6 +29,16 @@ jobs:
         with:
           fetch-depth: 0   # the build number is the commit count
 
+      # Checked before anything is built or drafted, so a run that stops here can simply be re-run.
+      - name: Check the update key is set
+        env:
+          SPARKLE_ED_PRIVATE_KEY: ${{ secrets.SPARKLE_ED_PRIVATE_KEY }}
+        run: |
+          if [[ -z "$SPARKLE_ED_PRIVATE_KEY" ]]; then
+            echo "::error::No SPARKLE_ED_PRIVATE_KEY secret, so this release would have no appcast and installed copies would not see it. See RELEASING.md."
+            exit 1
+          fi
+
       - name: Pick Xcode 27
         run: |
           XCODE="$(ls -d /Applications/Xcode_27*.app 2>/dev/null | grep -v beta | sort -V | tail -1)"
@@ -97,10 +107,6 @@ jobs:
           SPARKLE_ED_PRIVATE_KEY: ${{ secrets.SPARKLE_ED_PRIVATE_KEY }}
         run: |
           V="${VERSION#v}"
-          if [[ -z "$SPARKLE_ED_PRIVATE_KEY" ]]; then
-            echo "::error::No SPARKLE_ED_PRIVATE_KEY secret, so this release has no appcast and installed copies will not see it. See RELEASING.md."
-            exit 1
-          fi
           gh release view "v$V" --json body --jq .body > "$RUNNER_TEMP/notes.md"
           printf '%s' "$SPARKLE_ED_PRIVATE_KEY" | scripts/appcast.sh "$V" "$RUNNER_TEMP/notes.md"
           gh release upload "v$V" build/release/appcast.xml --clobber

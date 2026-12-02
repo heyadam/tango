@@ -31,13 +31,25 @@ MINIMUM="$(plist LSMinimumSystemVersion)"
 [[ -n "$(plist SUPublicEDKey 2>/dev/null || true)" ]] \
   || { echo "The app has no SUPublicEDKey, so it could not verify this update. See RELEASING.md." >&2; exit 1; }
 
-# `sparkle:edSignature="…" length="…"`; sign_update checks the signature against the app's key.
+# `sparkle:edSignature="…" length="…"`, signed with whatever private key it is given.
 if [[ -n "${SPARKLE_KEYCHAIN:-}" ]]; then
   SIGNATURE="$("$SIGN_UPDATE" --account tango "$DMG")"
 else
   SIGNATURE="$("$SIGN_UPDATE" --ed-key-file - "$DMG")"
 fi
 [[ "$SIGNATURE" == *'sparkle:edSignature="'* ]] || { echo "sign_update gave: $SIGNATURE" >&2; exit 1; }
+
+# The signature must verify against the public key the app carries, or every installed copy
+# refuses the update. The 32-byte key is wrapped in an Ed25519 SubjectPublicKeyInfo for
+# OpenSSL 3 (macOS's own LibreSSL cannot verify Ed25519).
+OPENSSL="$(brew --prefix openssl@3 2>/dev/null || true)/bin/openssl"
+[[ -x "$OPENSSL" ]] || OPENSSL=openssl
+CHECK="$(mktemp -d)"
+trap 'rm -rf "$CHECK"' EXIT
+{ printf '\x30\x2a\x30\x05\x06\x03\x2b\x65\x70\x03\x21\x00'; plist SUPublicEDKey | base64 -d; } > "$CHECK/key.der"
+sed -n 's/.*sparkle:edSignature="\([^"]*\)".*/\1/p' <<<"$SIGNATURE" | base64 -d > "$CHECK/signature"
+"$OPENSSL" pkeyutl -verify -pubin -keyform DER -inkey "$CHECK/key.der" -rawin -in "$DMG" -sigfile "$CHECK/signature" >/dev/null \
+  || { echo "The update key does not match SPARKLE_PUBLIC_KEY in project.yml; installed copies would refuse this update. See RELEASING.md." >&2; exit 1; }
 
 DESCRIPTION=""
 if [[ -n "$NOTES" && -s "$NOTES" ]]; then
