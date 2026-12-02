@@ -63,7 +63,7 @@ extension SampleDocuments {
             S.text("Byline", "12 min read · Mika Ito", at: Point2(x: 20, y: 314), size: 15, color: S.secondary),
             S.text("Story", body, at: Point2(x: 20, y: 362), size: 17, color: ColorValue(hex: "#3A3940")!, width: S.column, height: 360),
         ])
-        let close = S.roundButton("Close", symbol: "xmark", at: Point2(x: S.device.width - 56, y: S.top + 10))
+        let close = S.roundButton("Close", symbol: "xmark", at: .zero).pinned(S.Pin.topRight, at: Point2(x: -S.margin, y: S.top + 10))
         var closed = close
         closed.properties[.opacity] = .number(0)
         let screen = Layer(name: "Screen", kind: .screen, properties: [

@@ -108,9 +108,12 @@ extension SampleDocuments {
 
         var b = Builder(screen: screen)
         // Shelf button on Inbox, and shelf Navigation Bar on each destination screen.
-        let write = b.place(Library.iOS("Button"), name: "Write", in: inbox.id, at: Point2(x: (size.width - 200) / 2, y: 720), width: 200, inputs: [
+        // Centered near the bottom of the screen, its bottom edge where it always was.
+        let button = Library.iOS("Button")
+        let lift = size.height - 720 - button.root.value(.size).sizeValue.height
+        let write = b.place(button, name: "Write", in: inbox.id, at: Point2(x: 0, y: -lift), width: 200, inputs: [
             "Title": .text("New Message"), "Tint": .color(S.accent), "Corner Radius": .number(25),
-        ], patchAt: Point2(x: 48, y: 576))
+        ], properties: [.anchor: .point(S.Pin.bottom)], patchAt: Point2(x: 48, y: 576))
         let messageBar = b.place(Library.iOS("Navigation Bar"), name: "Message Bar", in: message.id, at: Point2(x: 0, y: S.top), width: size.width, inputs: [
             "Title": .text("Message"), "Shows Back": .bool(true),
         ], patchAt: Point2(x: 48, y: 96))

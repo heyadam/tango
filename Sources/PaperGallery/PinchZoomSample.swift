@@ -17,10 +17,12 @@ extension SampleDocuments {
     public static func pinchZoom() -> PinchZoom {
         typealias S = ExampleStyle
         let side = 322.0
-        let rest = Point2(x: (S.device.width - side) / 2, y: 180)
+        // Centered across the screen: x counts from its middle to the screen's.
+        let rest = Point2(x: 0, y: 180)
         var photo = S.scene("Photo", size: Size2(width: side, height: side), sky: ColorValue(hex: "#8FD3E8")!,
                             hills: (ColorValue(hex: "#4FB39B")!, ColorValue(hex: "#2E7F72")!),
                             sun: ColorValue(hex: "#FFF6D8")!, subject: "mountain.2.fill", radius: 32)
+        photo.properties[.anchor] = .point(S.Pin.top)
         photo.properties[.position] = .point(rest)
         photo.properties[.shadowColor] = .color(S.shadow)
         photo.properties[.shadowRadius] = .number(24)

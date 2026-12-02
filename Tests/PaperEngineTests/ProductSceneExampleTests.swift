@@ -50,7 +50,7 @@ import PaperModel
         #expect(body() == .color(P.finishes[0]))
         for index in [1, 2, 0] {
             let swatch = runtime.resolved.find(example.swatches[index])!
-            let middle = Point2(x: swatch.position.x + swatch.size.width / 2, y: swatch.position.y + swatch.size.height / 2)
+            let middle = Point2(x: swatch.frame.midX, y: swatch.frame.midY)
             runtime.send(.touchDown(middle))
             runtime.tick(dt: frame)
             runtime.send(.touchUp(middle))

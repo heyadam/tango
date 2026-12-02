@@ -115,16 +115,18 @@ extension SampleDocuments {
             [S.symbol("Glyph", symbol, side: glyph, color: white, weight: 700)])
         }
         let collapse = glassButton("Collapse", symbol: "chevron.down", at: Point2(x: S.margin, y: 70), side: 44, glyph: 16)
-        let more = glassButton("More", symbol: "ellipsis", at: Point2(x: w - S.margin - 44, y: 70), side: 44, glyph: 18)
-        let source = S.text("Source", "PLAYING FROM PLAYLIST", at: Point2(x: 80, y: 72), size: 11, weight: 700,
-                            color: faint(0.6), width: w - 160, align: "Center")
-        let playlist = S.text("Playlist", "Late Drive", at: Point2(x: 80, y: 89), size: 15, weight: 600,
-                              color: white, width: w - 160, align: "Center")
+        let more = glassButton("More", symbol: "ellipsis", at: .zero, side: 44, glyph: 18)
+            .pinned(S.Pin.topRight, at: Point2(x: -S.margin, y: 70))
+        let source = S.text("Source", "PLAYING FROM PLAYLIST", size: 11, weight: 700,
+                            color: faint(0.6), width: w - 160, align: "Center").pinned(S.Pin.top, at: Point2(x: 0, y: 72))
+        let playlist = S.text("Playlist", "Late Drive", size: 15, weight: 600,
+                              color: white, width: w - 160, align: "Center").pinned(S.Pin.top, at: Point2(x: 0, y: 89))
 
         let side = NowPlaying.coverSide
         var cover = Layer.new(.shader, name: "Cover")
         cover.shader = ShaderUse(source: coverSource)
-        cover.properties[.position] = .point(Point2(x: (w - side) / 2, y: 142))
+        cover.properties[.anchor] = .point(S.Pin.top)
+        cover.properties[.position] = .point(Point2(x: 0, y: 142))
         cover.properties[.size] = .size(Size2(width: side, height: side))
         cover.properties[.cornerRadius] = .number(24)
         cover.properties[.shadowColor] = .color(ColorValue(white: 0, alpha: 0.45))
@@ -162,7 +164,7 @@ extension SampleDocuments {
             S.symbol("Forward", "forward.fill", side: 34, color: white),
         ])
         let dock = Library.glass("Dock", [
-            .position: .point(Point2(x: (w - 210) / 2, y: 786)), .size: .size(Size2(width: 210, height: 52)),
+            .anchor: .point(S.Pin.bottom), .position: .point(Point2(x: 0, y: -36)), .size: .size(Size2(width: 210, height: 52)),
             .layout: .text("Stack"), .axis: .text("Horizontal"), .alignment: .text("Center"), .distribution: .text("Center"),
             .spacing: .number(44),
         ], radius: 26, inputs: ["tint": .color(ColorValue(white: 1, alpha: 0.12))], [

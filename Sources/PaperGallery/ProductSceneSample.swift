@@ -58,10 +58,10 @@ extension SampleDocuments {
         ]
 
         let side = 40.0, gap = 16.0
-        let left = (S.device.width - side * 3 - gap * 2) / 2
         let swatches = P.finishes.enumerated().map { index, color in
             Layer(name: P.finishNames[index], kind: .ellipse, properties: [
-                .position: .point(Point2(x: left + Double(index) * (side + gap), y: 632)),
+                // The middle one on the screen's middle, the others a step to each side.
+                .anchor: .point(S.Pin.top), .position: .point(Point2(x: Double(index - 1) * (side + gap), y: 632)),
                 .size: .size(Size2(width: side, height: side)), .fill: .color(color),
                 .strokeColor: .color(S.surface), .strokeWidth: .number(3),
                 .shadowColor: .color(S.shadow), .shadowRadius: .number(8), .shadowOffset: .point(Point2(x: 0, y: 3)),

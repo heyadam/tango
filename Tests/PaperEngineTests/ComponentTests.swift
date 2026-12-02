@@ -789,7 +789,14 @@ import PaperFixtures
         let document = Fixtures.controls().document
         #expect(try Document.decode(from: document.encoded()) == document)
 
-        let card = SampleDocuments.card().document
+        // Without anchors: a file this old counted positions from the corner, so a view
+        // pinned by an anchor would be moved by the upgrade (as it should be).
+        var card = SampleDocuments.card().document
+        func unpin(_ layer: inout Layer) {
+            layer.properties[.anchor] = nil
+            for index in layer.children.indices { unpin(&layer.children[index]) }
+        }
+        unpin(&card.screen)
         var legacy = try #require(JSONSerialization.jsonObject(with: card.encoded()) as? [String: Any])
         legacy["components"] = nil
         legacy["version"] = 1
