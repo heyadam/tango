@@ -365,6 +365,19 @@ import PaperRender
         #expect(store.document.graph.connection(into: PortRef(
             node: try #require(store.viewNode(for: product.id)).id, port: SceneUse.portID(object: body.id, "rotationY")
         )) != nil)
+        let still = edit(store, try operations(AssistantPrompt.polyHavenExample))
+        #expect(still.errors == [], "\(still.errors)")
+        let life = try #require(store.document.screen.flattened.first { $0.name == "Still Life" })
+        let lifePatch = try #require(store.viewNode(for: life.id))
+        let fruit = try #require(life.scene?.object(named: "Fruit"))
+        let table = try #require(life.scene?.object(named: "Table"))
+        for (port, kind) in [
+            (SceneUse.portID("environment"), PatchKind.polyHavenHDRI), (SceneUse.portID(object: fruit.id, "model"), PatchKind.polyHavenModel),
+            (SceneUse.portID(object: table.id, "texture"), PatchKind.polyHavenTexture),
+        ] {
+            let from = try #require(store.document.graph.connection(into: PortRef(node: lifePatch.id, port: port))?.from)
+            #expect(store.document.graph.patches.first { $0.id == from.node }?.kind == kind, "\(port)")
+        }
         let built = edit(store, try operations(AssistantPrompt.assetsExample))
         #expect(built.errors == [], "\(built.errors)")
         let title = try #require(store.document.screen.flattened.first { $0.name == "Title" })

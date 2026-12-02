@@ -21,9 +21,18 @@ struct SceneSections: View {
         } header: {
             InspectorSectionHeader(title: "Scene", symbol: "cube")
         } footer: {
-            Text(LayerRenderer.tracesRays
-                ? "Drawn in three dimensions over the view's fill and under the views inside it. With Ray Tracing on, things cast shadows and shiny ones mirror the others."
-                : "Drawn in three dimensions over the view's fill and under the views inside it. This device traces no rays, so there are no shadows or mirrored things.")
+            VStack(alignment: .leading, spacing: 4) {
+                Text(LayerRenderer.tracesRays
+                    ? "Drawn in three dimensions over the view's fill and under the views inside it. With Ray Tracing on, things cast shadows and shiny ones mirror the others."
+                    : "Drawn in three dimensions over the view's fill and under the views inside it. This device traces no rays, so there are no shadows or mirrored things.")
+                if let file = scene.environmentFile, let problem = SceneSections.environmentProblem(file, store: store) {
+                    Label(problem, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+                }
+                if SceneSections.usesPolyHaven(scene) || store.document.graph.nodes.contains(where: { $0.kind.hasPrefix("polyHaven") }) {
+                    // Poly Haven's terms ask that people be told where its assets come from.
+                    Link("HDRIs, models and textures powered by Poly Haven (CC0)", destination: URL(string: "https://polyhaven.com")!)
+                }
+            }
         }
         ForEach(scene.objects) { object in
             Section {
@@ -49,7 +58,8 @@ struct SceneSections: View {
             } header: {
                 Label(object.name, systemImage: object.shape == .model ? "shippingbox" : object.shape == .particles ? "sparkles" : object.shape == .cloud ? "cloud" : "cube")
             } footer: {
-                if object.shape == .model, let problem = SceneSections.problem(with: object, store: store) {
+                if object.shape == .model || (object.shape == .particles && object.modelName != nil),
+                   let problem = SceneSections.problem(with: object, store: store) {
                     Label(problem, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange)
                 } else if object.shape == .model {
                     Text("A model keeps the colors of its file until a Color, Metalness or Roughness is set here or cabled.")
@@ -76,15 +86,50 @@ struct SceneSections: View {
     /// reads the file the Viewer's has already read, once per file: the answer is kept on the
     /// store until its assets change, since this is asked every time the Inspector is drawn.
     static func problem(with object: SceneObject, store: DocumentStore) -> String? {
-        guard let name = object.model, !name.isEmpty else { return "Choose a USDZ, USD or OBJ file." }
+        guard let name = object.modelName else { return "Choose a USDZ, USD or OBJ file, or cable in a Poly Haven Model." }
         // Read first, so the Inspector is drawn again when the assets change.
         let assets = store.assets
+        if let poly = PolyHaven.Name(name) {
+            // Downloaded when the scene is drawn; until then, say so rather than keep an answer.
+            let files = PolyHavenFiles.shared
+            guard let url = files.model(poly, assets: assets, fetches: false) else {
+                if files.isFetching(poly, as: .model) { return "Downloading \(poly.slug) from Poly Haven…" }
+                return files.problem(poly, as: .model) ?? "\(poly.slug) is downloaded from Poly Haven when the scene is drawn."
+            }
+            let renderer = LayerRenderer()
+            renderer.modelURL = { _ in url }
+            return renderer.modelProblem(name)
+        }
         if let known = store.modelProblems[name] { return known }
         let renderer = LayerRenderer()
         renderer.modelURL = { VideoFiles.assetURL(for: $0, assets: assets) }
         let problem = renderer.modelProblem(name)
         store.modelProblems[name] = .some(problem)
         return problem
+    }
+
+    /// Why a scene's HDRI shows nothing yet, or nil.
+    static func environmentProblem(_ name: String, store: DocumentStore) -> String? {
+        let assets = store.assets
+        if let poly = PolyHaven.Name(name) {
+            let files = PolyHavenFiles.shared
+            if files.hdri(poly, assets: assets, fetches: false) == nil {
+                if files.isFetching(poly, as: .hdri) { return "Downloading \(poly.slug) from Poly Haven…" }
+                return files.problem(poly, as: .hdri) ?? "\(poly.slug) is downloaded from Poly Haven when the scene is drawn; until then the scene stands in the Studio."
+            }
+        }
+        let renderer = LayerRenderer()
+        SceneAssetClient(assets: { assets }, fetches: false).attach(to: renderer)
+        guard renderer.environmentURL?(name) != nil else {
+            return PolyHaven.Name(name) == nil ? "There is no HDRI called “\(name)” in the document: the scene stands in the Studio." : nil
+        }
+        return renderer.environmentProblem(name)
+    }
+
+    /// Whether anything in the scene names a Poly Haven asset.
+    static func usesPolyHaven(_ scene: SceneUse) -> Bool {
+        let names = [scene.environmentFile] + scene.objects.flatMap { [$0.modelName, $0.textureName] }
+        return names.contains { $0.flatMap(PolyHaven.Name.init) != nil }
     }
 
     /// Copies a model file into the document's assets and shows it: as a new object, or in

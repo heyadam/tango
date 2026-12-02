@@ -1541,7 +1541,8 @@ public struct AssistantToolbox {
                     object.model = model
                     object.values["model"] = nil
                 }
-                guard object.shape != .model || object.modelName != nil else { throw Problem("A model needs \"model\": the name of a file in the document, or a Poly Haven model (polyhaven:<id>@1k).") }
+                // A model with no file yet is one a cable will bring (a Poly Haven Model patch's);
+                // `get_document` says so in `shape_error` until one does.
                 for (key, raw) in described.sorted(by: { $0.key < $1.key }) where !["name", "shape", "model"].contains(key) {
                     let input = try find(key, in: SceneObject.inputs, of: "An object")
                     object.values[input.id] = try Self.value(raw, as: input.type, options: input.options)

@@ -1,4 +1,5 @@
 import AppKit
+import CryptoKit
 import Foundation
 import Testing
 @testable import PaperEditor
@@ -70,6 +71,36 @@ import PaperRender
             await Self.until { store.assets[icon] == nil && store.assets[font] == nil }
             #expect(store.assets.keys.sorted() == ["photo.png"])
         }
+    }
+
+    @Test func aPolyHavenHDRIAScenesStoresIsKeptAndLetGoWhenItIsNot() async throws {
+        let shared = PolyHavenFiles.shared
+        let before = (shared.folder, shared.transport)
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("tango-polyhaven-\(UUID().uuidString)", isDirectory: true)
+        defer {
+            (shared.folder, shared.transport) = before
+            try? FileManager.default.removeItem(at: folder)
+        }
+        let hdr = Data("#?RADIANCE\n\n-Y 1 +X 1\n".utf8) + Data([128, 128, 128, 129])
+        let md5 = Insecure.MD5.hash(data: hdr).map { String(format: "%02x", $0) }.joined()
+        let listing = try JSONSerialization.data(withJSONObject: ["hdri": ["2k": ["hdr": ["url": "https://dl.polyhaven.org/file/dusk_2k.hdr", "size": hdr.count, "md5": md5]]]])
+        shared.folder = folder
+        shared.transport = { url, _ in url.host == PolyHaven.apiHost ? listing : hdr }
+
+        var view = Layer.new(.scene)
+        view.scene = SceneUse(objects: [], values: ["environment": .text("polyhaven:dusk@2k")])
+        var document = Document()
+        document.screen.children = [view]
+        let store = DocumentStore(package: DocumentPackage(document: document))
+        store.keepsWebAssets = true
+        let asset = "web.polyhaven.dusk.2k.hdr"
+        await Self.until { store.assets[asset] != nil }
+        #expect(store.assets[asset] == hdr)
+        #expect(store.usesWebAsset(asset))
+        // Back to a preset: the file is let go with the next look.
+        store.setScene(of: view.id) { $0.values["environment"] = .text("Studio") }
+        await Self.until { store.assets[asset] == nil }
+        #expect(store.assets[asset] == nil)
     }
 
     @Test func aDocumentKeepsWhatItCameWithUntilItIsSeenToStopUsingIt() async throws {

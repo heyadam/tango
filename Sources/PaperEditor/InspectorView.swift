@@ -491,8 +491,12 @@ struct ValueEditor: View {
             if options.isEmpty {
                 TextValueField(text: value.textValue) { set(.text($0), false) }
             } else {
-                Picker(name, selection: Binding(get: { value.textValue }, set: { set(.text($0), false) })) {
-                    ForEach(options, id: \.self) { Text($0).tag($0) }
+                // A value that is none of the choices (an HDRI a scene's Environment names)
+                // is shown as one more, so the picker never shows nothing.
+                let current = value.textValue
+                let shown = current.isEmpty || options.contains(current) ? options : options + [current]
+                Picker(name, selection: Binding(get: { current }, set: { set(.text($0), false) })) {
+                    ForEach(shown, id: \.self) { Text($0).tag($0) }
                 }
                 .labelsHidden()
             }
