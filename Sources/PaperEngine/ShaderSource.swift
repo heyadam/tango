@@ -103,7 +103,7 @@ public enum ShaderSource {
                 let declaration = String(text[member]).trimmingCharacters(in: .whitespacesAndNewlines)
                 guard !declaration.isEmpty else { continue }
                 guard let uniform = uniform(from: declaration) else {
-                    result.error = result.error ?? "Inputs cannot hold \"\(declaration.split(separator: "\n").first ?? "")\". "
+                    result.error = result.error ?? "Inputs cannot hold \"\(declaration.split(whereSeparator: endsLine).first ?? "")\". "
                         + "Use float, float2, float3, float4, int or bool, one per line, with a starting value after =."
                     continue
                 }
@@ -114,7 +114,7 @@ public enum ShaderSource {
                 result.uniforms.append(uniform)
                 // The compiler does not get the starting value.
                 if let equals = member.first(where: { text[$0] == "=" }) {
-                    for position in equals..<index where text[position] != "\n" { text[position] = " " }
+                    for position in equals..<index where !endsLine(text[position]) { text[position] = " " }
                 }
             }
             if result.error == nil, result.uniforms.isEmpty {
@@ -130,19 +130,26 @@ public enum ShaderSource {
         return result
     }
 
+    /// Whether a character ends a line, as Metal's compiler reads it: a line feed, a
+    /// carriage return, or the two together, which Swift reads as one character. Pasted
+    /// code and text from the network may end lines the Windows or the old Mac way.
+    private static func endsLine(_ character: Character) -> Bool {
+        character == "\n" || character == "\r" || character == "\r\n"
+    }
+
     /// The source with every comment turned into spaces, so positions and lines stay.
     private static func blankingComments(_ text: [Character]) -> [Character] {
         var result = text
         var index = 0
         while index < text.count {
             if text[index] == "/", index + 1 < text.count, text[index + 1] == "/" {
-                while index < text.count, text[index] != "\n" {
+                while index < text.count, !endsLine(text[index]) {
                     result[index] = " "
                     index += 1
                 }
             } else if text[index] == "/", index + 1 < text.count, text[index + 1] == "*" {
                 while index < text.count, !(text[index] == "*" && index + 1 < text.count && text[index + 1] == "/") {
-                    if text[index] != "\n" { result[index] = " " }
+                    if !endsLine(text[index]) { result[index] = " " }
                     index += 1
                 }
                 for end in index..<min(index + 2, text.count) { result[end] = " " }

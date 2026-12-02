@@ -1281,16 +1281,22 @@ extension DocumentStore {
 
     /// Keeps a file among the document's assets and returns the name it is kept under. The
     /// same bytes are kept once; another file of a name already taken gets a name of its own
-    /// ("clip 2.mov"), so what other views show is never replaced.
+    /// ("clip 2.mov"), so what other views show is never replaced. A name is taken whatever
+    /// its case: the Mac's disk does not tell `Photo.png` from `photo.png`, and saving both
+    /// would keep one under a made-up name, leaving the views that show it blank.
     @discardableResult
     public func addAsset(_ data: Data, named file: String) -> String {
+        func taken(_ name: String) -> String? {
+            assets[name] != nil ? name : assets.keys.first { $0.caseInsensitiveCompare(name) == .orderedSame }
+        }
         var name = file, count = 2
-        while let taken = assets[name], taken != data {
+        while let existing = taken(name) {
+            if assets[existing] == data { return existing }
             let url = URL(fileURLWithPath: file)
             name = "\(url.deletingPathExtension().lastPathComponent) \(count)" + (url.pathExtension.isEmpty ? "" : ".\(url.pathExtension)")
             count += 1
         }
-        if assets[name] == nil { assets[name] = data }
+        assets[name] = data
         return name
     }
 

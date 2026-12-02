@@ -59,6 +59,28 @@ import PaperFixtures
         #expect(interface.compilable.contains("float speed"))
     }
 
+    /// Swift reads "\r\n" as one character, so a comment that looked for "\n" alone ran on
+    /// to the end of a Windows-style source and blanked the whole shader.
+    @Test func aShaderReadsTheSameWhateverItsLinesEndWith() {
+        let lf = ShaderSource.interface(of: ShaderUse.template)
+        for ending in ["\r\n", "\r"] {
+            let source = ShaderUse.template.replacingOccurrences(of: "\n", with: ending)
+            let interface = ShaderSource.interface(of: source)
+            #expect(interface.error == nil)
+            #expect(interface.uniforms == lf.uniforms)
+            #expect(interface.animates == lf.animates)
+            #expect(interface.compilable.contains("float4 shader(Frame frame, Inputs in)"))
+            #expect(!interface.compilable.contains("Inputs become ports"))
+            #expect(ShaderUse(source: source).inputCount == interface.uniforms.count)
+        }
+        // A block comment keeps its line breaks, so the compiler's line numbers stay right.
+        let source = "/* one\r\ntwo */\r\nstruct Inputs { float a = 1; };\r\nfloat4 shader(Frame frame, Inputs in) { return 1; }"
+        let interface = ShaderSource.interface(of: source)
+        #expect(interface.error == nil)
+        #expect(interface.uniforms.map(\.name) == ["a"])
+        #expect(interface.compilable.components(separatedBy: .newlines).count == source.components(separatedBy: .newlines).count)
+    }
+
     @Test func aShaderThatCannotBeReadSaysWhy() {
         #expect(ShaderSource.interface(of: "float4 colour(Frame frame) { return float4(1); }").error?.contains("float4 shader(Frame frame, Inputs in)") == true)
         #expect(ShaderSource.interface(of: "struct Inputs { texture2d<float> picture; };\nfloat4 shader(Frame frame, Inputs in) { return float4(1); }").error?.contains("Inputs cannot hold") == true)
