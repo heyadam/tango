@@ -97,6 +97,29 @@ public final class ChatTransport: AssistantTransport {
         if let problem { throw AssistantSetupError(message: problem) }
     }
 
+    /// Sends the instructions and tools with a placeholder message, asking for one word and
+    /// not waiting for it. A server that keeps its prompt cache then has the start of every
+    /// request of this chat read before the person sends the first.
+    public func warm(systemPrompt: String, agents: Bool) -> Task<Void, Never>? {
+        // Only a server on this Mac: the instructions name the document's components, and
+        // are not sent elsewhere for a message that may never be.
+        guard problem == nil, AssistantSettings.isOnThisMac(config.base) else { return nil }
+        var config = config
+        if let key = currentKey?() { config.key = key }
+        let request = ChatRequest.build(
+            config, effort: nil, agents: agents, system: systemPrompt,
+            messages: [ChatRequest.user(".", pictures: [], shown: config.sendsPictures, dialect: config.dialect)],
+            warming: true
+        )
+        let lines = lines
+        return Task {
+            // Read to the end, so the request runs its course; what it says does not matter.
+            // Cancelling the task gives the request up.
+            guard let (_, stream) = try? await lines(request) else { return }
+            do { for try await _ in stream {} } catch {}
+        }
+    }
+
     public func send(_ message: [String: Any]) {
         switch message["type"] as? String {
         case "start":
@@ -207,6 +230,14 @@ public final class ChatTransport: AssistantTransport {
                     }
                 }
                 try Task.checkCancellation()
+                // Words held back in case they began a tag are said once nothing more comes.
+                for event in reader.finish() {
+                    if spoke, event["type"] as? String == "text" {
+                        spoke = false
+                        emit(["type": "text", "delta": "\n\n"])
+                    }
+                    emit(event)
+                }
                 // The answer says which tier served it: a fast request can come back standard.
                 if fast, config.sendsFast, let tier = reader.tier, tier != saidTier {
                     saidTier = tier
@@ -407,9 +438,14 @@ enum ChatRequest {
 
     static func build(
         _ config: ChatTransport.Config, effort: String?, fast: Bool = false, agents: Bool = false, system: String,
-        messages: [[String: Any]], withTools: Bool = true
+        messages: [[String: Any]], withTools: Bool = true, warming: Bool = false
     ) -> URLRequest {
         var body: [String: Any] = ["model": config.model, "stream": true]
+        // A warm-up wants the prompt read, not an answer: one token, all at once.
+        if warming {
+            body["stream"] = false
+            body[config.dialect == .responses ? "max_output_tokens" : "max_tokens"] = 1
+        }
         let level = config.sendsEffort ? reasoning(effort) : nil
         let path: String
         switch config.dialect {
@@ -563,6 +599,8 @@ struct ChatStream {
     /// The tier a Responses answer says it was served at.
     private(set) var tier: String?
     private var thinking = false
+    /// Reasoning a local server left in the words.
+    private var tags = ThinkTags()
 
     init(request: Int, dialect: ChatTransport.Dialect = .completions) {
         self.request = request
@@ -610,15 +648,12 @@ struct ChatStream {
         let delta = choice["delta"] as? [String: Any] ?? choice["message"] as? [String: Any] ?? [:]
         var out: [[String: Any]] = []
 
+        // oMLX and LM Studio send the reasoning as `reasoning_content`, Ollama as `reasoning`;
+        // a server with no reasoning parser leaves it in the words, inside <think> tags.
         let thought = delta["reasoning_content"] as? String ?? delta["reasoning"] as? String ?? ""
-        if !thought.isEmpty, !thinking {
-            thinking = true
-            out.append(["type": "thinking"])
-        }
+        think(thought, into: &out)
         if let words = delta["content"] as? String, !words.isEmpty {
-            thinking = false
-            text += words
-            out.append(["type": "text", "delta": words])
+            say(tags.read(words, atStart: text.isEmpty), into: &out)
         }
         for piece in delta["tool_calls"] as? [[String: Any]] ?? [] {
             let function = piece["function"] as? [String: Any] ?? [:]
@@ -651,6 +686,121 @@ struct ChatStream {
             byIndex[index] = call
         }
         return out
+    }
+}
+
+extension ChatStream {
+    /// What was held back when the stream ends: the start of what looked like a tag, said
+    /// as what it turned out to be.
+    mutating func finish() -> [[String: Any]] {
+        var out: [[String: Any]] = []
+        say(tags.finish(), into: &out)
+        return out
+    }
+
+    /// Pieces of the words, each the thought or the answer.
+    private mutating func say(_ pieces: [(Bool, String)], into out: inout [[String: Any]]) {
+        for (isThought, piece) in pieces {
+            if isThought {
+                think(piece, into: &out)
+            } else {
+                thinking = false
+                text += piece
+                out.append(["type": "text", "delta": piece])
+            }
+        }
+    }
+
+    /// Says the model began to think, then passes on what it thought, so the person can
+    /// read along while a slow model works.
+    private mutating func think(_ thought: String, into out: inout [[String: Any]]) {
+        guard !thought.isEmpty else { return }
+        if !thinking {
+            thinking = true
+            out.append(["type": "thinking"])
+        }
+        out.append(["type": "thought", "delta": thought])
+    }
+}
+
+/// Splits words that open with `<think>` into the thought and the answer after
+/// `</think>`, holding back a tag cut in two by the stream until the rest arrives.
+struct ThinkTags {
+    private enum State { case undecided, inside, outside }
+    private var state = State.undecided
+    private var held = ""
+    /// Just after `</think>`: the blank line between the thought and the answer, which may
+    /// come in pieces of its own, is not the answer.
+    private var afterThought = false
+
+    static let open = "<think>"
+    static let close = "</think>"
+
+    /// The pieces of these words, each marked whether it is thought. `atStart` says no
+    /// answer has been written yet, so a tag here opens the answer's thought.
+    mutating func read(_ words: String, atStart: Bool) -> [(Bool, String)] {
+        var rest = held + words
+        held = ""
+        var pieces: [(Bool, String)] = []
+        while !rest.isEmpty {
+            switch state {
+            case .undecided:
+                let trimmed = rest.drop { $0.isWhitespace }
+                if !atStart {
+                    state = .outside
+                } else if trimmed.hasPrefix(Self.open) {
+                    rest = String(trimmed.dropFirst(Self.open.count))
+                    state = .inside
+                } else if Self.open.hasPrefix(String(trimmed)) {
+                    held = rest
+                    return pieces
+                } else {
+                    state = .outside
+                }
+            case .inside:
+                if let end = rest.range(of: Self.close) {
+                    let thought = String(rest[..<end.lowerBound])
+                    if !thought.isEmpty { pieces.append((true, thought)) }
+                    rest = String(rest[end.upperBound...])
+                    state = .outside
+                    afterThought = true
+                } else {
+                    // Keep back what could be the start of the closing tag.
+                    let keep = Self.partialSuffix(of: rest, toward: Self.close)
+                    let thought = String(rest.dropLast(keep))
+                    if !thought.isEmpty { pieces.append((true, thought)) }
+                    held = String(rest.suffix(keep))
+                    return pieces
+                }
+            case .outside:
+                // The answer after the thought begins without the blank line between.
+                if afterThought {
+                    rest = String(rest.drop { $0.isNewline })
+                    guard !rest.isEmpty else { return pieces }
+                    afterThought = false
+                }
+                pieces.append((false, rest))
+                return pieces
+            }
+        }
+        return pieces
+    }
+
+    /// What is still held when no more words will come: inside a thought it was thought,
+    /// otherwise it was words that only looked like the start of a tag.
+    mutating func finish() -> [(Bool, String)] {
+        defer { held = "" }
+        guard !held.isEmpty else { return [] }
+        return [(state == .inside, held)]
+    }
+
+    /// How many characters at the end of `text` begin `tag`.
+    private static func partialSuffix(of text: String, toward tag: String) -> Int {
+        for length in stride(from: min(tag.count - 1, text.count), through: 1, by: -1)
+        where tag.hasPrefix(String(text.suffix(length))) {
+            return length
+        }
+        return 0
     }
 }
 
@@ -688,6 +838,8 @@ extension ChatStream {
             thinking = false
             text += words
             out.append(["type": "text", "delta": words])
+        case "response.reasoning_summary_text.delta", "response.reasoning_text.delta":
+            think(event["delta"] as? String ?? "", into: &out)
         case "response.output_item.added":
             if item["type"] as? String == "function_call" {
                 byIndex[index] = call(for: item, at: index, into: &out)

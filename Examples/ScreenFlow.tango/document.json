@@ -1,547 +1,2705 @@
 {
   "components" : [
+    {
+      "graph" : {
+        "connections" : [
+          {
+            "from" : {
+              "node" : "7A317281-D80D-6C64-5122-0D9BB2DA68EF",
+              "port" : "value"
+            },
+            "to" : {
+              "node" : "87A5D050-26AD-67F8-CA01-DB9FEFF9890A",
+              "port" : "text"
+            }
+          },
+          {
+            "from" : {
+              "node" : "48277281-D807-6C64-B725-0D9BB2DC68EF",
+              "port" : "down"
+            },
+            "to" : {
+              "node" : "612C7281-D80A-6C64-6A27-0D9BB2DD68EF",
+              "port" : "target"
+            }
+          },
+          {
+            "from" : {
+              "node" : "612C7281-D80A-6C64-6A27-0D9BB2DD68EF",
+              "port" : "value"
+            },
+            "to" : {
+              "node" : "AE2A7281-D809-6C64-1D29-0D9BB2DE68EF",
+              "port" : "progress"
+            }
+          },
+          {
+            "from" : {
+              "node" : "AE2A7281-D809-6C64-1D29-0D9BB2DE68EF",
+              "port" : "value"
+            },
+            "to" : {
+              "node" : "BC98443B-306A-27C5-7196-3631A72CFCCB",
+              "port" : "opacity"
+            }
+          },
+          {
+            "from" : {
+              "node" : "48277281-D807-6C64-B725-0D9BB2DC68EF",
+              "port" : "tap"
+            },
+            "to" : {
+              "node" : "2F227281-D804-6C64-A00F-0D9BB2CF68EF",
+              "port" : "value"
+            }
+          },
+          {
+            "from" : {
+              "node" : "7C207281-D803-6C64-5311-0D9BB2D068EF",
+              "port" : "value"
+            },
+            "to" : {
+              "node" : "BC98443B-306A-27C5-7196-3631A72CFCCB",
+              "port" : "cornerRadius"
+            }
+          },
+          {
+            "from" : {
+              "node" : "2C6704F5-E344-C615-216E-4B777D1247DC",
+              "port" : "value"
+            },
+            "to" : {
+              "node" : "87A5D050-26AD-67F8-CA01-DB9FEFF9890A",
+              "port" : "fontWeight"
+            }
+          },
+          {
+            "from" : {
+              "node" : "DF6804F5-E345-C615-6E6C-4B777D1147DC",
+              "port" : "value"
+            },
+            "to" : {
+              "node" : "926A04F5-E346-C615-BB6A-4B777D1047DC",
+              "port" : "text"
+            }
+          },
+          {
+            "from" : {
+              "node" : "DF6804F5-E345-C615-6E6C-4B777D1147DC",
+              "port" : "value"
+            },
+            "to" : {
+              "node" : "456C04F5-E347-C615-0869-4B777D0F47DC",
+              "port" : "text"
+            }
+          },
+          {
+            "from" : {
+              "node" : "DF6804F5-E345-C615-6E6C-4B777D1147DC",
+              "port" : "value"
+            },
+            "to" : {
+              "node" : "606004F5-E340-C615-ED74-4B777D1647DC",
+              "port" : "text"
+            }
+          },
+          {
+            "from" : {
+              "node" : "136204F5-E341-C615-3A73-4B777D1547DC",
+              "port" : "value"
+            },
+            "to" : {
+              "node" : "796504F5-E343-C615-D46F-4B777D1347DC",
+              "port" : "condition"
+            }
+          },
+          {
+            "from" : {
+              "node" : "796504F5-E343-C615-D46F-4B777D1347DC",
+              "port" : "value"
+            },
+            "to" : {
+              "node" : "C66304F5-E342-C615-8771-4B777D1447DC",
+              "port" : "start"
+            }
+          },
+          {
+            "from" : {
+              "node" : "FB287281-D808-6C64-0424-0D9BB2DB68EF",
+              "port" : "value"
+            },
+            "to" : {
+              "node" : "C66304F5-E342-C615-8771-4B777D1447DC",
+              "port" : "end"
+            }
+          },
+          {
+            "from" : {
+              "node" : "926A04F5-E346-C615-BB6A-4B777D1047DC",
+              "port" : "result"
+            },
+            "to" : {
+              "node" : "C47404F5-E34C-C615-8960-4B777D0A47DC",
+              "port" : "condition"
+            }
+          },
+          {
+            "from" : {
+              "node" : "C66304F5-E342-C615-8771-4B777D1447DC",
+              "port" : "value"
+            },
+            "to" : {
+              "node" : "C47404F5-E34C-C615-8960-4B777D0A47DC",
+              "port" : "then"
+            }
+          },
+          {
+            "from" : {
+              "node" : "FB287281-D808-6C64-0424-0D9BB2DB68EF",
+              "port" : "value"
+            },
+            "to" : {
+              "node" : "C47404F5-E34C-C615-8960-4B777D0A47DC",
+              "port" : "else"
+            }
+          },
+          {
+            "from" : {
+              "node" : "136204F5-E341-C615-3A73-4B777D1547DC",
+              "port" : "value"
+            },
+            "to" : {
+              "node" : "777604F5-E34D-C615-D65E-4B777D0947DC",
+              "port" : "condition"
+            }
+          },
+          {
+            "from" : {
+              "node" : "456C04F5-E347-C615-0869-4B777D0F47DC",
+              "port" : "result"
+            },
+            "to" : {
+              "node" : "47DA0CF5-E356-D015-AA87-4E777D984ADC",
+              "port" : "condition"
+            }
+          },
+          {
+            "from" : {
+              "node" : "777604F5-E34D-C615-D65E-4B777D0947DC",
+              "port" : "value"
+            },
+            "to" : {
+              "node" : "47DA0CF5-E356-D015-AA87-4E777D984ADC",
+              "port" : "then"
+            }
+          },
+          {
+            "from" : {
+              "node" : "C47404F5-E34C-C615-8960-4B777D0A47DC",
+              "port" : "value"
+            },
+            "to" : {
+              "node" : "47DA0CF5-E356-D015-AA87-4E777D984ADC",
+              "port" : "else"
+            }
+          },
+          {
+            "from" : {
+              "node" : "606004F5-E340-C615-ED74-4B777D1647DC",
+              "port" : "result"
+            },
+            "to" : {
+              "node" : "94D80CF5-E355-D015-5D89-4E777D994ADC",
+              "port" : "condition"
+            }
+          },
+          {
+            "from" : {
+              "node" : "47DA0CF5-E356-D015-AA87-4E777D984ADC",
+              "port" : "value"
+            },
+            "to" : {
+              "node" : "94D80CF5-E355-D015-5D89-4E777D994ADC",
+              "port" : "else"
+            }
+          },
+          {
+            "from" : {
+              "node" : "94D80CF5-E355-D015-5D89-4E777D994ADC",
+              "port" : "value"
+            },
+            "to" : {
+              "node" : "BC98443B-306A-27C5-7196-3631A72CFCCB",
+              "port" : "fill"
+            }
+          },
+          {
+            "from" : {
+              "node" : "926A04F5-E346-C615-BB6A-4B777D1047DC",
+              "port" : "result"
+            },
+            "to" : {
+              "node" : "ADDD0CF5-E358-D015-4484-4E777D964ADC",
+              "port" : "a"
+            }
+          },
+          {
+            "from" : {
+              "node" : "456C04F5-E347-C615-0869-4B777D0F47DC",
+              "port" : "result"
+            },
+            "to" : {
+              "node" : "ADDD0CF5-E358-D015-4484-4E777D964ADC",
+              "port" : "b"
+            }
+          },
+          {
+            "from" : {
+              "node" : "ADDD0CF5-E358-D015-4484-4E777D964ADC",
+              "port" : "result"
+            },
+            "to" : {
+              "node" : "FADB0CF5-E357-D015-F785-4E777D974ADC",
+              "port" : "a"
+            }
+          },
+          {
+            "from" : {
+              "node" : "606004F5-E340-C615-ED74-4B777D1647DC",
+              "port" : "result"
+            },
+            "to" : {
+              "node" : "FADB0CF5-E357-D015-F785-4E777D974ADC",
+              "port" : "b"
+            }
+          },
+          {
+            "from" : {
+              "node" : "FADB0CF5-E357-D015-F785-4E777D974ADC",
+              "port" : "result"
+            },
+            "to" : {
+              "node" : "7BD30CF5-E352-D015-DE80-4E777D944ADC",
+              "port" : "condition"
+            }
+          },
+          {
+            "from" : {
+              "node" : "FB287281-D808-6C64-0424-0D9BB2DB68EF",
+              "port" : "value"
+            },
+            "to" : {
+              "node" : "7BD30CF5-E352-D015-DE80-4E777D944ADC",
+              "port" : "then"
+            }
+          },
+          {
+            "from" : {
+              "node" : "7BD30CF5-E352-D015-DE80-4E777D944ADC",
+              "port" : "value"
+            },
+            "to" : {
+              "node" : "87A5D050-26AD-67F8-CA01-DB9FEFF9890A",
+              "port" : "textColor"
+            }
+          }
+        ],
+        "nodes" : [
+          {
+            "id" : "4827DCDE-4B88-F02C-2D54-C1646E1462AD",
+            "inputs" : {
 
+            },
+            "kind" : "view",
+            "layerID" : "AE5B7B42-D9DB-17A0-8FA4-95C23E238359",
+            "position" : {
+              "x" : 1476,
+              "y" : 204
+            }
+          },
+          {
+            "id" : "BC98443B-306A-27C5-7196-3631A72CFCCB",
+            "inputs" : {
+
+            },
+            "kind" : "view",
+            "layerID" : "615D7B42-D9DC-17A0-DCA2-95C23E228359",
+            "position" : {
+              "x" : 732,
+              "y" : 204
+            }
+          },
+          {
+            "id" : "87A5D050-26AD-67F8-CA01-DB9FEFF9890A",
+            "inputs" : {
+
+            },
+            "kind" : "view",
+            "layerID" : "48587B42-D9D9-17A0-F5A7-95C23E258359",
+            "position" : {
+              "x" : 732,
+              "y" : 48
+            }
+          },
+          {
+            "home" : "615D7B42-D9DC-17A0-DCA2-95C23E228359",
+            "id" : "7A317281-D80D-6C64-5122-0D9BB2DA68EF",
+            "inputs" : {
+              "value" : {
+                "type" : "text",
+                "value" : "Button"
+              }
+            },
+            "kind" : "component.input",
+            "name" : "Title",
+            "position" : {
+              "x" : 36,
+              "y" : 48
+            },
+            "valueType" : "text"
+          },
+          {
+            "id" : "FB287281-D808-6C64-0424-0D9BB2DB68EF",
+            "inputs" : {
+              "value" : {
+                "type" : "color",
+                "value" : {
+                  "alpha" : 1,
+                  "blue" : 1,
+                  "green" : 0.47843137254901963,
+                  "red" : 0
+                }
+              }
+            },
+            "kind" : "component.input",
+            "name" : "Tint",
+            "position" : {
+              "x" : 36,
+              "y" : 204
+            },
+            "valueType" : "color"
+          },
+          {
+            "id" : "48277281-D807-6C64-B725-0D9BB2DC68EF",
+            "inputs" : {
+
+            },
+            "kind" : "interaction",
+            "layerID" : "AE5B7B42-D9DB-17A0-8FA4-95C23E238359",
+            "position" : {
+              "x" : 36,
+              "y" : 348
+            }
+          },
+          {
+            "id" : "612C7281-D80A-6C64-6A27-0D9BB2DD68EF",
+            "inputs" : {
+              "damping" : {
+                "type" : "number",
+                "value" : 1
+              },
+              "response" : {
+                "type" : "number",
+                "value" : 0.18
+              }
+            },
+            "kind" : "spring",
+            "position" : {
+              "x" : 276,
+              "y" : 348
+            }
+          },
+          {
+            "id" : "AE2A7281-D809-6C64-1D29-0D9BB2DE68EF",
+            "inputs" : {
+              "end" : {
+                "type" : "number",
+                "value" : 0.55
+              },
+              "start" : {
+                "type" : "number",
+                "value" : 1
+              }
+            },
+            "kind" : "transition",
+            "name" : "Dim",
+            "position" : {
+              "x" : 504,
+              "y" : 348
+            },
+            "valueType" : "number"
+          },
+          {
+            "id" : "2F227281-D804-6C64-A00F-0D9BB2CF68EF",
+            "inputs" : {
+
+            },
+            "kind" : "component.output",
+            "name" : "Tap",
+            "position" : {
+              "x" : 732,
+              "y" : 504
+            },
+            "valueType" : "pulse"
+          },
+          {
+            "id" : "7C207281-D803-6C64-5311-0D9BB2D068EF",
+            "inputs" : {
+              "value" : {
+                "type" : "number",
+                "value" : 100
+              }
+            },
+            "kind" : "component.input",
+            "name" : "Corner Radius",
+            "position" : {
+              "x" : 36,
+              "y" : 648
+            },
+            "valueType" : "number"
+          },
+          {
+            "home" : "615D7B42-D9DC-17A0-DCA2-95C23E228359",
+            "id" : "2C6704F5-E344-C615-216E-4B777D1247DC",
+            "inputs" : {
+              "value" : {
+                "type" : "number",
+                "value" : 400
+              }
+            },
+            "kind" : "component.input",
+            "name" : "Weight",
+            "position" : {
+              "x" : 36,
+              "y" : 804
+            },
+            "valueType" : "number"
+          },
+          {
+            "id" : "DF6804F5-E345-C615-6E6C-4B777D1147DC",
+            "inputs" : {
+              "options" : {
+                "type" : "text",
+                "value" : "Filled, Tinted, Gray, Plain"
+              },
+              "value" : {
+                "type" : "text",
+                "value" : "Filled"
+              }
+            },
+            "kind" : "component.input",
+            "name" : "Style",
+            "position" : {
+              "x" : 36,
+              "y" : 948
+            },
+            "valueType" : "text"
+          },
+          {
+            "id" : "926A04F5-E346-C615-BB6A-4B777D1047DC",
+            "inputs" : {
+              "search" : {
+                "type" : "text",
+                "value" : "Tinted"
+              }
+            },
+            "kind" : "textContains",
+            "name" : "Is Tinted",
+            "position" : {
+              "x" : 276,
+              "y" : 948
+            }
+          },
+          {
+            "id" : "456C04F5-E347-C615-0869-4B777D0F47DC",
+            "inputs" : {
+              "search" : {
+                "type" : "text",
+                "value" : "Gray"
+              }
+            },
+            "kind" : "textContains",
+            "name" : "Is Gray",
+            "position" : {
+              "x" : 276,
+              "y" : 1104
+            }
+          },
+          {
+            "id" : "606004F5-E340-C615-ED74-4B777D1647DC",
+            "inputs" : {
+              "search" : {
+                "type" : "text",
+                "value" : "Plain"
+              }
+            },
+            "kind" : "textContains",
+            "name" : "Is Plain",
+            "position" : {
+              "x" : 276,
+              "y" : 1248
+            }
+          },
+          {
+            "id" : "136204F5-E341-C615-3A73-4B777D1547DC",
+            "inputs" : {
+              "value" : {
+                "type" : "bool",
+                "value" : false
+              }
+            },
+            "kind" : "component.input",
+            "name" : "Dark",
+            "position" : {
+              "x" : 36,
+              "y" : 1404
+            },
+            "valueType" : "bool"
+          },
+          {
+            "id" : "C66304F5-E342-C615-8771-4B777D1447DC",
+            "inputs" : {
+              "progress" : {
+                "type" : "number",
+                "value" : 0.15
+              }
+            },
+            "kind" : "transition",
+            "name" : "Tinted Fill",
+            "position" : {
+              "x" : 504,
+              "y" : 948
+            },
+            "valueType" : "color"
+          },
+          {
+            "id" : "796504F5-E343-C615-D46F-4B777D1347DC",
+            "inputs" : {
+              "else" : {
+                "type" : "color",
+                "value" : {
+                  "alpha" : 1,
+                  "blue" : 1,
+                  "green" : 1,
+                  "red" : 1
+                }
+              },
+              "then" : {
+                "type" : "color",
+                "value" : {
+                  "alpha" : 1,
+                  "blue" : 0.11764705882352941,
+                  "green" : 0.10980392156862745,
+                  "red" : 0.10980392156862745
+                }
+              }
+            },
+            "kind" : "if",
+            "name" : "Surface",
+            "position" : {
+              "x" : 276,
+              "y" : 1548
+            },
+            "valueType" : "color"
+          },
+          {
+            "id" : "C47404F5-E34C-C615-8960-4B777D0A47DC",
+            "inputs" : {
+              "then" : {
+                "type" : "color",
+                "value" : {
+                  "alpha" : 0,
+                  "blue" : 0,
+                  "green" : 0,
+                  "red" : 0
+                }
+              }
+            },
+            "kind" : "if",
+            "name" : "Tinted or Filled",
+            "position" : {
+              "x" : 732,
+              "y" : 948
+            },
+            "valueType" : "color"
+          },
+          {
+            "id" : "777604F5-E34D-C615-D65E-4B777D0947DC",
+            "inputs" : {
+              "else" : {
+                "type" : "color",
+                "value" : {
+                  "alpha" : 1,
+                  "blue" : 0.9098039215686274,
+                  "green" : 0.8901960784313725,
+                  "red" : 0.8901960784313725
+                }
+              },
+              "then" : {
+                "type" : "color",
+                "value" : {
+                  "alpha" : 1,
+                  "blue" : 0.1803921568627451,
+                  "green" : 0.17254901960784313,
+                  "red" : 0.17254901960784313
+                }
+              }
+            },
+            "kind" : "if",
+            "name" : "Gray Fill",
+            "position" : {
+              "x" : 276,
+              "y" : 1704
+            },
+            "valueType" : "color"
+          },
+          {
+            "id" : "47DA0CF5-E356-D015-AA87-4E777D984ADC",
+            "inputs" : {
+              "then" : {
+                "type" : "color",
+                "value" : {
+                  "alpha" : 0,
+                  "blue" : 0,
+                  "green" : 0,
+                  "red" : 0
+                }
+              }
+            },
+            "kind" : "if",
+            "name" : "Gray or That",
+            "position" : {
+              "x" : 960,
+              "y" : 948
+            },
+            "valueType" : "color"
+          },
+          {
+            "id" : "94D80CF5-E355-D015-5D89-4E777D994ADC",
+            "inputs" : {
+              "then" : {
+                "type" : "color",
+                "value" : {
+                  "alpha" : 0,
+                  "blue" : 1,
+                  "green" : 1,
+                  "red" : 1
+                }
+              }
+            },
+            "kind" : "if",
+            "name" : "Fill",
+            "position" : {
+              "x" : 1188,
+              "y" : 948
+            },
+            "valueType" : "color"
+          },
+          {
+            "id" : "ADDD0CF5-E358-D015-4484-4E777D964ADC",
+            "inputs" : {
+
+            },
+            "kind" : "or",
+            "name" : "Tinted or Gray",
+            "position" : {
+              "x" : 504,
+              "y" : 1164
+            }
+          },
+          {
+            "id" : "FADB0CF5-E357-D015-F785-4E777D974ADC",
+            "inputs" : {
+
+            },
+            "kind" : "or",
+            "name" : "Not Filled",
+            "position" : {
+              "x" : 732,
+              "y" : 1164
+            }
+          },
+          {
+            "id" : "7BD30CF5-E352-D015-DE80-4E777D944ADC",
+            "inputs" : {
+              "else" : {
+                "type" : "color",
+                "value" : {
+                  "alpha" : 1,
+                  "blue" : 1,
+                  "green" : 1,
+                  "red" : 1
+                }
+              }
+            },
+            "kind" : "if",
+            "name" : "Title Color",
+            "position" : {
+              "x" : 960,
+              "y" : 1164
+            },
+            "valueType" : "color"
+          }
+        ]
+      },
+      "id" : "73352973-FA64-522D-12FF-D91C3C81517F",
+      "library" : "iOS",
+      "name" : "Button",
+      "root" : {
+        "children" : [
+          {
+            "children" : [
+              {
+                "children" : [
+
+                ],
+                "id" : "48587B42-D9D9-17A0-F5A7-95C23E258359",
+                "kind" : "text",
+                "name" : "Label",
+                "properties" : {
+                  "fontSize" : {
+                    "type" : "number",
+                    "value" : 17
+                  },
+                  "fontWeight" : {
+                    "type" : "number",
+                    "value" : 400
+                  },
+                  "heightMode" : {
+                    "type" : "text",
+                    "value" : "Auto"
+                  },
+                  "singleLine" : {
+                    "type" : "bool",
+                    "value" : true
+                  },
+                  "text" : {
+                    "type" : "text",
+                    "value" : "Button"
+                  },
+                  "textAlignment" : {
+                    "type" : "text",
+                    "value" : "Center"
+                  },
+                  "textColor" : {
+                    "type" : "color",
+                    "value" : {
+                      "alpha" : 1,
+                      "blue" : 1,
+                      "green" : 1,
+                      "red" : 1
+                    }
+                  },
+                  "widthMode" : {
+                    "type" : "text",
+                    "value" : "Grow"
+                  }
+                }
+              }
+            ],
+            "id" : "615D7B42-D9DC-17A0-DCA2-95C23E228359",
+            "kind" : "view",
+            "name" : "Background",
+            "properties" : {
+              "alignment" : {
+                "type" : "text",
+                "value" : "Center"
+              },
+              "axis" : {
+                "type" : "text",
+                "value" : "Horizontal"
+              },
+              "cornerRadius" : {
+                "type" : "number",
+                "value" : 100
+              },
+              "fill" : {
+                "type" : "color",
+                "value" : {
+                  "alpha" : 1,
+                  "blue" : 1,
+                  "green" : 0.47843137254901963,
+                  "red" : 0
+                }
+              },
+              "heightMode" : {
+                "type" : "text",
+                "value" : "Grow"
+              },
+              "layout" : {
+                "type" : "text",
+                "value" : "Stack"
+              },
+              "paddingHorizontal" : {
+                "type" : "number",
+                "value" : 16
+              },
+              "paddingVertical" : {
+                "type" : "number",
+                "value" : 16
+              },
+              "widthMode" : {
+                "type" : "text",
+                "value" : "Grow"
+              }
+            }
+          }
+        ],
+        "id" : "AE5B7B42-D9DB-17A0-8FA4-95C23E238359",
+        "kind" : "view",
+        "name" : "Button",
+        "properties" : {
+          "alignment" : {
+            "type" : "text",
+            "value" : "Center"
+          },
+          "axis" : {
+            "type" : "text",
+            "value" : "Horizontal"
+          },
+          "layout" : {
+            "type" : "text",
+            "value" : "Stack"
+          },
+          "size" : {
+            "type" : "size",
+            "value" : {
+              "height" : 50,
+              "width" : 200
+            }
+          }
+        }
+      },
+      "summary" : "A button that dims while pressed and reports taps: Filled, Tinted, Gray or Plain. A large corner radius makes it a capsule."
+    },
+    {
+      "graph" : {
+        "connections" : [
+          {
+            "from" : {
+              "node" : "40883A47-469E-DC46-1BEA-407D66DD1F63",
+              "port" : "value"
+            },
+            "to" : {
+              "node" : "179E6819-7C4C-AC55-DEA4-F29B961CD384",
+              "port" : "text"
+            }
+          },
+          {
+            "from" : {
+              "node" : "F3893A47-469F-DC46-68E8-407D66DC1F63",
+              "port" : "value"
+            },
+            "to" : {
+              "node" : "382E0B3A-960A-6D72-41C4-A30D2ABE8185",
+              "port" : "text"
+            }
+          },
+          {
+            "from" : {
+              "node" : "0AA03A47-46AC-DC46-B5E6-407D66DB1F63",
+              "port" : "value"
+            },
+            "to" : {
+              "node" : "833FBE4C-1D9E-9558-9611-1390B3471239",
+              "port" : "opacity"
+            }
+          },
+          {
+            "from" : {
+              "node" : "0AA03A47-46AC-DC46-B5E6-407D66DB1F63",
+              "port" : "value"
+            },
+            "to" : {
+              "node" : "833FBE4C-1D9E-9558-9611-1390B3471239",
+              "port" : "enabled"
+            }
+          },
+          {
+            "from" : {
+              "node" : "AF9F8908-6BEB-80A3-DE56-5CD5265E20B0",
+              "port" : "tap"
+            },
+            "to" : {
+              "node" : "FC9D8908-6BEA-80A3-9158-5CD5265F20B0",
+              "port" : "value"
+            }
+          },
+          {
+            "from" : {
+              "node" : "15A38908-6BED-80A3-7853-5CD5265C20B0",
+              "port" : "value"
+            },
+            "to" : {
+              "node" : "62A18908-6BEC-80A3-2B55-5CD5265D20B0",
+              "port" : "condition"
+            }
+          },
+          {
+            "from" : {
+              "node" : "62A18908-6BEC-80A3-2B55-5CD5265D20B0",
+              "port" : "value"
+            },
+            "to" : {
+              "node" : "179E6819-7C4C-AC55-DEA4-F29B961CD384",
+              "port" : "textColor"
+            }
+          },
+          {
+            "from" : {
+              "node" : "62A18908-6BEC-80A3-2B55-5CD5265D20B0",
+              "port" : "value"
+            },
+            "to" : {
+              "node" : "1582695D-5B23-9E74-0017-E985D8E3F1A7",
+              "port" : "textColor"
+            }
+          },
+          {
+            "from" : {
+              "node" : "15A38908-6BED-80A3-7853-5CD5265C20B0",
+              "port" : "value"
+            },
+            "to" : {
+              "node" : "E3988908-6BE7-80A3-AA5D-5CD5266220B0",
+              "port" : "condition"
+            }
+          },
+          {
+            "from" : {
+              "node" : "E3988908-6BE7-80A3-AA5D-5CD5266220B0",
+              "port" : "value"
+            },
+            "to" : {
+              "node" : "5D9FA595-C765-2BE2-E441-B8BC59083DEB",
+              "port" : "fill"
+            }
+          },
+          {
+            "from" : {
+              "node" : "30978908-6BE6-80A3-5D5F-5CD5266320B0",
+              "port" : "value"
+            },
+            "to" : {
+              "node" : "969A8908-6BE8-80A3-F75B-5CD5266120B0",
+              "port" : "text"
+            }
+          },
+          {
+            "from" : {
+              "node" : "969A8908-6BE8-80A3-F75B-5CD5266120B0",
+              "port" : "empty"
+            },
+            "to" : {
+              "node" : "47AD8908-6BF3-80A3-4649-5CD5265620B0",
+              "port" : "value"
+            }
+          },
+          {
+            "from" : {
+              "node" : "30978908-6BE6-80A3-5D5F-5CD5266320B0",
+              "port" : "value"
+            },
+            "to" : {
+              "node" : "1582695D-5B23-9E74-0017-E985D8E3F1A7",
+              "port" : "text"
+            }
+          },
+          {
+            "from" : {
+              "node" : "47AD8908-6BF3-80A3-4649-5CD5265620B0",
+              "port" : "result"
+            },
+            "to" : {
+              "node" : "8114A4C3-4D03-07F5-3CF2-BB279587B07A",
+              "port" : "visible"
+            }
+          },
+          {
+            "from" : {
+              "node" : "499C8908-6BE9-80A3-445A-5CD5266020B0",
+              "port" : "tap"
+            },
+            "to" : {
+              "node" : "94AB8908-6BF2-80A3-F94A-5CD5265720B0",
+              "port" : "value"
+            }
+          },
+          {
+            "from" : {
+              "node" : "F4628108-6BF9-76A3-553D-59D526D81CB0",
+              "port" : "width"
+            },
+            "to" : {
+              "node" : "A7648108-6BFA-76A3-A23B-59D526D71CB0",
+              "port" : "x"
+            }
+          },
+          {
+            "from" : {
+              "node" : "A7648108-6BFA-76A3-A23B-59D526D71CB0",
+              "port" : "point"
+            },
+            "to" : {
+              "node" : "93A8BE8B-D78F-CB6E-FA5C-6D764A3BA799",
+              "port" : "size"
+            }
+          },
+          {
+            "from" : {
+              "node" : "15A38908-6BED-80A3-7853-5CD5265C20B0",
+              "port" : "value"
+            },
+            "to" : {
+              "node" : "5A668108-6BFB-76A3-EF39-59D526D61CB0",
+              "port" : "condition"
+            }
+          },
+          {
+            "from" : {
+              "node" : "5A668108-6BFB-76A3-EF39-59D526D61CB0",
+              "port" : "value"
+            },
+            "to" : {
+              "node" : "833FBE4C-1D9E-9558-9611-1390B3471239",
+              "port" : "shader.tint"
+            }
+          },
+          {
+            "from" : {
+              "node" : "5A668108-6BFB-76A3-EF39-59D526D61CB0",
+              "port" : "value"
+            },
+            "to" : {
+              "node" : "8114A4C3-4D03-07F5-3CF2-BB279587B07A",
+              "port" : "shader.tint"
+            }
+          }
+        ],
+        "nodes" : [
+          {
+            "id" : "3DBF1CB5-B42A-54EC-D090-1AC9BBE5F78A",
+            "inputs" : {
+
+            },
+            "kind" : "view",
+            "layerID" : "C16105BA-9574-D3C6-DC38-5C9B15BC908C",
+            "position" : {
+              "x" : 1020,
+              "y" : 288
+            }
+          },
+          {
+            "id" : "93A8BE8B-D78F-CB6E-FA5C-6D764A3BA799",
+            "inputs" : {
+
+            },
+            "kind" : "view",
+            "layerID" : "0E6005BA-9573-D3C6-8F3A-5C9B15BD908C",
+            "position" : {
+              "x" : 504,
+              "y" : 1848
+            }
+          },
+          {
+            "id" : "179E6819-7C4C-AC55-DEA4-F29B961CD384",
+            "inputs" : {
+
+            },
+            "kind" : "view",
+            "layerID" : "5B5E05BA-9572-D3C6-423C-5C9B15BE908C",
+            "position" : {
+              "x" : 504,
+              "y" : 48
+            }
+          },
+          {
+            "id" : "833FBE4C-1D9E-9558-9611-1390B3471239",
+            "inputs" : {
+
+            },
+            "kind" : "view",
+            "layerID" : "A85C05BA-9571-D3C6-F53D-5C9B15BF908C",
+            "position" : {
+              "x" : 504,
+              "y" : 288
+            },
+            "script" : "\/\/ Liquid Glass: what is behind the view, mostly blurred away under a light veil, a\n\/\/ little of it still sharp and more vivid than it was, and at the rim a lens that bends\n\/\/ it. Light catches the edge. The views inside are drawn over it.\n\/\/ Its numbers were fitted to iOS 26's own glass in the simulator (Reference\/run.sh).\nstruct Inputs {\n    float radius = 28;\n    float blur = 24;\n    float detail = 0.3;\n    float refraction = 25.0;\n    float rim = 19;\n    float4 tint = float4(1, 1, 1, 0.275);\n    float vibrancy = 2;\n    float shine = 0.03;\n};\n\n\/\/ How far a point is from the edge of the rounded shape: below zero inside it.\nfloat glass_edge(float2 p, float2 mid, float r) {\n    float2 q = abs(p) - mid + r;\n    return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;\n}\n\n\/\/ Light adds up in linear terms, not in the numbers a picture stores.\nfloat3 glass_linear(float3 c) { return pow(max(c, 0.0), float3(2.2)); }\nfloat3 glass_stored(float3 c) { return pow(max(c, 0.0), float3(1.0 \/ 2.2)); }\n\nfloat4 shader(Frame frame, Inputs in) {\n    float2 mid = frame.size * 0.5;\n    float r = min(max(in.radius, 0.0), min(mid.x, mid.y));\n    float2 p = frame.position - mid;\n    float d = glass_edge(p, mid, r);\n    float2 slope = float2(\n        glass_edge(p + float2(1, 0), mid, r) - glass_edge(p - float2(1, 0), mid, r),\n        glass_edge(p + float2(0, 1), mid, r) - glass_edge(p - float2(0, 1), mid, r));\n    float2 outward = normalize(slope + 0.00001);\n\n    \/\/ The rim is a lens: near the edge it shows what is further in.\n    float depth = saturate(-d \/ max(in.rim, 1.0));\n    float bend = (1 - depth) * (1 - depth);\n    float2 seen = frame.position - outward * in.refraction * bend;\n\n    \/\/ Mostly blurred away: samples on a spiral, evenly over a wide disc. Past the edge\n    \/\/ of the screen there is nothing behind, and nothing is what those samples count for.\n    float4 sum = float4(0);\n    for (int i = 0; i < 128; i++) {\n        float turn = 2.39996323 * float(i);\n        float reach = in.blur * sqrt((float(i) + 0.5) \/ 128.0);\n        float4 found = behind(frame, seen + float2(cos(turn), sin(turn)) * reach);\n        sum += float4(glass_linear(found.rgb) * found.a, found.a);\n    }\n    float3 tint = glass_linear(in.tint.rgb);\n    float3 wide = sum.a > 0.001 ? sum.rgb \/ sum.a : tint;\n    \/\/ A little of it stays sharp.\n    float4 near = behind(frame, seen);\n    float3 sharp = near.a > 0.001 ? glass_linear(near.rgb) : wide;\n    float3 color = mix(wide, sharp, saturate(in.detail));\n\n    \/\/ The veil, and then more vivid than that, so color comes through it.\n    color = glass_stored(mix(color, tint, saturate(in.tint.a)));\n    float grey = dot(color, float3(0.2126, 0.7152, 0.0722));\n    color = saturate(mix(float3(grey), color, in.vibrancy));\n\n    \/\/ Light on the rim, brightest toward the top left and the bottom right.\n    float line = smoothstep(1.5, 0.0, abs(d + 0.9));\n    float facing = 0.25 + 0.75 * abs(dot(outward, float2(-0.7071, -0.7071)));\n    color += in.shine * (0.6 * line * facing + 0.07 * bend);\n\n    float4 inside = content(frame, frame.position);\n    color = mix(color, inside.rgb, inside.a);\n    return float4(color, saturate(0.5 - d));\n}"
+          },
+          {
+            "id" : "5D9FA595-C765-2BE2-E441-B8BC59083DEB",
+            "inputs" : {
+
+            },
+            "kind" : "view",
+            "layerID" : "8D6805BA-9578-D3C6-1032-5C9B15B8908C",
+            "position" : {
+              "x" : 504,
+              "y" : 1224
+            }
+          },
+          {
+            "id" : "382E0B3A-960A-6D72-41C4-A30D2ABE8185",
+            "inputs" : {
+
+            },
+            "kind" : "view",
+            "layerID" : "DA6605BA-9577-D3C6-C333-5C9B15B9908C",
+            "position" : {
+              "x" : 504,
+              "y" : 168
+            }
+          },
+          {
+            "id" : "B362E16B-BE76-33E1-7E6B-DFC814EF9421",
+            "inputs" : {
+
+            },
+            "kind" : "view",
+            "layerID" : "276505BA-9576-D3C6-7635-5C9B15BA908C",
+            "position" : {
+              "x" : 504,
+              "y" : 852
+            }
+          },
+          {
+            "id" : "8114A4C3-4D03-07F5-3CF2-BB279587B07A",
+            "inputs" : {
+
+            },
+            "kind" : "view",
+            "layerID" : "746305BA-9575-D3C6-2937-5C9B15BB908C",
+            "position" : {
+              "x" : 732,
+              "y" : 1788
+            },
+            "script" : "\/\/ Liquid Glass: what is behind the view, mostly blurred away under a light veil, a\n\/\/ little of it still sharp and more vivid than it was, and at the rim a lens that bends\n\/\/ it. Light catches the edge. The views inside are drawn over it.\n\/\/ Its numbers were fitted to iOS 26's own glass in the simulator (Reference\/run.sh).\nstruct Inputs {\n    float radius = 28;\n    float blur = 24;\n    float detail = 0.3;\n    float refraction = 25.0;\n    float rim = 19;\n    float4 tint = float4(1, 1, 1, 0.275);\n    float vibrancy = 2;\n    float shine = 0.03;\n};\n\n\/\/ How far a point is from the edge of the rounded shape: below zero inside it.\nfloat glass_edge(float2 p, float2 mid, float r) {\n    float2 q = abs(p) - mid + r;\n    return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;\n}\n\n\/\/ Light adds up in linear terms, not in the numbers a picture stores.\nfloat3 glass_linear(float3 c) { return pow(max(c, 0.0), float3(2.2)); }\nfloat3 glass_stored(float3 c) { return pow(max(c, 0.0), float3(1.0 \/ 2.2)); }\n\nfloat4 shader(Frame frame, Inputs in) {\n    float2 mid = frame.size * 0.5;\n    float r = min(max(in.radius, 0.0), min(mid.x, mid.y));\n    float2 p = frame.position - mid;\n    float d = glass_edge(p, mid, r);\n    float2 slope = float2(\n        glass_edge(p + float2(1, 0), mid, r) - glass_edge(p - float2(1, 0), mid, r),\n        glass_edge(p + float2(0, 1), mid, r) - glass_edge(p - float2(0, 1), mid, r));\n    float2 outward = normalize(slope + 0.00001);\n\n    \/\/ The rim is a lens: near the edge it shows what is further in.\n    float depth = saturate(-d \/ max(in.rim, 1.0));\n    float bend = (1 - depth) * (1 - depth);\n    float2 seen = frame.position - outward * in.refraction * bend;\n\n    \/\/ Mostly blurred away: samples on a spiral, evenly over a wide disc. Past the edge\n    \/\/ of the screen there is nothing behind, and nothing is what those samples count for.\n    float4 sum = float4(0);\n    for (int i = 0; i < 128; i++) {\n        float turn = 2.39996323 * float(i);\n        float reach = in.blur * sqrt((float(i) + 0.5) \/ 128.0);\n        float4 found = behind(frame, seen + float2(cos(turn), sin(turn)) * reach);\n        sum += float4(glass_linear(found.rgb) * found.a, found.a);\n    }\n    float3 tint = glass_linear(in.tint.rgb);\n    float3 wide = sum.a > 0.001 ? sum.rgb \/ sum.a : tint;\n    \/\/ A little of it stays sharp.\n    float4 near = behind(frame, seen);\n    float3 sharp = near.a > 0.001 ? glass_linear(near.rgb) : wide;\n    float3 color = mix(wide, sharp, saturate(in.detail));\n\n    \/\/ The veil, and then more vivid than that, so color comes through it.\n    color = glass_stored(mix(color, tint, saturate(in.tint.a)));\n    float grey = dot(color, float3(0.2126, 0.7152, 0.0722));\n    color = saturate(mix(float3(grey), color, in.vibrancy));\n\n    \/\/ Light on the rim, brightest toward the top left and the bottom right.\n    float line = smoothstep(1.5, 0.0, abs(d + 0.9));\n    float facing = 0.25 + 0.75 * abs(dot(outward, float2(-0.7071, -0.7071)));\n    color += in.shine * (0.6 * line * facing + 0.07 * bend);\n\n    float4 inside = content(frame, frame.position);\n    color = mix(color, inside.rgb, inside.a);\n    return float4(color, saturate(0.5 - d));\n}"
+          },
+          {
+            "id" : "1582695D-5B23-9E74-0017-E985D8E3F1A7",
+            "inputs" : {
+
+            },
+            "kind" : "view",
+            "layerID" : "295405BA-956C-D3C6-7446-5C9B15C4908C",
+            "position" : {
+              "x" : 504,
+              "y" : 1068
+            }
+          },
+          {
+            "home" : "0E6005BA-9573-D3C6-8F3A-5C9B15BD908C",
+            "id" : "40883A47-469E-DC46-1BEA-407D66DD1F63",
+            "inputs" : {
+              "value" : {
+                "type" : "text",
+                "value" : "Title"
+              }
+            },
+            "kind" : "component.input",
+            "name" : "Title",
+            "position" : {
+              "x" : 36,
+              "y" : 48
+            },
+            "valueType" : "text"
+          },
+          {
+            "home" : "A85C05BA-9571-D3C6-F53D-5C9B15BF908C",
+            "id" : "F3893A47-469F-DC46-68E8-407D66DC1F63",
+            "inputs" : {
+              "value" : {
+                "type" : "text",
+                "value" : "Back"
+              }
+            },
+            "kind" : "component.input",
+            "name" : "Back Title",
+            "position" : {
+              "x" : 36,
+              "y" : 204
+            },
+            "valueType" : "text"
+          },
+          {
+            "id" : "0AA03A47-46AC-DC46-B5E6-407D66DB1F63",
+            "inputs" : {
+              "value" : {
+                "type" : "bool",
+                "value" : true
+              }
+            },
+            "kind" : "component.input",
+            "name" : "Shows Back",
+            "position" : {
+              "x" : 36,
+              "y" : 348
+            },
+            "valueType" : "bool"
+          },
+          {
+            "id" : "BDA13A47-46AD-DC46-02E5-407D66DA1F63",
+            "inputs" : {
+              "value" : {
+                "type" : "color",
+                "value" : {
+                  "alpha" : 1,
+                  "blue" : 1,
+                  "green" : 0.47843137254901963,
+                  "red" : 0
+                }
+              }
+            },
+            "kind" : "component.input",
+            "name" : "Tint",
+            "position" : {
+              "x" : 36,
+              "y" : 528
+            },
+            "valueType" : "color"
+          },
+          {
+            "id" : "AF9F8908-6BEB-80A3-DE56-5CD5265E20B0",
+            "inputs" : {
+
+            },
+            "kind" : "interaction",
+            "layerID" : "A85C05BA-9571-D3C6-F53D-5C9B15BF908C",
+            "position" : {
+              "x" : 36,
+              "y" : 708
+            }
+          },
+          {
+            "id" : "FC9D8908-6BEA-80A3-9158-5CD5265F20B0",
+            "inputs" : {
+
+            },
+            "kind" : "component.output",
+            "name" : "Back",
+            "position" : {
+              "x" : 504,
+              "y" : 768
+            },
+            "valueType" : "pulse"
+          },
+          {
+            "id" : "15A38908-6BED-80A3-7853-5CD5265C20B0",
+            "inputs" : {
+              "value" : {
+                "type" : "bool",
+                "value" : false
+              }
+            },
+            "kind" : "component.input",
+            "name" : "Dark",
+            "position" : {
+              "x" : 36,
+              "y" : 924
+            },
+            "valueType" : "bool"
+          },
+          {
+            "id" : "62A18908-6BEC-80A3-2B55-5CD5265D20B0",
+            "inputs" : {
+              "else" : {
+                "type" : "color",
+                "value" : {
+                  "alpha" : 1,
+                  "blue" : 0,
+                  "green" : 0,
+                  "red" : 0
+                }
+              },
+              "then" : {
+                "type" : "color",
+                "value" : {
+                  "alpha" : 1,
+                  "blue" : 1,
+                  "green" : 1,
+                  "red" : 1
+                }
+              }
+            },
+            "kind" : "if",
+            "name" : "Text Color",
+            "position" : {
+              "x" : 276,
+              "y" : 1068
+            },
+            "valueType" : "color"
+          },
+          {
+            "id" : "E3988908-6BE7-80A3-AA5D-5CD5266220B0",
+            "inputs" : {
+              "else" : {
+                "type" : "color",
+                "value" : {
+                  "alpha" : 1,
+                  "blue" : 0,
+                  "green" : 0,
+                  "red" : 0
+                }
+              },
+              "then" : {
+                "type" : "color",
+                "value" : {
+                  "alpha" : 1,
+                  "blue" : 1,
+                  "green" : 1,
+                  "red" : 1
+                }
+              }
+            },
+            "kind" : "if",
+            "name" : "Glyph Color",
+            "position" : {
+              "x" : 276,
+              "y" : 1224
+            },
+            "valueType" : "color"
+          },
+          {
+            "id" : "30978908-6BE6-80A3-5D5F-5CD5266320B0",
+            "inputs" : {
+              "value" : {
+                "type" : "text",
+                "value" : ""
+              }
+            },
+            "kind" : "component.input",
+            "name" : "Action",
+            "position" : {
+              "x" : 36,
+              "y" : 1404
+            },
+            "valueType" : "text"
+          },
+          {
+            "id" : "499C8908-6BE9-80A3-445A-5CD5266020B0",
+            "inputs" : {
+
+            },
+            "kind" : "interaction",
+            "layerID" : "746305BA-9575-D3C6-2937-5C9B15BB908C",
+            "position" : {
+              "x" : 36,
+              "y" : 1548
+            }
+          },
+          {
+            "id" : "969A8908-6BE8-80A3-F75B-5CD5266120B0",
+            "inputs" : {
+
+            },
+            "kind" : "textLength",
+            "position" : {
+              "x" : 276,
+              "y" : 1404
+            }
+          },
+          {
+            "id" : "47AD8908-6BF3-80A3-4649-5CD5265620B0",
+            "inputs" : {
+
+            },
+            "kind" : "not",
+            "name" : "Has Action",
+            "position" : {
+              "x" : 504,
+              "y" : 1404
+            }
+          },
+          {
+            "id" : "94AB8908-6BF2-80A3-F94A-5CD5265720B0",
+            "inputs" : {
+
+            },
+            "kind" : "component.output",
+            "name" : "Action",
+            "position" : {
+              "x" : 732,
+              "y" : 1704
+            },
+            "valueType" : "pulse"
+          },
+          {
+            "id" : "F4628108-6BF9-76A3-553D-59D526D81CB0",
+            "inputs" : {
+
+            },
+            "kind" : "layerSize",
+            "layerID" : "C16105BA-9574-D3C6-DC38-5C9B15BC908C",
+            "position" : {
+              "x" : 36,
+              "y" : 1848
+            }
+          },
+          {
+            "id" : "A7648108-6BFA-76A3-A23B-59D526D71CB0",
+            "inputs" : {
+              "y" : {
+                "type" : "number",
+                "value" : 44
+              }
+            },
+            "kind" : "makePoint",
+            "name" : "Title Row Size",
+            "position" : {
+              "x" : 276,
+              "y" : 1848
+            }
+          },
+          {
+            "id" : "5A668108-6BFB-76A3-EF39-59D526D61CB0",
+            "inputs" : {
+              "else" : {
+                "type" : "color",
+                "value" : {
+                  "alpha" : 0.275,
+                  "blue" : 1,
+                  "green" : 1,
+                  "red" : 1
+                }
+              },
+              "then" : {
+                "type" : "color",
+                "value" : {
+                  "alpha" : 0.655,
+                  "blue" : 0.174,
+                  "green" : 0.174,
+                  "red" : 0.174
+                }
+              }
+            },
+            "kind" : "if",
+            "name" : "Glass Tint",
+            "position" : {
+              "x" : 276,
+              "y" : 1368
+            },
+            "valueType" : "color"
+          }
+        ]
+      },
+      "id" : "F82FEDFA-D5FC-0024-B53C-D549DD548202",
+      "library" : "iOS",
+      "name" : "Navigation Bar",
+      "placement" : "top",
+      "root" : {
+        "children" : [
+          {
+            "children" : [
+              {
+                "children" : [
+
+                ],
+                "id" : "5B5E05BA-9572-D3C6-423C-5C9B15BE908C",
+                "kind" : "text",
+                "name" : "Title",
+                "properties" : {
+                  "fontSize" : {
+                    "type" : "number",
+                    "value" : 17
+                  },
+                  "fontWeight" : {
+                    "type" : "number",
+                    "value" : 600
+                  },
+                  "heightMode" : {
+                    "type" : "text",
+                    "value" : "Auto"
+                  },
+                  "singleLine" : {
+                    "type" : "bool",
+                    "value" : true
+                  },
+                  "text" : {
+                    "type" : "text",
+                    "value" : "Title"
+                  },
+                  "textColor" : {
+                    "type" : "color",
+                    "value" : {
+                      "alpha" : 1,
+                      "blue" : 0,
+                      "green" : 0,
+                      "red" : 0
+                    }
+                  },
+                  "widthMode" : {
+                    "type" : "text",
+                    "value" : "Auto"
+                  }
+                }
+              }
+            ],
+            "id" : "0E6005BA-9573-D3C6-8F3A-5C9B15BD908C",
+            "kind" : "view",
+            "name" : "Title Row",
+            "properties" : {
+              "absolute" : {
+                "type" : "bool",
+                "value" : true
+              },
+              "alignment" : {
+                "type" : "text",
+                "value" : "Center"
+              },
+              "axis" : {
+                "type" : "text",
+                "value" : "Horizontal"
+              },
+              "distribution" : {
+                "type" : "text",
+                "value" : "Center"
+              },
+              "layout" : {
+                "type" : "text",
+                "value" : "Stack"
+              },
+              "size" : {
+                "type" : "size",
+                "value" : {
+                  "height" : 44,
+                  "width" : 402
+                }
+              }
+            }
+          },
+          {
+            "children" : [
+              {
+                "children" : [
+
+                ],
+                "id" : "8D6805BA-9578-D3C6-1032-5C9B15B8908C",
+                "kind" : "symbol",
+                "name" : "Chevron",
+                "properties" : {
+                  "fill" : {
+                    "type" : "color",
+                    "value" : {
+                      "alpha" : 1,
+                      "blue" : 0,
+                      "green" : 0,
+                      "red" : 0
+                    }
+                  },
+                  "fontWeight" : {
+                    "type" : "number",
+                    "value" : 500
+                  },
+                  "size" : {
+                    "type" : "size",
+                    "value" : {
+                      "height" : 22,
+                      "width" : 13
+                    }
+                  },
+                  "symbol" : {
+                    "type" : "text",
+                    "value" : "chevron.left"
+                  }
+                }
+              },
+              {
+                "children" : [
+
+                ],
+                "id" : "DA6605BA-9577-D3C6-C333-5C9B15B9908C",
+                "kind" : "text",
+                "name" : "Back Title",
+                "properties" : {
+                  "fontSize" : {
+                    "type" : "number",
+                    "value" : 17
+                  },
+                  "fontWeight" : {
+                    "type" : "number",
+                    "value" : 400
+                  },
+                  "heightMode" : {
+                    "type" : "text",
+                    "value" : "Auto"
+                  },
+                  "singleLine" : {
+                    "type" : "bool",
+                    "value" : true
+                  },
+                  "text" : {
+                    "type" : "text",
+                    "value" : "Back"
+                  },
+                  "textColor" : {
+                    "type" : "color",
+                    "value" : {
+                      "alpha" : 1,
+                      "blue" : 0,
+                      "green" : 0,
+                      "red" : 0
+                    }
+                  },
+                  "visible" : {
+                    "type" : "bool",
+                    "value" : false
+                  },
+                  "widthMode" : {
+                    "type" : "text",
+                    "value" : "Auto"
+                  }
+                }
+              }
+            ],
+            "id" : "A85C05BA-9571-D3C6-F53D-5C9B15BF908C",
+            "kind" : "view",
+            "name" : "Back",
+            "properties" : {
+              "alignment" : {
+                "type" : "text",
+                "value" : "Center"
+              },
+              "axis" : {
+                "type" : "text",
+                "value" : "Horizontal"
+              },
+              "cornerRadius" : {
+                "type" : "number",
+                "value" : 22
+              },
+              "distribution" : {
+                "type" : "text",
+                "value" : "Center"
+              },
+              "fill" : {
+                "type" : "color",
+                "value" : {
+                  "alpha" : 0,
+                  "blue" : 1,
+                  "green" : 1,
+                  "red" : 1
+                }
+              },
+              "layout" : {
+                "type" : "text",
+                "value" : "Stack"
+              },
+              "shadowColor" : {
+                "type" : "color",
+                "value" : {
+                  "alpha" : 0.08,
+                  "blue" : 0,
+                  "green" : 0,
+                  "red" : 0
+                }
+              },
+              "shadowOffset" : {
+                "type" : "point",
+                "value" : {
+                  "x" : 0,
+                  "y" : 3
+                }
+              },
+              "shadowRadius" : {
+                "type" : "number",
+                "value" : 10
+              },
+              "size" : {
+                "type" : "size",
+                "value" : {
+                  "height" : 44,
+                  "width" : 44
+                }
+              }
+            },
+            "shader" : {
+              "inputs" : {
+                "radius" : {
+                  "type" : "number",
+                  "value" : 22
+                }
+              },
+              "source" : "\/\/ Liquid Glass: what is behind the view, mostly blurred away under a light veil, a\n\/\/ little of it still sharp and more vivid than it was, and at the rim a lens that bends\n\/\/ it. Light catches the edge. The views inside are drawn over it.\n\/\/ Its numbers were fitted to iOS 26's own glass in the simulator (Reference\/run.sh).\nstruct Inputs {\n    float radius = 28;\n    float blur = 24;\n    float detail = 0.3;\n    float refraction = 25.0;\n    float rim = 19;\n    float4 tint = float4(1, 1, 1, 0.275);\n    float vibrancy = 2;\n    float shine = 0.03;\n};\n\n\/\/ How far a point is from the edge of the rounded shape: below zero inside it.\nfloat glass_edge(float2 p, float2 mid, float r) {\n    float2 q = abs(p) - mid + r;\n    return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;\n}\n\n\/\/ Light adds up in linear terms, not in the numbers a picture stores.\nfloat3 glass_linear(float3 c) { return pow(max(c, 0.0), float3(2.2)); }\nfloat3 glass_stored(float3 c) { return pow(max(c, 0.0), float3(1.0 \/ 2.2)); }\n\nfloat4 shader(Frame frame, Inputs in) {\n    float2 mid = frame.size * 0.5;\n    float r = min(max(in.radius, 0.0), min(mid.x, mid.y));\n    float2 p = frame.position - mid;\n    float d = glass_edge(p, mid, r);\n    float2 slope = float2(\n        glass_edge(p + float2(1, 0), mid, r) - glass_edge(p - float2(1, 0), mid, r),\n        glass_edge(p + float2(0, 1), mid, r) - glass_edge(p - float2(0, 1), mid, r));\n    float2 outward = normalize(slope + 0.00001);\n\n    \/\/ The rim is a lens: near the edge it shows what is further in.\n    float depth = saturate(-d \/ max(in.rim, 1.0));\n    float bend = (1 - depth) * (1 - depth);\n    float2 seen = frame.position - outward * in.refraction * bend;\n\n    \/\/ Mostly blurred away: samples on a spiral, evenly over a wide disc. Past the edge\n    \/\/ of the screen there is nothing behind, and nothing is what those samples count for.\n    float4 sum = float4(0);\n    for (int i = 0; i < 128; i++) {\n        float turn = 2.39996323 * float(i);\n        float reach = in.blur * sqrt((float(i) + 0.5) \/ 128.0);\n        float4 found = behind(frame, seen + float2(cos(turn), sin(turn)) * reach);\n        sum += float4(glass_linear(found.rgb) * found.a, found.a);\n    }\n    float3 tint = glass_linear(in.tint.rgb);\n    float3 wide = sum.a > 0.001 ? sum.rgb \/ sum.a : tint;\n    \/\/ A little of it stays sharp.\n    float4 near = behind(frame, seen);\n    float3 sharp = near.a > 0.001 ? glass_linear(near.rgb) : wide;\n    float3 color = mix(wide, sharp, saturate(in.detail));\n\n    \/\/ The veil, and then more vivid than that, so color comes through it.\n    color = glass_stored(mix(color, tint, saturate(in.tint.a)));\n    float grey = dot(color, float3(0.2126, 0.7152, 0.0722));\n    color = saturate(mix(float3(grey), color, in.vibrancy));\n\n    \/\/ Light on the rim, brightest toward the top left and the bottom right.\n    float line = smoothstep(1.5, 0.0, abs(d + 0.9));\n    float facing = 0.25 + 0.75 * abs(dot(outward, float2(-0.7071, -0.7071)));\n    color += in.shine * (0.6 * line * facing + 0.07 * bend);\n\n    float4 inside = content(frame, frame.position);\n    color = mix(color, inside.rgb, inside.a);\n    return float4(color, saturate(0.5 - d));\n}"
+            }
+          },
+          {
+            "children" : [
+
+            ],
+            "id" : "276505BA-9576-D3C6-7635-5C9B15BA908C",
+            "kind" : "view",
+            "name" : "Space",
+            "properties" : {
+              "size" : {
+                "type" : "size",
+                "value" : {
+                  "height" : 44,
+                  "width" : 10
+                }
+              },
+              "widthMode" : {
+                "type" : "text",
+                "value" : "Grow"
+              }
+            }
+          },
+          {
+            "children" : [
+              {
+                "children" : [
+
+                ],
+                "id" : "295405BA-956C-D3C6-7446-5C9B15C4908C",
+                "kind" : "text",
+                "name" : "Action Label",
+                "properties" : {
+                  "fontSize" : {
+                    "type" : "number",
+                    "value" : 17
+                  },
+                  "fontWeight" : {
+                    "type" : "number",
+                    "value" : 400
+                  },
+                  "heightMode" : {
+                    "type" : "text",
+                    "value" : "Auto"
+                  },
+                  "singleLine" : {
+                    "type" : "bool",
+                    "value" : true
+                  },
+                  "text" : {
+                    "type" : "text",
+                    "value" : ""
+                  },
+                  "textColor" : {
+                    "type" : "color",
+                    "value" : {
+                      "alpha" : 1,
+                      "blue" : 0,
+                      "green" : 0,
+                      "red" : 0
+                    }
+                  },
+                  "widthMode" : {
+                    "type" : "text",
+                    "value" : "Auto"
+                  }
+                }
+              }
+            ],
+            "id" : "746305BA-9575-D3C6-2937-5C9B15BB908C",
+            "kind" : "view",
+            "name" : "Action",
+            "properties" : {
+              "alignment" : {
+                "type" : "text",
+                "value" : "Center"
+              },
+              "axis" : {
+                "type" : "text",
+                "value" : "Horizontal"
+              },
+              "cornerRadius" : {
+                "type" : "number",
+                "value" : 22
+              },
+              "distribution" : {
+                "type" : "text",
+                "value" : "Center"
+              },
+              "fill" : {
+                "type" : "color",
+                "value" : {
+                  "alpha" : 0,
+                  "blue" : 1,
+                  "green" : 1,
+                  "red" : 1
+                }
+              },
+              "layout" : {
+                "type" : "text",
+                "value" : "Stack"
+              },
+              "paddingHorizontal" : {
+                "type" : "number",
+                "value" : 15.5
+              },
+              "paddingVertical" : {
+                "type" : "number",
+                "value" : 0
+              },
+              "shadowColor" : {
+                "type" : "color",
+                "value" : {
+                  "alpha" : 0.08,
+                  "blue" : 0,
+                  "green" : 0,
+                  "red" : 0
+                }
+              },
+              "shadowOffset" : {
+                "type" : "point",
+                "value" : {
+                  "x" : 0,
+                  "y" : 3
+                }
+              },
+              "shadowRadius" : {
+                "type" : "number",
+                "value" : 10
+              },
+              "size" : {
+                "type" : "size",
+                "value" : {
+                  "height" : 44,
+                  "width" : 44
+                }
+              },
+              "visible" : {
+                "type" : "bool",
+                "value" : false
+              },
+              "widthMode" : {
+                "type" : "text",
+                "value" : "Auto"
+              }
+            },
+            "shader" : {
+              "inputs" : {
+                "radius" : {
+                  "type" : "number",
+                  "value" : 22
+                }
+              },
+              "source" : "\/\/ Liquid Glass: what is behind the view, mostly blurred away under a light veil, a\n\/\/ little of it still sharp and more vivid than it was, and at the rim a lens that bends\n\/\/ it. Light catches the edge. The views inside are drawn over it.\n\/\/ Its numbers were fitted to iOS 26's own glass in the simulator (Reference\/run.sh).\nstruct Inputs {\n    float radius = 28;\n    float blur = 24;\n    float detail = 0.3;\n    float refraction = 25.0;\n    float rim = 19;\n    float4 tint = float4(1, 1, 1, 0.275);\n    float vibrancy = 2;\n    float shine = 0.03;\n};\n\n\/\/ How far a point is from the edge of the rounded shape: below zero inside it.\nfloat glass_edge(float2 p, float2 mid, float r) {\n    float2 q = abs(p) - mid + r;\n    return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;\n}\n\n\/\/ Light adds up in linear terms, not in the numbers a picture stores.\nfloat3 glass_linear(float3 c) { return pow(max(c, 0.0), float3(2.2)); }\nfloat3 glass_stored(float3 c) { return pow(max(c, 0.0), float3(1.0 \/ 2.2)); }\n\nfloat4 shader(Frame frame, Inputs in) {\n    float2 mid = frame.size * 0.5;\n    float r = min(max(in.radius, 0.0), min(mid.x, mid.y));\n    float2 p = frame.position - mid;\n    float d = glass_edge(p, mid, r);\n    float2 slope = float2(\n        glass_edge(p + float2(1, 0), mid, r) - glass_edge(p - float2(1, 0), mid, r),\n        glass_edge(p + float2(0, 1), mid, r) - glass_edge(p - float2(0, 1), mid, r));\n    float2 outward = normalize(slope + 0.00001);\n\n    \/\/ The rim is a lens: near the edge it shows what is further in.\n    float depth = saturate(-d \/ max(in.rim, 1.0));\n    float bend = (1 - depth) * (1 - depth);\n    float2 seen = frame.position - outward * in.refraction * bend;\n\n    \/\/ Mostly blurred away: samples on a spiral, evenly over a wide disc. Past the edge\n    \/\/ of the screen there is nothing behind, and nothing is what those samples count for.\n    float4 sum = float4(0);\n    for (int i = 0; i < 128; i++) {\n        float turn = 2.39996323 * float(i);\n        float reach = in.blur * sqrt((float(i) + 0.5) \/ 128.0);\n        float4 found = behind(frame, seen + float2(cos(turn), sin(turn)) * reach);\n        sum += float4(glass_linear(found.rgb) * found.a, found.a);\n    }\n    float3 tint = glass_linear(in.tint.rgb);\n    float3 wide = sum.a > 0.001 ? sum.rgb \/ sum.a : tint;\n    \/\/ A little of it stays sharp.\n    float4 near = behind(frame, seen);\n    float3 sharp = near.a > 0.001 ? glass_linear(near.rgb) : wide;\n    float3 color = mix(wide, sharp, saturate(in.detail));\n\n    \/\/ The veil, and then more vivid than that, so color comes through it.\n    color = glass_stored(mix(color, tint, saturate(in.tint.a)));\n    float grey = dot(color, float3(0.2126, 0.7152, 0.0722));\n    color = saturate(mix(float3(grey), color, in.vibrancy));\n\n    \/\/ Light on the rim, brightest toward the top left and the bottom right.\n    float line = smoothstep(1.5, 0.0, abs(d + 0.9));\n    float facing = 0.25 + 0.75 * abs(dot(outward, float2(-0.7071, -0.7071)));\n    color += in.shine * (0.6 * line * facing + 0.07 * bend);\n\n    float4 inside = content(frame, frame.position);\n    color = mix(color, inside.rgb, inside.a);\n    return float4(color, saturate(0.5 - d));\n}"
+            }
+          }
+        ],
+        "id" : "C16105BA-9574-D3C6-DC38-5C9B15BC908C",
+        "kind" : "view",
+        "name" : "Navigation Bar",
+        "properties" : {
+          "alignment" : {
+            "type" : "text",
+            "value" : "Center"
+          },
+          "axis" : {
+            "type" : "text",
+            "value" : "Horizontal"
+          },
+          "layout" : {
+            "type" : "text",
+            "value" : "Stack"
+          },
+          "paddingHorizontal" : {
+            "type" : "number",
+            "value" : 16
+          },
+          "paddingVertical" : {
+            "type" : "number",
+            "value" : 0
+          },
+          "size" : {
+            "type" : "size",
+            "value" : {
+              "height" : 44,
+              "width" : 402
+            }
+          }
+        }
+      },
+      "summary" : "A title in the middle with glass buttons at its ends, as on iOS 26: Back, and a button at the other end when Action names one. Both report taps. No bar is drawn behind them; Tint and Back Title are kept for documents that set them and change nothing."
+    }
   ],
   "graph" : {
+    "comments" : [
+      {
+        "id" : "78E015FC-045A-46FD-ACF2-0DEA6BFE4361",
+        "origin" : {
+          "x" : 24,
+          "y" : 48
+        },
+        "size" : {
+          "height" : 672,
+          "width" : 240
+        },
+        "text" : "Flows · Push, Morph and Modal"
+      },
+      {
+        "home" : "6B6CA144-A8BB-4D84-961D-4B819D8B6166",
+        "id" : "D68E842B-25BB-4ABA-98A8-0AA4169BEFCA",
+        "origin" : {
+          "x" : 24,
+          "y" : 48
+        },
+        "size" : {
+          "height" : 408,
+          "width" : 240
+        },
+        "text" : "Triggers · Row, Card and Button"
+      },
+      {
+        "home" : "F996F846-5894-4EF7-A7EB-EA2F20222B10",
+        "id" : "269A83FD-5570-46D8-9165-BFAB2D8E8717",
+        "origin" : {
+          "x" : 312,
+          "y" : 48
+        },
+        "size" : {
+          "height" : 156,
+          "width" : 240
+        },
+        "text" : "Back · Navigation Bar returns"
+      },
+      {
+        "home" : "53049015-A430-4C53-8737-3AA0F30C2D72",
+        "id" : "48BD268C-C42C-4989-8F5F-4741E272F739",
+        "origin" : {
+          "x" : 312,
+          "y" : 48
+        },
+        "size" : {
+          "height" : 156,
+          "width" : 240
+        },
+        "text" : "Back · Morphs back to Flows"
+      },
+      {
+        "home" : "54D2B37D-CDE5-4004-981C-07B9E2BCE4E5",
+        "id" : "98EF2FAB-4F76-4B56-AC98-CF3998871692",
+        "origin" : {
+          "x" : 312,
+          "y" : 48
+        },
+        "size" : {
+          "height" : 156,
+          "width" : 240
+        },
+        "text" : "Dismiss · Cancel closes the sheet"
+      }
+    ],
     "connections" : [
       {
         "from" : {
-          "node" : "8C301EFF-47EA-45CB-8D37-DFF579DD2B55",
+          "node" : "0402EDF7-7FF6-45E3-9B5D-EB27BDA71F36",
           "port" : "tapped"
         },
         "to" : {
-          "node" : "70D03F33-51CD-4F69-90F3-EFB14D2720B4",
+          "node" : "B5AF5DD9-6ED0-41AC-9AD8-88525B26D7A2",
           "port" : "go"
         }
       },
       {
         "from" : {
-          "node" : "E249BC9F-223A-45ED-A127-F2F70D87BA61",
+          "node" : "CC7FE0ED-1582-47AB-B453-2607C43D8555",
           "port" : "tapped"
         },
         "to" : {
-          "node" : "1E36ADD2-453C-4B66-A5BA-5E98518ECD43",
+          "node" : "90241298-1946-4729-80FB-A5D80BDF41A9",
           "port" : "go"
         }
       },
       {
         "from" : {
-          "node" : "0F7ABABD-E2E9-4B52-9345-B2ABC035A2B8",
-          "port" : "tapped"
+          "node" : "918441CC-BE5B-432D-84ED-0601850933EC",
+          "port" : "2F227281-D804-6C64-A00F-0D9BB2CF68EF"
         },
         "to" : {
-          "node" : "80D5B17C-FAA8-4498-8DD3-E1997217A608",
+          "node" : "E95B70C0-562E-49D0-9D2C-3C4882E30F05",
           "port" : "go"
         }
       },
       {
         "from" : {
-          "node" : "59AE88D7-6C26-41EC-AC82-9417C687BE3D",
-          "port" : "tapped"
+          "node" : "8686A8D8-D91D-46F1-BCD3-438F6D57A87E",
+          "port" : "FC9D8908-6BEA-80A3-9158-5CD5265F20B0"
         },
         "to" : {
-          "node" : "F005B703-2910-48BE-85F3-83DE7CDD60EE",
+          "node" : "893251F5-FA09-467F-91E7-B2F89E1CA72C",
+          "port" : "go"
+        }
+      },
+      {
+        "from" : {
+          "node" : "33A8ED6A-B90C-483E-A5F9-4D10F1376CE2",
+          "port" : "FC9D8908-6BEA-80A3-9158-5CD5265F20B0"
+        },
+        "to" : {
+          "node" : "E6D4D620-2491-471D-8094-678D0DBABE24",
+          "port" : "go"
+        }
+      },
+      {
+        "from" : {
+          "node" : "7246776F-35BA-496C-A918-737AF59524C4",
+          "port" : "94AB8908-6BF2-80A3-F94A-5CD5265720B0"
+        },
+        "to" : {
+          "node" : "F786977C-6E98-4480-9154-405E5228B0F3",
           "port" : "go"
         }
       }
     ],
     "nodes" : [
       {
-        "id" : "000754C0-1441-4074-A4E6-5871C77F526D",
+        "id" : "B6B2421A-2B62-4FC3-86EA-EA7F26EEB744",
         "inputs" : {
 
         },
         "kind" : "view",
-        "layerID" : "59A73144-F651-41D9-AFD6-B0E68DC4DB51",
+        "layerID" : "BD5D11AD-DA04-47D4-9C0C-748668E57612",
         "position" : {
           "x" : 624,
           "y" : 96
         }
       },
       {
-        "id" : "DC7F81FE-6E31-43A5-8653-C3577E91F35E",
+        "id" : "3381E17C-E1FF-4073-A0CE-BF2BB45DA03E",
         "inputs" : {
 
         },
         "kind" : "view",
-        "layerID" : "D419AE0C-EEE5-419D-8B8A-A19CFE512691",
+        "layerID" : "6B6CA144-A8BB-4D84-961D-4B819D8B6166",
         "position" : {
           "x" : 336,
-          "y" : 252
+          "y" : 204
         }
       },
       {
-        "id" : "05314A78-3F58-4EF0-ABE4-A3DBD5638A5C",
+        "id" : "5954CDF3-2226-47D2-95D0-41E51797E523",
         "inputs" : {
 
         },
         "kind" : "view",
-        "layerID" : "9BC8D149-B434-4F93-829F-A9D129390D29",
+        "layerID" : "3CF00F17-CF50-48A9-BD63-D1E43DDE58D3",
         "position" : {
-          "x" : 624,
+          "x" : 336,
           "y" : 96
         }
       },
       {
-        "id" : "3E166C4E-A0DF-4F3E-90CA-D147354A5128",
+        "id" : "77BC79EE-4E22-4601-8E14-0FE7DD099261",
         "inputs" : {
 
         },
         "kind" : "view",
-        "layerID" : "CE2DEB5F-BCF6-464F-80D5-1ADA36C99798",
+        "layerID" : "6CFF2866-D974-49F8-B7C5-B611063BF747",
         "position" : {
-          "x" : 624,
-          "y" : 324
+          "x" : 336,
+          "y" : 240
         }
       },
       {
-        "id" : "129CB501-9288-4117-A829-530C3C535372",
+        "id" : "59922C77-A903-4900-ADC7-606305C295A1",
         "inputs" : {
 
         },
         "kind" : "view",
-        "layerID" : "561B2752-869F-4837-9B18-4C49C8C926DE",
+        "layerID" : "80EDFD49-6FD1-4BC7-AF51-2FD42AE7A8A2",
         "position" : {
-          "x" : 624,
-          "y" : 552
+          "x" : 336,
+          "y" : 384
         }
       },
       {
-        "id" : "EFD61BCA-EA71-4349-AA12-3B40AFD87E6A",
+        "id" : "C1C377A1-0420-4193-8725-9890CC459142",
         "inputs" : {
 
         },
         "kind" : "view",
-        "layerID" : "59178243-03EF-4FC6-AC14-822ABFDB627C",
-        "position" : {
-          "x" : 48,
-          "y" : 48
-        }
-      },
-      {
-        "id" : "FCB6634C-7D5C-4A3C-A11E-9316BC6F8854",
-        "inputs" : {
-
-        },
-        "kind" : "view",
-        "layerID" : "BEA5BD1A-3120-4FDA-A3B1-3721A1B5590A",
+        "layerID" : "DD403722-A75D-48AD-A6FE-CE7D4054255D",
         "position" : {
           "x" : 48,
           "y" : 48
         }
       },
       {
-        "id" : "670C0347-F8A8-4061-8D80-A8DB46A9490D",
+        "id" : "9CAE07A8-DE49-4349-82BC-A42EA71963DB",
         "inputs" : {
 
         },
         "kind" : "view",
-        "layerID" : "8B033F09-2436-46B3-870C-8F1199CEB488",
+        "layerID" : "11CF725C-9E44-4FD0-BD81-BD2BF9556366",
+        "position" : {
+          "x" : 48,
+          "y" : 48
+        }
+      },
+      {
+        "id" : "50333914-5D5E-46E3-AD54-DAEEDCDE9489",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "B66A717D-7D37-4972-A375-D1AB6BDB79DD",
         "position" : {
           "x" : 48,
           "y" : 240
         }
       },
       {
-        "id" : "684D575E-360B-4A69-A8B2-82B23061990A",
+        "id" : "CB152813-103D-4C94-A118-5339364CB0BD",
         "inputs" : {
 
         },
         "kind" : "view",
-        "layerID" : "7B41D9B6-82DA-4CE3-89F0-DF366DD4B3B4",
+        "layerID" : "BE978640-45BC-46BD-A8CB-44E9D21925E2",
         "position" : {
           "x" : 48,
           "y" : 384
         }
       },
       {
-        "id" : "46F8E902-4AD8-44DF-AB3E-56CA5EE59290",
+        "id" : "709BFBD9-FC71-4F28-9FA8-0E8EBA4706DF",
         "inputs" : {
 
         },
         "kind" : "view",
-        "layerID" : "55A09417-950A-4BD7-AB66-F8D75C71F2B2",
+        "layerID" : "753C8341-FDE9-4380-B11F-C1B79E8611B8",
         "position" : {
           "x" : 48,
           "y" : 528
         }
       },
       {
-        "id" : "4D2F6671-75E8-42A8-B737-374A988CD67E",
+        "id" : "A179F14D-59D8-425C-BDAC-40C483D718AB",
         "inputs" : {
 
         },
         "kind" : "view",
-        "layerID" : "77019828-A044-4AC6-AC06-6C65C988F2FA",
-        "position" : {
-          "x" : 624,
-          "y" : 780
-        }
-      },
-      {
-        "id" : "0BBCDB43-0FEC-4A63-850D-72D6C7BEC678",
-        "inputs" : {
-
-        },
-        "kind" : "view",
-        "layerID" : "AE91AEBB-1DB5-4951-B616-F18D144E3EE6",
-        "position" : {
-          "x" : 48,
-          "y" : 48
-        }
-      },
-      {
-        "id" : "826B0FC0-7BA3-4F00-B8E9-56137DB1ECD5",
-        "inputs" : {
-
-        },
-        "kind" : "view",
-        "layerID" : "790C9A0F-06F5-40F6-936C-B920BBDFE8B4",
-        "position" : {
-          "x" : 48,
-          "y" : 48
-        }
-      },
-      {
-        "id" : "8F0465AA-8A28-41DF-988A-5B447BACC0F6",
-        "inputs" : {
-
-        },
-        "kind" : "view",
-        "layerID" : "FF46A728-A619-4C8D-96C6-520518B9A4D3",
-        "position" : {
-          "x" : 48,
-          "y" : 192
-        }
-      },
-      {
-        "id" : "60576792-EBF6-4C1C-B59D-8555CF867BD8",
-        "inputs" : {
-
-        },
-        "kind" : "view",
-        "layerID" : "073952D6-048C-4332-BB12-BE4386766E18",
-        "position" : {
-          "x" : 624,
-          "y" : 1008
-        }
-      },
-      {
-        "id" : "3A1F53E6-D663-4AC9-A58B-66996A73A743",
-        "inputs" : {
-
-        },
-        "kind" : "view",
-        "layerID" : "DD066AB3-17D1-4ADC-BD37-7FBB14586C97",
-        "position" : {
-          "x" : 48,
-          "y" : 48
-        }
-      },
-      {
-        "id" : "5A184993-0B6B-4A98-97BB-EF79CDB98751",
-        "inputs" : {
-
-        },
-        "kind" : "view",
-        "layerID" : "ACB7E22A-DBCC-494F-89C8-E2B2BF6BC169",
+        "layerID" : "EDA3A73A-478A-4F54-ABB5-15618CC9E228",
         "position" : {
           "x" : 336,
-          "y" : 348
+          "y" : 576
         }
       },
       {
-        "id" : "6D20C82A-F224-44CA-9E94-4C944CD82668",
+        "id" : "CBF18E0E-71F6-49A8-8BAB-1BBFFCD63AF4",
         "inputs" : {
 
         },
         "kind" : "view",
-        "layerID" : "00945CA5-AB38-43DD-8918-40E84DBB6127",
+        "layerID" : "3AACDB0B-F1DB-41BE-BB13-D766687F5429",
         "position" : {
-          "x" : 624,
+          "x" : 48,
+          "y" : 48
+        }
+      },
+      {
+        "id" : "CCE9618A-1713-41A5-8BF9-3A5A364F5F2D",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "5A0BB5F8-11A3-4FE6-853A-5D3D99202B0B",
+        "position" : {
+          "x" : 48,
+          "y" : 48
+        }
+      },
+      {
+        "id" : "5E256F08-75DD-41BB-9F40-330A8BEB5DD1",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "97106429-F902-42AB-B763-7E837FE67512",
+        "position" : {
+          "x" : 48,
+          "y" : 240
+        }
+      },
+      {
+        "id" : "0B1BC5FA-B84A-4636-BB20-EB8C2CC49651",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "E1459A0A-BDB7-4677-80AD-C9726C6EF8DC",
+        "position" : {
+          "x" : 48,
+          "y" : 432
+        }
+      },
+      {
+        "id" : "8D85EE7D-6E43-4141-9985-D18720AA38D1",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "3B3D604B-3488-4D9B-81E2-E7E297FDBD52",
+        "position" : {
+          "x" : 48,
+          "y" : 624
+        }
+      },
+      {
+        "id" : "D7D21969-0D1F-4251-8D8C-63E726E74D9D",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "DA3F3687-ABA2-4C8D-AA0A-8A1B482EF8D0",
+        "position" : {
+          "x" : 336,
+          "y" : 768
+        }
+      },
+      {
+        "id" : "5457765D-4247-4ACC-A31C-24DA8743103F",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "02267B3F-831D-4B17-A649-1637EE2B53BA",
+        "position" : {
+          "x" : 336,
+          "y" : 912
+        }
+      },
+      {
+        "id" : "F6B259F3-450F-4A26-A18A-BF1666021EE6",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "0F38A21A-52E3-406B-8A16-3A9C84D20FD6",
+        "position" : {
+          "x" : 576,
           "y" : 96
         }
       },
       {
-        "id" : "F41D3F24-DCDD-4471-AE98-2BC4F8C28804",
+        "id" : "D65C3E7F-9DBC-4B68-AD51-43DB81B23549",
         "inputs" : {
 
         },
         "kind" : "view",
-        "layerID" : "E499C45B-EE13-4CAD-97EE-03A9B9B3AA1E",
+        "layerID" : "7AF6D92B-40CA-405C-904C-8405AA04CBD6",
         "position" : {
           "x" : 48,
           "y" : 48
         }
       },
       {
-        "id" : "6AA01954-C6E8-42A4-B4FA-D3544F5CAA10",
+        "id" : "78001D4A-4BC6-4401-A535-E069FF3184D1",
         "inputs" : {
 
         },
         "kind" : "view",
-        "layerID" : "A96501CE-D9E5-42E8-ACB2-6C7378BA26E0",
+        "layerID" : "5F1677EA-EC2A-42B1-A967-377672B497EB",
+        "position" : {
+          "x" : 48,
+          "y" : 48
+        }
+      },
+      {
+        "id" : "6EE03A1D-7BE8-49B6-B83B-E76127CC6A16",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "DA63C7D8-86CA-45AD-A85B-EFE417FB675F",
         "position" : {
           "x" : 48,
           "y" : 192
         }
       },
       {
-        "id" : "1F3419B1-C2C0-4402-B6AF-777B712D181C",
+        "id" : "58562037-0151-461C-9E87-420B4B49B9F3",
         "inputs" : {
 
         },
         "kind" : "view",
-        "layerID" : "A6D8EACD-C302-4FD0-AA2D-B7E9A9C33F3A",
-        "position" : {
-          "x" : 624,
-          "y" : 324
-        }
-      },
-      {
-        "id" : "AA82C80D-52D7-47AC-B02B-5A48535A4B07",
-        "inputs" : {
-
-        },
-        "kind" : "view",
-        "layerID" : "566BEC18-F363-4403-A380-4D8A25D029C2",
-        "position" : {
-          "x" : 48,
-          "y" : 48
-        }
-      },
-      {
-        "id" : "E3465B87-9BBB-487E-9088-D6059103D6E4",
-        "inputs" : {
-
-        },
-        "kind" : "view",
-        "layerID" : "CC6A58FE-011A-4064-9873-0359038A4426",
-        "position" : {
-          "x" : 624,
-          "y" : 552
-        }
-      },
-      {
-        "id" : "BB6E0376-C48B-43F7-A278-F746B7E49511",
-        "inputs" : {
-
-        },
-        "kind" : "view",
-        "layerID" : "93902FBF-914A-4A55-BBAF-D652E5F14CCE",
-        "position" : {
-          "x" : 624,
-          "y" : 780
-        }
-      },
-      {
-        "id" : "95AC0622-AC6B-4A89-A899-33505B41114D",
-        "inputs" : {
-
-        },
-        "kind" : "view",
-        "layerID" : "A159EB89-56A4-4840-894E-1AACEAE0A167",
-        "position" : {
-          "x" : 624,
-          "y" : 1008
-        }
-      },
-      {
-        "id" : "F09C8EE2-8D88-48D4-A97E-154F622BB468",
-        "inputs" : {
-
-        },
-        "kind" : "view",
-        "layerID" : "3A46894D-0DEE-4300-BE96-9E99EAED8FFE",
+        "layerID" : "F996F846-5894-4EF7-A7EB-EA2F20222B10",
         "position" : {
           "x" : 336,
-          "y" : 444
+          "y" : 300
         }
       },
       {
-        "id" : "3DF538BD-5C41-426C-AB19-45E3D00D55F4",
+        "id" : "189A3A90-ED34-4774-870D-FA2FA24CBD93",
         "inputs" : {
 
         },
         "kind" : "view",
-        "layerID" : "0D5CE8B4-33B4-4BE8-A433-C37602516CE4",
+        "layerID" : "1E0EAFA8-655E-44A7-ABF0-3AC57D41EDC2",
         "position" : {
-          "x" : 624,
+          "x" : 336,
           "y" : 96
         }
       },
       {
-        "id" : "F397BBB6-2A42-4023-B76B-0F6B978324EB",
+        "id" : "CA99D73E-B6E2-4F0C-80EB-FF1D4351E036",
         "inputs" : {
 
         },
         "kind" : "view",
-        "layerID" : "8EAC1F22-18D3-4B5D-9083-F3F36ACF9B72",
+        "layerID" : "C8CFDD5E-8019-4AA5-9180-CE4E5A66B82C",
         "position" : {
           "x" : 48,
           "y" : 48
         }
       },
       {
-        "id" : "88673039-31EC-46E2-96EE-64FBFA8A8445",
+        "id" : "7FDC8FB6-B472-46C2-B016-C585DD6033AB",
         "inputs" : {
 
         },
         "kind" : "view",
-        "layerID" : "C3932BFF-51C2-44AE-A5AE-55895F0EF9C7",
+        "layerID" : "975F85C1-7E3B-4900-8889-3EFBF2BAFD03",
         "position" : {
-          "x" : 624,
-          "y" : 324
+          "x" : 336,
+          "y" : 288
         }
       },
       {
-        "id" : "439036BE-8F13-41F9-B285-229809D68128",
+        "id" : "E1EDF05A-2D48-4866-8E39-2784A2143F25",
         "inputs" : {
 
         },
         "kind" : "view",
-        "layerID" : "46FC5FE1-42BE-48BE-933A-1D5E362DDEB0",
+        "layerID" : "D0D18B81-7873-4433-936B-D47BC9283D8F",
         "position" : {
-          "x" : 624,
-          "y" : 552
+          "x" : 336,
+          "y" : 432
         }
       },
       {
-        "id" : "C29F1637-5F29-4113-8E45-BD7945615A9E",
+        "id" : "BA2749F3-5100-4336-AA70-4DE1BFDD9697",
         "inputs" : {
 
         },
         "kind" : "view",
-        "layerID" : "5D65ECFC-06A5-4CD5-AD75-BDCA9ECD3363",
+        "layerID" : "233E2AE4-61EB-409F-A9EC-BEE5C6516FB0",
+        "position" : {
+          "x" : 336,
+          "y" : 576
+        }
+      },
+      {
+        "id" : "7A738E22-B19A-4C2F-B232-83C3136E90DB",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "53049015-A430-4C53-8737-3AA0F30C2D72",
+        "position" : {
+          "x" : 336,
+          "y" : 396
+        }
+      },
+      {
+        "id" : "5388A727-DD50-4993-93F2-878A9DCB3CAF",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "A852FFDD-4437-41F3-A9E0-497026465390",
+        "position" : {
+          "x" : 336,
+          "y" : 96
+        }
+      },
+      {
+        "id" : "2A0663EB-F018-4717-A0AF-48F00B31399C",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "2AE05621-7320-40BB-8D02-6A8414BEB2B3",
         "position" : {
           "x" : 48,
           "y" : 48
         }
       },
       {
-        "id" : "4B38A16E-43F3-4EA7-8DD9-65C2E3BEB2F2",
+        "id" : "4759016A-751E-419B-8EB9-BBBA7AFDA8CA",
         "inputs" : {
 
         },
         "kind" : "view",
-        "layerID" : "4CC4BCE3-42F3-4FE7-B0CB-9B7CE3C4BC83",
+        "layerID" : "F811DF4E-49DD-483C-874D-924A401CAFAB",
+        "position" : {
+          "x" : 48,
+          "y" : 48
+        }
+      },
+      {
+        "id" : "22564740-51F0-441B-94EC-FA352D8E5BC7",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "7A16E9CE-F879-49D2-82F0-0832F0D2BBED",
+        "position" : {
+          "x" : 48,
+          "y" : 240
+        }
+      },
+      {
+        "id" : "6913B994-A430-4F13-8A36-0909A54E6E61",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "2911826B-1283-431B-A3A8-702BCFA46971",
+        "position" : {
+          "x" : 48,
+          "y" : 432
+        }
+      },
+      {
+        "id" : "115C3F19-2B99-4592-847E-2D91A359E688",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "19E2C897-0069-4544-B067-903C5D380A6F",
+        "position" : {
+          "x" : 48,
+          "y" : 624
+        }
+      },
+      {
+        "id" : "CEA1F60F-378F-49CD-956C-5D96717FE137",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "0A850CCE-36E6-42DE-92B6-F32404302ADF",
+        "position" : {
+          "x" : 336,
+          "y" : 288
+        }
+      },
+      {
+        "id" : "F25A573F-AF8B-45EA-810E-A984C96211A6",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "18B5DBB2-01AC-4C97-B07B-863D432E0BBC",
+        "position" : {
+          "x" : 336,
+          "y" : 432
+        }
+      },
+      {
+        "id" : "F9D76A11-0218-45E0-B0D7-404B2EFD3D23",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "54D2B37D-CDE5-4004-981C-07B9E2BCE4E5",
+        "position" : {
+          "x" : 336,
+          "y" : 528
+        }
+      },
+      {
+        "componentID" : "73352973-FA64-522D-12FF-D91C3C81517F",
+        "id" : "918441CC-BE5B-432D-84ED-0601850933EC",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "08F80ABD-B8B5-4E1C-A6DB-1D38F7404DBC",
+        "position" : {
+          "x" : 48,
+          "y" : 576
+        }
+      },
+      {
+        "componentID" : "F82FEDFA-D5FC-0024-B53C-D549DD548202",
+        "id" : "8686A8D8-D91D-46F1-BCD3-438F6D57A87E",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "55B6BE9E-2F8B-453F-974C-A8D2F8137350",
+        "position" : {
+          "x" : 48,
+          "y" : 96
+        }
+      },
+      {
+        "componentID" : "F82FEDFA-D5FC-0024-B53C-D549DD548202",
+        "id" : "33A8ED6A-B90C-483E-A5F9-4D10F1376CE2",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "C4284FA3-D1BD-4895-AF9B-0EF809A946D7",
+        "position" : {
+          "x" : 48,
+          "y" : 96
+        }
+      },
+      {
+        "componentID" : "F82FEDFA-D5FC-0024-B53C-D549DD548202",
+        "id" : "7246776F-35BA-496C-A918-737AF59524C4",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "587C51A6-1EF9-439A-B726-19F01086378D",
+        "position" : {
+          "x" : 48,
+          "y" : 96
+        }
+      },
+      {
+        "id" : "4BA7B938-5669-4732-A5CA-C516BFFC2120",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "E6E2F6CA-8A99-4F66-A655-5AD4B78F82DE",
+        "position" : {
+          "x" : 48,
+          "y" : 360
+        }
+      },
+      {
+        "id" : "1692EA56-2D4F-4AAC-9865-541903869BCE",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "7D7AF3E1-FC87-44E1-AAAA-DF1F4D951029",
+        "position" : {
+          "x" : 48,
+          "y" : 504
+        }
+      },
+      {
+        "id" : "0F80F5D0-C142-4248-AE82-4378EA7EF462",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "14467898-9A0C-4E11-A459-C9095B8AA720",
+        "position" : {
+          "x" : 48,
+          "y" : 48
+        }
+      },
+      {
+        "id" : "E18B176F-0E5F-4F07-8999-B4C0FE50C701",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "D7BFF191-ED5F-4BF7-AAA5-2C0D96413C72",
         "position" : {
           "x" : 48,
           "y" : 192
         }
       },
       {
-        "id" : "8C128FA6-8716-47B4-AB87-CEB6BD8684B5",
+        "id" : "3CC3BB94-990D-4B9A-B21D-178EB8057C44",
         "inputs" : {
 
         },
         "kind" : "view",
-        "layerID" : "3125423F-FC34-4A72-A499-9091BE4A8886",
+        "layerID" : "E66DAF31-FCC2-49E0-A024-391286CEA5E0",
         "position" : {
-          "x" : 624,
-          "y" : 780
+          "x" : 48,
+          "y" : 696
         }
       },
       {
-        "id" : "97039EE8-65A1-4014-9B08-92B2C9134595",
+        "id" : "F429C013-CEB0-4F73-8907-92F20D3B6C11",
         "inputs" : {
 
         },
         "kind" : "view",
-        "layerID" : "129C0A30-5E82-419A-BCC7-16FD81274185",
+        "layerID" : "BB302C7F-AB76-46CA-946F-7F154FBE471B",
         "position" : {
           "x" : 48,
           "y" : 48
         }
       },
       {
-        "id" : "1F1B5865-04F5-48CE-80FB-F81889FB0E07",
+        "id" : "8DB533CC-BE0D-4ECC-A0E6-069429B3AD34",
         "inputs" : {
 
         },
         "kind" : "view",
-        "layerID" : "C85E30A6-0560-40CC-9581-ACAF6616B2DE",
+        "layerID" : "B4CA5757-9D1D-4518-AF1C-B3079C5F7ADB",
         "position" : {
           "x" : 48,
           "y" : 192
         }
       },
       {
-        "id" : "725FA8DF-4FFF-4CC7-ADCA-776D4DEEF89A",
+        "id" : "1C3F75FF-F9B4-47C7-B96E-C057B71E135A",
         "inputs" : {
 
         },
         "kind" : "view",
-        "layerID" : "660670C5-923B-47A2-B143-2CD7105A92AA",
+        "layerID" : "64530307-2C0E-43AF-872F-94F2E7DEF4B7",
         "position" : {
-          "x" : 624,
-          "y" : 1008
+          "x" : 48,
+          "y" : 888
         }
       },
       {
-        "id" : "8C301EFF-47EA-45CB-8D37-DFF579DD2B55",
+        "id" : "0402EDF7-7FF6-45E3-9B5D-EB27BDA71F36",
         "inputs" : {
 
         },
         "kind" : "tap",
-        "layerID" : "561B2752-869F-4837-9B18-4C49C8C926DE",
+        "layerID" : "80EDFD49-6FD1-4BC7-AF51-2FD42AE7A8A2",
         "position" : {
           "x" : 48,
           "y" : 96
         }
       },
       {
-        "id" : "E249BC9F-223A-45ED-A127-F2F70D87BA61",
+        "id" : "CC7FE0ED-1582-47AB-B453-2607C43D8555",
         "inputs" : {
 
         },
         "kind" : "tap",
-        "layerID" : "073952D6-048C-4332-BB12-BE4386766E18",
+        "layerID" : "EDA3A73A-478A-4F54-ABB5-15618CC9E228",
         "position" : {
           "x" : 48,
           "y" : 336
         }
       },
       {
-        "id" : "0F7ABABD-E2E9-4B52-9345-B2ABC035A2B8",
-        "inputs" : {
-
-        },
-        "kind" : "tap",
-        "layerID" : "00945CA5-AB38-43DD-8918-40E84DBB6127",
-        "position" : {
-          "x" : 48,
-          "y" : 96
-        }
-      },
-      {
-        "id" : "59AE88D7-6C26-41EC-AC82-9417C687BE3D",
-        "inputs" : {
-
-        },
-        "kind" : "tap",
-        "layerID" : "0D5CE8B4-33B4-4BE8-A433-C37602516CE4",
-        "position" : {
-          "x" : 48,
-          "y" : 96
-        }
-      },
-      {
-        "home" : "ACB7E22A-DBCC-494F-89C8-E2B2BF6BC169",
-        "id" : "80D5B17C-FAA8-4498-8DD3-E1997217A608",
+        "home" : "F996F846-5894-4EF7-A7EB-EA2F20222B10",
+        "id" : "893251F5-FA09-467F-91E7-B2F89E1CA72C",
         "inputs" : {
 
         },
         "kind" : "navigateBack",
-        "name" : "Back to Inbox",
+        "name" : "Back to Flows",
         "position" : {
           "x" : 336,
           "y" : 96
         }
       },
       {
-        "home" : "3A46894D-0DEE-4300-BE96-9E99EAED8FFE",
-        "id" : "F005B703-2910-48BE-85F3-83DE7CDD60EE",
+        "home" : "53049015-A430-4C53-8737-3AA0F30C2D72",
+        "id" : "E6D4D620-2491-471D-8094-678D0DBABE24",
+        "inputs" : {
+
+        },
+        "kind" : "navigateBack",
+        "name" : "Close Story",
+        "position" : {
+          "x" : 336,
+          "y" : 96
+        }
+      },
+      {
+        "home" : "54D2B37D-CDE5-4004-981C-07B9E2BCE4E5",
+        "id" : "F786977C-6E98-4480-9154-405E5228B0F3",
         "inputs" : {
 
         },
@@ -553,19 +2711,41 @@
         }
       },
       {
-        "id" : "70D03F33-51CD-4F69-90F3-EFB14D2720B4",
+        "id" : "B5AF5DD9-6ED0-41AC-9AD8-88525B26D7A2",
         "inputs" : {
-
+          "style" : {
+            "type" : "text",
+            "value" : "Push"
+          }
         },
         "kind" : "navigate",
-        "layerID" : "ACB7E22A-DBCC-494F-89C8-E2B2BF6BC169",
+        "layerID" : "F996F846-5894-4EF7-A7EB-EA2F20222B10",
         "position" : {
           "x" : 48,
           "y" : 96
         }
       },
       {
-        "id" : "1E36ADD2-453C-4B66-A5BA-5E98518ECD43",
+        "id" : "90241298-1946-4729-80FB-A5D80BDF41A9",
+        "inputs" : {
+          "response" : {
+            "type" : "number",
+            "value" : 0.5
+          },
+          "style" : {
+            "type" : "text",
+            "value" : "Morph"
+          }
+        },
+        "kind" : "navigate",
+        "layerID" : "53049015-A430-4C53-8737-3AA0F30C2D72",
+        "position" : {
+          "x" : 48,
+          "y" : 336
+        }
+      },
+      {
+        "id" : "E95B70C0-562E-49D0-9D2C-3C4882E30F05",
         "inputs" : {
           "style" : {
             "type" : "text",
@@ -573,10 +2753,10 @@
           }
         },
         "kind" : "navigate",
-        "layerID" : "3A46894D-0DEE-4300-BE96-9E99EAED8FFE",
+        "layerID" : "54D2B37D-CDE5-4004-981C-07B9E2BCE4E5",
         "position" : {
           "x" : 48,
-          "y" : 288
+          "y" : 576
         }
       }
     ]
@@ -589,7 +2769,7 @@
             "children" : [
 
             ],
-            "id" : "9BC8D149-B434-4F93-829F-A9D129390D29",
+            "id" : "3CF00F17-CF50-48A9-BD63-D1E43DDE58D3",
             "kind" : "text",
             "name" : "Kicker",
             "properties" : {
@@ -614,7 +2794,7 @@
               },
               "text" : {
                 "type" : "text",
-                "value" : "1 UNREAD"
+                "value" : "THREE TRANSITIONS"
               },
               "textColor" : {
                 "type" : "color",
@@ -635,7 +2815,7 @@
             "children" : [
 
             ],
-            "id" : "CE2DEB5F-BCF6-464F-80D5-1ADA36C99798",
+            "id" : "6CFF2866-D974-49F8-B7C5-B611063BF747",
             "kind" : "text",
             "name" : "Title",
             "properties" : {
@@ -660,7 +2840,7 @@
               },
               "text" : {
                 "type" : "text",
-                "value" : "Inbox"
+                "value" : "Flows"
               },
               "textColor" : {
                 "type" : "color",
@@ -685,7 +2865,7 @@
                     "children" : [
 
                     ],
-                    "id" : "BEA5BD1A-3120-4FDA-A3B1-3721A1B5590A",
+                    "id" : "11CF725C-9E44-4FD0-BD81-BD2BF9556366",
                     "kind" : "text",
                     "name" : "Initials",
                     "properties" : {
@@ -728,7 +2908,7 @@
                     }
                   }
                 ],
-                "id" : "59178243-03EF-4FC6-AC14-822ABFDB627C",
+                "id" : "DD403722-A75D-48AD-A6FE-CE7D4054255D",
                 "kind" : "view",
                 "name" : "Avatar",
                 "properties" : {
@@ -781,7 +2961,7 @@
                 "children" : [
 
                 ],
-                "id" : "8B033F09-2436-46B3-870C-8F1199CEB488",
+                "id" : "B66A717D-7D37-4972-A375-D1AB6BDB79DD",
                 "kind" : "text",
                 "name" : "Sender",
                 "properties" : {
@@ -827,7 +3007,7 @@
                 "children" : [
 
                 ],
-                "id" : "7B41D9B6-82DA-4CE3-89F0-DF366DD4B3B4",
+                "id" : "BE978640-45BC-46BD-A8CB-44E9D21925E2",
                 "kind" : "text",
                 "name" : "Preview",
                 "properties" : {
@@ -852,7 +3032,7 @@
                   },
                   "text" : {
                     "type" : "text",
-                    "value" : "Photos from Kyoto"
+                    "value" : "Photos from Kyoto · Push"
                   },
                   "textColor" : {
                     "type" : "color",
@@ -873,7 +3053,7 @@
                 "children" : [
 
                 ],
-                "id" : "55A09417-950A-4BD7-AB66-F8D75C71F2B2",
+                "id" : "753C8341-FDE9-4380-B11F-C1B79E8611B8",
                 "kind" : "symbol",
                 "name" : "Chevron",
                 "properties" : {
@@ -911,7 +3091,7 @@
                 }
               }
             ],
-            "id" : "561B2752-869F-4837-9B18-4C49C8C926DE",
+            "id" : "80EDFD49-6FD1-4BC7-AF51-2FD42AE7A8A2",
             "kind" : "view",
             "name" : "Row",
             "properties" : {
@@ -932,7 +3112,7 @@
                 "type" : "point",
                 "value" : {
                   "x" : 20,
-                  "y" : 150
+                  "y" : 148
                 }
               },
               "shadowColor" : {
@@ -972,7 +3152,335 @@
                     "children" : [
 
                     ],
-                    "id" : "790C9A0F-06F5-40F6-936C-B920BBDFE8B4",
+                    "id" : "5A0BB5F8-11A3-4FE6-853A-5D3D99202B0B",
+                    "kind" : "ellipse",
+                    "name" : "Sun",
+                    "properties" : {
+                      "fill" : {
+                        "type" : "color",
+                        "value" : {
+                          "alpha" : 1,
+                          "blue" : 1,
+                          "green" : 0.9568627450980393,
+                          "red" : 0.9137254901960784
+                        }
+                      },
+                      "position" : {
+                        "type" : "point",
+                        "value" : {
+                          "x" : 300.56,
+                          "y" : 67.2
+                        }
+                      },
+                      "size" : {
+                        "type" : "size",
+                        "value" : {
+                          "height" : 84,
+                          "width" : 84
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "children" : [
+
+                    ],
+                    "id" : "97106429-F902-42AB-B763-7E837FE67512",
+                    "kind" : "ellipse",
+                    "name" : "Far Hill",
+                    "properties" : {
+                      "fill" : {
+                        "type" : "color",
+                        "value" : {
+                          "alpha" : 1,
+                          "blue" : 0.3686274509803922,
+                          "green" : 0.19215686274509805,
+                          "red" : 0.1411764705882353
+                        }
+                      },
+                      "position" : {
+                        "type" : "point",
+                        "value" : {
+                          "x" : -110.5,
+                          "y" : 218.4
+                        }
+                      },
+                      "size" : {
+                        "type" : "size",
+                        "value" : {
+                          "height" : 378,
+                          "width" : 486.20000000000005
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "children" : [
+
+                    ],
+                    "id" : "E1459A0A-BDB7-4677-80AD-C9726C6EF8DC",
+                    "kind" : "ellipse",
+                    "name" : "Near Hill",
+                    "properties" : {
+                      "fill" : {
+                        "type" : "color",
+                        "value" : {
+                          "alpha" : 1,
+                          "blue" : 0.18823529411764706,
+                          "green" : 0.09411764705882353,
+                          "red" : 0.06666666666666667
+                        }
+                      },
+                      "position" : {
+                        "type" : "point",
+                        "value" : {
+                          "x" : 132.6,
+                          "y" : 277.2
+                        }
+                      },
+                      "size" : {
+                        "type" : "size",
+                        "value" : {
+                          "height" : 336,
+                          "width" : 486.20000000000005
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "children" : [
+
+                    ],
+                    "id" : "3B3D604B-3488-4D9B-81E2-E7E297FDBD52",
+                    "kind" : "symbol",
+                    "name" : "Subject",
+                    "properties" : {
+                      "fill" : {
+                        "type" : "color",
+                        "value" : {
+                          "alpha" : 0.95,
+                          "blue" : 1,
+                          "green" : 1,
+                          "red" : 1
+                        }
+                      },
+                      "position" : {
+                        "type" : "point",
+                        "value" : {
+                          "x" : 79.56,
+                          "y" : 130.20000000000002
+                        }
+                      },
+                      "size" : {
+                        "type" : "size",
+                        "value" : {
+                          "height" : 126,
+                          "width" : 126
+                        }
+                      },
+                      "symbol" : {
+                        "type" : "text",
+                        "value" : "sparkles"
+                      }
+                    }
+                  }
+                ],
+                "id" : "3AACDB0B-F1DB-41BE-BB13-D766687F5429",
+                "kind" : "view",
+                "name" : "Picture",
+                "properties" : {
+                  "clips" : {
+                    "type" : "bool",
+                    "value" : true
+                  },
+                  "cornerRadius" : {
+                    "type" : "number",
+                    "value" : 0
+                  },
+                  "fill" : {
+                    "type" : "color",
+                    "value" : {
+                      "alpha" : 1,
+                      "blue" : 0.16862745098039217,
+                      "green" : 0.08627450980392157,
+                      "red" : 0.0784313725490196
+                    }
+                  },
+                  "position" : {
+                    "type" : "point",
+                    "value" : {
+                      "x" : -20,
+                      "y" : 0
+                    }
+                  },
+                  "size" : {
+                    "type" : "size",
+                    "value" : {
+                      "height" : 420,
+                      "width" : 442
+                    }
+                  }
+                }
+              }
+            ],
+            "id" : "EDA3A73A-478A-4F54-ABB5-15618CC9E228",
+            "kind" : "view",
+            "name" : "Card",
+            "properties" : {
+              "clips" : {
+                "type" : "bool",
+                "value" : true
+              },
+              "cornerRadius" : {
+                "type" : "number",
+                "value" : 28
+              },
+              "fill" : {
+                "type" : "color",
+                "value" : {
+                  "alpha" : 1,
+                  "blue" : 0.16862745098039217,
+                  "green" : 0.08627450980392157,
+                  "red" : 0.0784313725490196
+                }
+              },
+              "position" : {
+                "type" : "point",
+                "value" : {
+                  "x" : 20,
+                  "y" : 252
+                }
+              },
+              "shadowColor" : {
+                "type" : "color",
+                "value" : {
+                  "alpha" : 0.12,
+                  "blue" : 0.2,
+                  "green" : 0.08,
+                  "red" : 0.1
+                }
+              },
+              "shadowOffset" : {
+                "type" : "point",
+                "value" : {
+                  "x" : 0,
+                  "y" : 10
+                }
+              },
+              "shadowRadius" : {
+                "type" : "number",
+                "value" : 20
+              },
+              "size" : {
+                "type" : "size",
+                "value" : {
+                  "height" : 256,
+                  "width" : 362
+                }
+              }
+            }
+          },
+          {
+            "children" : [
+
+            ],
+            "id" : "DA3F3687-ABA2-4C8D-AA0A-8A1B482EF8D0",
+            "kind" : "text",
+            "name" : "Title",
+            "properties" : {
+              "fontSize" : {
+                "type" : "number",
+                "value" : 24
+              },
+              "fontWeight" : {
+                "type" : "number",
+                "value" : 700
+              },
+              "heightMode" : {
+                "type" : "text",
+                "value" : "Auto"
+              },
+              "position" : {
+                "type" : "point",
+                "value" : {
+                  "x" : 20,
+                  "y" : 524
+                }
+              },
+              "text" : {
+                "type" : "text",
+                "value" : "Northern Lights"
+              },
+              "textColor" : {
+                "type" : "color",
+                "value" : {
+                  "alpha" : 1,
+                  "blue" : 0.11372549019607843,
+                  "green" : 0.09411764705882353,
+                  "red" : 0.09411764705882353
+                }
+              },
+              "widthMode" : {
+                "type" : "text",
+                "value" : "Auto"
+              }
+            }
+          },
+          {
+            "children" : [
+
+            ],
+            "id" : "02267B3F-831D-4B17-A649-1637EE2B53BA",
+            "kind" : "text",
+            "name" : "Teaser",
+            "properties" : {
+              "fontSize" : {
+                "type" : "number",
+                "value" : 15
+              },
+              "fontWeight" : {
+                "type" : "number",
+                "value" : 400
+              },
+              "heightMode" : {
+                "type" : "text",
+                "value" : "Auto"
+              },
+              "position" : {
+                "type" : "point",
+                "value" : {
+                  "x" : 20,
+                  "y" : 556
+                }
+              },
+              "text" : {
+                "type" : "text",
+                "value" : "Morphs into its own screen"
+              },
+              "textColor" : {
+                "type" : "color",
+                "value" : {
+                  "alpha" : 1,
+                  "blue" : 0.4588235294117647,
+                  "green" : 0.4235294117647059,
+                  "red" : 0.43137254901960786
+                }
+              },
+              "widthMode" : {
+                "type" : "text",
+                "value" : "Auto"
+              }
+            }
+          },
+          {
+            "children" : [
+              {
+                "children" : [
+                  {
+                    "children" : [
+
+                    ],
+                    "id" : "5F1677EA-EC2A-42B1-A967-377672B497EB",
                     "kind" : "symbol",
                     "name" : "Glyph",
                     "properties" : {
@@ -1009,7 +3517,7 @@
                     "children" : [
 
                     ],
-                    "id" : "FF46A728-A619-4C8D-96C6-520518B9A4D3",
+                    "id" : "DA63C7D8-86CA-45AD-A85B-EFE417FB675F",
                     "kind" : "text",
                     "name" : "Words",
                     "properties" : {
@@ -1034,7 +3542,7 @@
                       },
                       "text" : {
                         "type" : "text",
-                        "value" : "Tap the message, or New Message"
+                        "value" : "Click the row, the card, or New Message"
                       },
                       "textColor" : {
                         "type" : "color",
@@ -1052,7 +3560,7 @@
                     }
                   }
                 ],
-                "id" : "AE91AEBB-1DB5-4951-B616-F18D144E3EE6",
+                "id" : "7AF6D92B-40CA-405C-904C-8405AA04CBD6",
                 "kind" : "view",
                 "name" : "Pill",
                 "properties" : {
@@ -1140,7 +3648,7 @@
                 }
               }
             ],
-            "id" : "77019828-A044-4AC6-AC06-6C65C988F2FA",
+            "id" : "0F38A21A-52E3-406B-8A16-3A9C84D20FD6",
             "kind" : "view",
             "name" : "Hint",
             "properties" : {
@@ -1178,86 +3686,34 @@
           },
           {
             "children" : [
-              {
-                "children" : [
 
-                ],
-                "id" : "DD066AB3-17D1-4ADC-BD37-7FBB14586C97",
-                "kind" : "text",
-                "name" : "Label",
-                "properties" : {
-                  "fontSize" : {
-                    "type" : "number",
-                    "value" : 17
-                  },
-                  "fontWeight" : {
-                    "type" : "number",
-                    "value" : 600
-                  },
-                  "heightMode" : {
-                    "type" : "text",
-                    "value" : "Auto"
-                  },
-                  "position" : {
-                    "type" : "point",
-                    "value" : {
-                      "x" : 0,
-                      "y" : 0
-                    }
-                  },
-                  "text" : {
-                    "type" : "text",
-                    "value" : "New Message"
-                  },
-                  "textColor" : {
-                    "type" : "color",
-                    "value" : {
-                      "alpha" : 1,
-                      "blue" : 1,
-                      "green" : 1,
-                      "red" : 1
-                    }
-                  },
-                  "widthMode" : {
-                    "type" : "text",
-                    "value" : "Auto"
+            ],
+            "component" : {
+              "id" : "73352973-FA64-522D-12FF-D91C3C81517F",
+              "inputs" : {
+                "7A317281-D80D-6C64-5122-0D9BB2DA68EF" : {
+                  "type" : "text",
+                  "value" : "New Message"
+                },
+                "7C207281-D803-6C64-5311-0D9BB2D068EF" : {
+                  "type" : "number",
+                  "value" : 25
+                },
+                "FB287281-D808-6C64-0424-0D9BB2DB68EF" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.9411764705882353,
+                    "green" : 0.3607843137254902,
+                    "red" : 0.29411764705882354
                   }
                 }
               }
-            ],
-            "id" : "073952D6-048C-4332-BB12-BE4386766E18",
-            "kind" : "view",
+            },
+            "id" : "08F80ABD-B8B5-4E1C-A6DB-1D38F7404DBC",
+            "kind" : "component",
             "name" : "Write",
             "properties" : {
-              "alignment" : {
-                "type" : "text",
-                "value" : "Center"
-              },
-              "axis" : {
-                "type" : "text",
-                "value" : "Horizontal"
-              },
-              "cornerRadius" : {
-                "type" : "number",
-                "value" : 27
-              },
-              "distribution" : {
-                "type" : "text",
-                "value" : "Center"
-              },
-              "fill" : {
-                "type" : "color",
-                "value" : {
-                  "alpha" : 1,
-                  "blue" : 0.9411764705882353,
-                  "green" : 0.3607843137254902,
-                  "red" : 0.29411764705882354
-                }
-              },
-              "layout" : {
-                "type" : "text",
-                "value" : "Stack"
-              },
               "position" : {
                 "type" : "point",
                 "value" : {
@@ -1268,14 +3724,14 @@
               "size" : {
                 "type" : "size",
                 "value" : {
-                  "height" : 54,
+                  "height" : 50,
                   "width" : 200
                 }
               }
             }
           }
         ],
-        "id" : "D419AE0C-EEE5-419D-8B8A-A19CFE512691",
+        "id" : "6B6CA144-A8BB-4D84-961D-4B819D8B6166",
         "kind" : "view",
         "name" : "Inbox",
         "page" : true,
@@ -1303,145 +3759,7 @@
                 "children" : [
 
                 ],
-                "id" : "E499C45B-EE13-4CAD-97EE-03A9B9B3AA1E",
-                "kind" : "symbol",
-                "name" : "Chevron",
-                "properties" : {
-                  "fill" : {
-                    "type" : "color",
-                    "value" : {
-                      "alpha" : 1,
-                      "blue" : 0.9411764705882353,
-                      "green" : 0.3607843137254902,
-                      "red" : 0.29411764705882354
-                    }
-                  },
-                  "fontWeight" : {
-                    "type" : "number",
-                    "value" : 700
-                  },
-                  "position" : {
-                    "type" : "point",
-                    "value" : {
-                      "x" : 0,
-                      "y" : 0
-                    }
-                  },
-                  "size" : {
-                    "type" : "size",
-                    "value" : {
-                      "height" : 18,
-                      "width" : 18
-                    }
-                  },
-                  "symbol" : {
-                    "type" : "text",
-                    "value" : "chevron.left"
-                  }
-                }
-              },
-              {
-                "children" : [
-
-                ],
-                "id" : "A96501CE-D9E5-42E8-ACB2-6C7378BA26E0",
-                "kind" : "text",
-                "name" : "Title",
-                "properties" : {
-                  "fontSize" : {
-                    "type" : "number",
-                    "value" : 17
-                  },
-                  "fontWeight" : {
-                    "type" : "number",
-                    "value" : 500
-                  },
-                  "heightMode" : {
-                    "type" : "text",
-                    "value" : "Auto"
-                  },
-                  "position" : {
-                    "type" : "point",
-                    "value" : {
-                      "x" : 0,
-                      "y" : 0
-                    }
-                  },
-                  "text" : {
-                    "type" : "text",
-                    "value" : "Inbox"
-                  },
-                  "textColor" : {
-                    "type" : "color",
-                    "value" : {
-                      "alpha" : 1,
-                      "blue" : 0.9411764705882353,
-                      "green" : 0.3607843137254902,
-                      "red" : 0.29411764705882354
-                    }
-                  },
-                  "widthMode" : {
-                    "type" : "text",
-                    "value" : "Auto"
-                  }
-                }
-              }
-            ],
-            "id" : "00945CA5-AB38-43DD-8918-40E84DBB6127",
-            "kind" : "view",
-            "name" : "Back",
-            "properties" : {
-              "alignment" : {
-                "type" : "text",
-                "value" : "Center"
-              },
-              "axis" : {
-                "type" : "text",
-                "value" : "Horizontal"
-              },
-              "layout" : {
-                "type" : "text",
-                "value" : "Stack"
-              },
-              "paddingHorizontal" : {
-                "type" : "number",
-                "value" : 8
-              },
-              "paddingVertical" : {
-                "type" : "number",
-                "value" : 0
-              },
-              "position" : {
-                "type" : "point",
-                "value" : {
-                  "x" : 8,
-                  "y" : 66
-                }
-              },
-              "size" : {
-                "type" : "size",
-                "value" : {
-                  "height" : 44,
-                  "width" : 100
-                }
-              },
-              "spacing" : {
-                "type" : "number",
-                "value" : 4
-              },
-              "widthMode" : {
-                "type" : "text",
-                "value" : "Auto"
-              }
-            }
-          },
-          {
-            "children" : [
-              {
-                "children" : [
-
-                ],
-                "id" : "566BEC18-F363-4403-A380-4D8A25D029C2",
+                "id" : "C8CFDD5E-8019-4AA5-9180-CE4E5A66B82C",
                 "kind" : "text",
                 "name" : "Initials",
                 "properties" : {
@@ -1484,7 +3802,7 @@
                 }
               }
             ],
-            "id" : "A6D8EACD-C302-4FD0-AA2D-B7E9A9C33F3A",
+            "id" : "1E0EAFA8-655E-44A7-ABF0-3AC57D41EDC2",
             "kind" : "view",
             "name" : "Avatar",
             "properties" : {
@@ -1521,7 +3839,7 @@
                 "type" : "point",
                 "value" : {
                   "x" : 20,
-                  "y" : 128
+                  "y" : 132
                 }
               },
               "size" : {
@@ -1537,7 +3855,7 @@
             "children" : [
 
             ],
-            "id" : "CC6A58FE-011A-4064-9873-0359038A4426",
+            "id" : "975F85C1-7E3B-4900-8889-3EFBF2BAFD03",
             "kind" : "text",
             "name" : "From",
             "properties" : {
@@ -1557,7 +3875,7 @@
                 "type" : "point",
                 "value" : {
                   "x" : 92,
-                  "y" : 146
+                  "y" : 150
                 }
               },
               "text" : {
@@ -1583,7 +3901,7 @@
             "children" : [
 
             ],
-            "id" : "93902FBF-914A-4A55-BBAF-D652E5F14CCE",
+            "id" : "D0D18B81-7873-4433-936B-D47BC9283D8F",
             "kind" : "text",
             "name" : "Subject",
             "properties" : {
@@ -1603,7 +3921,7 @@
                 "type" : "point",
                 "value" : {
                   "x" : 20,
-                  "y" : 206
+                  "y" : 210
                 }
               },
               "text" : {
@@ -1629,7 +3947,7 @@
             "children" : [
 
             ],
-            "id" : "A159EB89-56A4-4840-894E-1AACEAE0A167",
+            "id" : "233E2AE4-61EB-409F-A9EC-BEE5C6516FB0",
             "kind" : "text",
             "name" : "Body",
             "properties" : {
@@ -1649,7 +3967,7 @@
                 "type" : "point",
                 "value" : {
                   "x" : 20,
-                  "y" : 256
+                  "y" : 260
                 }
               },
               "size" : {
@@ -1661,7 +3979,7 @@
               },
               "text" : {
                 "type" : "text",
-                "value" : "The maples were just turning. I've put the best ones in a shared album — the temple at dawn is my favorite.\n\nSwipe from the left edge, or tap Inbox, to go back."
+                "value" : "The maples were just turning. I've put the best ones in a shared album — the temple at dawn is my favorite.\n\nSwipe from the left edge, or tap Back, to return."
               },
               "textColor" : {
                 "type" : "color",
@@ -1677,9 +3995,46 @@
                 "value" : "Fixed"
               }
             }
+          },
+          {
+            "children" : [
+
+            ],
+            "component" : {
+              "id" : "F82FEDFA-D5FC-0024-B53C-D549DD548202",
+              "inputs" : {
+                "0AA03A47-46AC-DC46-B5E6-407D66DB1F63" : {
+                  "type" : "bool",
+                  "value" : true
+                },
+                "40883A47-469E-DC46-1BEA-407D66DD1F63" : {
+                  "type" : "text",
+                  "value" : "Message"
+                }
+              }
+            },
+            "id" : "55B6BE9E-2F8B-453F-974C-A8D2F8137350",
+            "kind" : "component",
+            "name" : "Message Bar",
+            "properties" : {
+              "position" : {
+                "type" : "point",
+                "value" : {
+                  "x" : 0,
+                  "y" : 62
+                }
+              },
+              "size" : {
+                "type" : "size",
+                "value" : {
+                  "height" : 44,
+                  "width" : 402
+                }
+              }
+            }
           }
         ],
-        "id" : "ACB7E22A-DBCC-494F-89C8-E2B2BF6BC169",
+        "id" : "F996F846-5894-4EF7-A7EB-EA2F20222B10",
         "kind" : "view",
         "name" : "Message",
         "page" : true,
@@ -1705,92 +4060,257 @@
             "children" : [
               {
                 "children" : [
+                  {
+                    "children" : [
 
+                    ],
+                    "id" : "F811DF4E-49DD-483C-874D-924A401CAFAB",
+                    "kind" : "ellipse",
+                    "name" : "Sun",
+                    "properties" : {
+                      "fill" : {
+                        "type" : "color",
+                        "value" : {
+                          "alpha" : 1,
+                          "blue" : 1,
+                          "green" : 0.9568627450980393,
+                          "red" : 0.9137254901960784
+                        }
+                      },
+                      "position" : {
+                        "type" : "point",
+                        "value" : {
+                          "x" : 300.56,
+                          "y" : 67.2
+                        }
+                      },
+                      "size" : {
+                        "type" : "size",
+                        "value" : {
+                          "height" : 84,
+                          "width" : 84
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "children" : [
+
+                    ],
+                    "id" : "7A16E9CE-F879-49D2-82F0-0832F0D2BBED",
+                    "kind" : "ellipse",
+                    "name" : "Far Hill",
+                    "properties" : {
+                      "fill" : {
+                        "type" : "color",
+                        "value" : {
+                          "alpha" : 1,
+                          "blue" : 0.3686274509803922,
+                          "green" : 0.19215686274509805,
+                          "red" : 0.1411764705882353
+                        }
+                      },
+                      "position" : {
+                        "type" : "point",
+                        "value" : {
+                          "x" : -110.5,
+                          "y" : 218.4
+                        }
+                      },
+                      "size" : {
+                        "type" : "size",
+                        "value" : {
+                          "height" : 378,
+                          "width" : 486.20000000000005
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "children" : [
+
+                    ],
+                    "id" : "2911826B-1283-431B-A3A8-702BCFA46971",
+                    "kind" : "ellipse",
+                    "name" : "Near Hill",
+                    "properties" : {
+                      "fill" : {
+                        "type" : "color",
+                        "value" : {
+                          "alpha" : 1,
+                          "blue" : 0.18823529411764706,
+                          "green" : 0.09411764705882353,
+                          "red" : 0.06666666666666667
+                        }
+                      },
+                      "position" : {
+                        "type" : "point",
+                        "value" : {
+                          "x" : 132.6,
+                          "y" : 277.2
+                        }
+                      },
+                      "size" : {
+                        "type" : "size",
+                        "value" : {
+                          "height" : 336,
+                          "width" : 486.20000000000005
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "children" : [
+
+                    ],
+                    "id" : "19E2C897-0069-4544-B067-903C5D380A6F",
+                    "kind" : "symbol",
+                    "name" : "Subject",
+                    "properties" : {
+                      "fill" : {
+                        "type" : "color",
+                        "value" : {
+                          "alpha" : 0.95,
+                          "blue" : 1,
+                          "green" : 1,
+                          "red" : 1
+                        }
+                      },
+                      "position" : {
+                        "type" : "point",
+                        "value" : {
+                          "x" : 79.56,
+                          "y" : 130.20000000000002
+                        }
+                      },
+                      "size" : {
+                        "type" : "size",
+                        "value" : {
+                          "height" : 126,
+                          "width" : 126
+                        }
+                      },
+                      "symbol" : {
+                        "type" : "text",
+                        "value" : "sparkles"
+                      }
+                    }
+                  }
                 ],
-                "id" : "8EAC1F22-18D3-4B5D-9083-F3F36ACF9B72",
-                "kind" : "text",
-                "name" : "Title",
+                "id" : "2AE05621-7320-40BB-8D02-6A8414BEB2B3",
+                "kind" : "view",
+                "name" : "Picture",
                 "properties" : {
-                  "fontSize" : {
-                    "type" : "number",
-                    "value" : 17
+                  "clips" : {
+                    "type" : "bool",
+                    "value" : true
                   },
-                  "fontWeight" : {
+                  "cornerRadius" : {
                     "type" : "number",
-                    "value" : 500
+                    "value" : 0
                   },
-                  "heightMode" : {
-                    "type" : "text",
-                    "value" : "Auto"
+                  "fill" : {
+                    "type" : "color",
+                    "value" : {
+                      "alpha" : 1,
+                      "blue" : 0.16862745098039217,
+                      "green" : 0.08627450980392157,
+                      "red" : 0.0784313725490196
+                    }
                   },
                   "position" : {
                     "type" : "point",
                     "value" : {
-                      "x" : 0,
+                      "x" : -20,
                       "y" : 0
                     }
                   },
-                  "text" : {
-                    "type" : "text",
-                    "value" : "Cancel"
-                  },
-                  "textColor" : {
-                    "type" : "color",
+                  "size" : {
+                    "type" : "size",
                     "value" : {
-                      "alpha" : 1,
-                      "blue" : 0.9411764705882353,
-                      "green" : 0.3607843137254902,
-                      "red" : 0.29411764705882354
+                      "height" : 420,
+                      "width" : 442
                     }
-                  },
-                  "widthMode" : {
-                    "type" : "text",
-                    "value" : "Auto"
                   }
                 }
               }
             ],
-            "id" : "0D5CE8B4-33B4-4BE8-A433-C37602516CE4",
+            "id" : "A852FFDD-4437-41F3-A9E0-497026465390",
             "kind" : "view",
-            "name" : "Close",
+            "name" : "Card",
             "properties" : {
-              "alignment" : {
-                "type" : "text",
-                "value" : "Center"
+              "clips" : {
+                "type" : "bool",
+                "value" : true
               },
-              "axis" : {
-                "type" : "text",
-                "value" : "Horizontal"
-              },
-              "layout" : {
-                "type" : "text",
-                "value" : "Stack"
-              },
-              "paddingHorizontal" : {
-                "type" : "number",
-                "value" : 8
-              },
-              "paddingVertical" : {
+              "cornerRadius" : {
                 "type" : "number",
                 "value" : 0
+              },
+              "fill" : {
+                "type" : "color",
+                "value" : {
+                  "alpha" : 1,
+                  "blue" : 0.16862745098039217,
+                  "green" : 0.08627450980392157,
+                  "red" : 0.0784313725490196
+                }
               },
               "position" : {
                 "type" : "point",
                 "value" : {
-                  "x" : 8,
-                  "y" : 66
+                  "x" : 0,
+                  "y" : 0
                 }
               },
               "size" : {
                 "type" : "size",
                 "value" : {
-                  "height" : 44,
-                  "width" : 100
+                  "height" : 420,
+                  "width" : 402
+                }
+              }
+            }
+          },
+          {
+            "children" : [
+
+            ],
+            "id" : "0A850CCE-36E6-42DE-92B6-F32404302ADF",
+            "kind" : "text",
+            "name" : "Title",
+            "properties" : {
+              "fontSize" : {
+                "type" : "number",
+                "value" : 34
+              },
+              "fontWeight" : {
+                "type" : "number",
+                "value" : 700
+              },
+              "heightMode" : {
+                "type" : "text",
+                "value" : "Auto"
+              },
+              "position" : {
+                "type" : "point",
+                "value" : {
+                  "x" : 20,
+                  "y" : 444
                 }
               },
-              "spacing" : {
-                "type" : "number",
-                "value" : 4
+              "text" : {
+                "type" : "text",
+                "value" : "Northern Lights"
+              },
+              "textColor" : {
+                "type" : "color",
+                "value" : {
+                  "alpha" : 1,
+                  "blue" : 0.11372549019607843,
+                  "green" : 0.09411764705882353,
+                  "red" : 0.09411764705882353
+                }
               },
               "widthMode" : {
                 "type" : "text",
@@ -1802,9 +4322,167 @@
             "children" : [
 
             ],
-            "id" : "C3932BFF-51C2-44AE-A5AE-55895F0EF9C7",
+            "id" : "18B5DBB2-01AC-4C97-B07B-863D432E0BBC",
             "kind" : "text",
-            "name" : "Title",
+            "name" : "Body",
+            "properties" : {
+              "fontSize" : {
+                "type" : "number",
+                "value" : 17
+              },
+              "fontWeight" : {
+                "type" : "number",
+                "value" : 400
+              },
+              "heightMode" : {
+                "type" : "text",
+                "value" : "Fixed"
+              },
+              "position" : {
+                "type" : "point",
+                "value" : {
+                  "x" : 20,
+                  "y" : 496
+                }
+              },
+              "size" : {
+                "type" : "size",
+                "value" : {
+                  "height" : 160,
+                  "width" : 362
+                }
+              },
+              "text" : {
+                "type" : "text",
+                "value" : "The card grew into this screen. Both screens call it Card and call this heading Title, so Morph moves each from one place to the other while the rest fades."
+              },
+              "textColor" : {
+                "type" : "color",
+                "value" : {
+                  "alpha" : 1,
+                  "blue" : 0.25098039215686274,
+                  "green" : 0.2235294117647059,
+                  "red" : 0.22745098039215686
+                }
+              },
+              "widthMode" : {
+                "type" : "text",
+                "value" : "Fixed"
+              }
+            }
+          },
+          {
+            "children" : [
+
+            ],
+            "component" : {
+              "id" : "F82FEDFA-D5FC-0024-B53C-D549DD548202",
+              "inputs" : {
+                "0AA03A47-46AC-DC46-B5E6-407D66DB1F63" : {
+                  "type" : "bool",
+                  "value" : true
+                },
+                "15A38908-6BED-80A3-7853-5CD5265C20B0" : {
+                  "type" : "bool",
+                  "value" : true
+                },
+                "40883A47-469E-DC46-1BEA-407D66DD1F63" : {
+                  "type" : "text",
+                  "value" : ""
+                }
+              }
+            },
+            "id" : "C4284FA3-D1BD-4895-AF9B-0EF809A946D7",
+            "kind" : "component",
+            "name" : "Story Bar",
+            "properties" : {
+              "position" : {
+                "type" : "point",
+                "value" : {
+                  "x" : 0,
+                  "y" : 62
+                }
+              },
+              "size" : {
+                "type" : "size",
+                "value" : {
+                  "height" : 44,
+                  "width" : 402
+                }
+              }
+            }
+          }
+        ],
+        "id" : "53049015-A430-4C53-8737-3AA0F30C2D72",
+        "kind" : "view",
+        "name" : "Story",
+        "page" : true,
+        "properties" : {
+          "clips" : {
+            "type" : "bool",
+            "value" : true
+          },
+          "fill" : {
+            "type" : "color",
+            "value" : {
+              "alpha" : 1,
+              "blue" : 0.9333333333333333,
+              "green" : 0.9490196078431372,
+              "red" : 0.9568627450980393
+            }
+          }
+        }
+      },
+      {
+        "children" : [
+          {
+            "children" : [
+
+            ],
+            "component" : {
+              "id" : "F82FEDFA-D5FC-0024-B53C-D549DD548202",
+              "inputs" : {
+                "0AA03A47-46AC-DC46-B5E6-407D66DB1F63" : {
+                  "type" : "bool",
+                  "value" : false
+                },
+                "30978908-6BE6-80A3-5D5F-5CD5266320B0" : {
+                  "type" : "text",
+                  "value" : "Cancel"
+                },
+                "40883A47-469E-DC46-1BEA-407D66DD1F63" : {
+                  "type" : "text",
+                  "value" : "New Message"
+                }
+              }
+            },
+            "id" : "587C51A6-1EF9-439A-B726-19F01086378D",
+            "kind" : "component",
+            "name" : "Compose Bar",
+            "properties" : {
+              "position" : {
+                "type" : "point",
+                "value" : {
+                  "x" : 0,
+                  "y" : 62
+                }
+              },
+              "size" : {
+                "type" : "size",
+                "value" : {
+                  "height" : 44,
+                  "width" : 402
+                }
+              }
+            }
+          },
+          {
+            "children" : [
+
+            ],
+            "id" : "E6E2F6CA-8A99-4F66-A655-5AD4B78F82DE",
+            "kind" : "text",
+            "name" : "Heading",
             "properties" : {
               "fontSize" : {
                 "type" : "number",
@@ -1822,7 +4500,7 @@
                 "type" : "point",
                 "value" : {
                   "x" : 20,
-                  "y" : 128
+                  "y" : 132
                 }
               },
               "text" : {
@@ -1850,7 +4528,7 @@
                 "children" : [
 
                 ],
-                "id" : "5D65ECFC-06A5-4CD5-AD75-BDCA9ECD3363",
+                "id" : "14467898-9A0C-4E11-A459-C9095B8AA720",
                 "kind" : "text",
                 "name" : "Label",
                 "properties" : {
@@ -1896,7 +4574,7 @@
                 "children" : [
 
                 ],
-                "id" : "4CC4BCE3-42F3-4FE7-B0CB-9B7CE3C4BC83",
+                "id" : "D7BFF191-ED5F-4BF7-AAA5-2C0D96413C72",
                 "kind" : "view",
                 "name" : "Rule",
                 "properties" : {
@@ -1926,7 +4604,7 @@
                 }
               }
             ],
-            "id" : "46FC5FE1-42BE-48BE-933A-1D5E362DDEB0",
+            "id" : "7D7AF3E1-FC87-44E1-AAAA-DF1F4D951029",
             "kind" : "view",
             "name" : "To",
             "properties" : {
@@ -1934,7 +4612,7 @@
                 "type" : "point",
                 "value" : {
                   "x" : 20,
-                  "y" : 176
+                  "y" : 180
                 }
               },
               "size" : {
@@ -1965,7 +4643,7 @@
                 "children" : [
 
                 ],
-                "id" : "129C0A30-5E82-419A-BCC7-16FD81274185",
+                "id" : "BB302C7F-AB76-46CA-946F-7F154FBE471B",
                 "kind" : "text",
                 "name" : "Label",
                 "properties" : {
@@ -2011,7 +4689,7 @@
                 "children" : [
 
                 ],
-                "id" : "C85E30A6-0560-40CC-9581-ACAF6616B2DE",
+                "id" : "B4CA5757-9D1D-4518-AF1C-B3079C5F7ADB",
                 "kind" : "view",
                 "name" : "Rule",
                 "properties" : {
@@ -2041,7 +4719,7 @@
                 }
               }
             ],
-            "id" : "3125423F-FC34-4A72-A499-9091BE4A8886",
+            "id" : "E66DAF31-FCC2-49E0-A024-391286CEA5E0",
             "kind" : "view",
             "name" : "Subject",
             "properties" : {
@@ -2049,7 +4727,7 @@
                 "type" : "point",
                 "value" : {
                   "x" : 20,
-                  "y" : 224
+                  "y" : 228
                 }
               },
               "size" : {
@@ -2078,7 +4756,7 @@
             "children" : [
 
             ],
-            "id" : "660670C5-923B-47A2-B143-2CD7105A92AA",
+            "id" : "64530307-2C0E-43AF-872F-94F2E7DEF4B7",
             "kind" : "text",
             "name" : "Note",
             "properties" : {
@@ -2098,7 +4776,7 @@
                 "type" : "point",
                 "value" : {
                   "x" : 20,
-                  "y" : 296
+                  "y" : 300
                 }
               },
               "size" : {
@@ -2128,7 +4806,7 @@
             }
           }
         ],
-        "id" : "3A46894D-0DEE-4300-BE96-9E99EAED8FFE",
+        "id" : "54D2B37D-CDE5-4004-981C-07B9E2BCE4E5",
         "kind" : "view",
         "name" : "Compose",
         "page" : true,
@@ -2149,7 +4827,7 @@
         }
       }
     ],
-    "id" : "59A73144-F651-41D9-AFD6-B0E68DC4DB51",
+    "id" : "BD5D11AD-DA04-47D4-9C0C-748668E57612",
     "kind" : "screen",
     "name" : "Device",
     "properties" : {

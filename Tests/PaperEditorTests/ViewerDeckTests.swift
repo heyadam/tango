@@ -212,4 +212,19 @@ import Testing
         #expect(deck.viewers.count == 1)
         #expect(abs(content().width - alone.width) <= 1 && abs(content().height - alone.height) <= 1)
     }
+
+    /// A corner drag decides its size the same way on every event, and changes smoothly as
+    /// the pointer crosses the screen's diagonal, so the window does not jitter between the
+    /// size the width gives and the size the height gives.
+    @Test func aCornerDragDoesNotFlipBetweenWidthAndHeight() {
+        typealias Panel = ViewerPanelController
+        #expect(Panel.prototypeHeight(byWidth: 500, byHeight: 600, axes: .width) == 500)
+        #expect(Panel.prototypeHeight(byWidth: 500, byHeight: 600, axes: .height) == 600)
+        #expect(Panel.prototypeHeight(byWidth: 500, byHeight: 600, axes: [.width, .height]) == 600)
+        #expect(Panel.prototypeHeight(byWidth: 640, byHeight: 600, axes: [.width, .height]) == 640)
+        // Crossing the diagonal: the answer moves by as little as the pointer did.
+        let below = Panel.prototypeHeight(byWidth: 599.5, byHeight: 600, axes: [.width, .height])
+        let above = Panel.prototypeHeight(byWidth: 600.5, byHeight: 600, axes: [.width, .height])
+        #expect(abs(above - below) <= 0.5)
+    }
 }

@@ -1,8 +1,8 @@
 #!/bin/zsh
 # Pictures of the iOS player beside the Mac's, for looking at what iOS draws differently.
 #
-#   scripts/player-shots.sh                 # a few examples that use shaders, glass, text and video
-#   scripts/player-shots.sh kit aurora      # only these gallery ids
+#   scripts/player-shots.sh                 # a few examples that use shaders, glass, text, 3D and video
+#   scripts/player-shots.sh kit video       # only these gallery ids
 #   PLAYER_DEVICE=<udid> scripts/player-shots.sh
 #
 # Builds the player for the simulator, opens each example in it (`-example <id>`), and writes
@@ -12,11 +12,11 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 ids=("$@")
-(( ${#ids} )) || ids=(kit aurora lens video holo player weather)
+(( ${#ids} )) || ids=(kit video holo player forecast)
 out=build/player-shots
 mkdir -p $out
 
-device=${PLAYER_DEVICE:-$(xcrun simctl list devices available | grep -A40 -- "-- iOS 27" | grep "iPhone 17 Pro (" | tail -1 | sed -E 's/.*\(([0-9A-F-]{36})\).*/\1/')}
+device=${PLAYER_DEVICE:-$(xcrun simctl list devices available | grep -A40 -- "-- iOS 27.2" | grep "iPhone 18 Pro (" | tail -1 | sed -E 's/.*\(([0-9A-F-]{36})\).*/\1/')}
 xcodegen generate --quiet
 xcodebuild -project Tango.xcodeproj -scheme TangoPlayer -destination "platform=iOS Simulator,id=$device" \
   -derivedDataPath build build 2>&1 | grep -E "error|BUILD" | sort -u

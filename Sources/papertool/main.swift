@@ -87,7 +87,7 @@ let arguments = Array(CommandLine.arguments.dropFirst())
 guard let command = arguments.first else {
     fail("""
     usage:
-      papertool examples <directory>
+      papertool examples <directory> [--prune]
       papertool sample-video <out.mov>
       papertool json <document>
       papertool link <document> [--port n] [--edit "<text>"]
@@ -110,6 +110,20 @@ case "examples":
     let directory = URL(fileURLWithPath: arguments[1])
     try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
     let examples = Gallery.items.map { ($0.fileName, $0.package()) }
+    let expected = Set(examples.map { "\($0.0).\(DocumentPackage.fileExtension)" })
+    // Removing what is not in the gallery only when asked: the folder may hold the person's
+    // own documents beside the examples.
+    if arguments.contains("--prune"),
+       let existing = try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil) {
+        for url in existing where url.pathExtension == DocumentPackage.fileExtension && !expected.contains(url.lastPathComponent) {
+            do {
+                try FileManager.default.removeItem(at: url)
+                print("Removed \(url.path)")
+            } catch {
+                fail("Could not remove \(url.path): \(error)")
+            }
+        }
+    }
     for (name, package) in examples {
         let url = directory.appendingPathComponent("\(name).\(DocumentPackage.fileExtension)")
         do {
@@ -481,6 +495,7 @@ case "assistant":
             switch entry.kind {
             case .user: print("> \(entry.text)")
             case .assistant: print(entry.text)
+            case .thought: print("  ~ thought\(entry.seconds.map { String(format: " %.0f s", $0) } ?? ""): \(entry.text.replacingOccurrences(of: "\n", with: " "))")
             case .action: print("  * \(entry.text)")
             case .problem, .signIn: print("  ! \(entry.text)")
             case .notice, .changes, .agents: print("  - \(entry.text)")
@@ -560,8 +575,15 @@ final class RehearsedTransport: AssistantTransport {
     func send(_ message: [String: Any]) {
         guard message["type"] as? String == "user" else { return }
         turns += 1
-        // The second message is left unanswered, so the picture shows an answer in progress.
-        guard turns == 1 else { return }
+        // The second message is left unanswered, so the picture shows an answer in progress:
+        // the model still thinking.
+        guard turns == 1 else {
+            DispatchQueue.main.async { [self] in
+                onMessage?(["type": "thinking"])
+                onMessage?(["type": "thought", "delta": "The person wants another look. I'll view the prototype at rest, then after a tap, and compare the caption's size with the card's title."])
+            }
+            return
+        }
         let answer = """
         ## What I changed
         The card now opens **a little slower** and settles without a bounce.
@@ -576,6 +598,8 @@ final class RehearsedTransport: AssistantTransport {
         """
         DispatchQueue.main.async { [self] in
             onMessage?(["type": "model", "model": "claude-opus-5-5"])
+            onMessage?(["type": "thinking"])
+            onMessage?(["type": "thought", "delta": "The card feels too bouncy. Lowering the spring's tension slows it, and a caption with a design tool lets the person tune its size."])
             onMessage?(["type": "tool_call", "id": "1", "name": "get_document", "input": [:]])
             onMessage?(["type": "tool_call", "id": "2", "name": "edit_document", "input": ["operations": [
                 ["op": "add_view", "kind": "text", "name": "Caption", "properties": ["text": "Hello", "x": 40, "y": 80]],

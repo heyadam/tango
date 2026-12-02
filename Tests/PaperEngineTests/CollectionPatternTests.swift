@@ -3,6 +3,7 @@ import Testing
 import PaperModel
 @testable import PaperEngine
 @testable import PaperGallery
+import PaperFixtures
 
 private func copies(_ runtime: Runtime, _ id: LayerID) -> [ResolvedLayer] {
     var found: [ResolvedLayer] = []
@@ -29,10 +30,10 @@ private func drag(_ runtime: Runtime, from: Point2, to: Point2, frames: Int = 10
 /// A vertical page of horizontal carousels: the direction a drag starts in picks the one
 /// that scrolls, and taps still reach the cards (spec 7.2, 7.11).
 @Suite struct NestedScrollTests {
-    typealias Nested = SampleDocuments.NestedScroll
+    typealias Nested = Fixtures.NestedScroll
 
     func run() -> (Runtime, Nested) {
-        let example = SampleDocuments.nestedScroll()
+        let example = Fixtures.nestedScroll()
         let runtime = Runtime(document: example.document)
         runtime.advance(seconds: 0.1)
         return (runtime, example)
@@ -119,10 +120,10 @@ private func drag(_ runtime: Runtime, from: Point2, to: Point2, frames: Int = 10
 
 /// A photo grid you choose from (spec 7.11): one repeated view, a mode, and a count.
 @Suite struct PhotoSelectionTests {
-    typealias Photos = SampleDocuments.PhotoSelection
+    typealias Photos = Fixtures.PhotoSelection
 
     func run() -> (Runtime, Photos) {
-        let example = SampleDocuments.photoSelection()
+        let example = Fixtures.photoSelection()
         let runtime = Runtime(document: example.document)
         runtime.advance(seconds: 0.2)
         return (runtime, example)

@@ -3,6 +3,7 @@ import Testing
 import PaperModel
 @testable import PaperEngine
 @testable import PaperGallery
+import PaperFixtures
 
 @Suite struct LoopTests {
     typealias Builder = SampleDocuments.Builder
@@ -126,10 +127,10 @@ import PaperModel
     }
 
     @Test func layersInsideARepeatedGroupRepeatWithIt() {
-        let example = SampleDocuments.people()
+        let example = Fixtures.people()
         let runtime = Runtime(document: example.document)
         runtime.advance(seconds: 0.1)
-        typealias People = SampleDocuments.People
+        typealias People = Fixtures.People
 
         let rows = instances(runtime, example.row)
         let titles = instances(runtime, example.title)
@@ -143,10 +144,10 @@ import PaperModel
     }
 
     @Test func tappingARepeatedLayerIdentifiesWhichOne() {
-        let example = SampleDocuments.people()
+        let example = Fixtures.people()
         let runtime = Runtime(document: example.document)
         runtime.advance(seconds: 0.1)
-        typealias People = SampleDocuments.People
+        typealias People = Fixtures.People
         func header() -> String { runtime.resolved.find(example.header)!.value(.text).textValue }
         func fills() -> [ColorValue] { instances(runtime, example.row).map { $0.value(.fill).colorValue } }
         #expect(header() == "Ada")
@@ -169,7 +170,7 @@ import PaperModel
     }
 
     @Test func theListFollowsItsDataWhileRunning() {
-        let example = SampleDocuments.people()
+        let example = Fixtures.people()
         let runtime = Runtime(document: example.document)
         runtime.advance(seconds: 0.1)
         var edited = example.document

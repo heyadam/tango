@@ -219,6 +219,8 @@ private struct APIKeyRow: View {
     let keys: AIKeys
     let account: String
     var prompt = "Paste API key"
+    /// Called after the key is saved or removed here.
+    var changed: (() -> Void)?
     @State private var entry = ""
     @State private var problem: String?
 
@@ -233,6 +235,7 @@ private struct APIKeyRow: View {
                         do {
                             try keys.remove(account: account)
                             problem = nil
+                            changed?()
                         } catch {
                             problem = error.localizedDescription
                         }
@@ -259,6 +262,7 @@ private struct APIKeyRow: View {
             try keys.set(entry, account: account)
             entry = ""
             problem = nil
+            changed?()
         } catch {
             problem = error.localizedDescription
         }
@@ -270,6 +274,8 @@ struct LocalModelsSection: View {
     let keys: AIKeys
     @AppStorage(AssistantSettings.localURLKey) private var address = AssistantSettings.localPresets[0].url
     @AppStorage(AssistantSettings.localSeesPicturesKey) private var seesPictures = false
+    @AppStorage(AssistantSettings.localFullPromptKey) private var fullPrompt = false
+    @AppStorage(AssistantSettings.localKeyServerKey) private var keyServer = ""
     @AppStorage(AssistantSettings.localModelsKey) private var listed = ""
     @State private var checking = false
     @State private var connecting: Task<Void, Never>?
@@ -282,7 +288,7 @@ struct LocalModelsSection: View {
     /// The app whose usual address is the one entered, or Other.
     private var server: Binding<String> {
         Binding(
-            get: { AssistantSettings.localPresets.first { $0.url == address }?.name ?? Self.other },
+            get: { AssistantSettings.preset(for: address) ?? Self.other },
             set: { name in
                 guard let preset = AssistantSettings.localPresets.first(where: { $0.name == name }) else { return }
                 address = preset.url
@@ -305,7 +311,29 @@ struct LocalModelsSection: View {
                     .frame(maxWidth: 260)
                     .onSubmit(connect)
             }
-            APIKeyRow(keys: keys, account: AIKeys.local, prompt: "Optional")
+            // A key typed here goes to whichever server is set.
+            APIKeyRow(keys: keys, account: AIKeys.local, prompt: "Optional") { keyServer = "" }
+            if !keyServer.isEmpty, keys.hints[AIKeys.local] != nil {
+                Text("Taken from oMLX: sent only to \(keyServer).")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            if server.wrappedValue == "oMLX", keys.hints[AIKeys.local] == nil, let omlx = OMLXSettings.read(), let key = omlx.key {
+                LabeledContent {
+                    Button("Use oMLX's Key") {
+                        do {
+                            try keys.set(key, account: AIKeys.local)
+                            // Tied to oMLX, so another server set later is not sent it.
+                            keyServer = omlx.url
+                            connect()
+                        } catch {
+                            problem = error.localizedDescription
+                        }
+                    }
+                } label: {
+                    Text("oMLX asks for a key")
+                    Text("Read from oMLX's settings on this Mac")
+                }
+            }
             LabeledContent("Models") {
                 HStack {
                     if checking {
@@ -321,6 +349,10 @@ struct LocalModelsSection: View {
                 Text(problem).font(.caption).foregroundStyle(.red)
             }
             Toggle("Send pictures to local models", isOn: $seesPictures)
+            Toggle(isOn: $fullPrompt) {
+                Text("Send the full instructions")
+                Text("For new chats. Off, local models get shorter instructions without shaders, scenes, design tools or the component shelf, and start answering much sooner.")
+            }
         } header: {
             ProviderHeader("Local Models", status: models.isEmpty ? .off("Not connected") : .ready("Ready"))
         } footer: {
@@ -354,7 +386,7 @@ struct LocalModelsSection: View {
             // The spinner stops when this check ends, unless a newer one replaced it.
             defer { if !Task.isCancelled { checking = false } }
             do {
-                let found = try await ChatTransport.models(base: base, key: keys.key(account: AIKeys.local))
+                let found = try await ChatTransport.models(base: base, key: AssistantSettings.localKey(for: base, keys: keys))
                 // Still the address that was asked: an answer for an earlier one is not this one's.
                 guard AssistantSettings.url(from: address) == base else { return }
                 listed = found.joined(separator: "\n")

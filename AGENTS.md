@@ -13,9 +13,11 @@ xcodebuild -project Tango.xcodeproj -scheme Tango -configuration Debug -derivedD
 open build/Build/Products/Debug/Tango.app
 
 # the iOS player, in the simulator (after touching anything it links: swift test never compiles its UIKit code)
-xcodebuild -project Tango.xcodeproj -scheme TangoPlayer -destination 'platform=iOS Simulator,name=iPhone 17 Pro,OS=27.0' -derivedDataPath build build
+xcodebuild -project Tango.xcodeproj -scheme TangoPlayer -destination 'platform=iOS Simulator,name=iPhone 18 Pro,OS=27.2' -derivedDataPath build build
 scripts/player-shots.sh [gallery id…]   # its pictures beside the Mac's, in build/player-shots
 ```
+
+The player runs only on an **iPhone 18 Pro with iOS 27.2** (`OS=27.2`). The older iOS 27.0 simulators (the iPhone 17 Pro among them) carry a beta runtime whose FoundationModels lacks symbols the 27.2 SDK links, so the app builds there and then aborts at launch with "Symbol not found". Never build, install or launch on them.
 
 CI (`.github/workflows/ci.yml`) runs `swift test` and the `TangoPlayer` simulator build on every pull request and push to `main`. Releases (a signed, notarized DMG on GitHub, from a `v*` tag) are `scripts/release.sh` and `.github/workflows/release.yml`; `RELEASING.md` has the steps and the signing setup. Hardened runtime is on in Release only, so a new device capability needs its entitlement in `project.yml`.
 
@@ -26,7 +28,7 @@ Requires Xcode 27 / Swift 6.4 / macOS 27 (the iPhone player iOS 27) with its Met
 `papertool` drives the same code without showing a window:
 
 ```bash
-swift run papertool examples Examples              # rewrite the example documents from code
+swift run papertool examples Examples [--prune]    # rewrite the example documents from code (--prune drops ones no longer in the gallery)
 swift run papertool sample-video Sources/PaperGallery/Media/Sunset.mov   # the clip the Video Scrubbing pattern plays
 swift run papertool viewer <doc> out.png [--tap x,y] [--seconds t]
 swift run papertool record <doc> out.mov [--tap x,y] [--seconds t] [--no-touches] [--replay '<interact_prototype steps as JSON>']
@@ -42,7 +44,7 @@ swift run papertool extension export-component <doc> <component> <folder> | wind
 
 Every command takes `--extensions <folder>`, which keeps installed extensions there instead of in the app's own folder. Use it whenever you install one to try something: without it `extension install` changes what the person's app has.
 
-`<doc>` is a `.tango` path, `empty`, or a gallery id (`Gallery.items`): `card`, `signin`, `search`, `people`, `live`, `controls`, `camera`, `sheet`, `list`, `header`, `swipe`, `pinch`, `hover`, `aurora`, `lens`, `carousels`, `photos`, `video`, `flow`, `morph`, `kit`, `chat`, `snow`, `stocks`, `product`, `forecast`, `ski`, `glass`, `espresso`, `pomodoro`, `boarding`, `splitbill`, `thermostat`, `flashcards`, `habit`, `eq`, `booking`, `holdpay`.
+`<doc>` is a `.tango` path, `empty`, or a gallery id (`Gallery.items`): `chat`, `recipe`, `player`, `holo`, `forecast`, `card`, `kit`, `flow`, `header`, `pinch`, `video`, `product`.
 
 ## Layout
 
@@ -53,11 +55,13 @@ PaperModel  <-  PaperEngine  <-  PaperRender  <-  PaperHost  <-  PaperEditor  <-
                                                              <-  PaperPlayer  <-  Player   (iOS)
 PaperModel  <-  PaperLink        (PaperEditor sends with it, PaperPlayer receives)
 PaperEngine <-  PaperGallery     (PaperEditor, PaperPlayer and papertool; never PaperRender or PaperHost)
+PaperGallery <- PaperFixtures    (test targets only)
 ```
 
 - **PaperModel** — values and documents, no UI imports. `Value`/`PortType`, `Layer`/`LayerProperty`/`ViewType`/`ViewInput`, `Graph`/`PatchNode`/`Connection`/`GraphComment`, `ComponentDefinition`, `Document` (with `normalize` and the version 2 upgrade), `DocumentPackage` (the `.tango` package: `document.json` plus `assets/` and `extensions/`), `ExtensionManifest` and `PaperExtension` (an extension as its files).
 - **PaperEngine** — runs a document. `PatchDefinition` + `StandardPatches`, `PatchRegistry`, `Runtime`, `ResolvedLayer` + `Layout`, `ComponentExpansion`, `Script` (JavaScript patches), `Icons`, `SVGPath`, `Fonts` and `MediaPatches` (icons, fonts and photos from outside: see "Icons, fonts and photos" in `docs/rendering.md`; `Catalogs/` holds what ships of them), `ControlPatches` (the controls a design tool is made of, `ControlRange`), `ShaderSource` (reads a shader view's source; no Metal), `Extension` (`ExtensionSet`, what extensions add to the registry, `ExtensionLog`) and `Drawing` (`DrawCommand`, `ViewPainter`).
-- **PaperGallery** — what ships built in code on top of the engine, kept out of it so an example edited does not rebuild everything that imports the engine. `ComponentLibrary` (`Library/`: the iOS shelf, its tokens in `SystemStyle`, `ViewTemplate`, the glass shader, and `ReferenceCase`/`ReferenceMotion`, our side of the SwiftUI rig), `Samples` and `Patterns` (the example documents, `SampleDocuments.Builder`, `ExampleStyle`, every `*Sample.swift`, and the `Gallery` catalog that lists them; `Media/` holds the one clip an example plays, found through this target's `Bundle.module`). Isolation-free and compiles for iOS like the engine. The engine knows nothing of it (an extension's shelf is the engine's `ComponentShelf`); `PaperRender` and `PaperHost` must not depend on it.
+- **PaperGallery** — what ships built in code on top of the engine, kept out of it so an example edited does not rebuild everything that imports the engine. `ComponentLibrary` (`Library/`: the iOS shelf, its tokens in `SystemStyle`, `ViewTemplate`, the glass shader, and `ReferenceCase`/`ReferenceMotion`, our side of the SwiftUI rig), `Builder.swift` (`SampleDocuments.Builder`), `ExampleStyle.swift`, `Gallery.swift` (`GalleryItem` and `Gallery.items`), and one `*Sample.swift` per shipped example (`Media/` holds the one clip an example plays, found through this target's `Bundle.module`). Isolation-free and compiles for iOS like the engine. The engine knows nothing of it (an extension's shelf is the engine's `ComponentShelf`); `PaperRender` and `PaperHost` must not depend on it.
+- **PaperFixtures** — isolation-free test-only target (`Sources/PaperFixtures/`) holding `Fixtures.*` builders for engine and editor behaviours that no longer ship as gallery items (`controls`, `scrollingList`, `people`, `liveList`, `signIn`, `swipeMenu`, `sheet`, `camera`, `hoverButton`, `shaderLens`, `shaderBackground`, `nestedScroll`, `photoSelection`). Only test targets depend on it.
 - **PaperRender** — `LayerRenderer`: a resolved layer tree to a `CALayer` tree. `ShaderCompiler` and `ShaderSurface` (`ShaderRenderer.swift`): Metal for shader views. `SceneRendering`, `SceneSurface` (`SceneRenderer.swift`) and `SceneModels`: Metal for scene views, with ray tracing. `DrawingRasterizer`: what an extension's view drew, as a picture. `VideoStills` and `VideoPlayer` (`VideoRenderer.swift`): AVFoundation for video views.
 - **PaperHost** — what anything that hosts a running prototype does that is not a view, so it is written once: `PrototypeNetwork` (a Network Request patch's request as a `URLRequest`, the guarded session, sending), `PictureStore` (the pictures a prototype shows by name: assets decoded once, fetched and made ones kept, `ExtensionImages`), `VideoFiles`, `Viewport` (where a screen goes in the view that shows it), `WebAssets` (Material glyphs and Google fonts fetched and cached, and `WebAssetClient`, which hands them to a renderer), and `PrototypeHost`, which owns a `Runtime`, a `LayerRenderer` and all of those for a view that only forwards touches and frames: the player's `PlayerView`, the Mac's `ViewerView` (which adds the mouse, keys, display link, recording, replays, `DeviceServices` and the person's keys through `handlesAI` and `forwardsRequest`) and `ViewerSnapshot` (no view at all). The Mac's Viewer and Canvas use the rest; a host service a second host needs moves here from `PaperEditor`, it is not copied. AppKit only behind `canImport`.
 - **PaperLink** — the wire between the Mac and a phone: `LinkMessage`, `LinkFrame`, `LinkOutbox` and `LinkInbox`, `LinkKey`, and the sockets (`LinkTransport.swift`). It knows documents, never the engine. No default isolation.

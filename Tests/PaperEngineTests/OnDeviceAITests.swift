@@ -92,12 +92,14 @@ extension AITests {
         #expect(out(runtime, ai, "loading") == .bool(false))
         #expect(out(runtime, ai, "done").pulseValue)
 
-        // A failure says why and keeps the last object.
+        // Asking again starts from an empty object, as Generate Text starts from empty text,
+        // so the last answer is not shown as this one's; a failure says why.
         tap(runtime)
+        #expect(out(runtime, ai, "object") == .object([:]))
         runtime.update(ai: sent.value[1].id, .failed("Declined"))
         runtime.tick(dt: frame)
         #expect(out(runtime, ai, "failed").pulseValue && out(runtime, ai, "error") == .text("Declined"))
-        #expect(out(runtime, ai, "object").value(atPath: "minutes") == .number(4))
+        #expect(out(runtime, ai, "object") == .object([:]))
     }
 
     @Test func anObjectNeedsAPromptOrAPicture() {

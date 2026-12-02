@@ -13,7 +13,7 @@ import SwiftUI
 struct WelcomeView: View {
     static let windowID = "welcome"
     /// Shown on the right while nothing has been opened yet.
-    static let featuredExamples = ["player", "weather", "holo", "card", "flow"]
+    static let featuredExamples = ["player", "forecast", "holo", "card", "flow"]
 
     @Environment(\.dismissWindow) private var dismissWindow
     @Environment(\.openWindow) private var openWindow

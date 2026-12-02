@@ -95,8 +95,7 @@ struct GalleryView: View {
 private extension GalleryItem.Section {
     var blurb: String {
         switch self {
-        case .showcase: "Finished-looking prototypes: shaders, glass and motion working together."
-        case .examples: "Whole prototypes to explore and take apart."
+        case .showcase: "Finished-looking prototypes: shaders, glass, 3D, AI and motion working together."
         case .patterns: "One reusable solution each. Copy the views and patches into your own work."
         }
     }

@@ -11,7 +11,7 @@
    - Run `swift test` after every change.
    - If you touched `PaperModel`, `PaperEngine`, `PaperRender`, `PaperHost`, `PaperLink`, or `PaperPlayer`, also verify the iOS player builds:
      ```bash
-     xcodebuild -project Tango.xcodeproj -scheme TangoPlayer -destination 'platform=iOS Simulator,name=iPhone 17 Pro,OS=27.0' -derivedDataPath build build
+     xcodebuild -project Tango.xcodeproj -scheme TangoPlayer -destination 'platform=iOS Simulator,name=iPhone 18 Pro,OS=27.2' -derivedDataPath build build
      ```
    - If you modified `Package.swift` or `project.yml`, run `xcodegen generate` and verify both `Tango` and `TangoPlayer` schemes build.
    - Add regression tests for every bug or security fix.

@@ -3,6 +3,7 @@ import Foundation
 import Testing
 import PaperEngine
 import PaperGallery
+import PaperFixtures
 import PaperModel
 import PaperRender
 @testable import PaperEditor
@@ -86,7 +87,7 @@ import PaperRender
         #expect(pictures.count == 2)
         #expect(pictures[0] != pictures[1])
 
-        let hover = SampleDocuments.hoverButton().document
+        let hover = Fixtures.hoverButton().document
         let hovered = ViewerSnapshot.bitmaps(of: hover, steps: [.look, .hover(Point2(x: 201, y: 518)), .wait(1), .look])
             .compactMap { $0.representation(using: .png, properties: [:]) }
         #expect(hovered[0] != hovered[1])

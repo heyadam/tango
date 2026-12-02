@@ -3,6 +3,7 @@ import Testing
 import PaperModel
 @testable import PaperEngine
 @testable import PaperGallery
+import PaperFixtures
 
 /// Shader views (spec 7.8): what the source declares, and how values reach it.
 @Suite struct ShaderTests {
@@ -164,7 +165,7 @@ import PaperModel
     }
 
     @Test func theLensFollowsAFinger() throws {
-        let example = SampleDocuments.shaderLens()
+        let example = Fixtures.shaderLens()
         let runtime = Runtime(document: example.document)
         runtime.tick(dt: frame)
         #expect(runtime.resolved.find(example.lens)?.shader?.values["amount"]?.numberValue == 0)
@@ -181,7 +182,7 @@ import PaperModel
     }
 
     @Test func theAuroraFlaresWhenItsCardIsTapped() throws {
-        let example = SampleDocuments.shaderBackground()
+        let example = Fixtures.shaderBackground()
         let runtime = Runtime(document: example.document)
         runtime.tick(dt: frame)
         runtime.send(.touchDown(Point2(x: 195, y: 700)))

@@ -27,6 +27,8 @@ final class ViewerPanelController: NSObject, NSWindowDelegate {
     private let ownMirror: TouchMirror?
     /// Slots that came or went during a recording, to show once it is over.
     private var waitingSlots: [ViewerSlot]?
+    /// Whether the title bar last measured with its Tools button.
+    private var titleShowsTools: Bool?
     /// Whether the design tools are asked for; a movie keeps its size, so a change waits
     /// for the recording to end.
     private var wantsTools = false
@@ -62,7 +64,7 @@ final class ViewerPanelController: NSObject, NSWindowDelegate {
         viewer.usesDevice = live
         let mirror = live ? store.viewerDeck.mirror : TouchMirror()
         ownMirror = live ? nil : mirror
-        deck = ViewerDeckView(documentViewer: viewer, mirror: mirror)
+        deck = ViewerDeckView(documentViewer: viewer, documentStore: store, mirror: mirror)
         deck.sendsRequests = live
         deck.keyLookup = keys?.lookup
         row = ViewerRowView(deck: deck, tools: NSHostingView(rootView: ToolsPanelView(store: store)))
@@ -83,12 +85,14 @@ final class ViewerPanelController: NSObject, NSWindowDelegate {
         panel.delegate = self
         deck.onShapeChange = { [weak self] in self?.fit() }
         deck.onClose = { [weak store] id in store?.viewerDeck.close(id: id) }
+        deck.onBottomToolsResize = { [weak self] height in self?.resizeBottomTools(to: height) }
+        row.onToolsWidthChange = { [weak self] width in self?.resizeSideTools(to: width) }
 
         // Restart sits in the title bar, as a standard accessory.
         let restart = NSHostingView(rootView: ViewerTitleControls(store: store) { [weak self] in
             self?.toggleRecording()
         })
-        restart.frame.size = restart.fittingSize
+        restart.frame.size = titleControlsSize(restart)
         let accessory = NSTitlebarAccessoryViewController()
         accessory.view = restart
         accessory.layoutAttribute = .trailing
@@ -104,7 +108,6 @@ final class ViewerPanelController: NSObject, NSWindowDelegate {
         viewer.update(document: document, restartToken: restartToken)
         viewer.highlightedLayers = highlight
         wantsTools = tools
-        if !viewer.isRecording { applyTools() }
         let size = document.screen.value(.size).sizeValue
         if size != artboardSize, size.width > 0, size.height > 0 {
             artboardSize = size
@@ -116,18 +119,79 @@ final class ViewerPanelController: NSObject, NSWindowDelegate {
         } else {
             waitingSlots = nil
             setSlots(slots)
+            applyTools()
+        }
+        // The title bar's Tools button comes and goes with the controls; re-measure only then
+        // (the slots re-measure it themselves), not on every edit.
+        let hasTools = ToolsPanelView.hasAnyControls(store)
+        if hasTools != titleShowsTools {
+            titleShowsTools = hasTools
+            refreshTitleControls()
         }
         wantsShown = shown
         syncVisibility()
     }
 
-    /// Shows or hides the design tools as asked. The column comes and goes to the right;
-    /// the prototype keeps its size.
+    /// Shows or hides the design tools modularly: on the right side for a single prototype,
+    /// or along the bottom of each prototype when comparing variations. Every prototype keeps
+    /// its size.
     private func applyTools() {
-        guard wantsTools != row.showsTools else { return }
-        row.showsTools = wantsTools
+        let multi = !deck.slotIDs.isEmpty
+        let side = wantsTools && !multi
+        let bottom = wantsTools && multi
+        guard side != row.showsTools || bottom != deck.showsBottomTools else { return }
+        row.showsTools = side
+        deck.showsBottomTools = bottom
         fit()
         keepFrame()
+    }
+
+    /// Resizes the right-side tools column while keeping the right edge anchored so the
+    /// divider tracks the pointer directly and the prototype keeps its exact size.
+    private func resizeSideTools(to width: CGFloat) {
+        let clamped = min(max(width.rounded(), ViewerRowView.minToolsWidth), ViewerRowView.maxToolsWidth)
+        guard clamped != row.currentToolsWidth else { return }
+        let rightEdge = panel.frame.maxX
+        let topEdge = panel.frame.maxY
+        row.currentToolsWidth = clamped
+        applyLimits()
+        let content = row.contentSize(prototypeHeight: prototypeHeight)
+        var frame = panel.frameRect(forContentRect: NSRect(origin: .zero, size: content))
+        frame.origin = NSPoint(x: rightEdge - frame.width, y: topEdge - frame.height)
+        panel.setFrame(frame, display: true)
+        if let host { keepOnScreen(near: host) }
+        keepFrame()
+    }
+
+    /// Resizes the bottom tools trays across all variation cells while keeping the bottom
+    /// edge anchored so the divider tracks the pointer directly.
+    private func resizeBottomTools(to height: CGFloat) {
+        let clamped = min(max(height.rounded(), ViewerDeckView.minBottomToolsHeight), ViewerDeckView.maxBottomToolsHeight)
+        guard clamped != deck.currentBottomToolsHeight else { return }
+        let origin = panel.frame.origin
+        deck.currentBottomToolsHeight = clamped
+        applyLimits()
+        let content = row.contentSize(prototypeHeight: prototypeHeight)
+        var frame = panel.frameRect(forContentRect: NSRect(origin: .zero, size: content))
+        frame.origin = origin
+        panel.setFrame(frame, display: true)
+        if let host { keepOnScreen(near: host) }
+    }
+
+    private func refreshTitleControls() {
+        DispatchQueue.main.async { [weak self] in
+            guard let self, let controls = self.titleControls else { return }
+            let size = self.titleControlsSize(controls)
+            if controls.frame.size != size { controls.frame.size = size }
+        }
+    }
+
+    /// As wide as the controls need and as tall as the title bar, so they sit on its middle
+    /// line with the window buttons and the title (a shorter view is pinned to its bottom).
+    private func titleControlsSize(_ controls: NSView) -> NSSize {
+        let fitting = controls.fittingSize
+        let bar = panel.frame.height - panel.contentLayoutRect.height
+        return NSSize(width: fitting.width, height: max(bar, fitting.height))
     }
 
     /// Grows or shrinks the window to the deck's slots. Every prototype keeps its height,
@@ -142,13 +206,13 @@ final class ViewerPanelController: NSObject, NSWindowDelegate {
             self.soloHeight = nil
             prototypeHeight = soloHeight
         }
+        // Keep tools placement modular as slots join or leave before fitting.
+        let multi = !deck.slotIDs.isEmpty
+        row.showsTools = wantsTools && !multi
+        deck.showsBottomTools = wantsTools && multi
         fit()
         keepFrame()
-        // The mirror switch comes and goes with the slots.
-        DispatchQueue.main.async { [weak self] in
-            guard let controls = self?.titleControls else { return }
-            controls.frame.size = controls.fittingSize
-        }
+        refreshTitleControls()
     }
 
     /// Starts a recording, or stops the one in progress and asks where to keep it.
@@ -382,18 +446,46 @@ final class ViewerPanelController: NSObject, NSWindowDelegate {
 
     func windowDidMove(_ notification: Notification) { keepFrame() }
 
-    /// The row's width follows from its height, so a drag of either edge resizes both:
-    /// whichever the person moved more decides.
+    /// The row's width follows from its height, so a drag of either edge resizes both.
     func windowWillResize(_ sender: NSWindow, to frameSize: NSSize) -> NSSize {
         let current = sender.frame.size
         let proposed = sender.contentRect(forFrameRect: NSRect(origin: .zero, size: frameSize)).size
-        let wider = abs(frameSize.width - current.width) > abs(frameSize.height - current.height)
-        let asked = wider
-            ? row.prototypeHeight(forContentWidth: proposed.width)
-            : row.prototypeHeight(forContentHeight: proposed.height)
+        // Which edges this drag moves, kept for the whole drag: deciding afresh on every
+        // event by which moved more flips between the two on a corner, and the window
+        // jitters between the two sizes they give.
+        if frameSize.width != current.width { resizeAxes.insert(.width) }
+        if frameSize.height != current.height { resizeAxes.insert(.height) }
+        let byWidth = row.prototypeHeight(forContentWidth: proposed.width)
+        let byHeight = row.prototypeHeight(forContentHeight: proposed.height)
+        let asked = Self.prototypeHeight(byWidth: byWidth, byHeight: byHeight, axes: resizeAxes)
         let height = max(asked, Self.narrowest / max(deck.documentShape, 0.01))
         return sender.frameRect(forContentRect: NSRect(origin: .zero, size: row.contentSize(prototypeHeight: height))).size
     }
+
+    /// The edges a resize drag moves.
+    struct ResizeAxes: OptionSet {
+        let rawValue: Int
+        static let width = ResizeAxes(rawValue: 1)
+        static let height = ResizeAxes(rawValue: 2)
+    }
+
+    private var resizeAxes: ResizeAxes = []
+
+    /// The prototype height a resize asks for. A side edge follows the width, a top or
+    /// bottom edge the height, and a corner whichever reaches the pointer: the larger, so
+    /// the size changes smoothly as the pointer crosses the screen's diagonal.
+    static func prototypeHeight(byWidth: CGFloat, byHeight: CGFloat, axes: ResizeAxes) -> CGFloat {
+        switch axes {
+        case .width: byWidth
+        case .height: byHeight
+        case []: byHeight
+        default: max(byWidth, byHeight)
+        }
+    }
+
+    func windowWillStartLiveResize(_ notification: Notification) { resizeAxes = [] }
+
+    func windowDidEndLiveResize(_ notification: Notification) { resizeAxes = [] }
 
     func windowDidResize(_ notification: Notification) {
         prototypeHeight = row.prototypeHeight(forContentHeight: panel.contentRect(forFrameRect: panel.frame).height)
@@ -437,14 +529,29 @@ final class ViewerPanelController: NSObject, NSWindowDelegate {
 }
 
 /// What the Viewer window holds: the row of prototypes, and to its right the design tools
-/// (`ToolsPanelView`) while there are any and they are shown. The size math goes through
-/// here, so the window fits both.
+/// (`ToolsPanelView`) while viewing a single prototype with tools shown. When viewing
+/// multiple prototypes in a variation deck, each cell hosts its own tools at the bottom
+/// instead. All size math goes through here so every prototype keeps its size.
 final class ViewerRowView: NSView {
     let deck: ViewerDeckView
     let tools: NSView
-    /// A hairline between the prototypes and the tools, as a split view draws one.
-    private let divider = NSBox()
+    /// An interactive hairline between the prototype and the right-side tools column.
+    private let divider = ToolsResizeDivider(axis: .vertical)
     static let toolsWidth: CGFloat = 280
+    static let minToolsWidth: CGFloat = 240
+    static let maxToolsWidth: CGFloat = 420
+
+    var onToolsWidthChange: ((CGFloat) -> Void)?
+
+    /// Current width of the right-side tools column when `showsTools` is on.
+    var currentToolsWidth: CGFloat = ViewerRowView.toolsWidth {
+        didSet {
+            let clamped = min(max(currentToolsWidth.rounded(), Self.minToolsWidth), Self.maxToolsWidth)
+            if currentToolsWidth != clamped { currentToolsWidth = clamped }
+            guard currentToolsWidth != oldValue else { return }
+            place()
+        }
+    }
 
     var showsTools = false {
         didSet {
@@ -454,15 +561,21 @@ final class ViewerRowView: NSView {
         }
     }
 
-    private var toolsWidth: CGFloat { showsTools ? Self.toolsWidth : 0 }
+    private var activeToolsWidth: CGFloat { showsTools ? currentToolsWidth : 0 }
 
     init(deck: ViewerDeckView, tools: NSView) {
         self.deck = deck
         self.tools = tools
         super.init(frame: .zero)
         tools.isHidden = true
-        divider.boxType = .separator
         divider.isHidden = true
+        divider.onDrag = { [weak self] delta in
+            guard let self else { return }
+            // Dragging the divider left widens the right-side tools column.
+            let next = min(max((self.currentToolsWidth - delta).rounded(), Self.minToolsWidth), Self.maxToolsWidth)
+            guard next != self.currentToolsWidth else { return }
+            self.onToolsWidthChange?(next)
+        }
         addSubview(deck)
         addSubview(tools)
         addSubview(divider)
@@ -473,12 +586,12 @@ final class ViewerRowView: NSView {
 
     func contentSize(prototypeHeight height: CGFloat) -> NSSize {
         let size = deck.contentSize(prototypeHeight: height)
-        return NSSize(width: size.width + toolsWidth, height: size.height)
+        return NSSize(width: size.width + activeToolsWidth, height: size.height)
     }
 
     func prototypeHeight(forContentHeight height: CGFloat) -> CGFloat { deck.prototypeHeight(forContentHeight: height) }
 
-    func prototypeHeight(forContentWidth width: CGFloat) -> CGFloat { deck.prototypeHeight(forContentWidth: width - toolsWidth) }
+    func prototypeHeight(forContentWidth width: CGFloat) -> CGFloat { deck.prototypeHeight(forContentWidth: width - activeToolsWidth) }
 
     // Placed as soon as the window resizes, as the deck was when it filled the window.
     override func resizeSubviews(withOldSize oldSize: NSSize) { place() }
@@ -489,15 +602,97 @@ final class ViewerRowView: NSView {
     }
 
     private func place() {
-        let width = max(bounds.width - toolsWidth, 1)
+        let width = max(bounds.width - activeToolsWidth, 1)
         deck.frame = NSRect(x: 0, y: 0, width: width, height: bounds.height)
-        tools.frame = NSRect(x: width, y: 0, width: toolsWidth, height: bounds.height)
-        divider.frame = NSRect(x: width, y: 0, width: 1, height: bounds.height)
+        tools.frame = NSRect(x: width, y: 0, width: activeToolsWidth, height: bounds.height)
+        let hit = ToolsResizeDivider.hitThickness
+        divider.frame = NSRect(x: width - hit / 2, y: 0, width: hit, height: bounds.height)
     }
 }
 
-/// The controls in the Viewer's title bar: record and restart, and while it shows several
-/// prototypes, whether a touch on one is mirrored to the others.
+/// Interactive split hairline for resizing the Viewer's side tools column or bottom tools tray.
+/// Renders a crisp 1 pt separator inside a wider pointer hit strip and highlights subtly on hover/drag.
+final class ToolsResizeDivider: NSView {
+    enum Axis { case vertical, horizontal }
+
+    static let hitThickness: CGFloat = 7
+    let axis: Axis
+    var onDrag: ((CGFloat) -> Void)?
+
+    private var hovered = false { didSet { if hovered != oldValue { needsDisplay = true } } }
+    private var dragging = false { didSet { if dragging != oldValue { needsDisplay = true } } }
+    private var tracking: NSTrackingArea?
+
+    init(axis: Axis) {
+        self.axis = axis
+        super.init(frame: .zero)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if let tracking { removeTrackingArea(tracking) }
+        let area = NSTrackingArea(
+            rect: bounds,
+            options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect, .cursorUpdate],
+            owner: self, userInfo: nil
+        )
+        addTrackingArea(area)
+        tracking = area
+    }
+
+    override func cursorUpdate(with event: NSEvent) {
+        (axis == .vertical ? NSCursor.resizeLeftRight : NSCursor.resizeUpDown).set()
+    }
+
+    override func mouseEntered(with event: NSEvent) {
+        hovered = true
+        (axis == .vertical ? NSCursor.resizeLeftRight : NSCursor.resizeUpDown).set()
+    }
+
+    override func mouseExited(with event: NSEvent) {
+        hovered = false
+        if !dragging { NSCursor.arrow.set() }
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        guard let window else { return }
+        dragging = true
+        var last = NSEvent.mouseLocation
+        let cursor = axis == .vertical ? NSCursor.resizeLeftRight : NSCursor.resizeUpDown
+        cursor.push()
+        defer {
+            NSCursor.pop()
+            dragging = false
+        }
+        while let next = window.nextEvent(matching: [.leftMouseDragged, .leftMouseUp]) {
+            if next.type == .leftMouseUp { break }
+            let now = NSEvent.mouseLocation
+            let delta = axis == .vertical ? (now.x - last.x) : (now.y - last.y)
+            last = now
+            if delta != 0 { onDrag?(delta) }
+        }
+    }
+
+    override func draw(_ dirtyRect: NSRect) {
+        let color: NSColor = dragging
+            ? NSColor.controlAccentColor.withAlphaComponent(0.75)
+            : hovered
+                ? NSColor.controlAccentColor.withAlphaComponent(0.45)
+                : NSColor.separatorColor
+        let thickness: CGFloat = (hovered || dragging) ? 2 : 1
+        color.setFill()
+        if axis == .vertical {
+            NSRect(x: (bounds.width - thickness) / 2, y: 0, width: thickness, height: bounds.height).fill()
+        } else {
+            NSRect(x: 0, y: (bounds.height - thickness) / 2, width: bounds.width, height: thickness).fill()
+        }
+    }
+}
+
+/// The controls in the Viewer's title bar: mirror touches, tools toggle, record, and restart.
 struct ViewerTitleControls: View {
     let store: DocumentStore
     let toggleRecording: () -> Void
@@ -506,26 +701,44 @@ struct ViewerTitleControls: View {
     var body: some View {
         HStack(spacing: 10) {
             if !store.viewerDeck.slots.isEmpty {
-                Button("Mirror Touches", systemImage: mirrorsTouches ? "hand.tap.fill" : "hand.tap") {
+                Button {
                     mirrorsTouches.toggle()
                     if !mirrorsTouches { store.viewerDeck.mirror.letGo() }
-                }
+                } label: { icon("Mirror Touches", mirrorsTouches ? "hand.tap.fill" : "hand.tap") }
                 .foregroundStyle(mirrorsTouches ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
                 .help(mirrorsTouches
                     ? "Your touches on one prototype are mirrored to the others. Click to touch one at a time."
                     : "Mirror your touches on one prototype to the others")
             }
-            Button(store.isRecording ? "Stop Recording" : "Record", systemImage: store.isRecording ? "stop.circle.fill" : "record.circle") {
-                toggleRecording()
+            if ToolsPanelView.hasAnyControls(store) {
+                Button { store.showsTools.toggle() } label: {
+                    icon(store.showsTools ? "Hide Tools" : "Show Tools", "slider.horizontal.3")
+                }
+                .foregroundStyle(store.showsTools ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
+                .help(store.showsTools ? "Hide design tools" : "Show design tools")
+            }
+            Button { toggleRecording() } label: {
+                icon(store.isRecording ? "Stop Recording" : "Record", store.isRecording ? "stop.circle.fill" : "record.circle")
             }
             .foregroundStyle(store.isRecording ? AnyShapeStyle(.red) : AnyShapeStyle(.secondary))
             .help(store.isRecording ? "Stop and save the recording" : "Record the prototype as a movie")
-            Button("Restart", systemImage: "arrow.counterclockwise") { store.restartPrototype() }
+            Button { store.restartPrototype() } label: { icon("Restart", "arrow.counterclockwise") }
                 .help("Restart the prototype")
         }
         .labelStyle(.iconOnly)
         .buttonStyle(.borderless)
         .padding(.horizontal, 8)
+    }
+
+    /// A title bar icon in a square of its own, so symbols drawn at different heights
+    /// (the sliders, the circles) line up on their centres.
+    private func icon(_ title: String, _ symbol: String) -> some View {
+        Label {
+            Text(title)
+        } icon: {
+            Image(systemName: symbol)
+                .frame(width: 20, height: 20)
+        }
     }
 }
 

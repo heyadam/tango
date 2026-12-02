@@ -3,6 +3,7 @@ import Testing
 import PaperModel
 @testable import PaperEngine
 @testable import PaperGallery
+import PaperFixtures
 
 /// The gallery's prototypes (spec 7.11) do what their cards say.
 @Suite struct PatternTests {
@@ -45,7 +46,7 @@ import PaperModel
     }
 
     @Test func typingANameGreetsItAndWakesTheButton() {
-        let example = SampleDocuments.signIn()
+        let example = Fixtures.signIn()
         let runtime = Runtime(document: example.document)
         runtime.advance(seconds: 0.5)
         func greeting() -> String { runtime.resolved.find(example.greeting)!.value(.text).textValue }
@@ -64,49 +65,19 @@ import PaperModel
         #expect(!runtime.needsAnotherFrame)
     }
 
-    @Test func typingNarrowsTheListAndClearingBringsItBack() {
-        let example = SampleDocuments.searchList()
-        let runtime = Runtime(document: example.document)
-        runtime.advance(seconds: 0.1)
-        func rows() -> [String] {
-            var names: [String] = []
-            func walk(_ layer: ResolvedLayer) {
-                if layer.id == example.row { names.append(layer.children.first { $0.kind == .text }?.value(.text).textValue ?? "") }
-                layer.children.forEach(walk)
-            }
-            walk(runtime.resolved)
-            return names
-        }
-        #expect(rows() == SampleDocuments.SearchList.names)
-        runtime.send(.touchDown(Point2(x: 100, y: 166)))
-        runtime.tick(dt: frame)
-        runtime.send(.touchUp(Point2(x: 100, y: 166)))
-        runtime.tick(dt: frame)
-        runtime.send(.text("al"))
-        runtime.advance(seconds: 0.1)
-        #expect(rows() == ["Alan Turing", "Linus Torvalds"])
-        runtime.send(.text("zz"))
-        runtime.advance(seconds: 0.1)
-        #expect(rows().isEmpty)
-        for _ in 0..<4 { runtime.send(.deleteBackward) }
-        runtime.advance(seconds: 0.1)
-        #expect(rows().count == SampleDocuments.SearchList.names.count)
-        #expect(!runtime.needsAnotherFrame)
-    }
-
     @Test func aSwipeRevealsTheActionAndAnotherHidesIt() {
-        let example = SampleDocuments.swipeMenu()
+        let example = Fixtures.swipeMenu()
         let runtime = Runtime(document: example.document)
         runtime.tick(dt: frame)
         func x() -> Double { runtime.resolved.find(example.row)!.position.x }
-        #expect(x() == SampleDocuments.SwipeMenu.restX)
+        #expect(x() == Fixtures.SwipeMenu.restX)
         drag(runtime, from: Point2(x: 300, y: 180), to: Point2(x: 120, y: 180))
         runtime.advance(seconds: 1.5)
-        #expect(abs(x() - SampleDocuments.SwipeMenu.openX) < 0.5)
+        #expect(abs(x() - Fixtures.SwipeMenu.openX) < 0.5)
         // The row is still under the finger where it now sits.
         drag(runtime, from: Point2(x: 60, y: 180), to: Point2(x: 240, y: 180))
         runtime.advance(seconds: 1.5)
-        #expect(abs(x() - SampleDocuments.SwipeMenu.restX) < 0.5)
+        #expect(abs(x() - Fixtures.SwipeMenu.restX) < 0.5)
     }
 
     @Test func twoFingersMoveZoomAndTurnThePictureAtOnceAndLettingGoSpringsItBack() {
@@ -196,7 +167,7 @@ import PaperModel
     }
 
     @Test func aRestingPointerLiftsTheButton() {
-        let example = SampleDocuments.hoverButton()
+        let example = Fixtures.hoverButton()
         let runtime = Runtime(document: example.document)
         runtime.tick(dt: frame)
         func scale() -> Double { runtime.resolved.find(example.button)!.scale }

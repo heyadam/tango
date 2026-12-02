@@ -2,6 +2,7 @@ import AppKit
 import Testing
 import PaperEngine
 import PaperGallery
+import PaperFixtures
 @testable import PaperModel
 @testable import PaperEditor
 
@@ -10,11 +11,22 @@ import PaperGallery
 /// must be what the Patch Editor draws, or patches placed automatically overlap.
 @Suite struct PatchHeightTests {
     /// Views with published ports, scroll views, components and shaders, among others.
-    nonisolated static let examples = ["card", "list", "kit", "lens", "aurora", "flow", "people", "carousels"]
+    nonisolated static let examples = ["card", "list", "kit", "lens", "aurora", "flow", "people", "carousels", "recipe"]
+
+    private static func document(for id: String) throws -> DocumentPackage {
+        switch id {
+        case "list": return DocumentPackage(document: Fixtures.scrollingList().document)
+        case "lens": return DocumentPackage(document: Fixtures.shaderLens().document)
+        case "aurora": return DocumentPackage(document: Fixtures.shaderBackground().document)
+        case "people": return DocumentPackage(document: Fixtures.people().document)
+        case "carousels": return DocumentPackage(document: Fixtures.nestedScroll().document)
+        default: return try #require(Gallery.item(id)).package()
+        }
+    }
 
     @Test(arguments: examples)
     func theModelsHeightIsTheDrawnHeight(_ id: String) throws {
-        let store = DocumentStore(package: try #require(Gallery.item(id)).package())
+        let store = DocumentStore(package: try Self.document(for: id))
         let editor = PatchEditorView(store: store)
         var checked = 0
         for node in store.levelGraph.nodes {

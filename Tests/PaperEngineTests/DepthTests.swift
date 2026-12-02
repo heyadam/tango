@@ -3,6 +3,7 @@ import Testing
 import PaperModel
 @testable import PaperEngine
 @testable import PaperGallery
+import PaperFixtures
 
 @Suite struct LayoutTests {
     func box(_ name: String, _ width: Double, _ height: Double, _ extra: [LayerProperty: Value] = [:]) -> Layer {
@@ -71,9 +72,9 @@ import PaperModel
     }
 
     @Test func theListExampleAdaptsToItemCountAndWidth() {
-        let example = SampleDocuments.scrollingList()
+        let example = Fixtures.scrollingList()
         var document = example.document
-        typealias List = SampleDocuments.ScrollingList
+        typealias List = Fixtures.ScrollingList
         var tree = ResolvedLayer(document.screen).laidOut()
         // The list is a scroll view as tall as the screen below the header; its content is longer.
         #expect(tree.find(example.list)?.size == Size2(width: 402, height: 874 - List.top))
@@ -92,8 +93,8 @@ import PaperModel
 }
 
 @Suite struct ScrollTests {
-    func run() -> (Runtime, SampleDocuments.ScrollingList) {
-        let example = SampleDocuments.scrollingList()
+    func run() -> (Runtime, Fixtures.ScrollingList) {
+        let example = Fixtures.scrollingList()
         let runtime = Runtime(document: example.document)
         runtime.tick(dt: frame)
         return (runtime, example)
@@ -114,7 +115,7 @@ import PaperModel
         let (runtime, example) = run()
         // The scroll view stays where it is; its rows move inside it.
         func y() -> Double { runtime.resolved.find(example.rows[0])!.position.y }
-        #expect(runtime.resolved.find(example.list)!.position.y == SampleDocuments.ScrollingList.top)
+        #expect(runtime.resolved.find(example.list)!.position.y == Fixtures.ScrollingList.top)
         #expect(y() == 16)
         drag(runtime, by: -120, frames: 10)
         // The first ten points told a scroll from a tap; the content follows from there.
@@ -128,7 +129,7 @@ import PaperModel
         #expect(rested < afterRelease)
         #expect(runtime.needsAnotherFrame == false)
         #expect(y() == 16 + rested)
-        #expect(runtime.resolved.find(example.list)!.position.y == SampleDocuments.ScrollingList.top)
+        #expect(runtime.resolved.find(example.list)!.position.y == Fixtures.ScrollingList.top)
     }
 
     @Test func pullingPastTheTopRubberBandsAndSpringsBack() {
@@ -142,7 +143,7 @@ import PaperModel
 
     @Test func aFlingStopsAtTheEnd() {
         let (runtime, example) = run()
-        let low = ExampleStyle.device.height - SampleDocuments.ScrollingList.top - SampleDocuments.ScrollingList.contentHeight
+        let low = ExampleStyle.device.height - Fixtures.ScrollingList.top - Fixtures.ScrollingList.contentHeight
         for _ in 0..<4 {
             drag(runtime, by: -400, frames: 5)
             runtime.advance(seconds: 0.3)
@@ -152,7 +153,7 @@ import PaperModel
     }
 
     @Test func aTappableRowInsideTheScrollingListStillTaps() {
-        var example = SampleDocuments.scrollingList().document
+        var example = Fixtures.scrollingList().document
         let rowID = example.screen.flattened.first { $0.name == "Row 3" }!.id
         let touch = example.graph.add(.interaction(on: rowID))
         let picked = example.graph.add(PatchNode(kind: "switch"))
@@ -196,7 +197,7 @@ import PaperModel
     }
 
     @Test func theListExampleCarriesItsOffsetThroughAVariable() {
-        let example = SampleDocuments.scrollingList()
+        let example = Fixtures.scrollingList()
         let runtime = Runtime(document: example.document)
         runtime.tick(dt: frame)
         let header = example.document.screen.children[1].id

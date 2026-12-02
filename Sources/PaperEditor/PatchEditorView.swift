@@ -714,29 +714,48 @@ public final class PatchEditorView: NSView, NSTextFieldDelegate {
                 lengths.append(lengths[index - 1] + hypot(next.x - samples[index - 1].x, next.y - samples[index - 1].y))
                 samples.append(next)
             }
-            let rough = Polyline(points: samples, lengths: lengths)
-            let count = max(2, min(400, Int((rough.length / max(step, 0.5)).rounded(.up))))
+            let length = lengths[steps]
+            let count = max(2, min(400, Int((length / max(step, 0.5)).rounded(.up))))
             var points = [from]
             var distances: [CGFloat] = [0]
+            points.reserveCapacity(count + 1)
+            distances.reserveCapacity(count + 1)
+            // The even distances only grow, so one walk along the samples finds them all.
+            var piece = 1
             for index in 1...count {
-                let distance = rough.length * CGFloat(index) / CGFloat(count)
-                points.append(rough.point(atDistance: distance))
+                let distance = length * CGFloat(index) / CGFloat(count)
+                while piece < steps, lengths[piece] < distance { piece += 1 }
+                let span = max(lengths[piece] - lengths[piece - 1], 0.0001)
+                let part = min(max((distance - lengths[piece - 1]) / span, 0), 1)
+                let a = samples[piece - 1], b = samples[piece]
+                points.append(CGPoint(x: a.x + (b.x - a.x) * part, y: a.y + (b.y - a.y) * part))
                 distances.append(distance)
             }
             return Polyline(points: points, lengths: distances)
         }
 
+        /// A streak's stretches are drawn many times a frame on every cable that streams, so
+        /// finding a distance on the line is a binary search, never a walk along all of it.
         struct Polyline {
             let points: [CGPoint]
             /// How far along the line each point is.
             let lengths: [CGFloat]
             var length: CGFloat { lengths.last ?? 0 }
 
+            /// The first point at least `distance` along the line, never the first point.
+            private func index(reaching distance: CGFloat) -> Int {
+                var low = 1, high = lengths.count - 1
+                while low < high {
+                    let middle = (low + high) / 2
+                    if lengths[middle] < distance { low = middle + 1 } else { high = middle }
+                }
+                return low
+            }
+
             func point(atDistance distance: CGFloat) -> CGPoint {
                 guard points.count > 1 else { return points.first ?? .zero }
                 let distance = min(max(distance, 0), length)
-                var index = 1
-                while index < lengths.count - 1, lengths[index] < distance { index += 1 }
+                let index = index(reaching: distance)
                 let span = max(lengths[index] - lengths[index - 1], 0.0001)
                 let part = (distance - lengths[index - 1]) / span
                 let a = points[index - 1], b = points[index]
@@ -747,10 +766,14 @@ public final class PatchEditorView: NSView, NSTextFieldDelegate {
             /// when nothing of it is on the line.
             func path(from start: CGFloat, to end: CGFloat) -> CGPath? {
                 let start = max(0, start), end = min(length, end)
-                guard end - start > 0.5 else { return nil }
+                guard end - start > 0.5, points.count > 1 else { return nil }
                 let path = CGMutablePath()
                 path.move(to: point(atDistance: start))
-                for (point, distance) in zip(points, lengths) where distance > start && distance < end { path.addLine(to: point) }
+                var index = index(reaching: start)
+                while index < points.count, lengths[index] < end {
+                    if lengths[index] > start { path.addLine(to: points[index]) }
+                    index += 1
+                }
                 path.addLine(to: point(atDistance: end))
                 return path
             }

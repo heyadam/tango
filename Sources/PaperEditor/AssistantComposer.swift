@@ -159,7 +159,11 @@ struct AssistantComposer: View {
             }
             .assistantComposerSurface(focused: typing.wrappedValue, dropTargeted: isDropTarget)
         }
-        .onChange(of: draft) { highlighted = 0 }
+        .onChange(of: draft) {
+            highlighted = 0
+            // A local model reads its instructions while the person is still typing.
+            if !draft.isEmpty { session.warmUp() }
+        }
         .alert("This costs more", isPresented: $saysCost) {
             Button("OK") {}
         } message: {

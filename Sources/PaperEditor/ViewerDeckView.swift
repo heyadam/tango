@@ -14,6 +14,10 @@ final class ViewerDeckView: NSView {
     static let gap: CGFloat = 8
     /// The bar above each prototype that says which it is, once there is more than one.
     static let captionHeight: CGFloat = 28
+    /// Default height of each prototype's bottom tools tray when comparing variations.
+    static let bottomToolsHeight: CGFloat = 220
+    static let minBottomToolsHeight: CGFloat = 150
+    static let maxBottomToolsHeight: CGFloat = 380
 
     /// The document's own Viewer: the first cell, always there.
     let documentViewer: ViewerView
@@ -27,17 +31,50 @@ final class ViewerDeckView: NSView {
     var onShapeChange: (() -> Void)?
     /// Called when the person closes a slot from its caption.
     var onClose: ((String) -> Void)?
+    /// Called as the person drags the horizontal divider above the bottom tools trays.
+    var onBottomToolsResize: ((CGFloat) -> Void)?
     /// Given to each slot's Viewer, as the document's has it.
     var keyLookup: (@Sendable (_ extensionID: String, _ secret: ExtensionManifest.Secret) -> String?)?
 
-    init(documentViewer: ViewerView, mirror: TouchMirror) {
+    /// Whether each prototype cell shows its own design tools tray at the bottom.
+    var showsBottomTools = false {
+        didSet {
+            guard showsBottomTools != oldValue else { return }
+            syncCellTools()
+            needsLayout = true
+        }
+    }
+
+    /// Current height of the bottom tools trays when `showsBottomTools` is on.
+    var currentBottomToolsHeight: CGFloat = ViewerDeckView.bottomToolsHeight {
+        didSet {
+            let clamped = min(max(currentBottomToolsHeight.rounded(), Self.minBottomToolsHeight), Self.maxBottomToolsHeight)
+            if currentBottomToolsHeight != clamped { currentBottomToolsHeight = clamped }
+            guard currentBottomToolsHeight != oldValue else { return }
+            syncCellTools()
+            needsLayout = true
+        }
+    }
+
+    /// Drag handle spanning the top edge of the bottom tools trays.
+    private let bottomDivider = ToolsResizeDivider(axis: .horizontal)
+
+    init(documentViewer: ViewerView, documentStore: DocumentStore, mirror: TouchMirror) {
         self.documentViewer = documentViewer
         self.mirror = mirror
-        documentCell = ViewerDeckCell(id: nil, viewer: documentViewer)
+        documentCell = ViewerDeckCell(id: nil, viewer: documentViewer, documentStore: documentStore)
         super.init(frame: .zero)
         wantsLayer = true
         layer?.backgroundColor = ViewerView.backdrop
         addSubview(documentCell)
+        bottomDivider.isHidden = true
+        bottomDivider.onDrag = { [weak self] delta in
+            guard let self else { return }
+            let next = min(max((self.currentBottomToolsHeight + delta).rounded(), Self.minBottomToolsHeight), Self.maxBottomToolsHeight)
+            guard next != self.currentBottomToolsHeight else { return }
+            self.onBottomToolsResize?(next)
+        }
+        addSubview(bottomDivider)
         mirror.join(documentViewer)
     }
 
@@ -83,12 +120,12 @@ final class ViewerDeckView: NSView {
                 viewer.keyLookup = keyLookup
                 viewer.usesDevice = false
                 viewer.setActive(isActive)
-                let cell = ViewerDeckCell(id: slot.id, viewer: viewer)
+                let cell = ViewerDeckCell(id: slot.id, viewer: viewer, documentStore: slot.store)
                 cell.follow(slot.store) { [weak self] in
                     self?.needsLayout = true
                     self?.onShapeChange?()
                 }
-                addSubview(cell)
+                addSubview(cell, positioned: .below, relativeTo: bottomDivider)
                 mirror.join(viewer)
                 kept.append(cell)
             }
@@ -104,8 +141,15 @@ final class ViewerDeckView: NSView {
             let id = slot.id
             cell.caption = ViewerSlotCaption(title: slot.title, slot: slot) { [weak self] in self?.onClose?(id) }
         }
+        syncCellTools()
         needsLayout = true
         return before != slotCells.map { ObjectIdentifier($0) }
+    }
+
+    private func syncCellTools() {
+        let height = showsBottomTools ? currentBottomToolsHeight : 0
+        for cell in cells { cell.bottomToolsHeight = height }
+        bottomDivider.isHidden = !showsBottomTools
     }
 
     /// Runs or pauses every prototype, as the window is shown or hidden.
@@ -127,13 +171,14 @@ final class ViewerDeckView: NSView {
     private var shapes: CGFloat { cells.reduce(0) { $0 + $1.shape } }
     private var gaps: CGFloat { Self.gap * CGFloat(cells.count - 1) }
     private var caption: CGFloat { showsCaptions ? Self.captionHeight : 0 }
+    private var bottomTools: CGFloat { showsBottomTools ? currentBottomToolsHeight : 0 }
 
     /// How large the row is when every prototype is `height` tall.
     func contentSize(prototypeHeight height: CGFloat) -> NSSize {
-        NSSize(width: (height * shapes + gaps).rounded(), height: (height + caption).rounded())
+        NSSize(width: (height * shapes + gaps).rounded(), height: (height + caption + bottomTools).rounded())
     }
 
-    func prototypeHeight(forContentHeight height: CGFloat) -> CGFloat { max(height - caption, 1) }
+    func prototypeHeight(forContentHeight height: CGFloat) -> CGFloat { max(height - caption - bottomTools, 1) }
 
     func prototypeHeight(forContentWidth width: CGFloat) -> CGFloat { max((width - gaps) / max(shapes, 0.01), 1) }
 
@@ -150,10 +195,15 @@ final class ViewerDeckView: NSView {
             cell.frame = NSRect(x: left, y: 0, width: max(right - left, 0), height: bounds.height)
             x += share + Self.gap
         }
+        if showsBottomTools {
+            let hit = ToolsResizeDivider.hitThickness
+            bottomDivider.frame = NSRect(x: 0, y: currentBottomToolsHeight - hit / 2, width: bounds.width, height: hit)
+        }
     }
 }
 
-/// One prototype of the row: its Viewer, under a caption when the row has several.
+/// One prototype of the row: its Viewer, under a caption when the row has several, and
+/// optionally a compact design tools tray along its bottom edge.
 final class ViewerDeckCell: NSView {
     /// The slot it shows; nil is the document's own.
     let id: String?
@@ -162,12 +212,29 @@ final class ViewerDeckCell: NSView {
     /// Width over height of its screen.
     var shape: CGFloat = 390.0 / 844.0
     private var captionView: NSHostingView<ViewerSlotCaption>?
+    private var toolsView: NSHostingView<DeckCellToolsTray>?
     private var isFollowing = false
     private var onShapeChange: (() -> Void)?
 
-    init(id: String?, viewer: ViewerView) {
+    /// Height of this cell's bottom tools tray (0 when hidden or solo).
+    var bottomToolsHeight: CGFloat = 0 {
+        didSet {
+            // Hidden rather than removed, so the tray keeps what it remembers (which sections
+            // are collapsed) when the tools are turned off and on.
+            if bottomToolsHeight > 0, toolsView == nil, let store {
+                let host = NSHostingView(rootView: DeckCellToolsTray(store: store))
+                addSubview(host)
+                toolsView = host
+            }
+            toolsView?.isHidden = bottomToolsHeight <= 0
+            needsLayout = true
+        }
+    }
+
+    init(id: String?, viewer: ViewerView, documentStore: DocumentStore? = nil) {
         self.id = id
         self.viewer = viewer
+        self.store = documentStore
         super.init(frame: .zero)
         addSubview(viewer)
     }
@@ -213,6 +280,7 @@ final class ViewerDeckCell: NSView {
         guard isFollowing, let store else { return }
         withObservationTracking {
             viewer.update(document: store.runtimeDocument, restartToken: store.restartToken)
+            viewer.highlightedLayers = store.toolHighlight?.layers ?? []
             let shape = Self.shape(of: store.runtimeDocument)
             if shape != self.shape {
                 self.shape = shape
@@ -233,8 +301,38 @@ final class ViewerDeckCell: NSView {
     override func layout() {
         super.layout()
         let caption = captionView == nil ? 0 : ViewerDeckView.captionHeight
+        let tools = toolsView == nil ? 0 : max(bottomToolsHeight, 0)
         captionView?.frame = NSRect(x: 0, y: bounds.height - caption, width: bounds.width, height: caption)
-        viewer.frame = NSRect(x: 0, y: 0, width: bounds.width, height: max(bounds.height - caption, 0))
+        toolsView?.frame = NSRect(x: 0, y: 0, width: bounds.width, height: tools)
+        viewer.frame = NSRect(x: 0, y: tools, width: bounds.width, height: max(bounds.height - caption - tools, 0))
+    }
+}
+
+/// The bottom tools tray inside a single variation cell: shows that prototype's own controls
+/// or a quiet placeholder so all prototypes stay aligned across the row.
+struct DeckCellToolsTray: View {
+    let store: DocumentStore
+
+    var body: some View {
+        Group {
+            if ToolsPanelView.hasControls(store) {
+                ToolsPanelView(store: store, compact: true)
+            } else {
+                VStack(spacing: 4) {
+                    Image(systemName: "slider.horizontal.3")
+                        .font(.system(size: 13))
+                        .foregroundStyle(.quaternary)
+                    Text("No design tools")
+                        .font(.system(size: 11))
+                        .foregroundStyle(.tertiary)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(.regularMaterial)
+            }
+        }
+        .overlay(alignment: .top) {
+            Divider()
+        }
     }
 }
 
@@ -290,18 +388,21 @@ public enum ViewerDeckPicture {
     /// `tap` is made on the document's own prototype, as the person would, so with
     /// mirroring on the others show it too; `seconds` is how long they run after it.
     public static func bitmap(
-        of store: DocumentStore, height: CGFloat = 560, tap: Point2? = nil, seconds: Double = 0.15
+        of store: DocumentStore, height: CGFloat = 560, tap: Point2? = nil, seconds: Double = 0.15, tools: Bool = false
     ) -> NSBitmapImageRep? {
         // A row of its own that sends nothing and mirrors with nothing else: the picture
         // must not reach the network, nor touch a Viewer that is open.
         let controller = ViewerPanelController(store: store, live: false)
         defer { controller.close() }
         controller.update(
-            document: store.runtimeDocument, restartToken: store.restartToken, shown: false, slots: store.viewerDeck.slots
+            document: store.runtimeDocument, restartToken: store.restartToken, shown: false,
+            slots: store.viewerDeck.slots, tools: tools
         )
+        let surface: NSView = tools ? controller.rowView : controller.deckView
+        let size = tools ? controller.rowView.contentSize(prototypeHeight: height) : controller.deckView.contentSize(prototypeHeight: height)
+        surface.frame = NSRect(origin: .zero, size: size)
+        surface.layoutSubtreeIfNeeded()
         let deck = controller.deckView
-        deck.frame = NSRect(origin: .zero, size: deck.contentSize(prototypeHeight: height))
-        deck.layoutSubtreeIfNeeded()
         func run(_ time: Double) {
             // Never `Int(aDouble)` on a number from outside; and a picture is not a long wait.
             let frames = (min(max(time.isFinite ? time : 0, 0), 30) * 60).whole
@@ -314,14 +415,14 @@ public enum ViewerDeckPicture {
             deck.documentViewer.tap(at: tap)
             run(seconds)
         }
-        // The captions are drawn as views are; each prototype is its Viewer's own layers,
+        // The captions and tools are drawn as views are; each prototype is its Viewer's own layers,
         // which a window that was never shown has not put under the row's.
-        guard let bitmap = deck.bitmapImageRepForCachingDisplay(in: deck.bounds) else { return nil }
-        deck.cacheDisplay(in: deck.bounds, to: bitmap)
+        guard let bitmap = surface.bitmapImageRepForCachingDisplay(in: surface.bounds) else { return nil }
+        surface.cacheDisplay(in: surface.bounds, to: bitmap)
         guard let context = NSGraphicsContext(bitmapImageRep: bitmap)?.cgContext else { return nil }
         for viewer in deck.viewers {
             guard let layer = viewer.layer else { continue }
-            let frame = viewer.convert(viewer.bounds, to: deck)
+            let frame = viewer.convert(viewer.bounds, to: surface)
             context.saveGState()
             context.translateBy(x: frame.minX, y: frame.minY)
             context.clip(to: CGRect(origin: .zero, size: frame.size))
