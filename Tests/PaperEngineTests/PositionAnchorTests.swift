@@ -153,4 +153,26 @@ import PaperModel
         // Nothing was changed since the baseline, so the two still agree.
         #expect(reopened.sketch?.baseline.screen.children[0].value(.position).pointValue == moved)
     }
+
+    @Test func aMorphKeepsWhatIsPinnedInsideTheGrowingViewOnItsEdge() {
+        func screen(card width: Double) -> Layer {
+            var card = Layer(name: "Card", kind: .view, properties: [.size: .size(Size2(width: width, height: 100))])
+            card.children = [Layer(name: "Close", kind: .view, properties: [
+                .size: .size(Size2(width: 20, height: 20)),
+                .anchor: .point(Point2(x: 1, y: 0)), .position: .point(Point2(x: -10, y: 10)),
+            ])]
+            var page = Layer(name: "Screen", kind: .view, children: [card])
+            page.page = true
+            return page
+        }
+        let under = screen(card: 100), over = screen(card: 300)
+        var root = Layer(kind: .screen, children: [under, over])
+        root.set(.size, .size(Size2(width: 400, height: 800)))
+        var tree = ResolvedLayer(root).laidOut()
+        // Just begun: the card is drawn as it was, 100 wide, and the button rides its edge.
+        tree.morph(over: over.id, under: under.id, shown: 0)
+        let card = tree.children[1].children[0]
+        #expect(card.size.width == 100)
+        #expect(card.children[0].frame.origin == CGPoint(x: 70, y: 10))
+    }
 }

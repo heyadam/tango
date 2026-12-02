@@ -819,7 +819,9 @@ public struct AssistantToolbox {
                 if (wMode == "Fixed" && size.width <= 0) || (hMode == "Fixed" && size.height <= 0) {
                     warnings.append("View \"\(layer.name)\" has zero fixed size (\(Value.format(size.width)) × \(Value.format(size.height))).")
                 } else if screenSize.width > 0, screenSize.height > 0,
-                          pos.x >= screenSize.width || pos.y >= screenSize.height || pos.x + size.width <= 0 || pos.y + size.height <= 0 {
+                          // Where it is drawn: its anchor counts from the same point of the screen.
+                          case let frame = ResolvedLayer(layer).frame(in: screenSize),
+                          frame.minX >= screenSize.width || frame.minY >= screenSize.height || frame.maxX <= 0 || frame.maxY <= 0 {
                     warnings.append("View \"\(layer.name)\" is placed outside the screen (\(Value.format(pos.x)), \(Value.format(pos.y))).")
                 }
             }

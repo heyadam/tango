@@ -111,4 +111,21 @@ import PaperModel
         step(undo) { store.ungroup(group) }
         #expect(shown(label.id, in: store) == before)
     }
+
+    @Test func theAgentIsWarnedByWhereAViewIsDrawnNotByItsNumbers() {
+        func warns(_ x: Double, _ y: Double) -> Bool {
+            let store = DocumentStore()
+            let toolbox = AssistantToolbox(store: store)
+            let result = toolbox.call("edit_document", input: ["operations": [
+                ["op": "add_view", "ref": "pinned", "kind": "view", "name": "Pinned",
+                 "properties": ["anchor": ["x": 1, "y": 1], "x": x, "y": y, "width": 120, "height": 40]],
+            ]])
+            return result.text.contains("outside the screen")
+        }
+        // Pinned 16 points in from the bottom-right: on screen though its numbers are negative.
+        #expect(!warns(-16, -16))
+        #expect(!warns(-200, -40))
+        // Pushed past the right edge: off screen though its numbers are small.
+        #expect(warns(130, 0))
+    }
 }

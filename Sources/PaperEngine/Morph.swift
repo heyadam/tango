@@ -92,6 +92,9 @@ extension ResolvedLayer {
                 let from = start.layer.value(property), to = value(property)
                 if from != to { overrides[property] = Value.lerp(from, to, t) }
             }
+            // What is pinned inside it by an anchor follows the size it has now, not the
+            // size layout gave it on the screen it is going to.
+            reanchorFreeChildren(in: Size2(width: frame.width, height: frame.height))
             return
         }
         guard contains(anyOf: matched) else {

@@ -53,6 +53,10 @@ extension ResolvedLayer {
     /// from its anchor's point on this view, so (0.5, 1) with a position of zero sits at the
     /// middle of the bottom edge however big this view is. Arranged children and screens
     /// are given their place, so theirs counts from the corner.
+    /// Counts free children's anchors on a size this view is given after layout (a morph
+    /// blending it from another screen's).
+    mutating func reanchorFreeChildren(in size: Size2) { anchorFreeChildren(in: size) }
+
     private mutating func anchorFreeChildren(in size: Size2) {
         let arranged = arrangement != nil || isGrid
         for index in children.indices {
