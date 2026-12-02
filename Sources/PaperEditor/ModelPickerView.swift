@@ -52,28 +52,23 @@ struct ModelPickerView: View {
                 Text(title).font(.headline)
                 Text(message).font(.callout).foregroundStyle(.secondary)
             }
-            HStack(spacing: 6) {
-                Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-                TextField("Search", text: $filter.text, prompt: Text(listed.isEmpty ? "Search" : "Search \(listed.count) models"))
-                    .textFieldStyle(.plain)
-                if !filter.text.isEmpty {
-                    Button("Clear", systemImage: "xmark.circle.fill") { filter.text = "" }
-                        .labelStyle(.iconOnly)
-                        .buttonStyle(.borderless)
-                        .foregroundStyle(.secondary)
+            // The search field and the menus share a row, so the filters below have a row of
+            // their own: side by side, the chips were squeezed until their words were cut.
+            HStack(spacing: 8) {
+                HStack(spacing: 6) {
+                    Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+                    TextField("Search", text: $filter.text, prompt: Text(listed.isEmpty ? "Search" : "Search \(listed.count) models"))
+                        .textFieldStyle(.plain)
+                    if !filter.text.isEmpty {
+                        Button("Clear", systemImage: "xmark.circle.fill") { filter.text = "" }
+                            .labelStyle(.iconOnly)
+                            .buttonStyle(.borderless)
+                            .foregroundStyle(.secondary)
+                    }
                 }
-            }
-            .padding(.horizontal, 8)
-            .padding(.vertical, 5)
-            .background(.quaternary.opacity(0.6), in: .rect(cornerRadius: 7))
-            HStack(spacing: 6) {
-                chip("Tools", systemImage: "hammer", isOn: $filter.toolsOnly, help: "Only models that can call tools. The agent builds with tools, so a model without them can only talk.")
-                chip("Pictures", systemImage: "eye", isOn: $filter.visionOnly, help: "Only models that can see pictures: your attachments and the Viewer's snapshots.")
-                if listed.contains(where: { $0.inputPrice != nil }) {
-                    chip("Free", systemImage: "gift", isOn: $filter.freeOnly, help: "Only models that cost nothing. Free models have low rate limits.")
-                }
-                chip("Chosen", systemImage: "checkmark.circle", isOn: $filter.chosenOnly, help: "Only the models in the agent's menu.")
-                Spacer(minLength: 4)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 5)
+                .background(.quaternary.opacity(0.6), in: .rect(cornerRadius: 7))
                 let makers = ModelCatalog.makers(in: listed)
                 if makers.count > 1 {
                     Picker("Maker", selection: $filter.maker) {
@@ -83,6 +78,7 @@ struct ModelPickerView: View {
                     }
                     .labelsHidden()
                     .fixedSize()
+                    .help("Only one maker's models")
                 }
                 Picker("Sort", selection: $order) {
                     ForEach(ModelCatalog.Order.allCases) { order in
@@ -92,6 +88,15 @@ struct ModelPickerView: View {
                 .labelsHidden()
                 .fixedSize()
                 .help("How the list is ordered")
+            }
+            HStack(spacing: 6) {
+                Text("Show only").foregroundStyle(.secondary)
+                chip("Tools", systemImage: "hammer", isOn: $filter.toolsOnly, help: "Only models that can call tools. The agent builds with tools, so a model without them can only talk.")
+                chip("Pictures", systemImage: "eye", isOn: $filter.visionOnly, help: "Only models that can see pictures: your attachments and the Viewer's snapshots.")
+                if listed.contains(where: { $0.inputPrice != nil }) {
+                    chip("Free", systemImage: "gift", isOn: $filter.freeOnly, help: "Only models that cost nothing. Free models have low rate limits.")
+                }
+                chip("Chosen", systemImage: "checkmark.circle", isOn: $filter.chosenOnly, help: "Only the models in the agent's menu.")
             }
             .controlSize(.small)
         }
@@ -163,6 +168,7 @@ struct ModelPickerView: View {
             Label(title, systemImage: systemImage)
         }
         .toggleStyle(.button)
+        .fixedSize()
         .help(help)
     }
 
