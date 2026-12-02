@@ -115,7 +115,7 @@ Loops, network and AI patches, components, touches and gestures, text fields, sc
 - In files that import SwiftUI or Foundation, write `PaperModel.Document` and `PaperEngine.Port`; the bare names are ambiguous.
 - New `PortType`, `LayerKind`, `ViewType`, `LayerProperty` or `PatchCategory` cases break exhaustive switches in the model (`Layer.swift`), the editor (`PatchStyle`, `LayerListView`, `PatchLibraryView`, `PatchEditorView.parse`) and in `LayerRenderer`. Build to find them. A new property also needs a place in `LayerProperty.properties(for:)` (both of them) and in `inspectorSections` (`InspectorView.swift`), alone or in a group row that shares a label (Position is X and Y); a property with a few fixed choices can show them as icons in `optionSymbols`.
 - A patch, view type or renderer change that an extension could also provide should go through the same registry and resolved tree; do not add a second path for extensions.
-- New optional model fields must decode from older files: use optionals or `decodeIfPresent`. `Document.currentVersion` is 4 (3 made views patches, 4 gave the graph levels).
+- New optional model fields must decode from older files: use optionals or `decodeIfPresent`. `Document.currentVersion` is 5 (3 made views patches, 4 gave the graph levels, 5 counted the anchor on the parent too).
 - Every feature gets tests that drive `Runtime` or `DocumentStore` directly. Tests that register undo need an `UndoManager` with `groupsByEvent = false` and explicit grouping (see `StoreTests`).
 - After touching the model, the runtime or the store, run `RandomizedTests` with more seeds, and pin what it finds (`docs/engine-and-patches.md`). A new gallery example starts from `Examples/AUTHORING.md`.
 

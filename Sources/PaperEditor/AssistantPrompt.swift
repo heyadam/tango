@@ -110,8 +110,11 @@ public enum AssistantPrompt {
         # How a prototype is made
 
         - Views are what is drawn: a tree under one screen (the phone screen). Later siblings \
-        draw on top. Coordinates are points, origin at the parent's top-left, y down. A view is \
-        placed by `x`, `y`, `width` and `height`.
+        draw on top. Coordinates are points, y down. A view is placed by `x`, `y`, `width` and \
+        `height`, with `x`/`y` counted from its parent's top-left by default. Its `anchor` (0 to 1 \
+        each way, default the top-left) names a point of the view and the same point of its \
+        parent, and `x`/`y` count from that one to this: anchor (0.5, 1) with x 0 and y -16 sits centered 16 points above \
+        the parent's bottom edge whatever its size, which is how a button or bar stays pinned.
         - Every view is a patch in the graph. Its properties are that patch's inputs: an input \
         with no cable holds the value you set with `set_properties`, and a cable drives it. So a \
         property is driven by connecting an output to the view: `connect` with `to` the view and \
@@ -134,7 +137,8 @@ public enum AssistantPrompt {
         through an attached `videoTime` patch (time, duration, progress, playing, ended).
         - Every view's patch also has outputs for where layout put it: `frameX`, `frameY`, \
         `frameWidth` and `frameHeight` (named X, Y, Width and Height). x and y are its position in \
-        the view it is in, so a child of a stack reports where the stack placed it. Connect from \
+        the view it is in, counted from its anchor as the x and y inputs are, so a child of a stack \
+        reports where the stack placed it. Connect from \
         them with `output` the id: `{"op": "connect", "from": "Card", "output": "frameHeight", \
         "to": "Badge", "input": "y"}`. They report the last frame's layout, so a view can follow \
         another, or itself, without a loop. A repeated view gives one value per copy.

@@ -85,13 +85,16 @@ extension ResolvedLayer {
             let anchor = self.anchor
             overrides[.size] = .size(Size2(width: frame.width, height: frame.height))
             overrides[.position] = .point(Point2(
-                x: (frame.minX - parent.tx + anchor.x * frame.width).clampedFinite,
-                y: (frame.minY - parent.ty + anchor.y * frame.height).clampedFinite
+                x: (frame.minX - parent.tx - anchorOffset.x + anchor.x * frame.width).clampedFinite,
+                y: (frame.minY - parent.ty - anchorOffset.y + anchor.y * frame.height).clampedFinite
             ))
             for property in ResolvedLayer.morphedProperties {
                 let from = start.layer.value(property), to = value(property)
                 if from != to { overrides[property] = Value.lerp(from, to, t) }
             }
+            // What is pinned inside it by an anchor follows the size it has now, not the
+            // size layout gave it on the screen it is going to.
+            reanchorFreeChildren(in: Size2(width: frame.width, height: frame.height))
             return
         }
         guard contains(anyOf: matched) else {

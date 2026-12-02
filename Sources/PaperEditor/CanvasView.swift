@@ -1709,13 +1709,15 @@ public final class CanvasView: NSView, NSTextFieldDelegate {
             let height = (maxY - minY).rounded()
             // Where a stack or grid puts the view is not the view's to say.
             let placed = store.isPlacedByParent(id)
+            // Where its anchor counts from in what it is in, which resizing does not move.
+            let from = trees[frameIndex(of: id)].find(id)?.anchorOffset ?? .zero
             store.interactive { document in
                 document.screen.update(id) { layer in
                     let anchor = layer.value(.anchor).pointValue
                     layer.set(.size, .size(Size2(width: width, height: height)))
                     guard !placed else { return }
                     layer.set(.position, .point(Point2(
-                        x: minX.rounded() + anchor.x * width, y: minY.rounded() + anchor.y * height
+                        x: minX.rounded() - from.x + anchor.x * width, y: minY.rounded() - from.y + anchor.y * height
                     )))
                 }
             }
@@ -1738,8 +1740,9 @@ public final class CanvasView: NSView, NSTextFieldDelegate {
             if let original = originals[child.id] {
                 let size = child.size
                 let anchor = child.anchor
+                let from = child.anchorOffset
                 moving = moving.union(CGRect(
-                    x: original.x - anchor.x * size.width + local.x, y: original.y - anchor.y * size.height + local.y,
+                    x: from.x + original.x - anchor.x * size.width + local.x, y: from.y + original.y - anchor.y * size.height + local.y,
                     width: size.width, height: size.height
                 ))
             } else {
@@ -1815,13 +1818,14 @@ public final class CanvasView: NSView, NSTextFieldDelegate {
               let rect = boardRect(of: id) else { return }
         let target = board.frames[index].id
         let origin = board.screenPoint(rect.origin, inFrame: index)
+        let room = trees[index].find(target)?.size ?? shown.screen.value(.size).sizeValue
         store.interactive { document in
             guard var layer = document.screen.remove(id) else { return }
-            let size = layer.value(.size).sizeValue
-            let anchor = layer.value(.anchor).pointValue
-            layer.set(.position, .point(Point2(
-                x: (origin.x + anchor.x * size.width).rounded(), y: (origin.y + anchor.y * size.height).rounded()
-            )))
+            let placed = ResolvedLayer.position(
+                placing: Point2(x: origin.x, y: origin.y), size: layer.value(.size).sizeValue,
+                anchor: layer.value(.anchor).pointValue, in: room
+            )
+            layer.set(.position, .point(Point2(x: placed.x.rounded(), y: placed.y.rounded())))
             document.screen.insert(layer, into: target)
         }
     }

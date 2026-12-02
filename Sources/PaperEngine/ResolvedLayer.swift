@@ -19,6 +19,10 @@ public struct ResolvedLayer: Sendable, Hashable, Identifiable {
     public var isEditing = false
     /// For a stack, after layout: how long its content is along its axis, padding included.
     public internal(set) var contentLength = 0.0
+    /// After layout: the point in the parent that `position` counts from, the view's anchor
+    /// on the parent's bounds (`anchor` times the parent's size). Zero for a view a stack,
+    /// a grid or the screens place, and before layout.
+    public internal(set) var anchorOffset = Point2.zero
     /// Set on a shader view: its source and what its inputs are this frame.
     public var shader: ResolvedShader?
     /// Set on a view an extension draws: which view, and what its inputs are this frame.
@@ -220,12 +224,34 @@ public struct ResolvedLayer: Sendable, Hashable, Identifiable {
     var isThere: Bool { value(.visible).boolValue }
     public var clips: Bool { value(.clips).boolValue }
 
-    /// The top-left corner in the parent's coordinates, before scale and rotation.
+    /// The top-left corner in the parent's coordinates, before scale and rotation. The
+    /// anchor names one point of the view and the same point of its parent (spec, "Coordinate conventions"); the
+    /// position is how far the first is from the second (Origami's position anchor).
     public var origin: Point2 {
         let size = self.size
         let anchor = self.anchor
         let position = self.position
-        return Point2(x: position.x - anchor.x * size.width, y: position.y - anchor.y * size.height)
+        return Point2(
+            x: anchorOffset.x + position.x - anchor.x * size.width,
+            y: anchorOffset.y + position.y - anchor.y * size.height
+        )
+    }
+
+    /// The unrotated, unscaled frame in a parent of size `parent`, the anchor counted on
+    /// it as layout counts it for a view the parent leaves where it is put.
+    public func frame(in parent: Size2) -> CGRect {
+        var placed = self
+        placed.anchorOffset = Point2(x: anchor.x * parent.width, y: anchor.y * parent.height)
+        return placed.frame
+    }
+
+    /// The position that puts the top-left corner of a view of `size` at `origin` in a
+    /// parent of size `parent`, when the view's anchor is `anchor`. What `origin` undoes.
+    public static func position(placing origin: Point2, size: Size2, anchor: Point2, in parent: Size2) -> Point2 {
+        Point2(
+            x: (origin.x + anchor.x * (size.width - parent.width)).clampedFinite,
+            y: (origin.y + anchor.y * (size.height - parent.height)).clampedFinite
+        )
     }
 
     /// The unrotated, unscaled frame in the parent's coordinates.
