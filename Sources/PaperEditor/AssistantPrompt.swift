@@ -650,7 +650,7 @@ public enum AssistantPrompt {
 
     static let polyHavenExample = #"""
     [{"op":"add_view","kind":"scene","name":"Still Life","ref":"still","properties":{"x":0,"y":120,"width":402,"height":420},
-      "objects":[{"name":"Fruit","shape":"model","scale":0.8},
+      "objects":[{"name":"Fruit","shape":"model","y":-0.1,"scale":0.8},
                  {"name":"Table","shape":"box","y":-0.55,"scaleX":3,"scaleY":0.1,"scaleZ":2,"textureScale":2}],
       "inputs":{"backdrop":true,"lightIntensity":0.5,"cameraPitch":14}},
      {"op":"add_patch","kind":"polyHavenHDRI","ref":"sky","inputs":{"query":"sunset","category":"Outdoor"}},
