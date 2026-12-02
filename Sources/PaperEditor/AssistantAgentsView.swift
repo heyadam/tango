@@ -78,6 +78,8 @@ private struct AgentCard: View {
     let team: AgentTeam
     let run: AgentRun
     @State private var isEnlarged = false
+    @State private var isRefining = false
+    @State private var refineText = ""
     @State private var isHovered = false
 
     private var applied: Bool { team.isApplied(run) }
@@ -207,11 +209,44 @@ private struct AgentCard: View {
                         .help("Put this agent's prototype in place of the document. One Undo takes it back.")
                 }
                 Spacer(minLength: 0)
+                Button("Refine", systemImage: "sparkles") { isRefining = true }
+                    .buttonStyle(AssistantIconButtonStyle(size: 20, iconSize: 11))
+                    .help("Send a quick refinement directly to this variation")
+                    .popover(isPresented: $isRefining, arrowEdge: .trailing) {
+                        refinePopover
+                    }
                 Button("Open as New Document", systemImage: "arrow.up.forward.square") { team.open(run) }
                     .buttonStyle(AssistantIconButtonStyle(size: 20, iconSize: 11))
                     .help("Open this agent's prototype as a new document")
             }
         }
+    }
+
+    private var refinePopover: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Refine “\(run.name)”")
+                .font(AssistantStyle.small.weight(.semibold))
+            HStack(spacing: 6) {
+                TextField("Make the spacing tighter, warmer tint…", text: $refineText)
+                    .textFieldStyle(.roundedBorder)
+                    .font(AssistantStyle.small)
+                    .frame(width: 240)
+                    .onSubmit(sendRefine)
+                Button("Send", action: sendRefine)
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.small)
+                    .disabled(refineText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            }
+        }
+        .padding(12)
+    }
+
+    private func sendRefine() {
+        let prompt = refineText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !prompt.isEmpty else { return }
+        refineText = ""
+        isRefining = false
+        Task { _ = await team.message(run, prompt) }
     }
 
     private var popoverContent: some View {
@@ -252,7 +287,7 @@ private struct AgentCard: View {
     }
 
     @ViewBuilder private var picture: some View {
-        if let data = run.picture, let image = NSImage(data: data) {
+        if let data = run.picture, let image = AssistantImageCache.image(for: data) {
             Image(nsImage: image)
                 .resizable()
                 .aspectRatio(contentMode: .fit)

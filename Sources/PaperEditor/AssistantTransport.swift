@@ -68,6 +68,15 @@ public final class ProcessTransport: AssistantTransport {
         return nil
     }
 
+    /// Discovers and caches the Node binary in the background when the Assistant opens in
+    /// Claude Account mode, so the first message does not pay shell-discovery latency.
+    private static var prewarmed = false
+    public static func prewarmSetup() {
+        guard !prewarmed, !AssistantSettings.claudeUsesKey() else { return }
+        prewarmed = true
+        Task { _ = try? await findNode() }
+    }
+
     public func start(progress: @escaping (String) -> Void) async throws {
         if needsKey, apiKey == nil {
             throw AssistantSetupError(message: "Add a Claude API key in Settings (Command-comma), or choose to use this Mac's Claude login there. Then send your message again.")

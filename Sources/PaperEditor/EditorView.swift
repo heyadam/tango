@@ -119,6 +119,15 @@ public struct EditorView: View {
                     }
                     .pickerStyle(.segmented)
                     .labelStyle(.iconOnly)
+                    .overlay(alignment: .topTrailing) {
+                        if store.sidebarMode == .views, assistant.working > 0 || assistant.hasAnyUnseenAnswer {
+                            Circle()
+                                .fill(Color.accentColor)
+                                .frame(width: 6, height: 6)
+                                .offset(x: -2, y: 2)
+                                .allowsHitTesting(false)
+                        }
+                    }
                     .help("Show the views or the assistant (Option-Command-A)")
                 }
                 // One contextual button after the switch in either mode so the segmented control
@@ -171,6 +180,19 @@ public struct EditorView: View {
                 store: store, name: documentName, fileURL: fileURL, link: .shared
             ))
             }
+            .overlay(alignment: .topTrailing) {
+                AgentActivityBadge(service: AgentService.shared)
+            }
+            .overlay(alignment: .bottom) {
+                if store.showsQuickPrompt {
+                    QuickPromptHUD(store: store, chats: assistant)
+                        .padding(.horizontal, 16)
+                        .padding(.bottom, 16)
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                }
+            }
+            .animation(.snappy(duration: 0.2), value: store.showsQuickPrompt)
+            .animation(.snappy(duration: 0.2), value: AgentService.shared.activeTool != nil)
         }
         .inspector(isPresented: $store.showsInspector) {
             InspectorView(store: store)
@@ -618,6 +640,9 @@ struct EditorCommands: Commands {
             }
             .keyboardShortcut("a", modifiers: [.command, .option])
             .disabled(store == nil)
+            Button("Quick Prompt…") { store?.showsQuickPrompt.toggle() }
+                .keyboardShortcut("k", modifiers: .command)
+                .disabled(store == nil)
             Button("Add Selection to Assistant") { store?.addToAssistant() }
                 .keyboardShortcut("l", modifiers: .command)
                 .disabled(store?.selectedNodes.isEmpty != false)

@@ -1334,6 +1334,23 @@ public final class ViewerView: NSView {
     }
 
     public override func mouseDown(with event: NSEvent) {
+        // Option-Command-Click picks the rendered view under the pointer, pins it as an
+        // assistant reference, and opens the Cmd-K Quick-Prompt HUD without sending a touch.
+        if event.modifierFlags.contains([.option, .command]) {
+            let point = artboardPoint(event)
+            let hits = host.runtime.resolved.hitTest(point, options: .editing)
+            if let hit = hits.first(where: { store.document.layer($0) != nil && $0 != store.document.screen.id })
+                ?? hits.first(where: { store.document.layer($0) != nil })
+            {
+                store.selectedLayers = [hit]
+                let ref = AssistantReference(.view(hit))
+                if !store.assistantReferences.contains(where: { $0.target == ref.target }) {
+                    store.assistantReferences.append(ref)
+                }
+                store.showsQuickPrompt = true
+                return
+            }
+        }
         cancelReplay()
         window?.makeFirstResponder(self)
         isTouching = true

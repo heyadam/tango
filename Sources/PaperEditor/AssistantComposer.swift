@@ -149,7 +149,14 @@ struct AssistantComposer: View {
                     .onKeyPress(.downArrow) { move(1, among: candidates) }
                     .onKeyPress(.upArrow) { move(-1, among: candidates) }
                     .onKeyPress(.tab) { pickHighlighted(candidates) }
-                    .onKeyPress(.return) { pickHighlighted(candidates) }
+                    .onKeyPress(keys: [.return]) { event in
+                        if pickHighlighted(candidates) == .handled { return .handled }
+                        if session.isWorking, canSend, event.modifiers.contains(.option) {
+                            steer()
+                            return .handled
+                        }
+                        return .ignored
+                    }
                     .onKeyPress(.escape) {
                         guard mentionQuery != nil else { return .ignored }
                         dismissedFor = draft
@@ -269,6 +276,7 @@ struct AssistantComposer: View {
                         ForEach([2, 3, 4, 6], id: \.self) { Text("\($0)").tag($0) }
                     }
                     .pickerStyle(.menu)
+                    Toggle("Fast Workers", systemImage: "hare", isOn: $session.fastWorkers)
                 }
             } label: {
                 let isActive = session.fast || session.agents
@@ -301,6 +309,14 @@ struct AssistantComposer: View {
                         action: { session.stop() }
                     )
                     .help(session.status == AssistantSession.stopping ? "Stop now, ending the conversation's line" : "Stop the answer in progress")
+                    .transition(.scale(scale: 0.85).combined(with: .opacity))
+                }
+                if session.isWorking, canSend {
+                    ComposerActionButton(
+                        title: "Steer", symbol: "arrow.turn.down.right", iconSize: 11,
+                        isOn: true, fill: AnyShapeStyle(Color.orange), iconColor: .white, action: steer
+                    )
+                    .help("Interrupt the current turn and redirect it with this message (Option-Return)")
                     .transition(.scale(scale: 0.85).combined(with: .opacity))
                 }
                 if !session.isWorking || canSend {
@@ -495,6 +511,13 @@ struct AssistantComposer: View {
         Task { await session.send(text) }
     }
 
+    private func steer() {
+        guard canSend else { return }
+        let text = draft
+        draft = ""
+        Task { await session.steer(text) }
+    }
+
     private func chooseFiles() {
         let panel = NSOpenPanel()
         panel.allowedContentTypes = AssistantMediaLoader.fileTypes
@@ -609,7 +632,7 @@ struct AssistantChip: View {
         HStack(spacing: 3) {
             Button(action: open) {
                 HStack(spacing: 5) {
-                    if let data = chip.thumbnail, let image = NSImage(data: data) {
+                    if let data = chip.thumbnail, let image = AssistantImageCache.image(for: data) {
                         Image(nsImage: image)
                             .resizable()
                             .aspectRatio(contentMode: .fill)
@@ -725,7 +748,7 @@ struct AssistantMediaPreview: View {
     }
 
     @ViewBuilder private func picture(_ data: Data) -> some View {
-        if let image = NSImage(data: data) {
+        if let image = AssistantImageCache.image(for: data) {
             Image(nsImage: image)
                 .resizable()
                 .aspectRatio(contentMode: .fit)

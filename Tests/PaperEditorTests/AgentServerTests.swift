@@ -48,8 +48,10 @@ import PaperModel
         let list = try ask(server, "tools/list")
         let tools = try #require((list["result"] as? [String: Any])?["tools"] as? [[String: Any]])
         #expect(tools.compactMap { $0["name"] as? String } == [
-            "get_reference", "list_documents", "get_document", "edit_document",
-            "view_prototype", "interact_prototype", "undo", "redo",
+            "get_reference", "list_documents", "new_document", "get_document", "edit_document",
+            "view_prototype", "interact_prototype",
+            "create_variation", "apply_variation", "clear_variations",
+            "undo", "redo",
             "mark_baseline", "get_changes", "compare_prototype",
         ])
         for tool in tools { #expect((tool["inputSchema"] as? [String: Any])?["type"] as? String == "object") }
@@ -59,7 +61,7 @@ import PaperModel
         let server = server()
         let note = try JSONSerialization.data(withJSONObject: ["jsonrpc": "2.0", "method": "notifications/initialized"])
         #expect(server.handle(note) == nil)
-        let unknown = try ask(server, "resources/list")
+        let unknown = try ask(server, "bogus/method")
         #expect((unknown["error"] as? [String: Any])?["code"] as? Int == -32601)
         let garbage = try #require(server.handle(Data("not json".utf8)))
         #expect(String(decoding: garbage, as: UTF8.self).contains("-32700"))
@@ -137,15 +139,18 @@ import PaperModel
     }
 
     @Test func theReferenceTeachesTheOperationsAndPatches() throws {
-        let reference = try call(server(), "get_reference").text
+        // Default get_reference returns the pacing guide, core reference, and topic index.
+        let core = try call(server(), "get_reference").text
+        #expect(core.contains("# edit_document operations"))
+        #expect(core.hasPrefix(AgentServer.pacingGuide + "\n\n"))
+        #expect(core.contains("# More Reference Topics"))
+        #expect(!core.contains("You are the assistant"))
+
+        // Requesting ["all"] returns the full reference plus the sketch guide.
+        let reference = try call(server(), "get_reference", ["topics": ["all"]]).text
         #expect(reference.contains("# edit_document operations"))
         #expect(reference.contains("`spring`"))
         #expect(!reference.contains("You are the assistant"))
-        // The built-in assistant still gets the same reference after its introduction. An
-        // outside agent gets two things more: to build in steps it can be seen taking, since
-        // its calls arrive whole, and how to sketch a screen from the code it can read.
-        // The first comes before the reference, where an agent that reads only the start of a
-        // long answer still sees it.
         #expect(reference.hasPrefix(AgentServer.pacingGuide + "\n\n"))
         #expect(reference.hasSuffix("\n\n" + AgentServer.sketchGuide))
         let shared = String(reference

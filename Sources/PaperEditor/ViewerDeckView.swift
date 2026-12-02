@@ -215,6 +215,9 @@ final class ViewerDeckCell: NSView {
     private var toolsView: NSHostingView<DeckCellToolsTray>?
     private var isFollowing = false
     private var onShapeChange: (() -> Void)?
+    /// Throttles live viewer rebuilds when a background agent is streaming JSON operations rapidly.
+    private var lastUpdateAt: TimeInterval = 0
+    private var pendingTrack: Task<Void, Never>?
 
     /// Height of this cell's bottom tools tray (0 when hidden or solo).
     var bottomToolsHeight: CGFloat = 0 {
@@ -278,6 +281,7 @@ final class ViewerDeckCell: NSView {
 
     private func track() {
         guard isFollowing, let store else { return }
+        lastUpdateAt = ProcessInfo.processInfo.systemUptime
         withObservationTracking {
             viewer.update(document: store.runtimeDocument, restartToken: store.restartToken)
             viewer.highlightedLayers = store.toolHighlight?.layers ?? []
@@ -287,15 +291,45 @@ final class ViewerDeckCell: NSView {
                 onShapeChange?()
             }
         } onChange: { [weak self] in
-            // Told before the change is made: look once it has been.
-            Task { @MainActor in self?.track() }
+            // Told before the change is made: look once it has been, coalescing rapid bursts
+            // while a transaction (live agent streaming) is held open.
+            Task { @MainActor in self?.scheduleTrack() }
+        }
+    }
+
+    private func scheduleTrack() {
+        guard isFollowing, let store else { return }
+        if !store.inTransaction {
+            pendingTrack?.cancel()
+            pendingTrack = nil
+            track()
+            return
+        }
+        let elapsed = ProcessInfo.processInfo.systemUptime - lastUpdateAt
+        if elapsed >= 0.08 {
+            pendingTrack?.cancel()
+            pendingTrack = nil
+            track()
+            return
+        }
+        guard pendingTrack == nil else { return }
+        let wait = max(0.016, 0.08 - elapsed)
+        pendingTrack = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(wait))
+            guard !Task.isCancelled, let self else { return }
+            self.pendingTrack = nil
+            self.track()
         }
     }
 
     /// Stops following: the cell has left the row.
     override func viewDidMoveToSuperview() {
         super.viewDidMoveToSuperview()
-        if superview == nil { isFollowing = false }
+        if superview == nil {
+            isFollowing = false
+            pendingTrack?.cancel()
+            pendingTrack = nil
+        }
     }
 
     override func layout() {

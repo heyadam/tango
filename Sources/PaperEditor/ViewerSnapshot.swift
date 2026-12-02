@@ -354,8 +354,11 @@ public enum ViewerSnapshot {
             switch beat {
             case let .frame(frame):
                 for event in frame.events { host.runtime.send(event) }
-                host.step(dt: frameLength)
+                // Advance runtime state only on intermediate frames; rendering every tick would
+                // invoke CALayer updates and Metal shader/raytraced GPU passes whose output is discarded.
+                host.tick(of: frameLength)
             case .look:
+                host.renderCurrent()
                 // No bigger than a large display (`picture` says no): an screen a million
                 // points wide is a mistake. Drawn in sRGB, as the document's colors are.
                 guard let picture = host.picture(scale: CGFloat(scale)) else { continue }
@@ -393,11 +396,177 @@ public enum ViewerSnapshot {
         return host
     }
 
+    /// One step that may target either explicit screen coordinates or a live view by LayerID
+    /// (resolved dynamically against the prototype's current layout at the moment the step runs).
+    public enum DynamicStep: Equatable {
+        case concrete(Step)
+        case tapView(LayerID)
+        case dragView(from: LayerID, to: LayerID?, by: Point2, seconds: Double)
+        case downView(LayerID, finger: Int = 1)
+        case hoverView(LayerID)
+        case pinchView(LayerID, scale: Double, rotation: Double, seconds: Double, pan: Point2 = .zero)
+    }
+
+    /// Screen-space center of `id` in `resolved`, accounting for stacks, grids, scroll offsets,
+    /// and transforms. Nil if the view is hidden or not on the visible screen.
+    public static func center(of id: LayerID, in resolved: ResolvedLayer) -> Point2? {
+        guard let layer = resolved.find(id), let transform = resolved.transform(toRootFrom: id) else { return nil }
+        let localCenter = CGPoint(x: layer.size.width / 2, y: layer.size.height / 2)
+        let screenPoint = localCenter.applying(transform)
+        guard screenPoint.x.isFinite, screenPoint.y.isFinite else { return nil }
+        return Point2(x: screenPoint.x, y: screenPoint.y)
+    }
+
+    /// Resolved screen-space bounding boxes for visible named views (excluding the root screen).
+    public static func frames(in resolved: ResolvedLayer, limit: Int = 60) -> [[String: Any]] {
+        var out: [[String: Any]] = []
+        func walk(_ layer: ResolvedLayer, transform: CGAffineTransform) {
+            guard out.count < limit else { return }
+            let own = layer.kind == .screen ? transform : layer.transformToParent.concatenating(transform)
+            if layer.kind != .screen && !layer.isPage && layer.opacity > 0 {
+                let rect = CGRect(origin: .zero, size: CGSize(width: layer.size.width, height: layer.size.height)).applying(own)
+                if rect.origin.x.isFinite, rect.origin.y.isFinite, rect.size.width.isFinite, rect.size.height.isFinite {
+                    out.append([
+                        "id": AssistantToolbox.short(layer.id),
+                        "name": layer.name,
+                        "x": Int(rect.minX.rounded()),
+                        "y": Int(rect.minY.rounded()),
+                        "width": Int(rect.width.rounded()),
+                        "height": Int(rect.height.rounded()),
+                    ])
+                }
+            }
+            for child in layer.children { walk(child, transform: own) }
+        }
+        walk(resolved, transform: .identity)
+        return out
+    }
+
+    /// Runs `steps` dynamically on a fresh prototype, resolving any view-targeted steps against
+    /// the live layout at the moment each step runs. Returns rendered bitmaps, the resolved
+    /// concrete steps (for `replayInViewer`), and the final frame map.
+    public static func runDynamic(
+        of document: PaperModel.Document,
+        assets: [String: Data] = [:],
+        registry: PatchRegistry = .standard,
+        steps: [DynamicStep],
+        margin: CGFloat = 0,
+        scale: Int = 1,
+        limit: Double = 30,
+        startScreen: LayerID? = nil
+    ) -> (bitmaps: [NSBitmapImageRep], resolvedSteps: [Step], frames: [[String: Any]], missingViews: [LayerID]) {
+        let host = host(of: document, assets: assets, registry: registry, margin: margin, startScreen: startScreen)
+        var pictures: [NSBitmapImageRep] = []
+        var concreteSteps: [Step] = []
+        var missing: [LayerID] = []
+        var remaining = limit
+        var held: [Int: Point2] = [:]
+        var unseen = false
+
+        func runStep(_ step: Step) {
+            concreteSteps.append(step)
+            if step == .look {
+                if unseen {
+                    let frames = min(2, max(0, Int((remaining / frameLength).rounded())))
+                    for _ in 0..<frames { host.tick(of: frameLength) }
+                    remaining = max(0, remaining - Double(frames) * frameLength)
+                }
+                unseen = false
+                host.renderCurrent()
+                if let picture = host.picture(scale: CGFloat(scale)) {
+                    pictures.append(NSBitmapImageRep(cgImage: picture))
+                }
+                return
+            }
+            if case .wait = step {} else { unseen = true }
+            let subBeats = beats(for: [step], limit: remaining)
+            var usedFrames = 0
+            for beat in subBeats {
+                if case let .frame(frame) = beat {
+                    for event in frame.events { host.runtime.send(event) }
+                    host.tick(of: frameLength)
+                    usedFrames += 1
+                }
+            }
+            remaining = max(0, remaining - Double(usedFrames) * frameLength)
+        }
+
+        for dynamic in steps {
+            switch dynamic {
+            case let .concrete(step):
+                switch step {
+                case let .down(point, finger): held[max(finger, 1) - 1] = point
+                case let .move(to, _, finger): held[max(finger, 1) - 1] = to
+                case let .up(finger): held[max(finger, 1) - 1] = nil
+                case .pinch: held = [:]
+                default: break
+                }
+                runStep(step)
+            case let .tapView(id):
+                guard let pt = center(of: id, in: host.runtime.resolved) else {
+                    missing.append(id)
+                    continue
+                }
+                runStep(.tap(pt))
+            case let .dragView(from, to, by, seconds):
+                guard let start = center(of: from, in: host.runtime.resolved) else {
+                    missing.append(from)
+                    continue
+                }
+                let end: Point2
+                if let to {
+                    guard let target = center(of: to, in: host.runtime.resolved) else {
+                        missing.append(to)
+                        continue
+                    }
+                    end = target
+                } else {
+                    end = Point2(x: start.x + by.x, y: start.y + by.y)
+                }
+                runStep(.drag(from: start, to: end, seconds: seconds))
+            case let .downView(id, finger):
+                guard let pt = center(of: id, in: host.runtime.resolved) else {
+                    missing.append(id)
+                    continue
+                }
+                held[max(finger, 1) - 1] = pt
+                runStep(.down(pt, finger: finger))
+            case let .hoverView(id):
+                guard let pt = center(of: id, in: host.runtime.resolved) else {
+                    missing.append(id)
+                    continue
+                }
+                runStep(.hover(pt))
+            case let .pinchView(id, scaleFactor, rotation, seconds, pan):
+                guard let pt = center(of: id, in: host.runtime.resolved) else {
+                    missing.append(id)
+                    continue
+                }
+                held = [:]
+                runStep(.pinch(at: pt, scale: scaleFactor, rotation: rotation, seconds: seconds, pan: pan))
+            }
+        }
+        return (pictures, concreteSteps, frames(in: host.runtime.resolved), missing)
+    }
+
     public static func png(
         of document: PaperModel.Document, assets: [String: Data] = [:], registry: PatchRegistry = .standard,
         tap: Point2? = nil, seconds: Double = 0, startScreen: LayerID? = nil
     ) -> Data? {
         bitmap(of: document, assets: assets, registry: registry, tap: tap, seconds: seconds, startScreen: startScreen)?
             .representation(using: .png, properties: [:])
+    }
+
+    /// JPEG snapshot of a prototype (5-10x smaller than PNG for LLM vision payloads).
+    public static func jpeg(
+        of document: PaperModel.Document, assets: [String: Data] = [:], registry: PatchRegistry = .standard,
+        tap: Point2? = nil, seconds: Double = 0, quality: CGFloat = 0.85, startScreen: LayerID? = nil
+    ) -> Data? {
+        bitmap(of: document, assets: assets, registry: registry, tap: tap, seconds: seconds, startScreen: startScreen)
+            .flatMap { jpeg(from: $0, quality: quality) }
+    }
+
+    public static func jpeg(from bitmap: NSBitmapImageRep, quality: CGFloat = 0.85) -> Data? {
+        bitmap.representation(using: .jpeg, properties: [.compressionFactor: quality])
     }
 }

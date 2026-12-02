@@ -15,7 +15,7 @@ struct AssistantView: View {
         VStack(spacing: 0) {
             Group {
                 if session.entries.isEmpty {
-                    AssistantEmptyState { starter in
+                    AssistantEmptyState(hasContent: !session.store.document.screen.children.isEmpty) { starter in
                         Task { await session.send(starter) }
                     }
                 } else {
@@ -65,6 +65,7 @@ struct AssistantView: View {
         .onAppear {
             typing = true
             watchForPastedPictures()
+            ProcessTransport.prewarmSetup()
         }
         .onDisappear {
             if let pasteMonitor { NSEvent.removeMonitor(pasteMonitor) }
@@ -99,13 +100,24 @@ struct AssistantView: View {
 
 /// Welcoming empty state with a subtle AI emblem and interactive starter cards.
 private struct AssistantEmptyState: View {
+    var hasContent = false
     let send: (String) -> Void
 
-    private static let starters: [(prompt: String, symbol: String)] = [
+    private static let blankStarters: [(prompt: String, symbol: String)] = [
         ("A card that expands when tapped", "rectangle.expand.diagonal"),
         ("A settings screen with toggles", "switch.2"),
         ("A bottom sheet I can drag", "rectangle.bottomhalf.inset.filled"),
     ]
+
+    private static let iterateStarters: [(prompt: String, symbol: String)] = [
+        ("Add tuning controls (Design Tool)", "slider.horizontal.3"),
+        ("Polish spacing, typography, and motion", "wand.and.stars"),
+        ("Explore 3 visual variations", "square.grid.2x2"),
+    ]
+
+    private var starters: [(prompt: String, symbol: String)] {
+        hasContent ? Self.iterateStarters : Self.blankStarters
+    }
 
     var body: some View {
         ScrollView {
@@ -139,7 +151,7 @@ private struct AssistantEmptyState: View {
                 }
 
                 VStack(spacing: 7) {
-                    ForEach(Self.starters, id: \.prompt) { starter in
+                    ForEach(starters, id: \.prompt) { starter in
                         Button(starter.prompt) { send(starter.prompt) }
                             .buttonStyle(AssistantStarterButtonStyle(symbol: starter.symbol))
                     }
@@ -554,7 +566,7 @@ struct AssistantSteps: View {
                                     .textSelection(.enabled)
                                     .fixedSize(horizontal: false, vertical: true)
                                     .padding(.top, 1)
-                                if let data = entry.picture, let image = NSImage(data: data) {
+                                if let data = entry.picture, let image = AssistantImageCache.image(for: data) {
                                     AssistantLook(image: image)
                                 }
                             }

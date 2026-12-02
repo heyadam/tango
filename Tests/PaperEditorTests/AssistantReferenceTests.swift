@@ -153,7 +153,10 @@ import PaperModel
         transport.onMessage?(["type": "done"])
         // The next one goes out by itself.
         await eventually { transport.sent("user").count >= 2 }
-        #expect(transport.sent("user").map { $0["text"] as? String } == ["First", "Second"])
+        let sentTexts = transport.sent("user").compactMap { $0["text"] as? String }
+        #expect(sentTexts.count == 2)
+        #expect(sentTexts[0].hasSuffix("First"))
+        #expect(sentTexts[1] == "Second")
         #expect(session.queued.isEmpty && session.isWorking)
     }
 

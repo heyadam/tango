@@ -1,17 +1,25 @@
+import AppKit
 import Foundation
 import PaperEngine
+import PaperGallery
 import PaperModel
 
-/// The MCP server an outside coding agent (Claude Code, Codex) talks to: JSON-RPC messages
-/// in, JSON-RPC messages out. No sockets here, so tests can drive it directly; `AgentListener`
-/// carries the messages over HTTP.
+/// The MCP server an outside coding agent (Claude Code, Codex, Cursor) talks to: JSON-RPC
+/// messages in, JSON-RPC messages out. No sockets here, so tests can drive it directly;
+/// `AgentListener` carries the messages over HTTP.
 ///
-/// Only what a tool server needs is answered: `initialize`, `ping`, `tools/list`, `tools/call`.
+/// Answers `initialize`, `ping`, `tools/list`, `tools/call`, `resources/list`, `resources/read`,
+/// `prompts/list`, and `prompts/get`.
 public final class AgentServer {
     public static let protocolVersions = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"]
     public static let editName = "Agent Edit"
 
     public let documents: OpenDocuments
+    public let variations = AgentVariationStore()
+    /// Hook for opening a new document window; overridden in headless unit tests.
+    public var openDocument: ((String?, DeviceTemplate?, GalleryItem?) throws -> (id: String, name: String, device: String))?
+    /// Called when a tool call begins (`name`) and finishes (`nil`), for live UI indicators.
+    public var onActivity: ((String?) -> Void)?
 
     public init(documents: OpenDocuments = .shared) {
         self.documents = documents
@@ -44,7 +52,11 @@ public final class AgentServer {
             let asked = params["protocolVersion"] as? String ?? ""
             return Self.success(id: id, [
                 "protocolVersion": Self.protocolVersions.contains(asked) ? asked : Self.protocolVersions[0],
-                "capabilities": ["tools": [String: Any]()],
+                "capabilities": [
+                    "tools": [String: Any](),
+                    "resources": [String: Any](),
+                    "prompts": [String: Any](),
+                ],
                 "serverInfo": [
                     "name": "tango",
                     "version": Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.1",
@@ -59,7 +71,28 @@ public final class AgentServer {
             guard let name = params["name"] as? String, Self.tools.contains(where: { $0["name"] as? String == name }) else {
                 return Self.failure(id: id, code: -32602, message: "Unknown tool \(params["name"] ?? "")")
             }
-            return Self.success(id: id, call(name, params["arguments"] as? [String: Any] ?? [:]))
+            onActivity?(name)
+            let result = call(name, params["arguments"] as? [String: Any] ?? [:])
+            onActivity?(nil)
+            return Self.success(id: id, result)
+        case "resources/list":
+            return Self.success(id: id, ["resources": Self.resources])
+        case "resources/read":
+            guard let uri = params["uri"] as? String else {
+                return Self.failure(id: id, code: -32602, message: "Missing resource uri.")
+            }
+            guard let content = readResource(uri) else {
+                return Self.failure(id: id, code: -32602, message: "Unknown resource \(uri).")
+            }
+            return Self.success(id: id, ["contents": [content]])
+        case "prompts/list":
+            return Self.success(id: id, ["prompts": Self.prompts])
+        case "prompts/get":
+            guard let name = params["name"] as? String,
+                  let prompt = getPrompt(name, arguments: params["arguments"] as? [String: Any] ?? [:]) else {
+                return Self.failure(id: id, code: -32602, message: "Unknown prompt \(params["name"] ?? "").")
+            }
+            return Self.success(id: id, prompt)
         default:
             return Self.failure(id: id, code: -32601, message: "Method not found: \(method)")
         }
@@ -83,7 +116,11 @@ public final class AgentServer {
         func reply(_ text: String, images: [Data] = [], isError: Bool = false) -> [String: Any] {
             var content: [[String: Any]] = [["type": "text", "text": text]]
             for image in images {
-                content.append(["type": "image", "data": image.base64EncodedString(), "mimeType": "image/png"])
+                content.append([
+                    "type": "image",
+                    "data": image.base64EncodedString(),
+                    "mimeType": AssistantToolResult.mediaType(for: image),
+                ])
             }
             return ["content": content, "isError": isError]
         }
@@ -95,48 +132,193 @@ public final class AgentServer {
                 if let scope = store.scope, let component = store.fullDocument.component(scope) {
                     item["editing_component"] = component.name
                 }
+                let active = variations.list(for: store)
+                if !active.isEmpty {
+                    item["variations"] = active.map { ["id": $0.id, "title": $0.title] }
+                }
                 return item
             }
             return reply(AssistantToolbox.json(["documents": list]))
-        case "get_reference":
-            // Components the open document defines are part of what can be inserted.
-            let store = try? documents.find(arguments["document"] as? String).store
-            // The advice for outside agents comes first: the reference is long, and a client
-            // that saves a long answer to a file may have its agent read only the start.
-            return reply(Self.pacingGuide + "\n\n" + AssistantPrompt.reference(
-                // With no document open, the patches the installed extensions add are still known.
-                registry: store?.registry ?? ExtensionStore.shared.registry(), components: store?.fullDocument.components ?? []
-            ) + "\n\n" + Self.sketchGuide)
-        default:
+
+        case "new_document":
+            let title = (arguments["name"] as? String).flatMap { $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : $0 }
+            var device: DeviceTemplate?
+            if let wantedDevice = arguments["device"] as? String, !wantedDevice.isEmpty {
+                let key = wantedDevice.lowercased()
+                guard let found = DeviceTemplate.all.first(where: {
+                    $0.name.lowercased() == key || $0.id.lowercased() == key || $0.name.lowercased().contains(key)
+                }) else {
+                    let known = DeviceTemplate.all.map(\.name).joined(separator: ", ")
+                    return reply("Unknown device \"\(wantedDevice)\". Devices: \(known).", isError: true)
+                }
+                device = found
+            }
+            var example: GalleryItem?
+            if let wantedExample = arguments["from_example"] as? String, !wantedExample.isEmpty {
+                let key = wantedExample.lowercased()
+                guard let found = Gallery.items.first(where: { $0.id.lowercased() == key || $0.title.lowercased() == key }) else {
+                    let known = Gallery.items.map(\.id).joined(separator: ", ")
+                    return reply("Unknown gallery example \"\(wantedExample)\". Examples: \(known).", isError: true)
+                }
+                example = found
+            }
             do {
-                let store = try documents.find(arguments["document"] as? String).store
-                let result = AssistantToolbox(store: store, editName: Self.editName).call(name, input: arguments)
-                return reply(result.text, images: result.images, isError: result.isError)
+                let created = try (openDocument ?? defaultOpenDocument)(title, device, example)
+                return reply(AssistantToolbox.json([
+                    "id": created.id, "name": created.name, "device": created.device,
+                    "note": "Opened and brought to front. You can call edit_document immediately.",
+                ]))
+            } catch {
+                return reply("Could not create document: \(error.localizedDescription)", isError: true)
+            }
+
+        case "create_variation":
+            do {
+                let parent = try documents.find(arguments["document"] as? String).store
+                let title = arguments["title"] as? String ?? ""
+                let entry = try variations.create(title: title, in: parent)
+                return reply(AssistantToolbox.json([
+                    "variation": entry.id, "title": entry.title,
+                    "note": "Variation is now live in the Viewer Deck beside the document with mirrored touches. Pass variation: \"\(entry.id)\" to edit_document, get_document, view_prototype or interact_prototype.",
+                ]))
+            } catch {
+                return reply(error.localizedDescription, isError: true)
+            }
+
+        case "apply_variation":
+            guard let id = arguments["variation"] as? String, !id.isEmpty else {
+                return reply("Missing \"variation\" id from create_variation.", isError: true)
+            }
+            do {
+                let entry = try variations.apply(id)
+                return reply("Applied variation \"\(entry.title)\" (\(entry.id)) to the document as one undo step.")
+            } catch {
+                return reply(error.localizedDescription, isError: true)
+            }
+
+        case "clear_variations":
+            do {
+                let parent = try documents.find(arguments["document"] as? String).store
+                let removed = variations.clear(in: parent)
+                return reply(removed == 0 ? "No MCP variations were open." : "Cleared \(removed) variation\(removed == 1 ? "" : "s") from the Viewer Deck.")
             } catch let problem as OpenDocuments.NotFound {
                 return reply(problem.message, isError: true)
             } catch {
                 return reply("\(error)", isError: true)
             }
+
+        case "get_reference":
+            let store = try? documents.find(arguments["document"] as? String).store
+            let registry = store?.registry ?? ExtensionStore.shared.registry()
+            let components = store?.fullDocument.components ?? []
+            return reply(referenceText(topics: arguments["topics"] as? [String], registry: registry, components: components))
+
+        default:
+            do {
+                let store: DocumentStore
+                if let variationID = arguments["variation"] as? String, !variationID.isEmpty {
+                    store = try variations.find(variationID).store
+                } else {
+                    store = try documents.find(arguments["document"] as? String).store
+                }
+                let result = AssistantToolbox(store: store, editName: Self.editName).call(name, input: arguments)
+                return reply(result.text, images: result.images, isError: result.isError)
+            } catch let problem as OpenDocuments.NotFound {
+                return reply(problem.message, isError: true)
+            } catch {
+                return reply("\(error.localizedDescription)", isError: true)
+            }
         }
     }
+
+    /// Opens a fresh untitled document (or a gallery example) in the running Mac app.
+    private func defaultOpenDocument(
+        name: String?, device: DeviceTemplate?, example: GalleryItem?
+    ) throws -> (id: String, name: String, device: String) {
+        var package: DocumentPackage
+        let displayName: String
+        if let example {
+            package = example.package()
+            displayName = name ?? example.title
+        } else {
+            var doc = PaperModel.Document.blank()
+            if let device { doc.screen.set(.size, .size(device.size)) }
+            package = DocumentPackage(document: doc)
+            displayName = name ?? "Untitled"
+        }
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("TangoNew-\(UUID().uuidString.prefix(8))")
+        let safe = displayName.replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: ":", with: "-")
+        let url = folder.appendingPathComponent("\(safe).\(DocumentPackage.fileExtension)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try package.write(to: url)
+        _ = try NSDocumentController.shared.duplicateDocument(withContentsOf: url, copying: false, displayName: displayName)
+        let size = package.document.screen.value(.size).sizeValue
+        let deviceName = DeviceTemplate.matching(size)?.name ?? "\(Value.format(size.width)) × \(Value.format(size.height))"
+        if let front = documents.front {
+            return (front.entry.id, front.entry.name, deviceName)
+        }
+        return ("doc_new", displayName, deviceName)
+    }
+
+    /// Builds either the concise default core reference + topic index, specific requested
+    /// topics, or the complete reference when `topics` includes `"all"`.
+    func referenceText(topics rawTopics: [String]?, registry: PatchRegistry, components: [ComponentDefinition]) -> String {
+        guard let rawTopics, !rawTopics.isEmpty else {
+            let core = AssistantPrompt.reference(topics: [.core], registry: registry, components: components)
+            return Self.pacingGuide + "\n\n" + core + "\n\n" + Self.topicIndex
+        }
+        let lowered = rawTopics.map { $0.lowercased().trimmingCharacters(in: .whitespacesAndNewlines) }
+        if lowered.contains("all") {
+            return Self.pacingGuide + "\n\n"
+                + AssistantPrompt.reference(registry: registry, components: components)
+                + "\n\n" + Self.sketchGuide
+        }
+        let promptTopics = lowered.compactMap(AssistantPrompt.ReferenceTopic.init(rawValue:))
+        var sections: [String] = []
+        if promptTopics.contains(.core) { sections.append(Self.pacingGuide) }
+        if !promptTopics.isEmpty {
+            sections.append(AssistantPrompt.reference(topics: promptTopics, registry: registry, components: components))
+        }
+        if lowered.contains("sketch") { sections.append(Self.sketchGuide) }
+        if sections.isEmpty {
+            return "Unknown topic(s): \(rawTopics.joined(separator: ", ")). " + Self.topicIndex
+        }
+        return sections.joined(separator: "\n\n")
+    }
+
+    static let topicIndex = """
+    # More Reference Topics
+
+    This is the concise core reference (~3.5k tokens) so it fits cleanly in context. Call \
+    `get_reference` with `topics` (or read `tango://reference/<topic>`) when you need:
+    - `patches`: full list of all built-in and extension patches with their ports
+    - `components`: prebuilt iOS components and templates (Button, Toggle, Tab Bar, Sheet, Glass, etc.)
+    - `tools`: Design Tools panel (sliders, spring/bezier editors, live graphs, AI prompt tools)
+    - `shaders`: Metal Shading Language guide and recipes (Liquid Glass, blur, grain, glow)
+    - `scenes`: 3D Metal scenes, ray tracing, clouds, particles, and USDZ models
+    - `assets`: SF Symbols, Lucide icons, Material Symbols, Google Fonts, and Unsplash photos
+    - `sketch`: Sketching a screen from SwiftUI/React Native code (`mark_baseline`, `get_changes`, `compare_prototype`)
+    - `all`: the entire reference at once
+    """
 
     static let instructions = """
     tango is a macOS app for designing interactive mobile prototypes: views on a \
     screen, each one a patch in a graph, and more patches that give them behavior. These tools read and change the \
-    document open in the app; the person sees every edit live and can undo it. Call \
-    `get_reference` once before your first edit: it explains how a prototype is made and lists \
-    every edit operation, view, property, patch and component; read all of it. Then `get_document`, then \
-    `edit_document` (a big build a screen or section at a time, so the person sees it grow), \
-    and check interactions with `view_prototype` or `interact_prototype`. \
+    document open in the app (or create one with `new_document`); the person sees every edit live and can undo it. Call \
+    `get_reference` once before your first edit (it returns the concise core guide + a topic index; pass `topics` such as \
+    `["patches","components"]` or `["shaders"]` or `["sketch"]` when needed). Then `get_document`, then \
+    `edit_document` (pass `preview: true` to build and inspect in one round-trip; build big designs a screen or section \
+    at a time so the person sees it grow), and check interactions with `view_prototype` or `interact_prototype` using \
+    semantic `view` names instead of guessing coordinates. For open-ended ideation, call `create_variation` to show 2–4 \
+    directions side-by-side live in tango's mirrored-touch Viewer Deck. \
     The person sees the graph one view at a time, so build with containers that hold their own \
     views and patches, and pipe values in and out of a container through ports it publishes \
     (`publish_port`). For icons, type and photos use what the app brings in (Lucide and Material \
-    Symbols icons, Google Fonts and Apple's families, Unsplash photos; see "Icons, fonts and \
-    photos" in the reference) rather than drawing icons from shapes or leaving everything in \
-    the system font. The app is also a scratch pad for a screen that lives in code: build the \
-    screen here from the code and call `mark_baseline`; when the person has played with it, \
-    `get_changes` says what they changed so you can write it into the code. `get_reference` \
-    explains both under "Sketching from code".
+    Symbols icons, Google Fonts and Apple's families, Unsplash photos; see `topics: ["assets"]`) rather than drawing \
+    icons from shapes or leaving everything in the system font. The app is also a scratch pad for a screen that lives \
+    in code: build the screen here from the code and call `mark_baseline`; when the person has played with it, \
+    `get_changes` says what they changed so you can write it into the code (`topics: ["sketch"]`).
     """
 
     /// How an outside agent should pace a big build. The built-in assistant's batches are
@@ -277,9 +459,133 @@ public final class AgentServer {
     again, so the next `get_changes` starts from here.
     """
 
+    // MARK: Resources & Prompts
+
+    static let resources: [[String: Any]] = [
+        ["uri": "tango://documents", "name": "Open Documents", "description": "List of documents open in tango and their active variations.", "mimeType": "application/json"],
+        ["uri": "tango://document/front", "name": "Front Document", "description": "Compact JSON of the frontmost prototype in tango.", "mimeType": "application/json"],
+        ["uri": "tango://reference/core", "name": "Core Reference", "description": "Core prototype model, layout, operations, and view properties.", "mimeType": "text/markdown"],
+        ["uri": "tango://reference/patches", "name": "Patches Reference", "description": "Every built-in and extension patch with its input and output ports.", "mimeType": "text/markdown"],
+        ["uri": "tango://reference/components", "name": "Components & Templates", "description": "Prebuilt iOS components, templates, and document components.", "mimeType": "text/markdown"],
+        ["uri": "tango://reference/tools", "name": "Design Tools Reference", "description": "Live parameter tuning panels beside the Viewer.", "mimeType": "text/markdown"],
+        ["uri": "tango://reference/shaders", "name": "Shaders Reference", "description": "Metal Shading Language guide and recipes.", "mimeType": "text/markdown"],
+        ["uri": "tango://reference/scenes", "name": "3D Scenes Reference", "description": "3D Metal scenes, lighting, clouds, and particles.", "mimeType": "text/markdown"],
+        ["uri": "tango://reference/assets", "name": "Icons, Fonts & Photos", "description": "SF Symbols, Lucide, Material Symbols, Google Fonts, and Unsplash.", "mimeType": "text/markdown"],
+        ["uri": "tango://reference/sketch", "name": "Sketching from Code", "description": "How to map SwiftUI and React Native screens to tango and carry edits back.", "mimeType": "text/markdown"],
+    ]
+
+    private func readResource(_ uri: String) -> [String: Any]? {
+        if uri == "tango://documents" {
+            let list = documents.all.map { entry, store -> [String: Any] in
+                var item: [String: Any] = ["id": entry.id, "name": entry.name, "front": documents.isFront(entry)]
+                let active = variations.list(for: store)
+                if !active.isEmpty { item["variations"] = active.map { ["id": $0.id, "title": $0.title] } }
+                return item
+            }
+            return ["uri": uri, "mimeType": "application/json", "text": AssistantToolbox.json(["documents": list])]
+        }
+        if uri == "tango://document/front" {
+            guard let store = documents.front?.store else {
+                return ["uri": uri, "mimeType": "application/json", "text": AssistantToolbox.json(["error": "No document is open in tango."])]
+            }
+            return ["uri": uri, "mimeType": "application/json", "text": AssistantToolbox.json(AssistantToolbox(store: store).describe())]
+        }
+        if uri.hasPrefix("tango://reference/") {
+            let topic = String(uri.dropFirst("tango://reference/".count))
+            let valid = Set(AssistantPrompt.ReferenceTopic.allCases.map(\.rawValue) + ["sketch"])
+            guard valid.contains(topic) else { return nil }
+            let store = documents.front?.store
+            let registry = store?.registry ?? ExtensionStore.shared.registry()
+            let components = store?.fullDocument.components ?? []
+            return ["uri": uri, "mimeType": "text/markdown", "text": referenceText(topics: [topic], registry: registry, components: components)]
+        }
+        return nil
+    }
+
+    static let prompts: [[String: Any]] = [
+        [
+            "name": "sketch_from_code",
+            "description": "Build a faithful interactive prototype of a SwiftUI or React Native screen in tango and mark a baseline.",
+            "arguments": [["name": "target", "description": "File path or view name to sketch.", "required": true]],
+        ],
+        [
+            "name": "apply_changes",
+            "description": "Read what the designer tuned in tango (layout, styling, spring/easing motion) and write the changes back into code.",
+            "arguments": [["name": "notes", "description": "Optional notes on what to leave out or watch for.", "required": false]],
+        ],
+        [
+            "name": "ideate_variations",
+            "description": "Create multiple live side-by-side design variations in tango's Viewer Deck with mirrored touches.",
+            "arguments": [
+                ["name": "goal", "description": "What to explore or redesign.", "required": true],
+                ["name": "count", "description": "Number of variations (2-4, default 3).", "required": false],
+            ],
+        ],
+        [
+            "name": "add_design_tools",
+            "description": "Add a live Design Tools tuning panel (sliders, spring/curve editors, graphs) beside the Viewer.",
+            "arguments": [["name": "focus", "description": "Which properties or animations to expose for tuning.", "required": false]],
+        ],
+    ]
+
+    private func getPrompt(_ name: String, arguments: [String: Any]) -> [String: Any]? {
+        let promptText: String
+        switch name {
+        case "sketch_from_code":
+            let target = (arguments["target"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? "<file or view>"
+            promptText = """
+            Sketch \(target) in tango so the designer can play with it live. The code stays the source of truth.
+            1. Call `get_reference` with `topics: ["core", "sketch"]` (fetch `components`/`patches` as needed).
+            2. Read the code for \(target) and its subviews, theme tokens, and models.
+            3. Call `get_document`. If no document is open or it already has views, call `new_document` to open a clean canvas.
+            4. Build the screen in visible steps with `edit_document`, setting `source` on every view and patch and using `preview: true` to visually verify.
+            5. If you have a simulator/preview screenshot, check fidelity with `compare_prototype`.
+            6. Call `mark_baseline` with `source` naming the screen.
+            """
+        case "apply_changes":
+            let notes = (arguments["notes"] as? String).flatMap { $0.isEmpty ? nil : " Notes: \($0)" } ?? ""
+            promptText = """
+            Carry the designer's tango changes back into code.\(notes)
+            1. Call `get_changes` with `pictures: true`.
+            2. If you haven't read it yet, call `get_reference` with `topics: ["sketch"]`.
+            3. Apply every visual, layout, and `motion` (SwiftUI/Reanimated spring/easing) change in code using each item's `source`.
+            4. Summarize what changed file by file, then call `mark_baseline`.
+            """
+        case "ideate_variations":
+            let goal = (arguments["goal"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? "Explore visual and interaction directions"
+            let count = arguments["count"].map { "\($0)" } ?? "3"
+            promptText = """
+            Explore \(count) genuinely distinct design variations in tango for: \(goal).
+            1. Call `get_reference` with `topics: ["core", "components"]` if needed, and `get_document` on the front document (or `new_document` if none is open).
+            2. Call `create_variation` \(count) times with descriptive titles naming each direction.
+            3. Build each variation using `edit_document(variation: "<id>", operations: [...], preview: true)` so all \(count) appear side-by-side live in tango's mirrored-touch Viewer Deck.
+            4. Summarize how the directions differ and what to tap/drag in the Viewer to compare them. Do not call `apply_variation` until the designer picks one.
+            """
+        case "add_design_tools":
+            let focus = (arguments["focus"] as? String).flatMap { $0.isEmpty ? nil : " focusing on \($0)" } ?? ""
+            promptText = """
+            Add a live Design Tools panel to the open tango prototype\(focus).
+            1. Call `get_reference` with `topics: ["tools"]` and `get_document`.
+            2. Add 3–6 high-leverage tuning controls (`spring`, `curve`, `slider`, `color`, `picker`, `graph`) via `edit_document` (`add_design_tool`) with designer-friendly labels.
+            3. Briefly tell the designer which controls are ready beside the Viewer.
+            """
+        default:
+            return nil
+        }
+        return [
+            "description": Self.prompts.first { $0["name"] as? String == name }?["description"] as? String ?? name,
+            "messages": [["role": "user", "content": ["type": "text", "text": promptText]]],
+        ]
+    }
+
     private static let documentArgument: [String: Any] = [
         "type": "string",
         "description": "Which open document: an id or name from list_documents. Leave out for the front one.",
+    ]
+
+    private static let variationArgument: [String: Any] = [
+        "type": "string",
+        "description": "Optional variation id from create_variation to read, edit, or preview instead of the main document.",
     ]
 
     private static let pointSchema: [String: Any] = [
@@ -290,10 +596,11 @@ public final class AgentServer {
 
     private static func tool(
         _ name: String, _ description: String, _ properties: [String: Any] = [:], required: [String] = [],
-        readOnly: Bool = false, forDocument: Bool = true
+        readOnly: Bool = false, forDocument: Bool = true, forVariation: Bool = false
     ) -> [String: Any] {
         var all = properties
         if forDocument { all["document"] = documentArgument }
+        if forVariation { all["variation"] = variationArgument }
         return [
             "name": name,
             "description": description,
@@ -305,58 +612,102 @@ public final class AgentServer {
     static let tools: [[String: Any]] = [
         tool(
             "get_reference",
-            "How a tango prototype is made, how views nest and publish ports, how to write shader views in Metal, how to read get_document, every edit_document operation, and every view, property, patch and component. Read this once before your first edit.",
+            "How a tango prototype is made, its operations, views, patches, components, shaders, scenes, design tools, and sketching from code. By default returns the concise core guide (~3.5k tokens) + a topic index; pass `topics` (e.g. [\"patches\",\"components\"] or [\"sketch\"] or [\"all\"]) for specific sections.",
+            ["topics": [
+                "type": "array",
+                "items": ["type": "string", "enum": ["core", "patches", "components", "tools", "shaders", "scenes", "assets", "sketch", "all"]],
+                "description": "Which reference sections to return. Omit for concise core + index; pass [\"all\"] for everything.",
+            ]],
             readOnly: true
         ),
         tool(
             "list_documents",
-            "The documents open in tango, and which one is in front.",
+            "The documents open in tango (plus any active Viewer Deck variations), and which one is in front.",
             readOnly: true, forDocument: false
+        ),
+        tool(
+            "new_document",
+            "Create and open a new tango document window (blank or from a gallery example) and bring it to front.",
+            [
+                "name": ["type": "string", "description": "Optional title for the new document."],
+                "device": ["type": "string", "description": "Optional device template such as \"iPhone 18 Pro\" or \"Desktop\"."],
+                "from_example": ["type": "string", "description": "Optional gallery example id (e.g. \"card\", \"chat\", \"player\", \"product\")."],
+            ],
+            forDocument: false
         ),
         tool(
             "get_document",
             "Read a prototype as JSON with short ids: its tree of views with the ports each publishes, the patches and which view each is attached to or kept inside, the cables, what is selected and which view the person has stepped into. A shader view comes with its Metal code, its inputs and, when the code does not compile, the error.",
-            readOnly: true
+            readOnly: true, forVariation: true
         ),
         tool(
             "edit_document",
-            "Change the prototype with a batch of operations, applied in order as one undo step. The operations are listed in get_reference: adding and changing views, patches and cables, writing the Metal code of shader views, publishing ports from inside a view, and showing the person a level of the graph. Returns the ids of what was created and any errors.",
-            ["operations": [
-                "type": "array", "items": ["type": "object"],
-                "description": "Operations, each an object with an `op`.",
-            ]],
-            required: ["operations"]
+            "Change the prototype with a batch of operations, applied in order as one undo step. Pass `preview: true` (or `{tap?, view?, seconds?, screen?, frames?}`) to build and see the rendered prototype in one round-trip. Returns created ids, any errors, static warnings (unknown icons/fonts, off-screen views, unconnected patches), and an optional preview image.",
+            [
+                "operations": [
+                    "type": "array", "items": ["type": "object"],
+                    "description": "Operations, each an object with an `op`.",
+                ],
+                "preview": [
+                    "description": "Optional: true for a fresh screenshot after editing, or {tap?, view?, seconds?, screen?, frames?}.",
+                ] as [String: Any],
+            ],
+            required: ["operations"], forVariation: true
         ),
         tool(
             "view_prototype",
-            "See the prototype as the Viewer shows it, shader views included. It is started fresh, optionally tapped once, then drawn after some seconds. Returns an image where one pixel is one point.",
+            "See the prototype as the Viewer shows it, shader views included. Starts fresh unless `live: true` is passed (which captures the exact current frame of the designer's running Viewer). Optionally tap coordinates (`tap`) or a named view (`view`), then draw after `seconds`.",
             [
                 "tap": pointSchema.merging(["description": "Where to tap, in screen points."]) { $1 },
+                "view": ["type": "string", "description": "Tap the center of this view (name, id, or ref), resolved from live layout."],
                 "seconds": ["type": "number", "description": "How long to let it run before drawing. Use about 1 after a tap."],
                 "screen": ["type": "string", "description": "Start on this screen (its name or id) instead of the first, as if the person had arrived there."],
+                "live": ["type": "boolean", "description": "Capture the exact current interactive frame of the designer's running Viewer instead of starting fresh."],
+                "frames": ["type": "boolean", "description": "Also return resolved screen-space bounding boxes {id, name, x, y, width, height} of visible views."],
             ],
-            readOnly: true
+            readOnly: true, forVariation: true
         ),
         tool(
             "interact_prototype",
-            "Use the prototype with several touches in a row and look at it along the way. It is started fresh, the steps run in order, and an image is returned for each `look` and one at the end.",
-            ["steps": [
-                "type": "array",
-                "description": "Each step is {do:\"tap\", at:{x,y}}, {do:\"drag\", from:{x,y}, to:{x,y}, seconds?} (a fast drag is a swipe), {do:\"down\", at:{x,y}} (a finger that stays down, so you can look while it is held), {do:\"move\", to:{x,y}, seconds?} and {do:\"up\"} for that finger (add finger:2 to any of the three for a second finger beside the first), {do:\"wait\", seconds}, {do:\"type\", text} (tap a text field first), {do:\"press\", key:\"return\"|\"delete\"}, {do:\"pinch\", at:{x,y}, scale, rotation?, pan?:{x,y}, seconds?} (two fingers 88 points apart around `at`, spread to `scale` times that, turned `rotation` degrees clockwise and carried `pan` points, then lifted; both must land on the view that listens), {do:\"hover\", at:{x,y}} or {do:\"look\"}. Points are screen points. A gesture patch counts from where its gesture began, about 10 points after the fingers set off, so it reports a little less than the fingers did.",
-                "items": [
-                    "type": "object",
-                    "properties": [
-                        "do": ["type": "string", "enum": ["tap", "drag", "down", "move", "up", "wait", "type", "press", "pinch", "hover", "look"]],
-                        "at": pointSchema, "from": pointSchema, "to": pointSchema,
-                        "seconds": ["type": "number"], "text": ["type": "string"],
-                        "key": ["type": "string", "enum": ["return", "delete"]],
-                        "scale": ["type": "number"], "rotation": ["type": "number"],
-                        "finger": ["type": "integer", "enum": [1, 2]], "pan": pointSchema,
+            "Use the prototype with several touches in a row and look at it along the way. Supports both `{x, y}` coordinates and semantic `view` targeting resolved against the live layout at each step. Returns an image for each `look` and one at the end.",
+            [
+                "steps": [
+                    "type": "array",
+                    "description": "Each step is {do:\"tap\", at:{x,y} | view}, {do:\"drag\", from:{x,y}, to:{x,y} | view/from_view with by:{x,y} or to_view, seconds?}, {do:\"down\", at:{x,y} | view}, {do:\"move\", to:{x,y}, seconds?} and {do:\"up\"} (add finger:2 for a second finger), {do:\"wait\", seconds}, {do:\"type\", text}, {do:\"press\", key:\"return\"|\"delete\"}, {do:\"pinch\", at:{x,y} | view, scale, rotation?, pan?:{x,y}, seconds?}, {do:\"hover\", at:{x,y} | view} or {do:\"look\"}.",
+                    "items": [
+                        "type": "object",
+                        "properties": [
+                            "do": ["type": "string", "enum": ["tap", "drag", "down", "move", "up", "wait", "type", "press", "pinch", "hover", "look"]],
+                            "at": pointSchema, "from": pointSchema, "to": pointSchema, "by": pointSchema,
+                            "view": ["type": "string"], "from_view": ["type": "string"], "to_view": ["type": "string"],
+                            "seconds": ["type": "number"], "text": ["type": "string"],
+                            "key": ["type": "string", "enum": ["return", "delete"]],
+                            "scale": ["type": "number"], "rotation": ["type": "number"],
+                            "finger": ["type": "integer", "enum": [1, 2]], "pan": pointSchema,
+                        ],
+                        "required": ["do"],
                     ],
-                    "required": ["do"],
                 ],
-            ], "screen": ["type": "string", "description": "Start on this screen (its name or id) instead of the first, as if the person had arrived there."]],
-            required: ["steps"], readOnly: true
+                "screen": ["type": "string", "description": "Start on this screen (its name or id) instead of the first, as if the person had arrived there."],
+                "frames": ["type": "boolean", "description": "Also return resolved screen-space bounding boxes of visible views at the end."],
+            ],
+            required: ["steps"], readOnly: true, forVariation: true
+        ),
+        tool(
+            "create_variation",
+            "Create a live side-by-side variation cloned from the document and show it in tango's mirrored-touch Viewer Deck. Edit it by passing the returned `variation` id to edit_document/view_prototype/interact_prototype.",
+            ["title": ["type": "string", "description": "Short label shown above this variation in the Viewer Deck, e.g. \"Compact Glass\"."]],
+            required: ["title"]
+        ),
+        tool(
+            "apply_variation",
+            "Apply a live variation from create_variation onto its parent document as one undo step.",
+            ["variation": ["type": "string", "description": "The variation id returned by create_variation."]],
+            required: ["variation"], forDocument: false
+        ),
+        tool(
+            "clear_variations",
+            "Remove all MCP-created variations from the document's Viewer Deck."
         ),
         tool("undo", "Undo the last change to the document, yours or the person's."),
         tool("redo", "Redo the change that was just undone."),
@@ -378,6 +729,7 @@ public final class AgentServer {
                 "path": ["type": "string", "description": "A PNG or JPEG file on this Mac."],
                 "tap": pointSchema.merging(["description": "Where to tap the prototype first, in screen points."]) { $1 },
                 "seconds": ["type": "number", "description": "How long to let the prototype run before drawing."],
+                "screen": ["type": "string", "description": "Start on this screen (its name or id) instead of the first."],
             ],
             required: ["path"], readOnly: true
         ),

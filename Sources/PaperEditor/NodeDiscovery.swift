@@ -43,15 +43,28 @@ struct NodeVersion: Comparable, CustomStringConvertible, Sendable {
 /// the shell's PATH, so Node is looked for on the PATH this process has, then where the
 /// person's login shell says, then where installers and version managers put it.
 extension ProcessTransport {
+    /// Cached Node binary for this launch so new chats and parallel subagents do not
+    /// repeatedly spawn a login shell or `node --version`.
+    private static var cachedNode: URL?
+
+    static func clearNodeCache() { cachedNode = nil }
+
     /// Looks on the PATH this process has. An app started from the Finder does not have
     /// the shell's PATH, so then a login shell is asked where Node is, and last the usual places.
     /// A Node older than `NodeVersion.minimum` is passed over; if that is all there is, the
     /// error says to update it.
     static func findNode() async throws -> URL {
+        if let cached = cachedNode, FileManager.default.isExecutableFile(atPath: cached.path) {
+            return cached
+        }
         let environment = ProcessInfo.processInfo.environment
         var search = NodeSearch()
         // Started from a shell, the PATH is already the shell's.
-        if let found = await search.first(in: pathCandidates(environment["PATH"])) { return URL(fileURLWithPath: found) }
+        if let found = await search.first(in: pathCandidates(environment["PATH"])) {
+            let url = URL(fileURLWithPath: found)
+            cachedNode = url
+            return url
+        }
         // An interactive shell started under a terminal tries to take the terminal over and
         // is stopped for it, for good. So it is only asked when there is no terminal.
         let terminal = open("/dev/tty", O_RDONLY | O_NOCTTY)
@@ -62,7 +75,11 @@ extension ProcessTransport {
                 else { continue }
                 let paths = shellCandidates(output)
                 guard !paths.isEmpty else { continue }
-                if let found = await search.first(in: paths) { return URL(fileURLWithPath: found) }
+                if let found = await search.first(in: paths) {
+                    let url = URL(fileURLWithPath: found)
+                    cachedNode = url
+                    return url
+                }
                 break
             }
         }
@@ -70,7 +87,11 @@ extension ProcessTransport {
         let fallbacks = fallbackCandidates(home: home) { folder in
             (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
         }
-        if let found = await search.first(in: fallbacks) { return URL(fileURLWithPath: found) }
+        if let found = await search.first(in: fallbacks) {
+            let url = URL(fileURLWithPath: found)
+            cachedNode = url
+            return url
+        }
         throw AssistantSetupError(message: search.problem)
     }
 

@@ -100,7 +100,12 @@ function forward(name) {
     const toolUseId = extra?._meta?.["claudecode/toolUseId"];
     const answer = await askApp(name, input, typeof toolUseId === "string" ? toolUseId : undefined);
     const content = [{ type: "text", text: answer.text ?? "" }];
-    for (const image of answer.images ?? []) content.push({ type: "image", data: image, mimeType: "image/png" });
+    const types = Array.isArray(answer.imageMediaTypes) ? answer.imageMediaTypes : [];
+    for (const [i, image] of (answer.images ?? []).entries()) {
+      const data = typeof image === "string" ? image : image?.data ?? "";
+      const mimeType = (typeof image === "object" ? image?.mediaType : undefined) ?? types[i] ?? "image/png";
+      content.push({ type: "image", data, mimeType });
+    }
     return { content, isError: Boolean(answer.isError) };
   };
 }

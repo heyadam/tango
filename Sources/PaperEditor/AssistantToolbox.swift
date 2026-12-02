@@ -9,7 +9,7 @@ import PaperRender
 public struct AssistantToolResult {
     /// The answer the model reads.
     public var text: String
-    /// PNGs the model looks at, in order.
+    /// Images the model looks at, in order (JPEG for prototype views, PNG for comparisons).
     public var images: [Data]
     public var image: Data? { images.first }
     public var isError = false
@@ -21,6 +21,12 @@ public struct AssistantToolResult {
         self.images = image.map { [$0] } ?? images
         self.isError = isError
         self.summary = summary
+    }
+
+    /// Detects the MIME type from image magic bytes (PNG vs JPEG).
+    public static func mediaType(for data: Data) -> String {
+        if data.starts(with: [0x89, 0x50, 0x4E, 0x47]) { return "image/png" }
+        return "image/jpeg"
     }
 }
 
@@ -44,7 +50,11 @@ public struct AssistantToolbox {
         case "get_document":
             return AssistantToolResult(text: Self.json(describe()), summary: "Read the document")
         case "edit_document":
-            return edit(input["operations"] as? [[String: Any]] ?? [])
+            let result = edit(input["operations"] as? [[String: Any]] ?? [])
+            if let preview = input["preview"], !result.isError {
+                return attachingPreview(preview, to: result)
+            }
+            return result
         case "view_prototype":
             return view(input)
         case "interact_prototype":
@@ -255,6 +265,27 @@ public struct AssistantToolbox {
         return out
     }
 
+    /// Attaches a rendered prototype preview directly onto an `edit_document` result when
+    /// the caller passed `preview: true` or `preview: {tap?, view?, seconds?, screen?, frames?}`,
+    /// eliminating a separate `view_prototype` round-trip.
+    public func attachingPreview(_ preview: Any, to result: AssistantToolResult) -> AssistantToolResult {
+        let options: [String: Any]
+        if let flag = preview as? Bool {
+            guard flag else { return result }
+            options = [:]
+        } else if let dict = preview as? [String: Any] {
+            options = dict
+        } else {
+            return result
+        }
+        let looked = view(options)
+        guard !looked.isError, !looked.images.isEmpty else { return result }
+        var combined = result
+        combined.images += looked.images
+        combined.text += "\n\nPreview: " + looked.text
+        return combined
+    }
+
     // MARK: Looking
 
     private func view(_ input: [String: Any]) -> AssistantToolResult {
@@ -262,24 +293,86 @@ public struct AssistantToolbox {
         if let at = input["tap"] as? [String: Any], let x = Self.number(at["x"]), let y = Self.number(at["y"]) {
             tap = Point2(x: x, y: y)
         }
+        let targetView: LayerID?
+        if let named = input["view"] {
+            do { targetView = try layerID(named, Batch()) } catch {
+                return AssistantToolResult(text: "\(error)", isError: true, summary: "Could not look at the prototype")
+            }
+        } else {
+            targetView = nil
+        }
         let seconds = Self.number(input["seconds"]) ?? 0
+        let wantFrames = input["frames"] as? Bool == true
         let start: LayerID?
         do { start = try startScreen(input) } catch {
             return AssistantToolResult(text: "\(error)", isError: true, summary: "Could not look at the prototype")
         }
+        // `live: true` captures the exact current frame of the designer's running Viewer
+        // (including their scroll position, open sheets, loaded photos, and tuned tools).
+        if input["live"] as? Bool == true, tap == nil, targetView == nil, seconds == 0, start == nil,
+           let viewer = store.runningViewers.last,
+           let cgImage = viewer.host.picture(scale: 1),
+           let image = ViewerSnapshot.jpeg(from: NSBitmapImageRep(cgImage: cgImage)) {
+            let size = viewer.host.screenSize
+            var text = "Live Viewer frame, \(Value.format(size.width)) × \(Value.format(size.height)) points (current interactive state). One pixel is one point."
+            if wantFrames {
+                text += "\nFrames: " + Self.json(ViewerSnapshot.frames(in: viewer.host.runtime.resolved))
+            }
+            return AssistantToolResult(text: text, image: image, summary: "Looked at the live Viewer")
+        }
         let document = store.runtimeDocument
-        guard let png = ViewerSnapshot.png(of: document, assets: store.assets, registry: store.runtimeRegistry, tap: tap, seconds: seconds, startScreen: start) else {
+        let image: Data?
+        var resolvedFrames: [[String: Any]]?
+        var tappedDescription = ""
+        if let targetView {
+            let run = ViewerSnapshot.runDynamic(
+                of: document, assets: store.assets, registry: store.runtimeRegistry,
+                steps: [.tapView(targetView), .concrete(.wait(seconds)), .concrete(.look)],
+                startScreen: start
+            )
+            if !run.missingViews.isEmpty {
+                let name = store.document.layer(targetView)?.name ?? "that view"
+                return AssistantToolResult(text: "Could not tap \"\(name)\": it is not visible on the current screen.", isError: true, summary: "Could not tap \(name)")
+            }
+            image = run.bitmaps.first.flatMap { ViewerSnapshot.jpeg(from: $0) }
+            resolvedFrames = run.frames
+            store.replayInViewer(run.resolvedSteps, from: start)
+            if let firstTap = run.resolvedSteps.first, case let .tap(pt) = firstTap {
+                let name = store.document.layer(targetView)?.name ?? "view"
+                tappedDescription = ", tapped \"\(name)\" at \(Value.format(pt.x)), \(Value.format(pt.y))"
+            }
+        } else if wantFrames {
+            var steps: [ViewerSnapshot.DynamicStep] = []
+            if let tap { steps.append(.concrete(.tap(tap))) }
+            steps += [.concrete(.wait(seconds)), .concrete(.look)]
+            let run = ViewerSnapshot.runDynamic(
+                of: document, assets: store.assets, registry: store.runtimeRegistry,
+                steps: steps, startScreen: start
+            )
+            image = run.bitmaps.first.flatMap { ViewerSnapshot.jpeg(from: $0) }
+            resolvedFrames = run.frames
+            if let tap { store.replayInViewer([.tap(tap), .wait(seconds), .look], from: start) }
+        } else {
+            image = ViewerSnapshot.jpeg(of: document, assets: store.assets, registry: store.runtimeRegistry, tap: tap, seconds: seconds, startScreen: start)
+            if let tap { store.replayInViewer([.tap(tap), .wait(seconds), .look], from: start) }
+        }
+        guard let image else {
             return AssistantToolResult(text: "Could not draw the prototype.", isError: true, summary: "Could not look at the prototype")
         }
-        if let tap { store.replayInViewer([.tap(tap), .wait(seconds), .look], from: start) }
         let size = document.screen.value(.size).sizeValue
         var text = "The prototype, \(Value.format(size.width)) × \(Value.format(size.height)) points, started fresh"
             + (start.flatMap { store.document.layer($0)?.name }.map { " on the screen \($0)" } ?? "")
-        if let tap { text += ", tapped at \(Value.format(tap.x)), \(Value.format(tap.y))" }
+        if !tappedDescription.isEmpty {
+            text += tappedDescription
+        } else if let tap {
+            text += ", tapped at \(Value.format(tap.x)), \(Value.format(tap.y))"
+        }
         if seconds > 0 { text += ", \(Value.format(seconds)) s later" }
+        text += ". One pixel is one point."
+        if let resolvedFrames { text += "\nFrames: " + Self.json(resolvedFrames) }
         return AssistantToolResult(
-            text: text + ". One pixel is one point.", image: png,
-            summary: tap == nil ? "Looked at the prototype" : "Tapped the prototype and looked"
+            text: text, image: image,
+            summary: (tap == nil && targetView == nil) ? "Looked at the prototype" : "Tapped the prototype and looked"
         )
     }
 
@@ -289,17 +382,21 @@ public struct AssistantToolbox {
     }
 
     /// Several touches in a row on a fresh prototype, with a picture wherever one is asked for.
+    /// Supports both explicit `{x, y}` coordinates and semantic `view` targeting resolved against
+    /// the live layout at the moment each step executes.
     private func interact(_ input: [String: Any]) -> AssistantToolResult {
         func bad(_ message: String) -> AssistantToolResult {
             AssistantToolResult(text: message, isError: true, summary: "Could not use the prototype")
         }
         guard let list = input["steps"] as? [[String: Any]], !list.isEmpty else { return bad("No steps given.") }
-        var steps: [ViewerSnapshot.Step] = []
+        var steps: [ViewerSnapshot.DynamicStep] = []
+        var usesDynamic = false
         var told: [String] = []
         /// Which fingers the steps so far have left down.
         var down: Set<Int> = []
+        let lookup = Batch()
+        var lookCount = 0
         for (index, step) in list.enumerated() {
-            // `down`, `move` and `up` are for finger 1 unless they name the second.
             var finger = 1
             if let named = step["finger"] {
                 guard let number = Self.number(named), number == 1 || number == 2 else {
@@ -310,89 +407,167 @@ public struct AssistantToolbox {
             let which = finger == 1 ? "finger" : "second finger"
             switch step["do"] as? String {
             case "tap":
-                guard let at = Self.point(step["at"] ?? step) else { return bad("Step \(index): tap needs x and y.") }
-                steps.append(.tap(at))
-                told.append("tapped at \(Value.format(at.x)), \(Value.format(at.y))")
-            case "drag":
-                guard let from = Self.point(step["from"]), let to = Self.point(step["to"]) else {
-                    return bad("Step \(index): drag needs from and to, each {x, y}.")
+                if let viewKey = step["view"] {
+                    do {
+                        let id = try layerID(viewKey, lookup)
+                        usesDynamic = true
+                        steps.append(.tapView(id))
+                        told.append("tapped \"\(store.document.layer(id)?.name ?? "\(viewKey)")\"")
+                    } catch { return bad("Step \(index): \(error)") }
+                } else {
+                    guard let at = Self.point(step["at"] ?? step) else { return bad("Step \(index): tap needs `at` {x, y} or `view`.") }
+                    steps.append(.concrete(.tap(at)))
+                    told.append("tapped at \(Value.format(at.x)), \(Value.format(at.y))")
                 }
+            case "drag":
                 let seconds = Self.number(step["seconds"]) ?? 0.3
-                steps.append(.drag(from: from, to: to, seconds: seconds))
-                told.append("dragged from \(Value.format(from.x)), \(Value.format(from.y)) to \(Value.format(to.x)), \(Value.format(to.y))")
+                if let viewKey = step["view"] ?? step["from_view"] {
+                    do {
+                        let fromID = try layerID(viewKey, lookup)
+                        let toID: LayerID? = try step["to_view"].map { try layerID($0, lookup) }
+                        let by = Self.point(step["by"]) ?? .zero
+                        guard toID != nil || by != .zero else {
+                            return bad("Step \(index): drag with `view` needs `by` {x, y} or `to_view`.")
+                        }
+                        usesDynamic = true
+                        steps.append(.dragView(from: fromID, to: toID, by: by, seconds: seconds))
+                        let fromName = store.document.layer(fromID)?.name ?? "\(viewKey)"
+                        if let toID {
+                            told.append("dragged \"\(fromName)\" to \"\(store.document.layer(toID)?.name ?? "view")\"")
+                        } else {
+                            told.append("dragged \"\(fromName)\" by \(Value.format(by.x)), \(Value.format(by.y))")
+                        }
+                    } catch { return bad("Step \(index): \(error)") }
+                } else {
+                    guard let from = Self.point(step["from"]), let to = Self.point(step["to"]) else {
+                        return bad("Step \(index): drag needs from and to (each {x, y}), or `view` with `by` / `to_view`.")
+                    }
+                    steps.append(.concrete(.drag(from: from, to: to, seconds: seconds)))
+                    told.append("dragged from \(Value.format(from.x)), \(Value.format(from.y)) to \(Value.format(to.x)), \(Value.format(to.y))")
+                }
             case "down":
-                guard let at = Self.point(step["at"] ?? step) else { return bad("Step \(index): down needs at {x, y}.") }
-                steps.append(.down(at, finger: finger))
-                down.insert(finger)
-                told.append("\(which) down at \(Value.format(at.x)), \(Value.format(at.y))")
+                if let viewKey = step["view"] {
+                    do {
+                        let id = try layerID(viewKey, lookup)
+                        usesDynamic = true
+                        steps.append(.downView(id, finger: finger))
+                        down.insert(finger)
+                        told.append("\(which) down on \"\(store.document.layer(id)?.name ?? "\(viewKey)")\"")
+                    } catch { return bad("Step \(index): \(error)") }
+                } else {
+                    guard let at = Self.point(step["at"] ?? step) else { return bad("Step \(index): down needs at {x, y} or `view`.") }
+                    steps.append(.concrete(.down(at, finger: finger)))
+                    down.insert(finger)
+                    told.append("\(which) down at \(Value.format(at.x)), \(Value.format(at.y))")
+                }
             case "move":
                 guard let to = Self.point(step["to"]) else { return bad("Step \(index): move needs to {x, y}.") }
                 guard down.contains(finger) else {
                     return bad("Step \(index): move needs a finger that is down. Use {do:\"down\", at} first.")
                 }
                 let seconds = Self.number(step["seconds"]) ?? 0.3
-                steps.append(.move(to: to, seconds: seconds, finger: finger))
+                steps.append(.concrete(.move(to: to, seconds: seconds, finger: finger)))
                 told.append("moved the \(which) to \(Value.format(to.x)), \(Value.format(to.y))")
             case "up":
-                steps.append(.up(finger: finger))
+                steps.append(.concrete(.up(finger: finger)))
                 down.remove(finger)
                 told.append("\(which) lifted")
             case "wait":
                 let seconds = Self.number(step["seconds"]) ?? 1
-                steps.append(.wait(seconds))
+                steps.append(.concrete(.wait(seconds)))
                 told.append("waited \(Value.format(seconds)) s")
             case "type":
                 let text = step["text"] as? String ?? ""
-                steps.append(.type(text))
+                steps.append(.concrete(.type(text)))
                 told.append("typed \"\(text)\"")
             case "press":
                 switch step["key"] as? String {
-                case "return": steps.append(.submit)
-                case "delete": steps.append(.deleteBackward)
+                case "return": steps.append(.concrete(.submit))
+                case "delete": steps.append(.concrete(.deleteBackward))
                 default: return bad("Step \(index): press needs key \"return\" or \"delete\".")
                 }
                 told.append("pressed \(step["key"] as? String ?? "")")
             case "pinch":
-                guard let at = Self.point(step["at"]) else { return bad("Step \(index): pinch needs at {x, y}.") }
                 let scale = Self.number(step["scale"]) ?? 1
                 let rotation = Self.number(step["rotation"]) ?? 0
                 let pan = step["pan"].map { Self.point($0) } ?? Point2.zero
                 guard let pan else { return bad("Step \(index): pan needs x and y.") }
-                steps.append(.pinch(
-                    at: at, scale: scale, rotation: rotation, seconds: Self.number(step["seconds"]) ?? 0.4, pan: pan
-                ))
-                down = []
-                told.append("two fingers at \(Value.format(at.x)), \(Value.format(at.y)) spread to \(Value.format(scale)) times as far apart, turned \(Value.format(rotation))°"
-                    + (pan == .zero ? "" : ", carried \(Value.format(pan.x)), \(Value.format(pan.y))"))
+                let seconds = Self.number(step["seconds"]) ?? 0.4
+                if let viewKey = step["view"] {
+                    do {
+                        let id = try layerID(viewKey, lookup)
+                        usesDynamic = true
+                        steps.append(.pinchView(id, scale: scale, rotation: rotation, seconds: seconds, pan: pan))
+                        down = []
+                        told.append("pinched \"\(store.document.layer(id)?.name ?? "\(viewKey)")\" to \(Value.format(scale))×")
+                    } catch { return bad("Step \(index): \(error)") }
+                } else {
+                    guard let at = Self.point(step["at"]) else { return bad("Step \(index): pinch needs at {x, y} or `view`.") }
+                    steps.append(.concrete(.pinch(at: at, scale: scale, rotation: rotation, seconds: seconds, pan: pan)))
+                    down = []
+                    told.append("two fingers at \(Value.format(at.x)), \(Value.format(at.y)) spread to \(Value.format(scale)) times as far apart, turned \(Value.format(rotation))°"
+                        + (pan == .zero ? "" : ", carried \(Value.format(pan.x)), \(Value.format(pan.y))"))
+                }
             case "hover":
-                let at = Self.point(step["at"])
-                steps.append(.hover(at))
-                told.append(at.map { "hovered at \(Value.format($0.x)), \(Value.format($0.y))" } ?? "stopped hovering")
+                if let viewKey = step["view"] {
+                    do {
+                        let id = try layerID(viewKey, lookup)
+                        usesDynamic = true
+                        steps.append(.hoverView(id))
+                        told.append("hovered \"\(store.document.layer(id)?.name ?? "\(viewKey)")\"")
+                    } catch { return bad("Step \(index): \(error)") }
+                } else {
+                    let at = Self.point(step["at"])
+                    steps.append(.concrete(.hover(at)))
+                    told.append(at.map { "hovered at \(Value.format($0.x)), \(Value.format($0.y))" } ?? "stopped hovering")
+                }
             case "look":
-                steps.append(.look)
-                told.append("picture \(steps.count(where: { $0 == .look }))")
+                lookCount += 1
+                steps.append(.concrete(.look))
+                told.append("picture \(lookCount)")
             default:
                 return bad("Step \(index): `do` must be tap, drag, down, move, up, wait, type, press, pinch, hover or look.")
             }
         }
-        if steps.last != .look {
-            steps.append(.look)
-            told.append("picture \(steps.count(where: { $0 == .look }))")
+        if steps.last != .concrete(.look) {
+            lookCount += 1
+            steps.append(.concrete(.look))
+            told.append("picture \(lookCount)")
         }
+        let wantFrames = input["frames"] as? Bool == true
         let start: LayerID?
         do { start = try startScreen(input) } catch { return bad("\(error)") }
         let document = store.runtimeDocument
-        let pictures = ViewerSnapshot.bitmaps(of: document, assets: store.assets, registry: store.runtimeRegistry, steps: steps, startScreen: start)
-            .compactMap { $0.representation(using: .png, properties: [:]) }
+        let pictures: [Data]
+        var resolvedFrames: [[String: Any]]?
+        if usesDynamic || wantFrames {
+            let run = ViewerSnapshot.runDynamic(
+                of: document, assets: store.assets, registry: store.runtimeRegistry,
+                steps: steps, startScreen: start
+            )
+            if !run.missingViews.isEmpty {
+                let names = run.missingViews.map { store.document.layer($0)?.name ?? Self.short($0) }.joined(separator: ", ")
+                told.append("could not find visible view(s): \(names)")
+            }
+            pictures = run.bitmaps.compactMap { ViewerSnapshot.jpeg(from: $0) }
+            if wantFrames { resolvedFrames = run.frames }
+            store.replayInViewer(run.resolvedSteps, from: start)
+        } else {
+            let concrete = steps.compactMap { step -> ViewerSnapshot.Step? in
+                if case let .concrete(inner) = step { return inner }
+                return nil
+            }
+            pictures = ViewerSnapshot.bitmaps(of: document, assets: store.assets, registry: store.runtimeRegistry, steps: concrete, startScreen: start)
+                .compactMap { ViewerSnapshot.jpeg(from: $0) }
+            store.replayInViewer(concrete, from: start)
+        }
         guard !pictures.isEmpty else { return bad("Could not draw the prototype.") }
-        store.replayInViewer(steps, from: start)
         let size = document.screen.value(.size).sizeValue
         let onScreen = start.flatMap { store.document.layer($0)?.name }.map { " on the screen \($0)" } ?? ""
-        return AssistantToolResult(
-            text: "The prototype, \(Value.format(size.width)) × \(Value.format(size.height)) points, started fresh\(onScreen): "
-                + told.joined(separator: "; ") + ". One pixel is one point. At most 30 s are run. Network requests and AI calls are not sent, so a Network Request or AI patch (Generate Text, Generate Image, Speak, Transcribe) stays loading; they run only in the person's Viewer, with their own API keys.",
-            images: pictures, summary: "Used the prototype and looked"
-        )
+        var text = "The prototype, \(Value.format(size.width)) × \(Value.format(size.height)) points, started fresh\(onScreen): "
+            + told.joined(separator: "; ") + ". One pixel is one point. At most 30 s are run. Network requests and AI calls are not sent, so a Network Request or AI patch (Generate Text, Generate Image, Speak, Transcribe) stays loading; they run only in the person's Viewer, with their own API keys."
+        if let resolvedFrames { text += "\nFrames: " + Self.json(resolvedFrames) }
+        return AssistantToolResult(text: text, images: pictures, summary: "Used the prototype and looked")
     }
 
     // MARK: Undoing
@@ -472,9 +647,12 @@ public struct AssistantToolbox {
         let screen = live.batch.screen
         do {
             try perform(operation, live.batch)
-            // Code cabled into a shader view declares inputs of its own. The next
-            // operation may cable to them, so they are found now, not when the Viewer runs.
-            store.settleArrivingShaderCode()
+            // Code cabled into a shader view declares inputs of its own. Only ops that can
+            // introduce or alter shader code cables need a trial tick.
+            if let op = operation["op"] as? String,
+               ["add_view", "set_shader", "connect", "disconnect", "set_inputs"].contains(op) {
+                store.settleArrivingShaderCode()
+            }
         } catch let problem as Problem {
             store.restore(before)
             live.batch.screen = screen
@@ -566,9 +744,93 @@ public struct AssistantToolbox {
 
         var answer: [String: Any] = ["applied": operations.count - errors.count, "created": batch.created]
         if !errors.isEmpty { answer["errors"] = errors }
+        let warnings = staticWarnings(after: after, addedLayers: Set(addedLayers), addedNodes: Set(addedNodes))
+        if !warnings.isEmpty { answer["warnings"] = warnings }
         return AssistantToolResult(
             text: Self.json(answer), isError: errors.count == operations.count, summary: summary
         )
+    }
+
+    /// Lightweight, zero-round-trip post-edit checks for common mistakes (unknown Lucide/Material
+    /// icons with closest catalog matches, unknown font families, off-screen/zero-sized views,
+    /// and newly added patches left unconnected).
+    private func staticWarnings(after: Document, addedLayers: Set<LayerID>, addedNodes: Set<NodeID>) -> [String] {
+        var warnings: [String] = []
+        let screenSize = after.screen.value(.size).sizeValue
+        let cabledNodes = Set(after.graph.connections.flatMap { [$0.from.node, $0.to.node] })
+        let allLayers = after.screen.flattened
+
+        func suggest(_ query: String, from pool: [String], tags: ((String) -> String)? = nil) -> [String] {
+            let needle = query.lowercased().replacingOccurrences(of: "_", with: "-").replacingOccurrences(of: " ", with: "-")
+            let words = needle.split(separator: "-").map(String.init).filter { $0.count >= 2 }
+            var scored: [(String, Int)] = []
+            for candidate in pool {
+                let lower = candidate.lowercased()
+                let normalized = lower.replacingOccurrences(of: "_", with: "-")
+                var score = 0
+                if normalized == needle { score += 100 }
+                else if normalized.hasPrefix(needle) || needle.hasPrefix(normalized) { score += 50 }
+                else if normalized.contains(needle) { score += 35 }
+                for word in words {
+                    if normalized.contains(word) { score += 15 }
+                    else if let extra = tags?(candidate).lowercased(), extra.contains(word) { score += 8 }
+                }
+                if score > 0 { scored.append((candidate, score)) }
+            }
+            return scored.sorted { $0.1 != $1.1 ? $0.1 > $1.1 : $0.0.count < $1.0.count }.prefix(3).map(\.0)
+        }
+
+        for layer in allLayers where addedLayers.contains(layer.id) {
+            if layer.kind == .symbol, let raw = layer.properties[.symbol]?.textValue, !raw.isEmpty,
+               let icon = IconName(raw), !icon.isKnown {
+                let matches: [String]
+                if icon.set == .lucide {
+                    matches = suggest(icon.name, from: LucideIcons.names, tags: { LucideIcons.tags[$0] ?? "" })
+                        .map { "lucide:\($0)" }
+                } else {
+                    matches = suggest(icon.name, from: MaterialSymbols.icons.map(\.name))
+                        .map { "\(icon.set.rawValue):\($0)" }
+                }
+                let hint = matches.isEmpty ? "" : " Closest: \(matches.joined(separator: ", "))."
+                warnings.append("View \"\(layer.name)\" uses unknown icon \"\(raw)\".\(hint)")
+            }
+            if (layer.kind == .text || layer.kind == .textField),
+               let family = layer.properties[.fontFamily]?.textValue, !family.isEmpty,
+               !FontBook.isSystemDesign(family),
+               !FontBook.systemFamilies.contains(where: { $0.caseInsensitiveCompare(family) == .orderedSame }),
+               GoogleFonts.family(family) == nil {
+                let pool = FontBook.systemFamilies + GoogleFonts.families.prefix(200).map(\.name)
+                let matches = suggest(family, from: pool)
+                let hint = matches.isEmpty ? "" : " Closest: \(matches.joined(separator: ", "))."
+                warnings.append("View \"\(layer.name)\" uses unknown fontFamily \"\(family)\".\(hint)")
+            }
+            // Off-screen / zero-size check for direct children of a free-layout screen.
+            if let parent = after.screen.parent(of: layer.id),
+               parent.id == after.screen.id || parent.isPage,
+               parent.arrangement == .view, !layer.isPage,
+               layer.value(.visible).boolValue {
+                let pos = layer.value(.position).pointValue
+                let size = layer.value(.size).sizeValue
+                let wMode = layer.value(.widthMode).textValue
+                let hMode = layer.value(.heightMode).textValue
+                if (wMode == "Fixed" && size.width <= 0) || (hMode == "Fixed" && size.height <= 0) {
+                    warnings.append("View \"\(layer.name)\" has zero fixed size (\(Value.format(size.width)) × \(Value.format(size.height))).")
+                } else if screenSize.width > 0, screenSize.height > 0,
+                          pos.x >= screenSize.width || pos.y >= screenSize.height || pos.x + size.width <= 0 || pos.y + size.height <= 0 {
+                    warnings.append("View \"\(layer.name)\" is placed outside the screen (\(Value.format(pos.x)), \(Value.format(pos.y))).")
+                }
+            }
+            if warnings.count >= 8 { break }
+        }
+
+        for node in after.graph.patches where addedNodes.contains(node.id)
+            && !PatchKind.controls.contains(node.kind)
+            && !cabledNodes.contains(node.id)
+            && !["broadcast", "receive", "navigateBack"].contains(node.kind) {
+            if warnings.count >= 10 { break }
+            warnings.append("Patch \"\(store.title(for: node))\" (\(node.kind)) has no cables connected to or from it.")
+        }
+        return warnings
     }
 
     // MARK: Finding things
@@ -641,7 +903,7 @@ public struct AssistantToolbox {
     }
 
     /// The screen a look at the prototype starts on, from `screen` in its input.
-    private func startScreen(_ input: [String: Any]) throws -> LayerID? {
+    func startScreen(_ input: [String: Any]) throws -> LayerID? {
         guard let named = input["screen"] else { return nil }
         let id = try layerID(named, Batch())
         guard store.isScreen(id) else { throw Problem("\"screen\" must be one of the prototype's screens.") }
@@ -1097,21 +1359,36 @@ public struct AssistantToolbox {
                 id = store.addPatch(kind, home: store.openView)
             }
             made(node: id)
+            // Validate & coalesce patch metadata (home, position, name, type, input_count,
+            // script, source) into as few store.apply calls as possible so live streaming does
+            // not normalize the document 6 times per patch.
+            var resolvedHome: (set: Bool, value: LayerID?) = (false, nil)
             if let inside = operation["inside"] {
                 let home = try layerID(inside, batch)
                 guard store.document.layer(home)?.kind.canHaveChildren == true, try node(id).layerID == nil else {
                     throw Problem("A patch can be kept inside the screen, a view, a stack or a grid; one attached to a view goes where its view is.")
                 }
-                // The screen's level is a home of nil, as `add_view`'s patches have it.
                 let screen = store.document.screen.id
-                store.apply("Place Patch") { $0.graph.update(id) { $0.home = home == screen ? nil : home } }
+                resolvedHome = (true, home == screen ? nil : home)
                 batch.homed.insert(id)
             }
-            if let position = try optionalPosition(operation) {
-                store.apply("Move Patch") { $0.graph.update(id) { $0.position = PatchGrid.snap(position) } }
-                batch.placed.insert(id)
+            let resolvedPosition = try optionalPosition(operation).map(PatchGrid.snap)
+            if resolvedPosition != nil { batch.placed.insert(id) }
+            let resolvedName = operation["name"] as? String
+            let resolvedSource = operation["source"] as? String
+            if resolvedHome.set || resolvedPosition != nil || resolvedName != nil || resolvedSource != nil {
+                store.apply("Configure Patch") { document in
+                    document.graph.update(id) { patch in
+                        if resolvedHome.set { patch.home = resolvedHome.value }
+                        if let resolvedPosition { patch.position = resolvedPosition }
+                        if let resolvedName {
+                            let trimmed = resolvedName.trimmingCharacters(in: .whitespacesAndNewlines)
+                            patch.name = trimmed.isEmpty ? nil : trimmed
+                        }
+                        if let resolvedSource { patch.source = resolvedSource }
+                    }
+                }
             }
-            if let name = operation["name"] as? String { store.renamePatch(id, to: name) }
             if let type = operation["type"] as? String { try setType(type, of: id) }
             if let count = try optionalWhole(operation, "input_count"), let current = store.registry.variableInputCount(for: try node(id)) {
                 store.changeInputCount(of: id, by: count - current.count)
@@ -1121,9 +1398,6 @@ public struct AssistantToolbox {
                 try setScript(script, of: id)
             }
             try setInputs(operation["inputs"], of: id)
-            if let source = operation["source"] as? String {
-                store.apply("Note Source") { $0.graph.update(id) { $0.source = source } }
-            }
 
         case "set_source":
             let source = (operation["source"] as? String).flatMap { $0.isEmpty ? nil : $0 }
@@ -1313,6 +1587,89 @@ public struct AssistantToolbox {
         case "add_comment":
             let nodes = try (operation["patches"] as? [Any] ?? []).map { try nodeID($0, batch) }
             batch.comments.append((try text(operation, "text"), Set(nodes)))
+
+        case "duplicate_view":
+            let id = try layerID(operation["view"], batch)
+            guard id != store.document.screen.id else { throw Problem("The root screen cannot be duplicated.") }
+            let targetParent = try operation["parent"].map { try layerID($0, batch) }
+            if let targetParent, store.document.layer(targetParent)?.kind.canHaveChildren != true {
+                throw Problem("Only the screen, a view, a stack or a grid can contain views.")
+            }
+            guard let created = store.duplicateView(id, into: targetParent, named: operation["name"] as? String) else {
+                throw Problem("That view could not be duplicated.")
+            }
+            if operation["properties"] != nil, var layer = store.document.layer(created) {
+                try set(operation["properties"], on: &layer)
+                let properties = layer.properties
+                store.apply("Change Properties") { $0.screen.update(created) { $0.properties = properties } }
+            }
+            focus(on: created, batch)
+            made(layer: created)
+
+        case "create_component":
+            let ids = try (operation["views"] as? [Any] ?? []).map { try layerID($0, batch) }
+            guard !ids.isEmpty else { throw Problem("Missing \"views\".") }
+            let previousSelection = store.selectedNodes
+            store.selectedLayers = Set(ids)
+            let created = store.createComponentFromSelection(named: operation["name"] as? String)
+            let instanceID = store.selectedLayers.first
+            store.selectedNodes = previousSelection
+            guard let componentID = created, let definition = store.fullDocument.component(componentID) else {
+                throw Problem("Those views could not be made into a component. They must share a parent and cannot include a screen.")
+            }
+            if let instanceID {
+                focus(on: instanceID, batch)
+                made(layer: instanceID)
+            }
+            if let ref { batch.created["\(ref)_component"] = definition.name }
+
+        case "enter_component":
+            let wanted = try text(operation, "component")
+            let match: ComponentDefinition?
+            if let found = store.fullDocument.components.first(where: { $0.name.lowercased() == wanted.lowercased() })
+                ?? (wanted.count >= Self.shortIDLength ? store.fullDocument.components.first(where: { $0.id.uuidString.lowercased().hasPrefix(wanted.lowercased()) }) : nil) {
+                match = found
+            } else if let layer = try? layerID(wanted, batch), let use = store.document.layer(layer)?.component {
+                match = store.fullDocument.component(use.id)
+            } else {
+                match = nil
+            }
+            guard let definition = match else {
+                let names = store.fullDocument.components.map(\.name).joined(separator: ", ")
+                throw Problem("No component \"\(wanted)\" in this document. Components: \(names.isEmpty ? "none" : names).")
+            }
+            store.enterComponent(definition.id)
+
+        case "exit_component":
+            guard store.scope != nil else { throw Problem("Not currently editing inside a component.") }
+            store.exitComponent()
+
+        case "set_device":
+            guard store.scope == nil else { throw Problem("Cannot change device size while editing inside a component.") }
+            if let named = operation["device"] as? String, !named.isEmpty {
+                let wanted = named.lowercased()
+                guard let template = DeviceTemplate.all.first(where: {
+                    $0.name.lowercased() == wanted || $0.id.lowercased() == wanted || $0.name.lowercased().contains(wanted)
+                }) else {
+                    let known = DeviceTemplate.all.map(\.name).joined(separator: ", ")
+                    throw Problem("Unknown device \"\(named)\". Devices: \(known), or pass width and height.")
+                }
+                store.setDevice(template)
+            } else if let w = Self.number(operation["width"]), let h = Self.number(operation["height"]), w > 0, h > 0 {
+                store.apply("Resize Screen") { $0.screen.set(.size, .size(Size2(width: w, height: h))) }
+            } else {
+                throw Problem("Give \"device\" (such as \"iPhone 18 Pro\" or \"Desktop\") or \"width\" and \"height\".")
+            }
+
+        case "set_preview_screen":
+            if let named = operation["screen"] as? String, named.isEmpty || named.lowercased() == "first" {
+                store.previewScreen = nil
+            } else {
+                let id = try layerID(operation["screen"], batch)
+                guard store.isScreen(id) else { throw Problem("\"screen\" must be one of the prototype's screens.") }
+                store.previewScreen = id
+            }
+            store.restartPrototype()
 
         case "restart_prototype":
             store.restartPrototype()
@@ -1610,11 +1967,30 @@ public struct AssistantToolbox {
     }
 
     private func setInputs(_ any: Any?, of id: NodeID) throws {
-        guard let inputs = any as? [String: Any] else { return }
+        guard let inputs = any as? [String: Any], !inputs.isEmpty else { return }
+        let patch = try node(id)
+        // A picker's `options` changes the allowed choices of its `value` port, so apply sequentially.
+        if patch.kind == PatchKind.picker && inputs["options"] != nil {
+            for (key, raw) in inputs.sorted(by: { $0.key < $1.key }) {
+                let current = try node(id)
+                let input = try port(key, in: store.registry.ports(for: current).inputs, of: current, "input")
+                store.setLiteral(try Self.value(raw, as: input.type, options: input.options), node: id, port: input.id)
+            }
+            return
+        }
+        let ports = store.registry.ports(for: patch).inputs
+        var parsed: [(String, Value)] = []
         for (key, raw) in inputs.sorted(by: { $0.key < $1.key }) {
-            let patch = try node(id)
-            let input = try port(key, in: store.registry.ports(for: patch).inputs, of: patch, "input")
-            store.setLiteral(try Self.value(raw, as: input.type, options: input.options), node: id, port: input.id)
+            let input = try port(key, in: ports, of: patch, "input")
+            var value = try Self.value(raw, as: input.type, options: input.options)
+            if case .pulse = value { value = .pulse(false) }
+            parsed.append((input.id, value))
+        }
+        guard !parsed.isEmpty else { return }
+        store.apply("Set Inputs") { document in
+            document.graph.update(id) { node in
+                for (portID, value) in parsed { node.inputs[portID] = value }
+            }
         }
     }
 

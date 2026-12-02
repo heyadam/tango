@@ -52,7 +52,9 @@ final class FakeTransport: AssistantTransport {
         let start = try #require(transport.sent("start").first)
         #expect((start["systemPrompt"] as? String)?.contains("`spring`") == true)
         #expect(start["model"] == nil)
-        #expect(transport.sent("user").first?["text"] as? String == "Make a button")
+        let sentFirst = try #require(transport.sent("user").first?["text"] as? String)
+        #expect(sentFirst.contains("Blank"))
+        #expect(sentFirst.hasSuffix("Make a button"))
 
         // A second message reuses the conversation.
         transport.onMessage?(["type": "done"])
@@ -112,7 +114,8 @@ final class FakeTransport: AssistantTransport {
         transport.onMessage?(["type": "tool_call", "id": "call-7", "name": "view_prototype", "input": [:]])
         let answer = try #require(transport.sent("tool_result").first)
         let image = try #require((answer["images"] as? [String])?.first)
-        #expect(Data(base64Encoded: image)?.starts(with: [0x89, 0x50, 0x4E, 0x47]) == true)
+        #expect(Data(base64Encoded: image)?.starts(with: [0xFF, 0xD8, 0xFF]) == true)
+        #expect((answer["imageMediaTypes"] as? [String]) == ["image/jpeg"])
     }
 
     @Test func theSelectionTravelsWithTheMessage() async throws {
@@ -122,7 +125,7 @@ final class FakeTransport: AssistantTransport {
         let (session, transport) = make(store)
         await session.send("Make this green")
         let text = try #require(transport.sent("user").first?["text"] as? String)
-        #expect(text.hasPrefix("[Selected views: Card (\(AssistantToolbox.short(card.id)))]"))
+        #expect(text.contains("[Selected views: Card (\(AssistantToolbox.short(card.id)))]"))
         #expect(text.hasSuffix("Make this green"))
         // The transcript shows what the person typed, not the note for the model.
         #expect(session.entries[0].text == "Make this green")

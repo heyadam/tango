@@ -108,6 +108,35 @@ extension DocumentStore {
         )
     }
 
+    /// Deep-clones a single view (its subtree, attached/homed patches, internal cables, and
+    /// referenced components) into `parent` (or its current parent if nil), returning the new
+    /// view's id without disturbing the person's selection.
+    @discardableResult
+    public func duplicateView(_ id: LayerID, into targetParent: LayerID? = nil, named name: String? = nil) -> LayerID? {
+        guard id != document.screen.id, let original = document.layer(id) else { return nil }
+        let destination = targetParent ?? document.screen.parent(of: id)?.id ?? document.screen.id
+        guard document.layer(destination)?.kind.canHaveChildren == true else { return nil }
+        let fragment = fragment(ofLayers: [id], with: [])
+        guard !fragment.isEmpty else { return nil }
+        let previousSelection = selectedNodes
+        let beforeIDs = Set(document.screen.flattened.map(\.id))
+        guard insert(fragment, actionName: "Duplicate View") else { return nil }
+        let createdID = document.screen.flattened.first { !beforeIDs.contains($0.id) && $0.name == original.name }?.id
+            ?? document.screen.flattened.first { !beforeIDs.contains($0.id) }?.id
+        guard let createdID else {
+            selectedNodes = previousSelection
+            return nil
+        }
+        if document.screen.parent(of: createdID)?.id != destination {
+            moveView(createdID, toParent: destination, at: nil)
+        }
+        if let name, !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            renameLayer(createdID, to: name)
+        }
+        selectedNodes = previousSelection
+        return createdID
+    }
+
     /// Adds a copy of `fragment` to what is being edited, with fresh ids, and selects it.
     /// Cables from patches outside the fragment are kept when those patches exist here.
     @discardableResult
