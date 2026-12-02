@@ -35,9 +35,77 @@ public enum AssistantPrompt {
         """
     }
 
+    /// Modular sections of the reference so external MCP agents can fetch only what a task
+    /// needs instead of loading ~25k tokens up front.
+    public enum ReferenceTopic: String, CaseIterable, Sendable {
+        case core
+        case patches
+        case components
+        case tools
+        case shaders
+        case scenes
+        case assets
+        case all
+    }
+
+    /// Modular reference assembly for MCP (`get_reference` and `resources/read`).
+    public static func reference(
+        topics: [ReferenceTopic], registry: PatchRegistry, components: [ComponentDefinition]
+    ) -> String {
+        let requested = Set(topics)
+        if requested.contains(.all) {
+            return reference(registry: registry, components: components, compact: false)
+        }
+        var sections: [String] = []
+        if requested.contains(.core) {
+            sections.append(coreReference())
+        }
+        if requested.contains(.tools) { sections.append(designTools) }
+        if requested.contains(.shaders) { sections.append(shaders) }
+        if requested.contains(.scenes) { sections.append(scenes) }
+        if requested.contains(.assets) { sections.append(assets()) }
+        if requested.contains(.patches) {
+            let patchList = """
+            # Patches
+
+            Written as `kind` Name: summary, then inputs and outputs as id:type (=default). "generic" \
+            ports take the patch's `type`.
+
+            \(patches(registry))
+            \(extensions(registry))
+            """
+            sections.append(patchList)
+        }
+        if requested.contains(.components) {
+            sections.append(shelf(components + registry.shelves.flatMap(\.components)))
+        }
+        return sections.joined(separator: "\n\n")
+    }
+
     /// How a prototype is made and everything that can go in one. Also what an outside agent
     /// reads through `get_reference`.
     public static func reference(registry: PatchRegistry, components: [ComponentDefinition], compact: Bool = false) -> String {
+        """
+        \(coreReference())
+
+        \(compact ? leftOut : designToolsAndShaders)
+        \(compact ? "" : scenes)
+
+        \(assets())
+
+        # Patches
+
+        Written as `kind` Name: summary, then inputs and outputs as id:type (=default). "generic" \
+        ports take the patch's `type`.
+
+        \(patches(registry))
+        \(extensions(registry))
+        \(compact ? "" : shelf(components + registry.shelves.flatMap(\.components)))
+        """
+    }
+
+    /// Core concepts, operations, and view properties (~3.5k tokens).
+    static func coreReference() -> String {
         """
         # How a prototype is made
 
@@ -205,16 +273,24 @@ public enum AssistantPrompt {
 
         # Working
 
-        - Call `get_document` before your first edit so you know what is there and have ids. \
+        - When the message already includes the document state (or says the screen is blank), \
+        start with `edit_document` directly — do not waste a turn calling `get_document`. \
+        Otherwise call `get_document` once before your first edit so you know what is there and have ids. \
         After your own edits you already know the ids from `created`, so do not re-read needlessly.
         - Make each change with as few `edit_document` calls as you can: one call can add views, \
         patches and cables together. Give things you create a `ref` and use that ref wherever an id \
         is expected, later in the batch or in a later batch (refs last while the document is open). Operations run in order; a failed one is reported \
-        and the rest still run, so read `errors` and fix them with a follow-up call.
+        and the rest still run, so read `errors` and `warnings` and fix them with a follow-up call.
+        - Pass `"preview": true` (or `"preview": {"tap": ..., "view": ..., "seconds": ..., "screen": ...}`) \
+        on `edit_document` to build AND see the updated prototype in one tool call instead of spending \
+        an extra turn calling `view_prototype`. Skip `preview` for tiny property tweaks.
+        - In `view_prototype` and `interact_prototype`, prefer semantic `view` targeting \
+        (`{"do":"tap","view":"Submit"}`, `{"do":"drag","view":"Sheet","by":{"x":0,"y":-240}}`) over \
+        guessing `{x, y}` coordinates, especially inside stacks or scroll views. Pass `"live": true` \
+        to `view_prototype` to see the exact frame currently showing in the designer's live Viewer \
+        (including scroll position, open sheets, and tuned design tools).
         - For something that is held or dragged, `interact_prototype` runs several touches \
         and takes a picture at each `look`: `down`, `look`, `move`, `look`, `up`.
-        - After building or changing an interaction, check it with `view_prototype` (use `tap` and \
-        `seconds`) and fix what looks wrong. Skip this for small property tweaks.
         - Design with care: the screen's size from `get_document` (the device \
         sizes people pick are \(DeviceTemplate.all.map { "\($0.name) \($0.dimensions)" }.joined(separator: ", "))), sensible \
         spacing, readable type, real-looking content, and names on views and important patches.
@@ -238,6 +314,11 @@ public enum AssistantPrompt {
         - `rename_view` {view, name} · `delete_view` {view} · `move_view` {view, parent?, index?}
         - `change_view` {view, kind} between view, stack, grid and scrollView; cables and children stay
         - `group_views` {views: [..], name?, properties?, ref?} (children keep their place on screen)
+        - `duplicate_view` {view, parent?, name?, properties?, ref?} deep-clones a view, its children, and internal patches/cables
+        - `create_component` {views: [..], name?, ref?} turns sibling views into a reusable component and replaces them with an instance
+        - `enter_component` {component} · `exit_component` {} steps into a component's definition to edit it, then back out
+        - `set_device` {device} (such as "iPhone 18 Pro" or "Desktop") or {width, height}
+        - `set_preview_screen` {screen} shows that screen immediately in the Viewer ("first" resets to the first screen)
         - `insert_component` {component: name, name?, parent?, properties?, inputs?, ref?}
         - `set_component_inputs` {view, inputs: {input name: value}}
         - `insert_template` {template: name, name?, parent?, properties?, ref?}
@@ -283,23 +364,9 @@ public enum AssistantPrompt {
         and published, and the card is cabled from outside by the published name:
         \(publishExample)
 
-        \(compact ? leftOut : designToolsAndShaders)
-        \(compact ? "" : scenes)
-
-        \(assets())
-
         # Views and their properties
 
         \(layers())
-
-        # Patches
-
-        Written as `kind` Name: summary, then inputs and outputs as id:type (=default). "generic" \
-        ports take the patch's `type`.
-
-        \(patches(registry))
-        \(extensions(registry))
-        \(compact ? "" : shelf(components + registry.shelves.flatMap(\.components)))
         """
     }
 
@@ -329,6 +396,10 @@ public enum AssistantPrompt {
 
     /// Design tools and shader views, which a compact reference leaves out.
     static var designToolsAndShaders: String {
+        designTools + "\n\n" + shaders
+    }
+
+    static var designTools: String {
         """
         # Design tools
 
@@ -360,7 +431,11 @@ public enum AssistantPrompt {
 
         And for a reply written by a model:
         \(aiToolExample)
+        """
+    }
 
+    static var shaders: String {
+        """
         # Shaders
 
         A `shader` view runs a Metal function for every pixel of the view. Reach for one when \

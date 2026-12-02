@@ -29,19 +29,31 @@ public final class AgentRun: Identifiable {
     @ObservationIgnored private var wasStopped = false
     /// Its line was let go with its chat: nothing more is sent to it.
     @ObservationIgnored private var isClosed = false
+    /// Throttles sidebar thumbnail updates while working so 6 parallel agents do not
+    /// continuously re-render headless snapshots on the main thread.
+    @ObservationIgnored private var lastPictureAt: TimeInterval = 0
+    @ObservationIgnored private var pendingPicture: Task<Void, Never>?
     /// Called when it stops working, however that came about.
     @ObservationIgnored var onIdle: (() -> Void)?
 
-    init(id: String, name: String, brief: String, store: DocumentStore, session: AssistantSession) {
+    init(
+        id: String, name: String, brief: String, store: DocumentStore, session: AssistantSession,
+        initialPicture: Data? = nil
+    ) {
         self.id = id
         self.name = name
         self.brief = brief
         self.store = store
         self.session = session
         started = store.fullDocument
-        session.onProgress = { [weak self] in self?.takePicture() }
+        session.onProgress = { [weak self] in self?.schedulePicture() }
         session.onIdle = { [weak self] in self?.settle() }
-        takePicture()
+        if let initialPicture {
+            pictured = store.runtimeDocument
+            picture = initialPicture
+        } else {
+            takePicture()
+        }
     }
 
     /// What it last said: its own account of what it built.
@@ -87,6 +99,8 @@ public final class AgentRun: Identifiable {
 
     func close() {
         isClosed = true
+        pendingPicture?.cancel()
+        pendingPicture = nil
         session.onIdle = nil
         session.onProgress = nil
         if state == .working { state = .stopped }
@@ -94,6 +108,8 @@ public final class AgentRun: Identifiable {
     }
 
     private func settle() {
+        pendingPicture?.cancel()
+        pendingPicture = nil
         takePicture()
         let last = session.entries.last { $0.kind != .changes && $0.kind != .action }
         if wasStopped {
@@ -106,13 +122,33 @@ public final class AgentRun: Identifiable {
         onIdle?()
     }
 
+    /// Updates the card thumbnail at most every 0.75 s while the agent is still working.
+    private func schedulePicture() {
+        hasChanges = store.fullDocument != started
+        let now = ProcessInfo.processInfo.systemUptime
+        let elapsed = now - lastPictureAt
+        if elapsed >= 0.75 {
+            takePicture()
+            return
+        }
+        guard pendingPicture == nil else { return }
+        let wait = max(0.05, 0.75 - elapsed)
+        pendingPicture = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(wait))
+            guard !Task.isCancelled, let self, !self.isClosed else { return }
+            self.pendingPicture = nil
+            self.takePicture()
+        }
+    }
+
     private func takePicture() {
         // Against where it began, so what it added and took away again is no change.
         hasChanges = store.fullDocument != started
         let document = store.runtimeDocument
         guard document != pictured else { return }
         pictured = document
-        picture = ViewerSnapshot.png(of: document, assets: store.assets, registry: store.registry)
+        lastPictureAt = ProcessInfo.processInfo.systemUptime
+        picture = ViewerSnapshot.jpeg(of: document, assets: store.assets, registry: store.registry)
     }
 }
 
@@ -150,20 +186,25 @@ public final class AgentTeam: Identifiable, Equatable {
     /// The run whose work is what the open document holds now, if any: not one that was
     /// applied and then undone, or edited over.
     public var applied: AgentRun.ID? {
-        guard let taken, parent.fullDocument == taken.result else { return nil }
-        return taken.id
+        guard let taken else { return nil }
+        if parent.documentRevision == taken.resultRevision { return taken.id }
+        return parent.fullDocument == taken.result ? taken.id : nil
     }
 
     /// Whether Apply would change nothing: this run's work, as it stands, is the document.
     public func isApplied(_ run: AgentRun) -> Bool {
-        applied == run.id && run.store.fullDocument == taken?.source
+        guard applied == run.id, let taken else { return false }
+        if run.store.documentRevision == taken.sourceRevision { return true }
+        return run.store.fullDocument == taken.source
     }
 
-    /// The last work taken: whose, its copy then, and the document it made.
-    private var taken: (id: AgentRun.ID, source: PaperModel.Document, result: PaperModel.Document)?
+    /// The last work taken: whose, its copy then, the document it made, and their revisions
+    /// so SwiftUI body evaluations avoid deep `Document ==` comparisons on every tick.
+    private var taken: (id: AgentRun.ID, source: PaperModel.Document, sourceRevision: Int, result: PaperModel.Document, resultRevision: Int)?
     @ObservationIgnored let parent: DocumentStore
     /// The open document when the team began.
     @ObservationIgnored let base: PaperModel.Document
+    @ObservationIgnored let baseRevision: Int
     /// Called each time every run has stopped working.
     @ObservationIgnored var onIdle: (() -> Void)?
 
@@ -175,11 +216,16 @@ public final class AgentTeam: Identifiable, Equatable {
         self.mode = mode
         self.parent = parent
         base = parent.fullDocument
+        baseRevision = parent.documentRevision
+        // Render the unmodified starting document once and share it across all agents instead
+        // of freezing the main thread with up to 6 identical snapshots before work begins.
+        let initialPicture = briefs.isEmpty ? nil
+            : ViewerSnapshot.jpeg(of: parent.runtimeDocument, assets: parent.assets, registry: parent.registry)
         runs = briefs.prefix(Self.most).enumerated().map { index, brief in
             let store = parent.privateCopy()
             return AgentRun(
                 id: "agent-\(firstNumber + index)", name: brief.name.isEmpty ? "Agent \(firstNumber + index)" : brief.name,
-                brief: brief.brief, store: store, session: lead.child(store: store)
+                brief: brief.brief, store: store, session: lead.child(store: store), initialPicture: initialPicture
             )
         }
         for run in runs { watch(run) }
@@ -258,16 +304,23 @@ public final class AgentTeam: Identifiable, Equatable {
     public func run(_ id: AgentRun.ID) -> AgentRun? { runs.first { $0.id == id } }
 
     /// Whether the open document has changed since the agents took their copies.
-    public var documentMoved: Bool { parent.fullDocument != base && applied == nil }
+    public var documentMoved: Bool {
+        guard applied == nil else { return false }
+        if parent.documentRevision == baseRevision { return false }
+        return parent.fullDocument != base
+    }
 
     /// Sends every agent its brief. Returns once they are on their way.
     func start() async {
         let count = runs.count
         // Each line opens beside the others: none waits for another's setup.
         let mode = self.mode
+        // Share the starting document snapshot once so subagents start editing on Turn 1
+        // instead of each spending a full LLM round-trip calling get_document.
+        let context = AssistantMessage.documentContext(store: parent, previous: nil, isFirstTurn: true)
         // One stopped before it began stays stopped.
         let sends = runs.filter { $0.state == .working }.map { run in
-            Task { await run.send(Self.message(for: run.brief, among: count, part: mode == .parts ? run.name : nil)) }
+            Task { await run.send(Self.message(for: run.brief, among: count, part: mode == .parts ? run.name : nil, context: context)) }
         }
         for send in sends { await send.value }
     }
@@ -290,7 +343,8 @@ public final class AgentTeam: Identifiable, Equatable {
     }
 
     /// What an agent is told: its brief, and that it works alone on a copy.
-    static func message(for brief: String, among count: Int, part: String? = nil) -> String {
+    static func message(for brief: String, among count: Int, part: String? = nil, context: String? = nil) -> String {
+        let contextBlock = context.map { "\n\n\($0)" } ?? ""
         let opening = """
             You are one of \(count) agents working at the same time, each on a private copy of this prototype. \
             Nobody can answer questions while you work, so decide for yourself and build it whole. \
@@ -299,7 +353,7 @@ public final class AgentTeam: Identifiable, Equatable {
         guard let part else {
             return """
                 \(opening) \
-                End with two or three sentences on what you built and how it differs from the starting point.
+                End with two or three sentences on what you built and how it differs from the starting point.\(contextBlock)
 
                 Your brief:
                 \(brief)
@@ -315,7 +369,7 @@ public final class AgentTeam: Identifiable, Equatable {
             "\(part)" and handed to the lead, which places it: a cable from your part to \
             anything outside it becomes a port the component publishes, so publish what the \
             lead will need to drive it or to hear from it. \
-            End with two or three sentences on what you built and the ports it publishes.
+            End with two or three sentences on what you built and the ports it publishes.\(contextBlock)
 
             Your brief:
             \(brief)
@@ -406,8 +460,9 @@ public final class AgentTeam: Identifiable, Equatable {
         // The whole document is replaced, so from outside any component the person had
         // stepped into: an edit made inside one goes to that component alone.
         while parent.scope != nil { parent.exitComponent() }
+        let sourceRevision = run.store.documentRevision
         parent.apply(actionName) { $0 = replacement }
-        taken = (run.id, source, parent.fullDocument)
+        taken = (run.id, source, sourceRevision, parent.fullDocument, parent.documentRevision)
     }
 
     /// Copies an agent's files among the open document's. One whose name is taken there by

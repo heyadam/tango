@@ -26,6 +26,7 @@ public final class AssistantChats {
             session.effort = like?.effort ?? .standard
             session.fast = like?.fast ?? fast
             session.agents = like?.agents ?? agents
+            session.fastWorkers = like?.fastWorkers ?? false
             return session
         }
         let first = make(model, nil)
@@ -61,6 +62,11 @@ public final class AssistantChats {
         seenAnswers[id] = current.finishedAnswers
     }
 
+    /// Whether any chat (other than the shown one, or any chat when viewing Views) has an unseen answer.
+    public var hasAnyUnseenAnswer: Bool {
+        chats.contains { hasUnseenAnswer($0) }
+    }
+
     /// Whether a chat finished an answer since the person last looked at it.
     public func hasUnseenAnswer(_ session: AssistantSession) -> Bool {
         session.id != currentID && session.finishedAnswers > (seenAnswers[session.id] ?? 0)
@@ -88,7 +94,7 @@ public final class AssistantChats {
 
     /// Changes the model of the chat shown. A model cannot change in the middle of a
     /// conversation, so a chat that has begun keeps its own and the new model answers in a
-    /// new chat beside it, rather than wiping it.
+    /// new chat beside it, carrying forward a brief summary so context is not lost.
     public func setModel(_ model: AssistantSession.Model) {
         let shown = current
         guard model != shown.model else { return }
@@ -96,22 +102,24 @@ public final class AssistantChats {
             shown.model = model
         } else {
             let made = make(model, shown)
+            made.carriedContext = shown.conversationSummary()
             chats.insert(made, at: 0)
             select(made.id)
         }
     }
 
-    /// Whether the chat shown may hand work to agents. Like the model, that is settled when a
-    /// conversation starts (the model is told its tools then), so a chat that has begun keeps
-    /// its own and a new chat beside it gets the change.
+    /// Whether the chat shown may hand work to agents. On direct HTTP transports (`ChatTransport`)
+    /// tools are sent per request so Multi-Agent toggles in-place without interrupting the chat;
+    /// on `ProcessTransport` a new chat starts beside it with carried context.
     public func setAgents(_ agents: Bool) {
         let shown = current
         guard agents != shown.agents else { return }
-        if shown.isEmpty {
+        if shown.isEmpty || shown.supportsDynamicTools {
             shown.agents = agents
         } else {
             let made = make(shown.model, shown)
             made.agents = agents
+            made.carriedContext = shown.conversationSummary()
             chats.insert(made, at: 0)
             select(made.id)
         }

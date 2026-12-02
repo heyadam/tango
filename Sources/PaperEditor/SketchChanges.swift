@@ -2,6 +2,7 @@ import AppKit
 import Foundation
 import PaperEngine
 import PaperModel
+import UniformTypeIdentifiers
 
 /// What a person changed in a sketch since its starting point, in the terms a coding agent
 /// needs to carry it into code: which view, which property, from what to what, and for
@@ -50,7 +51,32 @@ struct SketchChanges {
         let then = sketch.baseline
         var out: [String: Any] = [:]
         if let source = sketch.source { out["sketch_of"] = source }
+        let changed = diff(
+            from: (screen: then.screen, graph: then.graph, components: then.components),
+            to: (screen: now.screen, graph: now.graph, components: now.components)
+        )
+        if changed.isEmpty {
+            out["changes"] = "Nothing has changed since the starting point."
+        } else {
+            out.merge(changed) { _, new in new }
+        }
+        return out
+    }
 
+    /// Lightweight structural diff between two snapshots of the same document, used both by
+    /// `get_changes` and by the assistant harness to inform the model of manual designer edits
+    /// between turns without a full `get_document` round-trip.
+    func diff(from before: PaperModel.Document, to after: PaperModel.Document) -> [String: Any] {
+        diff(
+            from: (screen: before.screen, graph: before.graph, components: before.components),
+            to: (screen: after.screen, graph: after.graph, components: after.components)
+        )
+    }
+
+    private func diff(
+        from then: (screen: Layer, graph: Graph, components: [ComponentDefinition]),
+        to now: (screen: Layer, graph: Graph, components: [ComponentDefinition])
+    ) -> [String: Any] {
         let registry = store.registry
         var changed = compare(Side(root: then.screen, graph: then.graph), Side(root: now.screen, graph: now.graph), registry)
         // A component drawn in several places is changed once, inside it.
@@ -65,12 +91,7 @@ struct SketchChanges {
             components.append(inside)
         }
         if !components.isEmpty { changed["inside_components"] = components }
-        if changed.isEmpty {
-            out["changes"] = "Nothing has changed since the starting point."
-        } else {
-            out.merge(changed) { _, new in new }
-        }
-        return out
+        return changed
     }
 
     /// How many things the report lists, for the one line the chat and the menu show.
@@ -113,8 +134,8 @@ struct SketchChanges {
         if !views.isEmpty { out["views"] = views }
         let patches = self.patches(old, new, registry)
         if !patches.isEmpty { out["patches"] = patches }
-        let before = Set(old.graph.connections.map { cable($0, in: old, registry) })
-        let after = Set(new.graph.connections.map { cable($0, in: new, registry) })
+        let before = Set(old.graph.connections.filter { !touchesControl($0, in: old) }.map { cable($0, in: old, registry) })
+        let after = Set(new.graph.connections.filter { !touchesControl($0, in: new) }.map { cable($0, in: new, registry) })
         var cables: [String: Any] = [:]
         if !after.subtracting(before).isEmpty { cables["added"] = after.subtracting(before).sorted() }
         if !before.subtracting(after).isEmpty { cables["removed"] = before.subtracting(after).sorted() }
@@ -254,7 +275,7 @@ struct SketchChanges {
             return entry
         }
 
-        for node in new.graph.patches {
+        for node in new.graph.patches where !PatchKind.controls.contains(node.kind) {
             guard let before = old.nodes[node.id] else {
                 var entry = basics(node, in: new)
                 if !node.inputs.isEmpty { entry["inputs"] = node.inputs.mapValues(AssistantToolbox.plain) }
@@ -279,7 +300,9 @@ struct SketchChanges {
             entry.merge(basics(node, in: new)) { own, _ in own }
             changed.append(entry)
         }
-        for node in old.graph.patches where new.nodes[node.id] == nil { removed.append(basics(node, in: old)) }
+        for node in old.graph.patches where !PatchKind.controls.contains(node.kind) && new.nodes[node.id] == nil {
+            removed.append(basics(node, in: old))
+        }
 
         var out: [String: Any] = [:]
         if !changed.isEmpty { out["changed"] = changed }
@@ -300,6 +323,14 @@ struct SketchChanges {
         guard let node = side.nodes[ref.node] else { return "?.\(ref.port)" }
         let published = node.published?.first { $0.id == ref.port }
         return "\(title(node, in: side, registry)).\(published?.name ?? ref.port)"
+    }
+
+    /// Design-tool controls are tuning UI rather than prototype behavior to carry into code
+    /// (`motion()` still follows their cables so tuned spring/easing numbers carry back).
+    private func touchesControl(_ connection: Connection, in side: Side) -> Bool {
+        let fromControl = side.nodes[connection.from.node].map { PatchKind.controls.contains($0.kind) } ?? false
+        let toControl = side.nodes[connection.to.node].map { PatchKind.controls.contains($0.kind) } ?? false
+        return fromControl || toControl
     }
 
     private func cable(_ connection: Connection, in side: Side, _ registry: PatchRegistry) -> String {
@@ -488,16 +519,19 @@ extension AssistantToolbox {
         }
         guard let path = input["path"] as? String, !path.isEmpty else { return bad("Give \"path\": a PNG or JPEG file on this Mac to compare with.") }
         let url = URL(fileURLWithPath: (path as NSString).expandingTildeInPath)
-        guard AssistantMediaLoader.canLoad(url), let image = NSImage(contentsOf: url),
+        guard UTType(filenameExtension: url.pathExtension)?.conforms(to: .image) == true,
+              let image = NSImage(contentsOf: url),
               let reference = image.cgImage(forProposedRect: nil, context: nil, hints: nil) else {
-            return bad("No picture could be read at \(path).")
+            return bad("No picture could be read at \(path). Give a PNG or JPEG file.")
         }
         let tap = (input["tap"] as? [String: Any]).flatMap { at -> Point2? in
             guard let x = Self.number(at["x"]), let y = Self.number(at["y"]) else { return nil }
             return Point2(x: x, y: y)
         }
         let seconds = Self.number(input["seconds"]) ?? 0
-        guard let prototype = ViewerSnapshot.bitmap(of: store.runtimeDocument, assets: store.assets, registry: store.runtimeRegistry, tap: tap, seconds: seconds),
+        let start: LayerID?
+        do { start = try startScreen(input) } catch { return bad("\(error)") }
+        guard let prototype = ViewerSnapshot.bitmap(of: store.runtimeDocument, assets: store.assets, registry: store.runtimeRegistry, tap: tap, seconds: seconds, startScreen: start),
               let shown = prototype.cgImage else { return bad("Could not draw the prototype.") }
 
         // The picture is scaled to the prototype's width, so a 3x screenshot lines up with it.

@@ -9,12 +9,14 @@ import PaperModel
 /// the messages), so a chat does not know which of the two it is talking to: the same four
 /// tools, the same building while the model writes.
 public final class ChatTransport: AssistantTransport {
-    /// The two ways of saying the same conversation.
+    /// The ways of speaking a tool-calling conversation directly from Swift.
     public enum Dialect: Sendable {
-        /// `chat/completions`: messages, with tool calls on the assistant's.
+        /// `chat/completions`: messages, with tool calls on the assistant's (Gemini, local servers).
         case completions
-        /// `responses`: a list of items, where a call and its answer are items of their own.
+        /// `responses`: a list of items, where a call and its answer are items of their own (OpenAI).
         case responses
+        /// `messages`: Anthropic Messages API with native prompt caching and tool_result images (Claude API key).
+        case anthropic
     }
 
     public struct Config {
@@ -61,6 +63,10 @@ public final class ChatTransport: AssistantTransport {
     static let mostTurns = 80
     /// A chat that leads agents has more to do in one answer.
     static let mostTurnsLeading = 200
+    /// HTTP status codes worth retrying with exponential backoff (rate limits and transient upstream failures).
+    static let retryableStatuses: Set<Int> = [429, 500, 502, 503, 529]
+    /// Maximum automatic retries per HTTP turn.
+    static let maxRetries = 3
 
     private(set) var config: Config
     /// Reads the saved key again before each request, so one replaced in Settings after
@@ -70,6 +76,8 @@ public final class ChatTransport: AssistantTransport {
     private let problem: String?
     /// How the request is sent; tests answer it themselves.
     var lines: Lines = ChatTransport.stream
+    /// Backoff sleep between retries; tests replace this to avoid waiting.
+    var sleep: (TimeInterval) async throws -> Void = { try await Task.sleep(for: .seconds($0)) }
 
     private var system = ""
     private var effort: String?
@@ -133,11 +141,20 @@ public final class ChatTransport: AssistantTransport {
         case "fast":
             fast = message["on"] as? Bool ?? false
             saidTier = nil
+        case "agents":
+            agents = message["on"] as? Bool ?? false
         case "user":
-            messages.append(ChatRequest.user(
+            let next = ChatRequest.user(
                 message["text"] as? String ?? "", pictures: message["images"] as? [[String: Any]] ?? [],
                 shown: config.sendsPictures, dialect: config.dialect
-            ))
+            )
+            // Strict OpenAI-compatible local servers and Anthropic reject adjacent user messages.
+            if (config.dialect == .completions || config.dialect == .anthropic),
+               let last = messages.last, last["role"] as? String == "user" {
+                messages[messages.count - 1] = ChatRequest.mergingUser(last, with: next, dialect: config.dialect)
+            } else {
+                messages.append(next)
+            }
             guard answering == nil else { return }
             answering = Task { [weak self] in await self?.answer() }
         case "tool_result":
@@ -204,7 +221,7 @@ public final class ChatTransport: AssistantTransport {
                 reader = ChatStream(request: requests, dialect: config.dialect)
                 kept = false
                 let request = ChatRequest.build(config, effort: effort, fast: fast, agents: agents, system: system, messages: messages)
-                let (status, stream) = try await lines(request)
+                let (status, stream) = try await sendWithRetry(request)
                 guard status == 200 else {
                     var body = ""
                     for try await line in stream { body += line + "\n" }
@@ -259,7 +276,8 @@ public final class ChatTransport: AssistantTransport {
                 spoke = spoke || !reader.text.isEmpty
                 let calls = reader.calls
                 guard !calls.isEmpty else { break }
-                var pictures: [(tool: String, data: String)] = []
+                var pictures: [(tool: String, data: String, mediaType: String)] = []
+                var anthropicResults: [(call: ChatStream.Call, text: String, isError: Bool, pictures: [(data: String, mediaType: String)])] = []
                 for call in calls {
                     let result: [String: Any]
                     if Task.isCancelled {
@@ -271,11 +289,24 @@ public final class ChatTransport: AssistantTransport {
                         emit(["type": "tool_abandoned", "useId": call.useId])
                         result = ["text": "The arguments of this call were not valid JSON. Call it again.", "isError": true]
                     }
-                    messages.append(ChatRequest.answer(to: call, result["text"] as? String ?? "", dialect: config.dialect))
-                    for picture in result["images"] as? [String] ?? [] { pictures.append((call.name, picture)) }
+                    let images = result["images"] as? [String] ?? []
+                    let types = result["imageMediaTypes"] as? [String] ?? []
+                    let callPictures: [(data: String, mediaType: String)] = images.enumerated().map { index, data in
+                        (data, index < types.count ? types[index] : "image/jpeg")
+                    }
+                    if config.dialect == .anthropic {
+                        anthropicResults.append((
+                            call, result["text"] as? String ?? "", result["isError"] as? Bool ?? false, callPictures
+                        ))
+                    } else {
+                        messages.append(ChatRequest.answer(to: call, result["text"] as? String ?? "", dialect: config.dialect))
+                        for pic in callPictures { pictures.append((call.name, pic.data, pic.mediaType)) }
+                    }
                 }
-                // A tool's answer is text only, so what it drew follows as a message.
-                if !pictures.isEmpty {
+                if config.dialect == .anthropic {
+                    messages.append(ChatRequest.anthropicToolResults(anthropicResults, shown: config.sendsPictures))
+                } else if !pictures.isEmpty {
+                    // A tool's answer is text only in Completions/Responses, so pictures follow as a message.
                     messages.append(ChatRequest.pictures(pictures, shown: config.sendsPictures, dialect: config.dialect))
                 }
                 try Task.checkCancellation()
@@ -296,6 +327,33 @@ public final class ChatTransport: AssistantTransport {
         }
         if let failure { emit(["type": "error", "message": failure]) }
         emit(["type": "done"])
+    }
+
+    /// Sends a request with bounded exponential backoff on transient HTTP 429/5xx or dropped
+    /// connections so rapid ideation and 6-way Multi-Agent fan-outs do not fail on momentary hiccups.
+    private func sendWithRetry(_ request: URLRequest) async throws -> (Int, AsyncThrowingStream<String, Error>) {
+        var attempt = 0
+        while true {
+            do {
+                let (status, stream) = try await lines(request)
+                if Self.retryableStatuses.contains(status), attempt < Self.maxRetries {
+                    // Drain error stream before retrying.
+                    do { for try await _ in stream {} } catch {}
+                    try Task.checkCancellation()
+                    let delay = min(0.5 * pow(2.0, Double(attempt)), 8.0) + Double.random(in: 0...0.25)
+                    attempt += 1
+                    try await sleep(delay)
+                    continue
+                }
+                return (status, stream)
+            } catch let error as URLError
+                where [.networkConnectionLost, .timedOut].contains(error.code) && attempt < Self.maxRetries {
+                try Task.checkCancellation()
+                let delay = min(0.5 * pow(2.0, Double(attempt)), 8.0) + Double.random(in: 0...0.25)
+                attempt += 1
+                try await sleep(delay)
+            }
+        }
     }
 
     /// Has the app run a call, and waits for what it gives.
@@ -386,15 +444,16 @@ enum EventStream {
 
 /// What is sent: plain functions, so tests read them without a network.
 enum ChatRequest {
-    /// The assistant's four tools, from the schemas outside agents are given
+    /// The assistant's built-in tools, from the schemas outside agents are given
     /// (`AgentServer.tools`), without the argument that picks a document.
     static let tools: [(name: String, description: String, parameters: Any)] = {
-        let names = ["get_document", "edit_document", "view_prototype", "interact_prototype"]
+        let names = ["get_document", "edit_document", "view_prototype", "interact_prototype", "undo", "redo"]
         return AgentServer.tools.compactMap { tool in
             guard let name = tool["name"] as? String, names.contains(name),
                   var schema = tool["inputSchema"] as? [String: Any] else { return nil }
             var properties = schema["properties"] as? [String: Any] ?? [:]
             properties["document"] = nil
+            properties["variation"] = nil
             schema["properties"] = properties
             // The assistant has no get_reference: what it holds is in its instructions.
             let description = (tool["description"] as? String ?? "").replacingOccurrences(of: "get_reference", with: "your instructions")
@@ -414,15 +473,22 @@ enum ChatRequest {
     }
 
     static func tools(for dialect: ChatTransport.Dialect, agents: Bool = false) -> [[String: Any]] {
-        tools(agents: agents).map { tool in
+        var list = tools(agents: agents).map { tool -> [String: Any] in
             switch dialect {
             case .completions:
-                ["type": "function", "function": ["name": tool.name, "description": tool.description, "parameters": tool.parameters]]
+                return ["type": "function", "function": ["name": tool.name, "description": tool.description, "parameters": tool.parameters]]
             case .responses:
                 // Not strict: an operation is an object of any shape, which strict schemas cannot say.
-                ["type": "function", "name": tool.name, "description": tool.description, "parameters": tool.parameters, "strict": false]
+                return ["type": "function", "name": tool.name, "description": tool.description, "parameters": tool.parameters, "strict": false]
+            case .anthropic:
+                return ["name": tool.name, "description": tool.description, "input_schema": tool.parameters]
             }
         }
+        // Cache the tool definitions prefix on Anthropic Messages API.
+        if dialect == .anthropic, !list.isEmpty {
+            list[list.count - 1]["cache_control"] = ["type": "ephemeral"]
+        }
+        return list
     }
 
     /// A schema every provider takes: Gemini refuses a list of choices on anything but text.
@@ -446,16 +512,17 @@ enum ChatRequest {
             body["stream"] = false
             body[config.dialect == .responses ? "max_output_tokens" : "max_tokens"] = 1
         }
+        let outgoingMessages = prunedMessages(messages, keepingToolPictures: 2, dialect: config.dialect)
         let level = config.sendsEffort ? reasoning(effort) : nil
         let path: String
         switch config.dialect {
         case .completions:
             path = "chat/completions"
-            body["messages"] = (system.isEmpty ? [] : [["role": "system", "content": system]]) + messages
+            body["messages"] = (system.isEmpty ? [] : [["role": "system", "content": system]]) + outgoingMessages
             if let level { body["reasoning_effort"] = level }
         case .responses:
             path = "responses"
-            body["input"] = messages
+            body["input"] = outgoingMessages
             if !system.isEmpty { body["instructions"] = system }
             responsesEffort(level, into: &body)
             // Nothing is kept on the server, so what the model thought comes back sealed and
@@ -466,13 +533,37 @@ enum ChatRequest {
             // left out, a project whose own default is Fast would go on being billed for it
             // with the switch off.
             if config.sendsFast { body["service_tier"] = fast ? "fast" : "default" }
+        case .anthropic:
+            path = "messages"
+            body["max_tokens"] = warming ? 1 : 32_768
+            if !system.isEmpty {
+                body["system"] = [["type": "text", "text": system, "cache_control": ["type": "ephemeral"]]]
+            }
+            body["messages"] = withAnthropicCacheBreakpoint(outgoingMessages)
+            if config.sendsEffort, let effort, !effort.isEmpty {
+                body["output_config"] = ["effort": effort]
+            }
+            if !config.model.contains("haiku") {
+                body["fallbacks"] = "default"
+            }
+            if config.sendsFast, fast {
+                body["service_tier"] = "auto"
+            }
         }
         if withTools { body["tools"] = tools(for: config.dialect, agents: agents) }
         var request = URLRequest(url: config.base.appendingPathComponent(path), timeoutInterval: 600)
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue("text/event-stream", forHTTPHeaderField: "Accept")
-        if let key = config.key, !key.isEmpty { request.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization") }
+        if config.dialect == .anthropic {
+            if let key = config.key, !key.isEmpty { request.setValue(key, forHTTPHeaderField: "x-api-key") }
+            request.setValue(AIService.anthropicVersion, forHTTPHeaderField: "anthropic-version")
+            if !config.model.contains("haiku") {
+                request.setValue(AIService.fallbackBeta, forHTTPHeaderField: "anthropic-beta")
+            }
+        } else if let key = config.key, !key.isEmpty {
+            request.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization")
+        }
         request.httpBody = try? JSONSerialization.data(withJSONObject: body, options: [.sortedKeys])
         return PrototypeNetwork.guarded(request)
     }
@@ -521,16 +612,140 @@ enum ChatRequest {
     }
 
     /// What tools drew, which a tool's own answer cannot carry.
-    static func pictures(_ pictures: [(tool: String, data: String)], shown: Bool, dialect: ChatTransport.Dialect = .completions) -> [String: Any] {
+    static func pictures(_ pictures: [(tool: String, data: String, mediaType: String)], shown: Bool, dialect: ChatTransport.Dialect = .completions) -> [String: Any] {
         guard shown else {
             return ["role": "user", "content": "[The prototype was drawn, but this model is not shown pictures. Go by get_document.]"]
         }
         var content: [[String: Any]] = []
         for picture in pictures {
             content.append(words("A picture from \(picture.tool):", dialect))
-            content.append(image(picture.data, type: "image/png", dialect))
+            content.append(image(picture.data, type: picture.mediaType, dialect))
         }
         return ["role": "user", "content": content]
+    }
+
+    /// Merges two adjacent user messages into one multimodal content array so strict
+    /// chat templates never see two consecutive `user` roles.
+    static func mergingUser(_ first: [String: Any], with second: [String: Any], dialect: ChatTransport.Dialect) -> [String: Any] {
+        func blocks(_ message: [String: Any]) -> [[String: Any]] {
+            if let list = message["content"] as? [[String: Any]] { return list }
+            if let text = message["content"] as? String { return [words(text, dialect)] }
+            return []
+        }
+        return ["role": "user", "content": blocks(first) + blocks(second)]
+    }
+
+    /// Native Anthropic tool results with inline image blocks.
+    static func anthropicToolResults(
+        _ results: [(call: ChatStream.Call, text: String, isError: Bool, pictures: [(data: String, mediaType: String)])],
+        shown: Bool
+    ) -> [String: Any] {
+        let blocks: [[String: Any]] = results.map { item in
+            var block: [String: Any] = ["type": "tool_result", "tool_use_id": item.call.id]
+            if item.isError { block["is_error"] = true }
+            if item.pictures.isEmpty || !shown {
+                let text = !item.pictures.isEmpty && !shown
+                    ? item.text + "\n[The prototype was drawn, but this model is not shown pictures.]"
+                    : item.text
+                block["content"] = text
+            } else {
+                var content: [[String: Any]] = [["type": "text", "text": item.text]]
+                for pic in item.pictures {
+                    content.append(image(pic.data, type: pic.mediaType, .anthropic))
+                }
+                block["content"] = content
+            }
+            return block
+        }
+        return ["role": "user", "content": blocks]
+    }
+
+    /// Places a prompt cache breakpoint on the last user message so multi-turn conversations
+    /// cache the growing history across tool rounds.
+    static func withAnthropicCacheBreakpoint(_ messages: [[String: Any]]) -> [[String: Any]] {
+        guard let lastUser = messages.lastIndex(where: { $0["role"] as? String == "user" }) else { return messages }
+        var copy = messages
+        var msg = copy[lastUser]
+        if let text = msg["content"] as? String {
+            msg["content"] = [["type": "text", "text": text, "cache_control": ["type": "ephemeral"]]]
+        } else if var blocks = msg["content"] as? [[String: Any]], !blocks.isEmpty {
+            blocks[blocks.count - 1]["cache_control"] = ["type": "ephemeral"]
+            msg["content"] = blocks
+        }
+        copy[lastUser] = msg
+        return copy
+    }
+
+    /// Keeps only the most recent `keepingToolPictures` turns of tool-returned prototype
+    /// screenshots in the outgoing payload, replacing older ones with a short note so long
+    /// ideation chats do not re-upload megabytes of stale screenshots on every turn.
+    static func prunedMessages(_ messages: [[String: Any]], keepingToolPictures limit: Int, dialect: ChatTransport.Dialect) -> [[String: Any]] {
+        if dialect == .anthropic {
+            func hasToolResultImage(_ message: [String: Any]) -> Bool {
+                guard message["role"] as? String == "user", let blocks = message["content"] as? [[String: Any]] else { return false }
+                return blocks.contains { block in
+                    guard block["type"] as? String == "tool_result", let inner = block["content"] as? [[String: Any]] else { return false }
+                    return inner.contains { $0["type"] as? String == "image" }
+                }
+            }
+            let indices = messages.indices.filter { hasToolResultImage(messages[$0]) }
+            guard indices.count > limit else { return messages }
+            let drop = Set(indices.dropLast(limit))
+            return messages.enumerated().map { index, message in
+                guard drop.contains(index), let blocks = message["content"] as? [[String: Any]] else { return message }
+                let trimmed: [[String: Any]] = blocks.map { block in
+                    guard block["type"] as? String == "tool_result", let inner = block["content"] as? [[String: Any]] else { return block }
+                    var updated = block
+                    updated["content"] = inner.map { part -> [String: Any] in
+                        part["type"] as? String == "image" ? ["type": "text", "text": "[Earlier prototype screenshot omitted]"] : part
+                    }
+                    return updated
+                }
+                var copy = message
+                copy["content"] = trimmed
+                return copy
+            }
+        }
+        func isToolPictureLabel(_ part: [String: Any]) -> Bool {
+            (part["text"] as? String)?.hasPrefix("A picture from ") == true
+        }
+        func isImageBlock(_ part: [String: Any]) -> Bool {
+            let type = part["type"] as? String ?? ""
+            return type == "image_url" || type == "input_image"
+        }
+        func hasToolPicturePair(_ message: [String: Any]) -> Bool {
+            guard message["role"] as? String == "user", let parts = message["content"] as? [[String: Any]], parts.count >= 2 else {
+                return false
+            }
+            for i in 0..<(parts.count - 1) where isToolPictureLabel(parts[i]) && isImageBlock(parts[i + 1]) {
+                return true
+            }
+            return false
+        }
+        let indices = messages.indices.filter { hasToolPicturePair(messages[$0]) }
+        guard indices.count > limit else { return messages }
+        let drop = Set(indices.dropLast(limit))
+        return messages.enumerated().map { index, message in
+            guard drop.contains(index), let parts = message["content"] as? [[String: Any]] else { return message }
+            // Only replace image blocks immediately preceded by "A picture from …" so any
+            // user-attached reference pictures merged into the same user turn stay intact.
+            var trimmed: [[String: Any]] = []
+            trimmed.reserveCapacity(parts.count)
+            var i = 0
+            while i < parts.count {
+                if i + 1 < parts.count, isToolPictureLabel(parts[i]), isImageBlock(parts[i + 1]) {
+                    trimmed.append(parts[i])
+                    trimmed.append(words("[Earlier prototype screenshot omitted]", dialect))
+                    i += 2
+                } else {
+                    trimmed.append(parts[i])
+                    i += 1
+                }
+            }
+            var copy = message
+            copy["content"] = trimmed
+            return copy
+        }
     }
 
     /// What a tool gave, as the answer to the call that asked.
@@ -538,6 +753,7 @@ enum ChatRequest {
         switch dialect {
         case .completions: ["role": "tool", "tool_call_id": call.id, "content": text]
         case .responses: ["type": "function_call_output", "call_id": call.id, "output": text]
+        case .anthropic: ["type": "tool_result", "tool_use_id": call.id, "content": text]
         }
     }
 
@@ -546,6 +762,7 @@ enum ChatRequest {
         switch dialect {
         case .completions: ["role": "assistant", "content": text]
         case .responses: ["role": "assistant", "content": [["type": "output_text", "text": text]]]
+        case .anthropic: ["role": "assistant", "content": [["type": "text", "text": text]]]
         }
     }
 
@@ -558,6 +775,7 @@ enum ChatRequest {
         switch dialect {
         case .completions: return ["type": "image_url", "image_url": ["url": url]]
         case .responses: return ["type": "input_image", "image_url": url]
+        case .anthropic: return ["type": "image", "source": ["type": "base64", "media_type": type, "data": base64]]
         }
     }
 }
@@ -590,8 +808,10 @@ struct ChatStream {
     /// Which request of the chat this is, for ids of its own.
     let request: Int
     let dialect: ChatTransport.Dialect
-    /// What a Responses answer was made of, to send back as it came.
+    /// What a Responses or Anthropic answer was made of, to send back as it came.
     private var outputs: [[String: Any]] = []
+    /// Open content blocks in an Anthropic SSE stream, keyed by block index.
+    private var anthropicBlocks: [Int: [String: Any]] = [:]
     private(set) var text = ""
     private var order: [Int] = []
     private var byIndex: [Int: Call] = [:]
@@ -609,6 +829,9 @@ struct ChatStream {
 
     /// The answer as the conversation keeps it, in the dialect it came in.
     var items: [[String: Any]] {
+        if dialect == .anthropic {
+            return outputs.isEmpty ? [] : [["role": "assistant", "content": outputs]]
+        }
         guard dialect == .responses else { return [message] }
         return outputs.map { item in
             // A call that cannot be read is kept as an empty one, or the next request is refused.
@@ -644,6 +867,7 @@ struct ChatStream {
             return []
         }
         if dialect == .responses { return readResponse(chunk) }
+        if dialect == .anthropic { return readAnthropic(chunk) }
         guard let choice = (chunk["choices"] as? [[String: Any]])?.first else { return [] }
         let delta = choice["delta"] as? [String: Any] ?? choice["message"] as? [String: Any] ?? [:]
         var out: [[String: Any]] = []
@@ -865,6 +1089,108 @@ extension ChatStream {
             failure = (response?["error"] as? [String: Any])?["message"] as? String ?? "The model could not answer."
         case "error":
             failure = event["message"] as? String ?? "The model reported an error."
+        default:
+            break
+        }
+        return out
+    }
+
+    /// One event of an Anthropic Messages API SSE stream.
+    private mutating func readAnthropic(_ event: [String: Any]) -> [[String: Any]] {
+        var out: [[String: Any]] = []
+        let index = event["index"] as? Int ?? 0
+        switch event["type"] as? String {
+        case "message_start":
+            if let model = (event["message"] as? [String: Any])?["model"] as? String, !model.isEmpty {
+                out.append(["type": "model", "model": model])
+            }
+        case "content_block_start":
+            guard let block = event["content_block"] as? [String: Any], let kind = block["type"] as? String else { break }
+            switch kind {
+            case "thinking":
+                anthropicBlocks[index] = ["type": "thinking", "thinking": block["thinking"] as? String ?? "", "signature": block["signature"] as? String ?? ""]
+                if !thinking {
+                    thinking = true
+                    out.append(["type": "thinking"])
+                }
+            case "redacted_thinking":
+                anthropicBlocks[index] = block
+                if !thinking {
+                    thinking = true
+                    out.append(["type": "thinking"])
+                }
+            case "text":
+                let initial = block["text"] as? String ?? ""
+                anthropicBlocks[index] = ["type": "text", "text": initial]
+                if !initial.isEmpty {
+                    thinking = false
+                    text += initial
+                    out.append(["type": "text", "delta": initial])
+                }
+            case "tool_use":
+                let id = block["id"] as? String ?? "toolu_\(request)_\(index)"
+                let name = block["name"] as? String ?? ""
+                var call = Call(id: id, useId: "use-\(request)-\(index)", name: name, announced: true)
+                if let initialInput = block["input"] as? [String: Any], !initialInput.isEmpty,
+                   let data = try? JSONSerialization.data(withJSONObject: initialInput),
+                   let json = String(data: data, encoding: .utf8) {
+                    call.arguments = json
+                }
+                order.append(index)
+                byIndex[index] = call
+                anthropicBlocks[index] = ["type": "tool_use", "id": id, "name": name]
+                thinking = false
+                out.append(["type": "tool_start", "name": name, "useId": call.useId])
+            default:
+                anthropicBlocks[index] = block
+            }
+        case "content_block_delta":
+            guard let delta = event["delta"] as? [String: Any], let kind = delta["type"] as? String else { break }
+            switch kind {
+            case "text_delta":
+                guard let piece = delta["text"] as? String, !piece.isEmpty else { break }
+                thinking = false
+                text += piece
+                if var block = anthropicBlocks[index] {
+                    block["text"] = (block["text"] as? String ?? "") + piece
+                    anthropicBlocks[index] = block
+                }
+                out.append(["type": "text", "delta": piece])
+            case "thinking_delta":
+                guard let piece = delta["thinking"] as? String, !piece.isEmpty else { break }
+                if var block = anthropicBlocks[index] {
+                    block["thinking"] = (block["thinking"] as? String ?? "") + piece
+                    anthropicBlocks[index] = block
+                }
+                think(piece, into: &out)
+            case "signature_delta":
+                if let sig = delta["signature"] as? String, var block = anthropicBlocks[index] {
+                    block["signature"] = (block["signature"] as? String ?? "") + sig
+                    anthropicBlocks[index] = block
+                }
+            case "input_json_delta":
+                guard var call = byIndex[index], let piece = delta["partial_json"] as? String, !piece.isEmpty else { break }
+                call.arguments += piece
+                for item in call.scanner.read(piece) {
+                    out.append(["type": "tool_item", "name": call.name, "useId": call.useId, "item": item])
+                }
+                byIndex[index] = call
+            default:
+                break
+            }
+        case "content_block_stop":
+            guard var block = anthropicBlocks.removeValue(forKey: index) else { break }
+            if block["type"] as? String == "tool_use", let call = byIndex[index] {
+                block["input"] = call.input ?? [:]
+            }
+            outputs.append(block)
+        case "message_delta":
+            if (event["delta"] as? [String: Any])?["stop_reason"] as? String == "refusal" {
+                failure = "Claude declined to answer that."
+            }
+        case "error":
+            let inner = event["error"] as? [String: Any]
+            failure = inner?["message"] as? String ?? event["message"] as? String ?? "Claude could not answer."
         default:
             break
         }

@@ -45,46 +45,52 @@ public enum AssistantProvider: String, CaseIterable, Identifiable, Sendable {
         }
     }
 
-    /// How it is spoken to. OpenAI's newer models take tools only through Responses; Gemini
-    /// and local servers speak Chat Completions.
-    var dialect: ChatTransport.Dialect { self == .openAI ? .responses : .completions }
+    /// How it is spoken to directly in Swift (`ChatTransport`). Claude uses `.anthropic` when
+    /// answering on an API key, and `ProcessTransport` (Node/Agent SDK) when using this Mac's
+    /// Claude Account login.
+    var dialect: ChatTransport.Dialect {
+        switch self {
+        case .claude: .anthropic
+        case .openAI: .responses
+        case .gemini, .local: .completions
+        }
+    }
 
     /// What to call it while waiting for its first word.
     var waitName: String { self == .local ? "the local model" : name }
 
-    /// Where its API is. Claude has none here: it is not spoken to this way.
+    /// Where its API is.
     func baseURL(defaults: UserDefaults = .standard) -> URL? {
         switch self {
-        case .claude: nil
+        case .claude: URL(string: "https://api.anthropic.com/v1")
         case .openAI: URL(string: "https://api.openai.com/v1")
         case .gemini: URL(string: "https://generativelanguage.googleapis.com/v1beta/openai")
         case .local: AssistantSettings.localURL(defaults)
         }
     }
 
-    /// A line to a model that is not Claude, for a caller that has the key and the address
-    /// itself (papertool, which reads them from its environment and options). Nil for Claude.
+    /// A line to a model over direct HTTP (`ChatTransport`), for a caller that has the key and
+    /// address itself (`papertool`, which reads them from its environment and options).
     public static func chatTransport(
         for model: AssistantSession.Model, base: URL? = nil, key: String?, seesPictures: Bool = true
     ) -> AssistantTransport? {
-        guard model.provider != .claude, let base = base ?? model.provider.baseURL() else { return nil }
+        guard let base = base ?? model.provider.baseURL() else { return nil }
+        let modelID = model.provider == .claude && model.rawValue.isEmpty ? AIRequest.claudeOpus : model.rawValue
         return ChatTransport(ChatTransport.Config(
             name: model.provider == .local ? "The local model" : model.provider.name, base: base, key: key,
-            model: model.rawValue, sendsPictures: seesPictures, sendsEffort: model.provider != .local,
-            sendsFast: model.provider == .openAI, dialect: model.provider.dialect
+            model: modelID, sendsPictures: seesPictures, sendsEffort: model.provider != .local,
+            sendsFast: model.provider == .openAI || model.provider == .claude, dialect: model.provider.dialect
         ))
     }
 
     /// What a line to this model was opened with that only a new line can change: for Claude,
-    /// whether it answers on this Mac's login or a key, and which key (by a hash, never the key
-    /// itself). Nil for everyone else, whose line reads the saved key on every request.
+    /// whether it answers on this Mac's login (`ProcessTransport`) or an API key (`ChatTransport`).
+    /// Updating the key value itself is picked up live by `ChatTransport.currentKey` on the next request.
     static func credentials(
         for model: AssistantSession.Model, keys: AIKeys = .shared, defaults: UserDefaults = .standard
     ) -> String? {
         guard model.provider == .claude else { return nil }
-        guard AssistantSettings.claudeUsesKey(defaults) else { return "account" }
-        guard let key = keys.key(account: AssistantProvider.claude.keyAccount) else { return "key:none" }
-        return "key:" + SHA256.hash(data: Data(key.utf8)).prefix(8).map { String(format: "%02x", $0) }.joined()
+        return AssistantSettings.claudeUsesKey(defaults) ? "key" : "account"
     }
 
     /// The line a chat with this model talks over.
@@ -96,7 +102,21 @@ public enum AssistantProvider: String, CaseIterable, Identifiable, Sendable {
         switch provider {
         case .claude:
             guard AssistantSettings.claudeUsesKey(defaults) else { return ProcessTransport() }
-            return ProcessTransport(apiKey: key, needsKey: true)
+            let problem = key == nil
+                ? "Add a Claude API key in Settings (Command-comma), or choose to use this Mac's Claude login there. Then send your message again."
+                : nil
+            let base = provider.baseURL(defaults: defaults) ?? URL(string: "https://api.anthropic.com/v1")!
+            let modelID = model.rawValue.isEmpty ? AIRequest.claudeOpus : model.rawValue
+            let keyFor = { keys.key(account: AssistantProvider.claude.keyAccount) }
+            let transport = ChatTransport(
+                ChatTransport.Config(
+                    name: "Claude", base: base, key: keyFor(), model: modelID,
+                    sendsPictures: true, sendsEffort: true, sendsFast: true, dialect: .anthropic
+                ),
+                problem: problem
+            )
+            transport.currentKey = keyFor
+            return transport
         case .openAI, .gemini, .local:
             var problem: String?
             if provider != .local, key == nil {

@@ -12,6 +12,8 @@ public enum AssistantProgress {
         case "edit_document": "Planning changes…"
         case "view_prototype": "Getting ready to look…"
         case "interact_prototype": "Planning how to use the prototype…"
+        case "undo": "Undoing…"
+        case "redo": "Redoing…"
         case AgentTools.run: "Briefing agents…"
         case AgentTools.message: "Writing to an agent…"
         default: "Working…"
@@ -69,6 +71,12 @@ public enum AssistantProgress {
         case "delete_patch": return "Removing" + named("patch")
         case "move_view": return "Moving" + named("view")
         case "group_views": return "Grouping views"
+        case "duplicate_view": return "Duplicating" + named("view")
+        case "create_component": return "Creating component" + named("name")
+        case "enter_component": return "Opening component" + named("component")
+        case "exit_component": return "Exiting component"
+        case "set_device": return "Sizing screen" + named("device")
+        case "set_preview_screen": return "Previewing" + named("screen")
         case "publish_port": return "Publishing a port"
         case "add_comment": return "Adding a comment"
         case "set_ports": return "Choosing ports"

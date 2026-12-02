@@ -411,17 +411,24 @@ struct AgentsSettingsPane: View {
             Section {
                 Toggle("Let coding agents control tango", isOn: $service.isEnabled)
                 LabeledContent("Status") { Text(status).foregroundStyle(.secondary) }
+                if service.totalCalls > 0 {
+                    LabeledContent("Activity") {
+                        Text(activitySummary).foregroundStyle(.secondary)
+                    }
+                }
             } footer: {
-                Text("Agents such as Claude Code and Codex can read and edit the documents you have open, on this Mac only. Their edits can be undone like your own.")
+                Text("Agents such as Claude Code, Codex, and Cursor can read, edit, create documents, and push live variations into the Viewer Deck on this Mac only. Their edits can be undone like your own.")
             }
             if let address = service.address {
                 Section {
                     command("Claude Code", "claude mcp add --transport http tango \(address)")
                     command("Codex", "codex mcp add tango --url \(address)")
+                    command("Cursor / Claude Desktop / JSON", #"{"mcpServers":{"tango":{"url":"\#(address)"}}}"#)
+                    command("MCP Endpoint URL", address)
                 } header: {
                     Text("Connect")
                 } footer: {
-                    Text("Run one of these in Terminal, once.")
+                    Text("Run a CLI command in Terminal once, or paste the JSON config into your MCP client. Native MCP Prompts (`sketch_from_code`, `apply_changes`, `ideate_variations`, `add_design_tools`) are included automatically.")
                 }
                 Section {
                     command("Bring a screen in", "Sketch <file or view> in tango: read get_reference, build it, and mark the baseline.")
@@ -433,6 +440,15 @@ struct AgentsSettingsPane: View {
                 }
             }
         }
+    }
+
+    private var activitySummary: String {
+        let count = service.totalCalls == 1 ? "1 tool call" : "\(service.totalCalls) tool calls"
+        if let active = service.activeTool { return "Running \(active) · \(count)" }
+        if let last = service.lastToolAt {
+            return "\(count) · last \(last.formatted(.relative(presentation: .named)))"
+        }
+        return count
     }
 
     private var status: String {

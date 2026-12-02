@@ -258,7 +258,7 @@ import PaperModel
     @Test func thePrototypeIsShownBesideAPictureOfTheRealThing() throws {
         let store = try sketch()
         let toolbox = AssistantToolbox(store: store)
-        let png = try #require(toolbox.call("view_prototype", input: [:]).image)
+        let png = try #require(ViewerSnapshot.png(of: store.runtimeDocument, assets: store.assets, registry: store.runtimeRegistry))
         let file = FileManager.default.temporaryDirectory.appendingPathComponent("sketch-\(UUID().uuidString).png")
         try png.write(to: file)
         defer { try? FileManager.default.removeItem(at: file) }
@@ -364,7 +364,7 @@ import PaperModel
             let result = try #require((try JSONSerialization.jsonObject(with: answer) as? [String: Any])?["result"] as? [String: Any])
             return (result["content"] as? [[String: Any]])?.first?["text"] as? String ?? ""
         }
-        let reference = try call("get_reference")
+        let reference = try call("get_reference", ["topics": ["core", "sketch"]])
         for word in ["# Sketching from code", "mark_baseline", "get_changes", "compare_prototype", "`source`", "paddingTop", "`visible`", "set_source"] {
             #expect(reference.contains(word), "\(word)")
         }

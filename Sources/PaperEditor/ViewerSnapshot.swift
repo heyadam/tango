@@ -91,21 +91,36 @@ public enum ViewerSnapshot {
     /// same for the person watching as it did for the assistant. At most `limit` seconds
     /// of steps are run.
     public static func beats(for steps: [Step], limit: Double = 30, paced: Bool = false) -> [Beat] {
-        var run = Run(left: limit, paced: paced)
+        var builder = BeatBuilder(limit: limit, paced: paced)
+        for step in steps { builder.append(step) }
+        builder.finish()
+        return builder.run.beats
+    }
+
+    /// Stateful step-to-beat compiler shared by `beats(for:)` and `runDynamic` so held finger
+    /// positions, pending touch-up events, and unseen-input timing carry across steps identically.
+    private struct BeatBuilder {
+        var run: Run
         /// Where the fingers of `down` steps are while they are held, by the id the
         /// prototype knows each by: 0 for finger 1.
         var held: [Int: Point2] = [:]
-        func fingers(_ held: [Int: Point2]) -> [Point2] { held.sorted { $0.key < $1.key }.map(\.value) }
-        // The first finger is sent as the one-finger events, the way a mouse sends it.
-        func began(_ id: Int, _ point: Point2) -> InputEvent { id == 0 ? .touchDown(point) : .touchBegan(id: id, point) }
-        func moved(_ id: Int, _ point: Point2) -> InputEvent { id == 0 ? .touchMoved(point) : .touchChanged(id: id, point) }
-        func ended(_ id: Int, _ point: Point2) -> InputEvent { id == 0 ? .touchUp(point) : .touchEnded(id: id, point) }
         // A touch is seen by the prototype on the next frame, and a lift on the one after
         // (a down and its up are kept in separate frames). A picture waits for both.
         var unseen = false
-        for step in steps {
+
+        init(limit: Double, paced: Bool) {
+            run = Run(left: limit, paced: paced)
+        }
+
+        private static func fingers(_ held: [Int: Point2]) -> [Point2] { held.sorted { $0.key < $1.key }.map(\.value) }
+        // The first finger is sent as the one-finger events, the way a mouse sends it.
+        private static func began(_ id: Int, _ point: Point2) -> InputEvent { id == 0 ? .touchDown(point) : .touchBegan(id: id, point) }
+        private static func moved(_ id: Int, _ point: Point2) -> InputEvent { id == 0 ? .touchMoved(point) : .touchChanged(id: id, point) }
+        private static func ended(_ id: Int, _ point: Point2) -> InputEvent { id == 0 ? .touchUp(point) : .touchEnded(id: id, point) }
+
+        mutating func append(_ step: Step) {
             if step == .look {
-                if unseen { run.run(2 * frameLength) }
+                if unseen { run.run(2 * ViewerSnapshot.frameLength) }
                 unseen = false
             } else if case .wait = step {
             } else {
@@ -117,7 +132,7 @@ public enum ViewerSnapshot {
                 // A frame with the finger down, so two taps in a row are two taps.
                 run.send(.touchDown(point))
                 run.fingers = [point]
-                run.run(frameLength)
+                run.run(ViewerSnapshot.frameLength)
                 run.send(.touchUp(point))
                 run.fingers = []
             case let .drag(from, to, seconds):
@@ -125,7 +140,7 @@ public enum ViewerSnapshot {
                 run.send(.touchDown(from))
                 run.fingers = [from]
                 run.tick()
-                run.run(max(seconds, 2 * frameLength)) { run, progress in
+                run.run(max(seconds, 2 * ViewerSnapshot.frameLength)) { run, progress in
                     let point = Point2(x: from.x + (to.x - from.x) * progress, y: from.y + (to.y - from.y) * progress)
                     run.send(.touchMoved(point))
                     run.fingers = [point]
@@ -136,69 +151,69 @@ public enum ViewerSnapshot {
             case let .down(point, finger):
                 let id = max(finger, 1) - 1
                 if let before = held[id] {
-                    run.send(ended(id, before))
+                    run.send(Self.ended(id, before))
                     held[id] = nil
-                    run.fingers = fingers(held)
-                    run.run(2 * frameLength)
+                    run.fingers = Self.fingers(held)
+                    run.run(2 * ViewerSnapshot.frameLength)
                 }
                 // Only the first finger is seen travelling there; another just lands.
                 if held.isEmpty { run.approach(point) }
-                run.send(began(id, point))
+                run.send(Self.began(id, point))
                 held[id] = point
-                run.fingers = fingers(held)
-                run.run(frameLength)
+                run.fingers = Self.fingers(held)
+                run.run(ViewerSnapshot.frameLength)
             case let .move(to, seconds, finger):
                 let id = max(finger, 1) - 1
-                guard let from = held[id] else { continue }
+                guard let from = held[id] else { return }
                 let others = held
-                run.run(max(seconds, 2 * frameLength)) { run, progress in
+                run.run(max(seconds, 2 * ViewerSnapshot.frameLength)) { run, progress in
                     let point = Point2(x: from.x + (to.x - from.x) * progress, y: from.y + (to.y - from.y) * progress)
-                    run.send(moved(id, point))
+                    run.send(Self.moved(id, point))
                     var now = others
                     now[id] = point
-                    run.fingers = fingers(now)
+                    run.fingers = Self.fingers(now)
                 }
                 held[id] = to
                 run.last = to
             case let .up(finger):
                 let id = max(finger, 1) - 1
-                guard let point = held[id] else { continue }
-                run.send(ended(id, point))
+                guard let point = held[id] else { return }
+                run.send(Self.ended(id, point))
                 held[id] = nil
-                run.fingers = fingers(held)
+                run.fingers = Self.fingers(held)
             case let .wait(seconds):
                 run.run(seconds, shownIn: 2)
             case let .type(text):
                 // A tap that gave a field focus needs its frames first.
-                run.run(3 * frameLength)
+                run.run(3 * ViewerSnapshot.frameLength)
                 run.send(.text(text))
-                run.run(frameLength)
+                run.run(ViewerSnapshot.frameLength)
             case .submit:
-                run.run(3 * frameLength)
+                run.run(3 * ViewerSnapshot.frameLength)
                 run.send(.submit)
-                run.run(frameLength)
+                run.run(ViewerSnapshot.frameLength)
             case .deleteBackward:
-                run.run(3 * frameLength)
+                run.run(3 * ViewerSnapshot.frameLength)
                 run.send(.deleteBackward)
-                run.run(frameLength)
+                run.run(ViewerSnapshot.frameLength)
             case let .pinch(at, scale, rotation, seconds, pan):
                 // Fingers already down would make it four: they lift first.
                 if !held.isEmpty {
-                    for (id, point) in held.sorted(by: { $0.key < $1.key }) { run.send(ended(id, point)) }
+                    for (id, point) in held.sorted(by: { $0.key < $1.key }) { run.send(Self.ended(id, point)) }
                     held = [:]
                     run.fingers = []
-                    run.run(2 * frameLength)
+                    run.run(2 * ViewerSnapshot.frameLength)
                 }
                 run.approach(at)
-                var places = pinchFingers(at: at, scale: 1, rotation: 0)
+                var places = ViewerSnapshot.pinchFingers(at: at, scale: 1, rotation: 0)
                 run.send(.touchBegan(id: 0, places[0]))
                 run.send(.touchBegan(id: 1, places[1]))
                 run.fingers = places
                 run.tick()
-                run.run(max(seconds, 2 * frameLength)) { run, progress in
+                run.run(max(seconds, 2 * ViewerSnapshot.frameLength)) { run, progress in
                     let (spread, turn) = (1 + (scale - 1) * progress, rotation * progress)
                     let middle = Point2(x: at.x + pan.x * progress, y: at.y + pan.y * progress)
-                    places = pinchFingers(at: middle, scale: spread, rotation: turn)
+                    places = ViewerSnapshot.pinchFingers(at: middle, scale: spread, rotation: turn)
                     run.send(.touchChanged(id: 0, places[0]))
                     run.send(.touchChanged(id: 1, places[1]))
                     run.fingers = places
@@ -211,15 +226,17 @@ public enum ViewerSnapshot {
                 run.send(.hover(point))
                 run.resting = point
                 if let point { run.last = point }
-                run.run(2 * frameLength)
+                run.run(2 * ViewerSnapshot.frameLength)
             case .look:
                 run.beats.append(.look)
             }
         }
-        // A moment to see the last finger leave. What was sent after the last frame is
-        // left unsent, as it is in a run that is not paced: there the pictures are done.
-        if paced { run.rest(0.3) }
-        return run.beats
+
+        mutating func finish() {
+            // A moment to see the last finger leave. What was sent after the last frame is
+            // left unsent, as it is in a run that is not paced: there the pictures are done.
+            if run.paced { run.rest(0.3) }
+        }
     }
 
     /// Where two fingers are in a pinch: either side of the middle, as far apart as it has
@@ -354,8 +371,11 @@ public enum ViewerSnapshot {
             switch beat {
             case let .frame(frame):
                 for event in frame.events { host.runtime.send(event) }
-                host.step(dt: frameLength)
+                // Advance runtime state only on intermediate frames; rendering every tick would
+                // invoke CALayer updates and Metal shader/raytraced GPU passes whose output is discarded.
+                host.tick(of: frameLength)
             case .look:
+                host.renderCurrent()
                 // No bigger than a large display (`picture` says no): an screen a million
                 // points wide is a mistake. Drawn in sRGB, as the document's colors are.
                 guard let picture = host.picture(scale: CGFloat(scale)) else { continue }
@@ -393,11 +413,157 @@ public enum ViewerSnapshot {
         return host
     }
 
+    /// One step that may target either explicit screen coordinates or a live view by LayerID
+    /// (resolved dynamically against the prototype's current layout at the moment the step runs).
+    public enum DynamicStep: Equatable {
+        case concrete(Step)
+        case tapView(LayerID)
+        case dragView(from: LayerID, to: LayerID?, by: Point2, seconds: Double)
+        case downView(LayerID, finger: Int = 1)
+        case hoverView(LayerID)
+        case pinchView(LayerID, scale: Double, rotation: Double, seconds: Double, pan: Point2 = .zero)
+    }
+
+    /// Screen-space center of `id` in `resolved`, accounting for stacks, grids, scroll offsets,
+    /// and transforms. Nil if the view is hidden or not on the visible screen.
+    public static func center(of id: LayerID, in resolved: ResolvedLayer) -> Point2? {
+        guard let layer = resolved.find(id), let transform = resolved.transform(toRootFrom: id) else { return nil }
+        let localCenter = CGPoint(x: layer.size.width / 2, y: layer.size.height / 2)
+        let screenPoint = localCenter.applying(transform)
+        guard screenPoint.x.isFinite, screenPoint.y.isFinite else { return nil }
+        return Point2(x: screenPoint.x, y: screenPoint.y)
+    }
+
+    /// Resolved screen-space bounding boxes for visible named views (excluding the root screen).
+    public static func frames(in resolved: ResolvedLayer, limit: Int = 60) -> [[String: Any]] {
+        var out: [[String: Any]] = []
+        func walk(_ layer: ResolvedLayer, transform: CGAffineTransform) {
+            guard out.count < limit else { return }
+            let own = layer.kind == .screen ? transform : layer.transformToParent.concatenating(transform)
+            if layer.kind != .screen && !layer.isPage && layer.opacity > 0 {
+                let rect = CGRect(origin: .zero, size: CGSize(width: layer.size.width, height: layer.size.height)).applying(own)
+                if rect.origin.x.isFinite, rect.origin.y.isFinite, rect.size.width.isFinite, rect.size.height.isFinite {
+                    out.append([
+                        "id": AssistantToolbox.short(layer.id),
+                        "name": layer.name,
+                        "x": Double(rect.minX).whole,
+                        "y": Double(rect.minY).whole,
+                        "width": Double(rect.width).whole,
+                        "height": Double(rect.height).whole,
+                    ])
+                }
+            }
+            for child in layer.children { walk(child, transform: own) }
+        }
+        walk(resolved, transform: .identity)
+        return out
+    }
+
+    /// Runs `steps` dynamically on a fresh prototype, resolving any view-targeted steps against
+    /// the live layout at the moment each step runs. Returns rendered bitmaps, the resolved
+    /// concrete steps (for `replayInViewer`), and the final frame map.
+    public static func runDynamic(
+        of document: PaperModel.Document,
+        assets: [String: Data] = [:],
+        registry: PatchRegistry = .standard,
+        steps: [DynamicStep],
+        margin: CGFloat = 0,
+        scale: Int = 1,
+        limit: Double = 30,
+        startScreen: LayerID? = nil
+    ) -> (bitmaps: [NSBitmapImageRep], resolvedSteps: [Step], frames: [[String: Any]], missingViews: [LayerID]) {
+        let host = host(of: document, assets: assets, registry: registry, margin: margin, startScreen: startScreen)
+        var pictures: [NSBitmapImageRep] = []
+        var concreteSteps: [Step] = []
+        var missing: [LayerID] = []
+        var builder = BeatBuilder(limit: limit, paced: false)
+        var cursor = 0
+
+        func runStep(_ step: Step) {
+            concreteSteps.append(step)
+            builder.append(step)
+            while cursor < builder.run.beats.count {
+                switch builder.run.beats[cursor] {
+                case let .frame(frame):
+                    for event in frame.events { host.runtime.send(event) }
+                    host.tick(of: frameLength)
+                case .look:
+                    host.renderCurrent()
+                    if let picture = host.picture(scale: CGFloat(scale)) {
+                        pictures.append(NSBitmapImageRep(cgImage: picture))
+                    }
+                }
+                cursor += 1
+            }
+        }
+
+        for dynamic in steps {
+            switch dynamic {
+            case let .concrete(step):
+                runStep(step)
+            case let .tapView(id):
+                guard let pt = center(of: id, in: host.runtime.resolved) else {
+                    missing.append(id)
+                    continue
+                }
+                runStep(.tap(pt))
+            case let .dragView(from, to, by, seconds):
+                guard let start = center(of: from, in: host.runtime.resolved) else {
+                    missing.append(from)
+                    continue
+                }
+                let end: Point2
+                if let to {
+                    guard let target = center(of: to, in: host.runtime.resolved) else {
+                        missing.append(to)
+                        continue
+                    }
+                    end = target
+                } else {
+                    end = Point2(x: start.x + by.x, y: start.y + by.y)
+                }
+                runStep(.drag(from: start, to: end, seconds: seconds))
+            case let .downView(id, finger):
+                guard let pt = center(of: id, in: host.runtime.resolved) else {
+                    missing.append(id)
+                    continue
+                }
+                runStep(.down(pt, finger: finger))
+            case let .hoverView(id):
+                guard let pt = center(of: id, in: host.runtime.resolved) else {
+                    missing.append(id)
+                    continue
+                }
+                runStep(.hover(pt))
+            case let .pinchView(id, scaleFactor, rotation, seconds, pan):
+                guard let pt = center(of: id, in: host.runtime.resolved) else {
+                    missing.append(id)
+                    continue
+                }
+                runStep(.pinch(at: pt, scale: scaleFactor, rotation: rotation, seconds: seconds, pan: pan))
+            }
+        }
+        return (pictures, concreteSteps, frames(in: host.runtime.resolved), missing)
+    }
+
     public static func png(
         of document: PaperModel.Document, assets: [String: Data] = [:], registry: PatchRegistry = .standard,
         tap: Point2? = nil, seconds: Double = 0, startScreen: LayerID? = nil
     ) -> Data? {
         bitmap(of: document, assets: assets, registry: registry, tap: tap, seconds: seconds, startScreen: startScreen)?
             .representation(using: .png, properties: [:])
+    }
+
+    /// JPEG snapshot of a prototype (5-10x smaller than PNG for LLM vision payloads).
+    public static func jpeg(
+        of document: PaperModel.Document, assets: [String: Data] = [:], registry: PatchRegistry = .standard,
+        tap: Point2? = nil, seconds: Double = 0, quality: CGFloat = 0.85, startScreen: LayerID? = nil
+    ) -> Data? {
+        bitmap(of: document, assets: assets, registry: registry, tap: tap, seconds: seconds, startScreen: startScreen)
+            .flatMap { jpeg(from: $0, quality: quality) }
+    }
+
+    public static func jpeg(from bitmap: NSBitmapImageRep, quality: CGFloat = 0.85) -> Data? {
+        bitmap.representation(using: .jpeg, properties: [.compressionFactor: quality])
     }
 }

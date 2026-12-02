@@ -164,13 +164,13 @@ import Testing
         #expect(start["agents"] as? Bool == true)
         #expect((start["systemPrompt"] as? String)?.contains("# Agents") == true)
         let tools = ProcessTransport.outgoing(start, apiKey: nil)["tools"] as? [[String: Any]] ?? []
-        #expect(tools.map { $0["name"] as? String } == ["get_document", "edit_document", "view_prototype", "interact_prototype", "run_agents", "message_agent", "adopt_agent"])
+        #expect(tools.map { $0["name"] as? String } == ["get_document", "edit_document", "view_prototype", "interact_prototype", "undo", "redo", "run_agents", "message_agent", "adopt_agent"])
 
         let (plain, others) = make(agents: false)
         await plain.send("Hi")
         let plainStart = try #require(others()[0].sent("start").first)
         #expect(plainStart["agents"] == nil && (plainStart["systemPrompt"] as? String)?.contains("# Agents") == false)
-        #expect((ProcessTransport.outgoing(plainStart, apiKey: nil)["tools"] as? [[String: Any]])?.count == 4)
+        #expect((ProcessTransport.outgoing(plainStart, apiKey: nil)["tools"] as? [[String: Any]])?.count == 6)
         // Asked for by a model that was never given it, the call is refused like any unknown tool.
         others()[0].onMessage?(["type": "tool_call", "id": "call-1", "name": "run_agents", "input": ["agents": [["name": "A", "brief": "B"]]]])
         #expect(plain.teams.isEmpty)
@@ -184,7 +184,7 @@ import Testing
             return (body["tools"] as? [[String: Any]] ?? []).compactMap { ($0["function"] as? [String: Any])?["name"] as? String }
         }
         #expect(try names(true).suffix(3) == ["run_agents", "message_agent", "adopt_agent"])
-        #expect(try names(false).count == 4)
+        #expect(try names(false).count == 6)
     }
 
     @Test func runAgentsAnswersOnlyWhenEveryAgentHasFinished() async throws {
@@ -280,7 +280,9 @@ import Testing
         let (plain, others) = make(agents: false)
         plain.variations = 4
         await plain.send("A sign-in screen")
-        #expect(others()[0].sent("user").first?["text"] as? String == "A sign-in screen")
+        let plainFirst = try #require(others()[0].sent("user").first?["text"] as? String)
+        #expect(!plainFirst.contains("run_agents"))
+        #expect(plainFirst.hasSuffix("A sign-in screen"))
     }
 
     @Test func multiAgentIsSettledWhenAChatStarts() async {

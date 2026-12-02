@@ -335,14 +335,17 @@ public final class PrototypeHost {
         step(frames: 1, of: dt, waits: waits)
     }
 
-    /// Runs `frames` frames of `dt` seconds each and draws the last. None only draws: the
-    /// Viewer's replay holds the prototype still for a frame shown while a finger travels.
-    @discardableResult
-    public func step(frames: Int, of dt: Double, waits: Bool = true) -> Bool {
-        renderer.waitsForGPU = waits
-        defer { renderer.waitsForGPU = true }
+    /// Advances `frames` frames of `dt` seconds each without rendering, for headless
+    /// snapshot runs that only draw at `.look` beats.
+    public func tick(frames: Int = 1, of dt: Double) {
         for _ in 0..<max(frames, 0) { runtime.tick(dt: dt) }
         for effect in runtime.takeEffects() { onEffect?(effect) }
+    }
+
+    /// Draws the current resolved frame to the renderer, refitting the screen if its size changed.
+    public func renderCurrent(waits: Bool = true) {
+        renderer.waitsForGPU = waits
+        defer { renderer.waitsForGPU = true }
         // An edit gave the device another size: the screen is fitted again, or it would
         // stay at the old scale, cut off or small, in a view whose bounds did not change.
         if let fitted, fitted.screen != screenSize {
@@ -350,6 +353,14 @@ public final class PrototypeHost {
         } else {
             renderer.render(runtime.resolved)
         }
+    }
+
+    /// Runs `frames` frames of `dt` seconds each and draws the last. None only draws: the
+    /// Viewer's replay holds the prototype still for a frame shown while a finger travels.
+    @discardableResult
+    public func step(frames: Int, of dt: Double, waits: Bool = true) -> Bool {
+        tick(frames: frames, of: dt)
+        renderCurrent(waits: waits)
         return runtime.needsAnotherFrame
     }
 

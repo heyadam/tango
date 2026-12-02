@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import Network
 import Observation
@@ -214,7 +215,7 @@ nonisolated struct HTTPResponse: Equatable {
     var body = Data()
 
     var encoded: Data {
-        let reasons = [200: "OK", 202: "Accepted", 400: "Bad Request", 403: "Forbidden", 404: "Not Found", 405: "Method Not Allowed"]
+        let reasons = [200: "OK", 202: "Accepted", 204: "No Content", 400: "Bad Request", 403: "Forbidden", 404: "Not Found", 405: "Method Not Allowed"]
         var text = "HTTP/1.1 \(status) \(reasons[status] ?? "Error")\r\n"
         var all = headers
         all["Content-Length"] = "\(body.count)"
@@ -537,7 +538,8 @@ public final class AgentListener {
     func respond(to request: HTTPRequest) -> HTTPResponse {
         guard request.comesFromThisMac else { return HTTPResponse(status: 403) }
         guard request.path == Self.path else { return HTTPResponse(status: 404) }
-        guard request.method == "POST" else { return HTTPResponse(status: 405, headers: ["Allow": "POST"]) }
+        if request.method == "DELETE" { return HTTPResponse(status: 204) }
+        guard request.method == "POST" else { return HTTPResponse(status: 405, headers: ["Allow": "POST, DELETE"]) }
         guard let answer = server.handle(request.body) else { return HTTPResponse(status: 202) }
         return HTTPResponse(status: 200, headers: ["Content-Type": "application/json"], body: answer)
     }
@@ -558,23 +560,79 @@ public final class AgentService {
         }
     }
     public private(set) var state: AgentListener.State?
+    /// Live MCP activity for non-intrusive status pills in the editor and Settings.
+    public private(set) var activeTool: String?
+    public private(set) var lastToolName: String?
+    public private(set) var lastToolAt: Date?
+    public private(set) var totalCalls = 0
+    @ObservationIgnored private var clearActivityTask: Task<Void, Never>?
     @ObservationIgnored private var listener: AgentListener?
     @ObservationIgnored private var attempt: UInt16 = 0
+    @ObservationIgnored private var quitObserver: NSObjectProtocol?
+    /// Where the active port/URL is written so local tools can discover fallback ports (47822..47830).
+    @ObservationIgnored var discoveryFile: URL?
     /// The port tried first, and how many after it are tried when it is taken.
     private let basePort: UInt16
     private let retries: UInt16
 
+    public static var defaultDiscoveryFile: URL {
+        let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        return support.appendingPathComponent("Tango/mcp.json")
+    }
+
     private init() {
         basePort = Self.firstPort
         retries = 9
+        discoveryFile = Self.defaultDiscoveryFile
         isEnabled = UserDefaults.standard.object(forKey: Self.enabledKey) as? Bool ?? true
+        quitObserver = NotificationCenter.default.addObserver(
+            forName: NSApplication.willTerminateNotification, object: nil, queue: nil
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.removeDiscoveryFile() }
+        }
     }
 
     /// A service of its own, for tests: on, and never written to the defaults.
-    init(firstPort: UInt16, retries: UInt16) {
+    init(firstPort: UInt16, retries: UInt16, discoveryFile: URL? = nil) {
         basePort = firstPort
         self.retries = retries
+        self.discoveryFile = discoveryFile
         isEnabled = true
+    }
+
+    /// Notes an MCP tool invocation so the UI can show brief live presence.
+    public func noteActivity(_ tool: String?) {
+        clearActivityTask?.cancel()
+        if let tool {
+            activeTool = tool
+            lastToolName = tool
+            lastToolAt = Date()
+            totalCalls += 1
+        } else {
+            // Keep the pill visible briefly so fast tool calls remain legible to the designer.
+            clearActivityTask = Task { [weak self] in
+                try? await Task.sleep(for: .seconds(1.5))
+                guard !Task.isCancelled else { return }
+                self?.activeTool = nil
+            }
+        }
+    }
+
+    private func writeDiscoveryFile(port: UInt16) {
+        guard let file = discoveryFile else { return }
+        let payload: [String: Any] = [
+            "url": "http://127.0.0.1:\(port)\(AgentListener.path)",
+            "port": Int(port),
+            "pid": Int(ProcessInfo.processInfo.processIdentifier),
+        ]
+        guard let data = try? JSONSerialization.data(withJSONObject: payload, options: [.prettyPrinted, .sortedKeys]) else { return }
+        try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try? data.write(to: file, options: .atomic)
+    }
+
+    private func removeDiscoveryFile() {
+        guard let file = discoveryFile else { return }
+        try? FileManager.default.removeItem(at: file)
     }
 
     /// Whether a listener is held: none once every port was tried and failed.
@@ -600,11 +658,14 @@ public final class AgentService {
     }
 
     private func listen() {
-        let listener = AgentListener(server: AgentServer())
+        let server = AgentServer()
+        server.onActivity = { [weak self] tool in self?.noteActivity(tool) }
+        let listener = AgentListener(server: server)
         listener.onState = { [weak self, weak listener] state in
             guard let self, let listener, self.listener === listener else { return }
             guard case .failed = state else {
                 self.state = state
+                if case let .listening(port) = state { self.writeDiscoveryFile(port: port) }
                 return
             }
             // A listener that could not take its port may wait for it for ever: let it go.
@@ -617,6 +678,7 @@ public final class AgentService {
             } else {
                 self.listener = nil
                 self.state = state
+                self.removeDiscoveryFile()
             }
         }
         self.listener = listener
@@ -628,5 +690,6 @@ public final class AgentService {
         listener?.stop()
         listener = nil
         state = nil
+        removeDiscoveryFile()
     }
 }

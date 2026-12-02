@@ -152,8 +152,8 @@ import PaperModel
     @Test func viewingReturnsAPictureOfTheRunningPrototype() throws {
         let store = DocumentStore(package: DocumentPackage(document: SampleDocuments.card().document))
         let result = AssistantToolbox(store: store).call("view_prototype", input: ["tap": ["x": 195, "y": 400], "seconds": 1])
-        let png = try #require(result.image)
-        #expect(png.starts(with: [0x89, 0x50, 0x4E, 0x47]))
+        let image = try #require(result.image)
+        #expect(image.starts(with: [0xFF, 0xD8, 0xFF]))
         #expect(result.text.contains("402 × 874"))
         // Looking must not take the document's runtime away from the real Viewer.
         #expect(store.runtime == nil)

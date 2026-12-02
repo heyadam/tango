@@ -174,9 +174,15 @@ public struct AssistantMessage {
     public var text: String
     public var pictures: [Picture] = []
 
-    /// What the person typed, with what they pointed at and what is selected written out.
-    public static func make(_ typed: String, references: [AssistantReference], selection: Bool = true, store: DocumentStore) -> AssistantMessage {
+    /// What the person typed, with what they pointed at, what is selected, and optional
+    /// compact document state or manual-edit delta so the model can act on Turn 1 without a
+    /// redundant `get_document` round-trip.
+    public static func make(
+        _ typed: String, references: [AssistantReference], selection: Bool = true,
+        documentContext: String? = nil, store: DocumentStore
+    ) -> AssistantMessage {
         var notes: [String] = []
+        if let documentContext, !documentContext.isEmpty { notes.append(documentContext) }
         if selection {
             let context = selectionNote(of: store)
             if !context.isEmpty { notes.append(context) }
@@ -213,6 +219,41 @@ public struct AssistantMessage {
             notes.append("[The person attached these to the message. \"This\" and \"these\" mean them.\n" + lines.joined(separator: "\n") + "]")
         }
         return AssistantMessage(text: (notes.isEmpty ? "" : notes.joined(separator: "\n") + "\n\n") + typed, pictures: pictures)
+    }
+
+    /// Compact document state for Turn 1 (so the model can call `edit_document` immediately
+    /// without wasting a round-trip on `get_document`), or a compact diff of manual designer
+    /// edits since the assistant's previous reply.
+    static func documentContext(
+        store: DocumentStore, previous: PaperModel.Document?, isFirstTurn: Bool, maxInlineBytes: Int = 10_000
+    ) -> String? {
+        if isFirstTurn {
+            let doc = store.document
+            if store.scope == nil, doc.screen.children.isEmpty, doc.graph.patches.isEmpty, store.fullDocument.components.isEmpty {
+                let size = doc.screen.value(.size).sizeValue
+                let device = DeviceTemplate.matching(size)?.name ?? "Custom"
+                let shortID = AssistantToolbox.short(doc.screen.id)
+                return "[Blank \(device) (\(Value.format(size.width)) × \(Value.format(size.height))) screen (id: \(shortID)). No views or patches yet — call edit_document directly without calling get_document.]"
+            }
+            let described = AssistantToolbox(store: store).describe()
+            let json = AssistantToolbox.json(described)
+            if json.utf8.count <= maxInlineBytes {
+                return "[Current document state — you can edit directly without calling get_document:\n\(json)]"
+            }
+            // Larger document: send a cheap top-level outline so the model knows screens/components.
+            let size = doc.screen.value(.size).sizeValue
+            let topViews = doc.screen.children.prefix(24).map { "\($0.name) (\(AssistantToolbox.short($0.id)), \($0.type.rawValue))" }.joined(separator: ", ")
+            let more = doc.screen.children.count > 24 ? " and \(doc.screen.children.count - 24) more" : ""
+            return "[Document overview (\(Value.format(size.width)) × \(Value.format(size.height)), \(doc.graph.patches.count) patches). Top-level views: \(topViews)\(more). Call get_document if you need full details.]"
+        }
+        guard let previous, previous != store.fullDocument else { return nil }
+        let delta = SketchChanges(store: store).diff(from: previous, to: store.fullDocument)
+        guard !delta.isEmpty else { return nil }
+        let json = AssistantToolbox.json(delta)
+        if json.utf8.count <= 4_000 {
+            return "[Since your last reply, the designer edited the prototype:\n\(json)]"
+        }
+        return "[Since your last reply, the designer made substantial edits to the prototype. Call get_document before editing.]"
     }
 
     private static func seconds(_ value: Double) -> String {

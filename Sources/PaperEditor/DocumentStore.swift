@@ -36,8 +36,9 @@ public final class DocumentStore {
         didSet {
             if oldValue.components != fullDocument.components { registryCache = nil }
             documentRevision &+= 1
-            // A step of a drag that only moved values is told of once, when the drag ends.
-            if changesQuietly {
+            // A step of a drag or an open transaction (such as live-streamed assistant edits)
+            // defers saving/web-asset sync until the drag or transaction finishes.
+            if changesQuietly || transactionBase != nil {
                 packageChangeDeferred = true
             } else {
                 packageChangeDeferred = false
@@ -47,9 +48,9 @@ public final class DocumentStore {
         }
     }
 
-    /// Counts changes of `fullDocument`, so what is worked out from it is kept until it changes
-    /// without comparing whole documents.
-    @ObservationIgnored private var documentRevision = 0
+    /// Counts changes of `fullDocument`, so what is worked out from it (and SwiftUI views
+    /// checking whether a snapshot still matches) is kept without comparing whole documents.
+    public private(set) var documentRevision = 0
     /// Set while a step of a drag that only changed values is stored: saving and keeping web
     /// assets wait for the end of the drag (`finishSkippedSettling`).
     @ObservationIgnored private var changesQuietly = false
@@ -209,6 +210,8 @@ public final class DocumentStore {
     /// Whether the leading sidebar is open, and whether it shows the views or the assistant.
     public var showsSidebar = true
     public var sidebarMode: SidebarMode = .views
+    /// Whether the floating Cmd-K Quick-Prompt HUD is visible over the workspace.
+    public var showsQuickPrompt = false
     /// Whether the Inspector, on the trailing edge, is open.
     public var showsInspector = true
     /// What the person has pointed the assistant at for their next message: views, patches,
@@ -592,14 +595,12 @@ public final class DocumentStore {
     }
 
     /// Runs several edits as one undo step. Used when one request makes many changes,
-    /// such as a batch from the assistant.
+    /// such as a batch from the assistant or an outside agent. Uses the shared hold counter
+    /// so concurrent live builders know another writer touched the document.
     public func transaction(_ actionName: String, _ body: () -> Void) {
-        guard beginTransaction() else {
-            body()
-            return
-        }
+        holdTransaction()
+        defer { releaseTransaction(actionName) }
         body()
-        endTransaction(actionName)
     }
 
     /// Opens a transaction that stays open across turns of the event loop, for edits that
@@ -640,6 +641,11 @@ public final class DocumentStore {
     public func endTransaction(_ actionName: String) {
         guard let before = transactionBase else { return }
         transactionBase = nil
+        if packageChangeDeferred {
+            packageChangeDeferred = false
+            onPackageChange?(package)
+            scheduleWebAssets()
+        }
         guard before != fullDocument else { return }
         registerUndo(restoring: before, actionName: actionName)
     }

@@ -89,7 +89,7 @@ import PaperModel
         #expect(messages.map { $0["role"] as? String } == ["system", "user"])
         let tools = try #require(body["tools"] as? [[String: Any]])
         let functions = tools.compactMap { $0["function"] as? [String: Any] }
-        #expect(functions.compactMap { $0["name"] as? String } == ["get_document", "edit_document", "view_prototype", "interact_prototype"])
+        #expect(functions.compactMap { $0["name"] as? String } == ["get_document", "edit_document", "view_prototype", "interact_prototype", "undo", "redo"])
         // The assistant works on its own document: there is none to choose.
         for function in functions {
             let properties = (function["parameters"] as? [String: Any])?["properties"] as? [String: Any]
@@ -238,7 +238,7 @@ import PaperModel
                 let content = try #require(messages[4]["content"] as? [[String: Any]])
                 #expect(content.map { $0["type"] as? String } == ["text", "image_url"])
                 let url = (content[1]["image_url"] as? [String: Any])?["url"] as? String ?? ""
-                #expect(url.hasPrefix("data:image/png;base64,"))
+                #expect(url.hasPrefix("data:image/jpeg;base64,"))
             } else {
                 #expect((messages[4]["content"] as? String)?.contains("not shown pictures") == true)
             }
@@ -409,7 +409,7 @@ import PaperModel
 
     @Test func theToolsDoNotNameWhatIsNotThere() {
         // The assistant has no get_reference to be sent to.
-        #expect(ChatRequest.tools.count == 4)
+        #expect(ChatRequest.tools.count == 6)
         #expect(!ChatRequest.tools.contains { $0.description.contains("get_reference") })
     }
 
@@ -506,7 +506,7 @@ import PaperModel
         // Nothing is kept on OpenAI's side; the sealed thinking travels with the conversation.
         #expect(body["store"] as? Bool == false && body["include"] as? [String] == ["reasoning.encrypted_content"])
         let tools = try #require(body["tools"] as? [[String: Any]])
-        #expect(tools.map { $0["name"] as? String } == ["get_document", "edit_document", "view_prototype", "interact_prototype"])
+        #expect(tools.map { $0["name"] as? String } == ["get_document", "edit_document", "view_prototype", "interact_prototype", "undo", "redo"])
         #expect(tools.allSatisfy { $0["strict"] as? Bool == false && $0["function"] == nil })
         let content = try #require((body["input"] as? [[String: Any]])?.first?["content"] as? [[String: Any]])
         #expect(content.map { $0["type"] as? String } == ["input_text", "input_text", "input_image"])
@@ -634,9 +634,9 @@ import PaperModel
     @Test func claudeIsSentTheAssistantsToolsInStart() throws {
         let start = ProcessTransport.outgoing(["type": "start", "systemPrompt": "p"], apiKey: nil)
         let tools = try #require(start["tools"] as? [[String: Any]])
-        #expect(tools.compactMap { $0["name"] as? String } == ["get_document", "edit_document", "view_prototype", "interact_prototype"])
+        #expect(tools.compactMap { $0["name"] as? String } == ["get_document", "edit_document", "view_prototype", "interact_prototype", "undo", "redo"])
         let outsideOnly = Set(AgentServer.tools.compactMap { $0["name"] as? String }).subtracting(tools.compactMap { $0["name"] as? String })
-        #expect(outsideOnly == ["get_reference", "list_documents", "undo", "redo", "mark_baseline", "get_changes", "compare_prototype"])
+        #expect(outsideOnly == ["get_reference", "list_documents", "new_document", "create_variation", "apply_variation", "clear_variations", "mark_baseline", "get_changes", "compare_prototype"])
         for tool in tools {
             let schema = try #require(tool["inputSchema"] as? [String: Any])
             #expect(schema["type"] as? String == "object")
