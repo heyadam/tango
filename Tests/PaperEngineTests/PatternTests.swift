@@ -167,6 +167,32 @@ import PaperFixtures
         #expect(!runtime.needsAnotherFrame)
     }
 
+    /// On a screen of another size, what belongs with fixed content stays with it: Card's
+    /// close button on the open card, a hint placed just under Now Playing's controls. A
+    /// hint at its default height follows the bottom edge.
+    @Test func pinsFollowTheScreenOnlyWhereTheContentDoes() {
+        let card = SampleDocuments.card()
+        var wide = card.document
+        wide.screen.properties[.size] = .size(Size2(width: 460, height: 874))
+        let runtime = Runtime(document: wide)
+        runtime.tick(dt: frame)
+        let close = runtime.resolved.find(card.close)!.frame
+        #expect(close.maxX <= SampleDocuments.Card.expandedSize.width)
+
+        var playing = SampleDocuments.nowPlaying().document
+        playing.screen.properties[.size] = .size(Size2(width: 402, height: 840))
+        let short = Runtime(document: playing)
+        short.tick(dt: frame)
+        #expect(abs(short.resolved.children.first { $0.name == "Hint" }!.frame.minY - 740) < 0.001)
+
+        var pinch = SampleDocuments.pinchZoom().document
+        pinch.screen.properties[.size] = .size(Size2(width: 402, height: 840))
+        let pinched = Runtime(document: pinch)
+        pinched.tick(dt: frame)
+        let hint = pinched.resolved.children.first { $0.name == "Hint" }!
+        #expect(abs(hint.frame.maxY - (840 - ExampleStyle.bottom - 12)) < 0.001)
+    }
+
     @Test func aRestingPointerLiftsTheButton() {
         let example = Fixtures.hoverButton()
         let runtime = Runtime(document: example.document)

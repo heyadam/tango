@@ -115,7 +115,7 @@ public enum ExampleStyle {
         #endif
     }
 
-    public static func hint(_ words: String, symbol: String = "hand.tap.fill", y: Double = device.height - bottom - 48, dark: Bool = false) -> Layer {
+    public static func hint(_ words: String, symbol: String = "hand.tap.fill", y: Double? = nil, dark: Bool = false) -> Layer {
         let ink = dark ? ColorValue(white: 1) : ExampleStyle.ink
         let pill = Layer(name: "Pill", kind: .view, properties: [
             .size: .size(Size2(width: 100, height: 36)), .widthMode: .text("Auto"),
@@ -129,12 +129,16 @@ public enum ExampleStyle {
             ExampleStyle.symbol("Glyph", symbol, side: 15, color: dark ? ink : accent),
             text("Words", words, size: 14, weight: 600, color: ink),
         ])
-        return Layer(name: "Hint", kind: .view, properties: [
+        let hint = Layer(name: "Hint", kind: .view, properties: [
             .size: .size(Size2(width: device.width, height: 36)),
             .layout: .text("Stack"), .axis: .text("Horizontal"), .alignment: .text("Center"), .distribution: .text("Center"),
         ], children: [pill])
-        // Pinned to the bottom of the screen, `y` being where its top is on this device.
-        .pinned(Pin.bottom, at: Point2(x: 0, y: y + 36 - device.height))
+        // At the default height it is pinned to the bottom of the screen; one given a `y`
+        // sits beside the content above it, so it counts from the top as that content does.
+        guard let y else { return hint.pinned(Pin.bottom, at: Point2(x: 0, y: -bottom - 12)) }
+        var placed = hint
+        placed.properties[.position] = .point(Point2(x: 0, y: y))
+        return placed
     }
 
     /// A picture drawn with views: a sky, a sun, two hills and something in front. Used

@@ -5,7 +5,7 @@
   "graph" : {
     "comments" : [
       {
-        "id" : "69037BF5-82DF-43F8-8BE5-7FAE5D97CC74",
+        "id" : "3D47396A-DDDC-419A-A68B-683453DA8A37",
         "origin" : {
           "x" : 24,
           "y" : 48
@@ -17,7 +17,7 @@
         "text" : "Tilt · Held, each spring follows the drag"
       },
       {
-        "id" : "4E3F1874-EC83-47E2-80D7-7834816F03A8",
+        "id" : "710020EF-4369-4429-BFF4-3916C92B53FE",
         "origin" : {
           "x" : 888,
           "y" : 48
@@ -29,7 +29,7 @@
         "text" : "Foil · Tilt and turn"
       },
       {
-        "id" : "E87126CF-C262-4560-AEC0-1132A43D47FE",
+        "id" : "66832297-4FBC-4183-A983-F91B64911A9F",
         "origin" : {
           "x" : 24,
           "y" : 648
@@ -44,205 +44,205 @@
     "connections" : [
       {
         "from" : {
-          "node" : "1644F558-D06B-431B-8849-CACC613F6D90",
+          "node" : "EBB8A36D-3C87-425A-80F7-DC126D28407B",
           "port" : "translation"
         },
         "to" : {
-          "node" : "CC343104-5FF1-4F37-A8E1-6C91B69F4E45",
+          "node" : "E8FF23C1-9511-4138-AD7A-F551E6BC3BBC",
           "port" : "point"
         }
       },
       {
         "from" : {
-          "node" : "CC343104-5FF1-4F37-A8E1-6C91B69F4E45",
+          "node" : "E8FF23C1-9511-4138-AD7A-F551E6BC3BBC",
           "port" : "x"
         },
         "to" : {
-          "node" : "01FDCFE7-2A0C-4074-8A02-E9905DA346BC",
+          "node" : "C728714B-DFC6-4263-85A6-8AF4B68E7973",
           "port" : "a"
         }
       },
       {
         "from" : {
-          "node" : "CC343104-5FF1-4F37-A8E1-6C91B69F4E45",
+          "node" : "E8FF23C1-9511-4138-AD7A-F551E6BC3BBC",
           "port" : "y"
         },
         "to" : {
-          "node" : "370D5251-3934-496A-8920-A83F362CC48B",
+          "node" : "09DB63C4-F899-4847-A29A-AB8D8984163F",
           "port" : "a"
         }
       },
       {
         "from" : {
-          "node" : "01FDCFE7-2A0C-4074-8A02-E9905DA346BC",
+          "node" : "C728714B-DFC6-4263-85A6-8AF4B68E7973",
           "port" : "result"
         },
         "to" : {
-          "node" : "F2922C2E-E386-47F4-85B2-7BD65EB90800",
+          "node" : "B1A2A1D1-8986-4DC3-8B08-2C2CD6F27CDA",
           "port" : "held"
         }
       },
       {
         "from" : {
-          "node" : "370D5251-3934-496A-8920-A83F362CC48B",
+          "node" : "09DB63C4-F899-4847-A29A-AB8D8984163F",
           "port" : "result"
         },
         "to" : {
-          "node" : "D2684C57-D9F4-44B4-BC59-BB30D283B994",
+          "node" : "061E6DA3-22DC-49B1-8C22-200E2EC3FEAB",
           "port" : "held"
         }
       },
       {
         "from" : {
-          "node" : "1644F558-D06B-431B-8849-CACC613F6D90",
+          "node" : "EBB8A36D-3C87-425A-80F7-DC126D28407B",
           "port" : "panning"
         },
         "to" : {
-          "node" : "F2922C2E-E386-47F4-85B2-7BD65EB90800",
+          "node" : "B1A2A1D1-8986-4DC3-8B08-2C2CD6F27CDA",
           "port" : "hold"
         }
       },
       {
         "from" : {
-          "node" : "1644F558-D06B-431B-8849-CACC613F6D90",
+          "node" : "EBB8A36D-3C87-425A-80F7-DC126D28407B",
           "port" : "panning"
         },
         "to" : {
-          "node" : "D2684C57-D9F4-44B4-BC59-BB30D283B994",
+          "node" : "061E6DA3-22DC-49B1-8C22-200E2EC3FEAB",
           "port" : "hold"
         }
       },
       {
         "from" : {
-          "node" : "F2922C2E-E386-47F4-85B2-7BD65EB90800",
+          "node" : "B1A2A1D1-8986-4DC3-8B08-2C2CD6F27CDA",
           "port" : "value"
         },
         "to" : {
-          "node" : "598CB2C9-3D77-49E4-8C34-FBDC34C26B04",
+          "node" : "76511A23-FDF3-4D1E-8988-B505A4550584",
           "port" : "x"
         }
       },
       {
         "from" : {
-          "node" : "D2684C57-D9F4-44B4-BC59-BB30D283B994",
+          "node" : "061E6DA3-22DC-49B1-8C22-200E2EC3FEAB",
           "port" : "value"
         },
         "to" : {
-          "node" : "598CB2C9-3D77-49E4-8C34-FBDC34C26B04",
+          "node" : "76511A23-FDF3-4D1E-8988-B505A4550584",
           "port" : "y"
         }
       },
       {
         "from" : {
-          "node" : "598CB2C9-3D77-49E4-8C34-FBDC34C26B04",
+          "node" : "76511A23-FDF3-4D1E-8988-B505A4550584",
           "port" : "point"
         },
         "to" : {
-          "node" : "CE6A5AED-13BE-440F-8DD7-A32DAD18B602",
+          "node" : "80C0E803-F43A-4220-845F-08BDBBE64644",
           "port" : "shader.tilt"
         }
       },
       {
         "from" : {
-          "node" : "598CB2C9-3D77-49E4-8C34-FBDC34C26B04",
+          "node" : "76511A23-FDF3-4D1E-8988-B505A4550584",
           "port" : "point"
         },
         "to" : {
-          "node" : "931BE979-8FE4-4087-906D-60C91A306052",
+          "node" : "4A756A3B-F6B5-4AAB-A5D3-5EC68FA58CAE",
           "port" : "shader.tilt"
         }
       },
       {
         "from" : {
-          "node" : "F2922C2E-E386-47F4-85B2-7BD65EB90800",
+          "node" : "B1A2A1D1-8986-4DC3-8B08-2C2CD6F27CDA",
           "port" : "value"
         },
         "to" : {
-          "node" : "C771A0CF-F5D1-49B1-9D4C-9FBA2867471E",
+          "node" : "3ECE1354-8DE5-42E8-A0D6-897DF865CCC1",
           "port" : "progress"
         }
       },
       {
         "from" : {
-          "node" : "C771A0CF-F5D1-49B1-9D4C-9FBA2867471E",
+          "node" : "3ECE1354-8DE5-42E8-A0D6-897DF865CCC1",
           "port" : "value"
         },
         "to" : {
-          "node" : "CE6A5AED-13BE-440F-8DD7-A32DAD18B602",
+          "node" : "80C0E803-F43A-4220-845F-08BDBBE64644",
           "port" : "rotation"
         }
       },
       {
         "from" : {
-          "node" : "1644F558-D06B-431B-8849-CACC613F6D90",
+          "node" : "EBB8A36D-3C87-425A-80F7-DC126D28407B",
           "port" : "panning"
         },
         "to" : {
-          "node" : "6FE17C1B-40D1-47BA-8700-8572F16C87C8",
+          "node" : "CABABD90-222B-4E13-B8F6-7EA947756DE2",
           "port" : "target"
         }
       },
       {
         "from" : {
-          "node" : "6FE17C1B-40D1-47BA-8700-8572F16C87C8",
+          "node" : "CABABD90-222B-4E13-B8F6-7EA947756DE2",
           "port" : "value"
         },
         "to" : {
-          "node" : "091AFC31-D7BA-444E-AA7A-A412E7D7A0B3",
+          "node" : "D13D68A6-FE16-42F4-B6EC-A705CEE492E1",
           "port" : "progress"
         }
       },
       {
         "from" : {
-          "node" : "6FE17C1B-40D1-47BA-8700-8572F16C87C8",
+          "node" : "CABABD90-222B-4E13-B8F6-7EA947756DE2",
           "port" : "value"
         },
         "to" : {
-          "node" : "4FF3D1C3-9403-45A8-BCA2-041F93B5ECC9",
+          "node" : "717A5732-D88B-4A79-8AEA-AEF1D9B5BD1C",
           "port" : "progress"
         }
       },
       {
         "from" : {
-          "node" : "091AFC31-D7BA-444E-AA7A-A412E7D7A0B3",
+          "node" : "D13D68A6-FE16-42F4-B6EC-A705CEE492E1",
           "port" : "value"
         },
         "to" : {
-          "node" : "CE6A5AED-13BE-440F-8DD7-A32DAD18B602",
+          "node" : "80C0E803-F43A-4220-845F-08BDBBE64644",
           "port" : "scale"
         }
       },
       {
         "from" : {
-          "node" : "4FF3D1C3-9403-45A8-BCA2-041F93B5ECC9",
+          "node" : "717A5732-D88B-4A79-8AEA-AEF1D9B5BD1C",
           "port" : "value"
         },
         "to" : {
-          "node" : "CE6A5AED-13BE-440F-8DD7-A32DAD18B602",
+          "node" : "80C0E803-F43A-4220-845F-08BDBBE64644",
           "port" : "shader.shine"
         }
       }
     ],
     "nodes" : [
       {
-        "id" : "90CD7A74-F18C-43B6-9745-2A4F7F9695A0",
+        "id" : "D98ADCA2-7359-423B-9395-F9A2615CE9BF",
         "inputs" : {
 
         },
         "kind" : "view",
-        "layerID" : "ACE8D13E-6D5E-473B-AAA0-40844E279FC5",
+        "layerID" : "DD383BB5-53EB-40A2-8DFA-EDDB5C63B41B",
         "position" : {
           "x" : 1776,
           "y" : 96
         }
       },
       {
-        "id" : "931BE979-8FE4-4087-906D-60C91A306052",
+        "id" : "4A756A3B-F6B5-4AAB-A5D3-5EC68FA58CAE",
         "inputs" : {
 
         },
         "kind" : "view",
-        "layerID" : "9CE7736D-130B-4222-AFEF-88AAA28C92B0",
+        "layerID" : "E6882008-AB18-4C02-95BE-76D36392C69A",
         "position" : {
           "x" : 1488,
           "y" : 528
@@ -250,36 +250,36 @@
         "script" : "\/\/ A dark room with a soft light where the card is, which drifts with the tilt.\nstruct Inputs {\n    float2 tilt = float2(0, 0);\n};\n\nfloat4 shader(Frame frame, Inputs in) {\n    float2 center = float2(0.5 - in.tilt.x * 0.08, 0.3 - in.tilt.y * 0.05) * frame.size;\n    float2 d = (frame.position - center) \/ frame.size.x;\n    float glow = exp(-dot(d, d) * 3.5);\n    float3 color = float3(0.035, 0.03, 0.06) + float3(0.22, 0.16, 0.36) * glow;\n    return float4(color, 1);\n}"
       },
       {
-        "id" : "03BFE625-978F-4DDD-9063-8DEB52B0F828",
+        "id" : "6843D533-9EBF-4F9D-8C4D-704297F5E6B5",
         "inputs" : {
 
         },
         "kind" : "view",
-        "layerID" : "DC1D6B19-0C4F-47AD-BDE0-A99A7D08D167",
+        "layerID" : "4432FF25-E8B9-4331-99BF-1138C99A76EC",
         "position" : {
           "x" : 1488,
           "y" : 744
         }
       },
       {
-        "id" : "9B08ED71-9751-4DCC-96B0-525413B75316",
+        "id" : "E720DD63-7CF7-40CC-A781-56F4DA230515",
         "inputs" : {
 
         },
         "kind" : "view",
-        "layerID" : "945925C9-0FA4-4884-AE7F-61D202B63842",
+        "layerID" : "D48FA20C-DBF2-4C0E-B3C1-AB54EFD4157B",
         "position" : {
           "x" : 1488,
           "y" : 888
         }
       },
       {
-        "id" : "CE6A5AED-13BE-440F-8DD7-A32DAD18B602",
+        "id" : "80C0E803-F43A-4220-845F-08BDBBE64644",
         "inputs" : {
 
         },
         "kind" : "view",
-        "layerID" : "2E93BCFD-9DBC-4D3B-B265-BEDCF614F5AE",
+        "layerID" : "D3245D2F-C2FD-4C52-AD7D-BFCA2557181B",
         "position" : {
           "x" : 1488,
           "y" : 96
@@ -287,355 +287,355 @@
         "script" : "\/\/ Holographic foil over the views inside this one. Tilt (from -1 to 1 each way)\n\/\/ slides the rainbow and moves the glare the other way; Shine is how strong it is.\nstruct Inputs {\n    float2 tilt = float2(0, 0);\n    float shine = 0.7;\n};\n\nfloat3 foil_spectrum(float x) {\n    return 0.5 + 0.5 * cos(6.2831853 * (x + float3(0.0, 0.33, 0.67)));\n}\n\nfloat foil_hash(float2 p) {\n    return fract(sin(dot(p, float2(41.3, 289.1))) * 43758.5453);\n}\n\nfloat4 shader(Frame frame, Inputs in) {\n    float4 base = content(frame, frame.position);\n    float2 uv = frame.uv;\n    float2 tilt = clamp(in.tilt, float2(-1.0), float2(1.0));\n\n    \/\/ Diagonal bands of color that slide as the card turns.\n    float band = dot(uv, float2(0.75, 0.45)) * 1.5 + tilt.x * 0.7 + tilt.y * 0.45;\n    float3 rainbow = foil_spectrum(band);\n    \/\/ A fine diamond pattern pressed into the foil.\n    float2 g = frame.position \/ 7.0;\n    float pattern = 0.85 + 0.15 * sin(g.x + g.y) * sin(g.x - g.y);\n    \/\/ The glare: a soft light that moves against the tilt.\n    float2 light = float2(0.5 - tilt.x * 0.65, 0.3 - tilt.y * 0.65);\n    float glare = exp(-length((uv - light) * float2(1.4, 1.0)) * 3.0);\n    \/\/ Specks that catch the light as the bands pass over them.\n    float speck = foil_hash(floor(frame.position \/ 2.0));\n    float sparkle = step(0.988, speck) * (0.5 + 0.5 * sin(band * 40.0 + speck * 60.0));\n\n    float strength = in.shine * (0.3 + 0.7 * glare);\n    float3 color = base.rgb + rainbow * 0.5 * pattern * strength;\n    color += glare * glare * 0.35 * in.shine + sparkle * strength;\n    return float4(color * base.a, base.a);\n}"
       },
       {
-        "id" : "259D3A96-CA3C-45E5-9B04-254D0E03EE2C",
+        "id" : "64D6A83C-9A40-4FB2-8D16-47E893D9CF1D",
         "inputs" : {
 
         },
         "kind" : "view",
-        "layerID" : "E906994B-4D6E-4AA2-A49E-011B96265CE4",
+        "layerID" : "0802D877-579B-43FE-8E09-F8B079DDFB93",
         "position" : {
           "x" : 48,
           "y" : 48
         }
       },
       {
-        "id" : "64AB21F7-FCC3-4BA5-A703-042C5DA62B01",
+        "id" : "78730B19-9843-4E18-B102-E25F56C6BD3E",
         "inputs" : {
 
         },
         "kind" : "view",
-        "layerID" : "60C3C229-7B5A-40C3-B27F-0822763C1BA0",
+        "layerID" : "854B1A20-8655-49EB-B234-D41A0CAF22AD",
         "position" : {
           "x" : 48,
           "y" : 192
         }
       },
       {
-        "id" : "6259AD92-1AA8-42DA-A20B-27848230AF8C",
+        "id" : "C3C99EFA-FE1D-43E6-B716-E9FCF4D75424",
         "inputs" : {
 
         },
         "kind" : "view",
-        "layerID" : "004A48F4-921C-42AD-8A29-DDE97659C373",
+        "layerID" : "50DECAE4-01E5-4AF5-8B5B-4FBCDA0D97A0",
         "position" : {
           "x" : 48,
           "y" : 336
         }
       },
       {
-        "id" : "2FB2DCF7-00D9-48D9-B9FD-8E8CEB96AE49",
+        "id" : "AED66C8D-B5CD-4184-B43F-5294C839AB48",
         "inputs" : {
 
         },
         "kind" : "view",
-        "layerID" : "8DF33D73-D13E-4E2A-986D-9075D60DF7BA",
+        "layerID" : "B20DDF0F-7D15-43EA-9CE6-10ED34ADF87E",
         "position" : {
           "x" : 48,
           "y" : 48
         }
       },
       {
-        "id" : "55B0D4E9-1C71-456B-8A0A-9773161C0FBC",
+        "id" : "A7662C31-C138-4989-90D2-A2E178352566",
         "inputs" : {
 
         },
         "kind" : "view",
-        "layerID" : "F784BD7F-04BE-4B81-A8DC-4478B98047AD",
+        "layerID" : "0D7D9075-64D0-447A-A122-B8D13CE9FF9D",
         "position" : {
           "x" : 48,
           "y" : 240
         }
       },
       {
-        "id" : "FB0EF9AC-8199-4EC6-BA7E-8A68CBBE4F21",
+        "id" : "A58C1972-C297-4FCE-A291-CC5EE1BC7E84",
         "inputs" : {
 
         },
         "kind" : "view",
-        "layerID" : "9947C287-715D-4AF0-B290-FC6F5A12CAFB",
+        "layerID" : "F6BE6F01-114D-4A6A-8312-D69A13A35002",
         "position" : {
           "x" : 48,
           "y" : 528
         }
       },
       {
-        "id" : "75B3B915-E072-49CD-AA46-A7F7D2B450F9",
+        "id" : "153A6248-23B5-48CF-A1AD-F34665BC003E",
         "inputs" : {
 
         },
         "kind" : "view",
-        "layerID" : "ED1762CF-4D68-4905-B356-A575FF094869",
+        "layerID" : "0BA8C30E-BD6D-4C22-9EE8-8DBA81B6D29B",
         "position" : {
           "x" : 48,
           "y" : 672
         }
       },
       {
-        "id" : "63D72C1C-E4D9-4012-8085-BE0C873E74BA",
+        "id" : "A611625C-46FF-47E8-B8AB-819AC8BF7E25",
         "inputs" : {
 
         },
         "kind" : "view",
-        "layerID" : "9380119F-5960-4770-9873-5DD9E45F227A",
+        "layerID" : "627BA264-CAF2-41E6-B992-FDDAD1DA63DE",
         "position" : {
           "x" : 48,
           "y" : 816
         }
       },
       {
-        "id" : "6D53752F-3317-4F22-BAFF-8967665AEDFD",
+        "id" : "45F38587-A4C8-4741-968F-5B35661BE3FC",
         "inputs" : {
 
         },
         "kind" : "view",
-        "layerID" : "4CCDD804-3E11-4829-B48F-9C7FACABF15E",
+        "layerID" : "897BCD8B-328F-4AFA-BFA2-5A20FE6A5E25",
         "position" : {
           "x" : 288,
           "y" : 48
         }
       },
       {
-        "id" : "7676C82C-D637-436D-A333-E5380E2AF5EF",
+        "id" : "E12B2792-508F-40CA-9B67-456E6D8BE07A",
         "inputs" : {
 
         },
         "kind" : "view",
-        "layerID" : "360363BB-AA40-474C-A4AC-B4E1E3CE7336",
+        "layerID" : "AE042E7A-DF25-4DC2-8D15-0C246CC8BDA1",
         "position" : {
           "x" : 1488,
           "y" : 384
         }
       },
       {
-        "id" : "E7F39530-1B26-44C4-9F10-885D2CACDC2B",
+        "id" : "8FF78F58-A8E1-4211-82D0-A5AFD473DE84",
         "inputs" : {
 
         },
         "kind" : "view",
-        "layerID" : "DC0E9C8C-3312-41D3-BDCA-79A83CA60DEF",
+        "layerID" : "68817BBF-506C-4CAA-A8B7-3E964F6EEEFA",
         "position" : {
           "x" : 1488,
           "y" : 1032
         }
       },
       {
-        "id" : "9416D2B5-8CCD-4370-B5E0-1982361D989C",
+        "id" : "80909D80-C0F8-452E-974C-F9CB389E80C3",
         "inputs" : {
 
         },
         "kind" : "view",
-        "layerID" : "454889BD-D10C-41B4-9A0A-8E8BB3555170",
+        "layerID" : "18407A8F-16D8-4A4B-8543-101B7358C3AC",
         "position" : {
           "x" : 1728,
           "y" : 192
         }
       },
       {
-        "id" : "93448A3F-5954-48E5-A738-C890D59A3359",
+        "id" : "740E944E-94F7-4BF9-9C02-4AE1E49F6547",
         "inputs" : {
 
         },
         "kind" : "view",
-        "layerID" : "BCF9EF85-EB73-4E7B-917C-4B318E5DE376",
+        "layerID" : "404DA517-FD48-45D1-9622-68060A150D87",
         "position" : {
           "x" : 48,
           "y" : 48
         }
       },
       {
-        "id" : "11EB300E-9307-4E23-AF82-CB03EE3B8F7A",
+        "id" : "239209E7-B63B-4547-B6A7-B4D00554BE4C",
         "inputs" : {
 
         },
         "kind" : "view",
-        "layerID" : "5045E78D-00B8-4893-82AC-067D9313B574",
+        "layerID" : "E56A6AC1-9E41-48F5-9FE3-39309285FAD1",
         "position" : {
           "x" : 48,
           "y" : 48
         }
       },
       {
-        "id" : "3AE530ED-59F7-419C-A9E6-AEE68D9F920E",
+        "id" : "3F363430-9B82-4982-B29D-E0A89C7EB5B1",
         "inputs" : {
 
         },
         "kind" : "view",
-        "layerID" : "227C8A37-CAF8-4463-89D5-6E210E84DF77",
+        "layerID" : "04F7AC9D-849F-46D9-BEE9-E87ADECCE0A2",
         "position" : {
           "x" : 48,
           "y" : 192
         }
       },
       {
-        "id" : "F2E3048B-16FB-4E13-9AE0-286883FE9CF4",
+        "id" : "BF158772-1B58-4202-9C26-C32F5624CEE1",
         "inputs" : {
 
         },
         "kind" : "view",
-        "layerID" : "8601FFE9-31B5-40F5-9D8A-4B466AD0604E",
+        "layerID" : "8A4D70CF-CB7D-482E-8756-4F374D31A455",
         "position" : {
           "x" : 48,
           "y" : 240
         }
       },
       {
-        "id" : "9060E0C5-C1D5-47CE-B575-884188669564",
+        "id" : "4C0BB5BF-BAA3-45F8-96FC-A1E52A02DA56",
         "inputs" : {
 
         },
         "kind" : "view",
-        "layerID" : "7E0FF0FD-C644-4F34-89A8-BC1D8F248A4E",
+        "layerID" : "CE9EFDC3-3CB3-4509-928C-90B07C00B00B",
         "position" : {
           "x" : 48,
           "y" : 48
         }
       },
       {
-        "id" : "4AEA00C8-BD92-4B32-AE5D-358DFD8D89AA",
+        "id" : "7428076D-D54E-4410-A429-08A98E9BE6BE",
         "inputs" : {
 
         },
         "kind" : "view",
-        "layerID" : "3C3462E2-35F9-4229-AAF0-47179C708EF5",
+        "layerID" : "8408DC11-1DE5-4044-A796-FB93FA334530",
         "position" : {
           "x" : 48,
           "y" : 192
         }
       },
       {
-        "id" : "A23E38EF-F8C0-4F5C-8759-854AC358607A",
+        "id" : "A9CB02F7-A2AE-4AB4-9BB9-E1048373D48B",
         "inputs" : {
 
         },
         "kind" : "view",
-        "layerID" : "9027D284-FE48-46E6-B5E7-F1845FF4E683",
+        "layerID" : "BCB34B41-140F-49D6-AD4E-CB57E831074A",
         "position" : {
           "x" : 48,
           "y" : 432
         }
       },
       {
-        "id" : "D1F9454D-0828-44AC-A8E4-567A68C376F1",
+        "id" : "A38B08BA-E546-42A4-8A14-DA85B0D853B6",
         "inputs" : {
 
         },
         "kind" : "view",
-        "layerID" : "A0739AA4-7B19-4F4E-B8FA-28E52DC3CC4D",
+        "layerID" : "3A190518-DFE3-448D-9835-8EA9A60D9370",
         "position" : {
           "x" : 48,
           "y" : 48
         }
       },
       {
-        "id" : "9565D10C-6CD1-4792-BAC5-44179DD24CAB",
+        "id" : "B4C7E861-10D6-44E8-A724-7D0131CA59D0",
         "inputs" : {
 
         },
         "kind" : "view",
-        "layerID" : "93FDC504-50D9-483D-8362-F5F94D13256C",
+        "layerID" : "E7BE43CE-DB78-4274-9AED-2102E64AD8A9",
         "position" : {
           "x" : 48,
           "y" : 192
         }
       },
       {
-        "id" : "16C4A368-6AF1-4A8C-A48A-DB7F89D8ED8F",
+        "id" : "963BDFF6-239D-49A7-AC40-29D0CC29B3D7",
         "inputs" : {
 
         },
         "kind" : "view",
-        "layerID" : "FA08E216-FE5F-4D2C-860D-EEDBB8079426",
+        "layerID" : "753AA7AC-D3FE-42DE-9054-762C1A938296",
         "position" : {
           "x" : 1728,
           "y" : 384
         }
       },
       {
-        "id" : "F70DB7E2-0211-41BA-A225-B10DE20DEE4D",
+        "id" : "95319234-1440-40A0-B58F-F22F1BD79845",
         "inputs" : {
 
         },
         "kind" : "view",
-        "layerID" : "C037F7EE-31C6-4045-A89E-C78FC15D12BD",
+        "layerID" : "5DE9861A-A89C-41C5-AAEA-F6A29C8DA54A",
         "position" : {
           "x" : 48,
           "y" : 48
         }
       },
       {
-        "id" : "A3CFC289-8FB5-4859-A52B-924F32D347ED",
+        "id" : "954AF4AA-8D42-4167-98B3-FFE83EA8026B",
         "inputs" : {
 
         },
         "kind" : "view",
-        "layerID" : "35DBA364-2736-4218-BA64-0960085D3ACA",
+        "layerID" : "D446BE41-A9B2-4CED-A239-AEA10219591F",
         "position" : {
           "x" : 48,
           "y" : 48
         }
       },
       {
-        "id" : "86E4D539-FD5E-4FC6-8B15-C3535731C518",
+        "id" : "4D0114A3-DF94-4F26-81B0-07C87B8FAB9E",
         "inputs" : {
 
         },
         "kind" : "view",
-        "layerID" : "1A06FBC8-34CE-4D54-A22C-12C20818784D",
+        "layerID" : "E78FE293-BC67-4E32-8EEC-23D63CCE1F4E",
         "position" : {
           "x" : 48,
           "y" : 192
         }
       },
       {
-        "id" : "D2601D08-4ED5-4AFD-8EAE-4FDADDC9448D",
+        "id" : "B9A91FBB-D55F-4F68-8F02-E2865B88F9A7",
         "inputs" : {
 
         },
         "kind" : "view",
-        "layerID" : "B9303FE4-DC07-4AD9-B37A-A6940503234E",
+        "layerID" : "45441E92-BBA2-4955-B0DE-96911D1C70C3",
         "position" : {
           "x" : 1728,
           "y" : 576
         }
       },
       {
-        "id" : "E1C8163F-3D99-44F3-9BD5-CB3A9D112926",
+        "id" : "B8A1894D-9BCA-4E16-A4F3-861D958DBD4B",
         "inputs" : {
 
         },
         "kind" : "view",
-        "layerID" : "DBB49BD2-FBB1-43E0-8F38-9B8381E4A418",
+        "layerID" : "E48AA961-EFE6-4D13-9AA9-B046790D3C49",
         "position" : {
           "x" : 48,
           "y" : 48
         }
       },
       {
-        "id" : "0EAB4B3F-9A9F-4F51-893B-ACA4BAD206C2",
+        "id" : "23875B14-9FF5-423F-B2A4-D437A3469700",
         "inputs" : {
 
         },
         "kind" : "view",
-        "layerID" : "5D27A142-FAF7-4DE1-B7F6-FE5F9E06A71B",
+        "layerID" : "95D567FD-6A39-43B8-B186-9AFE9AF3FB74",
         "position" : {
           "x" : 48,
           "y" : 192
         }
       },
       {
-        "id" : "1644F558-D06B-431B-8849-CACC613F6D90",
+        "id" : "EBB8A36D-3C87-425A-80F7-DC126D28407B",
         "inputs" : {
 
         },
         "kind" : "pan",
-        "layerID" : "2E93BCFD-9DBC-4D3B-B265-BEDCF614F5AE",
+        "layerID" : "D3245D2F-C2FD-4C52-AD7D-BFCA2557181B",
         "position" : {
           "x" : 48,
           "y" : 96
         }
       },
       {
-        "id" : "CC343104-5FF1-4F37-A8E1-6C91B69F4E45",
+        "id" : "E8FF23C1-9511-4138-AD7A-F551E6BC3BBC",
         "inputs" : {
 
         },
@@ -646,7 +646,7 @@
         }
       },
       {
-        "id" : "01FDCFE7-2A0C-4074-8A02-E9905DA346BC",
+        "id" : "C728714B-DFC6-4263-85A6-8AF4B68E7973",
         "inputs" : {
           "b" : {
             "type" : "number",
@@ -661,7 +661,7 @@
         }
       },
       {
-        "id" : "370D5251-3934-496A-8920-A83F362CC48B",
+        "id" : "09DB63C4-F899-4847-A29A-AB8D8984163F",
         "inputs" : {
           "b" : {
             "type" : "number",
@@ -676,7 +676,7 @@
         }
       },
       {
-        "id" : "F2922C2E-E386-47F4-85B2-7BD65EB90800",
+        "id" : "B1A2A1D1-8986-4DC3-8B08-2C2CD6F27CDA",
         "inputs" : {
           "damping" : {
             "type" : "number",
@@ -699,7 +699,7 @@
         }
       },
       {
-        "id" : "D2684C57-D9F4-44B4-BC59-BB30D283B994",
+        "id" : "061E6DA3-22DC-49B1-8C22-200E2EC3FEAB",
         "inputs" : {
           "damping" : {
             "type" : "number",
@@ -722,7 +722,7 @@
         }
       },
       {
-        "id" : "598CB2C9-3D77-49E4-8C34-FBDC34C26B04",
+        "id" : "76511A23-FDF3-4D1E-8988-B505A4550584",
         "inputs" : {
 
         },
@@ -734,7 +734,7 @@
         }
       },
       {
-        "id" : "C771A0CF-F5D1-49B1-9D4C-9FBA2867471E",
+        "id" : "3ECE1354-8DE5-42E8-A0D6-897DF865CCC1",
         "inputs" : {
           "end" : {
             "type" : "number",
@@ -754,7 +754,7 @@
         "valueType" : "number"
       },
       {
-        "id" : "6FE17C1B-40D1-47BA-8700-8572F16C87C8",
+        "id" : "CABABD90-222B-4E13-B8F6-7EA947756DE2",
         "inputs" : {
           "damping" : {
             "type" : "number",
@@ -773,7 +773,7 @@
         }
       },
       {
-        "id" : "091AFC31-D7BA-444E-AA7A-A412E7D7A0B3",
+        "id" : "D13D68A6-FE16-42F4-B6EC-A705CEE492E1",
         "inputs" : {
           "end" : {
             "type" : "number",
@@ -793,7 +793,7 @@
         "valueType" : "number"
       },
       {
-        "id" : "4FF3D1C3-9403-45A8-BCA2-041F93B5ECC9",
+        "id" : "717A5732-D88B-4A79-8AEA-AEF1D9B5BD1C",
         "inputs" : {
           "end" : {
             "type" : "number",
@@ -820,7 +820,7 @@
         "children" : [
 
         ],
-        "id" : "9CE7736D-130B-4222-AFEF-88AAA28C92B0",
+        "id" : "E6882008-AB18-4C02-95BE-76D36392C69A",
         "kind" : "view",
         "name" : "Room",
         "properties" : {
@@ -843,7 +843,7 @@
         "children" : [
 
         ],
-        "id" : "DC1D6B19-0C4F-47AD-BDE0-A99A7D08D167",
+        "id" : "4432FF25-E8B9-4331-99BF-1138C99A76EC",
         "kind" : "text",
         "name" : "Kicker",
         "properties" : {
@@ -889,7 +889,7 @@
         "children" : [
 
         ],
-        "id" : "945925C9-0FA4-4884-AE7F-61D202B63842",
+        "id" : "D48FA20C-DBF2-4C0E-B3C1-AB54EFD4157B",
         "kind" : "text",
         "name" : "Title",
         "properties" : {
@@ -937,7 +937,7 @@
             "children" : [
 
             ],
-            "id" : "E906994B-4D6E-4AA2-A49E-011B96265CE4",
+            "id" : "0802D877-579B-43FE-8E09-F8B079DDFB93",
             "kind" : "text",
             "name" : "Brand",
             "properties" : {
@@ -983,7 +983,7 @@
             "children" : [
 
             ],
-            "id" : "60C3C229-7B5A-40C3-B27F-0822763C1BA0",
+            "id" : "854B1A20-8655-49EB-B234-D41A0CAF22AD",
             "kind" : "text",
             "name" : "Tier",
             "properties" : {
@@ -1049,7 +1049,7 @@
                 "children" : [
 
                 ],
-                "id" : "8DF33D73-D13E-4E2A-986D-9075D60DF7BA",
+                "id" : "B20DDF0F-7D15-43EA-9CE6-10ED34ADF87E",
                 "kind" : "view",
                 "name" : "Line",
                 "properties" : {
@@ -1082,7 +1082,7 @@
                 "children" : [
 
                 ],
-                "id" : "F784BD7F-04BE-4B81-A8DC-4478B98047AD",
+                "id" : "0D7D9075-64D0-447A-A122-B8D13CE9FF9D",
                 "kind" : "view",
                 "name" : "Seam",
                 "properties" : {
@@ -1112,7 +1112,7 @@
                 }
               }
             ],
-            "id" : "004A48F4-921C-42AD-8A29-DDE97659C373",
+            "id" : "50DECAE4-01E5-4AF5-8B5B-4FBCDA0D97A0",
             "kind" : "view",
             "name" : "Chip",
             "properties" : {
@@ -1162,7 +1162,7 @@
             "children" : [
 
             ],
-            "id" : "9947C287-715D-4AF0-B290-FC6F5A12CAFB",
+            "id" : "F6BE6F01-114D-4A6A-8312-D69A13A35002",
             "kind" : "symbol",
             "name" : "Contactless",
             "properties" : {
@@ -1199,7 +1199,7 @@
             "children" : [
 
             ],
-            "id" : "ED1762CF-4D68-4905-B356-A575FF094869",
+            "id" : "0BA8C30E-BD6D-4C22-9EE8-8DBA81B6D29B",
             "kind" : "text",
             "name" : "Number",
             "properties" : {
@@ -1245,7 +1245,7 @@
             "children" : [
 
             ],
-            "id" : "9380119F-5960-4770-9873-5DD9E45F227A",
+            "id" : "627BA264-CAF2-41E6-B992-FDDAD1DA63DE",
             "kind" : "text",
             "name" : "Holder",
             "properties" : {
@@ -1291,7 +1291,7 @@
             "children" : [
 
             ],
-            "id" : "4CCDD804-3E11-4829-B48F-9C7FACABF15E",
+            "id" : "897BCD8B-328F-4AFA-BFA2-5A20FE6A5E25",
             "kind" : "text",
             "name" : "Since",
             "properties" : {
@@ -1352,7 +1352,7 @@
             }
           }
         ],
-        "id" : "2E93BCFD-9DBC-4D3B-B265-BEDCF614F5AE",
+        "id" : "D3245D2F-C2FD-4C52-AD7D-BFCA2557181B",
         "kind" : "view",
         "name" : "Card",
         "properties" : {
@@ -1428,7 +1428,7 @@
         "children" : [
 
         ],
-        "id" : "360363BB-AA40-474C-A4AC-B4E1E3CE7336",
+        "id" : "AE042E7A-DF25-4DC2-8D15-0C246CC8BDA1",
         "kind" : "text",
         "name" : "Name",
         "properties" : {
@@ -1474,7 +1474,7 @@
         "children" : [
 
         ],
-        "id" : "DC0E9C8C-3312-41D3-BDCA-79A83CA60DEF",
+        "id" : "68817BBF-506C-4CAA-A8B7-3E964F6EEEFA",
         "kind" : "text",
         "name" : "Blurb",
         "properties" : {
@@ -1531,7 +1531,7 @@
                 "children" : [
 
                 ],
-                "id" : "5045E78D-00B8-4893-82AC-067D9313B574",
+                "id" : "E56A6AC1-9E41-48F5-9FE3-39309285FAD1",
                 "kind" : "text",
                 "name" : "Value",
                 "properties" : {
@@ -1577,7 +1577,7 @@
                 "children" : [
 
                 ],
-                "id" : "227C8A37-CAF8-4463-89D5-6E210E84DF77",
+                "id" : "04F7AC9D-849F-46D9-BEE9-E87ADECCE0A2",
                 "kind" : "text",
                 "name" : "Label",
                 "properties" : {
@@ -1620,7 +1620,7 @@
                 }
               }
             ],
-            "id" : "BCF9EF85-EB73-4E7B-917C-4B318E5DE376",
+            "id" : "404DA517-FD48-45D1-9622-68060A150D87",
             "kind" : "view",
             "name" : "Points",
             "properties" : {
@@ -1685,7 +1685,7 @@
                 "children" : [
 
                 ],
-                "id" : "7E0FF0FD-C644-4F34-89A8-BC1D8F248A4E",
+                "id" : "CE9EFDC3-3CB3-4509-928C-90B07C00B00B",
                 "kind" : "text",
                 "name" : "Value",
                 "properties" : {
@@ -1731,7 +1731,7 @@
                 "children" : [
 
                 ],
-                "id" : "3C3462E2-35F9-4229-AAF0-47179C708EF5",
+                "id" : "8408DC11-1DE5-4044-A796-FB93FA334530",
                 "kind" : "text",
                 "name" : "Label",
                 "properties" : {
@@ -1774,7 +1774,7 @@
                 }
               }
             ],
-            "id" : "8601FFE9-31B5-40F5-9D8A-4B466AD0604E",
+            "id" : "8A4D70CF-CB7D-482E-8756-4F374D31A455",
             "kind" : "view",
             "name" : "Visits",
             "properties" : {
@@ -1839,7 +1839,7 @@
                 "children" : [
 
                 ],
-                "id" : "A0739AA4-7B19-4F4E-B8FA-28E52DC3CC4D",
+                "id" : "3A190518-DFE3-448D-9835-8EA9A60D9370",
                 "kind" : "text",
                 "name" : "Value",
                 "properties" : {
@@ -1885,7 +1885,7 @@
                 "children" : [
 
                 ],
-                "id" : "93FDC504-50D9-483D-8362-F5F94D13256C",
+                "id" : "E7BE43CE-DB78-4274-9AED-2102E64AD8A9",
                 "kind" : "text",
                 "name" : "Label",
                 "properties" : {
@@ -1928,7 +1928,7 @@
                 }
               }
             ],
-            "id" : "9027D284-FE48-46E6-B5E7-F1845FF4E683",
+            "id" : "BCB34B41-140F-49D6-AD4E-CB57E831074A",
             "kind" : "view",
             "name" : "Perks",
             "properties" : {
@@ -1988,7 +1988,7 @@
             }
           }
         ],
-        "id" : "454889BD-D10C-41B4-9A0A-8E8BB3555170",
+        "id" : "18407A8F-16D8-4A4B-8543-101B7358C3AC",
         "kind" : "view",
         "name" : "Stats",
         "properties" : {
@@ -2028,7 +2028,7 @@
                 "children" : [
 
                 ],
-                "id" : "35DBA364-2736-4218-BA64-0960085D3ACA",
+                "id" : "D446BE41-A9B2-4CED-A239-AEA10219591F",
                 "kind" : "symbol",
                 "name" : "Glyph",
                 "properties" : {
@@ -2065,7 +2065,7 @@
                 "children" : [
 
                 ],
-                "id" : "1A06FBC8-34CE-4D54-A22C-12C20818784D",
+                "id" : "E78FE293-BC67-4E32-8EEC-23D63CCE1F4E",
                 "kind" : "text",
                 "name" : "Words",
                 "properties" : {
@@ -2108,7 +2108,7 @@
                 }
               }
             ],
-            "id" : "C037F7EE-31C6-4045-A89E-C78FC15D12BD",
+            "id" : "5DE9861A-A89C-41C5-AAEA-F6A29C8DA54A",
             "kind" : "view",
             "name" : "Pill",
             "properties" : {
@@ -2196,20 +2196,13 @@
             }
           }
         ],
-        "id" : "FA08E216-FE5F-4D2C-860D-EEDBB8079426",
+        "id" : "753AA7AC-D3FE-42DE-9054-762C1A938296",
         "kind" : "view",
         "name" : "Hint",
         "properties" : {
           "alignment" : {
             "type" : "text",
             "value" : "Center"
-          },
-          "anchor" : {
-            "type" : "point",
-            "value" : {
-              "x" : 0.5,
-              "y" : 1
-            }
           },
           "axis" : {
             "type" : "text",
@@ -2227,7 +2220,7 @@
             "type" : "point",
             "value" : {
               "x" : 0,
-              "y" : -122
+              "y" : 716
             }
           },
           "size" : {
@@ -2245,7 +2238,7 @@
             "children" : [
 
             ],
-            "id" : "DBB49BD2-FBB1-43E0-8F38-9B8381E4A418",
+            "id" : "E48AA961-EFE6-4D13-9AA9-B046790D3C49",
             "kind" : "symbol",
             "name" : "Glyph",
             "properties" : {
@@ -2282,7 +2275,7 @@
             "children" : [
 
             ],
-            "id" : "5D27A142-FAF7-4DE1-B7F6-FE5F9E06A71B",
+            "id" : "95D567FD-6A39-43B8-B186-9AFE9AF3FB74",
             "kind" : "text",
             "name" : "Label",
             "properties" : {
@@ -2325,7 +2318,7 @@
             }
           }
         ],
-        "id" : "B9303FE4-DC07-4AD9-B37A-A6940503234E",
+        "id" : "45441E92-BBA2-4955-B0DE-96911D1C70C3",
         "kind" : "view",
         "name" : "Add to Wallet",
         "properties" : {
@@ -2386,7 +2379,7 @@
         }
       }
     ],
-    "id" : "ACE8D13E-6D5E-473B-AAA0-40844E279FC5",
+    "id" : "DD383BB5-53EB-40A2-8DFA-EDDB5C63B41B",
     "kind" : "screen",
     "name" : "Screen",
     "properties" : {
