@@ -28,4 +28,133 @@ struct WelcomeTests {
         #expect(WelcomeView.featuredItems.map(\.id) == Gallery.items.prefix(WelcomeView.featuredCount).map(\.id))
         #expect(WelcomeView.featuredItems.count == WelcomeView.featuredCount)
     }
+
+    // MARK: - Infinite Carousel Math
+
+    @Test func wrappedIndexHandlesNegativeAndLargeSlots() {
+        #expect(InfiniteCarouselMath.wrappedIndex(0, count: 12) == 0)
+        #expect(InfiniteCarouselMath.wrappedIndex(12, count: 12) == 0)
+        #expect(InfiniteCarouselMath.wrappedIndex(15, count: 12) == 3)
+        #expect(InfiniteCarouselMath.wrappedIndex(-1, count: 12) == 11)
+        #expect(InfiniteCarouselMath.wrappedIndex(-13, count: 12) == 11)
+        #expect(InfiniteCarouselMath.wrappedIndex(5, count: 0) == 0)
+    }
+
+    @Test func shortestStepWrapsAroundCircularTrack() {
+        #expect(InfiniteCarouselMath.shortestStep(from: 11, to: 0, count: 12) == 1)
+        #expect(InfiniteCarouselMath.shortestStep(from: 0, to: 11, count: 12) == -1)
+        #expect(InfiniteCarouselMath.shortestStep(from: 2, to: 4, count: 12) == 2)
+        #expect(InfiniteCarouselMath.shortestStep(from: 4, to: 2, count: 12) == -2)
+        #expect(InfiniteCarouselMath.shortestStep(from: 3, to: 3, count: 12) == 0)
+    }
+
+    @Test func carouselTransformIsSymmetricAndPeaksAtCenter() {
+        let center = InfiniteCarouselMath.transform(distance: 0)
+        let left = InfiniteCarouselMath.transform(distance: -1)
+        let right = InfiniteCarouselMath.transform(distance: 1)
+        let far = InfiniteCarouselMath.transform(distance: 3)
+
+        #expect(center.isCentered)
+        #expect(center.scale == 1)
+        #expect(center.xOffset == 0)
+        #expect(center.rotationDegrees == 0)
+        #expect(center.opacity == 1)
+
+        #expect(!left.isCentered && !right.isCentered)
+        #expect(left.xOffset == -right.xOffset)
+        #expect(left.rotationDegrees == -right.rotationDegrees)
+        #expect(left.scale == right.scale)
+        #expect(center.zIndex > right.zIndex)
+        #expect(right.zIndex > far.zIndex)
+        #expect(right.scale > far.scale)
+        #expect(right.opacity > far.opacity)
+    }
+
+    @Test func hitSlotFindsCenterSideAndMissesEmptyStage() {
+        let stage = CGSize(width: 1000, height: 310)
+        let cardWidth: CGFloat = 128
+        let cardHeight: CGFloat = 276
+
+        #expect(InfiniteCarouselMath.hitSlot(at: CGPoint(x: 500, y: 155), in: stage, position: 2, cardWidth: cardWidth, cardHeight: cardHeight) == 2)
+        #expect(InfiniteCarouselMath.hitSlot(at: CGPoint(x: 654, y: 160), in: stage, position: 2, cardWidth: cardWidth, cardHeight: cardHeight) == 3)
+        #expect(InfiniteCarouselMath.hitSlot(at: CGPoint(x: 346, y: 160), in: stage, position: 2, cardWidth: cardWidth, cardHeight: cardHeight) == 1)
+        #expect(InfiniteCarouselMath.hitSlot(at: CGPoint(x: 15, y: 155), in: stage, position: 2, cardWidth: cardWidth, cardHeight: cardHeight) == nil)
+    }
+
+    // MARK: - AI Availability & Launch Handoff
+
+    @Test func aiStatusIsUnavailableWhenNoProviderIsHookedUp() {
+        let status = WelcomeAIStatus.resolve(
+            hasKey: { _ in false },
+            claudeUsesKey: false,
+            claudeAccountReady: false,
+            localModels: [],
+            rememberedModel: .opus
+        )
+        #expect(!status.isAvailable)
+        #expect(status.readyProviders.isEmpty)
+    }
+
+    @Test func aiStatusSelectsReadyProviderAndFallsBackFromUnreadyRememberedModel() {
+        let geminiModel = AssistantSession.Model.gemini[0]
+        let status = WelcomeAIStatus.resolve(
+            hasKey: { $0 == AssistantProvider.gemini.keyAccount },
+            claudeUsesKey: true,
+            claudeAccountReady: false,
+            localModels: [],
+            rememberedModel: .opus
+        )
+        #expect(status.isAvailable)
+        #expect(status.readyProviders == [.gemini])
+        #expect(status.preferredModel == geminiModel)
+    }
+
+    @Test func aiStatusKeepsRememberedLocalModelWhenListed() {
+        let local = AssistantSession.Model(.local, "qwen3-32b")
+        let status = WelcomeAIStatus.resolve(
+            hasKey: { _ in false },
+            claudeUsesKey: true,
+            claudeAccountReady: false,
+            localModels: ["llama3", "qwen3-32b"],
+            rememberedModel: local
+        )
+        #expect(status.isAvailable)
+        #expect(status.readyProviders == [.local])
+        #expect(status.preferredModel == local)
+    }
+
+    @Test func aiStatusRecognizesClaudeAccountWhenReady() {
+        let status = WelcomeAIStatus.resolve(
+            hasKey: { _ in false },
+            claudeUsesKey: false,
+            claudeAccountReady: true,
+            localModels: [],
+            rememberedModel: .sonnet
+        )
+        #expect(status.isAvailable)
+        #expect(status.readyProviders == [.claude])
+        #expect(status.preferredModel == .sonnet)
+    }
+
+    @Test func claudeAccountArtifactDetectionChecksEnvAndHomeFiles() {
+        let home = URL(fileURLWithPath: "/Users/me")
+        #expect(!WelcomeAIStatus.hasClaudeAccountArtifacts(home: home, environment: [:], exists: { _ in false }))
+        #expect(WelcomeAIStatus.hasClaudeAccountArtifacts(home: home, environment: ["CLAUDE_CODE_OAUTH_TOKEN": "tok"], exists: { _ in false }))
+        #expect(WelcomeAIStatus.hasClaudeAccountArtifacts(home: home, environment: [:], exists: { $0 == "/Users/me/.claude.json" }))
+    }
+
+    @MainActor @Test func promptLaunchConsumesOnceAndExpiresStaleRequests() {
+        let launch = WelcomePromptLaunch()
+        launch.enqueue(prompt: "   ", model: .opus, now: 100)
+        #expect(launch.consume(now: 101) == nil)
+
+        launch.enqueue(prompt: "  Build a timer  ", model: .sonnet, now: 100)
+        let first = launch.consume(now: 105)
+        #expect(first?.prompt == "Build a timer")
+        #expect(first?.model == .sonnet)
+        #expect(launch.consume(now: 106) == nil)
+
+        launch.enqueue(prompt: "Expired prompt", model: .opus, now: 200)
+        #expect(launch.consume(now: 200 + WelcomePromptLaunch.maxAge + 1) == nil)
+    }
 }

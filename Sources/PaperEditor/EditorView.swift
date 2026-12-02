@@ -297,6 +297,13 @@ public struct EditorView: View {
             // A prototype of several screens is opened where they can be seen side by side,
             // without changing what other windows open with.
             if !store.screens.isEmpty { store.showCanvasForThisDocument() }
+            if let launch = WelcomePromptLaunch.shared.consume() {
+                assistant.setModel(launch.model)
+                store.sidebarMode = .assistant
+                store.showsSidebar = true
+                store.showsViewer = true
+                Task { await assistant.current.send(launch.prompt) }
+            }
         }
         // No chat goes on answering, or keeps its Node program, and no agent edits a document,
         // once its window is gone. Only when it closes: a window tab put behind another
