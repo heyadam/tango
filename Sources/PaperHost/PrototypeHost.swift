@@ -166,6 +166,16 @@ public final class PrototypeHost {
         runtime.requestHandler = { [weak self] request in
             guard sendsRequests, let self else { return }
             var request = request
+            var userAgent: String?
+            if request.origin == nil, request.service == PolyHaven.service {
+                // Poly Haven needs no key, so it is asked here, on the Mac and the phone
+                // alike, and only Poly Haven is: the service names the app to it.
+                guard let plain = Self.polyHaven(request) else {
+                    return self.answer(request.id, with: NetworkResponse(status: 0, error: "Only Poly Haven is asked for Poly Haven's assets."))
+                }
+                request = plain
+                userAgent = PrototypeNetwork.appUserAgent
+            }
             if request.origin != nil || request.service != nil {
                 if let forwardsRequest = self.forwardsRequest {
                     guard let instead = forwardsRequest(request) else { return }
@@ -179,7 +189,7 @@ public final class PrototypeHost {
                 }
             }
             let id = request.id
-            let task = PrototypeNetwork.send(request) { [weak self] answer in
+            let task = PrototypeNetwork.send(request, userAgent: userAgent) { [weak self] answer in
                 // A rejected address is answered at once, before there is a task to keep.
                 // One cancelled by a restart is answered too, and the runtime ignores it.
                 self?.answer(id, with: answer)
@@ -187,6 +197,17 @@ public final class PrototypeHost {
             if let task { self.inFlight[id] = task }
         }
         if startsAtOnce { start() }
+    }
+
+    /// A request a Poly Haven patch made, as it is sent: to Poly Haven only, read only, and
+    /// with the service it named spent. nil for anything else.
+    nonisolated static func polyHaven(_ request: NetworkRequest) -> NetworkRequest? {
+        guard request.origin == nil, request.service == PolyHaven.service, request.method == "GET",
+              PolyHaven.isAllowed(URL(string: request.url))
+        else { return nil }
+        var plain = request
+        plain.service = nil
+        return plain
     }
 
     /// Runs the first frame and draws it, once. A host made with `startsAtOnce` on has.

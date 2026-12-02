@@ -31,7 +31,9 @@ public nonisolated enum PrototypeNetwork {
     /// are dropped, a body goes with every method but GET, and a request to this device
     /// carries `Origin: null`, which the app's agent port refuses: a document must not drive
     /// the app.
-    public static func urlRequest(for request: NetworkRequest, url: URL) -> URLRequest {
+    /// `userAgent` is the host's own, set after the headers the request asks for, so only a
+    /// host (never a prototype or a script) names the app to a service whose terms ask it to.
+    public static func urlRequest(for request: NetworkRequest, url: URL, userAgent: String? = nil) -> URLRequest {
         var outgoing = URLRequest(url: url, timeoutInterval: 20)
         outgoing.httpMethod = request.method
         outgoing.httpShouldHandleCookies = false
@@ -45,6 +47,7 @@ public nonisolated enum PrototypeNetwork {
             if lowered == "content-type" { hasContentType = true }
             outgoing.setValue(value, forHTTPHeaderField: name)
         }
+        if let userAgent { outgoing.setValue(userAgent, forHTTPHeaderField: "User-Agent") }
         if request.method != "GET", !request.body.isEmpty {
             outgoing.httpBody = Data(request.body.utf8)
             if !hasContentType { outgoing.setValue("application/json", forHTTPHeaderField: "Content-Type") }
@@ -188,22 +191,28 @@ public nonisolated enum PrototypeNetwork {
     @discardableResult
     @MainActor
     public static func send(
-        _ request: NetworkRequest, report: @escaping @MainActor @Sendable (NetworkResponse) -> Void
+        _ request: NetworkRequest, userAgent: String? = nil, report: @escaping @MainActor @Sendable (NetworkResponse) -> Void
     ) -> URLSessionDataTask? {
-        send(request, session: session, maxBytes: largestAnswer, report: report)
+        send(request, session: session, maxBytes: largestAnswer, userAgent: userAgent, report: report)
     }
+
+    /// What the app calls itself to services that ask (Poly Haven's terms do).
+    public static let appUserAgent: String = {
+        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
+        return "Tango/" + (version ?? "dev") + " (+https://github.com/heyadam/tango)"
+    }()
 
     @discardableResult
     @MainActor
     static func send(
-        _ request: NetworkRequest, session: URLSession, maxBytes: Int,
+        _ request: NetworkRequest, session: URLSession, maxBytes: Int, userAgent: String? = nil,
         report: @escaping @MainActor @Sendable (NetworkResponse) -> Void
     ) -> URLSessionDataTask? {
         guard let url = URL(string: request.url), isAllowedURL(url) else {
             report(NetworkResponse(status: 0, error: "That is not a web address."))
             return nil
         }
-        let task = session.dataTask(with: urlRequest(for: request, url: url))
+        let task = session.dataTask(with: urlRequest(for: request, url: url, userAgent: userAgent))
         task.delegate = Transfer(maxBytes: maxBytes, report: report)
         task.resume()
         return task
