@@ -31,6 +31,24 @@ MINIMUM="$(plist LSMinimumSystemVersion)"
 [[ -n "$(plist SUPublicEDKey 2>/dev/null || true)" ]] \
   || { echo "The app has no SUPublicEDKey, so it could not verify this update. See RELEASING.md." >&2; exit 1; }
 
+# Sparkle offers an update only when its build number is higher than the installed one. The
+# build number is the commit count of the branch built, so a release from a shorter branch
+# would be live and never offered: compare with the appcast installed copies read now.
+FEED="$(plist SUFeedURL)"
+LIVE="$(mktemp)"
+trap 'rm -f "$LIVE"' EXIT
+STATUS="$(curl -sSL -o "$LIVE" -w '%{http_code}' "$FEED")" \
+  || { echo "Could not read the live appcast at $FEED." >&2; exit 1; }
+if [[ "$STATUS" == 200 ]]; then
+  PUBLISHED="$(sed -n 's/.*<sparkle:version>\([0-9][0-9]*\)<\/sparkle:version>.*/\1/p' "$LIVE" | sort -n | tail -1)"
+  [[ -n "$PUBLISHED" ]] || { echo "The live appcast at $FEED has no build number." >&2; exit 1; }
+  (( BUILD > PUBLISHED )) \
+    || { echo "Build $BUILD is not above the published build $PUBLISHED, so no installed copy would be offered it. Release from main, or one with more commits." >&2; exit 1; }
+elif [[ "$STATUS" != 404 ]]; then   # 404: no published release has an appcast yet
+  echo "Reading the live appcast at $FEED gave HTTP $STATUS." >&2
+  exit 1
+fi
+
 # `sparkle:edSignature="…" length="…"`, signed with whatever private key it is given.
 if [[ -n "${SPARKLE_KEYCHAIN:-}" ]]; then
   SIGNATURE="$("$SIGN_UPDATE" --account tango "$DMG")"
@@ -40,16 +58,15 @@ fi
 [[ "$SIGNATURE" == *'sparkle:edSignature="'* ]] || { echo "sign_update gave: $SIGNATURE" >&2; exit 1; }
 
 # The signature must verify against the public key the app carries, or every installed copy
-# refuses the update. The 32-byte key is wrapped in an Ed25519 SubjectPublicKeyInfo for
-# OpenSSL 3 (macOS's own LibreSSL cannot verify Ed25519).
-OPENSSL="$(brew --prefix openssl@3 2>/dev/null || true)/bin/openssl"
-[[ -x "$OPENSSL" ]] || OPENSSL=openssl
-CHECK="$(mktemp -d)"
-trap 'rm -rf "$CHECK"' EXIT
-{ printf '\x30\x2a\x30\x05\x06\x03\x2b\x65\x70\x03\x21\x00'; plist SUPublicEDKey | base64 -d; } > "$CHECK/key.der"
-sed -n 's/.*sparkle:edSignature="\([^"]*\)".*/\1/p' <<<"$SIGNATURE" | base64 -d > "$CHECK/signature"
-"$OPENSSL" pkeyutl -verify -pubin -keyform DER -inkey "$CHECK/key.der" -rawin -in "$DMG" -sigfile "$CHECK/signature" >/dev/null \
-  || { echo "The update key does not match SPARKLE_PUBLIC_KEY in project.yml; installed copies would refuse this update. See RELEASING.md." >&2; exit 1; }
+# refuses the update.
+VERIFY=0
+xcrun swift "$ROOT/scripts/verify-update.swift" "$(plist SUPublicEDKey)" \
+  "$(sed -n 's/.*sparkle:edSignature="\([^"]*\)".*/\1/p' <<<"$SIGNATURE")" "$DMG" || VERIFY=$?
+case "$VERIFY" in
+  0) ;;
+  1) echo "The update key does not match SPARKLE_PUBLIC_KEY in project.yml; installed copies would refuse this update. See RELEASING.md." >&2; exit 1 ;;
+  *) echo "Could not check the update's signature (scripts/verify-update.swift exited $VERIFY)." >&2; exit 1 ;;
+esac
 
 DESCRIPTION=""
 if [[ -n "$NOTES" && -s "$NOTES" ]]; then

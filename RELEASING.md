@@ -74,10 +74,9 @@ Keep `sparkle-key.txt` in a password manager and delete it. **Never lose it and 
 
 ```bash
 NOTARY_PROFILE=tango scripts/release.sh 0.2
-gh release create v0.2 build/release/Tango-0.2.dmg build/release/Tango-0.2.dmg.sha256 --generate-notes --draft
-gh release view v0.2 --json body --jq .body > build/release/notes.md
+gh api repos/heyadam/tango/releases/generate-notes -f tag_name=v0.2 -f target_commitish="$(git rev-parse HEAD)" --jq .body > build/release/notes.md
 SPARKLE_KEYCHAIN=1 scripts/appcast.sh 0.2 build/release/notes.md
-gh release upload v0.2 build/release/appcast.xml
+gh release create v0.2 build/release/Tango-0.2.dmg build/release/Tango-0.2.dmg.sha256 build/release/appcast.xml --notes-file build/release/notes.md --draft
 ```
 
 `SKIP_NOTARIZE=1` stops after signing (to check the signing quickly). `UNSIGNED=1` needs no Apple account at all: an ad hoc build in a DMG, which other Macs will refuse to open without right-click > Open.
@@ -86,7 +85,7 @@ gh release upload v0.2 build/release/appcast.xml
 
 The app has Sparkle's "Check for Updates…" in the tango menu, and checks by itself once a day (`App/Updates.swift`). Its feed (`SUFeedURL` in `project.yml`) is `https://github.com/heyadam/tango/releases/latest/download/appcast.xml`: GitHub sends that address to the `appcast.xml` of the newest release that is published and not a pre-release. So a draft offers nothing until it is published, and a release marked pre-release is never offered.
 
-`scripts/appcast.sh` writes that appcast after `scripts/release.sh`: one item, the DMG, with its EdDSA signature, the build number (the commit count, which is what Sparkle compares), the version, the minimum macOS, and the draft's generated notes in Markdown. Edit the notes on the draft after CI made it and the appcast keeps the first ones; its "full release notes" link goes to the release page, which has the edited ones.
+`scripts/appcast.sh` writes that appcast after `scripts/release.sh`, before the draft is made: one item, the DMG, with its EdDSA signature, the build number (the commit count, which is what Sparkle compares), the version, the minimum macOS, and the generated notes in Markdown. It refuses to write one that installed copies would not take: a signature that does not verify against the app's `SUPublicEDKey` (checked with CryptoKit, `scripts/verify-update.swift`), or a build number not above the one in the live appcast (a release from a branch with fewer commits than the last one's). The app also checks the signature before it mounts the DMG (`SUVerifyUpdateBeforeExtraction`); with that on, the key can only ever be changed through a Developer ID-signed DMG, which ours are. Edit the notes on the draft after CI made it and the appcast keeps the first ones; its "full release notes" link goes to the release page, which has the edited ones.
 
 The updater is off in Debug builds (they are all build 1, so every release would look newer) and in a build without `SPARKLE_PUBLIC_KEY`; `scripts/release.sh` refuses to make a release without the key. Updating works only from the first release that has Sparkle in it: anyone on an earlier one downloads the DMG once more by hand.
 
@@ -99,6 +98,7 @@ To check a release before people get it: install the previous release, publish t
 - **"More than one Developer ID Application certificate matches."** A renewed certificate beside the old one, or another team's. Set `SIGN_IDENTITY` to the hash of the one to use (the script lists them), or `TEAM_ID`.
 - **CI: "No Xcode 27 on this runner."** The runner image has not got the Xcode the project needs. Change `runs-on`, or run the script on this Mac.
 - **"No SPARKLE_PUBLIC_KEY in project.yml"** or **"No SPARKLE_ED_PRIVATE_KEY secret".** Step 4 of the setup.
+- **"Build N is not above the published build M."** The release was built from a branch with fewer commits than the last release's. Release from main.
 - **Check for Updates says the update is improperly signed.** The appcast was signed with a different key from the one in the installed app. Sign it with the original key; never make a new one.
 - **The camera, microphone or location never asks.** The hardened runtime blocks them without the entitlement; the script checks that the entitlements survived signing.
 

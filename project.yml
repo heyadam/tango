@@ -74,6 +74,8 @@ targets:
         SUFeedURL: https://github.com/heyadam/tango/releases/latest/download/appcast.xml
         SUPublicEDKey: "$(SPARKLE_PUBLIC_KEY)"
         SUEnableAutomaticChecks: true
+        # Check the EdDSA signature before the DMG is even mounted, not only before installing.
+        SUVerifyUpdateBeforeExtraction: true
     entitlements:
       path: App/Tango.entitlements
       properties:
