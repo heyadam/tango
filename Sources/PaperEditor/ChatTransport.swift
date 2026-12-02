@@ -706,21 +706,41 @@ enum ChatRequest {
                 return copy
             }
         }
-        func isToolPictureMessage(_ message: [String: Any]) -> Bool {
-            guard message["role"] as? String == "user", let parts = message["content"] as? [[String: Any]] else { return false }
-            return parts.contains { ($0["text"] as? String)?.hasPrefix("A picture from ") == true }
+        func isToolPictureLabel(_ part: [String: Any]) -> Bool {
+            (part["text"] as? String)?.hasPrefix("A picture from ") == true
         }
-        let indices = messages.indices.filter { isToolPictureMessage(messages[$0]) }
+        func isImageBlock(_ part: [String: Any]) -> Bool {
+            let type = part["type"] as? String ?? ""
+            return type == "image_url" || type == "input_image"
+        }
+        func hasToolPicturePair(_ message: [String: Any]) -> Bool {
+            guard message["role"] as? String == "user", let parts = message["content"] as? [[String: Any]], parts.count >= 2 else {
+                return false
+            }
+            for i in 0..<(parts.count - 1) where isToolPictureLabel(parts[i]) && isImageBlock(parts[i + 1]) {
+                return true
+            }
+            return false
+        }
+        let indices = messages.indices.filter { hasToolPicturePair(messages[$0]) }
         guard indices.count > limit else { return messages }
         let drop = Set(indices.dropLast(limit))
         return messages.enumerated().map { index, message in
             guard drop.contains(index), let parts = message["content"] as? [[String: Any]] else { return message }
-            let trimmed: [[String: Any]] = parts.compactMap { part in
-                let type = part["type"] as? String ?? ""
-                if type == "image_url" || type == "input_image" {
-                    return words("[Earlier prototype screenshot omitted]", dialect)
+            // Only replace image blocks immediately preceded by "A picture from …" so any
+            // user-attached reference pictures merged into the same user turn stay intact.
+            var trimmed: [[String: Any]] = []
+            trimmed.reserveCapacity(parts.count)
+            var i = 0
+            while i < parts.count {
+                if i + 1 < parts.count, isToolPictureLabel(parts[i]), isImageBlock(parts[i + 1]) {
+                    trimmed.append(parts[i])
+                    trimmed.append(words("[Earlier prototype screenshot omitted]", dialect))
+                    i += 2
+                } else {
+                    trimmed.append(parts[i])
+                    i += 1
                 }
-                return part
             }
             var copy = message
             copy["content"] = trimmed

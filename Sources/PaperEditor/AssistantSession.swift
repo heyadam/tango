@@ -557,6 +557,9 @@ public final class AssistantSession: Identifiable {
         let message = AssistantMessage.make(
             next.text, references: next.references, selection: notesSelection, documentContext: combinedContext, store: store
         )
+        // Baseline for manual-edit deltas starts from what this turn saw, so if the turn is
+        // stopped or steered before `done`, prior designer edits are not reported twice.
+        lastAssistantDocument = store.fullDocument
         sentTurns += 1
         entries.append(Entry(kind: .user, text: next.text, chips: next.chips))
         isWorking = true
@@ -644,6 +647,7 @@ public final class AssistantSession: Identifiable {
         // transcript stays; the next message opens a new line.
         if status == Self.stopping {
             settleLive()
+            lastAssistantDocument = store.fullDocument
             transport?.onMessage = nil
             transport?.onClose = nil
             transport?.stop()
@@ -652,6 +656,7 @@ public final class AssistantSession: Identifiable {
             status = ""
             return
         }
+        lastAssistantDocument = store.fullDocument
         transport?.send(["type": "interrupt"])
         status = Self.stopping
     }
@@ -670,6 +675,7 @@ public final class AssistantSession: Identifiable {
         starting?.cancel()
         starting = nil
         settleLive()
+        lastAssistantDocument = store.fullDocument
         transport?.onMessage = nil
         transport?.onClose = nil
         transport?.stop()
@@ -733,6 +739,7 @@ public final class AssistantSession: Identifiable {
         starting?.cancel()
         starting = nil
         settleLive()
+        lastAssistantDocument = store.fullDocument
         transport?.onMessage = nil
         transport?.onClose = nil
         transport?.stop()
@@ -855,6 +862,7 @@ public final class AssistantSession: Identifiable {
             guard let self, self.transport === transport else { return }
             self.transport = nil
             self.settleLive()
+            self.lastAssistantDocument = self.store.fullDocument
             // The program's own error came first: its exit code adds nothing to it.
             let onlyTheExit = problem?.hasPrefix("The assistant stopped (code") == true && self.entries.last?.kind == .problem
             if let problem, !onlyTheExit { self.report(problem) }
@@ -968,6 +976,18 @@ public final class AssistantSession: Identifiable {
                 result = withOwnRefs {
                     finishLive(live, operations: input["operations"] as? [[String: Any]] ?? [], preview: input["preview"])
                 }
+                lastAssistantDocument = store.fullDocument
+            } else if name == "undo" || name == "redo" {
+                // Undo and redo must run outside `holdTransaction()` / `releaseTransaction()`:
+                // wrapping them in a transaction would register a new "Assistant Edit" step on
+                // release, clearing the redo stack and scrambling Cmd-Z history.
+                settleLive()
+                result = withOwnRefs { AssistantToolbox(store: store).call(name, input: input) }
+                if let before = turnBefore, store.fullDocument == before {
+                    turnBefore = nil
+                    turnSteps = 0
+                }
+                lastAssistantDocument = store.fullDocument
             } else {
                 let before = store.fullDocument
                 // Held like a batch built as it streams, so a chat building meanwhile
@@ -980,6 +1000,7 @@ public final class AssistantSession: Identifiable {
                     if turnBefore == nil { turnBefore = before }
                     turnSteps += 1
                 }
+                lastAssistantDocument = store.fullDocument
             }
             // Reading is not worth a line of its own every time; changes are.
             if name != "get_document" || entries.last?.text != result.summary {
@@ -1098,6 +1119,7 @@ public final class AssistantSession: Identifiable {
         }
         liveEdits = [:]
         closeLiveTransaction()
+        lastAssistantDocument = store.fullDocument
     }
 
     /// Whether another chat has built in the document while this one was building: then

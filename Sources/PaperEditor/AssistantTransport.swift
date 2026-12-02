@@ -137,7 +137,12 @@ public final class ProcessTransport: AssistantTransport {
         process.terminationHandler = { finished in ending.exit(finished.terminationStatus) }
         // Writing to a helper that has just died must be an error, not the end of the app.
         signal(SIGPIPE, SIG_IGN)
-        try process.run()
+        do {
+            try process.run()
+        } catch {
+            Self.clearNodeCache()
+            throw error
+        }
         Self.track(process)
         self.process = process
         self.stdout = stdout

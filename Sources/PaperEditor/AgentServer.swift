@@ -15,14 +15,17 @@ public final class AgentServer {
     public static let editName = "Agent Edit"
 
     public let documents: OpenDocuments
-    public let variations = AgentVariationStore()
+    public let variations: AgentVariationStore
     /// Hook for opening a new document window; overridden in headless unit tests.
     public var openDocument: ((String?, DeviceTemplate?, GalleryItem?) throws -> (id: String, name: String, device: String))?
     /// Called when a tool call begins (`name`) and finishes (`nil`), for live UI indicators.
     public var onActivity: ((String?) -> Void)?
 
-    public init(documents: OpenDocuments = .shared) {
+    public init(documents: OpenDocuments = .shared, variations: AgentVariationStore? = nil) {
         self.documents = documents
+        // Share one variation store for the app's live OpenDocuments so listener restarts
+        // keep existing ViewerDeck variation cards and their Apply buttons working.
+        self.variations = variations ?? (documents === OpenDocuments.shared ? .shared : AgentVariationStore())
     }
 
     // MARK: Messages
@@ -246,19 +249,38 @@ public final class AgentServer {
             package = DocumentPackage(document: doc)
             displayName = name ?? "Untitled"
         }
+        let existingIDs = Set(documents.all.map(\.entry.id))
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("TangoNew-\(UUID().uuidString.prefix(8))")
         let safe = displayName.replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: ":", with: "-")
         let url = folder.appendingPathComponent("\(safe).\(DocumentPackage.fileExtension)")
         defer { try? FileManager.default.removeItem(at: folder) }
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         try package.write(to: url)
+
+        PaperDocument.beginCaptureLoaded()
+        defer { _ = PaperDocument.endCaptureLoaded() }
         _ = try NSDocumentController.shared.duplicateDocument(withContentsOf: url, copying: false, displayName: displayName)
+        let opened = PaperDocument.endCaptureLoaded()
+
         let size = package.document.screen.value(.size).sizeValue
         let deviceName = DeviceTemplate.matching(size)?.name ?? "\(Value.format(size.width)) × \(Value.format(size.height))"
-        if let front = documents.front {
-            return (front.entry.id, front.entry.name, deviceName)
+
+        // Register the newly decoded document's store immediately so the returned id always
+        // points to the new document, never a pre-existing front window waiting on SwiftUI's
+        // next onAppear tick.
+        if let opened {
+            let store = opened.store
+            documents.open(store, name: displayName)
+            documents.bringToFront(store)
+            if let entry = documents.all.first(where: { $0.store === store })?.entry {
+                return (entry.id, entry.name, deviceName)
+            }
         }
-        return ("doc_new", displayName, deviceName)
+        if let newlyRegistered = documents.all.last(where: { !existingIDs.contains($0.entry.id) }) {
+            documents.bringToFront(newlyRegistered.store)
+            return (newlyRegistered.entry.id, newlyRegistered.entry.name, deviceName)
+        }
+        throw AssistantToolbox.Problem("Opened a new document window, but it has not registered yet. Call list_documents before editing.")
     }
 
     /// Builds either the concise default core reference + topic index, specific requested

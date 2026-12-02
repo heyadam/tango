@@ -575,4 +575,220 @@ struct IdeationHarnessTests {
         #expect(child.model == .sonnet)
         #expect(child.effort == .medium)
     }
+
+    // MARK: - PR #35 Review Regression Tests
+
+    @Test func runDynamicCarriesFingerStateAcrossDownMoveUp() throws {
+        // Bug #1: downView -> move -> up must carry held finger state and pending touchUp events.
+        let store = DocumentStore()
+        let toolbox = AssistantToolbox(store: store)
+        let setup = toolbox.call("edit_document", input: ["operations": [
+            ["op": "add_view", "ref": "box", "kind": "view", "name": "Box",
+             "properties": ["x": 50, "y": 50, "width": 100, "height": 100, "fill": "#FF0000"]],
+            ["op": "add_patch", "ref": "drag", "kind": "pan", "view": "box"],
+            ["op": "add_patch", "ref": "touch", "kind": "interaction", "view": "box"],
+            ["op": "connect", "from": "drag", "output": "translation", "to": "box", "input": "position"],
+            // Also drive Box opacity from touch.down (1 while down, 0.25 after up) via a transition
+            // so we verify `.up()` actually lifts the finger too.
+            ["op": "add_patch", "ref": "fade", "kind": "transition", "type": "number", "inputs": ["start": 1.0, "end": 0.4]],
+            ["op": "connect", "from": "touch", "output": "down", "to": "fade", "input": "progress"],
+            ["op": "connect", "from": "fade", "output": "value", "to": "box", "input": "opacity"],
+        ]])
+        #expect(!setup.isError, "\(setup.text)")
+        let boxID = try #require(store.document.screen.children.first { $0.name == "Box" }?.id)
+
+        // Start finger on Box (center 100, 100), move to (220, 260), lift finger, then look.
+        let result = ViewerSnapshot.runDynamic(
+            of: store.document,
+            assets: store.assets,
+            registry: store.runtimeRegistry,
+            steps: [
+                .downView(boxID),
+                .concrete(.move(to: Point2(x: 220, y: 260), seconds: 0.2)),
+                .concrete(.look),
+                .concrete(.up()),
+                .concrete(.look),
+            ]
+        )
+        #expect(result.bitmaps.count == 2)
+        // Finger moved Box via `pan.translation` (+120, +160) and kept the moved position after `.up()`.
+        let boxFrame = try #require(result.frames.first { $0["name"] as? String == "Box" })
+        let movedX = try #require(boxFrame["x"] as? Int)
+        let movedY = try #require(boxFrame["y"] as? Int)
+        #expect(movedX >= 100, "Expected Box x >= 100 after downView+move+up, got \(movedX)")
+        #expect(movedY >= 140, "Expected Box y >= 140 after downView+move+up, got \(movedY)")
+        // And `.up()` actually fired: the second bitmap (after up, opacity 1.0) differs from the
+        // first bitmap (while held down, opacity 0.4).
+        #expect(result.bitmaps[0].tiffRepresentation != result.bitmaps[1].tiffRepresentation)
+    }
+
+    @Test func framesClampsHugeFiniteCoordinatesWithoutCrashing() throws {
+        // Bug #3: finite but huge geometry (1e300) must use Double.whole instead of trapping Int(...).
+        var doc = PaperModel.Document.blank()
+        var huge = Layer.new(.view, name: "Huge")
+        huge.set(.position, .point(Point2(x: 1e300, y: -1e300)))
+        huge.set(.size, .size(Size2(width: 1e300, height: 1e300)))
+        doc.screen.children = [huge]
+        let runtime = Runtime(document: doc)
+        runtime.tick(dt: 0)
+        let frames = ViewerSnapshot.frames(in: runtime.resolved)
+        let entry = try #require(frames.first { $0["name"] as? String == "Huge" })
+        #expect(entry["x"] as? Int != nil)
+        #expect(entry["y"] as? Int != nil)
+        #expect(entry["width"] as? Int != nil)
+        #expect(entry["height"] as? Int != nil)
+    }
+
+    @Test func builtInUndoRedoPreservesRedoStackInSameTurn() async throws {
+        // Bug #4: built-in undo/redo must run outside holdTransaction()/releaseTransaction()
+        // so the redo stack is preserved instead of overwritten by a new "Assistant Edit".
+        let undo = UndoManager()
+        undo.groupsByEvent = false
+        let store = DocumentStore()
+        store.undoManager = undo
+        let transport = FakeTransport()
+        let session = AssistantSession(store: store) { transport }
+
+        await session.send("Add a box, then undo and redo it")
+        undo.beginUndoGrouping()
+        transport.onMessage?([
+            "type": "tool_call", "id": "c1", "name": "edit_document",
+            "input": ["operations": [["op": "add_view", "kind": "view", "name": "Box"]]],
+        ])
+        undo.endUndoGrouping()
+        #expect(store.document.screen.children.map(\.name) == ["Box"])
+        #expect(undo.canUndo)
+
+        // Now undo inside the same assistant turn.
+        transport.onMessage?(["type": "tool_call", "id": "c2", "name": "undo", "input": [:]])
+        let undoResult = try #require(transport.sent("tool_result").first { $0["id"] as? String == "c2" })
+        #expect(undoResult["isError"] as? Bool == false)
+        #expect(store.document.screen.children.isEmpty)
+        #expect(undo.canRedo)
+
+        // Redo immediately in the same turn must succeed and restore Box!
+        transport.onMessage?(["type": "tool_call", "id": "c3", "name": "redo", "input": [:]])
+        let redoResult = try #require(transport.sent("tool_result").first { $0["id"] as? String == "c3" })
+        #expect(redoResult["isError"] as? Bool == false, "\(redoResult)")
+        #expect(store.document.screen.children.map(\.name) == ["Box"])
+    }
+
+    @Test func liveEditSettlesShaderCodeAfterSetScript() throws {
+        // Bug #5: set_script driving a shader's code port must settle arriving shader inputs
+        // immediately during live edits so a following connect succeeds.
+        let store = DocumentStore()
+        let toolbox = AssistantToolbox(store: store)
+        let live = toolbox.beginEdit()
+        let initialJS = """
+        inputs = {};
+        outputs = { code: "" };
+        function evaluate(inputs, outputs) { outputs.code = ""; }
+        """
+        let metal = "struct Inputs { float gain = 1.5; }; float4 shader(Frame frame, Inputs in) { return float4(1, 0, 0, in.gain); }"
+        let updatedJS = """
+        inputs = {};
+        outputs = { code: "" };
+        function evaluate(inputs, outputs) { outputs.code = "\(metal)"; }
+        """
+        let ops: [[String: Any]] = [
+            ["op": "add_view", "ref": "sh", "kind": "shader", "name": "Glow"],
+            ["op": "add_patch", "ref": "src", "kind": "javascript", "script": initialJS],
+            ["op": "connect", "from": "src", "output": "code", "to": "sh", "input": ShaderUse.codePort],
+            ["op": "set_script", "patch": "src", "script": updatedJS],
+            ["op": "add_patch", "ref": "val", "kind": "value", "type": "number", "inputs": ["value": 2.0]],
+            ["op": "connect", "from": "val", "output": "value", "to": "sh", "input": "shader.gain"],
+        ]
+        for op in ops { toolbox.apply(op, to: live) }
+        let result = toolbox.finishEdit(live)
+        #expect(!result.isError, "\(result.text)")
+        #expect(!result.text.contains("errors"), "\(result.text)")
+    }
+
+    @Test func sharedVariationsSurviveAgentServerRestarts() throws {
+        // Bug #6: restarting AgentServer with a shared AgentVariationStore keeps existing
+        // live variations editable and applicable.
+        let documents = OpenDocuments()
+        let primary = DocumentStore()
+        documents.open(primary, name: "Shared")
+        documents.bringToFront(primary)
+        let sharedVariations = AgentVariationStore()
+
+        let server1 = AgentServer(documents: documents, variations: sharedVariations)
+        let created = try call(server1, "create_variation", ["title": "Bold", "document": "Shared"])
+        #expect(!created.isError && created.text.contains("var-1"))
+        _ = try call(server1, "edit_document", [
+            "variation": "var-1",
+            "operations": [["op": "add_view", "kind": "view", "name": "FromServer1"]],
+        ])
+
+        // Simulate listener restart creating a fresh AgentServer backed by the shared store.
+        let server2 = AgentServer(documents: documents, variations: sharedVariations)
+        let applied = try call(server2, "apply_variation", ["variation": "var-1"])
+        #expect(!applied.isError, "\(applied.text)")
+        #expect(primary.document.screen.children.map(\.name) == ["FromServer1"])
+    }
+
+    @Test func stoppedOrClosedPartialEditsAreNotReportedAsDesignerEdits() async throws {
+        // Bug #7: partial edits before Stop / Close must not be reported as designer edits on
+        // the next turn.
+        let store = DocumentStore()
+        let transport = FakeTransport()
+        let session = AssistantSession(store: store) { transport }
+
+        await session.send("Build a card")
+        transport.onMessage?(["type": "tool_start", "useId": "u1", "name": "edit_document"])
+        transport.onMessage?([
+            "type": "tool_item", "useId": "u1", "name": "edit_document",
+            "item": ["op": "add_view", "kind": "view", "name": "PartialCard"],
+        ])
+        #expect(store.document.screen.children.map(\.name) == ["PartialCard"])
+
+        // Stop twice (forces close without a `done` event).
+        session.stop()
+        session.stop()
+        #expect(!session.isWorking)
+
+        // Next turn with no manual edits must NOT claim the designer edited the prototype.
+        await session.send("Keep going")
+        let nextSent = try #require(transport.sent("user").last?["text"] as? String)
+        #expect(!nextSent.contains("edited the prototype"), "Unexpected manual-edit delta: \(nextSent)")
+    }
+
+    @Test func prunedMessagesPreservesUserAttachedPicturesInMergedTurns() throws {
+        // Bug #8: pruning old tool screenshots in Completions/Responses must keep user-attached
+        // reference images even when merged into the same user message.
+        let toolB64 = Data([0xFF, 0xD8, 0xFF, 0x01]).base64EncodedString()
+        let userB64 = Data([0xFF, 0xD8, 0xFF, 0x02]).base64EncodedString()
+
+        let oldToolPic = ChatRequest.pictures([(tool: "view_prototype", data: toolB64, mediaType: "image/jpeg")], shown: true, dialect: .completions)
+        let userMsg = ChatRequest.user(
+            "Match this sketch",
+            pictures: [["label": "Image 1: \"sketch.png\"", "data": userB64, "mediaType": "image/jpeg"]],
+            shown: true,
+            dialect: .completions
+        )
+        let merged = ChatRequest.mergingUser(oldToolPic, with: userMsg, dialect: .completions)
+        let newer1 = ChatRequest.pictures([(tool: "view_prototype", data: toolB64, mediaType: "image/jpeg")], shown: true, dialect: .completions)
+        let newer2 = ChatRequest.pictures([(tool: "view_prototype", data: toolB64, mediaType: "image/jpeg")], shown: true, dialect: .completions)
+
+        let pruned = ChatRequest.prunedMessages([merged, newer1, newer2], keepingToolPictures: 2, dialect: .completions)
+        let parts = try #require(pruned[0]["content"] as? [[String: Any]])
+        // The old tool screenshot is replaced with the omission text...
+        #expect(parts.contains { ($0["text"] as? String) == "[Earlier prototype screenshot omitted]" })
+        // ...while the user-attached sketch image in the exact same merged message stays intact!
+        let remainingImages = parts.filter { $0["type"] as? String == "image_url" }
+        #expect(remainingImages.count == 1)
+        let url = (remainingImages[0]["image_url"] as? [String: Any])?["url"] as? String ?? ""
+        #expect(url.contains(userB64))
+    }
+
+    @Test func nodeCacheRespectsTTLAndCaptureSlotResetsCleanly() throws {
+        // Bug #9: nodeCacheTTL is bounded (not infinite) and clearNodeCache resets it.
+        #expect(ProcessTransport.nodeCacheTTL > 0 && ProcessTransport.nodeCacheTTL <= 120)
+        ProcessTransport.clearNodeCache()
+
+        // Bug #2: PaperDocument capture slot arms and resets cleanly.
+        PaperDocument.beginCaptureLoaded()
+        #expect(PaperDocument.endCaptureLoaded() == nil)
+    }
 }

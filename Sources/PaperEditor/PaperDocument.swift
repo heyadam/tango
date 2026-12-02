@@ -29,12 +29,34 @@ public nonisolated final class PaperDocument: ReferenceFileDocument {
         return store
     }()
 
+    /// Captures the next `PaperDocument` decoded on load (used by MCP `new_document` to
+    /// register the newly opened store synchronously before SwiftUI's `onAppear` runs).
+    private static let captureSlot = Mutex<(active: Bool, document: PaperDocument?)>((false, nil))
+
+    static func beginCaptureLoaded() {
+        captureSlot.withLock { $0 = (true, nil) }
+    }
+
+    @discardableResult
+    static func endCaptureLoaded() -> PaperDocument? {
+        captureSlot.withLock { slot in
+            let found = slot.document
+            slot = (false, nil)
+            return found
+        }
+    }
+
     public init(package: DocumentPackage = DocumentPackage()) {
         latest = Mutex(package)
     }
 
     public init(configuration: ReadConfiguration) throws {
         latest = Mutex(try DocumentPackage(fileWrapper: configuration.file))
+        Self.captureSlot.withLock { slot in
+            if slot.active {
+                slot = (false, self)
+            }
+        }
     }
 
     public func snapshot(contentType: UTType) throws -> DocumentPackage {

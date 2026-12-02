@@ -17,6 +17,10 @@ public final class AgentVariationStore {
         public var errorDescription: String? { message }
     }
 
+    /// Shared variation store across `AgentService` restarts so live ViewerDeck cards keep
+    /// working when the MCP listener toggles off and on.
+    public static let shared = AgentVariationStore()
+
     static let deckOwner = "mcp"
     private var entries: [String: Entry] = [:]
     private var order: [String] = []

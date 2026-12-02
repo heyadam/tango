@@ -43,9 +43,11 @@ struct NodeVersion: Comparable, CustomStringConvertible, Sendable {
 /// the shell's PATH, so Node is looked for on the PATH this process has, then where the
 /// person's login shell says, then where installers and version managers put it.
 extension ProcessTransport {
-    /// Cached Node binary for this launch so new chats and parallel subagents do not
-    /// repeatedly spawn a login shell or `node --version`.
-    private static var cachedNode: URL?
+    /// Cached Node binary from a recent lookup (short TTL so concurrent/burst launches skip
+    /// repeated login-shell probes while Node upgrades via nvm/Homebrew are picked up without
+    /// relaunching the app).
+    private static var cachedNode: (url: URL, checkedAt: TimeInterval)?
+    static var nodeCacheTTL: TimeInterval = 60
 
     static func clearNodeCache() { cachedNode = nil }
 
@@ -54,15 +56,18 @@ extension ProcessTransport {
     /// A Node older than `NodeVersion.minimum` is passed over; if that is all there is, the
     /// error says to update it.
     static func findNode() async throws -> URL {
-        if let cached = cachedNode, FileManager.default.isExecutableFile(atPath: cached.path) {
-            return cached
+        let now = ProcessInfo.processInfo.systemUptime
+        if let cached = cachedNode,
+           now - cached.checkedAt < nodeCacheTTL,
+           FileManager.default.isExecutableFile(atPath: cached.url.path) {
+            return cached.url
         }
         let environment = ProcessInfo.processInfo.environment
         var search = NodeSearch()
         // Started from a shell, the PATH is already the shell's.
         if let found = await search.first(in: pathCandidates(environment["PATH"])) {
             let url = URL(fileURLWithPath: found)
-            cachedNode = url
+            cachedNode = (url, now)
             return url
         }
         // An interactive shell started under a terminal tries to take the terminal over and
@@ -77,7 +82,7 @@ extension ProcessTransport {
                 guard !paths.isEmpty else { continue }
                 if let found = await search.first(in: paths) {
                     let url = URL(fileURLWithPath: found)
-                    cachedNode = url
+                    cachedNode = (url, now)
                     return url
                 }
                 break
@@ -89,7 +94,7 @@ extension ProcessTransport {
         }
         if let found = await search.first(in: fallbacks) {
             let url = URL(fileURLWithPath: found)
-            cachedNode = url
+            cachedNode = (url, now)
             return url
         }
         throw AssistantSetupError(message: search.problem)

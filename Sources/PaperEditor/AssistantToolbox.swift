@@ -573,6 +573,11 @@ public struct AssistantToolbox {
     // MARK: Undoing
 
     private func step(back: Bool) -> AssistantToolResult {
+        guard store.transactionHolders == 0 else {
+            let verb = back ? "undo" : "redo"
+            let text = "Cannot \(verb) while another edit transaction is in progress."
+            return AssistantToolResult(text: text, isError: true, summary: text)
+        }
         guard let manager = store.undoManager, back ? manager.canUndo : manager.canRedo else {
             let text = back ? "Nothing to undo." : "Nothing to redo."
             return AssistantToolResult(text: text, isError: true, summary: text)
@@ -647,12 +652,10 @@ public struct AssistantToolbox {
         let screen = live.batch.screen
         do {
             try perform(operation, live.batch)
-            // Code cabled into a shader view declares inputs of its own. Only ops that can
-            // introduce or alter shader code cables need a trial tick.
-            if let op = operation["op"] as? String,
-               ["add_view", "set_shader", "connect", "disconnect", "set_inputs"].contains(op) {
-                store.settleArrivingShaderCode()
-            }
+            // Code cabled into a shader view declares inputs of its own; settleArrivingShaderCode
+            // already returns immediately in O(cables) when no shader code port is cabled, so
+            // running it after every op catches script/type/component/template/duplicate edits too.
+            store.settleArrivingShaderCode()
         } catch let problem as Problem {
             store.restore(before)
             live.batch.screen = screen
