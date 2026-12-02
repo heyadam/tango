@@ -87,6 +87,24 @@ jobs:
             --title "Tango $V" --generate-notes --draft \
             --target "$GITHUB_SHA"
 
+      # Sparkle's feed: the app reads appcast.xml from the newest published release, so
+      # publishing the draft is what offers the update. Its notes are the draft's generated
+      # ones; edit the draft's notes before publishing and the appcast keeps the first ones
+      # (the full notes link goes to the release page either way).
+      - name: Sign the update and attach the appcast
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SPARKLE_ED_PRIVATE_KEY: ${{ secrets.SPARKLE_ED_PRIVATE_KEY }}
+        run: |
+          V="${VERSION#v}"
+          if [[ -z "$SPARKLE_ED_PRIVATE_KEY" ]]; then
+            echo "::error::No SPARKLE_ED_PRIVATE_KEY secret, so this release has no appcast and installed copies will not see it. See RELEASING.md."
+            exit 1
+          fi
+          gh release view "v$V" --json body --jq .body > "$RUNNER_TEMP/notes.md"
+          printf '%s' "$SPARKLE_ED_PRIVATE_KEY" | scripts/appcast.sh "$V" "$RUNNER_TEMP/notes.md"
+          gh release upload "v$V" build/release/appcast.xml --clobber
+
       - name: Clean up
         if: always()
         run: |

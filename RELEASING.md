@@ -6,7 +6,7 @@ A release is a signed, notarized `Tango-<version>.dmg` on a GitHub release. Peop
 git tag v0.2 && git push origin v0.2     # CI builds it and makes a draft release
 ```
 
-Review the draft on GitHub (notes are generated from the commits), then Publish. The Actions tab can also run **Release** by hand with a version, for a build from any branch.
+Review the draft on GitHub (notes are generated from the commits), then Publish. Publishing is also what offers the update to everyone running Tango: the draft carries `appcast.xml`, and the app reads the appcast of the newest published release (see "Updates" below). The Actions tab can also run **Release** by hand with a version, for a build from any branch.
 
 `scripts/release.sh <version>` is what CI runs, and runs the same on this Mac. It archives a Release build, exports it signed with Developer ID (hardened runtime, with the camera, microphone and location entitlements in `App/Tango.entitlements`), notarizes the app (as a zip) and staples its ticket to it, so a copy dragged out of the DMG opens offline, then puts it in a DMG with an Applications link, signs the DMG, notarizes it, staples the ticket, and checks both with Gatekeeper. It signs with one certificate named by its SHA-1 hash: the Developer ID Application certificate of `TEAM_ID` (or the only one in the keychain); with several, it stops and lists them, and `SIGN_IDENTITY=<hash>` picks one. The output is in `build/release/`. The version is what you pass; the build number is the commit count, so each release is higher than the last.
 
@@ -49,16 +49,48 @@ Settings > Secrets and variables > Actions > New repository secret, or with `gh`
 | `NOTARY_KEY_ID` | the API key's Key ID |
 | `NOTARY_ISSUER` | the Issuer ID |
 
+| `SPARKLE_ED_PRIVATE_KEY` | the update key (step 4) |
+
 CI imports the certificate into a keychain of its own for the run and deletes it afterwards.
+
+### 4. The update key
+
+Updates inside the app are Sparkle's, and Sparkle installs only an update signed with this key (on top of Apple's notarization). Make it once, after any build has fetched the Sparkle package (`./build-debug.sh` does):
+
+```bash
+build/SourcePackages/artifacts/sparkle/Sparkle/bin/generate_keys --account tango
+```
+
+It keeps the private key in your login keychain and prints the public one. Put the public key in `project.yml` as `SPARKLE_PUBLIC_KEY` (it is public; commit it). Then export the private key for CI and for safe keeping:
+
+```bash
+build/SourcePackages/artifacts/sparkle/Sparkle/bin/generate_keys --account tango -x sparkle-key.txt
+gh secret set SPARKLE_ED_PRIVATE_KEY < sparkle-key.txt
+```
+
+Keep `sparkle-key.txt` in a password manager and delete it. **Never lose it and never change it:** every copy of Tango out there trusts only this key, so without it they can no longer update and everyone has to download a new DMG by hand.
 
 ## Releasing from this Mac
 
 ```bash
 NOTARY_PROFILE=tango scripts/release.sh 0.2
 gh release create v0.2 build/release/Tango-0.2.dmg build/release/Tango-0.2.dmg.sha256 --generate-notes --draft
+gh release view v0.2 --json body --jq .body > build/release/notes.md
+SPARKLE_KEYCHAIN=1 scripts/appcast.sh 0.2 build/release/notes.md
+gh release upload v0.2 build/release/appcast.xml
 ```
 
 `SKIP_NOTARIZE=1` stops after signing (to check the signing quickly). `UNSIGNED=1` needs no Apple account at all: an ad hoc build in a DMG, which other Macs will refuse to open without right-click > Open.
+
+## Updates
+
+The app has Sparkle's "Check for Updates…" in the tango menu, and checks by itself once a day (`App/Updates.swift`). Its feed (`SUFeedURL` in `project.yml`) is `https://github.com/heyadam/tango/releases/latest/download/appcast.xml`: GitHub sends that address to the `appcast.xml` of the newest release that is published and not a pre-release. So a draft offers nothing until it is published, and a release marked pre-release is never offered.
+
+`scripts/appcast.sh` writes that appcast after `scripts/release.sh`: one item, the DMG, with its EdDSA signature, the build number (the commit count, which is what Sparkle compares), the version, the minimum macOS, and the draft's generated notes in Markdown. Edit the notes on the draft after CI made it and the appcast keeps the first ones; its "full release notes" link goes to the release page, which has the edited ones.
+
+The updater is off in Debug builds (they are all build 1, so every release would look newer) and in a build without `SPARKLE_PUBLIC_KEY`; `scripts/release.sh` refuses to make a release without the key. Updating works only from the first release that has Sparkle in it: anyone on an earlier one downloads the DMG once more by hand.
+
+To check a release before people get it: install the previous release, publish the new one, and choose Check for Updates….
 
 ## When it goes wrong
 
@@ -66,9 +98,10 @@ gh release create v0.2 build/release/Tango-0.2.dmg build/release/Tango-0.2.dmg.s
 - **"No Developer ID Application certificate in the keychain."** The certificate is missing, or only its public half is there (the private key must be under it in Keychain Access), or it is not `TEAM_ID`'s.
 - **"More than one Developer ID Application certificate matches."** A renewed certificate beside the old one, or another team's. Set `SIGN_IDENTITY` to the hash of the one to use (the script lists them), or `TEAM_ID`.
 - **CI: "No Xcode 27 on this runner."** The runner image has not got the Xcode the project needs. Change `runs-on`, or run the script on this Mac.
+- **"No SPARKLE_PUBLIC_KEY in project.yml"** or **"No SPARKLE_ED_PRIVATE_KEY secret".** Step 4 of the setup.
+- **Check for Updates says the update is improperly signed.** The appcast was signed with a different key from the one in the installed app. Sign it with the original key; never make a new one.
 - **The camera, microphone or location never asks.** The hardened runtime blocks them without the entitlement; the script checks that the entitlements survived signing.
 
 ## Not yet
 
-- Updates inside the app (Sparkle, with an appcast on the releases). Until then people download each new DMG.
 - A DMG window background. (The app icon is `Icon/Tango.icon`.)

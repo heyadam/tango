@@ -69,6 +69,12 @@
 	<string>A prototype you are running reacts to how loud it is, or listens to what you say.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
 	<string>A prototype you are running turns what you say into text, on this Mac.</string>
+	<key>SUEnableAutomaticChecks</key>
+	<true/>
+	<key>SUFeedURL</key>
+	<string>https://github.com/heyadam/tango/releases/latest/download/appcast.xml</string>
+	<key>SUPublicEDKey</key>
+	<string>$(SPARKLE_PUBLIC_KEY)</string>
 	<key>UTExportedTypeDeclarations</key>
 	<array>
 		<dict>
