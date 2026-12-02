@@ -26,6 +26,21 @@ import PaperModel
         return image
     }
 
+    /// A sidebar dragged shut leaves the switch with nothing chosen, so choosing the agent
+    /// (the half it was on) opens it again.
+    @Test func theSidebarSwitchReopensAHiddenSidebar() {
+        let store = cardStore()
+        store.sidebarMode = .assistant
+        store.showsSidebar = false
+        #expect(store.sidebarSwitch == nil)
+        store.sidebarSwitch = .assistant
+        #expect(store.showsSidebar && store.sidebarMode == .assistant)
+        store.showsSidebar = false
+        store.sidebarSwitch = .views
+        #expect(store.showsSidebar && store.sidebarMode == .views)
+        #expect(store.sidebarSwitch == .views)
+    }
+
     @Test func addingTheSelectionHoldsItAndOpensTheAssistant() throws {
         let store = cardStore()
         let card = try #require(store.document.screen.flattened.first { $0.name == "Card" })

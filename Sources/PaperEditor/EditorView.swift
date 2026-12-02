@@ -118,9 +118,9 @@ public struct EditorView: View {
             .navigationSplitViewColumnWidth(min: 240, ideal: 300, max: 520)
             .toolbar {
                 ToolbarItem {
-                    Picker("Sidebar", selection: $store.sidebarMode) {
-                        Label("Views", systemImage: "square.3.layers.3d").tag(SidebarMode.views)
-                        Label("Agent", systemImage: "sparkles").tag(SidebarMode.assistant)
+                    Picker("Sidebar", selection: $store.sidebarSwitch) {
+                        Label("Views", systemImage: "square.3.layers.3d").tag(SidebarMode?.some(.views))
+                        Label("Agent", systemImage: "sparkles").tag(SidebarMode?.some(.assistant))
                     }
                     .pickerStyle(.segmented)
                     .labelStyle(.iconOnly)

@@ -18,6 +18,17 @@ extension DocumentStore {
         }
     }
 
+    /// What the sidebar's Views/Agent switch shows: nothing chosen while the sidebar is
+    /// hidden (dragged shut, or the window's own toggle), so either half opens it again.
+    public var sidebarSwitch: SidebarMode? {
+        get { showsSidebar ? sidebarMode : nil }
+        set {
+            guard let newValue else { return }
+            sidebarMode = newValue
+            showsSidebar = true
+        }
+    }
+
     /// Points the assistant at views and patches (the selection when none are given) for
     /// the next message, and opens its panel. A view's patch counts as the view.
     public func addToAssistant(_ nodes: Set<NodeID>? = nil) {

@@ -247,7 +247,10 @@ struct AssistantComposer: View {
             .menuStyle(.button)
             .buttonStyle(.plain)
             .menuIndicator(.hidden)
-            .fixedSize()
+            // The one control that gives way: a long model name ends in "…" so the sidebar
+            // narrows to the same minimum with the agent as with the views.
+            .fixedSize(horizontal: false, vertical: true)
+            .layoutPriority(-1)
             .help("Who answers. Changing the model starts a new chat.")
 
             if AssistantSettings.thinks(session.model, openRouterModels: AssistantSettings.catalog(in: openRouterModels)) {
@@ -417,7 +420,7 @@ struct AssistantComposer: View {
     private func menuLabel(_ title: String) -> some View {
         AssistantMenuPill {
             HStack(spacing: 3) {
-                Text(title).lineLimit(1)
+                Text(title).lineLimit(1).truncationMode(.tail)
                 Image(systemName: "chevron.down")
                     .font(.system(size: 8, weight: .semibold))
                     .opacity(0.75)
