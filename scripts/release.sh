@@ -146,6 +146,9 @@ EOF
     grep -q "$entitlement" <<<"$ENTITLEMENTS" \
       || { echo "The app lost its $entitlement entitlement" >&2; exit 1; }
   done
+  # Without it the updater stays off and this copy never sees another release.
+  [[ -n "$(/usr/libexec/PlistBuddy -c 'Print :SUPublicEDKey' "$APP/Contents/Info.plist" 2>/dev/null || true)" ]] \
+    || { echo "No SPARKLE_PUBLIC_KEY in project.yml, so the app could not update itself. See RELEASING.md." >&2; exit 1; }
 fi
 
 if [[ -z "${SKIP_NOTARIZE:-}" ]]; then

@@ -29,6 +29,16 @@ jobs:
         with:
           fetch-depth: 0   # the build number is the commit count
 
+      # Checked before anything is built or drafted, so a run that stops here can simply be re-run.
+      - name: Check the update key is set
+        env:
+          SPARKLE_ED_PRIVATE_KEY: ${{ secrets.SPARKLE_ED_PRIVATE_KEY }}
+        run: |
+          if [[ -z "$SPARKLE_ED_PRIVATE_KEY" ]]; then
+            echo "::error::No SPARKLE_ED_PRIVATE_KEY secret, so this release would have no appcast and installed copies would not see it. See RELEASING.md."
+            exit 1
+          fi
+
       - name: Pick Xcode 27
         run: |
           XCODE="$(ls -d /Applications/Xcode_27*.app 2>/dev/null | grep -v beta | sort -V | tail -1)"
@@ -77,14 +87,30 @@ jobs:
           NOTARY_ISSUER: ${{ secrets.NOTARY_ISSUER }}
         run: scripts/release.sh "$VERSION"
 
+      # Sparkle's feed: the app reads appcast.xml from the newest published release, so
+      # publishing the draft is what offers the update. The appcast is made and checked
+      # (signature against the app's key, build above the live one) before the draft exists,
+      # so no draft can be published without one. Its notes are the generated ones; edit the
+      # draft's notes before publishing and the appcast keeps these (its full notes link goes
+      # to the release page either way).
+      - name: Sign the update and write the appcast
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SPARKLE_ED_PRIVATE_KEY: ${{ secrets.SPARKLE_ED_PRIVATE_KEY }}
+        run: |
+          V="${VERSION#v}"
+          gh api "repos/$GITHUB_REPOSITORY/releases/generate-notes" \
+            -f tag_name="v$V" -f target_commitish="$GITHUB_SHA" --jq .body > build/release/notes.md
+          printf '%s' "$SPARKLE_ED_PRIVATE_KEY" | scripts/appcast.sh "$V" build/release/notes.md
+
       - name: Draft the GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           V="${VERSION#v}"
           gh release create "v$V" \
-            "build/release/Tango-$V.dmg" "build/release/Tango-$V.dmg.sha256" \
-            --title "Tango $V" --generate-notes --draft \
+            "build/release/Tango-$V.dmg" "build/release/Tango-$V.dmg.sha256" build/release/appcast.xml \
+            --title "Tango $V" --notes-file build/release/notes.md --draft \
             --target "$GITHUB_SHA"
 
       - name: Clean up
