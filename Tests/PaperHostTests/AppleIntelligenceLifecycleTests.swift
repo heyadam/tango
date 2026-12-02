@@ -86,7 +86,7 @@ import PaperModel
         var request = AIRequest(task: .object, model: AIRequest.onDevice, prompt: "", fields: "title: text")
         request.picture = "nowhere"
         apple.handle(request)
-        let expected = AppleIntelligence.unavailable ?? "The picture in Image could not be found."
+        let expected = AppleIntelligence.unavailable ?? AppleIntelligence.missingPicture("Image")
         #expect(updates == [.failed(expected)])
         #expect(!apple.isBusy)
     }

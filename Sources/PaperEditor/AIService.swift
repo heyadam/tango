@@ -138,6 +138,10 @@ final class AIService {
     private var waiting: Set<UUID> = []
     /// Of those, the ones that will record.
     private var recordings: Set<UUID> = []
+    /// The model each recording started with. Its stop is heard by that one whatever the
+    /// stop says: one started on the device skipped the key question, so what it heard must
+    /// never go to the cloud.
+    private var recordingModels: [UUID: String] = [:]
     /// What waits on the key question while it is up, by provider: one question for all.
     private var asking: [AIProvider: [(Bool) -> Void]] = [:]
     private var tasks: [UUID: Task<Void, Never>] = [:]
@@ -171,6 +175,9 @@ final class AIService {
                 deliver(request.id, .failed("Transcribe runs on OpenAI models or \(AIRequest.onDevice) only."))
             }
         case .send:
+            // A request that could never go out fails before the key question: a "no" to
+            // it would hold for every request after it.
+            if let missing = missingPicture(request) { return deliver(request.id, .failed(missing)) }
             permitted(request.provider, request.id) { [weak self] in self?.start(request) }
         }
     }
@@ -218,6 +225,7 @@ final class AIService {
         apple.cancel(id)
         waiting.remove(id)
         recordings.remove(id)
+        recordingModels[id] = nil
         tasks.removeValue(forKey: id)?.cancel()
         players.removeValue(forKey: id)?.stop()
         playerEnds[id] = nil
@@ -230,12 +238,12 @@ final class AIService {
     /// Runs `go` once the provider's key is there and the person allowed the prototype to use it.
     private func permitted(_ provider: AIProvider, _ id: UUID, _ next: @escaping () -> Void) {
         guard keys.hasKey(for: provider) else {
-            recordings.remove(id)
+            forgetRecording(id)
             deliver(id, .failed("Add your \(provider.name) API key in Settings (Command-comma) to use this patch."))
             return
         }
         if refused.contains(provider) {
-            recordings.remove(id)
+            forgetRecording(id)
             deliver(id, .failed("This prototype was not allowed to use your \(provider.name) key."))
             return
         }
@@ -248,6 +256,7 @@ final class AIService {
             if yes {
                 go()
             } else if self.waiting.remove(id) != nil {
+                self.forgetRecording(id)
                 self.deliver(id, .failed("This prototype was not allowed to use your \(provider.name) key."))
             }
         }
@@ -281,6 +290,8 @@ final class AIService {
         switch request.task {
         case .text:
             let picture = request.picture.isEmpty ? nil : self.picture(request.picture).flatMap(Self.jpeg)
+            // Gone while the person was asked: checked again.
+            if let missing = missingPicture(request, found: picture != nil) { return deliver(id, .failed(missing)) }
             let history = request.conversation.map { turn in
                 (turn, turn.picture.isEmpty ? nil : self.picture(turn.picture).flatMap(Self.jpeg))
             }
@@ -314,6 +325,7 @@ final class AIService {
 
         case .image:
             let reference = request.picture.isEmpty ? nil : self.picture(request.picture).flatMap(Self.png)
+            if let missing = missingPicture(request, found: reference != nil) { return deliver(id, .failed(missing)) }
             let urlRequest = Self.imageRequest(request, key: key, reference: reference)
             let send = self.send
             tasks[id] = Task { [weak self] in
@@ -364,6 +376,21 @@ final class AIService {
         }
     }
 
+    /// Why `request` cannot go out for want of the picture it names, or nil. Text needs it
+    /// only when it is all there is to ask about (as on the device: rather than a question
+    /// of "…" sent without it); an image to change needs it always, since changing a picture
+    /// is not making a new one, and the person's credit would buy one they did not ask for.
+    private func missingPicture(_ request: AIRequest, found: Bool? = nil) -> String? {
+        guard !request.picture.isEmpty else { return nil }
+        switch request.task {
+        case .text where request.prompt.isEmpty: break
+        case .image: break
+        default: return nil
+        }
+        if found ?? (picture(request.picture) != nil) { return nil }
+        return AppleIntelligence.missingPicture(request.task == .image ? "Reference" : "Image")
+    }
+
     // MARK: Speech
 
     /// Tells the runtime when a voice has finished.
@@ -412,6 +439,7 @@ final class AIService {
             return
         }
         recordings.insert(id)
+        recordingModels[id] = request.model
         // On-device transcription needs no key, only the microphone.
         let provider: AIProvider? = request.provider == .apple ? nil : .openAI
         let listen = { (next: @escaping () -> Void) in
@@ -425,6 +453,7 @@ final class AIService {
                     // Let go while the prompt was up: nothing is recorded.
                     guard self.waiting.remove(id) != nil else { return }
                     guard granted else {
+                        self.forgetRecording(id)
                         self.deliver(id, .failed("tango may not use the microphone. Allow it in System Settings > Privacy & Security > Microphone."))
                         return
                     }
@@ -434,6 +463,7 @@ final class AIService {
                         AVEncoderAudioQualityKey: AVAudioQuality.medium.rawValue,
                     ]
                     guard let recorder = try? AVAudioRecorder(url: file, settings: settings), recorder.record() else {
+                        self.forgetRecording(id)
                         self.deliver(id, .failed("The microphone could not start recording."))
                         return
                     }
@@ -444,8 +474,16 @@ final class AIService {
         }
     }
 
-    private func stopRecording(_ request: AIRequest) {
-        let id = request.id
+    /// A recording that will not start: nothing is kept for it.
+    private func forgetRecording(_ id: UUID) {
+        recordings.remove(id)
+        recordingModels[id] = nil
+    }
+
+    private func stopRecording(_ asked: AIRequest) {
+        let id = asked.id
+        var request = asked
+        if let started = recordingModels.removeValue(forKey: id) { request.model = started }
         recordings.remove(id)
         guard let recorder = recorders.removeValue(forKey: id) else {
             // Let go before the recording started (a prompt was up): nothing was heard.

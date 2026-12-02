@@ -160,6 +160,29 @@ extension AIRequest {
         ("Chinese", "zh-Hans"), ("Chinese (Traditional)", "zh-Hant"), ("Vietnamese", "vi"), ("Thai", "th"),
         ("Indonesian", "id"),
     ]
+    /// The model a Model input names, as a request should carry it: trimmed (a cabled field
+    /// often ends in a newline, and a leading space would send a Claude model to OpenAI),
+    /// the patch's default when empty, and the short names a person types (`sonnet`,
+    /// `Claude Haiku`, `apple`, `on-device`) as the ids they stand for.
+    public static func model(_ named: String, default fallback: String) -> String {
+        let trimmed = named.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.isEmpty { return fallback }
+        let key = trimmed.lowercased().replacingOccurrences(of: " ", with: "-").replacingOccurrences(of: "_", with: "-")
+        switch key {
+        case "opus", "claude-opus", "claude": return claudeOpus
+        case "sonnet", "claude-sonnet": return claudeSonnet
+        case "haiku", "claude-haiku": return claudeHaiku
+        case "apple", "on-device", "ondevice", "apple-intelligence", "apple-on-device", "foundation-models": return onDevice
+        default: return trimmed
+        }
+    }
+
+    /// How many requests to Claude or OpenAI one AI patch sends in a frame, over all the
+    /// rows of its loop, recordings to be transcribed included. The rest fail with
+    /// `tooManyAtOnce`.
+    public static let mostSentAtOnce = 16
+    public static let tooManyAtOnce = "Only \(mostSentAtOnce) items of a loop are sent to Claude or OpenAI at once, so one tap cannot spend much of your credit. Send the rest in smaller loops, or use \(onDevice)."
+
     /// What Translate's From says to detect the language.
     public static let detect = "Detect"
 
@@ -414,6 +437,11 @@ struct AIState {
     var asked: AITurn?
     var partial = ""
     var recordingWanted = false
+    /// The model a recording started with, which hears it to the end: a Model that changes
+    /// while Record is held must not send what was heard on the device to the cloud.
+    var recordingModel = ""
+    /// Row 0 only: an input was an empty loop last frame, so a list emptied stops once.
+    var emptied = false
     var playing: UUID?
     /// A recording that was let go and is being transcribed, while a new one may record.
     var transcribing: UUID?
@@ -432,6 +460,9 @@ extension Runtime {
             if let slot = ports.firstIndex(of: name), slot < row.count { row[slot] = value }
         }
 
+        /// The Model input in `slot`, as `AIRequest.model` reads it.
+        func model(_ slot: Int, _ fallback: String) -> String { AIRequest.model(text(slot), default: fallback) }
+
         switch task {
         case .text:
             let ports = ["text", "loading", "done", "failed", "error", "conversation"]
@@ -444,7 +475,7 @@ extension Runtime {
                 set("conversation", .array(turns.map(\.value)), in: ports)
             }
             if pulse(7) {
-                if let pending = state.pending { send(AIRequest(id: pending, task: .text, phase: .cancel, model: text(2))) }
+                if let pending = state.pending { send(AIRequest(id: pending, task: .text, phase: .cancel, model: model(2, AIRequest.textModels[0]))) }
                 state = AIState()
                 set("text", .text(""), in: ports)
                 set("loading", .bool(false), in: ports)
@@ -455,8 +486,10 @@ extension Runtime {
             // before its first word, the question stays without one (an empty answer is
             // left out, as the APIs refuse an empty turn).
             if pulse(8), let pending = state.pending {
-                send(AIRequest(id: pending, task: .text, phase: .cancel, model: text(2)))
-                if let asked = state.asked, inputs.count > 6 ? inputs[6].boolValue : true {
+                send(AIRequest(id: pending, task: .text, phase: .cancel, model: model(2, AIRequest.textModels[0])))
+                // Kept whether or not Remember is on, so Conversation goes on showing the
+                // exchange; with it off, the next Send starts over before asking.
+                if let asked = state.asked {
                     state.conversation.append(asked)
                     if !state.partial.isEmpty { state.conversation.append(AITurn(.assistant, state.partial)) }
                 }
@@ -468,11 +501,11 @@ extension Runtime {
             }
             let prompt = text(0), picture = text(4)
             if pulse(5), !prompt.isEmpty || !picture.isEmpty {
-                if let pending = state.pending { send(AIRequest(id: pending, task: .text, phase: .cancel, model: text(2))) }
+                if let pending = state.pending { send(AIRequest(id: pending, task: .text, phase: .cancel, model: model(2, AIRequest.textModels[0]))) }
                 let remembers = inputs.count > 6 ? inputs[6].boolValue : true
                 if !remembers { state.conversation = [] }
                 let request = AIRequest(
-                    task: .text, model: text(2), prompt: prompt, instructions: text(1), effort: text(3),
+                    task: .text, model: model(2, AIRequest.textModels[0]), prompt: prompt, instructions: text(1), effort: text(3),
                     picture: picture, conversation: state.conversation
                 )
                 state.pending = request.id
@@ -494,7 +527,8 @@ extension Runtime {
                         state.partial = answer
                         set("text", .text(answer), in: ports)
                         // An empty answer is left out: the API refuses an empty turn.
-                        if let asked = state.asked, !answer.isEmpty, inputs.count > 6 ? inputs[6].boolValue : true {
+                        // Kept with Remember off too, as for Stop.
+                        if let asked = state.asked, !answer.isEmpty {
                             state.conversation += [asked, AITurn(.assistant, answer)]
                         }
                         state.asked = nil
@@ -518,9 +552,9 @@ extension Runtime {
         case .image:
             let ports = ["image", "loading", "done", "failed", "error"]
             if pulse(4), !text(0).isEmpty {
-                if let pending = state.pending { send(AIRequest(id: pending, task: .image, phase: .cancel, model: text(1))) }
+                if let pending = state.pending { send(AIRequest(id: pending, task: .image, phase: .cancel, model: model(1, AIRequest.imageModels[0]))) }
                 let size = AIRequest.sizes.first { $0.name == text(2) }?.value ?? ""
-                let request = AIRequest(task: .image, model: text(1), prompt: text(0), picture: text(3), size: size)
+                let request = AIRequest(task: .image, model: model(1, AIRequest.imageModels[0]), prompt: text(0), picture: text(3), size: size)
                 state.pending = request.id
                 set("loading", .bool(true), in: ports)
                 set("error", .text(""), in: ports)
@@ -549,7 +583,7 @@ extension Runtime {
             let ports = ["speaking", "loading", "done", "failed", "error"]
             func stop() {
                 for id in Set([state.pending, state.playing].compactMap({ $0 })) {
-                    send(AIRequest(id: id, task: .speech, phase: .cancel, model: text(3)))
+                    send(AIRequest(id: id, task: .speech, phase: .cancel, model: model(3, AIRequest.speechModels[0])))
                 }
                 state.pending = nil
                 state.playing = nil
@@ -559,7 +593,7 @@ extension Runtime {
             if pulse(5) { stop() }
             if pulse(4), !text(0).isEmpty {
                 stop()
-                let request = AIRequest(task: .speech, model: text(3), prompt: text(0), instructions: text(2), voice: text(1))
+                let request = AIRequest(task: .speech, model: model(3, AIRequest.speechModels[0]), prompt: text(0), instructions: text(2), voice: text(1))
                 state.pending = request.id
                 state.playing = request.id
                 set("loading", .bool(true), in: ports)
@@ -595,16 +629,17 @@ extension Runtime {
             let ports = ["text", "recording", "loading", "done", "failed", "error"]
             let wanted = inputs.first?.boolValue ?? false
             if wanted, !state.recordingWanted {
-                if let pending = state.pending { send(AIRequest(id: pending, task: .transcription, phase: .cancel, model: text(1))) }
-                let request = AIRequest(task: .transcription, phase: .startRecording, model: text(1))
+                if let pending = state.pending { send(AIRequest(id: pending, task: .transcription, phase: .cancel, model: state.recordingModel)) }
+                let request = AIRequest(task: .transcription, phase: .startRecording, model: model(1, AIRequest.transcriptionModels[0]))
                 state.pending = request.id
+                state.recordingModel = request.model
                 set("error", .text(""), in: ports)
                 send(request)
             } else if !wanted, state.recordingWanted, let pending = state.pending {
                 set("loading", .bool(true), in: ports)
-                send(AIRequest(id: pending, task: .transcription, phase: .stopRecording, model: text(1)))
+                send(AIRequest(id: pending, task: .transcription, phase: .stopRecording, model: state.recordingModel))
                 // Recording again before this is heard does not lose it.
-                if let older = state.transcribing { send(AIRequest(id: older, task: .transcription, phase: .cancel, model: text(1))) }
+                if let older = state.transcribing { send(AIRequest(id: older, task: .transcription, phase: .cancel, model: state.recordingModel)) }
                 state.transcribing = pending
                 state.pending = nil
             }
@@ -640,8 +675,8 @@ extension Runtime {
             let ports = ["object", "loading", "done", "failed", "error"]
             let prompt = text(0), picture = text(4)
             if pulse(5), !prompt.isEmpty || !picture.isEmpty {
-                if let pending = state.pending { send(AIRequest(id: pending, task: .object, phase: .cancel, model: text(3))) }
-                let request = AIRequest(task: .object, model: text(3), prompt: prompt, instructions: text(1), picture: picture, fields: text(2))
+                if let pending = state.pending { send(AIRequest(id: pending, task: .object, phase: .cancel, model: model(3, AIRequest.objectModels[0]))) }
+                let request = AIRequest(task: .object, model: model(3, AIRequest.objectModels[0]), prompt: prompt, instructions: text(1), picture: picture, fields: text(2))
                 state.pending = request.id
                 // A new answer starts empty, as Generate Text's does: what was made for the
                 // last prompt is not shown as if it were this one's.

@@ -172,4 +172,54 @@ import PaperModel
         let translated = host.runtime.outputValue(PortRef(node: ai, port: "text"))?.textValue ?? ""
         #expect(translated.lowercased().contains("buen"), "\(translated)")
     }
+
+    /// A long chat is cut from its oldest end, a whole exchange at a time, so it always
+    /// starts with a question.
+    @Test func theOldestExchangeGoesFirst() {
+        let chat = [AITurn(.user, "1"), AITurn(.assistant, "a"), AITurn(.user, "2"), AITurn(.user, "3"), AITurn(.assistant, "c")]
+        #expect(AppleIntelligence.withoutOldestExchange(chat) == Array(chat[2...]))
+        #expect(AppleIntelligence.withoutOldestExchange(Array(chat[2...])) == Array(chat[3...]))
+        #expect(AppleIntelligence.withoutOldestExchange([AITurn(.assistant, "x"), AITurn(.user, "y")]) == [AITurn(.user, "y")])
+        #expect(AppleIntelligence.withoutOldestExchange([]).isEmpty)
+        // Where a cut may fall, and the newer half when an answer outgrew the context.
+        #expect(AppleIntelligence.exchangeStarts(chat) == [2, 3])
+        #expect(AppleIntelligence.laterHalf(chat) == Array(chat[2...]))
+        #expect(AppleIntelligence.laterHalf([AITurn(.user, "1"), AITurn(.assistant, "a")]).isEmpty)
+    }
+
+    /// A chat far past the on-device model's context is cut to fit rather than failing;
+    /// one that fits is sent whole.
+    @Test(.enabled(if: modelIsHere, "Apple Intelligence is not on in this Mac"))
+    func aChatTooLongForTheDeviceIsCutToFit() async {
+        let long = String(repeating: "The quick brown fox jumps over the lazy dog. ", count: 60)
+        var chat: [AITurn] = []
+        for index in 0..<40 { chat += [AITurn(.user, "\(index): \(long)"), AITurn(.assistant, long)] }
+        let fitted = await AppleIntelligence.fitting(chat, instructions: "Be brief.", prompt: "And now?")
+        #expect(!fitted.isEmpty && fitted.count < chat.count)
+        #expect(fitted.first?.role == .user)
+        #expect(Array(chat.suffix(fitted.count)) == fitted)
+        // Searched, not walked: one exchange more than was kept does not fit.
+        let longer = Array(chat.suffix(fitted.count + 2))
+        #expect(await AppleIntelligence.fitting(longer, instructions: "Be brief.", prompt: "And now?") == fitted)
+        let short = [AITurn(.user, "Hi"), AITurn(.assistant, "Hello")]
+        #expect(await AppleIntelligence.fitting(short, instructions: "", prompt: "Bye") == short)
+    }
+
+    @Test(.enabled(if: modelIsHere, "Apple Intelligence is not on in this Mac"))
+    func aLongOnDeviceChatStillAnswers() async throws {
+        let long = String(repeating: "The quick brown fox jumps over the lazy dog. ", count: 60)
+        let apple = AppleIntelligence()
+        var updates: [AIUpdate] = []
+        apple.deliver = { _, update in updates.append(update) }
+        var chat: [AITurn] = []
+        for _ in 0..<20 { chat += [AITurn(.user, long), AITurn(.assistant, long)] }
+        apple.handle(AIRequest(task: .text, model: AIRequest.onDevice, prompt: "Say yes.", conversation: chat))
+        let deadline = Date().addingTimeInterval(60)
+        while Date() < deadline, apple.isBusy { try await Task.sleep(for: .milliseconds(50)) }
+        guard case let .finished(text, _)? = updates.last else {
+            Issue.record("\(updates.last.map { "\($0)" } ?? "nothing")")
+            return
+        }
+        #expect(!text.isEmpty)
+    }
 }
