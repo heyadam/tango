@@ -53,7 +53,9 @@ public struct ColorValue: Codable, Hashable, Sendable {
     public init?(hex: String) {
         var text = hex.trimmingCharacters(in: .whitespaces)
         if text.hasPrefix("#") { text.removeFirst() }
-        guard text.count == 6 || text.count == 8, let raw = UInt64(text, radix: 16) else { return nil }
+        // Every character a digit: `UInt64(_:radix:)` alone would take a sign, as in `#+FFFFF`.
+        guard text.count == 6 || text.count == 8, text.allSatisfy(\.isHexDigit),
+              let raw = UInt64(text, radix: 16) else { return nil }
         let hasAlpha = text.count == 8
         let r = Double((raw >> (hasAlpha ? 24 : 16)) & 0xFF) / 255
         let g = Double((raw >> (hasAlpha ? 16 : 8)) & 0xFF) / 255
@@ -196,7 +198,8 @@ public enum Value: Hashable, Sendable {
         if let direct = coerced(to: target) { return direct }
         if target == .text, case .object = self { return .text(summary) }
         if case let .text(text) = self {
-            let trimmed = text.trimmingCharacters(in: .whitespaces)
+            // Text from a script, a response or a model often ends with a line break.
+            let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
             switch target {
             case .number: if let number = Double(trimmed), number.isFinite { return .number(number) }
             case .bool: return .bool(["true", "yes", "on", "1"].contains(trimmed.lowercased()))
@@ -304,7 +307,8 @@ public enum Value: Hashable, Sendable {
         var text = String(format: "%.2f", n)
         while text.hasSuffix("0") { text.removeLast() }
         if text.hasSuffix(".") { text.removeLast() }
-        return text
+        // A small negative number rounds to nothing, which has no sign.
+        return text == "-0" ? "0" : text
     }
 
     /// Short text for showing a live value on a port.

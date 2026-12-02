@@ -175,6 +175,22 @@ import PaperModel
         #expect(store.assets["clip 2.mov"] == Data([2]))
     }
 
+    /// The Mac's disk does not tell `Photo.png` from `photo.png`: saving both kept one under
+    /// a name FileWrapper made up, and the views that showed it came back blank.
+    @Test func namesThatDifferOnlyInCaseAreTheSameName() throws {
+        let (store, _) = makeStore()
+        #expect(store.addAsset(Data([1]), named: "Photo.png") == "Photo.png")
+        #expect(store.addAsset(Data([1]), named: "photo.png") == "Photo.png")
+        #expect(store.addAsset(Data([2]), named: "photo.png") == "photo 2.png")
+        #expect(store.addAsset(Data([3]), named: "PHOTO 2.png") == "PHOTO 2 2.png")
+        #expect(store.assets.count == 3)
+
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("case-\(UUID().uuidString).tango")
+        defer { try? FileManager.default.removeItem(at: url) }
+        try DocumentPackage(document: store.document, assets: store.assets).write(to: url)
+        #expect(try DocumentPackage(contentsOf: url).assets == store.assets)
+    }
+
     @Test func thePatchInspectorFollowsCablesThroughPublishedPorts() throws {
         let (store, undo) = makeStore()
         var card: LayerID!

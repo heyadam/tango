@@ -27,6 +27,25 @@ import Testing
         #expect(ColorValue(hex: "#3D7BF7")?.hex == "#3D7BF7")
         #expect(ColorValue(hex: "#00000080")?.alpha == 128.0 / 255.0)
         #expect(ColorValue(hex: "nope") == nil)
+        // Integer parsing takes a sign; a color does not.
+        #expect(ColorValue(hex: "#+FFFFF") == nil)
+        #expect(ColorValue(hex: "-0000000") == nil)
+        #expect(ColorValue(hex: "#ff0000")?.hex == "#FF0000")
+    }
+
+    /// Text from a script, a response or a model often ends with a line break.
+    @Test func textWithALineBreakIsStillReadAsANumberBooleanOrColor() {
+        #expect(Value.text("42\n").converted(to: .number) == .number(42))
+        #expect(Value.text(" 1.5\r\n").converted(to: .number) == .number(1.5))
+        #expect(Value.text("true\n").converted(to: .bool) == .bool(true))
+        #expect(Value.text("#FF0000\n").converted(to: .color) == .color(ColorValue(red: 1, green: 0, blue: 0)))
+    }
+
+    @Test func aSmallNegativeNumberShowsAsZeroWithoutASign() {
+        #expect(Value.format(-0.001) == "0")
+        #expect(Value.format(-0.004) == "0")
+        #expect(Value.format(-0.006) == "-0.01")
+        #expect(Value.format(-0.5) == "-0.5")
     }
 
     @Test func numberFormatting() {

@@ -44,7 +44,7 @@ public struct ShaderUse: Codable, Hashable, Sendable {
 
     private static func memberNames(in source: String) -> [String] {
         let plain = source
-            .replacingOccurrences(of: #"//[^\n]*"#, with: "", options: .regularExpression)
+            .replacingOccurrences(of: #"//[^\r\n]*"#, with: "", options: .regularExpression)
             .replacingOccurrences(of: #"/\*[\s\S]*?\*/"#, with: "", options: .regularExpression)
         guard let open = plain.range(of: #"\bstruct\s+Inputs\s*\{"#, options: .regularExpression),
               let close = plain[open.upperBound...].firstIndex(of: "}") else { return [] }
