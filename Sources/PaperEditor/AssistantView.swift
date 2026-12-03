@@ -384,9 +384,9 @@ struct AssistantChatList: View {
             ForEach(chats.chats) { chat in
                 Label {
                     Text(chat.title)
-                    Text(chat.isWorking ? "Answering…" : chats.hasUnseenAnswer(chat) ? "New answer" : chat.started.formatted(.relative(presentation: .named)))
+                    Text(chat.waitingQuestion != nil ? "Needs your answer" : chat.isWorking ? "Answering…" : chats.hasUnseenAnswer(chat) ? "New answer" : chat.started.formatted(.relative(presentation: .named)))
                 } icon: {
-                    Image(systemName: chat.isWorking ? "ellipsis.bubble" : chats.hasUnseenAnswer(chat) ? "bubble.left.fill" : "bubble.left")
+                    Image(systemName: chat.waitingQuestion != nil ? "questionmark.bubble" : chat.isWorking ? "ellipsis.bubble" : chats.hasUnseenAnswer(chat) ? "bubble.left.fill" : "bubble.left")
                 }
                 .tag(chat.id)
             }
@@ -625,6 +625,8 @@ private struct AssistantEntryRow: View {
             AssistantChangesCard(entry: entry, session: session)
         case .agents:
             if let team = entry.team { AgentTeamView(team: team) }
+        case .question:
+            if let question = entry.question { AssistantQuestionCard(question: question, session: session) }
         case .signIn:
             VStack(alignment: .leading, spacing: 10) {
                 HStack(alignment: .top, spacing: AssistantStyle.iconGap) {

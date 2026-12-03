@@ -515,6 +515,8 @@ case "assistant":
         chosen = model
     }
     let session = AssistantSession(store: store, model: chosen, makeTransport: papertoolTransport(for: chosen, arguments: arguments))
+    // Nobody is here to answer a question.
+    session.asksQuestions = false
     if let effort = option("--effort", in: arguments).flatMap(AssistantSession.Effort.init(rawValue:)) { session.effort = effort }
     session.fast = arguments.contains("--fast")
     // --agents lets it hand work to agents on copies of the document; --variations N asks
@@ -537,6 +539,7 @@ case "assistant":
             case .action: print("  * \(entry.text)")
             case .problem, .signIn: print("  ! \(entry.text)")
             case .notice, .changes, .agents: print("  - \(entry.text)")
+            case .question: print("  ? \(entry.text)")
             }
             if let timing = entry.timing { print("  ⏱ \(timing)") }
         }

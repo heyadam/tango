@@ -164,13 +164,13 @@ import Testing
         #expect(start["agents"] as? Bool == true)
         #expect((start["systemPrompt"] as? String)?.contains("# Agents") == true)
         let tools = ProcessTransport.outgoing(start, apiKey: nil)["tools"] as? [[String: Any]] ?? []
-        #expect(tools.map { $0["name"] as? String } == ["get_document", "edit_document", "view_prototype", "interact_prototype", "undo", "redo", "run_agents", "message_agent", "adopt_agent"])
+        #expect(tools.map { $0["name"] as? String } == ["get_document", "edit_document", "view_prototype", "interact_prototype", "undo", "redo", "ask_user", "run_agents", "message_agent", "adopt_agent"])
 
         let (plain, others) = make(agents: false)
         await plain.send("Hi")
         let plainStart = try #require(others()[0].sent("start").first)
         #expect(plainStart["agents"] == nil && (plainStart["systemPrompt"] as? String)?.contains("# Agents") == false)
-        #expect((ProcessTransport.outgoing(plainStart, apiKey: nil)["tools"] as? [[String: Any]])?.count == 6)
+        #expect((ProcessTransport.outgoing(plainStart, apiKey: nil)["tools"] as? [[String: Any]])?.count == 7)
         // Asked for by a model that was never given it, the call is refused like any unknown tool.
         others()[0].onMessage?(["type": "tool_call", "id": "call-1", "name": "run_agents", "input": ["agents": [["name": "A", "brief": "B"]]]])
         #expect(plain.teams.isEmpty)
@@ -295,6 +295,134 @@ import Testing
         chats.setAgents(true)
         #expect(chats.chats.count == 2 && !first.agents && chats.current.agents)
         #expect(chats.newChat() === chats.current)
+    }
+
+    // MARK: Settling on a variation
+
+    /// A lead whose two agents have each built a take, its own answer still open.
+    private func twoTakes(_ store: DocumentStore) async throws -> (AssistantSession, () -> [FakeTransport], AgentTeam) {
+        let (lead, transports) = make(store)
+        await lead.send("Give me two takes")
+        runAgents(transports()[0], ["Bold", "Calm"])
+        await eventually { transports().count == 3 && transports()[2].sent("user").count == 1 }
+        build(transports()[1], view: "Bold", says: "Bold.")
+        build(transports()[2], view: "Calm", says: "Calm.")
+        return (lead, transports, try #require(lead.teams.first))
+    }
+
+    @Test func applyingAVariationSettlesOnItAndTheLeadIsToldWithTheNextMessage() async throws {
+        let store = DocumentStore()
+        let (lead, transports, team) = try await twoTakes(store)
+        transports()[0].onMessage?(["type": "text", "delta": "Two takes."])
+        transports()[0].onMessage?(["type": "done"])
+        #expect(store.viewerDeck.slots.count == 2)
+
+        team.apply(team.runs[1])
+        #expect(store.document.screen.children.map(\.name) == ["Calm"])
+        // It is the document now. The other is gone, and so are both agents and their
+        // places in the Viewer.
+        #expect(team.isSettled && team.chosen == "agent-2" && team.runs.map(\.id) == ["agent-2"] && team.discardedCount == 1)
+        #expect(team.isApplied(team.runs[0]))
+        #expect(lead.teams.isEmpty && store.viewerDeck.slots.isEmpty)
+        #expect(transports()[1].stopped && transports()[2].stopped)
+        // Applying again, or the other, does nothing.
+        let applied = store.fullDocument
+        team.apply(team.runs[0])
+        #expect(store.fullDocument == applied)
+
+        // The next message says which was applied, not that the designer edited by hand.
+        await lead.send("Make the title bigger")
+        let text = try #require(transports()[0].sent("user").last?["text"] as? String)
+        #expect(text.contains("The person applied Calm (agent-2)") && text.contains("discarded"))
+        #expect(text.contains("Calm") && !text.contains("the designer"))
+        #expect(text.hasSuffix("Make the title bigger"))
+
+        // What the lead asks of an agent that is gone is refused, with why.
+        for (call, tool, input) in [
+            ("call-2", "message_agent", ["id": "agent-1", "message": "More"]), ("call-3", "adopt_agent", ["id": "agent-1"]),
+            ("call-4", "message_agent", ["id": "agent-2", "message": "More"]),
+        ] {
+            transports()[0].onMessage?(["type": "tool_call", "id": call, "name": tool, "input": input])
+            let refused = try #require(transports()[0].sent("tool_result").last)
+            #expect(refused["id"] as? String == call && refused["isError"] as? Bool == true)
+            #expect((refused["text"] as? String)?.contains("Calm (agent-2) was applied") == true)
+        }
+        #expect(store.fullDocument == applied && transports().count == 3)
+        transports()[0].onMessage?(["type": "done"])
+
+        // Said once.
+        await lead.send("And rounder")
+        #expect((transports()[0].sent("user").last?["text"] as? String)?.contains("The person applied") == false)
+    }
+
+    @Test func undoingAnAppliedVariationBringsBackTheDocumentAndNotTheVariations() async throws {
+        let undo = UndoManager()
+        undo.groupsByEvent = false
+        let store = DocumentStore()
+        store.undoManager = undo
+        let before = store.fullDocument
+        let (lead, transports, team) = try await twoTakes(store)
+        transports()[0].onMessage?(["type": "done"])
+        undo.beginUndoGrouping()
+        team.apply(team.runs[0])
+        undo.endUndoGrouping()
+        #expect(store.document.screen.children.map(\.name) == ["Bold"])
+        undo.undo()
+        #expect(store.fullDocument == before)
+        #expect(team.isSettled && lead.teams.isEmpty && store.viewerDeck.slots.isEmpty)
+        await lead.send("Start over, simpler")
+        let text = try #require(transports()[0].sent("user").last?["text"] as? String)
+        #expect(text.contains("took it back with Undo") && !text.contains("the designer"))
+    }
+
+    @Test func applyingWhileOthersStillWorkAnswersTheLeadsCall() async throws {
+        let store = DocumentStore()
+        let (lead, transports) = make(store)
+        await lead.send("Give me two takes")
+        runAgents(transports()[0], ["Bold", "Calm"])
+        await eventually { transports().count == 3 && transports()[2].sent("user").count == 1 }
+        build(transports()[1], view: "Bold", says: "Bold.")
+        #expect(transports()[0].sent("tool_result").isEmpty)
+        let team = try #require(lead.teams.first)
+        team.apply(team.runs[0])
+        // The one still working is stopped, and the call the lead was waiting on says what happened.
+        let result = try #require(transports()[0].sent("tool_result").first)
+        #expect(result["id"] as? String == "call-1" && result["isError"] as? Bool == false)
+        #expect((result["text"] as? String)?.contains("The person applied Bold (agent-1) without waiting") == true)
+        #expect(transports()[0].sent("tool_result").count == 1 && lead.isWorking && lead.teams.isEmpty)
+        #expect(store.document.screen.children.map(\.name) == ["Bold"] && team.discardedCount == 1)
+        transports()[0].onMessage?(["type": "done"])
+        // Told already, it is not told again.
+        await lead.send("Next")
+        #expect((transports()[0].sent("user").last?["text"] as? String)?.contains("The person applied") == false)
+    }
+
+    @Test func adoptingAVariationDiscardsTheRest() async throws {
+        let store = DocumentStore()
+        let (lead, transports, team) = try await twoTakes(store)
+        transports()[0].onMessage?(["type": "tool_call", "id": "call-2", "name": "adopt_agent", "input": ["id": "agent-1"]])
+        let adopted = try #require(transports()[0].sent("tool_result").last)
+        #expect(adopted["isError"] as? Bool == false && (adopted["text"] as? String)?.contains("other variations are discarded") == true)
+        #expect(store.document.screen.children.map(\.name) == ["Bold"])
+        #expect(team.chosen == "agent-1" && lead.teams.isEmpty && store.viewerDeck.slots.isEmpty)
+        transports()[0].onMessage?(["type": "tool_call", "id": "call-3", "name": "message_agent", "input": ["id": "agent-2", "message": "More"]])
+        #expect(transports()[0].sent("tool_result").last?["isError"] as? Bool == true)
+        transports()[0].onMessage?(["type": "done"])
+        // The lead did it itself: there is nothing to tell it.
+        await lead.send("Next")
+        #expect((transports()[0].sent("user").last?["text"] as? String)?.contains("The person applied") == false)
+    }
+
+    @Test func applyingOneDiscardsEarlierTeamsOfVariationsToo() async throws {
+        let store = DocumentStore()
+        let (lead, transports) = make(store)
+        let first = await lead.startTeam([AgentTeam.Brief(name: "Old", brief: "x"), AgentTeam.Brief(name: "Older", brief: "y")])
+        let second = await lead.startTeam([AgentTeam.Brief(name: "New", brief: "z")])
+        build(transports()[2], view: "New", says: "New.")
+        second.apply(second.runs[0])
+        #expect(first.isSettled && first.chosen == nil && first.runs.isEmpty && first.discardedCount == 2)
+        #expect(lead.teams.isEmpty && transports().allSatisfy(\.stopped))
+        #expect(lead.agent("agent-1") == nil && lead.agent("agent-3") == nil)
     }
 }
 
@@ -468,14 +596,14 @@ import Testing
 
         undo.undo()
         #expect(store.fullDocument == before && store.assets["photo.png"] != nil)
-        // Undone, it is not what the document holds: the card offers Apply again.
-        #expect(team.applied == nil && !team.isApplied(team.runs[0]))
+        // Undone, the document is back, but the variation stays settled on: its agent is
+        // gone, and nothing more is sent to it.
+        #expect(team.isSettled && team.applied == "agent-1")
         undo.redo()
         #expect(team.isApplied(team.runs[0]))
-        // Nor once the agent has gone on from there.
+        let sent = transports()[0].sent("user").count
         await team.message(team.runs[0], "More")
-        edit(transports()[0], add("More"), call: "call-2")
-        #expect(team.applied == "agent-1" && !team.isApplied(team.runs[0]))
+        #expect(transports()[0].sent("user").count == sent && transports()[0].stopped)
     }
 
     @Test func anAgentThatPutsBackWhatItChangedHasChangedNothing() async throws {
@@ -582,12 +710,14 @@ import Testing
         let refused = try #require(transports()[0].sent("tool_result").last)
         #expect(refused["isError"] as? Bool == true && (refused["text"] as? String)?.contains("has changed since") == true)
         #expect(store.document.screen.children.map(\.id) == [mine])
-        // The person can still take it from the card, and then the lead may swap to another.
+        // The person can still take it from the card. That settles it: the lead cannot
+        // swap to another, which is gone.
         lead.teams[0].apply(lead.teams[0].runs[0])
-        #expect(store.document.screen.children.map(\.name) == ["A"])
+        #expect(store.document.screen.children.map(\.name) == ["A"] && lead.teams.isEmpty)
         transports()[0].onMessage?(["type": "tool_call", "id": "call-3", "name": "adopt_agent", "input": ["id": "agent-2"]])
-        #expect(transports()[0].sent("tool_result").last?["isError"] as? Bool == false)
-        #expect(store.document.screen.children.map(\.name) == ["B"])
+        let gone = try #require(transports()[0].sent("tool_result").last)
+        #expect(gone["isError"] as? Bool == true && (gone["text"] as? String)?.contains("was discarded when A (agent-1) was applied") == true)
+        #expect(store.document.screen.children.map(\.name) == ["A"])
         transports()[0].onMessage?(["type": "done"])
         undo.endUndoGrouping()
     }

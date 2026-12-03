@@ -192,7 +192,7 @@ public final class AgentServer {
             }
             do {
                 let entry = try variations.apply(id)
-                return reply("Applied variation \"\(entry.title)\" (\(entry.id)) to the document as one undo step.")
+                return reply("Applied variation \"\(entry.title)\" (\(entry.id)) to the document as one undo step. It is the document now: the other variations were discarded, so leave out `variation` from here on.")
             } catch {
                 return reply(error.localizedDescription, isError: true)
             }
@@ -861,7 +861,7 @@ public final class AgentServer {
         ),
         tool(
             "apply_variation",
-            "Apply a live variation from create_variation onto its parent document as one undo step.",
+            "Apply a live variation from create_variation onto its parent document as one undo step. This settles on it: every other variation of that document is discarded and its id stops working, so apply only the one the designer picked, and go on editing the document itself.",
             ["variation": ["type": "string", "description": "The variation id returned by create_variation."]],
             required: ["variation"], forDocument: false
         ),

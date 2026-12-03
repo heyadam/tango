@@ -54,7 +54,7 @@ public final class AgentVariationStore {
             owner: Self.deckOwner,
             action: ViewerSlot.Action(
                 title: "Apply",
-                help: "Put this variation in place of the document. One Undo takes it back.",
+                help: "Put this variation in place of the document and discard the others. One Undo takes it back.",
                 isEnabled: { [weak parent, weak copy] in
                     guard let parent, let copy else { return false }
                     return parent.fullDocument != copy.fullDocument
@@ -85,6 +85,8 @@ public final class AgentVariationStore {
     }
 
     /// Applies a variation's document and assets into its parent document as one undo step.
+    /// That settles on it: the document's other variations are discarded with it, and their
+    /// places in the Viewer go. Undo brings back the document, not the variations.
     @discardableResult
     public func apply(_ id: String) throws -> Entry {
         let entry = try find(id)
@@ -104,6 +106,7 @@ public final class AgentVariationStore {
         while parent.scope != nil { parent.exitComponent() }
         let replacement = document
         parent.apply("Apply Variation “\(entry.title)”") { $0 = replacement }
+        clear(in: parent)
         return entry
     }
 

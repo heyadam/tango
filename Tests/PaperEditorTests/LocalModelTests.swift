@@ -215,7 +215,7 @@ import PaperModel
         func start(progress: @escaping (String) -> Void) async throws {}
         func send(_ message: [String: Any]) {}
         func stop() {}
-        func warm(systemPrompt: String, agents: Bool) -> Task<Void, Never>? {
+        func warm(systemPrompt: String, agents: Bool, questions: Bool) -> Task<Void, Never>? {
             let task = Task<Void, Never> { try? await Task.sleep(for: .seconds(600)) }
             warmed.append(task)
             return task
@@ -244,7 +244,7 @@ import PaperModel
         func warm(_ base: String) -> Task<Void, Never>? {
             let line = ChatTransport(ChatTransport.Config(name: "Local", base: URL(string: base)!, key: nil, model: "qwen", sendsEffort: false))
             line.lines = { _ in (200, AsyncThrowingStream { $0.finish() }) }
-            return line.warm(systemPrompt: "p", agents: false)
+            return line.warm(systemPrompt: "p", agents: false, questions: false)
         }
         #expect(warm("http://127.0.0.1:1234/v1") != nil)
         #expect(warm("http://localhost:8000/v1") != nil)

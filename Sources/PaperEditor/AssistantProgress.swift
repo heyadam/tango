@@ -134,6 +134,8 @@ public struct AssistantTiming: Equatable {
         case applying
         /// Agents the model handed work to, building on their copies.
         case agents
+        /// A question the model asked, waiting for the person.
+        case asking
 
         var label: String {
             switch self {
@@ -145,6 +147,7 @@ public struct AssistantTiming: Equatable {
             case .looking: "using the prototype"
             case .applying: "applying"
             case .agents: "agents working"
+            case .asking: "waiting for your answer"
             }
         }
     }

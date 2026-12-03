@@ -603,6 +603,8 @@ private struct AgentEntryRow: View {
             AgentEditSummaryCard(entry: entry, store: store, session: session)
         case .agents:
             if let team = entry.team { AgentTeamView(team: team) }
+        case .question:
+            if let question = entry.question { AssistantQuestionCard(question: question, session: session) }
         case .notice:
             HStack(alignment: .top, spacing: AssistantStyle.iconGap) {
                 Image(systemName: "info.circle.fill")

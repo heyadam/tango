@@ -44,7 +44,13 @@ struct AgentTeamView: View {
                     }
                 }
             }
-            if team.mode == .variations, team.documentMoved, !team.isWorking {
+            if team.chosen != nil, team.discardedCount > 0 {
+                Text(team.discardedCount == 1 ? "The other variation was discarded." : "The other \(team.discardedCount) variations were discarded.")
+                    .font(AssistantStyle.tiny)
+                    .foregroundStyle(AssistantStyle.dim)
+                    .padding(.leading, AssistantStyle.iconColumn + AssistantStyle.iconGap)
+            }
+            if team.mode == .variations, !team.isSettled, team.documentMoved, !team.isWorking {
                 HStack(alignment: .top, spacing: AssistantStyle.iconGap) {
                     Image(systemName: "info.circle")
                         .font(AssistantStyle.rowIcon)
@@ -61,6 +67,10 @@ struct AgentTeamView: View {
     }
 
     private var title: String {
+        if let chosen = team.chosenRun { return "Applied \(chosen.name)" }
+        if team.isSettled {
+            return team.discardedCount == 1 ? "1 variation discarded" : "\(team.discardedCount) variations discarded"
+        }
         let count = team.runs.count
         let working = team.runs.count { $0.state == .working }
         if working > 0 {
@@ -206,18 +216,21 @@ private struct AgentCard: View {
                         .buttonStyle(.borderedProminent)
                         .controlSize(.mini)
                         .disabled(!run.hasChanges)
-                        .help("Put this agent's prototype in place of the document. One Undo takes it back.")
+                        .help("Put this agent's prototype in place of the document and discard the other variations. One Undo takes it back.")
                 }
                 Spacer(minLength: 0)
-                Button("Refine", systemImage: "sparkles") { isRefining = true }
-                    .buttonStyle(AssistantIconButtonStyle(size: 20, iconSize: 11))
-                    .help("Send a quick refinement directly to this variation")
-                    .popover(isPresented: $isRefining, arrowEdge: .trailing) {
-                        refinePopover
-                    }
-                Button("Open as New Document", systemImage: "arrow.up.forward.square") { team.open(run) }
-                    .buttonStyle(AssistantIconButtonStyle(size: 20, iconSize: 11))
-                    .help("Open this agent's prototype as a new document")
+                // Applied, it is the document: there is no copy left to refine or open.
+                if !team.isSettled {
+                    Button("Refine", systemImage: "sparkles") { isRefining = true }
+                        .buttonStyle(AssistantIconButtonStyle(size: 20, iconSize: 11))
+                        .help("Send a quick refinement directly to this variation")
+                        .popover(isPresented: $isRefining, arrowEdge: .trailing) {
+                            refinePopover
+                        }
+                    Button("Open as New Document", systemImage: "arrow.up.forward.square") { team.open(run) }
+                        .buttonStyle(AssistantIconButtonStyle(size: 20, iconSize: 11))
+                        .help("Open this agent's prototype as a new document")
+                }
             }
         }
     }
@@ -264,7 +277,7 @@ private struct AgentCard: View {
                     .controlSize(.small)
                     .disabled(!run.hasChanges || applied)
                 }
-                if run.state != .working {
+                if run.state != .working, !team.isSettled {
                     Button("Open") {
                         team.open(run)
                         isEnlarged = false

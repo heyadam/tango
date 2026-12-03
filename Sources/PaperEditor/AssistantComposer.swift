@@ -149,7 +149,7 @@ struct AssistantComposer: View {
             }
             VStack(alignment: .leading, spacing: prominent ? 12 : 9) {
                 chips
-                TextField(session.isWorking ? "Add a follow-up…" : "Ask Tango to build or change…", text: $draft, axis: .vertical)
+                TextField(session.waitingQuestion != nil ? "Type your answer…" : session.isWorking ? "Add a follow-up…" : "Ask Tango to build or change…", text: $draft, axis: .vertical)
                     .lineLimit(prominent ? 2...10 : 1...8)
                     .textFieldStyle(.plain)
                     .font(AssistantStyle.body)

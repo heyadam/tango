@@ -91,6 +91,8 @@ public final class ChatTransport: AssistantTransport {
     private var fast = false
     /// Whether the model is given the tools for handing work to agents.
     private var agents = false
+    /// Whether the model is given the tool for asking the person (`QuestionTool`).
+    private var questions = false
     /// What was last said about the tier answers come at, so it is said once.
     private var saidTier: String?
     /// The conversation as the API takes it.
@@ -114,14 +116,14 @@ public final class ChatTransport: AssistantTransport {
     /// Sends the instructions and tools with a placeholder message, asking for one word and
     /// not waiting for it. A server that keeps its prompt cache then has the start of every
     /// request of this chat read before the person sends the first.
-    public func warm(systemPrompt: String, agents: Bool) -> Task<Void, Never>? {
+    public func warm(systemPrompt: String, agents: Bool, questions: Bool) -> Task<Void, Never>? {
         // Only a server on this Mac: the instructions name the document's components, and
         // are not sent elsewhere for a message that may never be.
         guard problem == nil, AssistantSettings.isOnThisMac(config.base) else { return nil }
         var config = config
         if let key = currentKey?() { config.key = key }
         let request = ChatRequest.build(
-            config, effort: nil, agents: agents, system: systemPrompt,
+            config, effort: nil, agents: agents, questions: questions, system: systemPrompt,
             messages: [ChatRequest.user(".", pictures: [], shown: config.sendsPictures, dialect: config.dialect)],
             warming: true
         )
@@ -141,6 +143,7 @@ public final class ChatTransport: AssistantTransport {
             effort = message["effort"] as? String
             fast = message["fast"] as? Bool ?? false
             agents = message["agents"] as? Bool ?? false
+            questions = message["questions"] as? Bool ?? false
             if !config.model.isEmpty { onMessage?(["type": "model", "model": config.model]) }
         case "effort":
             effort = message["effort"] as? String
@@ -226,7 +229,9 @@ public final class ChatTransport: AssistantTransport {
                 if let currentKey { config.key = currentKey() }
                 reader = ChatStream(request: requests, dialect: config.dialect)
                 kept = false
-                let request = ChatRequest.build(config, effort: effort, fast: fast, agents: agents, system: system, messages: messages)
+                let request = ChatRequest.build(
+                    config, effort: effort, fast: fast, agents: agents, questions: questions, system: system, messages: messages
+                )
                 let (status, stream) = try await sendWithRetry(request)
                 guard status == 200 else {
                     var body = ""
@@ -482,17 +487,18 @@ enum ChatRequest {
 
     /// The same tools for the Node program, which turns each JSON Schema into the Agent
     /// SDK's own (`Assistant/sidecar.mjs`, `shapeOf`).
-    static func sidecarTools(agents: Bool = false) -> [[String: Any]] {
-        tools(agents: agents).map { ["name": $0.name, "description": $0.description, "inputSchema": $0.parameters] }
+    static func sidecarTools(agents: Bool = false, questions: Bool = false) -> [[String: Any]] {
+        tools(agents: agents, questions: questions).map { ["name": $0.name, "description": $0.description, "inputSchema": $0.parameters] }
     }
 
-    /// The tools of a chat: the four, and those for handing work to agents when it may.
-    static func tools(agents: Bool) -> [(name: String, description: String, parameters: Any)] {
-        agents ? tools + AgentTools.tools : tools
+    /// The tools of a chat: the six, the one for asking the person when someone is there to
+    /// answer, and those for handing work to agents when it may.
+    static func tools(agents: Bool, questions: Bool = false) -> [(name: String, description: String, parameters: Any)] {
+        tools + (questions ? [QuestionTool.tool] : []) + (agents ? AgentTools.tools : [])
     }
 
-    static func tools(for dialect: ChatTransport.Dialect, agents: Bool = false) -> [[String: Any]] {
-        var list = tools(agents: agents).map { tool -> [String: Any] in
+    static func tools(for dialect: ChatTransport.Dialect, agents: Bool = false, questions: Bool = false) -> [[String: Any]] {
+        var list = tools(agents: agents, questions: questions).map { tool -> [String: Any] in
             switch dialect {
             case .completions:
                 return ["type": "function", "function": ["name": tool.name, "description": tool.description, "parameters": tool.parameters]]
@@ -522,7 +528,7 @@ enum ChatRequest {
     static let fastTiers: Set<String> = ["fast", "priority", "ultrafast"]
 
     static func build(
-        _ config: ChatTransport.Config, effort: String?, fast: Bool = false, agents: Bool = false, system: String,
+        _ config: ChatTransport.Config, effort: String?, fast: Bool = false, agents: Bool = false, questions: Bool = false, system: String,
         messages: [[String: Any]], withTools: Bool = true, warming: Bool = false
     ) -> URLRequest {
         var body: [String: Any] = ["model": config.model, "stream": true]
@@ -569,7 +575,7 @@ enum ChatRequest {
                 body["service_tier"] = "auto"
             }
         }
-        if withTools, config.sendsTools { body["tools"] = tools(for: config.dialect, agents: agents) }
+        if withTools, config.sendsTools { body["tools"] = tools(for: config.dialect, agents: agents, questions: questions) }
         var request = URLRequest(url: config.base.appendingPathComponent(path), timeoutInterval: 600)
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")

@@ -1,7 +1,7 @@
 // The tango assistant's link to Claude.
 //
 // The app starts this with Node and exchanges one JSON object per line:
-//   app  -> here : {type:"start", systemPrompt, tools, model?, effort?, fast?, agents?, apiKey?}
+//   app  -> here : {type:"start", systemPrompt, tools, model?, effort?, fast?, agents?, questions?, apiKey?}
 //                  (agents: the tools include those for handing work to agents, whose answers
 //                   take as long as the agents do)
 //                  (tools: [{name, description, inputSchema}], the JSON Schemas the app
@@ -224,9 +224,10 @@ async function run(start) {
   const env = { ...process.env };
   delete env.ANTHROPIC_API_KEY;
   if (start.apiKey) env.ANTHROPIC_API_KEY = start.apiKey;
-  // A call that waits for agents stays open for many minutes: far longer than the SDK
-  // gives a tool by default before it takes the call for lost.
-  if (start.agents) {
+  // A call that waits for agents, or for the person to answer a question, stays open for
+  // many minutes: far longer than the SDK gives a tool by default before it takes the call
+  // for lost.
+  if (start.agents || start.questions) {
     env.CLAUDE_CODE_STREAM_CLOSE_TIMEOUT = String(4 * 60 * 60 * 1000);
     env.MCP_TOOL_TIMEOUT = String(4 * 60 * 60 * 1000);
   }
