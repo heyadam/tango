@@ -288,6 +288,9 @@ public final class AssistantSession: Identifiable {
     @ObservationIgnored private var timing = AssistantTiming()
     /// The clock timings are read from; tests set their own.
     @ObservationIgnored var now: () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }
+    /// Where the settings are read that say how the model's provider signs in (an account
+    /// or a key); tests set their own.
+    @ObservationIgnored var defaults: UserDefaults = .standard
     /// The chat, model and instructions last warmed up, so typing on does not ask again.
     @ObservationIgnored private var warmed: WarmKey?
     /// The warm-up being read, to give up if the chat is.
@@ -322,6 +325,7 @@ public final class AssistantSession: Identifiable {
             session.effort = effort
         }
         session.fast = fast
+        session.defaults = defaults
         session.notesSelection = false
         // Nobody watches an agent's conversation, so nobody could answer.
         session.asksQuestions = false
@@ -1018,7 +1022,7 @@ public final class AssistantSession: Identifiable {
     /// Whether this session talks over direct HTTP (`ChatTransport`), where tools can toggle mid-chat.
     var supportsDynamicTools: Bool {
         if let transport { return transport is ChatTransport }
-        return !AssistantSettings.usesAccount(model.provider)
+        return !AssistantSettings.usesAccount(model.provider, defaults)
     }
 
     /// Compact summary of the last few turns, carried into a branched chat when switching
@@ -1492,23 +1496,53 @@ public final class AssistantSession: Identifiable {
         }
     }
 
-    /// Whether what went wrong is Claude refusing who is asking: signed out, or a key it does
-    /// not take (`authentication_error`, `invalid x-api-key`, a 401).
+    /// Whether what went wrong is the model's provider refusing who is asking: signed out
+    /// (Claude Code, Codex or Antigravity), or a key it does not take (`authentication_error`,
+    /// `invalid x-api-key`, a 401). A program that is not installed is not: signing in cannot
+    /// help that.
     static func isSignInProblem(_ problem: String) -> Bool {
         let lowered = problem.lowercased()
+        if lowered.contains("was not found on this mac") { return false }
         let phrases = [
-            "auth login", "/login", "authenticate", "authentication_error", "invalid api key",
-            "invalid x-api-key", "not logged in", "unauthorized",
+            "auth login", "/login", "authenticate", "authentication_error", "authentication required",
+            "invalid api key", "invalid x-api-key", "not logged in", "not signed in on this mac", "unauthorized",
+            // Codex, signed out, asks for its own sign-in.
+            "codex login",
         ]
         if phrases.contains(where: { lowered.contains($0) }) { return true }
         // A 401 status, not any number with 401 in it.
         return lowered.firstMatch(of: /(^|[^0-9])401([^0-9]|$)/) != nil
     }
 
+    /// What the chat says when the program a provider answers through is signed out.
+    static func signedOutText(for provider: AssistantProvider) -> String {
+        switch provider {
+        case .claude:
+            return "Claude is not signed in on this Mac. Sign in with your Claude account, then send your message again."
+        default:
+            let program = provider.accountProgram ?? provider.name
+            let account = (provider.accountName ?? "\(provider.name) Account").replacingOccurrences(of: " Account", with: " account")
+            return "\(program) is not signed in on this Mac. Sign in with your \(account), then send your message again."
+        }
+    }
+
+    /// The button a sign-in entry offers, naming the program it opens.
+    static func signInTitle(for provider: AssistantProvider) -> String {
+        switch provider {
+        case .openAI: "Sign In to Codex…"
+        case .gemini: "Sign In to Antigravity…"
+        default: "Sign In to Claude…"
+        }
+    }
+
+    /// The sign-in button for this chat's model.
+    var signInTitle: String { Self.signInTitle(for: model.provider) }
+
     private func report(_ problem: String) {
         endThought()
         let signedOut = Self.isSignInProblem(problem)
-        if signedOut, model.provider == .claude, AssistantSettings.claudeUsesKey() {
+        let onAccount = model.provider.hasAccountSignIn && AssistantSettings.usesAccount(model.provider, defaults)
+        if signedOut, model.provider == .claude, !onAccount {
             entries.append(Entry(kind: .problem, text: "Claude refused the API key. Check it in Settings (Command-comma)."))
             // The line was opened with that key: the next message opens one with whatever
             // key is saved by then.
@@ -1519,23 +1553,63 @@ public final class AssistantSession: Identifiable {
             transport = nil
             isWorking = false
             status = ""
-        } else if signedOut, model.provider == .claude {
-            entries.append(Entry(kind: .signIn, text: "Claude is not signed in on this Mac. Sign in with your Claude account, then send your message again."))
+        } else if signedOut, onAccount {
+            entries.append(Entry(kind: .signIn, text: Self.signedOutText(for: model.provider)))
         } else {
+            // OpenAI's and Gemini's keys refused say so already (`AIService.problem`).
             entries.append(Entry(kind: .problem, text: problem))
         }
     }
 
     // MARK: Signing in
 
-    /// Opens Terminal on Claude's sign-in, which finishes in the browser.
+    /// How the program a provider answers through is signed in to from Terminal: the
+    /// program's name, the arguments that sign in, and what to run by hand when it is not
+    /// installed. Antigravity has no sign-in command: `agy` started with nothing asks how to
+    /// sign in (Google's docs, antigravity.google/docs/install).
+    static func signInCommand(for provider: AssistantProvider) -> (program: String, arguments: [String], byHand: String) {
+        switch provider {
+        case .openAI:
+            ("codex", ["login"], "Install Codex, then run `codex login` in Terminal to sign in with your ChatGPT account.")
+        case .gemini:
+            ("agy", [], "Install Antigravity's command line program, then run `agy` in Terminal and sign in with your Google account.")
+        default:
+            ("claude", ["auth", "login"], "Run `claude auth login` in Terminal to sign in.")
+        }
+    }
+
+    /// Opens Terminal on the sign-in of the program the model's provider answers through
+    /// (Claude Code, Codex or Antigravity), which finishes in the browser.
     public func signIn() {
-        guard let claude = ProcessTransport.claudeExecutable else {
-            entries.append(Entry(kind: .problem, text: "Run `claude auth login` in Terminal to sign in."))
+        let provider = model.provider
+        let command = Self.signInCommand(for: provider)
+        guard provider == .openAI || provider == .gemini else {
+            guard let claude = ProcessTransport.claudeExecutable else {
+                entries.append(Entry(kind: .problem, text: command.byHand))
+                return
+            }
+            openSignIn(program: claude, arguments: command.arguments, script: "Sign In to Claude.command", byHand: command.byHand)
             return
         }
-        let script = ProcessTransport.directory.appendingPathComponent("Sign In to Claude.command")
-        let text = ProcessTransport.signInScript(program: claude, arguments: ["auth", "login"])
+        Task {
+            guard let program = await ProcessTransport.findProgram(command.program) else {
+                entries.append(Entry(kind: .problem, text: command.byHand))
+                return
+            }
+            // Installed with npm, the program is a script Node runs, and a Terminal script may
+            // not have the PATH the person's shell sets up: it is started with the one found.
+            let environment = ProcessTransport.programEnvironment(program, node: try? await ProcessTransport.findNode())
+            openSignIn(
+                program: URL(fileURLWithPath: "/usr/bin/env"),
+                arguments: ["PATH=\(environment["PATH"] ?? "/usr/bin:/bin")", program.path] + command.arguments,
+                script: "Sign In to \(provider.accountProgram ?? provider.name).command", byHand: command.byHand
+            )
+        }
+    }
+
+    private func openSignIn(program: URL, arguments: [String], script name: String, byHand: String) {
+        let script = ProcessTransport.directory.appendingPathComponent(name)
+        let text = ProcessTransport.signInScript(program: program, arguments: arguments)
         do {
             try text.write(to: script, atomically: true, encoding: .utf8)
             try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: script.path)
@@ -1546,7 +1620,7 @@ public final class AssistantSession: Identifiable {
             queued = waiting
             entries = kept + [Entry(kind: .notice, text: "Finish signing in in Terminal and your browser, then send your message again.")]
         } catch {
-            entries.append(Entry(kind: .problem, text: "Run `claude auth login` in Terminal to sign in."))
+            entries.append(Entry(kind: .problem, text: byHand))
         }
     }
 }

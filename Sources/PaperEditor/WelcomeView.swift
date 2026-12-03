@@ -54,6 +54,8 @@ struct WelcomeView: View {
     @Namespace private var navNamespace
 
     @AppStorage(AssistantSettings.claudeUsesKeyKey) private var claudeUsesKey = false
+    @AppStorage(AssistantSettings.openAIUsesAccountKey) private var openAIUsesAccount = false
+    @AppStorage(AssistantSettings.geminiUsesAccountKey) private var geminiUsesAccount = false
     @AppStorage(AssistantSettings.localModelsKey) private var localModelsRaw = ""
     @AppStorage(AssistantSettings.localHiddenModelsKey) private var localHiddenRaw = ""
     @AppStorage(AssistantSettings.openRouterModelsKey) private var openRouterRaw = ""
@@ -65,7 +67,8 @@ struct WelcomeView: View {
     @State private var accents: [String: Color] = [:]
 
     @State private var recents: [WelcomeRecent] = []
-    @State private var claudeAccountReady = false
+    /// The providers whose program on this Mac was found ready to answer on its account.
+    @State private var accountReady: Set<AssistantProvider> = []
     @State private var promptText = ""
     @State private var selectedModel: AssistantSession.Model = AssistantSettings.model()
     @State private var remixItem: GalleryItem?
@@ -77,12 +80,39 @@ struct WelcomeView: View {
     private var aiStatus: WelcomeAIStatus {
         WelcomeAIStatus.resolve(
             hasKey: { AIKeys.shared.hasKey(account: $0) },
-            claudeUsesKey: claudeUsesKey,
-            claudeAccountReady: claudeAccountReady,
+            usesAccount: usesAccount,
+            accountReady: accountReady,
             localModels: AssistantSettings.shownLocalModels(listed: localModelsRaw, hidden: localHiddenRaw),
             openRouterModels: AssistantSettings.catalog(in: openRouterRaw).map(\.id),
             rememberedModel: AssistantSettings.model()
         )
+    }
+
+    /// Whether a provider answers through its program signed in on this Mac, as Settings is
+    /// set now (`AssistantSettings.usesAccount`, followed live).
+    private func usesAccount(_ provider: AssistantProvider) -> Bool {
+        switch provider {
+        case .claude: !claudeUsesKey
+        case .openAI: openAIUsesAccount
+        case .gemini: geminiUsesAccount
+        case .openRouter, .local: false
+        }
+    }
+
+    /// The providers on an account, whose programs are probed (again whenever this changes).
+    private var accountProviders: Set<AssistantProvider> {
+        Set(AssistantProvider.allCases.filter(usesAccount))
+    }
+
+    /// Asks the program of each provider on an account whether it can answer, off the main thread.
+    private func probeAccounts(_ providers: Set<AssistantProvider>) async {
+        var ready: Set<AssistantProvider> = []
+        if providers.contains(.claude), await WelcomeAIStatus.probeClaudeAccount() { ready.insert(.claude) }
+        if providers.contains(.openAI), await WelcomeAIStatus.probeCodexAccount() { ready.insert(.openAI) }
+        if providers.contains(.gemini), await WelcomeAIStatus.probeAntigravity() { ready.insert(.gemini) }
+        guard !Task.isCancelled else { return }
+        accountReady = ready
+        syncSelectedModel()
     }
 
     private var filteredItems: [GalleryItem] { browseMode.items }
@@ -140,10 +170,8 @@ struct WelcomeView: View {
                 isStageFocused = true
             }
         }
-        .task {
-            let ready = await WelcomeAIStatus.probeClaudeAccount()
-            claudeAccountReady = ready
-            syncSelectedModel()
+        .task(id: accountProviders) {
+            await probeAccounts(accountProviders)
         }
         // The cards in sight first, again whenever the carousel moves: the rest wait until
         // they come near, so launch does not render every example on the main actor at once.

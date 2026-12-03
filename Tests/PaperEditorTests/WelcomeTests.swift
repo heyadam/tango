@@ -86,8 +86,8 @@ struct WelcomeTests {
     @Test func aiStatusIsUnavailableWhenNoProviderIsHookedUp() {
         let status = WelcomeAIStatus.resolve(
             hasKey: { _ in false },
-            claudeUsesKey: false,
-            claudeAccountReady: false,
+            usesAccount: { $0 == .claude },
+            accountReady: [],
             localModels: [],
             rememberedModel: .opus
         )
@@ -99,8 +99,8 @@ struct WelcomeTests {
         let geminiModel = AssistantSession.Model.gemini[0]
         let status = WelcomeAIStatus.resolve(
             hasKey: { $0 == AssistantProvider.gemini.keyAccount },
-            claudeUsesKey: true,
-            claudeAccountReady: false,
+            usesAccount: { _ in false },
+            accountReady: [],
             localModels: [],
             rememberedModel: .opus
         )
@@ -113,8 +113,8 @@ struct WelcomeTests {
         let local = AssistantSession.Model(.local, "qwen3-32b")
         let status = WelcomeAIStatus.resolve(
             hasKey: { _ in false },
-            claudeUsesKey: true,
-            claudeAccountReady: false,
+            usesAccount: { _ in false },
+            accountReady: [],
             localModels: ["llama3", "qwen3-32b"],
             rememberedModel: local
         )
@@ -126,14 +126,52 @@ struct WelcomeTests {
     @Test func aiStatusRecognizesClaudeAccountWhenReady() {
         let status = WelcomeAIStatus.resolve(
             hasKey: { _ in false },
-            claudeUsesKey: false,
-            claudeAccountReady: true,
+            usesAccount: { $0 == .claude },
+            accountReady: [.claude],
             localModels: [],
             rememberedModel: .sonnet
         )
         #expect(status.isAvailable)
         #expect(status.readyProviders == [.claude])
         #expect(status.preferredModel == .sonnet)
+    }
+
+    /// Each provider that can sign in is ready on its account when its program is, whatever
+    /// its key; on a key, when it has one, whatever its program.
+    @Test func aiStatusFollowsEachProvidersSignIn() throws {
+        let defaults = try #require(UserDefaults(suiteName: "WelcomeTests.\(UUID().uuidString)"))
+        for provider in [AssistantProvider.claude, .openAI, .gemini] {
+            func ready(account: Bool, programReady: Bool, key: Bool) -> Bool {
+                WelcomeAIStatus.resolve(
+                    hasKey: { key && $0 == provider.keyAccount },
+                    usesAccount: { account && $0 == provider },
+                    accountReady: programReady ? [provider] : [],
+                    localModels: [],
+                    rememberedModel: .opus,
+                    defaults: defaults
+                ).readyProviders.contains(provider)
+            }
+            #expect(ready(account: true, programReady: true, key: false), "\(provider)")
+            #expect(!ready(account: true, programReady: false, key: true), "\(provider)")
+            #expect(ready(account: false, programReady: false, key: true), "\(provider)")
+            #expect(!ready(account: false, programReady: true, key: false), "\(provider)")
+        }
+        // OpenAI on its account, ready: its first model is the one offered.
+        let status = WelcomeAIStatus.resolve(
+            hasKey: { _ in false }, usesAccount: { $0 == .openAI }, accountReady: [.openAI],
+            localModels: [], rememberedModel: .opus, defaults: defaults
+        )
+        #expect(status.readyProviders == [.openAI])
+        #expect(status.preferredModel == AssistantSession.Model.openAI[0])
+    }
+
+    @Test func codexSignInIsWhatLoginStatusSays() {
+        #expect(WelcomeAIStatus.isSignedIn(codexStatus: "Logged in using ChatGPT\n", exitCode: 0))
+        #expect(WelcomeAIStatus.isSignedIn(codexStatus: "WARNING: something\nLogged in using an API key - sk-…\n", exitCode: 0))
+        #expect(!WelcomeAIStatus.isSignedIn(codexStatus: "Not logged in\n", exitCode: 1))
+        #expect(!WelcomeAIStatus.isSignedIn(codexStatus: "Not logged in\n", exitCode: 0))
+        #expect(!WelcomeAIStatus.isSignedIn(codexStatus: "Logged in using ChatGPT", exitCode: 1))
+        #expect(!WelcomeAIStatus.isSignedIn(codexStatus: "", exitCode: 0))
     }
 
     @Test func claudeSignInIsWhatAuthStatusSays() {

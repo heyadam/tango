@@ -20,30 +20,33 @@ struct WelcomeAIStatus: Equatable {
     func models(for provider: AssistantProvider) -> [AssistantSession.Model] {
         switch provider {
         case .claude: AssistantSession.Model.allCases
-        case .openAI: AssistantSession.Model.openAI
-        case .gemini: AssistantSession.Model.gemini
+        // On an account, what its program listed once it has (`Model.models(for:)`).
+        case .openAI, .gemini: AssistantSession.Model.models(for: provider)
         case .openRouter: openRouterModels.map { AssistantSession.Model(.openRouter, $0) }
         case .local: AssistantSession.Model.models(listed: localModels)
         }
     }
 
-    /// Resolves which providers are ready from saved hints, settings, and an optional
-    /// Claude Account readiness flag (probed off the main thread).
+    /// Resolves which providers are ready from saved hints and settings. A provider that
+    /// answers through a program signed in on this Mac (`usesAccount`) is ready when that
+    /// program was found ready (`accountReady`, probed off the main thread); otherwise when it
+    /// has a key.
     static func resolve(
         hasKey: (String) -> Bool,
-        claudeUsesKey: Bool,
-        claudeAccountReady: Bool,
+        usesAccount: (AssistantProvider) -> Bool,
+        accountReady: Set<AssistantProvider>,
         localModels: [String],
         openRouterModels: [String] = [],
-        rememberedModel: AssistantSession.Model
+        rememberedModel: AssistantSession.Model,
+        defaults: UserDefaults = .standard
     ) -> WelcomeAIStatus {
         var ready: [AssistantProvider] = []
-        let claudeReady = claudeUsesKey
-            ? hasKey(AssistantProvider.claude.keyAccount)
-            : claudeAccountReady
-        if claudeReady { ready.append(.claude) }
-        if hasKey(AssistantProvider.openAI.keyAccount) { ready.append(.openAI) }
-        if hasKey(AssistantProvider.gemini.keyAccount) { ready.append(.gemini) }
+        for provider in [AssistantProvider.claude, .openAI, .gemini] {
+            let isReady = provider.hasAccountSignIn && usesAccount(provider)
+                ? accountReady.contains(provider)
+                : hasKey(provider.keyAccount)
+            if isReady { ready.append(provider) }
+        }
         if hasKey(AssistantProvider.openRouter.keyAccount), !openRouterModels.isEmpty { ready.append(.openRouter) }
         if !localModels.isEmpty { ready.append(.local) }
 
@@ -58,8 +61,7 @@ struct WelcomeAIStatus: Equatable {
         } else if let first = ready.first {
             switch first {
             case .claude: chosen = .opus
-            case .openAI: chosen = AssistantSession.Model.openAI.first ?? rememberedModel
-            case .gemini: chosen = AssistantSession.Model.gemini.first ?? rememberedModel
+            case .openAI, .gemini: chosen = AssistantSession.Model.models(for: first, defaults: defaults).first ?? rememberedModel
             case .openRouter: chosen = openRouterModels.first.map { AssistantSession.Model(.openRouter, $0) } ?? rememberedModel
             case .local: chosen = localModels.first.map { AssistantSession.Model(.local, $0) } ?? rememberedModel
             }
@@ -109,19 +111,56 @@ struct WelcomeAIStatus: Equatable {
 
     /// What `claude auth status` printed, or nil when it failed or took over five seconds.
     private static func authStatus(of claude: URL) async -> Data? {
-        await Task.detached(priority: .utility) { () -> Data? in
+        await statusOutput(of: claude, ["auth", "status"])?.output
+    }
+
+    /// Whether this Mac's Codex is signed in, for OpenAI on a ChatGPT account. Asks Codex
+    /// itself (`codex login status`), with the same five seconds as Claude's.
+    static func probeCodexAccount() async -> Bool {
+        guard let codex = await ProcessTransport.findProgram("codex") else { return false }
+        // Installed with npm, Codex is a script Node runs: Node's folder goes on its PATH.
+        let environment = ProcessTransport.programEnvironment(codex, node: try? await ProcessTransport.findNode())
+        guard let status = await statusOutput(of: codex, ["login", "status"], environment: environment, withErrors: true) else {
+            return false
+        }
+        return isSignedIn(codexStatus: String(decoding: status.output, as: UTF8.self), exitCode: status.exitCode)
+    }
+
+    /// Reads `codex login status`: signed in only when it ended well and says "Logged in"
+    /// (Codex 0.172 prints "Logged in using ChatGPT", on its error stream; signed out it
+    /// prints "Not logged in" and ends with 1).
+    static func isSignedIn(codexStatus text: String, exitCode: Int32) -> Bool {
+        guard exitCode == 0 else { return false }
+        return text.split(whereSeparator: \.isNewline).contains { $0.trimmingCharacters(in: .whitespaces).hasPrefix("Logged in") }
+    }
+
+    /// Whether Gemini can answer through Antigravity on this Mac: ready when its `agy` is
+    /// found. Antigravity has no command that says whether it is signed in (it signs in when
+    /// `agy` is first run, and keeps the session in the keyring), so a signed-out `agy` is
+    /// only found out when the agent first answers.
+    static func probeAntigravity() async -> Bool {
+        await ProcessTransport.findProgram("agy") != nil
+    }
+
+    /// What a program printed and how it ended, or nil when it could not start or took over
+    /// five seconds. With `withErrors`, its error stream is read with its output.
+    private static func statusOutput(
+        of program: URL, _ arguments: [String], environment: [String: String]? = nil, withErrors: Bool = false
+    ) async -> (output: Data, exitCode: Int32)? {
+        await Task.detached(priority: .utility) { () -> (output: Data, exitCode: Int32)? in
             let process = Process()
-            process.executableURL = claude
-            process.arguments = ["auth", "status"]
+            process.executableURL = program
+            process.arguments = arguments
+            if let environment { process.environment = environment }
             let output = Pipe()
             process.standardOutput = output
-            process.standardError = FileHandle.nullDevice
+            process.standardError = withErrors ? output : FileHandle.nullDevice
             process.standardInput = FileHandle.nullDevice
             do { try process.run() } catch { return nil }
             let deadline = Date().addingTimeInterval(5)
             while process.isRunning, Date() < deadline { usleep(50_000) }
             if process.isRunning { process.terminate(); return nil }
-            return output.fileHandleForReading.readDataToEndOfFile()
+            return (output.fileHandleForReading.readDataToEndOfFile(), process.terminationStatus)
         }.value
     }
 
