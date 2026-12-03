@@ -70,13 +70,18 @@ final class WorkspaceSplitController: NSSplitViewController {
     private var keeps: [NSLayoutConstraint?] = []
     private static let keepPriority = NSLayoutConstraint.Priority(490)
 
+    private let defaults: UserDefaults
     private var defaultsKey: String { "WorkspaceSplit.\(name)" }
 
-    init(name: String) {
+    init(name: String, defaults: UserDefaults = .standard) {
         self.name = name
-        widths = (UserDefaults.standard.dictionary(forKey: "WorkspaceSplit.\(name)") as? [String: Double])?
-            .mapValues { CGFloat($0) } ?? [:]
+        self.defaults = defaults
+        widths = Self.storedWidths(in: defaults, key: "WorkspaceSplit.\(name)")
         super.init(nibName: nil, bundle: nil)
+    }
+
+    private static func storedWidths(in defaults: UserDefaults, key: String) -> [String: CGFloat] {
+        (defaults.dictionary(forKey: key) as? [String: Double])?.mapValues { CGFloat($0) } ?? [:]
     }
 
     @available(*, unavailable)
@@ -88,7 +93,15 @@ final class WorkspaceSplitController: NSSplitViewController {
     /// on one of this split's dividers, the drag that follows and its release are taken here and
     /// go nowhere else.
     private var mouseMonitor: Any?
-    private var drag: (left: Int, right: Int, leftWidth: CGFloat, rightWidth: CGFloat, startX: CGFloat)?
+    private struct Drag {
+        let left: Int, right: Int
+        let leftWidth: CGFloat, rightWidth: CGFloat
+        var startX: CGFloat = 0
+        var moved = false
+        /// The drag closed a pane: the rest of it is used up and changes nothing.
+        var closed = false
+    }
+    private var drag: Drag?
 
     override func viewDidAppear() {
         super.viewDidAppear()
@@ -110,46 +123,91 @@ final class WorkspaceSplitController: NSSplitViewController {
     private func mouse(_ event: NSEvent) -> Bool {
         switch event.type {
         case .leftMouseDown:
-            guard event.window === view.window, event.clickCount == 1,
+            guard let window = view.window, event.window === window, window.attachedSheet == nil,
+                  isOnSplit(event.locationInWindow, in: window),
                   let (left, right) = divider(at: event.locationInWindow) else { return false }
-            let views = splitView.arrangedSubviews
-            drag = (left, right, views[left].frame.width, views[right].frame.width,
-                    splitView.convert(event.locationInWindow, from: nil).x)
+            // The rest of a double-click on a divider is used up too, or it reaches the pane
+            // under the pointer (a double-click on the graph opens the Patch Library).
+            guard event.clickCount == 1 else { return true }
+            beginDrag(left, right)
+            drag?.startX = splitView.convert(event.locationInWindow, from: nil).x
             return true
         case .leftMouseDragged:
             guard let drag else { return false }
-            let dx = splitView.convert(event.locationInWindow, from: nil).x - drag.startX
-            resize(drag.left, drag.right, leftWidth: drag.leftWidth, rightWidth: drag.rightWidth, by: dx)
+            dragged(by: splitView.convert(event.locationInWindow, from: nil).x - drag.startX)
             return true
         case .leftMouseUp:
-            guard let drag else { return false }
-            self.drag = nil
-            for index in [drag.left, drag.right] where index > 0 {
-                widths[panes[index].id] = splitView.arrangedSubviews[index].frame.width.rounded()
-            }
-            UserDefaults.standard.set(widths.mapValues { Double($0) }, forKey: defaultsKey)
+            guard drag != nil else { return false }
+            endDrag()
             return true
         default:
             return false
         }
     }
 
-    /// Moves the edge between two open panes by `dx`, as far as both panes' limits allow.
-    private func resize(_ left: Int, _ right: Int, leftWidth: CGFloat, rightWidth: CGFloat, by dx: CGFloat) {
-        let l = panes[left], r = panes[right]
-        let lower = max(l.minWidth - leftWidth, rightWidth - (r.maxWidth ?? .greatestFiniteMagnitude))
-        let upper = min((l.maxWidth ?? .greatestFiniteMagnitude) - leftWidth, rightWidth - r.minWidth)
+    /// Whether the point is this split's own, not something drawn over it (a HUD, the toolbar).
+    private func isOnSplit(_ location: NSPoint, in window: NSWindow) -> Bool {
+        guard let frame = window.contentView?.superview else { return false }
+        return frame.hitTest(location)?.isDescendant(of: splitView) == true
+    }
+
+    /// Starts a drag of the edge between two open panes. A pane the window is too narrow to give
+    /// its kept width keeps the width it has, so the drag moves only the two panes beside it.
+    func beginDrag(_ left: Int, _ right: Int) {
+        let views = splitView.arrangedSubviews
+        for index in splitViewItems.indices where index > 0 && !splitViewItems[index].isCollapsed {
+            let width = views[index].frame.width
+            if let keep = keeps[index], abs(keep.constant - width) > 0.5 { keep.constant = width }
+        }
+        drag = Drag(left: left, right: right, leftWidth: views[left].frame.width, rightWidth: views[right].frame.width)
+    }
+
+    /// Moves the dragged edge `dx` from where it started, as far as both panes' limits allow. A
+    /// pane that can close and is dragged under half its minimum closes, as a native split's does.
+    func dragged(by dx: CGFloat) {
+        guard var drag, !drag.closed else { return }
+        let l = panes[drag.left], r = panes[drag.right]
+        for (index, pane, width) in [(drag.right, r, drag.rightWidth - dx), (drag.left, l, drag.leftWidth + dx)]
+        where index > 0 && width < pane.minWidth / 2 {
+            guard let setShown = pane.setShown else { continue }
+            // The pane beside it goes back to the width it had when the drag began.
+            if drag.left > 0 { keeps[drag.left]?.constant = drag.leftWidth }
+            keeps[drag.right]?.constant = drag.rightWidth
+            drag.closed = true
+            self.drag = drag
+            setShown(false)
+            return
+        }
+        let lower = max(l.minWidth - drag.leftWidth, drag.rightWidth - (r.maxWidth ?? .greatestFiniteMagnitude))
+        let upper = min((l.maxWidth ?? .greatestFiniteMagnitude) - drag.leftWidth, drag.rightWidth - r.minWidth)
         guard lower <= upper else { return }
         let dx = min(max(dx, lower), upper)
         // The first pane has no kept width: it takes what the other pane gives up.
-        if left > 0 { keeps[left]?.constant = leftWidth + dx }
-        keeps[right]?.constant = rightWidth - dx
+        if drag.left > 0 { keeps[drag.left]?.constant = drag.leftWidth + dx }
+        keeps[drag.right]?.constant = drag.rightWidth - dx
+        drag.moved = drag.moved || dx != 0
+        self.drag = drag
         splitView.layoutSubtreeIfNeeded()
+    }
+
+    /// Ends a drag and keeps the widths it gave the two panes, merged into what is kept, so
+    /// another window's widths are not written over with this one's.
+    func endDrag() {
+        guard let drag else { return }
+        self.drag = nil
+        guard drag.moved, !drag.closed else { return }
+        var stored = Self.storedWidths(in: defaults, key: defaultsKey)
+        for index in [drag.left, drag.right] where index > 0 {
+            let width = splitView.arrangedSubviews[index].frame.width.rounded()
+            widths[panes[index].id] = width
+            stored[panes[index].id] = width
+        }
+        defaults.set(stored.mapValues { Double($0) }, forKey: defaultsKey)
     }
 
     /// The open panes either side of the divider under the pointer: a collapsed pane between
     /// them has no divider of its own.
-    private func divider(at location: NSPoint) -> (Int, Int)? {
+    func divider(at location: NSPoint) -> (Int, Int)? {
         let point = splitView.convert(location, from: nil)
         guard splitView.bounds.contains(point) else { return nil }
         let views = splitView.arrangedSubviews

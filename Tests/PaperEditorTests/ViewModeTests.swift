@@ -989,8 +989,8 @@ import Testing
 
         // A window with nothing to restore opens as a new one does.
         let fresh = DocumentStore()
-        fresh.restoreWindowState(viewMode: .design, designPlacement: .floating, agentPlacement: .docked)
-        #expect(fresh.viewMode == .design && fresh.viewerPlacement == .floating)
+        fresh.restoreWindowState(viewMode: .design, designPlacement: .docked, agentPlacement: .docked)
+        #expect(fresh.viewMode == .design && fresh.viewerPlacement == .docked)
     }
 
     @Test func theFloatingViewerCanJoinAFullScreenWindow() {
