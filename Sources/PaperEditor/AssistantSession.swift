@@ -581,8 +581,9 @@ public final class AssistantSession: Identifiable {
     }
 
     /// The person's answers to the question that is waiting, one for each thing asked, in
-    /// order. The model's answer goes on from them.
-    public func answer(_ id: AssistantQuestion.ID, _ answers: [String]) {
+    /// order. The model's answer goes on from them. `attached` is what the person pointed at
+    /// or attached with an answer they typed: its note and its pictures go back with it.
+    public func answer(_ id: AssistantQuestion.ID, _ answers: [String], attached: AssistantMessage? = nil) {
         guard waitingQuestion == id, let call = questionCall,
               let index = entries.lastIndex(where: { $0.question?.id == id }),
               let question = entries[index].question else { return }
@@ -593,7 +594,8 @@ public final class AssistantSession: Identifiable {
         entries[index].question?.state = .answered(said)
         waitingQuestion = nil
         questionCall = nil
-        sendResult(call, question.result(said))
+        let note = attached?.text.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        sendResult(call, question.result(said) + (note.isEmpty ? "" : "\n" + note), images: attached?.pictures.map(\.data) ?? [])
     }
 
     /// The question that is waiting, as it was asked.
@@ -611,8 +613,13 @@ public final class AssistantSession: Identifiable {
         if let index = entries.lastIndex(where: { $0.question?.id == id }) { entries[index].question?.state = .dismissed }
     }
 
-    private func sendResult(_ call: String, _ text: String, isError: Bool = false) {
-        transport?.send(["type": "tool_result", "id": call, "text": text, "isError": isError])
+    private func sendResult(_ call: String, _ text: String, isError: Bool = false, images: [Data] = []) {
+        var result: [String: Any] = ["type": "tool_result", "id": call, "text": text, "isError": isError]
+        if !images.isEmpty {
+            result["images"] = images.map { $0.base64EncodedString() }
+            result["imageMediaTypes"] = images.map(AssistantToolResult.mediaType(for:))
+        }
+        transport?.send(result)
         timing.enter(.waiting, at: now())
         if isWorking, status != Self.stopping { status = "Working…" }
     }
@@ -649,9 +656,13 @@ public final class AssistantSession: Identifiable {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         let attached = references ?? store.assistantReferences
         guard !trimmed.isEmpty else { return }
-        // A question is waiting: what is typed is the answer to it, not a new message.
+        // A question is waiting: what is typed is the answer to it, not a new message. What
+        // was attached goes with the answer, and is used up by it as by a message.
         if let question = openQuestion {
-            answer(question.id, Array(repeating: trimmed, count: question.items.count))
+            if references == nil { store.assistantReferences = [] }
+            composerNotice = nil
+            let with = attached.isEmpty ? nil : AssistantMessage.make("", references: attached, selection: false, store: store)
+            answer(question.id, Array(repeating: trimmed, count: question.items.count), attached: with)
             return
         }
         if references == nil { store.assistantReferences = [] }

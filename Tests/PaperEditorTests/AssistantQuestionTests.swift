@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import PaperModel
 import Testing
@@ -70,6 +71,28 @@ import Testing
         // With nothing waiting, what is typed while the answer goes on waits its turn as before.
         await session.send("And a search field")
         #expect(session.queued.map(\.text) == ["And a search field"])
+    }
+
+    @Test func whatIsAttachedGoesWithATypedAnswerAndIsUsedUp() async throws {
+        let store = DocumentStore()
+        let card = try #require(store.addView(.view, name: "Card"))
+        let (session, transport) = make(store)
+        await session.send("Build a tab bar", references: [])
+        ask(transport)
+        let picture = try #require(AssistantMediaLoader.picture(NSImage(size: NSSize(width: 8, height: 8), flipped: false) { rect in
+            NSColor.red.setFill()
+            rect.fill()
+            return true
+        }, name: "Mock"))
+        store.assistantReferences = [AssistantReference(.view(card)), AssistantReference(.media(picture))]
+        await session.send("Like this one")
+        let result = try #require(transport.sent("tool_result").first)
+        let text = try #require(result["text"] as? String)
+        #expect(text.contains("= \"Like this one\"") && text.contains("The person attached these") && text.contains("Card"))
+        #expect(text.contains("Picture \"Mock\": image 1."))
+        #expect((result["images"] as? [String])?.count == 1 && (result["imageMediaTypes"] as? [String])?.count == 1)
+        // Used up by the answer: they do not ride along with the next message.
+        #expect(store.assistantReferences.isEmpty)
     }
 
     @Test func anAnswerLeftOutIsTheModelsToDecide() async throws {
