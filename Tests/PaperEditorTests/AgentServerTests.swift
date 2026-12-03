@@ -171,10 +171,10 @@ import PaperModel
         #expect(store.showsTools)
         answer = try call(server, "set_window", ["mode": 1])
         #expect(answer.isError)
-        answer = try call(server, "set_window", ["placement": "docked"])
+        answer = try call(server, "set_window", ["placement": "floating"])
         #expect(answer.isError)
         #expect(answer.text.contains("placement"))
-        #expect(store.viewerPlacement == .floating)
+        #expect(store.viewerPlacement == .docked)
 
         // A variation has no window: it is refused, and the front document is left alone.
         answer = try call(server, "set_window", ["variation": "v1", "mode": "agents"])

@@ -278,19 +278,21 @@ import Testing
         encoder.outputFormatting = .sortedKeys
         let baseline = try encoder.encode(store.package.document)
 
-        // Default: floating in Design mode, docked in Agent mode.
+        // Default: docked in both modes, with Design's Inspector beside the docked Viewer.
         #expect(store.viewMode == .design)
-        #expect(store.designViewerPlacement == .floating)
+        #expect(store.designViewerPlacement == .docked)
         #expect(store.agentViewerPlacement == .docked)
-        #expect(!store.isViewerDocked)
+        #expect(store.isViewerDocked)
+        #expect(store.showsDockedViewerPane)
 
         store.setViewMode(.agent)
         #expect(store.isViewerDocked)
+        #expect(!store.showsDockedViewerPane)
         #expect(store.showsAgentInspector)
         #expect(store.agentSidebarTab == .viewer)
         #expect(store.isViewerVisibleInDock)
 
-        // Attach in Design mode and detach in Agent mode: each mode keeps its own choice.
+        // Detach in Agent mode and Design mode: each mode keeps its own choice.
         store.setViewerPlacement(.floating)
         #expect(store.agentViewerPlacement == .floating)
         #expect(!store.isViewerDocked)
@@ -298,7 +300,10 @@ import Testing
         #expect(!store.showsAgentInspector)
 
         store.setViewMode(.design)
+        #expect(store.designViewerPlacement == .docked)
+        store.setViewerPlacement(.floating)
         #expect(store.designViewerPlacement == .floating)
+        #expect(!store.showsDockedViewerPane)
         store.setViewerPlacement(.docked)
         #expect(store.designViewerPlacement == .docked)
         #expect(store.isViewerDocked)
@@ -554,6 +559,7 @@ import Testing
 
         // With both modes floating, nothing moves, so the mode may change.
         store.isRecording = false
+        store.setViewerPlacement(.floating)
         store.setViewMode(.agent)
         store.setViewerPlacement(.floating)
         store.isRecording = true
@@ -983,8 +989,8 @@ import Testing
 
         // A window with nothing to restore opens as a new one does.
         let fresh = DocumentStore()
-        fresh.restoreWindowState(viewMode: .design, designPlacement: .floating, agentPlacement: .docked)
-        #expect(fresh.viewMode == .design && fresh.viewerPlacement == .floating)
+        fresh.restoreWindowState(viewMode: .design, designPlacement: .docked, agentPlacement: .docked)
+        #expect(fresh.viewMode == .design && fresh.viewerPlacement == .docked)
     }
 
     @Test func theFloatingViewerCanJoinAFullScreenWindow() {
