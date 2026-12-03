@@ -167,7 +167,12 @@ struct WelcomeTests {
 
     @Test func codexSignInIsWhatLoginStatusSays() {
         #expect(WelcomeAIStatus.isSignedIn(codexStatus: "Logged in using ChatGPT\n", exitCode: 0))
-        #expect(WelcomeAIStatus.isSignedIn(codexStatus: "WARNING: something\nLogged in using an API key - sk-…\n", exitCode: 0))
+        #expect(WelcomeAIStatus.isSignedIn(codexStatus: "WARNING: something\nLogged in using ChatGPT\n", exitCode: 0))
+        // Signed in, but not on a ChatGPT account: the chat would refuse it.
+        #expect(!WelcomeAIStatus.isSignedIn(codexStatus: "API key configured - sk-test-***00000\nAuthentication is checked when you send a request.\n", exitCode: 0))
+        #expect(!WelcomeAIStatus.isSignedIn(codexStatus: "Logged in using an API key - sk-…\n", exitCode: 0))
+        #expect(!WelcomeAIStatus.isSignedIn(codexStatus: "Logged in using access token\n", exitCode: 0))
+        #expect(!WelcomeAIStatus.isSignedIn(codexStatus: "Logged in using Amazon Bedrock API key\n", exitCode: 0))
         #expect(!WelcomeAIStatus.isSignedIn(codexStatus: "Not logged in\n", exitCode: 1))
         #expect(!WelcomeAIStatus.isSignedIn(codexStatus: "Not logged in\n", exitCode: 0))
         #expect(!WelcomeAIStatus.isSignedIn(codexStatus: "Logged in using ChatGPT", exitCode: 1))

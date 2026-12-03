@@ -49,17 +49,25 @@ final class CodexProcessLine: CodexLine {
             throw AssistantSetupError(message: "Codex was not found on this Mac. Install it (`npm install -g @openai/codex` or `brew install codex`), then try again.")
         }
         let environment = ProcessTransport.programEnvironment(codex, node: try? await ProcessTransport.findNode())
-        // The MCP servers in the person's Codex settings would be tools the model could call:
-        // each is turned off by name, which only a listing says.
-        let listed = await output(of: codex, ["mcp", "list", "--json"], in: folder, environment: environment)
-        return (codex, CodexTransport.arguments(turningOff: CodexTransport.serverSettings(inList: listed)), environment)
+        return try await launching(codex, in: folder, environment: environment)
+    }
+
+    /// How `codex` is started for a chat in `folder`.
+    static func launching(_ codex: URL, in folder: URL, environment: [String: String]) async throws -> (executable: URL, arguments: [String], environment: [String: String]?) {
+        // The MCP servers in the person's Codex settings would be tools the model could call,
+        // with nobody asked: each is turned off by name, which only a listing says. Without a
+        // listing that can be read, Codex is not started at all.
+        guard let listed = await output(of: codex, ["mcp", "list", "--json"], in: folder, environment: environment) else {
+            throw AssistantSetupError(message: CodexTransport.serversNotOff("`codex mcp list --json` failed or did not answer within \(Int(CodexTransport.listTimeout)) seconds"))
+        }
+        return (codex, CodexTransport.arguments(turningOff: try CodexTransport.serverSettings(inList: listed)), environment)
     }
 
     /// All a program prints, through a file: the listing is tens of kilobytes, more than
-    /// `ProcessTransport.run` keeps. Empty when it fails or takes too long.
-    nonisolated static func output(of program: URL, _ arguments: [String], in folder: URL, environment: [String: String]) async -> String {
+    /// `ProcessTransport.run` keeps. Nil when it could not start, failed or took too long.
+    nonisolated static func output(of program: URL, _ arguments: [String], in folder: URL, environment: [String: String]) async -> String? {
         let file = folder.appendingPathComponent(".output-\(UUID().uuidString)")
-        guard FileManager.default.createFile(atPath: file.path, contents: nil), let handle = try? FileHandle(forWritingTo: file) else { return "" }
+        guard FileManager.default.createFile(atPath: file.path, contents: nil), let handle = try? FileHandle(forWritingTo: file) else { return nil }
         defer {
             try? handle.close()
             try? FileManager.default.removeItem(at: file)
@@ -85,8 +93,8 @@ final class CodexProcessLine: CodexLine {
                 if process.isRunning { ProcessTransport.end(process, grace: 1) }
             }
         }
-        guard finished else { return "" }
-        return (try? String(contentsOf: file, encoding: .utf8)) ?? ""
+        guard finished else { return nil }
+        return try? String(contentsOf: file, encoding: .utf8)
     }
 }
 
@@ -129,6 +137,10 @@ public final class CodexTransport: AssistantTransport {
 
     /// What Codex said each of its models takes, from `model/list`.
     private var efforts: [String: [String]] = [:]
+    private var defaultEfforts: [String: String] = [:]
+    /// The thread's own effort when it started (the person's Codex settings, or the model's).
+    /// A turn's effort stays for the turns after it, so Default sends this back.
+    private var threadEffort: String?
     private var fastTiers: [String: String] = [:]
 
     // The turn under way.
@@ -153,11 +165,14 @@ public final class CodexTransport: AssistantTransport {
 
     /// How long the handshake (and the model list) may take.
     private let startTimeout: TimeInterval
+    /// How long starting the conversation (`thread/start`) may take.
+    private let threadTimeout: TimeInterval
 
-    init(line: CodexLine, defaults: UserDefaults, startTimeout: TimeInterval = 90, makeFolder: @escaping () throws -> URL) {
+    init(line: CodexLine, defaults: UserDefaults, startTimeout: TimeInterval = 90, threadTimeout: TimeInterval = 90, makeFolder: @escaping () throws -> URL) {
         self.line = line
         self.defaults = defaults
         self.startTimeout = startTimeout
+        self.threadTimeout = threadTimeout
         self.makeFolder = makeFolder
     }
 
@@ -179,20 +194,52 @@ public final class CodexTransport: AssistantTransport {
         return settings.flatMap { ["-c", $0] } + ["app-server", "--listen", "stdio://"]
     }
 
-    /// Settings that turn off each MCP server `codex mcp list --json` names. A setting for a
-    /// server a plugin brings, not the person's config, is a server of its own, which Codex
-    /// refuses to start without a transport: so each is given a placeholder of its own kind,
-    /// never run, since the server is off. Only names a setting's dotted path can spell are
-    /// taken: Codex reads a quoted part as part of the name, and refuses to start.
-    static func serverSettings(inList text: String) -> [String] {
-        guard let list = try? JSONSerialization.jsonObject(with: Data(text.utf8)) as? [[String: Any]] else { return [] }
-        let allowed = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-")
-        return list.flatMap { server -> [String] in
-            guard let name = server["name"] as? String, !name.isEmpty, name.unicodeScalars.allSatisfy(allowed.contains) else { return [] }
+    /// The setting that turns off every MCP server `codex mcp list --json` names, or none for
+    /// a listing that names none. It fails, rather than start Codex with a server on, when
+    /// the listing cannot be read.
+    ///
+    /// It is one inline table, `mcp_servers={"name"={enabled=false,…},…}`: Codex merges it into
+    /// the person's servers (it clears none, so `mcp_servers={}` alone does nothing), and a
+    /// quoted key spells any name, where a dotted path (`mcp_servers.<name>.enabled`) cannot
+    /// spell one with a dot or a quote in it. A server a plugin brings, not the person's
+    /// config, is a server of its own there, which Codex refuses to start without a transport:
+    /// so each is given a placeholder of its own kind, never run, since the server is off.
+    static func serverSettings(inList text: String) throws -> [String] {
+        guard let list = try? JSONSerialization.jsonObject(with: Data(text.utf8)) as? [Any] else {
+            throw AssistantSetupError(message: serversNotOff("`codex mcp list --json` printed a listing Tango could not read"))
+        }
+        var seen: Set<String> = []
+        var entries: [String] = []
+        for item in list {
+            guard let server = item as? [String: Any], let name = server["name"] as? String else {
+                throw AssistantSetupError(message: serversNotOff("`codex mcp list --json` listed a server with no name"))
+            }
+            guard seen.insert(name).inserted else { continue }
             let kind = (server["transport"] as? [String: Any])?["type"] as? String ?? "stdio"
             let placeholder = kind == "stdio" ? #"command="false""# : #"url="http://127.0.0.1:9/""#
-            return ["mcp_servers.\(name).enabled=false", "mcp_servers.\(name).\(placeholder)"]
+            entries.append("\(tomlString(name))={enabled=false,\(placeholder)}")
         }
+        return entries.isEmpty ? [] : ["mcp_servers={\(entries.joined(separator: ","))}"]
+    }
+
+    /// Why Codex was not started: its MCP servers could not all be turned off.
+    nonisolated static func serversNotOff(_ reason: String) -> String {
+        "Codex was not started: Tango could not turn off the MCP servers in your Codex settings for this chat (\(reason)). Run `codex mcp list` in Terminal to check them, then try again."
+    }
+
+    /// A TOML basic string: quoted, with quotes, backslashes and control characters escaped.
+    static func tomlString(_ text: String) -> String {
+        var quoted = "\""
+        for scalar in text.unicodeScalars {
+            switch scalar {
+            case "\"": quoted += "\\\""
+            case "\\": quoted += "\\\\"
+            case _ where scalar.value < 0x20 || scalar.value == 0x7F:
+                quoted += String(format: "\\u%04X", scalar.value)
+            default: quoted.unicodeScalars.append(scalar)
+            }
+        }
+        return quoted + "\""
     }
 
     // MARK: Starting
@@ -225,9 +272,8 @@ public final class CodexTransport: AssistantTransport {
                 "capabilities": ["experimentalApi": true],
             ])
             peer.notify("initialized")
-            let account = try await peer.request("account/read", [:])
-            if account["account"] as? [String: Any] == nil, account["requiresOpenaiAuth"] as? Bool != false {
-                throw AssistantSetupError(message: "Codex is not signed in on this Mac.")
+            if let problem = Self.accountProblem(try await peer.request("account/read", [:])) {
+                throw AssistantSetupError(message: problem)
             }
             await listModels()
             guard !stoppedOnPurpose else { throw CancellationError() }
@@ -243,6 +289,28 @@ public final class CodexTransport: AssistantTransport {
         openThread()
     }
 
+    /// What is wrong with the account `account/read` names, for OpenAI on a ChatGPT account:
+    /// nil when it is one. Codex signed in with an API key (`type: apiKey`), or set to answer
+    /// through another provider, would answer, but not on the account the person chose: that
+    /// is said in words that are not read as signed out (`AssistantSession.isSignInProblem`),
+    /// since signing in again does not change it.
+    static func accountProblem(_ answer: [String: Any]) -> String? {
+        guard let account = answer["account"] as? [String: Any] else {
+            if answer["requiresOpenaiAuth"] as? Bool == false { return otherProvider }
+            return "Codex is not signed in on this Mac."
+        }
+        switch account["type"] as? String {
+        case "chatgpt":
+            return nil
+        case "apiKey":
+            return "Codex on this Mac is signed in with an API key, not a ChatGPT account. Run `codex logout` in Terminal, then send your message again to sign in with your ChatGPT account. To answer on a key instead, choose API Key for OpenAI in Settings (Command-comma)."
+        default:
+            return otherProvider
+        }
+    }
+
+    private static let otherProvider = "Codex on this Mac is set to answer through another provider, not a ChatGPT account. Set it back to OpenAI in your Codex settings, or choose API Key for OpenAI in Settings (Command-comma)."
+
     /// Keeps the models the account can use, for the menu, and what each takes.
     private func listModels() async {
         var ids: [String] = []
@@ -256,6 +324,7 @@ public final class CodexTransport: AssistantTransport {
                 ids.append(id)
                 efforts[id] = (model["supportedReasoningEfforts"] as? [[String: Any]] ?? []).compactMap { $0["reasoningEffort"] as? String }
                 fastTiers[id] = Self.fastTier(of: model)
+                if let effort = model["defaultReasoningEffort"] as? String { defaultEfforts[id] = effort }
             }
             cursor = answer["nextCursor"] as? String
             if cursor == nil { break }
@@ -270,6 +339,11 @@ public final class CodexTransport: AssistantTransport {
             return tier["id"] as? String
         }
         return (model["additionalSpeedTiers"] as? [String])?.contains("fast") == true ? "fast" : nil
+    }
+
+    /// The effort a turn on Default asks for: the thread's when it started, or else the model's.
+    private var defaultEffort: String? {
+        threadEffort ?? model.flatMap { defaultEfforts[$0] }
     }
 
     /// The tier fast mode asks for: the model's own, or the one Codex has called fast, when
@@ -292,14 +366,26 @@ public final class CodexTransport: AssistantTransport {
         ]
         if let model { params["model"] = model }
         if fast, let tier = fastTier { params["serviceTier"] = tier }
+        // A Codex that stays up but never answers must not leave the chat waiting for ever.
+        // Only setting up has a deadline: a turn, or a tool call, may wait minutes for the person.
+        let timeout = threadTimeout
+        let deadline = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(timeout))
+            guard !Task.isCancelled, let self, openingThread, !closed else { return }
+            failThread("Codex did not start a conversation. Try again, or run `codex` in Terminal to check it works.")
+        }
         Task { [weak self] in
+            defer { deadline.cancel() }
             guard let self else { return }
             do {
                 let answer = try await peer.request("thread/start", params)
+                // Given up on meanwhile: what it says now is too late.
+                guard openingThread else { return }
                 guard let id = (answer["thread"] as? [String: Any])?["id"] as? String else {
                     throw AssistantSetupError(message: "Codex did not start a conversation.")
                 }
                 threadID = id
+                threadEffort = answer["reasoningEffort"] as? String
                 if let named = answer["model"] as? String ?? (answer["thread"] as? [String: Any])?["model"] as? String {
                     model = named
                     emit(["type": "model", "model": named])
@@ -309,15 +395,21 @@ public final class CodexTransport: AssistantTransport {
                 beforeThread = []
                 for message in held { submit(message) }
             } catch {
-                openingThread = false
-                guard !closed else { return }
-                threadProblem = error.localizedDescription
-                if !beforeThread.isEmpty {
-                    beforeThread = []
-                    emit(["type": "error", "message": error.localizedDescription])
-                    emit(["type": "done"])
-                }
+                guard openingThread, !closed else { return }
+                failThread(error.localizedDescription)
             }
+        }
+    }
+
+    /// The thread could not be started: messages waiting for it, and every one after, are
+    /// answered with why.
+    private func failThread(_ problem: String) {
+        openingThread = false
+        threadProblem = problem
+        if !beforeThread.isEmpty {
+            beforeThread = []
+            emit(["type": "error", "message": problem])
+            emit(["type": "done"])
         }
     }
 
@@ -397,7 +489,8 @@ public final class CodexTransport: AssistantTransport {
         reasoningItems = []
         lastError = nil
         var params: [String: Any] = ["threadId": threadID, "input": input, "summary": "auto"]
-        if let level = ChatRequest.reasoning(effort, supported: model.flatMap { efforts[$0] }) { params["effort"] = level }
+        // A turn's effort stays for the turns after it: Default is sent as the thread's own.
+        if let level = ChatRequest.reasoning(effort, supported: model.flatMap { efforts[$0] }) ?? defaultEffort { params["effort"] = level }
         params["serviceTier"] = fast ? (fastTier ?? "default") : "default"
         Task { [weak self] in
             guard let self else { return }

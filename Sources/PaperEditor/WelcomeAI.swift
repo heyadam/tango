@@ -126,12 +126,15 @@ struct WelcomeAIStatus: Equatable {
         return isSignedIn(codexStatus: String(decoding: status.output, as: UTF8.self), exitCode: status.exitCode)
     }
 
-    /// Reads `codex login status`: signed in only when it ended well and says "Logged in"
-    /// (Codex 0.172 prints "Logged in using ChatGPT", on its error stream; signed out it
-    /// prints "Not logged in" and ends with 1).
+    /// Reads `codex login status`: signed in only when it ended well and says it is on
+    /// ChatGPT. Codex 0.172 prints "Logged in using ChatGPT" on its error stream; on an API key
+    /// it prints "API key configured - sk-…" (older versions "Logged in using an API key"),
+    /// and other logins "Logged in using" something else (an access token, Bedrock), none of
+    /// them the ChatGPT account the chat answers on. Signed out it prints "Not logged in" and
+    /// ends with 1.
     static func isSignedIn(codexStatus text: String, exitCode: Int32) -> Bool {
         guard exitCode == 0 else { return false }
-        return text.split(whereSeparator: \.isNewline).contains { $0.trimmingCharacters(in: .whitespaces).hasPrefix("Logged in") }
+        return text.split(whereSeparator: \.isNewline).contains { $0.trimmingCharacters(in: .whitespaces).hasPrefix("Logged in using ChatGPT") }
     }
 
     /// Whether Gemini can answer through Antigravity on this Mac: ready when its `agy` is
