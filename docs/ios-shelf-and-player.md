@@ -47,7 +47,6 @@ All in `Sources/PaperGallery/Library/`:
 - `SystemStyle.swift`: tokens and `Look`.
 - `Controls.swift`, `Bars.swift`, `Lists.swift`, `Presentations.swift`, `Templates.swift`.
 - `Glass.swift` (the glass shader and the Glass template) and `Sliding.swift` (the sliding pill).
-- `SystemKitSample.swift`: the `kit` gallery item, a Settings screen from the shelf alone, two cables.
 - `ReferenceCases.swift` and `ReferenceMotions.swift`: our side of the SwiftUI rig (below).
 
 ### Tokens and measures

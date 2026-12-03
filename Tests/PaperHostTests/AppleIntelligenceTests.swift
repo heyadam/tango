@@ -4,6 +4,7 @@ import Testing
 import Translation
 import PaperEngine
 import PaperGallery
+import PaperFixtures
 import PaperModel
 @testable import PaperHost
 

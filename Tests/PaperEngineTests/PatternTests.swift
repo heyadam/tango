@@ -21,6 +21,31 @@ import PaperFixtures
         runtime.tick(dt: frame)
     }
 
+    /// The examples are files in the bundle: each item has one that opens, at the current
+    /// version, with something in it, and the bundle holds no example the gallery leaves out.
+    @Test func everyGalleryFileIsBundledAndOpens() throws {
+        for item in Gallery.items {
+            #expect(item.url != nil, "\(item.fileName) is not in the bundle")
+            do {
+                let package = try item.load()
+                // Saved at the current version (decoding upgrades, so read the file itself);
+                // `papertool examples` brings them up after a format change.
+                let json = try Data(contentsOf: try #require(item.url).appendingPathComponent("document.json"))
+                let saved = try JSONSerialization.jsonObject(with: json) as? [String: Any]
+                #expect(saved?["version"] as? Int == Document.currentVersion, "\(item.fileName): run swift run papertool examples")
+                #expect(!package.document.graph.nodes.isEmpty, "\(item.fileName) has no patches")
+                #expect(!package.document.screen.children.isEmpty, "\(item.fileName) has no views")
+            } catch {
+                Issue.record("\(item.fileName) did not open: \(error)")
+            }
+        }
+        let folder = try #require(Gallery.items.first?.url).deletingLastPathComponent()
+        let bundled = try FileManager.default.contentsOfDirectory(atPath: folder.path)
+            .filter { $0.hasSuffix(".\(DocumentPackage.fileExtension)") }
+        let listed = Gallery.items.map { "\($0.fileName).\(DocumentPackage.fileExtension)" }
+        #expect(Set(bundled) == Set(listed))
+    }
+
     @Test func everyGalleryItemIsAWorkingDocument() throws {
         #expect(Set(Gallery.items.map(\.id)).count == Gallery.items.count)
         #expect(Set(Gallery.items.map(\.fileName)).count == Gallery.items.count)

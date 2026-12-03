@@ -2,8 +2,8 @@ import Foundation
 import PaperModel
 import PaperEngine
 
-/// The gallery's prototypes, built in code. They back the tests, the app's
-/// "New from Gallery" window, and the files in `Examples/`.
+/// Prototypes built in code: the test fixtures in `PaperFixtures`. The gallery's own
+/// examples are `.tango` files in `Examples/`.
 public enum SampleDocuments {
     /// Small helper for wiring a graph by port name.
     ///

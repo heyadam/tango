@@ -3,6 +3,7 @@ import Foundation
 import Testing
 import PaperEngine
 import PaperGallery
+import PaperFixtures
 @testable import PaperHost
 import PaperModel
 @testable import PaperEditor

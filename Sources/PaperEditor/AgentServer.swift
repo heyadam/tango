@@ -394,7 +394,7 @@ public final class AgentServer {
         var package: DocumentPackage
         let displayName: String
         if let example {
-            package = example.package()
+            package = try example.load()
             displayName = name ?? example.title
         } else {
             var doc = PaperModel.Document.blank()

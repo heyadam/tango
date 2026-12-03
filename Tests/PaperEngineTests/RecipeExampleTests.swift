@@ -3,6 +3,7 @@ import Testing
 import PaperModel
 @testable import PaperEngine
 @testable import PaperGallery
+import PaperFixtures
 
 /// Recipe from What You Have: pick a suggestion chip or type ingredients, tap Send, and
 /// Generate Object streams a structured recipe card on the device while the card glows,

@@ -3,6 +3,7 @@ import Testing
 import PaperModel
 @testable import PaperEngine
 @testable import PaperGallery
+import PaperFixtures
 
 /// Video views (spec 7.7): the runtime keeps the playhead, so it moves with the prototype's
 /// own time and costs nothing while paused.

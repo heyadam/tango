@@ -83,7 +83,7 @@ struct GalleryView: View {
         defer { try? FileManager.default.removeItem(at: folder) }
         do {
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-            try item.package().write(to: url)
+            try item.load().write(to: url)
             // Read in whole here, so the staged copy can go at once.
             _ = try NSDocumentController.shared.duplicateDocument(withContentsOf: url, copying: false, displayName: item.title)
         } catch {

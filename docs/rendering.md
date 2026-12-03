@@ -222,11 +222,11 @@ The spec's table of later work ("3D: a scene layer, USDZ model support, and imag
 
 ### The examples
 
-- **`product`** (Product in 3D, `ProductSceneSample.swift`): a speaker with a ray-traced glass lens (`transmission`, `ior`) on a stand. A Pan's translation, held by a spring, circles the camera and lets it home; swatches pick the body's color; and a Speaker design tool tunes its finish, roughness, metalness and glass IOR live.
-- **`forecast`** (Weather in 3D, `WeatherSceneSample.swift`), the gallery's 3D showpiece and the example for all the effects above: a weather app whose weather is three-dimensional, over a sky drawn by a shader view (gradient, sun glow and rays, drifting haze, the distant weather, the flash of lightning), under a glass five-day forecast whose tint follows the weather.
+- **`product`** (Product in 3D, `ProductScene.tango`): a speaker with a ray-traced glass lens (`transmission`, `ior`) on a stand. A Pan's translation, held by a spring, circles the camera and lets it home; swatches pick the body's color; and a Speaker design tool tunes its finish, roughness, metalness and glass IOR live.
+- **`forecast`** (Weather in 3D, `WeatherScene.tango`), the gallery's 3D showpiece and the example for all the effects above: a weather app whose weather is three-dimensional, over a sky drawn by a shader view (gradient, sun glow and rays, drifting haze, the distant weather, the flash of lightning), under a glass five-day forecast whose tint follows the weather.
   - The sun glows (`emission`) and blooms (`bloom`) behind a soft halo.
   - The clouds are three cloud volumes (`cloud`), whose density, coverage, fluffiness and box the script eases per state (light fair-weather puffs, a heavy gray mass for rain, a towering dark one for the storm, bright and soft for snow) and whose drift is its clock, so they billow while the weather changes.
-  - The bolt is the one model made in code (`WeatherModels`, an OBJ asset the item carries).
+  - The bolt is the one model, an OBJ in the file's assets (`bolt.obj`).
   - Rain and snow are emitters (`particles`: about a thousand stretched, half-clear streaks; drifting soft flakes that sway) falling from inside the cloud to just above the card.
   - Lightning is an emissive bolt that blooms and lights the cloud from inside, with the light jumping under it.
   - A tap on a day goes to one script (Weather) that eases every value from one sky to the next (the light swings round), and gives the emitters its clock as their time. Its Moving output runs the Clock only while something moves, so a calm sky costs nothing.
@@ -388,7 +388,7 @@ Spec 7.7 (media layers: video). A view that plays a movie.
 ### Files and the example
 
 - **Files**: an asset is bytes in memory and players read files, so `VideoFiles.url(for:assets:)` writes each one once to a temporary folder under a name from a hash of its bytes. The Inspector's Video row takes a typed address or Choose…, which copies a movie into the assets as `ImageField` does for pictures.
-- **The example**: `Gallery` item `video` (Video Scrubbing) plays `Media/Sunset.mov`, a four-second clip that `papertool sample-video` draws in code with frequent keyframes. `GalleryItem.assets` carries it into `item.package()`, which the gallery, `papertool` and `Examples/` use.
+- **The example**: `Gallery` item `video` (Video Scrubbing) plays `Sunset.mov` from its file's assets (`VideoScrubbing.tango/assets/`), a four-second clip that `papertool sample-video` draws in code with frequent keyframes.
 
 ### Limits
 

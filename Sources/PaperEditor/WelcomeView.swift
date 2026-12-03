@@ -713,7 +713,9 @@ struct WelcomeMark: View {
             else { return nil }
             package = read
         case .example(let item):
-            package = item.package()
+            // A missing example gets no picture; opening it says why.
+            guard let read = try? item.load() else { return nil }
+            package = read
         }
         guard let bitmap = ViewerSnapshot.bitmap(
             of: package.document, assets: package.assets,
