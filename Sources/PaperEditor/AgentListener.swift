@@ -624,6 +624,8 @@ public final class AgentListener {
                     // Answers still owed go out before the end.
                     client.buffer = Data()
                     client.closeWhenAnswered = true
+                    // Nothing more is read, so no request is half read: only the answers are waited for.
+                    client.clearRequestTimer()
                     self.answerNext(client)
                     return
                 }
@@ -665,6 +667,8 @@ public final class AgentListener {
                     // Answers to the requests before it go first; this one gets none.
                     client.buffer = Data()
                     client.closeWhenAnswered = true
+                    // Nothing more is read, so no request is half read: only the answers are waited for.
+                    client.clearRequestTimer()
                     self.answerNext(client)
                     return
                 }
@@ -687,6 +691,8 @@ public final class AgentListener {
                     if request.headers["connection"]?.lowercased().contains("close") == true {
                         client.buffer = Data()
                         client.closeWhenAnswered = true
+                        // Nothing more is read, so no request is half read: only the answers are waited for.
+                        client.clearRequestTimer()
                         self.answerNext(client)
                         return
                     }

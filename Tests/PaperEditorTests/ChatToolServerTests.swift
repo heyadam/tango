@@ -99,6 +99,34 @@ struct ChatToolServerTests {
         #expect(await eventually(within: 60) { listener.activeConnectionCount == 0 })
     }
 
+    /// A closing request that came in two reads had its request deadline armed by the first:
+    /// it must not cut the connection while the answer is worked out.
+    @Test func aClosingRequestReadInPartsWaitsForItsSlowAnswer() async throws {
+        var gate: CheckedContinuation<Void, Never>?
+        let listener = AgentListener(idleTimeout: 0.25) { request in
+            await withCheckedContinuation { gate = $0 }
+            return HTTPResponse(status: 200, body: request.body)
+        }
+        defer { listener.stop() }
+        let port = try await listener.listen(within: 120)
+        let client = try await connect(port)
+        defer { client.cancel() }
+        let whole = post("slow", port: port, close: true)
+        client.send(content: whole.prefix(whole.count - 2), completion: .contentProcessed { _ in })
+        try await Task.sleep(for: .milliseconds(100))
+        client.send(content: whole.suffix(2), completion: .contentProcessed { _ in })
+        guard await eventually(within: 60, { gate != nil }) else {
+            Issue.record("the request never reached the handler")
+            return
+        }
+        try await Task.sleep(for: .seconds(1))
+        #expect(listener.activeConnectionCount == 1)
+        gate?.resume()
+        let reply = await readUntilClose(client)
+        #expect(reply.hasPrefix("HTTP/1.1 200 OK\r\n"), "got: \(reply)")
+        #expect(reply.hasSuffix("slow"))
+    }
+
     @Test func answersGoBackInTheOrderTheRequestsCame() async throws {
         let listener = AgentListener(idleTimeout: 5) { request in
             if request.body == Data("first".utf8) { try? await Task.sleep(for: .milliseconds(200)) }
