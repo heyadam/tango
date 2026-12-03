@@ -172,7 +172,7 @@ public final class AssistantSession: Identifiable {
     public var composerNotice: String?
     /// The model the next conversation uses. Changing it starts a new conversation.
     public var model: Model = .standard {
-        didSet { if model != oldValue { newChat() } }
+        didSet { if model != oldValue, !followingSettings { newChat() } }
     }
 
     /// How hard the model thinks. Unlike the model, it can change in the middle of a
@@ -299,6 +299,10 @@ public final class AssistantSession: Identifiable {
     @ObservationIgnored private var thoughtBegan: TimeInterval?
     /// Set by Stop: the queue then waits for the person instead of going out by itself.
     @ObservationIgnored private var holdsQueue = false
+    /// Set while `followSettings` corrects the model, which keeps the conversation shown.
+    @ObservationIgnored private var followingSettings = false
+    /// Watches the settings, so a model the menu stopped offering is corrected at once.
+    @ObservationIgnored private var settingsObserver: (any NSObjectProtocol)?
 
     public init(
         store: DocumentStore, model: Model = .standard,
@@ -310,6 +314,27 @@ public final class AssistantSession: Identifiable {
         self.makeTransport = makeTransport
         // A test's own transport answers on no credentials unless the test says it does.
         self.credentials = credentials ?? (makeTransport == nil ? { AssistantProvider.credentials(for: $0) } : { _ in nil })
+        settingsObserver = NotificationCenter.default.addObserver(
+            forName: UserDefaults.didChangeNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.followSettings() }
+        }
+    }
+
+    /// Puts the chat on a model its provider's menu offers (`AssistantSettings.offered`) when
+    /// how that provider signs in changed: an id only Codex or Antigravity listed is not one
+    /// the public API knows, nor the reverse. The conversation shown stays; the line, opened
+    /// with the old sign-in, is replaced at the next message (`connect`), which says it starts
+    /// over. A line still open on the same sign-in keeps its model, as does an answer under
+    /// way, and a session whose credentials are not tracked (a test's own transport).
+    func followSettings() {
+        guard !isWorking, let now = credentials(model) else { return }
+        guard transport == nil || now != transportCredentials else { return }
+        let offered = AssistantSettings.offered(model, defaults)
+        guard offered != model else { return }
+        followingSettings = true
+        model = offered
+        followingSettings = false
     }
 
     // MARK: Agents
@@ -848,6 +873,8 @@ public final class AssistantSession: Identifiable {
     /// Sends the first waiting message, if nothing is being answered.
     public func sendNext() async {
         guard !isWorking, !queued.isEmpty else { return }
+        // Before the line is opened: a model Settings no longer offers is not sent.
+        followSettings()
         let next = queued.removeFirst()
         holdsQueue = false
         // Written now, so it names what is selected and the current document state as the message goes out.
@@ -1000,6 +1027,7 @@ public final class AssistantSession: Identifiable {
     /// `newChat`, which everything that lets a chat go calls first: settling ends an undo
     /// step, which must not happen at whatever moment the last reference is let go.
     isolated deinit {
+        if let settingsObserver { NotificationCenter.default.removeObserver(settingsObserver) }
         warming?.cancel()
         stopLine()
     }
@@ -1541,7 +1569,15 @@ public final class AssistantSession: Identifiable {
     private func report(_ problem: String) {
         endThought()
         let signedOut = Self.isSignInProblem(problem)
-        let onAccount = model.provider.hasAccountSignIn && AssistantSettings.usesAccount(model.provider, defaults)
+        // A problem comes from the line that is open or was just closed, so what it was opened
+        // with says whose refusal it is, not how Settings stand now. `transportCredentials`
+        // outlives the line for that (`onClose` and a failed start clear `transport` first);
+        // a session whose credentials are not tracked reads the setting.
+        let onAccount: Bool = if let opened = transportCredentials {
+            opened == "account"
+        } else {
+            model.provider.hasAccountSignIn && AssistantSettings.usesAccount(model.provider, defaults)
+        }
         if signedOut, model.provider == .claude, !onAccount {
             entries.append(Entry(kind: .problem, text: "Claude refused the API key. Check it in Settings (Command-comma)."))
             // The line was opened with that key: the next message opens one with whatever
@@ -1607,12 +1643,21 @@ public final class AssistantSession: Identifiable {
         }
     }
 
+    /// Writes a Terminal script named `name` into `directory`, made first if need be (only
+    /// Claude's sidecar install makes the app's Assistant folder, so a Mac that has used only
+    /// Codex or Antigravity has none), and makes it runnable.
+    static func writeSignInScript(_ text: String, named name: String, in directory: URL) throws -> URL {
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let script = directory.appendingPathComponent(name)
+        try text.write(to: script, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: script.path)
+        return script
+    }
+
     private func openSignIn(program: URL, arguments: [String], script name: String, byHand: String) {
-        let script = ProcessTransport.directory.appendingPathComponent(name)
         let text = ProcessTransport.signInScript(program: program, arguments: arguments)
         do {
-            try text.write(to: script, atomically: true, encoding: .utf8)
-            try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: script.path)
+            let script = try Self.writeSignInScript(text, named: name, in: ProcessTransport.directory)
             NSWorkspace.shared.open(script)
             // The next message starts fresh, so it picks up the new login.
             let kept = entries, waiting = queued

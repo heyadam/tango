@@ -361,11 +361,28 @@ enum AssistantSettings {
     /// The model a new chat starts with: the last one chosen, or Opus. An OpenRouter or local
     /// model since taken out of the menu gives way to the first its provider still offers, so
     /// a chat never starts on a model the person removed (and on none of what was said of it).
+    /// Likewise an OpenAI or Gemini model only its program listed, once that provider is back
+    /// on a key, or a built-in id its program did not list while on an account (`offered`).
     static func model(_ defaults: UserDefaults = .standard) -> AssistantSession.Model {
         let remembered = defaults.string(forKey: modelKey).flatMap(AssistantSession.Model.init(stored:)) ?? .opus
-        guard [.openRouter, .local].contains(remembered.provider) else { return remembered }
-        let offered = AssistantSession.Model.models(for: remembered.provider, defaults: defaults)
-        return offered.contains(remembered) ? remembered : offered.first ?? .opus
+        return offered(remembered, defaults)
+    }
+
+    /// The model itself while its provider's menu still offers it, otherwise the first that
+    /// menu offers, or Opus. Claude's are always offered. OpenAI and Gemini on an account whose
+    /// program has not listed its models yet keep any id: the menu shows the built-in ones
+    /// only until the program says which the account may use.
+    static func offered(_ model: AssistantSession.Model, _ defaults: UserDefaults = .standard) -> AssistantSession.Model {
+        switch model.provider {
+        case .claude:
+            return model
+        case .openAI, .gemini:
+            if usesAccount(model.provider, defaults), accountModels(model.provider, defaults).isEmpty { return model }
+        case .openRouter, .local:
+            break
+        }
+        let offered = AssistantSession.Model.models(for: model.provider, defaults: defaults)
+        return offered.contains(model) ? model : offered.first ?? .opus
     }
 
     /// Whether the model takes a thinking level: not a local one, nor one OpenRouter says does not think.
