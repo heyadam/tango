@@ -3,6 +3,7 @@ import Testing
 import PaperModel
 @testable import PaperEngine
 @testable import PaperGallery
+import PaperFixtures
 
 /// Showcase examples do what their hints say.
 @Suite struct ShowcaseTests {

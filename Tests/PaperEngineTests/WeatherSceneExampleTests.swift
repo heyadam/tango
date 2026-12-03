@@ -3,6 +3,7 @@ import Testing
 import PaperModel
 @testable import PaperEngine
 @testable import PaperGallery
+import PaperFixtures
 
 /// The Weather in 3D example does what its hint says: a day brings its weather, and a drag
 /// tilts the scene and lets go.
@@ -167,16 +168,22 @@ import PaperModel
     }
 
     @Test func theModelsAreSoundAndTheExampleCarriesThem() throws {
-        for mesh in [WeatherModels.bolt] {
-            #expect(mesh.triangles.count > 500)
-            #expect(mesh.points.allSatisfy { $0.x.isFinite && $0.y.isFinite && $0.z.isFinite })
-            #expect(mesh.triangles.allSatisfy { max($0.x, $0.y, $0.z) < mesh.points.count && min($0.x, $0.y, $0.z) >= 0 })
+        let example = SampleDocuments.weatherScene()
+        let obj = String(decoding: try #require(example.assets[W.boltModel]), as: UTF8.self)
+        let lines = obj.split(separator: "\n")
+        let points = lines.filter { $0.hasPrefix("v ") }.map { $0.split(separator: " ").dropFirst().compactMap { Double($0) } }
+        let faces = lines.filter { $0.hasPrefix("f ") }.map {
+            $0.split(separator: " ").dropFirst().compactMap { Int($0.split(separator: "/")[0]) }
         }
-        let bytes = WeatherModels.assets.values.reduce(0) { $0 + $1.count }
+        #expect(faces.count > 500)
+        #expect(points.allSatisfy { $0.count == 3 && $0.allSatisfy(\.isFinite) })
+        // OBJ counts its points from 1.
+        #expect(faces.allSatisfy { $0.count == 3 && $0.allSatisfy { $0 >= 1 && $0 <= points.count } })
+        let bytes = example.assets.values.reduce(0) { $0 + $1.count }
         #expect(bytes < 4_000_000, "\(bytes)")
         let item = try #require(Gallery.items.first { $0.id == "forecast" })
         func scenes(_ layer: Layer) -> [SceneUse] { (layer.scene.map { [$0] } ?? []) + layer.children.flatMap(scenes) }
         let models = scenes(item.make().screen).flatMap(\.objects).compactMap(\.model)
-        #expect(Set(models) == Set(item.assets().keys))
+        #expect(Set(models) == Set(item.package().assets.keys))
     }
 }

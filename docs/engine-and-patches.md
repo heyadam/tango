@@ -178,8 +178,8 @@ Not in the spec. `AIProvider.apple`, chosen by a model name starting `apple` (`A
 
 Two gallery showcases exercise it:
 
-- `chat` (On-Device Chat, `OnDeviceChat.swift`), built the way ChatGPT's is: suggestion cards, typed words, or a held microphone via Transcribe on apple-on-device into Generate Text with Remember on, Stop, actions with Speak on apple-on-device, Thread/Feedback/Message Style scripts, and a glow shader round the composer while loading.
-- `recipe` (Recipe from What You Have, `RecipeSample.swift`): a shelf Text Field, Send button, and three suggestion chips pulse Generate Object (`aiObject`, with `title`, `minutes`, `difficulty`, `ingredients`, `steps`), streaming JSON through `jsonValue` and two `loopOverArray` lists into a scrolling recipe card, with the same glow shader while loading and a readable error state when the model is unavailable (`RecipeExampleTests.swift` and `AppleIntelligenceTests`).
+- `chat` (On-Device Chat, `OnDeviceChat.tango`), built the way ChatGPT's is: suggestion cards, typed words, or a held microphone via Transcribe on apple-on-device into Generate Text with Remember on, Stop, actions with Speak on apple-on-device, Thread/Feedback/Message Style scripts, and a glow shader round the composer while loading.
+- `recipe` (Recipe from What You Have, `Recipe.tango`): a shelf Text Field, Send button, and three suggestion chips pulse Generate Object (`aiObject`, with `title`, `minutes`, `difficulty`, `ingredients`, `steps`), streaming JSON through `jsonValue` and two `loopOverArray` lists into a scrolling recipe card, with the same glow shader while loading and a readable error state when the model is unavailable (`RecipeExampleTests.swift` and `AppleIntelligenceTests`).
 
 Building `chat` found four gaps in the engine, each now fixed and held by `EngineGapTests` (and `TextMeasurerTests`): see the notes on rows ([Components and loops](#components-and-loops)), pulses (AGENTS.md), [text fields](#text-fields-scroll-views-and-layout) and [text measuring](#what-a-busy-frame-costs).
 
@@ -308,22 +308,22 @@ The rules:
 
 ### The list
 
-- Every shipped prototype is a `GalleryItem` in `Gallery.items` (`Gallery.swift`), split into two sections (`.showcase` and `.patterns`). That one list feeds the gallery window (File > New from Gallery, Shift-Command-N), `papertool`, `Examples/` and several tests.
-- To add one, write a builder function and add an item; `PatternTests` then checks its cables and `PatchGridTests` its grid. After changing any, run `swift run papertool examples Examples`.
-- Documents kept only for tests live in `PaperFixtures` (`Sources/PaperFixtures/`).
-- **`Examples/AUTHORING.md`** is the brief for an agent adding a gallery example: what to read, a skeleton that is checked to build and pass, the house rules for comments and layout, and the checks to run. Keep its skeleton working when the Builder or `ExampleStyle` changes.
+- Every shipped prototype is a `GalleryItem` in `Gallery.items` (`Gallery.swift`), split into two sections (`.showcase` and `.patterns`). That one list feeds the gallery window (File > New from Gallery, Shift-Command-N), the welcome screen, the iPhone player, `papertool` and several tests.
+- **Each example is a `.tango` file in `Sources/PaperGallery/Examples/`**, made and edited in Tango and bundled as it is (`.copy("Examples")`). `GalleryItem.load()` reads it, a fresh copy each time, and throws when it is missing, which the app and the player report; `package()` and `make()` are the same for tests and tools, and stop on a missing file. `docs/authoring-examples.md` is how to change one or add one.
+- Tests reach an example through its handle in `Sources/PaperFixtures/Examples/` (`SampleDocuments.card()` and the rest), which finds the views and patches they use by name (`ExampleFile`: `layer("Play/Glyph")`, `node("Energy")`). A name that matches nothing or more than one stops the tests with that name: rename a view a test uses, and update its handle.
+- `PatternTests` checks every example's cables, and that every file is bundled, opens and is saved at the current version; `PatchGridTests` checks its grid. After a change to the document format, `swift run papertool examples` opens each file and saves it back, upgraded.
+- Documents kept only for tests live in `PaperFixtures` (`Sources/PaperFixtures/`), built in code with `SampleDocuments.Builder` (`Builder.swift`) and the shared look, `ExampleStyle`.
 
-### Building one
+### The look
 
-- Examples are built with `SampleDocuments.Builder` (`Builder.swift`). `b.view(layer, at:)` gives a view's patch a place and returns it; `b.property(.scale, of:at:)` returns a handle to connect to as port "value". View patches nobody placed are lined up to the right when the document is read.
-- Examples share one look, `ExampleStyle` (`ExampleStyle.swift`): the iPhone 18 Pro screen (a `Builder` gives a screen with no size 402 × 874), room for the status bar (`top`) and home indicator, one palette and set of text sizes, a `hint` pill saying what to try (it listens for nothing, so it takes no touch), and pictures drawn with views (`scene`).
-- Each says in its graph what its patches do with `b.note(_:around:)`, a comment drawn round those patches once they are placed (view patches are left out, since they are moved apart). Keep its title short enough for its width, and keep notes from overlapping.
-- What hugs an edge or the middle is pinned with an anchor, not placed by arithmetic on the device's size: `ExampleStyle.Pin` names the nine anchors and `Layer.pinned(_:at:)` sets one with its position (a hint at its default height, more buttons, centered covers and photos, bottom docks). Blocks laid out against a shared column (Now Playing's track, the forecast card, the chat composer) still count from the top-left, and so does what sits beside such a block or on a view of fixed size: a hint given a `y`, Card's close button on the open card. Pinned to the screen, those would part from it when the screen changes size. Converting one must leave every frame where it was: compare laid-out frames before and after, at rest and after touches.
+- Examples share one look, written down in `ExampleStyle` (`ExampleStyle.swift`): the iPhone 18 Pro screen (402 × 874), room for the status bar (`top`) and home indicator, one palette and set of text sizes, a hint pill saying what to try (it listens for nothing, so it takes no touch), and pictures drawn with views.
+- Each says in its graph what its patches do, with a comment round each group. Keep a comment's title short enough for its width, and keep comments from overlapping.
+- What hugs an edge or the middle is pinned with an anchor, not placed by arithmetic on the device's size. Blocks laid out against a shared column (Now Playing's track, the forecast card, the chat composer) still count from the top-left, and so does what sits beside such a block or on a view of fixed size: a hint given a `y`, Card's close button on the open card. Pinned to the screen, those would part from it when the screen changes size.
 - The Settings kit (`kit`) keeps the shelf's own measures.
 
 ### The Showcase section
 
-`OnDeviceChat.swift`: `chat`; `RecipeSample.swift`: `recipe`; `NowPlayingSample.swift`: `player`; `HoloCardSample.swift`: `holo`; `WeatherSceneSample.swift`: `forecast`.
+`chat` (`OnDeviceChat.tango`), `recipe` (`Recipe.tango`), `player` (`NowPlaying.tango`), `holo` (`HoloCard.tango`), `forecast` (`WeatherScene.tango`).
 
 - This is where shaders, glass, 3D, AI and motion work together as in a finished app; each shader there takes its look from a few inputs that one spring or script drives.
 - `ShowcaseTests` holds what their hints promise (`OnDeviceChatTests.swift` and `RecipeExampleTests.swift` extend it), plus `WeatherSceneExampleTests`.
@@ -332,6 +332,5 @@ The rules:
 
 - A plain view's stored default fill is clear, which is right for a stack and a component's root. `Layer.new(.view)` and `store.addLayer(.view…)` write `Layer.viewFill` so a new view can be seen; a `Layer(kind: .view)` made by hand is invisible until it has a fill.
 - JavaScript patches run on the main thread, limited to `Script.timeLimit` per run by JavaScriptCore's own watchdog (`JSContextGroupSetExecutionTimeLimit`, declared by hand in `Script.swift` because Swift's headers leave it out). A script cut off this way stays off until it is edited.
-- Patch positions in `Sources/PaperGallery/*.swift` and `Sources/PaperGallery/Library/ComponentLibrary.swift` are snapped by the builders. A patch added there without a builder needs `PatchGrid.snap`, or `PatchGridTests` fails.
-- `papertool examples` gives every patch new ids, so it rewrites every file in `Examples/`; with `--prune` it also deletes the `.tango` packages there that are no longer gallery items (never point that at a folder of your own documents). Keep only the ones whose builder changed (`git checkout` the rest).
-- The app autosaves in place. Opening a file from `Examples/` and touching it rewrites that file; regenerate with `papertool` afterwards.
+- Patch positions in `Sources/PaperFixtures/*.swift` and `Sources/PaperGallery/Library/ComponentLibrary.swift` are snapped by the builders. A patch added there without a builder needs `PatchGrid.snap`, or `PatchGridTests` fails. The editor snaps what a person places, so the gallery's files stay on the grid.
+- The app autosaves in place: opening a file from `Sources/PaperGallery/Examples/` and touching it rewrites that file, which is how an example is changed. Open the copy from the gallery window to try one without changing it.

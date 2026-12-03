@@ -2,6 +2,7 @@ import AppKit
 import Foundation
 import PaperEngine
 import PaperGallery
+import PaperFixtures
 import PaperModel
 @testable import PaperRender
 import QuartzCore
@@ -124,7 +125,7 @@ import Testing
         let renderer = LayerRenderer()
         renderer.contentsScale = 2
         renderer.rootLayer.bounds = CGRect(x: 0, y: 0, width: 402, height: 874)
-        let models = WeatherModels.assets
+        let models = example.assets
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("weather-perf-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: folder) }

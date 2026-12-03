@@ -5,7 +5,7 @@
   "graph" : {
     "comments" : [
       {
-        "id" : "A97E45DB-7DDD-4115-A066-9F1E487C59FA",
+        "id" : "C73FE4DD-F01B-4B6C-A178-5569DAC5BEA4",
         "origin" : {
           "x" : 24,
           "y" : 48
@@ -17,7 +17,7 @@
         "text" : "Play · A tap flips Playing"
       },
       {
-        "id" : "6F61D897-1F53-4D5B-BE03-FDA2A00C21C5",
+        "id" : "635CEA3D-B704-4E0A-9E44-609C9C3265CA",
         "origin" : {
           "x" : 24,
           "y" : 336
@@ -29,7 +29,7 @@
         "text" : "Energy · One spring drives shaders and cover"
       },
       {
-        "id" : "F6005573-2405-4E51-8234-5D6691C5CFA8",
+        "id" : "2BBB62D2-852A-41E9-AF3F-5EF0C1E5179D",
         "origin" : {
           "x" : 24,
           "y" : 768
@@ -39,203 +39,365 @@
           "width" : 816
         },
         "text" : "Clock · Runs while playing"
+      },
+      {
+        "id" : "D2AA1790-5E18-4529-B1A5-3CAD2632CD91",
+        "origin" : {
+          "x" : 24,
+          "y" : 1932
+        },
+        "size" : {
+          "height" : 408,
+          "width" : 1032
+        },
+        "text" : "Touch · Finger stirs the background light"
       }
     ],
     "connections" : [
       {
         "from" : {
-          "node" : "BB15F3B6-A0F9-42AE-806C-3801A3D79F3D",
+          "node" : "59B3E746-38D5-4A12-9A86-5BE629D6B34E",
           "port" : "tap"
         },
         "to" : {
-          "node" : "3BA02B5A-136F-457A-8371-3373A1295716",
+          "node" : "B7E2623A-5CDF-42C0-A2EF-F25EC02E104D",
           "port" : "flip"
         }
       },
       {
         "from" : {
-          "node" : "3BA02B5A-136F-457A-8371-3373A1295716",
+          "node" : "B7E2623A-5CDF-42C0-A2EF-F25EC02E104D",
           "port" : "on"
         },
         "to" : {
-          "node" : "9CE89C42-BD68-472F-AA43-C744C030E684",
+          "node" : "9D878CB0-5CB2-4B0B-82A4-9742E0F14F1C",
           "port" : "condition"
         }
       },
       {
         "from" : {
-          "node" : "9CE89C42-BD68-472F-AA43-C744C030E684",
+          "node" : "9D878CB0-5CB2-4B0B-82A4-9742E0F14F1C",
           "port" : "value"
         },
         "to" : {
-          "node" : "575A200D-A181-4106-AD03-31658A3CEB9B",
+          "node" : "78D0D863-46B9-4690-BED4-162C3C8F8BA1",
           "port" : "symbol"
         }
       },
       {
         "from" : {
-          "node" : "3BA02B5A-136F-457A-8371-3373A1295716",
+          "node" : "B7E2623A-5CDF-42C0-A2EF-F25EC02E104D",
           "port" : "on"
         },
         "to" : {
-          "node" : "11E15FD3-A2DB-413A-BE78-AD61723C5883",
+          "node" : "2AF62C3D-1589-42B5-9057-C63A14A7AA27",
           "port" : "target"
         }
       },
       {
         "from" : {
-          "node" : "11E15FD3-A2DB-413A-BE78-AD61723C5883",
+          "node" : "2AF62C3D-1589-42B5-9057-C63A14A7AA27",
           "port" : "value"
         },
         "to" : {
-          "node" : "91AD5355-20BA-4492-B428-2E916E9663C6",
+          "node" : "C020275A-7028-4E8F-B3D0-ACC1B96366DD",
           "port" : "shader.energy"
         }
       },
       {
         "from" : {
-          "node" : "11E15FD3-A2DB-413A-BE78-AD61723C5883",
+          "node" : "2AF62C3D-1589-42B5-9057-C63A14A7AA27",
           "port" : "value"
         },
         "to" : {
-          "node" : "FFD1EEA7-246D-4970-A7B8-2E47D38AD5A7",
+          "node" : "9A2967F7-A8F5-42FD-96EB-EF5CEC8E7B3B",
           "port" : "shader.energy"
         }
       },
       {
         "from" : {
-          "node" : "11E15FD3-A2DB-413A-BE78-AD61723C5883",
+          "node" : "2AF62C3D-1589-42B5-9057-C63A14A7AA27",
           "port" : "value"
         },
         "to" : {
-          "node" : "90E5E725-1AA2-40EC-8E34-9C7689FACF3D",
+          "node" : "D340D2D9-F9B6-4123-8C92-11C22543ABC3",
           "port" : "progress"
         }
       },
       {
         "from" : {
-          "node" : "11E15FD3-A2DB-413A-BE78-AD61723C5883",
+          "node" : "2AF62C3D-1589-42B5-9057-C63A14A7AA27",
           "port" : "value"
         },
         "to" : {
-          "node" : "35EC9107-E808-4A0B-8CE4-591BC9134D74",
+          "node" : "2AB8168A-C93E-413C-8B74-F2DBFDF25485",
           "port" : "progress"
         }
       },
       {
         "from" : {
-          "node" : "90E5E725-1AA2-40EC-8E34-9C7689FACF3D",
+          "node" : "D340D2D9-F9B6-4123-8C92-11C22543ABC3",
           "port" : "value"
         },
         "to" : {
-          "node" : "FFD1EEA7-246D-4970-A7B8-2E47D38AD5A7",
+          "node" : "9A2967F7-A8F5-42FD-96EB-EF5CEC8E7B3B",
           "port" : "scale"
         }
       },
       {
         "from" : {
-          "node" : "35EC9107-E808-4A0B-8CE4-591BC9134D74",
+          "node" : "2AB8168A-C93E-413C-8B74-F2DBFDF25485",
           "port" : "value"
         },
         "to" : {
-          "node" : "FFD1EEA7-246D-4970-A7B8-2E47D38AD5A7",
+          "node" : "9A2967F7-A8F5-42FD-96EB-EF5CEC8E7B3B",
           "port" : "shadowRadius"
         }
       },
       {
         "from" : {
-          "node" : "3BA02B5A-136F-457A-8371-3373A1295716",
+          "node" : "B7E2623A-5CDF-42C0-A2EF-F25EC02E104D",
           "port" : "on"
         },
         "to" : {
-          "node" : "D68FCF03-FBFA-4633-AD26-5D0F7E242547",
+          "node" : "45279C65-9FFD-42BA-8BBA-393E9E4F7622",
           "port" : "running"
         }
       },
       {
         "from" : {
-          "node" : "D68FCF03-FBFA-4633-AD26-5D0F7E242547",
+          "node" : "45279C65-9FFD-42BA-8BBA-393E9E4F7622",
           "port" : "time"
         },
         "to" : {
-          "node" : "A0777589-009C-4225-B057-C1150B71ED47",
+          "node" : "40590F8D-0EF9-45CB-B559-DAACA90FF0A4",
           "port" : "seconds"
         }
       },
       {
         "from" : {
-          "node" : "A0777589-009C-4225-B057-C1150B71ED47",
+          "node" : "40590F8D-0EF9-45CB-B559-DAACA90FF0A4",
           "port" : "elapsed"
         },
         "to" : {
-          "node" : "BB602AE6-2D96-4D13-B6AB-DFFF1F02CA8F",
+          "node" : "A434E468-BDC9-4BAD-9A22-4DD38AB65DC7",
           "port" : "text"
         }
       },
       {
         "from" : {
-          "node" : "A0777589-009C-4225-B057-C1150B71ED47",
+          "node" : "40590F8D-0EF9-45CB-B559-DAACA90FF0A4",
           "port" : "remaining"
         },
         "to" : {
-          "node" : "837F709F-6052-48AB-91F1-87864F188F81",
+          "node" : "8AB916F9-39C9-4A6F-BCE9-CDF79EC206D2",
           "port" : "text"
         }
       },
       {
         "from" : {
-          "node" : "A0777589-009C-4225-B057-C1150B71ED47",
+          "node" : "40590F8D-0EF9-45CB-B559-DAACA90FF0A4",
           "port" : "progress"
         },
         "to" : {
-          "node" : "4B601199-5B94-405C-A5D4-5185677BD77A",
+          "node" : "E8299EAD-5571-469A-943C-9813D311C275",
           "port" : "progress"
         }
       },
       {
         "from" : {
-          "node" : "4B601199-5B94-405C-A5D4-5185677BD77A",
+          "node" : "E8299EAD-5571-469A-943C-9813D311C275",
           "port" : "value"
         },
         "to" : {
-          "node" : "8494618B-426F-45EF-94C3-5B56CB72A61D",
+          "node" : "0DBD7470-35A3-46A2-A7B9-7A0BE5F03948",
           "port" : "width"
+        }
+      },
+      {
+        "from" : {
+          "node" : "2AF62C3D-1589-42B5-9057-C63A14A7AA27",
+          "port" : "value"
+        },
+        "to" : {
+          "node" : "CC2AA521-B51F-489B-AF7D-798DAE296880",
+          "port" : "energy"
+        }
+      },
+      {
+        "from" : {
+          "node" : "CC2AA521-B51F-489B-AF7D-798DAE296880",
+          "port" : "light"
+        },
+        "to" : {
+          "node" : "C020275A-7028-4E8F-B3D0-ACC1B96366DD",
+          "port" : "shader.phase"
+        }
+      },
+      {
+        "from" : {
+          "node" : "CC2AA521-B51F-489B-AF7D-798DAE296880",
+          "port" : "cover"
+        },
+        "to" : {
+          "node" : "9A2967F7-A8F5-42FD-96EB-EF5CEC8E7B3B",
+          "port" : "shader.phase"
+        }
+      },
+      {
+        "from" : {
+          "node" : "BE02DC2B-C268-40D6-B3A1-0565CA3F91ED",
+          "port" : "position"
+        },
+        "to" : {
+          "node" : "4DFFA767-796A-4711-A8C8-83A448A2C150",
+          "port" : "point"
+        }
+      },
+      {
+        "from" : {
+          "node" : "4DFFA767-796A-4711-A8C8-83A448A2C150",
+          "port" : "x"
+        },
+        "to" : {
+          "node" : "2E6F79D0-6DFF-430B-81A8-71AF5E83CA93",
+          "port" : "target"
+        }
+      },
+      {
+        "from" : {
+          "node" : "4DFFA767-796A-4711-A8C8-83A448A2C150",
+          "port" : "y"
+        },
+        "to" : {
+          "node" : "A347E705-C8E4-4440-97C8-184F3CDD3491",
+          "port" : "target"
+        }
+      },
+      {
+        "from" : {
+          "node" : "2E6F79D0-6DFF-430B-81A8-71AF5E83CA93",
+          "port" : "value"
+        },
+        "to" : {
+          "node" : "82C5D3AE-BBFA-486A-8B4C-F07176A8775E",
+          "port" : "x"
+        }
+      },
+      {
+        "from" : {
+          "node" : "A347E705-C8E4-4440-97C8-184F3CDD3491",
+          "port" : "value"
+        },
+        "to" : {
+          "node" : "82C5D3AE-BBFA-486A-8B4C-F07176A8775E",
+          "port" : "y"
+        }
+      },
+      {
+        "from" : {
+          "node" : "82C5D3AE-BBFA-486A-8B4C-F07176A8775E",
+          "port" : "point"
+        },
+        "to" : {
+          "node" : "C020275A-7028-4E8F-B3D0-ACC1B96366DD",
+          "port" : "shader.touch"
+        }
+      },
+      {
+        "from" : {
+          "node" : "BE02DC2B-C268-40D6-B3A1-0565CA3F91ED",
+          "port" : "down"
+        },
+        "to" : {
+          "node" : "865EDC8F-639A-4974-873B-3D19791CAE5A",
+          "port" : "target"
+        }
+      },
+      {
+        "from" : {
+          "node" : "865EDC8F-639A-4974-873B-3D19791CAE5A",
+          "port" : "value"
+        },
+        "to" : {
+          "node" : "C020275A-7028-4E8F-B3D0-ACC1B96366DD",
+          "port" : "shader.press"
+        }
+      },
+      {
+        "from" : {
+          "node" : "C2D842DF-7DA7-4291-8499-55F7EB225C7F",
+          "port" : "value"
+        },
+        "to" : {
+          "node" : "C020275A-7028-4E8F-B3D0-ACC1B96366DD",
+          "port" : "shader.swirl"
+        }
+      },
+      {
+        "from" : {
+          "node" : "23BB273F-C753-40C3-AF79-B0EE3AF5EC0E",
+          "port" : "value"
+        },
+        "to" : {
+          "node" : "C020275A-7028-4E8F-B3D0-ACC1B96366DD",
+          "port" : "shader.pull"
+        }
+      },
+      {
+        "from" : {
+          "node" : "B84F73AE-3CFE-4347-9255-4F637F5110F8",
+          "port" : "response"
+        },
+        "to" : {
+          "node" : "865EDC8F-639A-4974-873B-3D19791CAE5A",
+          "port" : "response"
+        }
+      },
+      {
+        "from" : {
+          "node" : "B84F73AE-3CFE-4347-9255-4F637F5110F8",
+          "port" : "damping"
+        },
+        "to" : {
+          "node" : "865EDC8F-639A-4974-873B-3D19791CAE5A",
+          "port" : "damping"
         }
       }
     ],
     "nodes" : [
       {
-        "id" : "2DE356B9-2538-4A1B-B501-9AB7B39B02BF",
+        "id" : "AA8379E9-30E3-4D65-9078-71842DE88767",
         "inputs" : {
 
         },
         "kind" : "view",
-        "layerID" : "53E2C5E4-A322-4A8A-98E8-38A0F699DAC0",
+        "layerID" : "FD06D1F4-BDD9-4EB0-8D50-D272778F357F",
         "position" : {
           "x" : 1488,
           "y" : 96
         }
       },
       {
-        "id" : "91AD5355-20BA-4492-B428-2E916E9663C6",
+        "id" : "C020275A-7028-4E8F-B3D0-ACC1B96366DD",
         "inputs" : {
 
         },
         "kind" : "view",
-        "layerID" : "D1A6BB17-F4F6-4187-8A67-F42D053951FB",
+        "layerID" : "D8C54568-80E4-465D-9454-934BDB168BE3",
         "position" : {
           "x" : 912,
           "y" : 384
         },
-        "script" : "\/\/ A living mesh of color: four soft lights drift and swirl over a dark ground.\n\/\/ Energy makes them brighter, bigger and quicker; at 0 they barely move.\nstruct Inputs {\n    float energy = 1;\n    float4 ground = float4(0.05, 0.03, 0.10, 1);\n    float4 first = float4(0.98, 0.33, 0.42, 1);\n    float4 second = float4(0.52, 0.24, 0.95, 1);\n    float4 third = float4(0.10, 0.50, 0.95, 1);\n    float4 fourth = float4(1.0, 0.60, 0.26, 1);\n};\n\nfloat mesh_hash(float2 p) {\n    return fract(sin(dot(p, float2(12.9898, 78.233))) * 43758.5453);\n}\n\nfloat3 mesh_light(float2 p, float2 center, float reach, float3 color) {\n    float2 d = p - center;\n    return color * exp(-dot(d, d) \/ (reach * reach));\n}\n\nfloat4 shader(Frame frame, Inputs in) {\n    float tall = frame.size.y \/ max(frame.size.x, 1.0);\n    float2 p = float2(frame.uv.x, frame.uv.y * tall);\n    float t = frame.time * (0.08 + 0.32 * in.energy);\n    \/\/ The space itself swirls a little, so the lights bend as they pass.\n    p += 0.05 * float2(sin(p.y * 5.0 + t * 1.3), cos(p.x * 4.0 - t));\n    float reach = 0.34 + 0.14 * in.energy;\n    float3 c = in.ground.rgb;\n    c += mesh_light(p, float2(0.20 + 0.25 * sin(t * 0.9), tall * (0.22 + 0.10 * cos(t * 0.7))), reach, in.first.rgb);\n    c += mesh_light(p, float2(0.85 + 0.15 * cos(t * 0.6), tall * (0.40 + 0.12 * sin(t * 0.8))), reach, in.second.rgb);\n    c += mesh_light(p, float2(0.30 + 0.20 * cos(t * 0.5 + 2.0), tall * (0.72 + 0.10 * sin(t * 0.6))), reach * 1.2, in.third.rgb);\n    c += mesh_light(p, float2(0.75 + 0.20 * sin(t * 0.7 + 1.0), tall * (0.92 + 0.06 * cos(t))), reach, in.fourth.rgb);\n    \/\/ Softly brought down where the lights add up, and dimmer at rest.\n    c = c \/ (1.0 + c * 0.55);\n    c *= 0.5 + 0.5 * in.energy;\n    \/\/ A fine grain, as in print.\n    c += (mesh_hash(frame.position + fract(frame.time) * 91.0) - 0.5) * 0.035;\n    return float4(c, 1);\n}"
+        "script" : "struct Inputs {\n    float energy = 1;\n    float phase = 0;\n    float4 ground = float4(0.05, 0.03, 0.10, 1);\n    float4 first = float4(0.98, 0.33, 0.42, 1);\n    float4 second = float4(0.52, 0.24, 0.95, 1);\n    float4 third = float4(0.10, 0.50, 0.95, 1);\n    float4 fourth = float4(1.0, 0.60, 0.26, 1);\n    float2 touch = float2(201, 437);\n    float press = 0;\n    float swirl = 1;\n    float pull = 0.35;\n};\n\nfloat mesh_hash(float2 p) {\n    return fract(sin(dot(p, float2(12.9898, 78.233))) * 43758.5453);\n}\n\nfloat3 mesh_light(float2 p, float2 center, float reach, float3 color) {\n    float2 d = p - center;\n    return color * exp(-dot(d, d) \/ (reach * reach));\n}\n\nfloat4 shader(Frame frame, Inputs in) {\n    float tall = frame.size.y \/ max(frame.size.x, 1.0);\n    float2 p = frame.position \/ max(frame.size.x, 1.0);\n    float2 tp = in.touch \/ max(frame.size.x, 1.0);\n    \/\/ phase wraps at 40*PI; every frequency below times 30 is whole, so the loop stays seamless.\n    float t = in.phase * 1.5;\n\n    \/\/ A finger stirs the light around it.\n    float2 rel = p - tp;\n    float fall = exp(-dot(rel, rel) \/ 0.07) * in.press;\n    float ang = fall * 1.6 * in.swirl;\n    float cs = cos(ang), sn = sin(ang);\n    p = tp + float2(cs * rel.x - sn * rel.y, sn * rel.x + cs * rel.y);\n    p += normalize(rel + 0.0001) * fall * 0.04;\n\n    \/\/ Two layers of flow, so the colors fold through each other.\n    float2 q = float2(sin(p.y * 3.0 + t * 1.1), cos(p.x * 3.5 - t * 0.9));\n    p += 0.08 * q;\n    p += 0.035 * float2(sin(p.y * 7.0 - t * 1.7 + q.x * 2.0), cos(p.x * 6.0 + t * 1.3 + q.y * 2.0));\n\n    float reach = (0.34 + 0.14 * in.energy) * (1.0 + 0.08 * sin(t * 1.2));\n    float k = in.press * in.pull;\n    float2 c1 = mix(float2(0.20 + 0.28 * sin(t * 0.9), tall * (0.22 + 0.12 * cos(t * 0.7))), tp, k);\n    float2 c2 = mix(float2(0.85 + 0.18 * cos(t * 0.6), tall * (0.40 + 0.14 * sin(t * 0.8))), tp, k * 0.8);\n    float2 c3 = mix(float2(0.30 + 0.24 * cos(t * 0.5 + 2.0), tall * (0.72 + 0.12 * sin(t * 0.6))), tp, k * 0.6);\n    float2 c4 = mix(float2(0.75 + 0.22 * sin(t * 0.7 + 1.0), tall * (0.92 + 0.07 * cos(t))), tp, k * 0.5);\n\n    float3 c = in.ground.rgb;\n    c += mesh_light(p, c1, reach, in.first.rgb);\n    c += mesh_light(p, c2, reach, in.second.rgb);\n    c += mesh_light(p, c3, reach * 1.2, in.third.rgb);\n    c += mesh_light(p, c4, reach, in.fourth.rgb);\n    \/\/ A soft bloom under the finger.\n    float3 bloom = mix(in.first.rgb, in.fourth.rgb, 0.5 + 0.5 * sin(t * 1.3));\n    c += mesh_light(p, tp, 0.2 + 0.03 * sin(t * 2.0), bloom) * in.press * 0.8;\n\n    c = c \/ (1.0 + c * 0.55);\n    c *= 0.5 + 0.5 * max(in.energy, in.press * 0.8);\n    c += (mesh_hash(frame.position + fract(frame.time) * 91.0) - 0.5) * 0.035;\n    return float4(c, 1);\n}"
       },
       {
-        "id" : "83237991-7523-4D88-941A-144B5274C9A5",
+        "id" : "099468D1-87A3-45FD-8BC7-B82FA1C08449",
         "inputs" : {
 
         },
         "kind" : "view",
-        "layerID" : "A774FB65-A731-47F1-89C7-0DE42A0BC540",
+        "layerID" : "11C701BC-2CBB-4F2C-AA36-ECFF479DB5E3",
         "position" : {
           "x" : 912,
           "y" : 1296
@@ -243,48 +405,48 @@
         "script" : "\/\/ Liquid Glass: what is behind the view, mostly blurred away under a light veil, a\n\/\/ little of it still sharp and more vivid than it was, and at the rim a lens that bends\n\/\/ it. Light catches the edge. The views inside are drawn over it.\n\/\/ Its numbers were fitted to iOS 26's own glass in the simulator (Reference\/run.sh).\nstruct Inputs {\n    float radius = 28;\n    float blur = 24;\n    float detail = 0.3;\n    float refraction = 25.0;\n    float rim = 19;\n    float4 tint = float4(1, 1, 1, 0.275);\n    float vibrancy = 2;\n    float shine = 0.03;\n};\n\n\/\/ How far a point is from the edge of the rounded shape: below zero inside it.\nfloat glass_edge(float2 p, float2 mid, float r) {\n    float2 q = abs(p) - mid + r;\n    return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;\n}\n\n\/\/ Light adds up in linear terms, not in the numbers a picture stores.\nfloat3 glass_linear(float3 c) { return pow(max(c, 0.0), float3(2.2)); }\nfloat3 glass_stored(float3 c) { return pow(max(c, 0.0), float3(1.0 \/ 2.2)); }\n\nfloat4 shader(Frame frame, Inputs in) {\n    float2 mid = frame.size * 0.5;\n    float r = min(max(in.radius, 0.0), min(mid.x, mid.y));\n    float2 p = frame.position - mid;\n    float d = glass_edge(p, mid, r);\n    float2 slope = float2(\n        glass_edge(p + float2(1, 0), mid, r) - glass_edge(p - float2(1, 0), mid, r),\n        glass_edge(p + float2(0, 1), mid, r) - glass_edge(p - float2(0, 1), mid, r));\n    float2 outward = normalize(slope + 0.00001);\n\n    \/\/ The rim is a lens: near the edge it shows what is further in.\n    float depth = saturate(-d \/ max(in.rim, 1.0));\n    float bend = (1 - depth) * (1 - depth);\n    float2 seen = frame.position - outward * in.refraction * bend;\n\n    \/\/ Mostly blurred away: samples on a spiral, evenly over a wide disc. Past the edge\n    \/\/ of the screen there is nothing behind, and nothing is what those samples count for.\n    float4 sum = float4(0);\n    for (int i = 0; i < 128; i++) {\n        float turn = 2.39996323 * float(i);\n        float reach = in.blur * sqrt((float(i) + 0.5) \/ 128.0);\n        float4 found = behind(frame, seen + float2(cos(turn), sin(turn)) * reach);\n        sum += float4(glass_linear(found.rgb) * found.a, found.a);\n    }\n    float3 tint = glass_linear(in.tint.rgb);\n    float3 wide = sum.a > 0.001 ? sum.rgb \/ sum.a : tint;\n    \/\/ A little of it stays sharp.\n    float4 near = behind(frame, seen);\n    float3 sharp = near.a > 0.001 ? glass_linear(near.rgb) : wide;\n    float3 color = mix(wide, sharp, saturate(in.detail));\n\n    \/\/ The veil, and then more vivid than that, so color comes through it.\n    color = glass_stored(mix(color, tint, saturate(in.tint.a)));\n    float grey = dot(color, float3(0.2126, 0.7152, 0.0722));\n    color = saturate(mix(float3(grey), color, in.vibrancy));\n\n    \/\/ Light on the rim, brightest toward the top left and the bottom right.\n    float line = smoothstep(1.5, 0.0, abs(d + 0.9));\n    float facing = 0.25 + 0.75 * abs(dot(outward, float2(-0.7071, -0.7071)));\n    color += in.shine * (0.6 * line * facing + 0.07 * bend);\n\n    float4 inside = content(frame, frame.position);\n    color = mix(color, inside.rgb, inside.a);\n    return float4(color, saturate(0.5 - d));\n}"
       },
       {
-        "id" : "962426EA-36DE-47E0-B293-95FE335AA5AF",
+        "id" : "96AD5624-76FC-46F9-9792-AD1F25FF887E",
         "inputs" : {
 
         },
         "kind" : "view",
-        "layerID" : "CA588DDA-053F-4BE0-A95F-F5DCD8E97E65",
+        "layerID" : "E78F3FC3-5664-47AB-8027-51D78C47E919",
         "position" : {
           "x" : 48,
           "y" : 48
         }
       },
       {
-        "id" : "622D249A-9C8B-44DC-94BA-A13021069B9A",
+        "id" : "598FF13B-8A60-4605-8C4C-4E4481A8C279",
         "inputs" : {
 
         },
         "kind" : "view",
-        "layerID" : "62E515F2-5C38-406C-8BBB-485DE4241258",
+        "layerID" : "3C3EAC14-AD6B-4232-AB4E-8624E8535049",
         "position" : {
           "x" : 1152,
           "y" : 648
         }
       },
       {
-        "id" : "7DE0F6CC-5EA6-4D16-B8AC-B5F5B9C31610",
+        "id" : "2D33B432-0869-4C9D-BBB4-9782745BA6FE",
         "inputs" : {
 
         },
         "kind" : "view",
-        "layerID" : "1BFFDD44-664E-4A86-9A2C-E28EB9ACA2C1",
+        "layerID" : "5CD8A02D-BC1A-4917-A16D-7CF67B342626",
         "position" : {
           "x" : 1152,
           "y" : 792
         }
       },
       {
-        "id" : "5D9E89C0-4A2B-4473-BAF1-1F8D27E23803",
+        "id" : "F00A6016-8283-4130-A6F1-83BB516E327D",
         "inputs" : {
 
         },
         "kind" : "view",
-        "layerID" : "5D5521DA-8B33-4A96-9ED8-9FCCF0B8C3BE",
+        "layerID" : "C7DC29D2-272A-440B-A74B-DCA2B2CFE3C7",
         "position" : {
           "x" : 1152,
           "y" : 936
@@ -292,145 +454,145 @@
         "script" : "\/\/ Liquid Glass: what is behind the view, mostly blurred away under a light veil, a\n\/\/ little of it still sharp and more vivid than it was, and at the rim a lens that bends\n\/\/ it. Light catches the edge. The views inside are drawn over it.\n\/\/ Its numbers were fitted to iOS 26's own glass in the simulator (Reference\/run.sh).\nstruct Inputs {\n    float radius = 28;\n    float blur = 24;\n    float detail = 0.3;\n    float refraction = 25.0;\n    float rim = 19;\n    float4 tint = float4(1, 1, 1, 0.275);\n    float vibrancy = 2;\n    float shine = 0.03;\n};\n\n\/\/ How far a point is from the edge of the rounded shape: below zero inside it.\nfloat glass_edge(float2 p, float2 mid, float r) {\n    float2 q = abs(p) - mid + r;\n    return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;\n}\n\n\/\/ Light adds up in linear terms, not in the numbers a picture stores.\nfloat3 glass_linear(float3 c) { return pow(max(c, 0.0), float3(2.2)); }\nfloat3 glass_stored(float3 c) { return pow(max(c, 0.0), float3(1.0 \/ 2.2)); }\n\nfloat4 shader(Frame frame, Inputs in) {\n    float2 mid = frame.size * 0.5;\n    float r = min(max(in.radius, 0.0), min(mid.x, mid.y));\n    float2 p = frame.position - mid;\n    float d = glass_edge(p, mid, r);\n    float2 slope = float2(\n        glass_edge(p + float2(1, 0), mid, r) - glass_edge(p - float2(1, 0), mid, r),\n        glass_edge(p + float2(0, 1), mid, r) - glass_edge(p - float2(0, 1), mid, r));\n    float2 outward = normalize(slope + 0.00001);\n\n    \/\/ The rim is a lens: near the edge it shows what is further in.\n    float depth = saturate(-d \/ max(in.rim, 1.0));\n    float bend = (1 - depth) * (1 - depth);\n    float2 seen = frame.position - outward * in.refraction * bend;\n\n    \/\/ Mostly blurred away: samples on a spiral, evenly over a wide disc. Past the edge\n    \/\/ of the screen there is nothing behind, and nothing is what those samples count for.\n    float4 sum = float4(0);\n    for (int i = 0; i < 128; i++) {\n        float turn = 2.39996323 * float(i);\n        float reach = in.blur * sqrt((float(i) + 0.5) \/ 128.0);\n        float4 found = behind(frame, seen + float2(cos(turn), sin(turn)) * reach);\n        sum += float4(glass_linear(found.rgb) * found.a, found.a);\n    }\n    float3 tint = glass_linear(in.tint.rgb);\n    float3 wide = sum.a > 0.001 ? sum.rgb \/ sum.a : tint;\n    \/\/ A little of it stays sharp.\n    float4 near = behind(frame, seen);\n    float3 sharp = near.a > 0.001 ? glass_linear(near.rgb) : wide;\n    float3 color = mix(wide, sharp, saturate(in.detail));\n\n    \/\/ The veil, and then more vivid than that, so color comes through it.\n    color = glass_stored(mix(color, tint, saturate(in.tint.a)));\n    float grey = dot(color, float3(0.2126, 0.7152, 0.0722));\n    color = saturate(mix(float3(grey), color, in.vibrancy));\n\n    \/\/ Light on the rim, brightest toward the top left and the bottom right.\n    float line = smoothstep(1.5, 0.0, abs(d + 0.9));\n    float facing = 0.25 + 0.75 * abs(dot(outward, float2(-0.7071, -0.7071)));\n    color += in.shine * (0.6 * line * facing + 0.07 * bend);\n\n    float4 inside = content(frame, frame.position);\n    color = mix(color, inside.rgb, inside.a);\n    return float4(color, saturate(0.5 - d));\n}"
       },
       {
-        "id" : "6CCDCA03-2AC9-46B3-8AE0-7D8F35D26E01",
+        "id" : "52051CA2-DD51-486E-A9A5-3C2C73FDB55D",
         "inputs" : {
 
         },
         "kind" : "view",
-        "layerID" : "9D849611-32F8-4A97-9792-610C626AA0E9",
+        "layerID" : "3E127933-A292-49D8-8F3F-4065EA14CB32",
         "position" : {
           "x" : 48,
           "y" : 48
         }
       },
       {
-        "id" : "FFD1EEA7-246D-4970-A7B8-2E47D38AD5A7",
+        "id" : "9A2967F7-A8F5-42FD-96EB-EF5CEC8E7B3B",
         "inputs" : {
 
         },
         "kind" : "view",
-        "layerID" : "8A268007-9EC8-4850-879D-FE84A232BB68",
+        "layerID" : "2308A12A-B7D1-4B0B-98A4-C319F9FADB41",
         "position" : {
           "x" : 1200,
           "y" : 384
         },
-        "script" : "\/\/ The album's cover: a moon over the sea at dusk, its path on the water shimmering.\n\/\/ Energy is how fast the water moves.\nstruct Inputs {\n    float energy = 1;\n};\n\nfloat4 shader(Frame frame, Inputs in) {\n    float2 uv = frame.uv;\n    float t = frame.time * (0.3 + 0.9 * in.energy);\n    float horizon = 0.6;\n    float2 moon = float2(0.5, 0.36);\n    float3 color;\n    if (uv.y < horizon) {\n        color = mix(float3(0.12, 0.06, 0.28), float3(0.98, 0.45, 0.48), pow(uv.y \/ horizon, 1.7));\n        float d = length(uv - moon);\n        color += float3(1.0, 0.62, 0.55) * 0.45 * exp(-d * d * 28.0);\n        color = mix(color, float3(1.0, 0.95, 0.85), smoothstep(0.125, 0.118, d));\n    } else {\n        float depth = (uv.y - horizon) \/ (1.0 - horizon);\n        color = mix(float3(0.42, 0.14, 0.38), float3(0.04, 0.03, 0.13), sqrt(depth));\n        \/\/ The moon's path: broken stripes that ripple and narrow toward the horizon.\n        float ripple = 0.5 + 0.5 * sin(uv.y * 150.0 - t * 2.5 + sin(uv.x * 30.0 + t) * 2.0);\n        float width = 0.03 + depth * 0.2;\n        float path = smoothstep(width, 0.0, abs(uv.x - 0.5 + 0.015 * sin(uv.y * 40.0 + t)));\n        color += float3(1.0, 0.78, 0.62) * path * smoothstep(0.35, 0.75, ripple) * (1.0 - depth * 0.5);\n    }\n    return float4(color, 1);\n}"
+        "script" : "struct Inputs {\n    float energy = 1;\n    float phase = 0;\n};\n\nfloat4 shader(Frame frame, Inputs in) {\n    float2 uv = frame.uv;\n    float t = in.phase;\n    float horizon = 0.6;\n    float2 moon = float2(0.5, 0.36);\n    float3 color;\n    if (uv.y < horizon) {\n        color = mix(float3(0.12, 0.06, 0.28), float3(0.98, 0.45, 0.48), pow(uv.y \/ horizon, 1.7));\n        float d = length(uv - moon);\n        color += float3(1.0, 0.62, 0.55) * 0.45 * exp(-d * d * 28.0);\n        color = mix(color, float3(1.0, 0.95, 0.85), smoothstep(0.125, 0.118, d));\n    } else {\n        float depth = (uv.y - horizon) \/ (1.0 - horizon);\n        color = mix(float3(0.42, 0.14, 0.38), float3(0.04, 0.03, 0.13), sqrt(depth));\n        float ripple = 0.5 + 0.5 * sin(uv.y * 150.0 - t * 2.5 + sin(uv.x * 30.0 + t) * 2.0);\n        float width = 0.03 + depth * 0.2;\n        float path = smoothstep(width, 0.0, abs(uv.x - 0.5 + 0.015 * sin(uv.y * 40.0 + t)));\n        color += float3(1.0, 0.78, 0.62) * path * smoothstep(0.35, 0.75, ripple) * (1.0 - depth * 0.5);\n    }\n    return float4(color, 1);\n}"
       },
       {
-        "id" : "3222D2F0-464A-47FA-9E25-E7687FC7DA88",
+        "id" : "AE964061-F761-48AA-9242-EC79E071810F",
         "inputs" : {
 
         },
         "kind" : "view",
-        "layerID" : "BBA8E956-C8C6-4050-87F8-7216CAD0487A",
+        "layerID" : "90E1759C-0B4F-4F1A-853C-478B302E4C40",
         "position" : {
           "x" : 1200,
           "y" : 1320
         }
       },
       {
-        "id" : "D14615C8-E1FF-4322-B1F5-4B4DF5C896DE",
+        "id" : "E13B5A32-85AE-4DBA-9AF0-A2E6BD0A8A29",
         "inputs" : {
 
         },
         "kind" : "view",
-        "layerID" : "985FA6CD-B27B-4019-A51C-5FCF922DBE26",
+        "layerID" : "4ADFD01D-37E4-4E95-A598-4757F48D6A68",
         "position" : {
           "x" : 1440,
           "y" : 384
         }
       },
       {
-        "id" : "3A5FB540-0673-4A43-8EA9-41B405280CD4",
+        "id" : "16BD6916-D68B-4DB4-B079-42AE8524DB4E",
         "inputs" : {
 
         },
         "kind" : "view",
-        "layerID" : "121B9E80-F283-4025-9FC4-100951E6C867",
+        "layerID" : "118545F0-74B3-4818-8E76-879F5FB30585",
         "position" : {
           "x" : 1440,
           "y" : 528
         }
       },
       {
-        "id" : "FFF7CE52-D0DD-4FE8-9FC2-82AB5FFE831F",
+        "id" : "53F1E36E-E5B6-4192-8094-4AA63E927F3D",
         "inputs" : {
 
         },
         "kind" : "view",
-        "layerID" : "1010485E-7A17-4239-B660-B7FBDCD7D798",
+        "layerID" : "EFC420E4-27F8-4132-AADB-22DC14B78E0F",
         "position" : {
           "x" : 1440,
           "y" : 672
         }
       },
       {
-        "id" : "8494618B-426F-45EF-94C3-5B56CB72A61D",
+        "id" : "0DBD7470-35A3-46A2-A7B9-7A0BE5F03948",
         "inputs" : {
 
         },
         "kind" : "view",
-        "layerID" : "58BC52C1-D188-437C-9077-E5C52B82D3B3",
+        "layerID" : "08DF4B65-5A61-4841-83A9-6814E5C9275B",
         "position" : {
           "x" : 912,
           "y" : 1104
         }
       },
       {
-        "id" : "BB602AE6-2D96-4D13-B6AB-DFFF1F02CA8F",
+        "id" : "A434E468-BDC9-4BAD-9A22-4DD38AB65DC7",
         "inputs" : {
 
         },
         "kind" : "view",
-        "layerID" : "D1A121C9-6F28-445F-85B2-F124312A2CFE",
+        "layerID" : "1C329FA6-585B-4155-84A1-3C9C0BAAB519",
         "position" : {
           "x" : 912,
           "y" : 768
         }
       },
       {
-        "id" : "837F709F-6052-48AB-91F1-87864F188F81",
+        "id" : "8AB916F9-39C9-4A6F-BCE9-CDF79EC206D2",
         "inputs" : {
 
         },
         "kind" : "view",
-        "layerID" : "CAB416DD-2CA6-4A40-8777-9F7A93C843DB",
+        "layerID" : "638943F3-ABCF-48DE-A385-4A63D303F74E",
         "position" : {
           "x" : 912,
           "y" : 936
         }
       },
       {
-        "id" : "8916DB27-D0E7-4FC5-997D-E62249EC6E46",
+        "id" : "D9387FB5-ADD9-4905-B317-95C37B944E34",
         "inputs" : {
 
         },
         "kind" : "view",
-        "layerID" : "78DCA03C-2BC0-4046-9C77-57B924E35C7A",
+        "layerID" : "1A0AE3C4-CA89-4DEA-B799-74FD7A1983BF",
         "position" : {
           "x" : 912,
           "y" : 1680
         }
       },
       {
-        "id" : "E8875286-D318-48A6-BBA1-29253730A4AC",
+        "id" : "332D396F-B899-4F30-8E82-90ADF4019263",
         "inputs" : {
 
         },
         "kind" : "view",
-        "layerID" : "D62B00E2-C3D0-4B00-9C8B-82B70A699B55",
+        "layerID" : "A6C9EC04-78F0-47EC-9B17-19C2A19FB0CF",
         "position" : {
           "x" : 336,
           "y" : 96
         }
       },
       {
-        "id" : "0C73008A-A951-40ED-AFC2-156F2560DB2E",
+        "id" : "F5112FD8-722B-49C1-85DB-5D9229457873",
         "inputs" : {
 
         },
         "kind" : "view",
-        "layerID" : "08E93D57-C4C2-4BC4-AA8D-715F427A57CB",
+        "layerID" : "1A86255B-76B4-41AD-AFF0-95B37F5397EC",
         "position" : {
           "x" : 336,
           "y" : 240
@@ -438,84 +600,84 @@
         "script" : "\/\/ Liquid Glass: what is behind the view, mostly blurred away under a light veil, a\n\/\/ little of it still sharp and more vivid than it was, and at the rim a lens that bends\n\/\/ it. Light catches the edge. The views inside are drawn over it.\n\/\/ Its numbers were fitted to iOS 26's own glass in the simulator (Reference\/run.sh).\nstruct Inputs {\n    float radius = 28;\n    float blur = 24;\n    float detail = 0.3;\n    float refraction = 25.0;\n    float rim = 19;\n    float4 tint = float4(1, 1, 1, 0.275);\n    float vibrancy = 2;\n    float shine = 0.03;\n};\n\n\/\/ How far a point is from the edge of the rounded shape: below zero inside it.\nfloat glass_edge(float2 p, float2 mid, float r) {\n    float2 q = abs(p) - mid + r;\n    return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;\n}\n\n\/\/ Light adds up in linear terms, not in the numbers a picture stores.\nfloat3 glass_linear(float3 c) { return pow(max(c, 0.0), float3(2.2)); }\nfloat3 glass_stored(float3 c) { return pow(max(c, 0.0), float3(1.0 \/ 2.2)); }\n\nfloat4 shader(Frame frame, Inputs in) {\n    float2 mid = frame.size * 0.5;\n    float r = min(max(in.radius, 0.0), min(mid.x, mid.y));\n    float2 p = frame.position - mid;\n    float d = glass_edge(p, mid, r);\n    float2 slope = float2(\n        glass_edge(p + float2(1, 0), mid, r) - glass_edge(p - float2(1, 0), mid, r),\n        glass_edge(p + float2(0, 1), mid, r) - glass_edge(p - float2(0, 1), mid, r));\n    float2 outward = normalize(slope + 0.00001);\n\n    \/\/ The rim is a lens: near the edge it shows what is further in.\n    float depth = saturate(-d \/ max(in.rim, 1.0));\n    float bend = (1 - depth) * (1 - depth);\n    float2 seen = frame.position - outward * in.refraction * bend;\n\n    \/\/ Mostly blurred away: samples on a spiral, evenly over a wide disc. Past the edge\n    \/\/ of the screen there is nothing behind, and nothing is what those samples count for.\n    float4 sum = float4(0);\n    for (int i = 0; i < 128; i++) {\n        float turn = 2.39996323 * float(i);\n        float reach = in.blur * sqrt((float(i) + 0.5) \/ 128.0);\n        float4 found = behind(frame, seen + float2(cos(turn), sin(turn)) * reach);\n        sum += float4(glass_linear(found.rgb) * found.a, found.a);\n    }\n    float3 tint = glass_linear(in.tint.rgb);\n    float3 wide = sum.a > 0.001 ? sum.rgb \/ sum.a : tint;\n    \/\/ A little of it stays sharp.\n    float4 near = behind(frame, seen);\n    float3 sharp = near.a > 0.001 ? glass_linear(near.rgb) : wide;\n    float3 color = mix(wide, sharp, saturate(in.detail));\n\n    \/\/ The veil, and then more vivid than that, so color comes through it.\n    color = glass_stored(mix(color, tint, saturate(in.tint.a)));\n    float grey = dot(color, float3(0.2126, 0.7152, 0.0722));\n    color = saturate(mix(float3(grey), color, in.vibrancy));\n\n    \/\/ Light on the rim, brightest toward the top left and the bottom right.\n    float line = smoothstep(1.5, 0.0, abs(d + 0.9));\n    float facing = 0.25 + 0.75 * abs(dot(outward, float2(-0.7071, -0.7071)));\n    color += in.shine * (0.6 * line * facing + 0.07 * bend);\n\n    float4 inside = content(frame, frame.position);\n    color = mix(color, inside.rgb, inside.a);\n    return float4(color, saturate(0.5 - d));\n}"
       },
       {
-        "id" : "575A200D-A181-4106-AD03-31658A3CEB9B",
+        "id" : "78D0D863-46B9-4690-BED4-162C3C8F8BA1",
         "inputs" : {
 
         },
         "kind" : "view",
-        "layerID" : "4789F831-641B-4C09-BABC-3BF38D48C3BD",
+        "layerID" : "9E8DFE7F-AD3C-4B36-8640-486EAABD3C20",
         "position" : {
           "x" : 624,
           "y" : 96
         }
       },
       {
-        "id" : "ABD36786-67AE-4EF0-BDE3-A84836917017",
+        "id" : "0BB5375A-4E8D-4807-B998-ED9E01AABB95",
         "inputs" : {
 
         },
         "kind" : "view",
-        "layerID" : "8E925492-BACD-4C50-9104-32AAE7C9F747",
+        "layerID" : "E62A7C00-F6EB-4B69-B27A-E63273CF02A7",
         "position" : {
           "x" : 336,
           "y" : 624
         }
       },
       {
-        "id" : "D1B1E3DE-06EB-4B6B-B508-DB87762D9798",
+        "id" : "7441A3C4-D2F9-4ACB-8D03-A1EB86F009B1",
         "inputs" : {
 
         },
         "kind" : "view",
-        "layerID" : "4AA649E1-48DD-478E-BE30-4A051A4303EE",
+        "layerID" : "4C049ACD-F5CE-4B1A-8196-AC8A54408FB0",
         "position" : {
           "x" : 1152,
           "y" : 1464
         }
       },
       {
-        "id" : "E154AFA3-98B2-445D-9D13-1B2026E18924",
+        "id" : "6B32DF57-C138-4A62-991A-7A6535C5F52D",
         "inputs" : {
 
         },
         "kind" : "view",
-        "layerID" : "638246D3-0DB5-48C0-BB64-3E347E7F5439",
+        "layerID" : "76CCB61F-744D-4029-89DB-E844C13F7030",
         "position" : {
           "x" : 48,
           "y" : 48
         }
       },
       {
-        "id" : "A407748A-2D9B-4B46-9470-28DACFA05E5E",
+        "id" : "3A485011-CFA2-494C-B49A-F9D6DD27D538",
         "inputs" : {
 
         },
         "kind" : "view",
-        "layerID" : "C94304B5-68E5-45E6-A932-AAD8CF49CE3B",
+        "layerID" : "609CFF9F-AA85-41F6-B951-7B06C8BA9252",
         "position" : {
           "x" : 48,
           "y" : 48
         }
       },
       {
-        "id" : "1FB03FD4-85AD-417F-A38D-40559B9A97D9",
+        "id" : "B120BCD9-FC11-4C17-B397-11FBFF7A2071",
         "inputs" : {
 
         },
         "kind" : "view",
-        "layerID" : "A3B99044-5B93-4EAD-9A75-4939CEF5E239",
+        "layerID" : "28C72E72-7522-4271-916B-4E3FD6E0FAE7",
         "position" : {
           "x" : 48,
           "y" : 192
         }
       },
       {
-        "id" : "455E8669-BC64-45C4-BF82-3A0788791BFA",
+        "id" : "BBEE186C-C46F-4D7A-9F21-5F1530A44221",
         "inputs" : {
 
         },
         "kind" : "view",
-        "layerID" : "C0A168CE-0FB9-4139-99CB-8A64FBA8A9B0",
+        "layerID" : "66851AFE-2ADF-47A7-82D9-B7628771152C",
         "position" : {
           "x" : 1392,
           "y" : 864
@@ -523,55 +685,55 @@
         "script" : "\/\/ Liquid Glass: what is behind the view, mostly blurred away under a light veil, a\n\/\/ little of it still sharp and more vivid than it was, and at the rim a lens that bends\n\/\/ it. Light catches the edge. The views inside are drawn over it.\n\/\/ Its numbers were fitted to iOS 26's own glass in the simulator (Reference\/run.sh).\nstruct Inputs {\n    float radius = 28;\n    float blur = 24;\n    float detail = 0.3;\n    float refraction = 25.0;\n    float rim = 19;\n    float4 tint = float4(1, 1, 1, 0.275);\n    float vibrancy = 2;\n    float shine = 0.03;\n};\n\n\/\/ How far a point is from the edge of the rounded shape: below zero inside it.\nfloat glass_edge(float2 p, float2 mid, float r) {\n    float2 q = abs(p) - mid + r;\n    return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;\n}\n\n\/\/ Light adds up in linear terms, not in the numbers a picture stores.\nfloat3 glass_linear(float3 c) { return pow(max(c, 0.0), float3(2.2)); }\nfloat3 glass_stored(float3 c) { return pow(max(c, 0.0), float3(1.0 \/ 2.2)); }\n\nfloat4 shader(Frame frame, Inputs in) {\n    float2 mid = frame.size * 0.5;\n    float r = min(max(in.radius, 0.0), min(mid.x, mid.y));\n    float2 p = frame.position - mid;\n    float d = glass_edge(p, mid, r);\n    float2 slope = float2(\n        glass_edge(p + float2(1, 0), mid, r) - glass_edge(p - float2(1, 0), mid, r),\n        glass_edge(p + float2(0, 1), mid, r) - glass_edge(p - float2(0, 1), mid, r));\n    float2 outward = normalize(slope + 0.00001);\n\n    \/\/ The rim is a lens: near the edge it shows what is further in.\n    float depth = saturate(-d \/ max(in.rim, 1.0));\n    float bend = (1 - depth) * (1 - depth);\n    float2 seen = frame.position - outward * in.refraction * bend;\n\n    \/\/ Mostly blurred away: samples on a spiral, evenly over a wide disc. Past the edge\n    \/\/ of the screen there is nothing behind, and nothing is what those samples count for.\n    float4 sum = float4(0);\n    for (int i = 0; i < 128; i++) {\n        float turn = 2.39996323 * float(i);\n        float reach = in.blur * sqrt((float(i) + 0.5) \/ 128.0);\n        float4 found = behind(frame, seen + float2(cos(turn), sin(turn)) * reach);\n        sum += float4(glass_linear(found.rgb) * found.a, found.a);\n    }\n    float3 tint = glass_linear(in.tint.rgb);\n    float3 wide = sum.a > 0.001 ? sum.rgb \/ sum.a : tint;\n    \/\/ A little of it stays sharp.\n    float4 near = behind(frame, seen);\n    float3 sharp = near.a > 0.001 ? glass_linear(near.rgb) : wide;\n    float3 color = mix(wide, sharp, saturate(in.detail));\n\n    \/\/ The veil, and then more vivid than that, so color comes through it.\n    color = glass_stored(mix(color, tint, saturate(in.tint.a)));\n    float grey = dot(color, float3(0.2126, 0.7152, 0.0722));\n    color = saturate(mix(float3(grey), color, in.vibrancy));\n\n    \/\/ Light on the rim, brightest toward the top left and the bottom right.\n    float line = smoothstep(1.5, 0.0, abs(d + 0.9));\n    float facing = 0.25 + 0.75 * abs(dot(outward, float2(-0.7071, -0.7071)));\n    color += in.shine * (0.6 * line * facing + 0.07 * bend);\n\n    float4 inside = content(frame, frame.position);\n    color = mix(color, inside.rgb, inside.a);\n    return float4(color, saturate(0.5 - d));\n}"
       },
       {
-        "id" : "F389AE3F-1B87-40D2-BD49-979B440A9F6C",
+        "id" : "418C6796-5D9D-4E59-B02B-585E020A95E9",
         "inputs" : {
 
         },
         "kind" : "view",
-        "layerID" : "CC8BFFD0-B375-4FE1-8AE1-1FE6845223F6",
+        "layerID" : "A319BE18-4246-4E9A-A93C-F3BDAEF53A47",
         "position" : {
           "x" : 48,
           "y" : 48
         }
       },
       {
-        "id" : "DD9D12C5-3B2E-4865-B8D2-C7D8D780EC63",
+        "id" : "3D3D1D40-84AC-4130-BD6D-10635EB2D9F0",
         "inputs" : {
 
         },
         "kind" : "view",
-        "layerID" : "AE844119-7F8E-4E40-B05D-3AF180A5B33C",
+        "layerID" : "4ECD688D-FFE0-47C2-BEAD-C2EDEFDD1EA2",
         "position" : {
           "x" : 48,
           "y" : 192
         }
       },
       {
-        "id" : "A870755F-167F-4167-8C9A-00297C2434EA",
+        "id" : "8096C28F-7855-4563-B9C4-232F80F90307",
         "inputs" : {
 
         },
         "kind" : "view",
-        "layerID" : "F36628E0-6360-423E-B199-00D6C31AC4EB",
+        "layerID" : "D983BDE2-B2B0-4349-A404-C9D4F50C8855",
         "position" : {
           "x" : 48,
           "y" : 336
         }
       },
       {
-        "id" : "BB15F3B6-A0F9-42AE-806C-3801A3D79F3D",
+        "id" : "59B3E746-38D5-4A12-9A86-5BE629D6B34E",
         "inputs" : {
 
         },
         "kind" : "interaction",
-        "layerID" : "08E93D57-C4C2-4BC4-AA8D-715F427A57CB",
+        "layerID" : "1A86255B-76B4-41AD-AFF0-95B37F5397EC",
         "position" : {
           "x" : 48,
           "y" : 96
         }
       },
       {
-        "id" : "3BA02B5A-136F-457A-8371-3373A1295716",
+        "id" : "B7E2623A-5CDF-42C0-A2EF-F25EC02E104D",
         "inputs" : {
           "start" : {
             "type" : "bool",
@@ -586,7 +748,7 @@
         }
       },
       {
-        "id" : "9CE89C42-BD68-472F-AA43-C744C030E684",
+        "id" : "9D878CB0-5CB2-4B0B-82A4-9742E0F14F1C",
         "inputs" : {
           "else" : {
             "type" : "text",
@@ -606,7 +768,7 @@
         "valueType" : "text"
       },
       {
-        "id" : "11E15FD3-A2DB-413A-BE78-AD61723C5883",
+        "id" : "2AF62C3D-1589-42B5-9057-C63A14A7AA27",
         "inputs" : {
           "damping" : {
             "type" : "number",
@@ -629,7 +791,7 @@
         }
       },
       {
-        "id" : "90E5E725-1AA2-40EC-8E34-9C7689FACF3D",
+        "id" : "D340D2D9-F9B6-4123-8C92-11C22543ABC3",
         "inputs" : {
           "end" : {
             "type" : "number",
@@ -649,7 +811,7 @@
         "valueType" : "number"
       },
       {
-        "id" : "35EC9107-E808-4A0B-8CE4-591BC9134D74",
+        "id" : "2AB8168A-C93E-413C-8B74-F2DBFDF25485",
         "inputs" : {
           "end" : {
             "type" : "number",
@@ -669,7 +831,7 @@
         "valueType" : "number"
       },
       {
-        "id" : "D68FCF03-FBFA-4633-AD26-5D0F7E242547",
+        "id" : "45279C65-9FFD-42BA-8BBA-393E9E4F7622",
         "inputs" : {
 
         },
@@ -680,7 +842,7 @@
         }
       },
       {
-        "id" : "A0777589-009C-4225-B057-C1150B71ED47",
+        "id" : "40590F8D-0EF9-45CB-B559-DAACA90FF0A4",
         "inputs" : {
 
         },
@@ -693,7 +855,7 @@
         "script" : "\/\/ Seconds played, as the times beside the bar and how far along it is.\ninputs = { seconds: 0 };\noutputs = { elapsed: \"\", remaining: \"\", progress: 0 };\n\nconst length = 223, start = 72;\nfunction clock(s) {\n  s = Math.max(0, Math.floor(s));\n  return Math.floor(s \/ 60) + \":\" + String(s % 60).padStart(2, \"0\");\n}\nfunction evaluate(inputs, outputs) {\n  const at = (start + inputs.seconds) % length;\n  outputs.elapsed = clock(at);\n  outputs.remaining = \"-\" + clock(length - at);\n  outputs.progress = at \/ length;\n}"
       },
       {
-        "id" : "4B601199-5B94-405C-A5D4-5185677BD77A",
+        "id" : "E8299EAD-5571-469A-943C-9813D311C275",
         "inputs" : {
           "end" : {
             "type" : "number",
@@ -711,6 +873,219 @@
           "y" : 816
         },
         "valueType" : "number"
+      },
+      {
+        "id" : "CC2AA521-B51F-489B-AF7D-798DAE296880",
+        "inputs" : {
+
+        },
+        "kind" : "javascript",
+        "name" : "Phase",
+        "position" : {
+          "x" : 48,
+          "y" : 1872
+        },
+        "script" : "\/\/ Integrates speed over time so changing energy never makes the motion jump or speed up.\n\/\/ Phases wrap at 40*PI, a whole number of cycles for every wave in the shaders, so the loop is seamless.\ninputs = { energy: 1 };\noutputs = { light: 0, cover: 0 };\neveryFrame = true;\n\nconst WRAP = 40 * Math.PI;\nlet light = 0, cover = 0, last = null;\nfunction evaluate(inputs, outputs, time) {\n  let dt = last === null ? 0 : time - last;\n  if (dt < 0 || dt > 0.25) dt = 0;\n  last = time;\n  light = (light + dt * (0.08 + 0.32 * inputs.energy)) % WRAP;\n  cover = (cover + dt * (0.3 + 0.9 * inputs.energy)) % WRAP;\n  outputs.light = light;\n  outputs.cover = cover;\n}"
+      },
+      {
+        "id" : "BE02DC2B-C268-40D6-B3A1-0565CA3F91ED",
+        "inputs" : {
+
+        },
+        "kind" : "interaction",
+        "layerID" : "D8C54568-80E4-465D-9454-934BDB168BE3",
+        "name" : "Background Touch",
+        "position" : {
+          "x" : 48,
+          "y" : 1980
+        }
+      },
+      {
+        "id" : "4DFFA767-796A-4711-A8C8-83A448A2C150",
+        "inputs" : {
+
+        },
+        "kind" : "splitPoint",
+        "position" : {
+          "x" : 312,
+          "y" : 1980
+        }
+      },
+      {
+        "id" : "2E6F79D0-6DFF-430B-81A8-71AF5E83CA93",
+        "inputs" : {
+          "damping" : {
+            "type" : "number",
+            "value" : 0.85
+          },
+          "response" : {
+            "type" : "number",
+            "value" : 0.35
+          }
+        },
+        "kind" : "spring",
+        "name" : "Follow X",
+        "position" : {
+          "x" : 576,
+          "y" : 1980
+        }
+      },
+      {
+        "id" : "A347E705-C8E4-4440-97C8-184F3CDD3491",
+        "inputs" : {
+          "damping" : {
+            "type" : "number",
+            "value" : 0.85
+          },
+          "response" : {
+            "type" : "number",
+            "value" : 0.35
+          }
+        },
+        "kind" : "spring",
+        "name" : "Follow Y",
+        "position" : {
+          "x" : 576,
+          "y" : 2160
+        }
+      },
+      {
+        "id" : "82C5D3AE-BBFA-486A-8B4C-F07176A8775E",
+        "inputs" : {
+
+        },
+        "kind" : "makePoint",
+        "position" : {
+          "x" : 840,
+          "y" : 1980
+        }
+      },
+      {
+        "id" : "865EDC8F-639A-4974-873B-3D19791CAE5A",
+        "inputs" : {
+          "damping" : {
+            "type" : "number",
+            "value" : 0.9
+          },
+          "response" : {
+            "type" : "number",
+            "value" : 0.5
+          }
+        },
+        "kind" : "spring",
+        "name" : "Press",
+        "position" : {
+          "x" : 312,
+          "y" : 2088
+        }
+      },
+      {
+        "id" : "C2D842DF-7DA7-4291-8499-55F7EB225C7F",
+        "inputs" : {
+          "max" : {
+            "type" : "number",
+            "value" : 3
+          },
+          "min" : {
+            "type" : "number",
+            "value" : 0
+          },
+          "step" : {
+            "type" : "number",
+            "value" : 0.1
+          },
+          "value" : {
+            "type" : "number",
+            "value" : 1
+          }
+        },
+        "kind" : "control.slider",
+        "name" : "Swirl",
+        "position" : {
+          "x" : 48,
+          "y" : 2220
+        }
+      },
+      {
+        "id" : "23BB273F-C753-40C3-AF79-B0EE3AF5EC0E",
+        "inputs" : {
+          "max" : {
+            "type" : "number",
+            "value" : 1
+          },
+          "min" : {
+            "type" : "number",
+            "value" : 0
+          },
+          "step" : {
+            "type" : "number",
+            "value" : 0.05
+          },
+          "value" : {
+            "type" : "number",
+            "value" : 0.35
+          }
+        },
+        "kind" : "control.slider",
+        "name" : "Pull toward finger",
+        "position" : {
+          "x" : 48,
+          "y" : 2376
+        }
+      },
+      {
+        "id" : "B84F73AE-3CFE-4347-9255-4F637F5110F8",
+        "inputs" : {
+          "damping" : {
+            "type" : "number",
+            "value" : 0.9
+          },
+          "response" : {
+            "type" : "number",
+            "value" : 0.5
+          }
+        },
+        "kind" : "control.spring",
+        "name" : "Press feel",
+        "position" : {
+          "x" : 48,
+          "y" : 2532
+        }
+      }
+    ],
+    "tools" : [
+      {
+        "controls" : [
+          "C2D842DF-7DA7-4291-8499-55F7EB225C7F",
+          "23BB273F-C753-40C3-AF79-B0EE3AF5EC0E",
+          "B84F73AE-3CFE-4347-9255-4F637F5110F8"
+        ],
+        "id" : "DD751A2B-5B85-48AC-B973-680F41098A7B",
+        "name" : "Background",
+        "originals" : {
+          "23BB273F-C753-40C3-AF79-B0EE3AF5EC0E" : {
+            "value" : {
+              "type" : "number",
+              "value" : 0.35
+            }
+          },
+          "B84F73AE-3CFE-4347-9255-4F637F5110F8" : {
+            "damping" : {
+              "type" : "number",
+              "value" : 0.9
+            },
+            "response" : {
+              "type" : "number",
+              "value" : 0.5
+            }
+          },
+          "C2D842DF-7DA7-4291-8499-55F7EB225C7F" : {
+            "value" : {
+              "type" : "number",
+              "value" : 1
+            }
+          }
+        }
       }
     ]
   },
@@ -720,7 +1095,7 @@
         "children" : [
 
         ],
-        "id" : "D1A6BB17-F4F6-4187-8A67-F42D053951FB",
+        "id" : "D8C54568-80E4-465D-9454-934BDB168BE3",
         "kind" : "view",
         "name" : "Light",
         "properties" : {
@@ -736,7 +1111,7 @@
           "inputs" : {
 
           },
-          "source" : "\/\/ A living mesh of color: four soft lights drift and swirl over a dark ground.\n\/\/ Energy makes them brighter, bigger and quicker; at 0 they barely move.\nstruct Inputs {\n    float energy = 1;\n    float4 ground = float4(0.05, 0.03, 0.10, 1);\n    float4 first = float4(0.98, 0.33, 0.42, 1);\n    float4 second = float4(0.52, 0.24, 0.95, 1);\n    float4 third = float4(0.10, 0.50, 0.95, 1);\n    float4 fourth = float4(1.0, 0.60, 0.26, 1);\n};\n\nfloat mesh_hash(float2 p) {\n    return fract(sin(dot(p, float2(12.9898, 78.233))) * 43758.5453);\n}\n\nfloat3 mesh_light(float2 p, float2 center, float reach, float3 color) {\n    float2 d = p - center;\n    return color * exp(-dot(d, d) \/ (reach * reach));\n}\n\nfloat4 shader(Frame frame, Inputs in) {\n    float tall = frame.size.y \/ max(frame.size.x, 1.0);\n    float2 p = float2(frame.uv.x, frame.uv.y * tall);\n    float t = frame.time * (0.08 + 0.32 * in.energy);\n    \/\/ The space itself swirls a little, so the lights bend as they pass.\n    p += 0.05 * float2(sin(p.y * 5.0 + t * 1.3), cos(p.x * 4.0 - t));\n    float reach = 0.34 + 0.14 * in.energy;\n    float3 c = in.ground.rgb;\n    c += mesh_light(p, float2(0.20 + 0.25 * sin(t * 0.9), tall * (0.22 + 0.10 * cos(t * 0.7))), reach, in.first.rgb);\n    c += mesh_light(p, float2(0.85 + 0.15 * cos(t * 0.6), tall * (0.40 + 0.12 * sin(t * 0.8))), reach, in.second.rgb);\n    c += mesh_light(p, float2(0.30 + 0.20 * cos(t * 0.5 + 2.0), tall * (0.72 + 0.10 * sin(t * 0.6))), reach * 1.2, in.third.rgb);\n    c += mesh_light(p, float2(0.75 + 0.20 * sin(t * 0.7 + 1.0), tall * (0.92 + 0.06 * cos(t))), reach, in.fourth.rgb);\n    \/\/ Softly brought down where the lights add up, and dimmer at rest.\n    c = c \/ (1.0 + c * 0.55);\n    c *= 0.5 + 0.5 * in.energy;\n    \/\/ A fine grain, as in print.\n    c += (mesh_hash(frame.position + fract(frame.time) * 91.0) - 0.5) * 0.035;\n    return float4(c, 1);\n}"
+          "source" : "struct Inputs {\n    float energy = 1;\n    float phase = 0;\n    float4 ground = float4(0.05, 0.03, 0.10, 1);\n    float4 first = float4(0.98, 0.33, 0.42, 1);\n    float4 second = float4(0.52, 0.24, 0.95, 1);\n    float4 third = float4(0.10, 0.50, 0.95, 1);\n    float4 fourth = float4(1.0, 0.60, 0.26, 1);\n    float2 touch = float2(201, 437);\n    float press = 0;\n    float swirl = 1;\n    float pull = 0.35;\n};\n\nfloat mesh_hash(float2 p) {\n    return fract(sin(dot(p, float2(12.9898, 78.233))) * 43758.5453);\n}\n\nfloat3 mesh_light(float2 p, float2 center, float reach, float3 color) {\n    float2 d = p - center;\n    return color * exp(-dot(d, d) \/ (reach * reach));\n}\n\nfloat4 shader(Frame frame, Inputs in) {\n    float tall = frame.size.y \/ max(frame.size.x, 1.0);\n    float2 p = frame.position \/ max(frame.size.x, 1.0);\n    float2 tp = in.touch \/ max(frame.size.x, 1.0);\n    \/\/ phase wraps at 40*PI; every frequency below times 30 is whole, so the loop stays seamless.\n    float t = in.phase * 1.5;\n\n    \/\/ A finger stirs the light around it.\n    float2 rel = p - tp;\n    float fall = exp(-dot(rel, rel) \/ 0.07) * in.press;\n    float ang = fall * 1.6 * in.swirl;\n    float cs = cos(ang), sn = sin(ang);\n    p = tp + float2(cs * rel.x - sn * rel.y, sn * rel.x + cs * rel.y);\n    p += normalize(rel + 0.0001) * fall * 0.04;\n\n    \/\/ Two layers of flow, so the colors fold through each other.\n    float2 q = float2(sin(p.y * 3.0 + t * 1.1), cos(p.x * 3.5 - t * 0.9));\n    p += 0.08 * q;\n    p += 0.035 * float2(sin(p.y * 7.0 - t * 1.7 + q.x * 2.0), cos(p.x * 6.0 + t * 1.3 + q.y * 2.0));\n\n    float reach = (0.34 + 0.14 * in.energy) * (1.0 + 0.08 * sin(t * 1.2));\n    float k = in.press * in.pull;\n    float2 c1 = mix(float2(0.20 + 0.28 * sin(t * 0.9), tall * (0.22 + 0.12 * cos(t * 0.7))), tp, k);\n    float2 c2 = mix(float2(0.85 + 0.18 * cos(t * 0.6), tall * (0.40 + 0.14 * sin(t * 0.8))), tp, k * 0.8);\n    float2 c3 = mix(float2(0.30 + 0.24 * cos(t * 0.5 + 2.0), tall * (0.72 + 0.12 * sin(t * 0.6))), tp, k * 0.6);\n    float2 c4 = mix(float2(0.75 + 0.22 * sin(t * 0.7 + 1.0), tall * (0.92 + 0.07 * cos(t))), tp, k * 0.5);\n\n    float3 c = in.ground.rgb;\n    c += mesh_light(p, c1, reach, in.first.rgb);\n    c += mesh_light(p, c2, reach, in.second.rgb);\n    c += mesh_light(p, c3, reach * 1.2, in.third.rgb);\n    c += mesh_light(p, c4, reach, in.fourth.rgb);\n    \/\/ A soft bloom under the finger.\n    float3 bloom = mix(in.first.rgb, in.fourth.rgb, 0.5 + 0.5 * sin(t * 1.3));\n    c += mesh_light(p, tp, 0.2 + 0.03 * sin(t * 2.0), bloom) * in.press * 0.8;\n\n    c = c \/ (1.0 + c * 0.55);\n    c *= 0.5 + 0.5 * max(in.energy, in.press * 0.8);\n    c += (mesh_hash(frame.position + fract(frame.time) * 91.0) - 0.5) * 0.035;\n    return float4(c, 1);\n}"
         }
       },
       {
@@ -745,7 +1120,7 @@
             "children" : [
 
             ],
-            "id" : "CA588DDA-053F-4BE0-A95F-F5DCD8E97E65",
+            "id" : "E78F3FC3-5664-47AB-8027-51D78C47E919",
             "kind" : "symbol",
             "name" : "Glyph",
             "properties" : {
@@ -783,7 +1158,7 @@
             }
           }
         ],
-        "id" : "A774FB65-A731-47F1-89C7-0DE42A0BC540",
+        "id" : "11C701BC-2CBB-4F2C-AA36-ECFF479DB5E3",
         "kind" : "view",
         "name" : "Collapse",
         "properties" : {
@@ -854,7 +1229,7 @@
         "children" : [
 
         ],
-        "id" : "62E515F2-5C38-406C-8BBB-485DE4241258",
+        "id" : "3C3EAC14-AD6B-4232-AB4E-8624E8535049",
         "kind" : "text",
         "name" : "Source",
         "properties" : {
@@ -918,7 +1293,7 @@
         "children" : [
 
         ],
-        "id" : "1BFFDD44-664E-4A86-9A2C-E28EB9ACA2C1",
+        "id" : "5CD8A02D-BC1A-4917-A16D-7CF67B342626",
         "kind" : "text",
         "name" : "Playlist",
         "properties" : {
@@ -984,7 +1359,7 @@
             "children" : [
 
             ],
-            "id" : "9D849611-32F8-4A97-9792-610C626AA0E9",
+            "id" : "3E127933-A292-49D8-8F3F-4065EA14CB32",
             "kind" : "symbol",
             "name" : "Glyph",
             "properties" : {
@@ -1022,7 +1397,7 @@
             }
           }
         ],
-        "id" : "5D5521DA-8B33-4A96-9ED8-9FCCF0B8C3BE",
+        "id" : "C7DC29D2-272A-440B-A74B-DCA2B2CFE3C7",
         "kind" : "view",
         "name" : "More",
         "properties" : {
@@ -1100,7 +1475,7 @@
         "children" : [
 
         ],
-        "id" : "8A268007-9EC8-4850-879D-FE84A232BB68",
+        "id" : "2308A12A-B7D1-4B0B-98A4-C319F9FADB41",
         "kind" : "view",
         "name" : "Cover",
         "properties" : {
@@ -1154,14 +1529,14 @@
           "inputs" : {
 
           },
-          "source" : "\/\/ The album's cover: a moon over the sea at dusk, its path on the water shimmering.\n\/\/ Energy is how fast the water moves.\nstruct Inputs {\n    float energy = 1;\n};\n\nfloat4 shader(Frame frame, Inputs in) {\n    float2 uv = frame.uv;\n    float t = frame.time * (0.3 + 0.9 * in.energy);\n    float horizon = 0.6;\n    float2 moon = float2(0.5, 0.36);\n    float3 color;\n    if (uv.y < horizon) {\n        color = mix(float3(0.12, 0.06, 0.28), float3(0.98, 0.45, 0.48), pow(uv.y \/ horizon, 1.7));\n        float d = length(uv - moon);\n        color += float3(1.0, 0.62, 0.55) * 0.45 * exp(-d * d * 28.0);\n        color = mix(color, float3(1.0, 0.95, 0.85), smoothstep(0.125, 0.118, d));\n    } else {\n        float depth = (uv.y - horizon) \/ (1.0 - horizon);\n        color = mix(float3(0.42, 0.14, 0.38), float3(0.04, 0.03, 0.13), sqrt(depth));\n        \/\/ The moon's path: broken stripes that ripple and narrow toward the horizon.\n        float ripple = 0.5 + 0.5 * sin(uv.y * 150.0 - t * 2.5 + sin(uv.x * 30.0 + t) * 2.0);\n        float width = 0.03 + depth * 0.2;\n        float path = smoothstep(width, 0.0, abs(uv.x - 0.5 + 0.015 * sin(uv.y * 40.0 + t)));\n        color += float3(1.0, 0.78, 0.62) * path * smoothstep(0.35, 0.75, ripple) * (1.0 - depth * 0.5);\n    }\n    return float4(color, 1);\n}"
+          "source" : "struct Inputs {\n    float energy = 1;\n    float phase = 0;\n};\n\nfloat4 shader(Frame frame, Inputs in) {\n    float2 uv = frame.uv;\n    float t = in.phase;\n    float horizon = 0.6;\n    float2 moon = float2(0.5, 0.36);\n    float3 color;\n    if (uv.y < horizon) {\n        color = mix(float3(0.12, 0.06, 0.28), float3(0.98, 0.45, 0.48), pow(uv.y \/ horizon, 1.7));\n        float d = length(uv - moon);\n        color += float3(1.0, 0.62, 0.55) * 0.45 * exp(-d * d * 28.0);\n        color = mix(color, float3(1.0, 0.95, 0.85), smoothstep(0.125, 0.118, d));\n    } else {\n        float depth = (uv.y - horizon) \/ (1.0 - horizon);\n        color = mix(float3(0.42, 0.14, 0.38), float3(0.04, 0.03, 0.13), sqrt(depth));\n        float ripple = 0.5 + 0.5 * sin(uv.y * 150.0 - t * 2.5 + sin(uv.x * 30.0 + t) * 2.0);\n        float width = 0.03 + depth * 0.2;\n        float path = smoothstep(width, 0.0, abs(uv.x - 0.5 + 0.015 * sin(uv.y * 40.0 + t)));\n        color += float3(1.0, 0.78, 0.62) * path * smoothstep(0.35, 0.75, ripple) * (1.0 - depth * 0.5);\n    }\n    return float4(color, 1);\n}"
         }
       },
       {
         "children" : [
 
         ],
-        "id" : "BBA8E956-C8C6-4050-87F8-7216CAD0487A",
+        "id" : "90E1759C-0B4F-4F1A-853C-478B302E4C40",
         "kind" : "text",
         "name" : "Song",
         "properties" : {
@@ -1207,7 +1582,7 @@
         "children" : [
 
         ],
-        "id" : "985FA6CD-B27B-4019-A51C-5FCF922DBE26",
+        "id" : "4ADFD01D-37E4-4E95-A598-4757F48D6A68",
         "kind" : "text",
         "name" : "Artist",
         "properties" : {
@@ -1253,7 +1628,7 @@
         "children" : [
 
         ],
-        "id" : "121B9E80-F283-4025-9FC4-100951E6C867",
+        "id" : "118545F0-74B3-4818-8E76-879F5FB30585",
         "kind" : "symbol",
         "name" : "Heart",
         "properties" : {
@@ -1290,7 +1665,7 @@
         "children" : [
 
         ],
-        "id" : "1010485E-7A17-4239-B660-B7FBDCD7D798",
+        "id" : "EFC420E4-27F8-4132-AADB-22DC14B78E0F",
         "kind" : "view",
         "name" : "Track",
         "properties" : {
@@ -1327,7 +1702,7 @@
         "children" : [
 
         ],
-        "id" : "58BC52C1-D188-437C-9077-E5C52B82D3B3",
+        "id" : "08DF4B65-5A61-4841-83A9-6814E5C9275B",
         "kind" : "view",
         "name" : "Played",
         "properties" : {
@@ -1364,7 +1739,7 @@
         "children" : [
 
         ],
-        "id" : "D1A121C9-6F28-445F-85B2-F124312A2CFE",
+        "id" : "1C329FA6-585B-4155-84A1-3C9C0BAAB519",
         "kind" : "text",
         "name" : "Elapsed",
         "properties" : {
@@ -1410,7 +1785,7 @@
         "children" : [
 
         ],
-        "id" : "CAB416DD-2CA6-4A40-8777-9F7A93C843DB",
+        "id" : "638943F3-ABCF-48DE-A385-4A63D303F74E",
         "kind" : "text",
         "name" : "Remaining",
         "properties" : {
@@ -1469,7 +1844,7 @@
             "children" : [
 
             ],
-            "id" : "D62B00E2-C3D0-4B00-9C8B-82B70A699B55",
+            "id" : "A6C9EC04-78F0-47EC-9B17-19C2A19FB0CF",
             "kind" : "symbol",
             "name" : "Back",
             "properties" : {
@@ -1508,7 +1883,7 @@
                 "children" : [
 
                 ],
-                "id" : "4789F831-641B-4C09-BABC-3BF38D48C3BD",
+                "id" : "9E8DFE7F-AD3C-4B36-8640-486EAABD3C20",
                 "kind" : "symbol",
                 "name" : "Glyph",
                 "properties" : {
@@ -1542,7 +1917,7 @@
                 }
               }
             ],
-            "id" : "08E93D57-C4C2-4BC4-AA8D-715F427A57CB",
+            "id" : "1A86255B-76B4-41AD-AFF0-95B37F5397EC",
             "kind" : "view",
             "name" : "Play",
             "properties" : {
@@ -1606,7 +1981,7 @@
             "children" : [
 
             ],
-            "id" : "8E925492-BACD-4C50-9104-32AAE7C9F747",
+            "id" : "E62A7C00-F6EB-4B69-B27A-E63273CF02A7",
             "kind" : "symbol",
             "name" : "Forward",
             "properties" : {
@@ -1640,7 +2015,7 @@
             }
           }
         ],
-        "id" : "78DCA03C-2BC0-4046-9C77-57B924E35C7A",
+        "id" : "1A0AE3C4-CA89-4DEA-B799-74FD7A1983BF",
         "kind" : "view",
         "name" : "Controls",
         "properties" : {
@@ -1688,7 +2063,7 @@
                 "children" : [
 
                 ],
-                "id" : "C94304B5-68E5-45E6-A932-AAD8CF49CE3B",
+                "id" : "609CFF9F-AA85-41F6-B951-7B06C8BA9252",
                 "kind" : "symbol",
                 "name" : "Glyph",
                 "properties" : {
@@ -1725,7 +2100,7 @@
                 "children" : [
 
                 ],
-                "id" : "A3B99044-5B93-4EAD-9A75-4939CEF5E239",
+                "id" : "28C72E72-7522-4271-916B-4E3FD6E0FAE7",
                 "kind" : "text",
                 "name" : "Words",
                 "properties" : {
@@ -1768,7 +2143,7 @@
                 }
               }
             ],
-            "id" : "638246D3-0DB5-48C0-BB64-3E347E7F5439",
+            "id" : "76CCB61F-744D-4029-89DB-E844C13F7030",
             "kind" : "view",
             "name" : "Pill",
             "properties" : {
@@ -1856,7 +2231,7 @@
             }
           }
         ],
-        "id" : "4AA649E1-48DD-478E-BE30-4A051A4303EE",
+        "id" : "4C049ACD-F5CE-4B1A-8196-AC8A54408FB0",
         "kind" : "view",
         "name" : "Hint",
         "properties" : {
@@ -1898,7 +2273,7 @@
             "children" : [
 
             ],
-            "id" : "CC8BFFD0-B375-4FE1-8AE1-1FE6845223F6",
+            "id" : "A319BE18-4246-4E9A-A93C-F3BDAEF53A47",
             "kind" : "symbol",
             "name" : "Lyrics",
             "properties" : {
@@ -1935,7 +2310,7 @@
             "children" : [
 
             ],
-            "id" : "AE844119-7F8E-4E40-B05D-3AF180A5B33C",
+            "id" : "4ECD688D-FFE0-47C2-BEAD-C2EDEFDD1EA2",
             "kind" : "symbol",
             "name" : "Output",
             "properties" : {
@@ -1972,7 +2347,7 @@
             "children" : [
 
             ],
-            "id" : "F36628E0-6360-423E-B199-00D6C31AC4EB",
+            "id" : "D983BDE2-B2B0-4349-A404-C9D4F50C8855",
             "kind" : "symbol",
             "name" : "Queue",
             "properties" : {
@@ -2006,7 +2381,7 @@
             }
           }
         ],
-        "id" : "C0A168CE-0FB9-4139-99CB-8A64FBA8A9B0",
+        "id" : "66851AFE-2ADF-47A7-82D9-B7628771152C",
         "kind" : "view",
         "name" : "Dock",
         "properties" : {
@@ -2085,7 +2460,7 @@
         }
       }
     ],
-    "id" : "53E2C5E4-A322-4A8A-98E8-38A0F699DAC0",
+    "id" : "FD06D1F4-BDD9-4EB0-8D50-D272778F357F",
     "kind" : "screen",
     "name" : "Screen",
     "properties" : {

@@ -3,6 +3,7 @@ import Testing
 import PaperModel
 @testable import PaperEngine
 @testable import PaperGallery
+import PaperFixtures
 
 /// Which screen shows and how one gives way to another: `Navigation` alone, then the
 /// Navigate patches in a running prototype.

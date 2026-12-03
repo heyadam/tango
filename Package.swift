@@ -22,13 +22,13 @@ let package = Package(
             // The catalogs of icons and fonts (`scripts/update-catalogs.py`).
             resources: [.copy("Catalogs")]
         ),
-        // The example documents and the iOS shelf, built in code. Isolation-free like the
-        // engine; the renderer and the host never see it.
+        // The gallery's examples and the iOS shelf. Isolation-free like the engine; the
+        // renderer and the host never see it.
         .target(
             name: "PaperGallery",
             dependencies: ["PaperModel", "PaperEngine"],
-            // The clip the Video Scrubbing pattern plays (`papertool sample-video`).
-            resources: [.copy("Media")]
+            // The examples, as `.tango` files made in Tango (`docs/authoring-examples.md`).
+            resources: [.copy("Examples")]
         ),
         .target(
             name: "PaperRender",
@@ -83,7 +83,7 @@ let package = Package(
         ),
         .testTarget(
             name: "PaperHostTests",
-            dependencies: ["PaperHost", "PaperEngine", "PaperGallery", "PaperModel"],
+            dependencies: ["PaperHost", "PaperEngine", "PaperGallery", "PaperFixtures", "PaperModel"],
             swiftSettings: [.defaultIsolation(MainActor.self)]
         ),
         .testTarget(

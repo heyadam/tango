@@ -15,7 +15,9 @@ func fail(_ message: String) -> Never {
 }
 
 func loadDocument(_ name: String) -> DocumentPackage {
-    if let item = Gallery.item(name) { return item.package() }
+    if let item = Gallery.item(name) {
+        do { return try item.load() } catch { fail("Could not open the example \(name): \(error)") }
+    }
     switch name {
     case "empty": return DocumentPackage(document: .blank())
     default:
@@ -93,7 +95,7 @@ let arguments = Array(CommandLine.arguments.dropFirst())
 guard let command = arguments.first else {
     fail("""
     usage:
-      papertool examples <directory> [--prune]
+      papertool examples [<directory>]   (opens and re-saves each gallery file in Sources/PaperGallery/Examples)
       papertool sample-video <out.mov>
       papertool json <document>
       papertool link <document> [--port n] [--edit "<text>"]
@@ -112,36 +114,36 @@ guard let command = arguments.first else {
 
 switch command {
 case "examples":
-    guard arguments.count >= 2 else { fail("examples needs a directory") }
-    let directory = URL(fileURLWithPath: arguments[1])
-    try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-    let examples = Gallery.items.map { ($0.fileName, $0.package()) }
-    let expected = Set(examples.map { "\($0.0).\(DocumentPackage.fileExtension)" })
-    // Removing what is not in the gallery only when asked: the folder may hold the person's
-    // own documents beside the examples.
-    if arguments.contains("--prune"),
-       let existing = try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil) {
-        for url in existing where url.pathExtension == DocumentPackage.fileExtension && !expected.contains(url.lastPathComponent) {
-            do {
-                try FileManager.default.removeItem(at: url)
-                print("Removed \(url.path)")
-            } catch {
-                fail("Could not remove \(url.path): \(error)")
-            }
-        }
-    }
-    for (name, package) in examples {
-        let url = directory.appendingPathComponent("\(name).\(DocumentPackage.fileExtension)")
+    // The examples are made in Tango and saved as files. This opens each one and saves it back,
+    // as the app would: upgraded to the current version and normalized. Run it after a change
+    // to the document format.
+    // By default the repository's own examples, wherever this is run from: this file is
+    // Sources/papertool/main.swift.
+    let sources = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+    let directory = arguments.count >= 2 && !arguments[1].hasPrefix("--")
+        ? URL(fileURLWithPath: arguments[1])
+        : sources.appendingPathComponent("PaperGallery/Examples")
+    var problems = 0
+    for item in Gallery.items {
+        let url = directory.appendingPathComponent("\(item.fileName).\(DocumentPackage.fileExtension)")
         do {
+            let package = try DocumentPackage(contentsOf: url)
             try package.write(to: url)
-            print("Wrote \(url.path)")
+            print("Saved \(url.path)")
         } catch {
-            fail("Could not write \(url.path): \(error)")
+            print("Could not open or save \(url.path): \(error)")
+            problems += 1
         }
     }
+    let expected = Set(Gallery.items.map { "\($0.fileName).\(DocumentPackage.fileExtension)" })
+    let existing = (try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)) ?? []
+    for url in existing where url.pathExtension == DocumentPackage.fileExtension && !expected.contains(url.lastPathComponent) {
+        print("Not in the gallery (Gallery.items): \(url.lastPathComponent)")
+    }
+    if problems > 0 { exit(1) }
 
 case "sample-video":
-    // The clip the Video Scrubbing pattern plays, kept in Sources/PaperGallery/Media.
+    // The clip the Video Scrubbing pattern plays, kept in its file: Sources/PaperGallery/Examples/VideoScrubbing.tango/assets/Sunset.mov.
     guard arguments.count >= 2 else { fail("sample-video needs an output path") }
     let url = URL(fileURLWithPath: arguments[1])
     Task { @MainActor in

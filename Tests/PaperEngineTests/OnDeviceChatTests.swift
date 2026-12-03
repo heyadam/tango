@@ -4,6 +4,7 @@ import Testing
 import PaperModel
 @testable import PaperEngine
 @testable import PaperGallery
+import PaperFixtures
 
 /// On-Device Chat does what ChatGPT does, on Apple's model: a suggestion, typed words or
 /// words said into the microphone ask; the answer streams in and can be stopped; each

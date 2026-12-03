@@ -67,7 +67,11 @@ struct PlayerRoot: View {
     }
 
     private func play(_ item: GalleryItem) {
-        show(Playing(id: "example:\(item.id)", title: item.title, host: PrototypeHost(package: item.package()), source: .example))
+        do {
+            show(Playing(id: "example:\(item.id)", title: item.title, host: PrototypeHost(package: try item.load()), source: .example))
+        } catch {
+            openProblem = error.localizedDescription
+        }
     }
 
     private func play(_ entry: PlayerLibrary.Entry) {

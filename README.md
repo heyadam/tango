@@ -113,7 +113,7 @@ PaperModel  <-  PaperEngine  <-  PaperRender  <-  PaperHost  <-  PaperEditor  <-
 - [`AGENTS.md`](AGENTS.md): the layout, the conventions and the rules every change follows
 - [`docs/`](docs): how each part works (engine and patches, screens and flows, rendering, the iOS shelf and player, the editor and assistant, design tools, extensions)
 - [`Extensions/README.md`](Extensions/README.md): writing an extension
-- [`Examples/AUTHORING.md`](Examples/AUTHORING.md): writing a gallery example
+- [`docs/authoring-examples.md`](docs/authoring-examples.md): making or changing a gallery example
 - [`RELEASING.md`](RELEASING.md): cutting a signed release
 
 ## Contributing
