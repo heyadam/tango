@@ -164,7 +164,13 @@ final class ViewerPanelController: NSObject, NSWindowDelegate {
     /// Connects a docked stage container inside the document window so `row` can mount into it
     /// without restarting the live prototype.
     func attachDock(_ stage: DockedViewerStageView) {
-        guard dockStage !== stage else { return }
+        // The same stage again: it may just have joined (or left) its window, which decides
+        // whether the prototype runs, so the row and its activity are settled again.
+        guard dockStage !== stage else {
+            syncHostContainer()
+            syncVisibility()
+            return
+        }
         dockStage = stage
         syncHostContainer()
         applyTools()
@@ -262,6 +268,8 @@ final class ViewerPanelController: NSObject, NSWindowDelegate {
     /// Resizes the bottom tools trays across all variation cells while keeping the bottom
     /// edge anchored so the divider tracks the pointer directly.
     private func resizeBottomTools(to height: CGFloat) {
+        // A movie keeps the size it began with: each prototype's height would follow the tray.
+        guard !viewer.isRecording else { return }
         let maxHeight = isDocked
             ? max(ViewerDeckView.minBottomToolsHeight, (row.bounds.height * 0.55).rounded())
             : ViewerDeckView.maxBottomToolsHeight

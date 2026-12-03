@@ -536,9 +536,10 @@ private struct AgentTranscript: View {
                 .padding(.bottom, 16)
                 .frame(maxWidth: .infinity)
             }
-            // Start short conversations gracefully at the top like ChatGPT/Antigravity, and
-            // auto-follow the bottom as new messages or streaming tokens grow past the viewport.
-            .defaultScrollAnchor(.top)
+            // A conversation opens at its latest message; one shorter than the view sits at the
+            // top. New messages and streaming tokens are followed while at the bottom.
+            .defaultScrollAnchor(.bottom, for: .initialOffset)
+            .defaultScrollAnchor(.top, for: .alignment)
             .onChange(of: session.entries.count) {
                 guard !isScrolledUp else { return }
                 withAnimation(reduceMotion ? nil : .snappy(duration: 0.22)) {

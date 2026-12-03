@@ -44,6 +44,10 @@ extension AssistantSession {
         public var addedComponents: [String] = []
         public var modifiedComponents: [String] = []
         public var removedComponentCount = 0
+        /// Whether the document itself (its screens and graph) changed while the views and
+        /// patches above were itemized inside a component: the agent can step out, edit, and
+        /// step back in within one turn.
+        public var documentChanged = false
         /// The components the person was editing inside (`DocumentStore.scopePath`) when this
         /// was itemized; the views and patches above live there. Empty is the document itself.
         public var scopePath: [ComponentID] = []
@@ -51,7 +55,7 @@ extension AssistantSession {
         public var isEmpty: Bool {
             addedViews.isEmpty && modifiedViews.isEmpty && removedViewCount == 0
                 && addedPatches.isEmpty && modifiedPatches.isEmpty && removedPatchCount == 0
-                && addedCables == 0 && removedCables == 0 && !hasComponentChanges
+                && addedCables == 0 && removedCables == 0 && !hasComponentChanges && !documentChanged
         }
 
         public var hasComponentChanges: Bool {
@@ -60,6 +64,7 @@ extension AssistantSession {
 
         public var hasVisualChanges: Bool {
             !addedViews.isEmpty || !modifiedViews.isEmpty || removedViewCount > 0 || hasComponentChanges
+                || documentChanged
         }
 
         public var hasGraphChanges: Bool {
@@ -122,6 +127,9 @@ extension AssistantSession {
                 if names.count == 1, let only = names.first { return "\(verb) component \(only)" }
                 return "\(verb) \(Self.plural(names.count, "component", "components"))"
             }
+            if documentChanged, removedViewCount == 0, removedPatchCount == 0, removedComponentCount == 0 {
+                return "Updated the document"
+            }
             if removedViewCount > 0 || removedPatchCount > 0 || removedComponentCount > 0 {
                 var removed: [String] = []
                 if removedViewCount > 0 { removed.append(Self.plural(removedViewCount, "view", "views")) }
@@ -154,6 +162,7 @@ extension AssistantSession {
             if removedComponentCount > 0 {
                 parts.append("-\(Self.plural(removedComponentCount, "component", "components"))")
             }
+            if documentChanged { parts.append("document edited") }
             return parts.joined(separator: " · ")
         }
 
@@ -164,27 +173,50 @@ extension AssistantSession {
         /// Computes a structured diff between two whole-document snapshots. Views and patches
         /// are itemized as the editor shows them inside `scopePath` (the inside of the component
         /// open there, as `DocumentStore.document` is); changes to every other component are
-        /// counted by name.
+        /// counted by name, and a change to the document itself is noted. When the open
+        /// component is not in both documents (made or deleted by this change), views and
+        /// patches are itemized at the deepest level of `scopePath` that is, and so is
+        /// `scopePath` on the result, so a summoned pane finds them.
         public static func diff(
             from wholeBefore: PaperModel.Document,
             to wholeAfter: PaperModel.Document,
             scopePath: [ComponentID] = [],
             registry: PatchRegistry
         ) -> EditSummary {
+            let scopePath = Array(scopePath.prefix {
+                wholeBefore.component($0) != nil && wholeAfter.component($0) != nil
+            })
             let shownComponent = scopePath.last
             let before: PaperModel.Document
             let after: PaperModel.Document
+            var documentChanged = false
             if let shownComponent,
                let shownBefore = wholeBefore.inside(of: shownComponent),
                let shownAfter = wholeAfter.inside(of: shownComponent) {
                 before = shownBefore
                 after = shownAfter
+                var outsideBefore = wholeBefore
+                var outsideAfter = wholeAfter
+                outsideBefore.components = []
+                outsideAfter.components = []
+                documentChanged = outsideBefore != outsideAfter
             } else {
                 before = wholeBefore
                 after = wholeAfter
             }
             let oldLayers = indexLayers(in: before.screen)
             let newLayers = indexLayers(in: after.screen)
+
+            // Views that kept their parent but changed places among their siblings (a reorder
+            // changes stacking and layout without changing a view's own values).
+            var reordered: Set<LayerID> = []
+            for layer in after.screen.flattened {
+                guard let previous = oldLayers.layers[layer.id] else { continue }
+                let kept = Set(previous.children.map(\.id)).intersection(layer.children.map(\.id))
+                let oldOrder = previous.children.map(\.id).filter(kept.contains)
+                let newOrder = layer.children.map(\.id).filter(kept.contains)
+                for (index, id) in newOrder.enumerated() where oldOrder[index] != id { reordered.insert(id) }
+            }
 
             var addedViews: [Item] = []
             var modifiedViews: [Item] = []
@@ -193,7 +225,7 @@ extension AssistantSession {
             for layer in after.screen.flattened {
                 if let previous = oldLayers.layers[layer.id] {
                     let parentChanged = oldLayers.parents[layer.id] != newLayers.parents[layer.id]
-                    if parentChanged || !sameOwnLayer(previous, layer) {
+                    if parentChanged || reordered.contains(layer.id) || !sameOwnLayer(previous, layer) {
                         if layer.id == after.screen.id {
                             rootScreenChanged = true
                         } else {
@@ -263,8 +295,9 @@ extension AssistantSession {
                     touchedNodeIDs.insert(viewNodeID)
                 }
             }
-            // Include endpoints of newly added cables so framing shows the whole wired neighborhood.
-            for cable in newConnections.subtracting(oldConnections) {
+            // Include endpoints of cables added or taken away (those still there) so framing
+            // shows where the wiring changed, even when no patch itself did.
+            for cable in newConnections.symmetricDifference(oldConnections) {
                 if after.graph.node(cable.from.node) != nil { touchedNodeIDs.insert(cable.from.node) }
                 if after.graph.node(cable.to.node) != nil { touchedNodeIDs.insert(cable.to.node) }
             }
@@ -306,6 +339,7 @@ extension AssistantSession {
                 addedComponents: addedComponents,
                 modifiedComponents: modifiedComponents,
                 removedComponentCount: removedComponentCount,
+                documentChanged: documentChanged,
                 scopePath: scopePath
             )
         }

@@ -313,6 +313,7 @@ public final class DocumentStore {
     public var showsViewer = true {
         didSet {
             guard showsViewer != oldValue else { return }
+            defer { endPickingIfViewerHidden() }
             guard viewMode == .agent, agentViewerPlacement == .docked else { return }
             if showsViewer {
                 showsAgentInspector = true
@@ -373,9 +374,18 @@ public final class DocumentStore {
     /// The summoned Canvas or Patch Editor pane beside the chat in Agent mode.
     public var agentPane: AgentPane?
     /// Whether Agent mode's trailing `.inspector` sidebar (Viewer | Inspector | Views) is open.
-    public var showsAgentInspector = true
+    public var showsAgentInspector = true {
+        didSet { endPickingIfViewerHidden() }
+    }
     /// Active segment of Agent mode's trailing `.inspector` sidebar.
-    public var agentSidebarTab: AgentSidebarTab = .viewer
+    public var agentSidebarTab: AgentSidebarTab = .viewer {
+        didSet { endPickingIfViewerHidden() }
+    }
+    /// Picking a view needs a Viewer to click in: once it is out of sight the next click
+    /// there, perhaps much later, is a touch again.
+    private func endPickingIfViewerHidden() {
+        if isPickingViewerView, !isViewerVisible { isPickingViewerView = false }
+    }
     /// One-shot Viewer picking mode toggled from the Agent composer: the next click in the Viewer
     /// references the clicked view in the composer instead of sending a touch.
     public var isPickingViewerView = false

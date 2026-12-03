@@ -122,7 +122,11 @@ extension DocumentStore {
     /// scoped to the given views/patches and container level.
     public func summonAgentPane(_ pane: AgentPane) {
         // The ids are those of the component the edit was itemized in: go in (or out) first.
-        if let path = pane.scopePath, path != scopePath { showScope(path) }
+        // An agent building right now places what it adds where the editor is (the open
+        // component and level), so while its batch is open the pane only looks: it frames
+        // what it can where the editor already is, and moves nothing.
+        let navigates = !inTransaction
+        if navigates, let path = pane.scopePath, path != scopePath { showScope(path) }
         let document = self.document
         let existingLayers = Set(document.screen.flattened.map(\.id))
         let existingNodes = Set(document.graph.nodes.map(\.id))
@@ -160,7 +164,7 @@ extension DocumentStore {
         agentPane = scoped
 
         // Navigate the graph to the scoped level and select what changed.
-        if openView != resolvedLevel { open(resolvedLevel) }
+        if navigates, openView != resolvedLevel { open(resolvedLevel) }
         let levelNodeIDs = Set(levelGraph.nodes.map(\.id))
         let inLevelNodes = scoped.nodeIDs.intersection(levelNodeIDs)
 

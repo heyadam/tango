@@ -2239,6 +2239,17 @@ struct PatchEditorRepresentable: NSViewRepresentable {
         var libraryRequest = 0
         var fitRequest = 0
         var focusRequest = 0
+
+        /// Records both requests and says which to carry out. Opening another level asks for
+        /// a fit in the same step as an Agent pane asks to frame what changed there: the
+        /// focus wins, or the fit would throw it away.
+        func take(fit: Int, focus: Int) -> (fit: Bool, focus: Bool) {
+            let fitChanged = fit != fitRequest
+            let focusChanged = focus != focusRequest
+            fitRequest = fit
+            focusRequest = focus
+            return (fitChanged && !focusChanged, focusChanged)
+        }
     }
 
     func makeCoordinator() -> Coordinator {
@@ -2263,18 +2274,17 @@ struct PatchEditorRepresentable: NSViewRepresentable {
             context.coordinator.libraryRequest = libraryRequest
             view.showLibrary()
         }
-        if context.coordinator.focusRequest != focusRequest {
-            context.coordinator.focusRequest = focusRequest
+        let asked = context.coordinator.take(fit: fitRequest, focus: focusRequest)
+        if asked.fit {
+            view.clearScopedFocus()
+            view.frameContent()
+        }
+        if asked.focus {
             if !focusNodes.isEmpty {
                 view.frameNodes(focusNodes)
             } else {
                 view.frameContent(readable: true)
             }
-        }
-        if context.coordinator.fitRequest != fitRequest {
-            context.coordinator.fitRequest = fitRequest
-            view.clearScopedFocus()
-            view.frameContent()
         }
     }
 }

@@ -344,7 +344,18 @@ public final class ViewerView: NSView {
             ) { [weak self] _ in
                 MainActor.assumeIsolated { self?.syncVisibility() }
             }
-            syncVisibility()
+            if isReparenting {
+                // Moved between the floating panel and the editor window: the new window may
+                // be shown only a moment later (the panel is ordered front after the move), so
+                // what is out of sight is decided then, not now, or speech and the microphone
+                // would stop for nothing.
+                DispatchQueue.main.async { [weak self] in
+                    guard let self, self.window != nil else { return }
+                    self.syncVisibility()
+                }
+            } else {
+                syncVisibility()
+            }
             // In a window, seen or not, the prototype runs (see `syncVisibility`).
             wake()
         } else {
@@ -1180,10 +1191,18 @@ public final class ViewerView: NSView {
         return store.viewMode == .agent && modifiers.contains(.command)
     }
 
-    private func pickCandidate(at point: Point2) -> LayerID? {
+    /// The view to reference for a click at `point`, as the document writes it. Inside a
+    /// component the Viewer shows a stand-in instance whose views have derived ids, so a hit
+    /// is mapped back through `inspectionMap` to the definition's view.
+    func pickCandidate(at point: Point2) -> LayerID? {
         let hits = host.runtime.resolved.hitTest(point, options: .editing)
-        return hits.first(where: { store.document.layer($0) != nil && $0 != store.document.screen.id })
-            ?? hits.first(where: { store.document.layer($0) != nil })
+        let document = store.document
+        var written: [LayerID: LayerID] = [:]
+        if let map = host.runtime.inspectionMap {
+            for layer in document.screen.flattened { written[map(layer.id)] = layer.id }
+        }
+        let candidates = hits.compactMap { hit in document.layer(hit) != nil ? hit : written[hit] }
+        return candidates.first(where: { $0 != document.screen.id }) ?? candidates.first
     }
 
     private func showTouchCursor(modifiers: NSEvent.ModifierFlags = NSEvent.modifierFlags) {

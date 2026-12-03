@@ -583,4 +583,230 @@ import Testing
         #expect(store.agentPane?.layerIDs == [count])
         #expect(store.selectedLayers == [count])
     }
+
+    // MARK: Review fixes
+
+    @Test func anAttachedViewerWakesWhenItsPaneJoinsTheWindowAfterBeingAttached() {
+        let store = DocumentStore()
+        let controller = ViewerPanelController(store: store, live: false)
+        defer { controller.close() }
+        controller.viewerView.usesDevice = false
+        // SwiftUI makes the pane's view, and attaches it, before the view is in a window.
+        let stage = DockedViewerStageView(frame: NSRect(x: 0, y: 0, width: 390, height: 820))
+        stage.onWindowChange = { [weak controller, weak stage] in
+            guard let controller, let stage else { return }
+            controller.attachDock(stage)
+        }
+        controller.attachDock(stage)
+        controller.update(
+            document: store.runtimeDocument, restartToken: store.restartToken,
+            shown: true, docked: true, dockVisible: true
+        )
+        #expect(!controller.viewerView.hasDisplayLink)
+
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 390, height: 820),
+            styleMask: [.titled], backing: .buffered, defer: false
+        )
+        window.isReleasedWhenClosed = false
+        window.contentView = stage
+        // In the window now: the prototype runs without waiting for another update.
+        #expect(controller.viewerView.hasDisplayLink)
+
+        controller.detachDock(stage)
+        window.contentView = nil
+    }
+
+    @Test func theToolsTrayHoldsStillWhileAnAttachedRowIsRecorded() throws {
+        let store = DocumentStore()
+        let tool = store.addTool(named: "Feel")
+        _ = store.addControl(PatchKind.slider, to: tool, label: "Speed")
+        store.viewerDeck.add(ViewerSlot(id: "a", title: "A", store: DocumentStore()))
+        let controller = ViewerPanelController(store: store, live: false)
+        defer { controller.close() }
+        controller.viewerView.usesDevice = false
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 600, height: 820),
+            styleMask: [.titled], backing: .buffered, defer: false
+        )
+        window.isReleasedWhenClosed = false
+        let stage = DockedViewerStageView(frame: NSRect(x: 0, y: 0, width: 600, height: 820))
+        window.contentView = stage
+        controller.attachDock(stage)
+        controller.update(
+            document: store.runtimeDocument, restartToken: store.restartToken,
+            shown: true, slots: store.viewerDeck.slots, tools: true, docked: true, dockVisible: true
+        )
+        stage.layoutSubtreeIfNeeded()
+        let deck = controller.deckView
+        #expect(deck.showsBottomTools)
+        let height = deck.currentBottomToolsHeight
+
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("tray-\(UUID().uuidString.prefix(8)).mov")
+        defer { try? FileManager.default.removeItem(at: url) }
+        try controller.viewerView.startRecording(to: url, wallClock: false, touches: false)
+        deck.onBottomToolsResize?(height + 60)
+        #expect(deck.currentBottomToolsHeight == height)
+
+        controller.detachDock(stage)
+        window.contentView = nil
+    }
+
+    @Test func pickingStopsWhenTheViewerGoesOutOfSight() {
+        let store = DocumentStore()
+        store.setViewMode(.agent)
+        store.isPickingViewerView = true
+        store.agentSidebarTab = .inspector
+        #expect(!store.isPickingViewerView)
+
+        store.setViewerVisible(true)
+        store.isPickingViewerView = true
+        store.setViewerVisible(false)
+        #expect(!store.isPickingViewerView)
+
+        // Floating, the Viewer is still in sight: picking goes on.
+        store.setViewerVisible(true)
+        store.isPickingViewerView = true
+        store.setViewerPlacement(.floating)
+        #expect(store.isPickingViewerView)
+    }
+
+    @Test func aViewInsideAnOpenComponentIsPickedAsTheDefinitionWritesIt() throws {
+        let (store, undo, component) = try storeWithComponent()
+        store.enterComponent(component)
+        var added: LayerID?
+        step(undo) {
+            added = store.addLayer(.view, frame: CGRect(x: 20, y: 20, width: 80, height: 60), name: "Dot")
+        }
+        let dot = try #require(added)
+        let controller = ViewerPanelController(store: store, live: false)
+        defer { controller.close() }
+        let viewer = controller.viewerView
+        viewer.usesDevice = false
+        controller.update(document: store.runtimeDocument, restartToken: store.restartToken, shown: false)
+        viewer.update(document: store.runtimeDocument, restartToken: store.restartToken)
+
+        let map = try #require(viewer.runtime.inspectionMap)
+        let shown = map(dot)
+        #expect(shown != dot)
+        let tree = viewer.runtime.resolved
+        let found = try #require(tree.find(shown))
+        let transform = try #require(tree.transform(toRootFrom: shown))
+        let center = CGPoint(x: found.size.width / 2, y: found.size.height / 2).applying(transform)
+        #expect(viewer.pickCandidate(at: Point2(x: center.x, y: center.y)) == dot)
+    }
+
+    @Test func aPatchFocusAndALevelFitInOneUpdateKeepTheFocus() {
+        let coordinator = PatchEditorRepresentable.Coordinator()
+        // Opening the level and framing what changed there arrive together: the focus wins.
+        var asked = coordinator.take(fit: 1, focus: 1)
+        #expect(!asked.fit && asked.focus)
+        asked = coordinator.take(fit: 1, focus: 1)
+        #expect(!asked.fit && !asked.focus)
+        asked = coordinator.take(fit: 2, focus: 1)
+        #expect(asked.fit && !asked.focus)
+    }
+
+    @Test func aCardDoesNotMoveWhereTheAgentIsBuildingWhileABatchIsOpen() throws {
+        let (store, undo) = makeStore()
+        var card: LayerID!
+        var title: LayerID!
+        step(undo) {
+            card = store.addLayer(.view, frame: CGRect(x: 20, y: 20, width: 300, height: 240), name: "Card")
+            title = store.addLayer(.text, frame: CGRect(x: 12, y: 12, width: 120, height: 28), name: "Title", into: card)
+        }
+        store.setViewMode(.agent)
+        let pane = AgentPane(surface: .patches, title: "Title", layerIDs: [title], level: card)
+        store.open(nil)
+
+        // The agent's batch is open: its next patches go where the editor is, so nothing moves.
+        #expect(store.beginTransaction())
+        store.summonAgentPane(pane)
+        #expect(store.openView == nil)
+        #expect(store.agentPane != nil)
+        store.endTransaction("Assistant Edit")
+
+        // Between batches the pane goes to the edit.
+        store.summonAgentPane(pane)
+        #expect(store.openView == card)
+    }
+
+    @Test func summariesCoverReordersRemovedCablesAndTheDocumentOutsideAComponent() throws {
+        // A reorder alone is a change to the views that moved.
+        let (store, undo, component) = try storeWithComponent()
+        var first: LayerID!
+        var second: LayerID!
+        step(undo) {
+            first = store.addLayer(.view, frame: CGRect(x: 0, y: 300, width: 40, height: 40), name: "First")
+            second = store.addLayer(.view, frame: CGRect(x: 0, y: 360, width: 40, height: 40), name: "Second")
+        }
+        var before = store.fullDocument
+        step(undo) { store.reorderLayer(first, by: 1) }
+        var summary = AssistantSession.EditSummary.diff(from: before, to: store.fullDocument, registry: store.registry)
+        #expect(Set(summary.modifiedViews.map(\.name)) == ["First", "Second"])
+        _ = second
+
+        // A cable taken away frames the patches it joined.
+        var a: NodeID!
+        var b: NodeID!
+        step(undo) {
+            a = store.addPatch("switch")
+            b = store.addPatch("spring")
+            _ = store.connect(from: PortRef(node: a, port: "on"), to: PortRef(node: b, port: "target"))
+        }
+        before = store.fullDocument
+        step(undo) { store.disconnect(input: PortRef(node: b, port: "target")) }
+        summary = AssistantSession.EditSummary.diff(from: before, to: store.fullDocument, registry: store.registry)
+        #expect(summary.removedCables == 1)
+        #expect(summary.touchedNodeIDs.isSuperset(of: [a, b]))
+
+        // Inside a component, a change to the document itself is still on the card.
+        before = store.fullDocument
+        step(undo) { _ = store.addLayer(.view, frame: CGRect(x: 0, y: 420, width: 40, height: 40), name: "Outside") }
+        store.enterComponent(component)
+        summary = AssistantSession.EditSummary.diff(
+            from: before, to: store.fullDocument, scopePath: store.scopePath, registry: store.registry
+        )
+        #expect(summary.documentChanged && !summary.isEmpty)
+        #expect(summary.headline == "Updated the document")
+        #expect(summary.detailMetrics.contains("document edited"))
+    }
+
+    @Test func aComponentMadeOrDeletedThisStepIsSummarizedWhereItsViewsCanBeFound() throws {
+        let (store, undo) = makeStore()
+        let before = store.fullDocument
+        var made: ComponentID?
+        step(undo) {
+            let box = store.addLayer(.view, frame: CGRect(x: 20, y: 20, width: 200, height: 120), name: "Box")
+            store.selectedLayers = [box]
+            made = store.createComponentFromSelection(named: "Badge")
+        }
+        let component = try #require(made)
+        store.enterComponent(component)
+        // The component is not in the document before: itemized from the document instead.
+        var summary = AssistantSession.EditSummary.diff(
+            from: before, to: store.fullDocument, scopePath: store.scopePath, registry: store.registry
+        )
+        #expect(summary.scopePath.isEmpty)
+        #expect(summary.addedComponents == ["Badge"])
+
+        // Deleting the open one is counted (built by hand: the store keeps one in use).
+        let withComponent = store.fullDocument
+        var without = withComponent
+        without.components.removeAll { $0.id == component }
+        summary = AssistantSession.EditSummary.diff(
+            from: withComponent, to: without, scopePath: store.scopePath, registry: store.registry
+        )
+        #expect(summary.scopePath.isEmpty)
+        #expect(summary.removedComponentCount == 1)
+    }
+
+    @Test func previewingAScreenBringsAnAttachedViewerForward() {
+        let store = DocumentStore()
+        store.setViewMode(.agent)
+        store.agentSidebarTab = .inspector
+        #expect(!store.isViewerVisible)
+        store.preview(from: nil)
+        #expect(store.agentSidebarTab == .viewer && store.isViewerVisible)
+    }
 }

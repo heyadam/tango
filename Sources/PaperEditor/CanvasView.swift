@@ -420,6 +420,9 @@ public final class CanvasView: NSView, NSTextFieldDelegate {
         var fitted = false
         if focusRequest != self.focusRequest {
             self.focusRequest = focusRequest
+            // A fit asked for in the same step (opening the level the focus is on) is taken
+            // as done, so a later update does not fit the board over the focus.
+            self.fitRequest = fitRequest
             hasFitted = false
             pendingFocusSelection = true
             if bounds.width > 40, bounds.height > 40 {
@@ -2102,16 +2105,22 @@ public final class CanvasView: NSView, NSTextFieldDelegate {
             box = board.frames[frameIndex(of: first)].rect
         }
         guard !box.isNull, box.width > 0, box.height > 0 else { return zoomToFit() }
-        if !keepReframingOnResize {
+        guard keepReframingOnResize else {
+            // Command-2: as close as 4x, in a 48-point margin.
             hasFitted = true
             pendingFocusSelection = false
+            let available = bounds.insetBy(dx: 48, dy: 48)
+            zoom = min(max(min(available.width / box.width, available.height / box.height, 4), 0.05), 16)
+            offset = CGPoint(x: bounds.midX - box.midX * zoom, y: bounds.midY - box.midY * zoom)
+            redraw()
+            return
         }
-        let topClearance: CGFloat = keepReframingOnResize ? 60 : 48
+        // An Agent pane framing what changed: no closer than 1.25x, clear of its header bar.
+        let topClearance: CGFloat = 60
         let availableWidth = bounds.width - 96
         let availableHeight = bounds.height - topClearance - 48
         guard availableWidth > 0, availableHeight > 0 else { return }
-        let maxAutoZoom: CGFloat = keepReframingOnResize ? 1.25 : 2.5
-        zoom = min(max(min(availableWidth / box.width, availableHeight / box.height, maxAutoZoom), 0.05), 16)
+        zoom = min(max(min(availableWidth / box.width, availableHeight / box.height, 1.25), 0.05), 16)
         let centerY = topClearance + availableHeight / 2
         offset = CGPoint(x: bounds.midX - box.midX * zoom, y: centerY - box.midY * zoom)
         redraw()

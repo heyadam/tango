@@ -288,7 +288,8 @@ public final class AgentTeam: Identifiable, Equatable {
     /// the Viewer back if it was put away.
     public func showInViewer(_ run: AgentRun) {
         guard parent.viewerDeck.show(id: slotID(of: run)) else { return }
-        parent.showsViewer = true
+        // Asked for by the person: an attached Viewer behind another sidebar tab comes forward.
+        parent.setViewerVisible(true)
     }
 
     /// Follows a run, so the team says when the last of them has stopped.
