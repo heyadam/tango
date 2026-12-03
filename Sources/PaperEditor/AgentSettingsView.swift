@@ -140,7 +140,7 @@ struct AISettingsPane: View {
             } footer: {
                 ProviderFooter(
                     openAIUsesAccount
-                        ? "The agent uses the ChatGPT account Codex is signed in to on this Mac. For local development only. Generate Text, Generate Image, Speak and Transcribe patches use the API key."
+                        ? "The agent uses the ChatGPT account Codex is signed in to on this Mac. OpenAI allows this in local and open-source apps, not commercial or hosted ones. Generate Text, Generate Image, Speak and Transcribe patches use the API key."
                         : "Used by the agent and by Generate Text, Generate Image, Speak and Transcribe patches.",
                     provider: .openAI
                 )
@@ -197,9 +197,10 @@ struct AISettingsPane: View {
     /// Mac, naming only the programs in use; nil while every one is on a key. (On an account a
     /// provider needs no key, and whether it is signed in is not known here, so its header
     /// says nothing.) Antigravity is left out: Google's terms allow its unmodified CLI in
-    /// another app's interface over ACP (docs/editor-and-assistant.md, "Account sign-in").
+    /// another app's interface over ACP. So is Codex: OpenAI's app-server docs allow its own
+    /// ChatGPT sign-in in a local or open-source app (docs/editor-and-assistant.md, "Account sign-in").
     static func accountWarning(for providers: [AssistantProvider]) -> String? {
-        let programs = providers.filter { $0 != .gemini }.compactMap(\.accountProgram)
+        let programs = providers.filter { $0 != .gemini && $0 != .openAI }.compactMap(\.accountProgram)
         guard let last = programs.last else { return nil }
         let named = programs.count == 1
             ? "the \(last) program"
