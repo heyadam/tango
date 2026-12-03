@@ -24,16 +24,19 @@ struct AssistantQuestionCard: View {
                     case .waiting:
                         choices(item)
                     case let .answered(answers):
-                        Label(item.id < answers.count ? answers[item.id] : "", systemImage: "checkmark")
-                            .font(AssistantStyle.small.weight(.medium))
-                            .foregroundStyle(AssistantStyle.text)
-                            .fixedSize(horizontal: false, vertical: true)
+                        said(item.id < answers.count ? answers[item.id] : "")
+                    case .replied:
+                        // One reply to them all, shown once below them.
+                        EmptyView()
                     case .dismissed:
                         Text("Not answered")
                             .font(AssistantStyle.small)
                             .foregroundStyle(AssistantStyle.faint)
                     }
                 }
+            }
+            if case let .replied(text) = question.state {
+                said(text)
             }
             if question.state == .waiting, !answersOnClick {
                 HStack {
@@ -57,6 +60,13 @@ struct AssistantQuestionCard: View {
         }
     }
 
+    private func said(_ text: String) -> some View {
+        Label(text, systemImage: "checkmark")
+            .font(AssistantStyle.small.weight(.medium))
+            .foregroundStyle(AssistantStyle.text)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
     private func heading(_ item: AssistantQuestion.Item) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             if !item.header.isEmpty {
@@ -74,7 +84,9 @@ struct AssistantQuestionCard: View {
 
     @ViewBuilder private func choices(_ item: AssistantQuestion.Item) -> some View {
         VStack(alignment: .leading, spacing: 5) {
-            ForEach(item.options, id: \.label) { option in
+            // By place, not label: the row's identity must not hang on what the model wrote.
+            ForEach(item.options.indices, id: \.self) { index in
+                let option = item.options[index]
                 let isOn = picked[item.id]?.contains(option.label) == true
                 Button {
                     pick(option, of: item)
@@ -137,12 +149,9 @@ struct AssistantQuestionCard: View {
         if answersOnClick { submit() }
     }
 
-    /// What the person has said to one question so far: the choices taken, in the order
-    /// they were offered, and what they typed.
+    /// What the person has said to one question so far.
     private func answer(to item: AssistantQuestion.Item) -> String {
-        let chosen = item.options.map(\.label).filter { picked[item.id]?.contains($0) == true }
-        let own = (typed[item.id] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-        return (chosen + (own.isEmpty ? [] : [own])).joined(separator: ", ")
+        item.answer(picked: picked[item.id] ?? [], typed: typed[item.id] ?? "")
     }
 
     private func submit() {

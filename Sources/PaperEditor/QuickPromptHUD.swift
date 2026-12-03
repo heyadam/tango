@@ -100,7 +100,8 @@ struct QuickPromptHUD: View {
                     .foregroundStyle(AssistantStyle.aiGradient)
 
                 TextField(
-                    session.isWorking ? "Steer or queue a follow-up…" : "Ask Tango to tweak or build…",
+                    session.waitingQuestion != nil ? "Type your answer…"
+                        : session.isWorking ? "Steer or queue a follow-up…" : "Ask Tango to tweak or build…",
                     text: $draft
                 )
                 .textFieldStyle(.plain)
@@ -149,7 +150,9 @@ struct QuickPromptHUD: View {
                             .background(.orange, in: .circle)
                     }
                     .buttonStyle(.plain)
-                    .help("Steer: interrupt and redirect the current turn")
+                    .help(session.waitingQuestion != nil
+                        ? "Steer: set the question aside, interrupt and redirect the current turn"
+                        : "Steer: interrupt and redirect the current turn")
                 }
 
                 Button(action: submit) {
@@ -161,7 +164,8 @@ struct QuickPromptHUD: View {
                 }
                 .buttonStyle(.plain)
                 .disabled(!canSend)
-                .help(session.isWorking ? "Queue follow-up (Return)" : "Send (Return)")
+                .help(session.waitingQuestion != nil ? "Answer the question (Return)"
+                    : session.isWorking ? "Queue follow-up (Return)" : "Send (Return)")
 
                 Button("Dismiss", systemImage: "xmark", action: dismiss)
                     .buttonStyle(AssistantIconButtonStyle(size: 22, iconSize: 10))

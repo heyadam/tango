@@ -564,6 +564,11 @@ public final class AssistantSession: Identifiable {
     /// Shows what the model asks and leaves its call waiting for the person.
     private func ask(_ input: [String: Any], call: String) {
         guard asksQuestions else { return sendResult(call, QuestionTool.nobody) }
+        // Stop or Steer was pressed and the answer is winding down: nobody is waiting to be
+        // asked, and the status must still say it is stopping, which a second Stop relies on.
+        guard status != Self.stopping, status != Self.redirecting else {
+            return sendResult(call, "Stopped by the user.", isError: true)
+        }
         guard waitingQuestion == nil else {
             return sendResult(call, "A question is already waiting for the person. Ask everything in one ask_user call.", isError: true)
         }
@@ -584,18 +589,45 @@ public final class AssistantSession: Identifiable {
     /// order. The model's answer goes on from them. `attached` is what the person pointed at
     /// or attached with an answer they typed: its note and its pictures go back with it.
     public func answer(_ id: AssistantQuestion.ID, _ answers: [String], attached: AssistantMessage? = nil) {
-        guard waitingQuestion == id, let call = questionCall,
-              let index = entries.lastIndex(where: { $0.question?.id == id }),
-              let question = entries[index].question else { return }
+        guard let (index, question) = waiting(id) else { return }
         let said = question.items.indices.map { item -> String in
             let answer = item < answers.count ? answers[item].trimmingCharacters(in: .whitespacesAndNewlines) : ""
             return answer.isEmpty ? "No answer: decide for yourself" : answer
         }
-        entries[index].question?.state = .answered(said)
+        settle(index, .answered(said), question.result(said), attached: attached)
+    }
+
+    /// What the person typed while a question with several parts waited: one reply to them
+    /// all, sent once rather than copied as the answer to each.
+    func reply(_ id: AssistantQuestion.ID, _ text: String, attached: AssistantMessage? = nil) {
+        guard let (index, _) = waiting(id) else { return }
+        let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        settle(index, .replied(text), AssistantQuestion.reply(text), attached: attached)
+    }
+
+    /// The entry of the question `id`, if it is the one waiting.
+    private func waiting(_ id: AssistantQuestion.ID) -> (Int, AssistantQuestion)? {
+        guard waitingQuestion == id, questionCall != nil,
+              let index = entries.lastIndex(where: { $0.question?.id == id }),
+              let question = entries[index].question else { return nil }
+        return (index, question)
+    }
+
+    /// Answers the waiting call with what the person said, and with what went with it: the
+    /// note on what they attached, each picture's label (a video's stills carry their times
+    /// there, as in a message), and a variation applied while the question waited, which the
+    /// model would otherwise not hear of.
+    private func settle(_ index: Int, _ state: AssistantQuestion.State, _ text: String, attached: AssistantMessage?) {
+        guard let call = questionCall else { return }
+        entries[index].question?.state = state
         waitingQuestion = nil
         questionCall = nil
+        var lines = [text]
         let note = attached?.text.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        sendResult(call, question.result(said) + (note.isEmpty ? "" : "\n" + note), images: attached?.pictures.map(\.data) ?? [])
+        if !note.isEmpty { lines.append(note) }
+        lines += attached?.pictures.map(\.label) ?? []
+        if let applied = takeAppliedNote() { lines.append(applied) }
+        sendResult(call, lines.joined(separator: "\n"), images: attached?.pictures.map(\.data) ?? [])
     }
 
     /// The question that is waiting, as it was asked.
@@ -620,8 +652,13 @@ public final class AssistantSession: Identifiable {
             result["imageMediaTypes"] = images.map(AssistantToolResult.mediaType(for:))
         }
         transport?.send(result)
+        // A call refused while a question still waits leaves the answer waiting on the person.
+        guard waitingQuestion == nil else {
+            timing.enter(.asking, at: now())
+            return
+        }
         timing.enter(.waiting, at: now())
-        if isWorking, status != Self.stopping { status = "Working…" }
+        if isWorking, status != Self.stopping, status != Self.redirecting { status = "Working…" }
     }
 
     /// Answers a call the line is waiting on.
@@ -662,7 +699,12 @@ public final class AssistantSession: Identifiable {
             if references == nil { store.assistantReferences = [] }
             composerNotice = nil
             let with = attached.isEmpty ? nil : AssistantMessage.make("", references: attached, selection: false, store: store)
-            answer(question.id, Array(repeating: trimmed, count: question.items.count), attached: with)
+            // One question takes it as its answer; several take it once, as a reply to them all.
+            if question.items.count == 1 {
+                answer(question.id, [trimmed], attached: with)
+            } else {
+                reply(question.id, trimmed, attached: with)
+            }
             return
         }
         if references == nil { store.assistantReferences = [] }
@@ -701,7 +743,7 @@ public final class AssistantSession: Identifiable {
         if !isWorking {
             await sendNext()
         } else {
-            status = "Redirecting…"
+            status = Self.redirecting
         }
     }
 
@@ -831,6 +873,7 @@ public final class AssistantSession: Identifiable {
     }
 
     static let stopping = "Stopping…"
+    static let redirecting = "Redirecting…"
 
 
     /// Closes the line to the model and stops what it was doing, keeping the transcript: the
