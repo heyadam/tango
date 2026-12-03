@@ -6,7 +6,7 @@ import PaperLink
 import PaperModel
 import SwiftUI
 
-// Command-line companion: writes the example documents, exports a document as JSON, and
+// Command-line companion: re-saves the gallery's example files, exports a document as JSON, and
 // renders snapshots of the Viewer or the whole editor window without showing a window.
 
 func fail(_ message: String) -> Never {
@@ -104,7 +104,7 @@ guard let command = arguments.first else {
       papertool record <document> out.mov --replay '<steps as JSON>'
       papertool editor <document> out.png --assistant "<request>" [--chat "<earlier chat>"] [--attach picture-or-video,…] [--queue "<request>"] [--agents]
       papertool assistant <document> "<request>" [--out result.tango] [--model fable|opus|sonnet|haiku] [--effort low|medium|high|xhigh|max] [--fast] [--agents] [--variations n] [--attach picture-or-video,…]
-      papertool editor <document> <out.png> [--width w] [--height h] [--select-layer name] [--select-patch name]
+      papertool editor <document> <out.png> [--width w] [--height h] [--appearance light|dark] [--select-layer name] [--select-patch name] [--canvas] [--agent-mode] [--agent-pane canvas|patches|inspector] [--agent-sidebar viewer|inspector|views] [--viewer-docked|--viewer-floating] [--shader-code] [--tools tools.png]
       papertool extension validate <folder> | install <folder> | list | uninstall <id>
       papertool redline <pictures of the real thing> <out folder> [case…] | redline --cases | redline --motions
       papertool redline-motion <recordings of the real thing> <out folder> [case…] [--dark]

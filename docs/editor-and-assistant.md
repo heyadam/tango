@@ -24,8 +24,8 @@ _Part of the guidance for coding agents: [AGENTS.md](../AGENTS.md) has the build
 - **The window toolbar** keeps the mode switcher and playback controls anchored across both modes:
   - over the sidebar (Design mode): the Views | Agent switch and the sidebar's one button;
   - beside the title: Done while a component is being edited, plus Insert (`+` menu) in Design mode or New Chat in Agent mode;
-  - in the middle: the `Design | Agent` segmented control, then in Design mode the Canvas tools (only while the canvas is shown), Canvas and Fit (or in Agent mode the Canvas/Patches pane toggle); followed in both modes by Device, Viewer, Tools (only when the document has design tools), Restart and Play on iPhone (`DeviceLinkButton`);
-  - on the right: the Inspector toggle in Design mode, or the Right Sidebar (Viewer / Inspector / Views) toggle in Agent mode.
+  - in the middle: in Design mode the Canvas tools (only while the canvas is shown), then the Canvas and Patches toggles and Fit (in Agent mode the Canvas and Patches toggles for the summoned pane); followed in both modes by Device (not inside a component), Tools (only when the document has design tools), Restart and Play on iPhone (`DeviceLinkButton`);
+  - on the right: the `IDE | Agents` segmented control, the Inspector toggle in Design mode or the Right Sidebar (Viewer / Inspector / Views) toggle in Agent mode, and last the Viewer toggle.
 - **The leading sidebar (Design mode)** shows either the outline of views or the assistant, switched by a segmented control in the sidebar's part of the toolbar as Xcode switches navigators (`store.sidebarMode`, `store.showsSidebar`, bound to the split view's column visibility). The interface calls the assistant "Agent".
   - The sidebar's toolbar keeps one button after the switch in either mode (Group, or New Chat), so the switch does not move.
   - The trailing column is the Inspector only (`store.showsInspector`).
