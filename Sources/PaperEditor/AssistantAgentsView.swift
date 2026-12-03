@@ -326,7 +326,7 @@ private struct AgentCard: View {
 
     private var status: String {
         if team.chosen == run.id { return "Now the document" }
-        switch run.state {
+        return switch run.state {
         case .working: run.session.status.isEmpty ? "Working…" : run.session.status
         case .done: run.hasChanges ? "Ready" : "No changes"
         case .failed: "Could not finish"
