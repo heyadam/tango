@@ -215,7 +215,10 @@ nonisolated struct HTTPResponse: Equatable {
     var body = Data()
 
     var encoded: Data {
-        let reasons = [200: "OK", 202: "Accepted", 204: "No Content", 400: "Bad Request", 403: "Forbidden", 404: "Not Found", 405: "Method Not Allowed"]
+        let reasons = [
+            200: "OK", 202: "Accepted", 204: "No Content", 400: "Bad Request", 401: "Unauthorized",
+            403: "Forbidden", 404: "Not Found", 405: "Method Not Allowed",
+        ]
         var text = "HTTP/1.1 \(status) \(reasons[status] ?? "Error")\r\n"
         var all = headers
         all["Content-Length"] = "\(body.count)"
@@ -226,6 +229,11 @@ nonisolated struct HTTPResponse: Equatable {
 
 /// Carries MCP over HTTP on this Mac only: `POST /mcp` with one JSON-RPC message, answered
 /// with JSON. There is no stream from the server, so `GET` is refused, as the protocol allows.
+///
+/// The app's shared server (`AgentService`) answers each request at once. A chat's own tool
+/// server (`ChatToolServer`) answers later, when the person's document has run the call:
+/// requests on one connection are then answered one at a time, in order, and a connection
+/// waiting for its answer is never closed for being idle.
 public final class AgentListener {
     public static let path = "/mcp"
     public static let defaultMaxConnections = 32
@@ -243,6 +251,18 @@ public final class AgentListener {
         private var onClose: ((ClientConnection) -> Void)?
         var buffer = Data()
         var toldToContinue = false
+        /// Requests read and not yet answered, for a listener that answers later.
+        var queue: [HTTPRequest] = []
+        /// Whether an answer is being worked out: the idle timer waits for it.
+        var answering = false {
+            didSet {
+                guard answering else { return }
+                idleTimer?.cancel()
+                idleTimer = nil
+            }
+        }
+        /// The client said it is done sending: close once everything queued is answered.
+        var closeWhenAnswered = false
         private var pendingSends = 0
         private var finishAfterSends = false
         private var closed = false
@@ -281,7 +301,7 @@ public final class AgentListener {
         }
 
         func resetIdleTimer() {
-            guard !closed else { return }
+            guard !closed, !answering else { return }
             if let timer = idleTimer {
                 timer.schedule(deadline: .now() + idleTimeout)
             } else {
@@ -374,6 +394,7 @@ public final class AgentListener {
         func close() {
             guard !closed else { return }
             closed = true
+            queue.removeAll()
             idleTimer?.cancel()
             idleTimer = nil
             requestTimer?.cancel()
@@ -387,7 +408,15 @@ public final class AgentListener {
         }
     }
 
-    private let server: AgentServer
+    /// How requests that passed the listener's own checks are answered.
+    private enum Answering {
+        /// At once, in the order they came: the app's shared server.
+        case now((HTTPRequest) -> HTTPResponse)
+        /// When the answer is ready.
+        case later(@MainActor (HTTPRequest) async -> HTTPResponse)
+    }
+
+    private let answering: Answering
     private let maxConnections: Int
     private let idleTimeout: TimeInterval
     private var listener: NWListener?
@@ -402,9 +431,68 @@ public final class AgentListener {
         maxConnections: Int = AgentListener.defaultMaxConnections,
         idleTimeout: TimeInterval = AgentListener.defaultIdleTimeout
     ) {
-        self.server = server
+        answering = .now { request in
+            guard let answer = server.handle(request.body) else { return HTTPResponse(status: 202) }
+            return HTTPResponse(status: 200, headers: ["Content-Type": "application/json"], body: answer)
+        }
         self.maxConnections = max(1, maxConnections)
         self.idleTimeout = max(0.01, idleTimeout)
+    }
+
+    /// A listener whose `POST /mcp` requests (from this Mac, by name, with no `Origin`) are
+    /// answered by `handler`, which may take as long as it needs.
+    init(
+        maxConnections: Int = AgentListener.defaultMaxConnections,
+        idleTimeout: TimeInterval = AgentListener.defaultIdleTimeout,
+        handler: @escaping @MainActor (HTTPRequest) async -> HTTPResponse
+    ) {
+        answering = .later(handler)
+        self.maxConnections = max(1, maxConnections)
+        self.idleTimeout = max(0.01, idleTimeout)
+    }
+
+    /// The port listened on, once listening: the one the system chose for port 0.
+    public var port: UInt16? {
+        if case let .listening(port) = state { return port }
+        return nil
+    }
+
+    /// Starts listening on 127.0.0.1 and waits until it is, returning the port (the one the
+    /// system chose, for port 0).
+    /// Gives up, stopping the listener, when it is not listening within `seconds`.
+    func listen(port: UInt16 = 0, within seconds: TimeInterval = 10) async throws -> UInt16 {
+        let previous = onState
+        defer { onState = previous }
+        return try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<UInt16, Error>) in
+            var finished = false
+            func finish(_ result: Result<UInt16, Error>) {
+                guard !finished else { return }
+                finished = true
+                continuation.resume(with: result)
+            }
+            // Told by the listener's own callback, never by polling: one missed is never waited on.
+            onState = { state in
+                previous?(state)
+                switch state {
+                case let .listening(port): finish(.success(port))
+                case let .failed(problem): finish(.failure(AssistantSetupError(message: problem)))
+                case .starting: break
+                }
+            }
+            start(port: port)
+            switch state {
+            case let .listening(port): finish(.success(port))
+            case let .failed(problem): finish(.failure(AssistantSetupError(message: problem)))
+            case .starting: break
+            }
+            guard !finished else { return }
+            Task { [weak self] in
+                try? await Task.sleep(for: .seconds(seconds))
+                guard !finished else { return }
+                self?.stop()
+                finish(.failure(AssistantSetupError(message: "Could not listen on this Mac within \(String(format: "%.0f", seconds)) seconds.")))
+            }
+        }
     }
 
     isolated deinit {
@@ -490,6 +578,14 @@ public final class AgentListener {
                 while true {
                     switch HTTPRequest.parse(client.buffer) {
                     case .incomplete:
+                        if case .later = self.answering, finished {
+                            // Answers still owed go out before the end.
+                            client.buffer = Data()
+                            client.closeWhenAnswered = true
+                            self.answerNext(client)
+                            return
+                        }
+                        if case .later = self.answering { self.answerNext(client) }
                         if finished {
                             if outgoing.isEmpty {
                                 client.finishWhenDrained()
@@ -515,6 +611,13 @@ public final class AgentListener {
                         self.read(client)
                         return
                     case .invalid:
+                        if case .later = self.answering, client.answering || !client.queue.isEmpty {
+                            // Answers to the requests before it go first; this one gets none.
+                            client.buffer = Data()
+                            client.closeWhenAnswered = true
+                            self.answerNext(client)
+                            return
+                        }
                         outgoing.append(HTTPResponse(status: 400).encoded)
                         client.sendAndClose(outgoing)
                         return
@@ -522,6 +625,17 @@ public final class AgentListener {
                         parsedAnyRequest = true
                         client.toldToContinue = false
                         client.buffer = length == client.buffer.count ? Data() : Data(client.buffer.dropFirst(length))
+                        if case .later = self.answering {
+                            client.queue.append(request)
+                            // Nothing after a request that closes is read.
+                            if request.headers["connection"]?.lowercased().contains("close") == true {
+                                client.buffer = Data()
+                                client.closeWhenAnswered = true
+                                self.answerNext(client)
+                                return
+                            }
+                            continue
+                        }
                         outgoing.append(self.respond(to: request).encoded)
                         // A client that said it closes after this answer gets it, then the end.
                         if request.headers["connection"]?.lowercased().contains("close") == true {
@@ -535,13 +649,58 @@ public final class AgentListener {
         }
     }
 
-    func respond(to request: HTTPRequest) -> HTTPResponse {
+    /// The answer the listener gives itself, before any server sees the request: refused
+    /// when it is not from this Mac, not for `/mcp`, or not a `POST`. Nil when it may go on.
+    static func screen(_ request: HTTPRequest) -> HTTPResponse? {
         guard request.comesFromThisMac else { return HTTPResponse(status: 403) }
-        guard request.path == Self.path else { return HTTPResponse(status: 404) }
+        guard request.path == path else { return HTTPResponse(status: 404) }
         if request.method == "DELETE" { return HTTPResponse(status: 204) }
         guard request.method == "POST" else { return HTTPResponse(status: 405, headers: ["Allow": "POST, DELETE"]) }
-        guard let answer = server.handle(request.body) else { return HTTPResponse(status: 202) }
-        return HTTPResponse(status: 200, headers: ["Content-Type": "application/json"], body: answer)
+        return nil
+    }
+
+    /// The answer to a request, at once: for a listener that answers later, only its refusals.
+    func respond(to request: HTTPRequest) -> HTTPResponse {
+        if let refused = Self.screen(request) { return refused }
+        guard case let .now(answer) = answering else { return HTTPResponse(status: 503) }
+        return answer(request)
+    }
+
+    /// The answer to a request, however long it takes.
+    func answer(_ request: HTTPRequest) async -> HTTPResponse {
+        if let refused = Self.screen(request) { return refused }
+        switch answering {
+        case let .now(answer): return answer(request)
+        case let .later(answer): return await answer(request)
+        }
+    }
+
+    /// Answers the oldest request a connection is waiting on, then the next, one at a time so
+    /// the answers go back in the order the requests came. While one is worked out the idle
+    /// timer waits: a tool call may wait many minutes for the person.
+    private func answerNext(_ client: ClientConnection) {
+        guard !client.isClosed, !client.answering else { return }
+        guard !client.queue.isEmpty else {
+            if client.closeWhenAnswered { client.finishWhenDrained() }
+            return
+        }
+        let request = client.queue.removeFirst()
+        client.answering = true
+        Task { [weak self, weak client] in
+            guard let self else { return }
+            let response = await self.answer(request)
+            guard let client, !client.isClosed else { return }
+            client.answering = false
+            if request.headers["connection"]?.lowercased().contains("close") == true
+                || (client.closeWhenAnswered && client.queue.isEmpty) {
+                client.queue.removeAll()
+                client.sendAndClose(response.encoded)
+                return
+            }
+            client.send(response.encoded)
+            client.resetIdleTimer()
+            self.answerNext(client)
+        }
     }
 }
 
