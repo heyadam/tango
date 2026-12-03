@@ -93,6 +93,9 @@ final class ViewerPanelController: NSObject, NSWindowDelegate {
         panel.isFloatingPanel = true
         panel.hidesOnDeactivate = true
         panel.becomesKeyOnlyIfNeeded = false
+        // It shows beside its document's window, so it goes into that window's Space, a
+        // full-screen one included.
+        panel.collectionBehavior = [.fullScreenAuxiliary, .moveToActiveSpace]
         panel.isMovableByWindowBackground = false
         panel.contentView = row
         panel.delegate = self

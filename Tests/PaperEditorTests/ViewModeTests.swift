@@ -842,6 +842,28 @@ import Testing
         #expect(store.agentPane == nil)
     }
 
+    @Test func aRestoredWindowComesBackInItsModeWithItsPlacements() {
+        let store = DocumentStore()
+        store.restoreWindowState(viewMode: .agent, designPlacement: .docked, agentPlacement: .floating)
+        #expect(store.viewMode == .agent)
+        #expect(store.viewerPlacement == .floating)
+        store.setViewMode(.design)
+        #expect(store.viewerPlacement == .docked)
+
+        // A window with nothing to restore opens as a new one does.
+        let fresh = DocumentStore()
+        fresh.restoreWindowState(viewMode: .design, designPlacement: .floating, agentPlacement: .docked)
+        #expect(fresh.viewMode == .design && fresh.viewerPlacement == .floating)
+    }
+
+    @Test func theFloatingViewerCanJoinAFullScreenWindow() {
+        let store = DocumentStore()
+        let controller = ViewerPanelController(store: store, live: false)
+        defer { controller.close() }
+        #expect(controller.viewerPanel.collectionBehavior.contains(.fullScreenAuxiliary))
+        #expect(controller.viewerPanel.collectionBehavior.contains(.moveToActiveSpace))
+    }
+
     @Test func showingViewsOnTheCanvasSelectsThemOrOpensThePane() throws {
         let (store, undo) = makeStore()
         var added: LayerID?

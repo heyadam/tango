@@ -64,6 +64,15 @@ extension DocumentStore {
         }
     }
 
+    /// Puts a window back as it was when the app last quit (`EditorView` keeps these in
+    /// `@SceneStorage`, with the window, never in the document): its mode and where each
+    /// mode puts the Viewer.
+    public func restoreWindowState(viewMode mode: EditorViewMode, designPlacement: ViewerPlacement, agentPlacement: ViewerPlacement) {
+        designViewerPlacement = designPlacement
+        agentViewerPlacement = agentPlacement
+        setViewMode(mode)
+    }
+
     /// Whether the view mode can change now. A movie keeps the size and the place it began
     /// with, so while recording the mode stays put whenever either mode attaches the Viewer
     /// (switching would move it into or out of the window, or onto another pane).

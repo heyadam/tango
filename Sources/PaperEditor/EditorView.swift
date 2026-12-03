@@ -75,6 +75,11 @@ public struct EditorView: View {
     @State private var dismissedOffers: Set<ExtensionStore.Offer> = []
     /// Only fade workspace switches after the first mode change so initial window open is instant.
     @State private var hasSwitchedMode = false
+    /// The window's mode and where each mode puts the Viewer, restored with the window
+    /// when the app opens again (window state, never saved in the document).
+    @SceneStorage("viewMode") private var savedViewMode: EditorViewMode = .design
+    @SceneStorage("designViewerPlacement") private var savedDesignPlacement: ViewerPlacement = .floating
+    @SceneStorage("agentViewerPlacement") private var savedAgentPlacement: ViewerPlacement = .docked
 
     /// What an outside agent sees this document called.
     private var documentName: String {
@@ -443,6 +448,9 @@ public struct EditorView: View {
         }
         .onAppear {
             store.undoManager = undoManager
+            store.restoreWindowState(
+                viewMode: savedViewMode, designPlacement: savedDesignPlacement, agentPlacement: savedAgentPlacement
+            )
             OpenDocuments.shared.open(store, name: documentName)
             if appearsActive { OpenDocuments.shared.bringToFront(store) }
             // A prototype of several screens is opened where they can be seen side by side,
@@ -464,7 +472,13 @@ public struct EditorView: View {
             OpenDocuments.shared.close(store)
             assistant.closeAll()
         })
-        .onChange(of: store.viewMode) { _, _ in hasSwitchedMode = true }
+        .onChange(of: store.viewMode) { _, mode in
+            // Restoring the window's mode as it opens is not a switch to fade.
+            if mode != savedViewMode { hasSwitchedMode = true }
+            savedViewMode = mode
+        }
+        .onChange(of: store.designViewerPlacement) { _, placement in savedDesignPlacement = placement }
+        .onChange(of: store.agentViewerPlacement) { _, placement in savedAgentPlacement = placement }
         .onChange(of: documentName) { _, name in OpenDocuments.shared.open(store, name: name) }
         .onChange(of: appearsActive) { _, active in
             if active { OpenDocuments.shared.bringToFront(store) }
