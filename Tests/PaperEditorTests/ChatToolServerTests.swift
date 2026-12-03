@@ -105,6 +105,41 @@ struct ChatToolServerTests {
         #expect(listener.respond(to: HTTPRequest(method: "POST", path: "/mcp", headers: ["host": "127.0.0.1"], body: Data())).status == 503)
     }
 
+    @Test func aConnectionHasOnlySoMuchWaitingAndIsReadOnceThereIsRoom() async throws {
+        // A cap on the count, then one on the bytes: either stops reading at two waiting, the
+        // one being answered among them.
+        for (count, bytes) in [(2, AgentListener.defaultMostWaitingBytes), (AgentListener.defaultMostWaiting, 10)] {
+            var gate: CheckedContinuation<Void, Never>?
+            let listener = AgentListener(idleTimeout: 5, mostWaiting: count, mostWaitingBytes: bytes) { request in
+                if request.body == Data("req-1".utf8) { await withCheckedContinuation { gate = $0 } }
+                return HTTPResponse(status: 200, body: request.body)
+            }
+            defer { listener.stop() }
+            let port = try await listener.listen(within: 120)
+            let client = try await connect(port)
+            defer { client.cancel() }
+            // Six at once, the last saying it closes; the first is answered only when let go.
+            var all = Data()
+            for index in 1...6 { all += post("req-\(index)", port: port, close: index == 6) }
+            client.send(content: all, completion: .contentProcessed { _ in })
+            guard await eventually(within: 60, { gate != nil && listener.waitingRequestCount == 2 }) else {
+                Issue.record("never had two waiting, the first among them (\(listener.waitingRequestCount))")
+                return
+            }
+            // Nothing more is read while the first is worked out, and the connection stays.
+            try await Task.sleep(for: .milliseconds(200))
+            #expect(listener.waitingRequestCount == 2)
+            #expect(listener.activeConnectionCount == 1)
+            gate?.resume()
+            // Room again: the rest is read, every request is answered in order, then the end.
+            let reply = await readUntilClose(client)
+            let places = try (1...6).map { try #require(reply.range(of: "req-\($0)")).lowerBound }
+            #expect(places == places.sorted(), "got: \(reply)")
+            #expect(reply.components(separatedBy: "HTTP/1.1 200 OK").count == 7)
+            #expect(await eventually(within: 60) { listener.activeConnectionCount == 0 })
+        }
+    }
+
     // MARK: The server
 
     @Test func aRequestWithoutTheTokenIsRefused() async throws {

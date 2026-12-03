@@ -135,6 +135,129 @@ import Testing
         #expect(session.entries.last?.text == problem)
     }
 
+    /// A session whose credentials follow `defaults`, as the app's do.
+    private func tracked(_ model: AssistantSession.Model, _ defaults: UserDefaults) -> (AssistantSession, () -> FakeTransport?) {
+        var made: [FakeTransport] = []
+        let session = AssistantSession(store: DocumentStore(), model: model, makeTransport: {
+            let transport = FakeTransport()
+            made.append(transport)
+            return transport
+        }, credentials: { AssistantProvider.credentials(for: $0, defaults: defaults) })
+        session.defaults = defaults
+        return (session, { made.last })
+    }
+
+    @Test func aProblemIsReadByHowTheLineWasOpenedNotTheSettingNow() async throws {
+        let defaults = try defaults()
+        // Opened on Codex, then switched to a key: Codex signed out still offers signing in.
+        defaults.set(true, forKey: AssistantSettings.openAIUsesAccountKey)
+        let (onAccount, accountLine) = tracked(AssistantSession.Model.openAI[0], defaults)
+        await onAccount.send("Hi")
+        defaults.set(false, forKey: AssistantSettings.openAIUsesAccountKey)
+        try #require(accountLine()).onClose?("Codex is not signed in on this Mac.")
+        #expect(onAccount.entries.last?.kind == .signIn)
+
+        // Opened on a key, then switched to Codex: a 401 is the key's, a plain problem.
+        let (onKey, keyLine) = tracked(AssistantSession.Model.openAI[0], defaults)
+        await onKey.send("Hi")
+        defaults.set(true, forKey: AssistantSettings.openAIUsesAccountKey)
+        try #require(keyLine()).onClose?("unexpected status 401 Unauthorized")
+        #expect(onKey.entries.last?.kind == .problem)
+
+        // A line that fails to start is read the same way.
+        defaults.set(true, forKey: AssistantSettings.geminiUsesAccountKey)
+        var failing: FakeTransport?
+        let starting = AssistantSession(store: DocumentStore(), model: AssistantSession.Model(.gemini, "gemini-4-argon"), makeTransport: {
+            let transport = FakeTransport()
+            transport.startsSlowly = true
+            transport.startError = AssistantSetupError(message: "Antigravity is not signed in on this Mac.")
+            failing = transport
+            return transport
+        }, credentials: { AssistantProvider.credentials(for: $0, defaults: defaults) })
+        starting.defaults = defaults
+        let sending = Task { await starting.send("Hi") }
+        #expect(await eventually(within: 60) { failing?.isStarting == true })
+        defaults.set(false, forKey: AssistantSettings.geminiUsesAccountKey)
+        failing?.finishStarting()
+        await sending.value
+        #expect(starting.entries.last?.kind == .signIn)
+    }
+
+    // MARK: Models only a program listed
+
+    @Test func aModelOnlyTheProgramListedGivesWayOnAKey() throws {
+        let defaults = try defaults()
+        defaults.set(true, forKey: AssistantSettings.openAIUsesAccountKey)
+        defaults.set("gpt-codex-only\ngpt-other", forKey: AssistantSettings.codexModelsKey)
+        let codexOnly = AssistantSession.Model(.openAI, "gpt-codex-only")
+        AssistantSettings.remember(codexOnly, in: defaults)
+        #expect(AssistantSettings.model(defaults) == codexOnly)
+        // Back on a key, the public API's first model.
+        defaults.set(false, forKey: AssistantSettings.openAIUsesAccountKey)
+        let builtIn = try #require(AssistantSession.Model.models(for: .openAI, defaults: defaults).first)
+        #expect(AssistantSettings.model(defaults) == builtIn)
+        #expect(builtIn != codexOnly)
+
+        // The other way: a built-in id the account's program did not list gives way to its first.
+        let geminiBuiltIn = try #require(AssistantSession.Model.models(for: .gemini, defaults: defaults).first)
+        AssistantSettings.remember(geminiBuiltIn, in: defaults)
+        defaults.set(true, forKey: AssistantSettings.geminiUsesAccountKey)
+        // Until the program has listed any, the built-in ids stand.
+        #expect(AssistantSettings.model(defaults) == geminiBuiltIn)
+        defaults.set("gemini-agy-1\ngemini-agy-2", forKey: AssistantSettings.antigravityModelsKey)
+        #expect(AssistantSettings.model(defaults) == AssistantSession.Model(.gemini, "gemini-agy-1"))
+        // Claude's are always offered.
+        #expect(AssistantSettings.offered(.sonnet, defaults) == .sonnet)
+    }
+
+    @Test func anOpenChatLeavesAModelItsMenuNoLongerOffers() async throws {
+        let defaults = try defaults()
+        defaults.set(true, forKey: AssistantSettings.openAIUsesAccountKey)
+        defaults.set("gpt-codex-only", forKey: AssistantSettings.codexModelsKey)
+        let codexOnly = AssistantSession.Model(.openAI, "gpt-codex-only")
+        let (session, line) = tracked(codexOnly, defaults)
+        await session.send("Hi")
+        let first = try #require(line())
+        first.onMessage?(["type": "done"])
+        // Switched to a key: the chat is put on a model the key's menu offers, keeping what was said.
+        defaults.set(false, forKey: AssistantSettings.openAIUsesAccountKey)
+        let builtIn = try #require(AssistantSession.Model.models(for: .openAI, defaults: defaults).first)
+        session.followSettings()
+        #expect(session.model == builtIn)
+        #expect(session.entries.contains { $0.kind == .user && $0.text == "Hi" })
+        // The next message goes out on a new line, with that model.
+        await session.send("Again")
+        let second = try #require(line())
+        #expect(second !== first && first.stopped)
+        #expect(second.sent("start").first?["model"] as? String == builtIn.rawValue)
+
+        // A line still open on the sign-in it was made with keeps its model.
+        defaults.set("gpt-a\ngpt-b", forKey: AssistantSettings.codexModelsKey)
+        defaults.set(true, forKey: AssistantSettings.openAIUsesAccountKey)
+        let (kept, keptLine) = tracked(AssistantSession.Model(.openAI, "gpt-a"), defaults)
+        await kept.send("Hi")
+        try #require(keptLine()).onMessage?(["type": "done"])
+        defaults.set("gpt-b", forKey: AssistantSettings.codexModelsKey)
+        kept.followSettings()
+        #expect(kept.model == AssistantSession.Model(.openAI, "gpt-a"))
+    }
+
+    // MARK: Signing in
+
+    @Test func theSignInScriptMakesItsFolder() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("AccountSignInTests-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let folder = root.appendingPathComponent("Tango/Assistant")
+        #expect(!FileManager.default.fileExists(atPath: folder.path))
+        let script = try AssistantSession.writeSignInScript("#!/bin/sh\necho hi\n", named: "Sign In to Codex.command", in: folder)
+        #expect(script == folder.appendingPathComponent("Sign In to Codex.command"))
+        #expect(try String(contentsOf: script, encoding: .utf8) == "#!/bin/sh\necho hi\n")
+        #expect(FileManager.default.isExecutableFile(atPath: script.path))
+        // A second time, into the folder now there, replaces it.
+        _ = try AssistantSession.writeSignInScript("#!/bin/sh\n", named: "Sign In to Codex.command", in: folder)
+        #expect(try String(contentsOf: script, encoding: .utf8) == "#!/bin/sh\n")
+    }
+
     @Test func aKeyClaudeRefusesIsReportedOnTheKey() async throws {
         let defaults = try defaults()
         defaults.set(true, forKey: AssistantSettings.claudeUsesKeyKey)
