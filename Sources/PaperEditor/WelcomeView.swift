@@ -54,6 +54,8 @@ struct WelcomeView: View {
     @Namespace private var navNamespace
 
     @AppStorage(AssistantSettings.claudeUsesKeyKey) private var claudeUsesKey = false
+    @AppStorage(AssistantSettings.openAIUsesAccountKey) private var openAIUsesAccount = false
+    @AppStorage(AssistantSettings.geminiUsesAccountKey) private var geminiUsesAccount = false
     @AppStorage(AssistantSettings.localModelsKey) private var localModelsRaw = ""
     @AppStorage(AssistantSettings.localHiddenModelsKey) private var localHiddenRaw = ""
     @AppStorage(AssistantSettings.openRouterModelsKey) private var openRouterRaw = ""
@@ -65,7 +67,8 @@ struct WelcomeView: View {
     @State private var accents: [String: Color] = [:]
 
     @State private var recents: [WelcomeRecent] = []
-    @State private var claudeAccountReady = false
+    /// The providers whose program on this Mac was found ready to answer on its account.
+    @State private var accountReady: Set<AssistantProvider> = []
     @State private var promptText = ""
     @State private var selectedModel: AssistantSession.Model = AssistantSettings.model()
     @State private var remixItem: GalleryItem?
@@ -77,12 +80,42 @@ struct WelcomeView: View {
     private var aiStatus: WelcomeAIStatus {
         WelcomeAIStatus.resolve(
             hasKey: { AIKeys.shared.hasKey(account: $0) },
-            claudeUsesKey: claudeUsesKey,
-            claudeAccountReady: claudeAccountReady,
+            usesAccount: usesAccount,
+            accountReady: accountReady,
             localModels: AssistantSettings.shownLocalModels(listed: localModelsRaw, hidden: localHiddenRaw),
             openRouterModels: AssistantSettings.catalog(in: openRouterRaw).map(\.id),
             rememberedModel: AssistantSettings.model()
         )
+    }
+
+    /// Whether a provider answers through its program signed in on this Mac, as Settings is
+    /// set now (`AssistantSettings.usesAccount`, followed live).
+    private func usesAccount(_ provider: AssistantProvider) -> Bool {
+        switch provider {
+        case .claude: !claudeUsesKey
+        case .openAI: openAIUsesAccount
+        case .gemini: geminiUsesAccount
+        case .openRouter, .local: false
+        }
+    }
+
+    /// The providers on an account, whose programs are probed (again whenever this changes).
+    private var accountProviders: Set<AssistantProvider> {
+        Set(AssistantProvider.allCases.filter(usesAccount))
+    }
+
+    /// Asks the program of each provider on an account whether it can answer, all at once,
+    /// showing each as it is found ready. A provider no longer on an account goes at once; one
+    /// still on it keeps what it was found until its program answers again.
+    private func probeAccounts(_ providers: Set<AssistantProvider>) async {
+        accountReady.formIntersection(providers)
+        syncSelectedModel()
+        await WelcomeAIStatus.probeAccounts(providers) { provider, ready in
+            // A run the settings have moved on from says nothing (it is cancelled, too).
+            guard accountProviders.contains(provider) else { return }
+            if ready { accountReady.insert(provider) } else { accountReady.remove(provider) }
+            syncSelectedModel()
+        }
     }
 
     private var filteredItems: [GalleryItem] { browseMode.items }
@@ -140,10 +173,8 @@ struct WelcomeView: View {
                 isStageFocused = true
             }
         }
-        .task {
-            let ready = await WelcomeAIStatus.probeClaudeAccount()
-            claudeAccountReady = ready
-            syncSelectedModel()
+        .task(id: accountProviders) {
+            await probeAccounts(accountProviders)
         }
         // The cards in sight first, again whenever the carousel moves: the rest wait until
         // they come near, so launch does not render every example on the main actor at once.
@@ -432,13 +463,9 @@ struct WelcomeView: View {
     }
 
     private func syncSelectedModel() {
-        let status = aiStatus
-        guard status.isAvailable else { return }
-        if !status.readyProviders.contains(selectedModel.provider)
-            || (selectedModel.provider == .local && !status.localModels.contains(selectedModel.rawValue))
-            || (selectedModel.provider == .openRouter && !status.openRouterModels.contains(selectedModel.rawValue)) {
-            selectedModel = status.preferredModel
-        }
+        // Run after each probe too: Antigravity's refreshes the models agy lists.
+        let validated = aiStatus.validated(selectedModel)
+        if validated != selectedModel { selectedModel = validated }
     }
 
     private func newPrototype() {

@@ -215,7 +215,10 @@ nonisolated struct HTTPResponse: Equatable {
     var body = Data()
 
     var encoded: Data {
-        let reasons = [200: "OK", 202: "Accepted", 204: "No Content", 400: "Bad Request", 403: "Forbidden", 404: "Not Found", 405: "Method Not Allowed"]
+        let reasons = [
+            200: "OK", 202: "Accepted", 204: "No Content", 400: "Bad Request", 401: "Unauthorized",
+            403: "Forbidden", 404: "Not Found", 405: "Method Not Allowed",
+        ]
         var text = "HTTP/1.1 \(status) \(reasons[status] ?? "Error")\r\n"
         var all = headers
         all["Content-Length"] = "\(body.count)"
@@ -226,6 +229,12 @@ nonisolated struct HTTPResponse: Equatable {
 
 /// Carries MCP over HTTP on this Mac only: `POST /mcp` with one JSON-RPC message, answered
 /// with JSON. There is no stream from the server, so `GET` is refused, as the protocol allows.
+///
+/// The app's shared server (`AgentService`) answers each request at once. A chat's own tool
+/// server (`ChatToolServer`) answers later, when the person's document has run the call:
+/// requests on one connection are then answered one at a time, in order, and a connection
+/// waiting for its answer is never closed for being idle. A connection with as many requests
+/// waiting as it may (`mostWaiting`, `mostWaitingBytes`) is not read until answers make room.
 public final class AgentListener {
     public static let path = "/mcp"
     public static let defaultMaxConnections = 32
@@ -243,6 +252,33 @@ public final class AgentListener {
         private var onClose: ((ClientConnection) -> Void)?
         var buffer = Data()
         var toldToContinue = false
+        /// Requests read and not yet answered, for a listener that answers later.
+        var queue: [HTTPRequest] = [] {
+            didSet { queuedBytes = queue.reduce(0) { $0 + $1.body.count } }
+        }
+        /// The bodies `queue` holds, together.
+        private(set) var queuedBytes = 0
+        /// The body of the request whose answer is being worked out, or 0.
+        var answeringBytes = 0
+        /// Reading stopped because the connection has as much waiting as it may: what is
+        /// unread waits in the socket, and in `buffer`, until answers make room.
+        var paused = false
+        /// Requests read and not yet answered, the one being worked out among them.
+        var waiting: Int { queue.count + (answering ? 1 : 0) }
+        /// The bodies of the requests `waiting` counts, together.
+        var waitingBytes: Int { queuedBytes + answeringBytes }
+        /// The client finished sending while reading was paused.
+        var sawEnd = false
+        /// Whether an answer is being worked out: the idle timer waits for it.
+        var answering = false {
+            didSet {
+                guard answering else { return }
+                idleTimer?.cancel()
+                idleTimer = nil
+            }
+        }
+        /// The client said it is done sending: close once everything queued is answered.
+        var closeWhenAnswered = false
         private var pendingSends = 0
         private var finishAfterSends = false
         private var closed = false
@@ -281,7 +317,7 @@ public final class AgentListener {
         }
 
         func resetIdleTimer() {
-            guard !closed else { return }
+            guard !closed, !answering else { return }
             if let timer = idleTimer {
                 timer.schedule(deadline: .now() + idleTimeout)
             } else {
@@ -374,6 +410,7 @@ public final class AgentListener {
         func close() {
             guard !closed else { return }
             closed = true
+            queue.removeAll()
             idleTimer?.cancel()
             idleTimer = nil
             requestTimer?.cancel()
@@ -387,8 +424,23 @@ public final class AgentListener {
         }
     }
 
-    private let server: AgentServer
+    /// How requests that passed the listener's own checks are answered.
+    private enum Answering {
+        /// At once, in the order they came: the app's shared server.
+        case now((HTTPRequest) -> HTTPResponse)
+        /// When the answer is ready.
+        case later(@MainActor (HTTPRequest) async -> HTTPResponse)
+    }
+
+    private let answering: Answering
     private let maxConnections: Int
+    /// What one connection may have waiting for answers, for a listener that answers later:
+    /// past either, it is not read until answers make room. A request's own size limit
+    /// (`HTTPRequest.bodyLimit`) bounds one request, not how many are sent before answers.
+    private let mostWaiting: Int
+    private let mostWaitingBytes: Int
+    public static let defaultMostWaiting = 8
+    public static let defaultMostWaitingBytes = 8 * 1024 * 1024
     private let idleTimeout: TimeInterval
     private var listener: NWListener?
     private var connections: Set<ClientConnection> = []
@@ -396,15 +448,84 @@ public final class AgentListener {
     public var onState: ((State) -> Void)?
 
     var activeConnectionCount: Int { connections.count }
+    /// Requests read and not yet answered, on every connection.
+    var waitingRequestCount: Int { connections.reduce(0) { $0 + $1.waiting } }
+    /// The bodies of those requests, together.
+    var waitingByteCount: Int { connections.reduce(0) { $0 + $1.waitingBytes } }
 
     public init(
         server: AgentServer,
         maxConnections: Int = AgentListener.defaultMaxConnections,
         idleTimeout: TimeInterval = AgentListener.defaultIdleTimeout
     ) {
-        self.server = server
+        answering = .now { request in
+            guard let answer = server.handle(request.body) else { return HTTPResponse(status: 202) }
+            return HTTPResponse(status: 200, headers: ["Content-Type": "application/json"], body: answer)
+        }
         self.maxConnections = max(1, maxConnections)
         self.idleTimeout = max(0.01, idleTimeout)
+        mostWaiting = .max
+        mostWaitingBytes = .max
+    }
+
+    /// A listener whose `POST /mcp` requests (from this Mac, by name, with no `Origin`) are
+    /// answered by `handler`, which may take as long as it needs.
+    init(
+        maxConnections: Int = AgentListener.defaultMaxConnections,
+        idleTimeout: TimeInterval = AgentListener.defaultIdleTimeout,
+        mostWaiting: Int = AgentListener.defaultMostWaiting,
+        mostWaitingBytes: Int = AgentListener.defaultMostWaitingBytes,
+        handler: @escaping @MainActor (HTTPRequest) async -> HTTPResponse
+    ) {
+        answering = .later(handler)
+        self.maxConnections = max(1, maxConnections)
+        self.idleTimeout = max(0.01, idleTimeout)
+        self.mostWaiting = max(1, mostWaiting)
+        self.mostWaitingBytes = max(1, mostWaitingBytes)
+    }
+
+    /// The port listened on, once listening: the one the system chose for port 0.
+    public var port: UInt16? {
+        if case let .listening(port) = state { return port }
+        return nil
+    }
+
+    /// Starts listening on 127.0.0.1 and waits until it is, returning the port (the one the
+    /// system chose, for port 0).
+    /// Gives up, stopping the listener, when it is not listening within `seconds`.
+    func listen(port: UInt16 = 0, within seconds: TimeInterval = 10) async throws -> UInt16 {
+        let previous = onState
+        defer { onState = previous }
+        return try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<UInt16, Error>) in
+            var finished = false
+            func finish(_ result: Result<UInt16, Error>) {
+                guard !finished else { return }
+                finished = true
+                continuation.resume(with: result)
+            }
+            // Told by the listener's own callback, never by polling: one missed is never waited on.
+            onState = { state in
+                previous?(state)
+                switch state {
+                case let .listening(port): finish(.success(port))
+                case let .failed(problem): finish(.failure(AssistantSetupError(message: problem)))
+                case .starting: break
+                }
+            }
+            start(port: port)
+            switch state {
+            case let .listening(port): finish(.success(port))
+            case let .failed(problem): finish(.failure(AssistantSetupError(message: problem)))
+            case .starting: break
+            }
+            guard !finished else { return }
+            Task { [weak self] in
+                try? await Task.sleep(for: .seconds(seconds))
+                guard !finished else { return }
+                self?.stop()
+                finish(.failure(AssistantSetupError(message: "Could not listen on this Mac within \(String(format: "%.0f", seconds)) seconds.")))
+            }
+        }
     }
 
     isolated deinit {
@@ -483,65 +604,199 @@ public final class AgentListener {
                     client.close()
                     return
                 }
-                let hadIncompleteRequest = !client.buffer.isEmpty
-                if let data { client.buffer.append(data) }
-                var outgoing = Data()
-                var parsedAnyRequest = false
-                while true {
-                    switch HTTPRequest.parse(client.buffer) {
-                    case .incomplete:
-                        if finished {
-                            if outgoing.isEmpty {
-                                client.finishWhenDrained()
-                            } else {
-                                client.sendAndClose(outgoing)
-                            }
-                            return
-                        }
-                        if !outgoing.isEmpty {
-                            client.send(outgoing)
-                        }
-                        // curl asks before sending a large body, and waits a second for the answer.
-                        if !client.toldToContinue, HTTPRequest.awaitsContinue(client.buffer) {
-                            client.toldToContinue = true
-                            client.send(Data("HTTP/1.1 100 Continue\r\n\r\n".utf8))
-                        }
-                        client.resetIdleTimer()
-                        if client.buffer.isEmpty {
-                            client.clearRequestTimer()
-                        } else if parsedAnyRequest || !hadIncompleteRequest {
-                            client.resetRequestTimer()
-                        }
-                        self.read(client)
-                        return
-                    case .invalid:
-                        outgoing.append(HTTPResponse(status: 400).encoded)
+                self.process(client, data: data, finished: finished)
+            }
+        }
+    }
+
+    /// Reads what has arrived on a connection: answers its whole requests, or queues them for
+    /// a listener that answers later, then reads on (or stops reading while that queue is full).
+    /// `resumed` is reading starting again after a pause, which stopped the request timer.
+    private func process(_ client: ClientConnection, data: Data?, finished: Bool, resumed: Bool = false) {
+        let hadIncompleteRequest = !client.buffer.isEmpty
+        if let data { client.buffer.append(data) }
+        var outgoing = Data()
+        var parsedAnyRequest = false
+        while true {
+            switch HTTPRequest.parse(client.buffer) {
+            case .incomplete:
+                if case .later = self.answering, finished {
+                    // Answers still owed go out before the end.
+                    client.buffer = Data()
+                    client.closeWhenAnswered = true
+                    // Nothing more is read, so no request is half read: only the answers are waited for.
+                    client.clearRequestTimer()
+                    self.answerNext(client)
+                    return
+                }
+                if case .later = self.answering { self.answerNext(client) }
+                if finished {
+                    if outgoing.isEmpty {
+                        client.finishWhenDrained()
+                    } else {
                         client.sendAndClose(outgoing)
-                        return
-                    case let .request(request, length):
-                        parsedAnyRequest = true
-                        client.toldToContinue = false
-                        client.buffer = length == client.buffer.count ? Data() : Data(client.buffer.dropFirst(length))
-                        outgoing.append(self.respond(to: request).encoded)
-                        // A client that said it closes after this answer gets it, then the end.
-                        if request.headers["connection"]?.lowercased().contains("close") == true {
-                            client.buffer = Data()
-                            client.sendAndClose(outgoing)
-                            return
-                        }
                     }
+                    return
+                }
+                if !outgoing.isEmpty {
+                    client.send(outgoing)
+                }
+                // curl asks before sending a large body, and waits a second for the answer.
+                if !client.toldToContinue, HTTPRequest.awaitsContinue(client.buffer) {
+                    client.toldToContinue = true
+                    client.send(Data("HTTP/1.1 100 Continue\r\n\r\n".utf8))
+                }
+                // A request half read that would take the connection past what it may have
+                // waiting is read no further until answers make room; with nothing else
+                // waiting it is always read, however large.
+                if case .later = self.answering, self.cannotTake(client.buffer.count, on: client) {
+                    pause(client, finished: false)
+                    return
+                }
+                client.resetIdleTimer()
+                if client.buffer.isEmpty {
+                    client.clearRequestTimer()
+                } else if parsedAnyRequest || !hadIncompleteRequest || resumed {
+                    // A request begun gets its deadline; one that waited out a pause gets it again.
+                    client.resetRequestTimer()
+                }
+                self.read(client)
+                return
+            case .invalid:
+                if case .later = self.answering, client.answering || !client.queue.isEmpty {
+                    // Answers to the requests before it go first; this one gets none.
+                    client.buffer = Data()
+                    client.closeWhenAnswered = true
+                    // Nothing more is read, so no request is half read: only the answers are waited for.
+                    client.clearRequestTimer()
+                    self.answerNext(client)
+                    return
+                }
+                outgoing.append(HTTPResponse(status: 400).encoded)
+                client.sendAndClose(outgoing)
+                return
+            case let .request(request, length):
+                // A request that would take the connection past the bytes it may have waiting
+                // stays in the buffer, unread, until answers make room (alone it always fits).
+                if case .later = self.answering, self.cannotTake(request.body.count, on: client) {
+                    pause(client, finished: finished)
+                    return
+                }
+                parsedAnyRequest = true
+                client.toldToContinue = false
+                client.buffer = length == client.buffer.count ? Data() : Data(client.buffer.dropFirst(length))
+                if case .later = self.answering {
+                    client.queue.append(request)
+                    // Nothing after a request that closes is read.
+                    if request.headers["connection"]?.lowercased().contains("close") == true {
+                        client.buffer = Data()
+                        client.closeWhenAnswered = true
+                        // Nothing more is read, so no request is half read: only the answers are waited for.
+                        client.clearRequestTimer()
+                        self.answerNext(client)
+                        return
+                    }
+                    // As much is waiting as one connection may have: nothing more is
+                    // read until answers make room.
+                    if self.isFull(client) {
+                        pause(client, finished: finished)
+                        return
+                    }
+                    continue
+                }
+                outgoing.append(self.respond(to: request).encoded)
+                // A client that said it closes after this answer gets it, then the end.
+                if request.headers["connection"]?.lowercased().contains("close") == true {
+                    client.buffer = Data()
+                    client.sendAndClose(outgoing)
+                    return
                 }
             }
         }
     }
 
-    func respond(to request: HTTPRequest) -> HTTPResponse {
+    /// Whether a connection has as much waiting for answers as it may, counting the one
+    /// being worked out.
+    private func isFull(_ client: ClientConnection) -> Bool {
+        client.waiting >= mostWaiting || client.waitingBytes >= mostWaitingBytes
+    }
+
+    /// Whether `bytes` more would take a connection past the bytes it may have waiting. One
+    /// with nothing waiting takes anything, so a request larger than the budget runs alone.
+    private func cannotTake(_ bytes: Int, on client: ClientConnection) -> Bool {
+        client.waiting > 0 && bytes > mostWaitingBytes - client.waitingBytes
+    }
+
+    /// Stops reading a connection until answers make room (`answerNext` reads on). What is in
+    /// the buffer stays there; the end of the stream, if it came, is seen again when reading
+    /// resumes. The answer being worked out holds the idle timer, and a request half read
+    /// waits unread, so its deadline stops until reading resumes.
+    private func pause(_ client: ClientConnection, finished: Bool) {
+        client.paused = true
+        client.clearRequestTimer()
+        if finished { client.sawEnd = true }
+        answerNext(client)
+    }
+
+    /// The answer the listener gives itself, before any server sees the request: refused
+    /// when it is not from this Mac, not for `/mcp`, or not a `POST`. Nil when it may go on.
+    static func screen(_ request: HTTPRequest) -> HTTPResponse? {
         guard request.comesFromThisMac else { return HTTPResponse(status: 403) }
-        guard request.path == Self.path else { return HTTPResponse(status: 404) }
+        guard request.path == path else { return HTTPResponse(status: 404) }
         if request.method == "DELETE" { return HTTPResponse(status: 204) }
         guard request.method == "POST" else { return HTTPResponse(status: 405, headers: ["Allow": "POST, DELETE"]) }
-        guard let answer = server.handle(request.body) else { return HTTPResponse(status: 202) }
-        return HTTPResponse(status: 200, headers: ["Content-Type": "application/json"], body: answer)
+        return nil
+    }
+
+    /// The answer to a request, at once: for a listener that answers later, only its refusals.
+    func respond(to request: HTTPRequest) -> HTTPResponse {
+        if let refused = Self.screen(request) { return refused }
+        guard case let .now(answer) = answering else { return HTTPResponse(status: 503) }
+        return answer(request)
+    }
+
+    /// The answer to a request, however long it takes.
+    func answer(_ request: HTTPRequest) async -> HTTPResponse {
+        if let refused = Self.screen(request) { return refused }
+        switch answering {
+        case let .now(answer): return answer(request)
+        case let .later(answer): return await answer(request)
+        }
+    }
+
+    /// Answers the oldest request a connection is waiting on, then the next, one at a time so
+    /// the answers go back in the order the requests came. While one is worked out the idle
+    /// timer waits: a tool call may wait many minutes for the person.
+    private func answerNext(_ client: ClientConnection) {
+        guard !client.isClosed, !client.answering else { return }
+        guard !client.queue.isEmpty else {
+            if client.closeWhenAnswered { client.finishWhenDrained() }
+            return
+        }
+        let request = client.queue.removeFirst()
+        client.answeringBytes = request.body.count
+        client.answering = true
+        Task { [weak self, weak client] in
+            guard let self else { return }
+            let response = await self.answer(request)
+            guard let client, !client.isClosed else { return }
+            client.answering = false
+            client.answeringBytes = 0
+            if request.headers["connection"]?.lowercased().contains("close") == true
+                || (client.closeWhenAnswered && client.queue.isEmpty) {
+                client.queue.removeAll()
+                client.sendAndClose(response.encoded)
+                return
+            }
+            client.send(response.encoded)
+            client.resetIdleTimer()
+            self.answerNext(client)
+            // Room again: what was left unread is read now, then the socket.
+            if client.paused, !client.isClosed, !self.isFull(client) {
+                client.paused = false
+                self.process(client, data: nil, finished: client.sawEnd, resumed: true)
+            }
+        }
     }
 }
 

@@ -92,6 +92,12 @@ struct AssistantComposer: View {
     @AppStorage(AssistantSettings.localHiddenModelsKey) private var hiddenLocalModels = ""
     /// The OpenRouter models chosen in Settings, followed the same way.
     @AppStorage(AssistantSettings.openRouterModelsKey) private var openRouterModels = ""
+    /// Whether OpenAI and Gemini answer through Codex and Antigravity, and what those listed:
+    /// on an account the menu offers the account's models, with no key needed.
+    @AppStorage(AssistantSettings.openAIUsesAccountKey) private var openAIUsesAccount = false
+    @AppStorage(AssistantSettings.geminiUsesAccountKey) private var geminiUsesAccount = false
+    @AppStorage(AssistantSettings.codexModelsKey) private var codexModels = ""
+    @AppStorage(AssistantSettings.antigravityModelsKey) private var antigravityModels = ""
     @State private var highlighted = 0
     /// Shown the first time something that costs more is switched on.
     @State private var saysCost = false
@@ -455,11 +461,13 @@ struct AssistantComposer: View {
         case .openRouter:
             AssistantSettings.catalog(in: openRouterModels).map { AssistantSession.Model(.openRouter, $0.id) }
         default:
+            // OpenAI's and Gemini's follow the account settings above, kept in `AppStorage`
+            // so the menu is drawn again when they change.
             AssistantSession.Model.models(for: provider)
         }
         if provider == .local, models.isEmpty {
             Button(AssistantSettings.models(in: localModels).isEmpty ? "Set Up a Local Server…" : "Choose Local Models…", action: showAISettings)
-        } else if [.openAI, .gemini, .openRouter].contains(provider), !AIKeys.shared.hasKey(account: provider.keyAccount) {
+        } else if Self.needsKey(provider, usesAccount: usesAccount(provider), hasKey: AIKeys.shared.hasKey(account: provider.keyAccount)) {
             Button("Add a Key in Settings…", action: showAISettings)
         } else if provider == .openRouter, models.isEmpty {
             Button("Choose OpenRouter Models…", action: showAISettings)
@@ -474,6 +482,23 @@ struct AssistantComposer: View {
                     }
                 ))
             }
+        }
+    }
+
+    /// Whether the menu offers a way to add a key in place of a provider's models: only for
+    /// those that answer on a key, when they have none. On an account (Codex, Antigravity) its
+    /// models are listed as usual.
+    static func needsKey(_ provider: AssistantProvider, usesAccount: Bool, hasKey: Bool) -> Bool {
+        guard [.openAI, .gemini, .openRouter].contains(provider) else { return false }
+        if provider.hasAccountSignIn, usesAccount { return false }
+        return !hasKey
+    }
+
+    private func usesAccount(_ provider: AssistantProvider) -> Bool {
+        switch provider {
+        case .openAI: openAIUsesAccount
+        case .gemini: geminiUsesAccount
+        default: AssistantSettings.usesAccount(provider)
         }
     }
 

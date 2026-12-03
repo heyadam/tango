@@ -101,31 +101,34 @@ public final class AgentServer {
         }
     }
 
-    private static func success(id: Any, _ result: [String: Any]) -> [String: Any] {
+    static func success(id: Any, _ result: [String: Any]) -> [String: Any] {
         ["jsonrpc": "2.0", "id": id, "result": result]
     }
 
-    private static func failure(id: Any, code: Int, message: String) -> [String: Any] {
+    static func failure(id: Any, code: Int, message: String) -> [String: Any] {
         ["jsonrpc": "2.0", "id": id, "error": ["code": code, "message": message]]
     }
 
-    private static func encode(_ object: Any) -> Data {
+    static func encode(_ object: Any) -> Data {
         (try? JSONSerialization.data(withJSONObject: object, options: [.withoutEscapingSlashes])) ?? Data("{}".utf8)
     }
 
     // MARK: Tools
 
+    /// A `tools/call` result: the text, then each picture (base64) as an image block.
+    static func toolResult(_ text: String, images: [(data: String, mediaType: String)] = [], isError: Bool = false) -> [String: Any] {
+        var content: [[String: Any]] = [["type": "text", "text": text]]
+        for image in images {
+            content.append(["type": "image", "data": image.data, "mimeType": image.mediaType])
+        }
+        return ["content": content, "isError": isError]
+    }
+
     private func call(_ name: String, _ arguments: [String: Any]) -> [String: Any] {
         func reply(_ text: String, images: [Data] = [], isError: Bool = false) -> [String: Any] {
-            var content: [[String: Any]] = [["type": "text", "text": text]]
-            for image in images {
-                content.append([
-                    "type": "image",
-                    "data": image.base64EncodedString(),
-                    "mimeType": AssistantToolResult.mediaType(for: image),
-                ])
-            }
-            return ["content": content, "isError": isError]
+            Self.toolResult(
+                text, images: images.map { ($0.base64EncodedString(), AssistantToolResult.mediaType(for: $0)) }, isError: isError
+            )
         }
 
         switch name {

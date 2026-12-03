@@ -638,7 +638,7 @@ private struct AssistantEntryRow: View {
                         .foregroundStyle(AssistantStyle.text)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                Button("Sign In to Claude…") { session.signIn() }
+                Button(session.signInTitle) { session.signIn() }
                     .buttonStyle(.borderedProminent)
                     .controlSize(.small)
             }

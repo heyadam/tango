@@ -86,8 +86,8 @@ struct WelcomeTests {
     @Test func aiStatusIsUnavailableWhenNoProviderIsHookedUp() {
         let status = WelcomeAIStatus.resolve(
             hasKey: { _ in false },
-            claudeUsesKey: false,
-            claudeAccountReady: false,
+            usesAccount: { $0 == .claude },
+            accountReady: [],
             localModels: [],
             rememberedModel: .opus
         )
@@ -99,8 +99,8 @@ struct WelcomeTests {
         let geminiModel = AssistantSession.Model.gemini[0]
         let status = WelcomeAIStatus.resolve(
             hasKey: { $0 == AssistantProvider.gemini.keyAccount },
-            claudeUsesKey: true,
-            claudeAccountReady: false,
+            usesAccount: { _ in false },
+            accountReady: [],
             localModels: [],
             rememberedModel: .opus
         )
@@ -113,8 +113,8 @@ struct WelcomeTests {
         let local = AssistantSession.Model(.local, "qwen3-32b")
         let status = WelcomeAIStatus.resolve(
             hasKey: { _ in false },
-            claudeUsesKey: true,
-            claudeAccountReady: false,
+            usesAccount: { _ in false },
+            accountReady: [],
             localModels: ["llama3", "qwen3-32b"],
             rememberedModel: local
         )
@@ -126,14 +126,114 @@ struct WelcomeTests {
     @Test func aiStatusRecognizesClaudeAccountWhenReady() {
         let status = WelcomeAIStatus.resolve(
             hasKey: { _ in false },
-            claudeUsesKey: false,
-            claudeAccountReady: true,
+            usesAccount: { $0 == .claude },
+            accountReady: [.claude],
             localModels: [],
             rememberedModel: .sonnet
         )
         #expect(status.isAvailable)
         #expect(status.readyProviders == [.claude])
         #expect(status.preferredModel == .sonnet)
+    }
+
+    /// Each provider that can sign in is ready on its account when its program is, whatever
+    /// its key; on a key, when it has one, whatever its program.
+    @Test func aiStatusFollowsEachProvidersSignIn() throws {
+        let defaults = try #require(UserDefaults(suiteName: "WelcomeTests.\(UUID().uuidString)"))
+        for provider in [AssistantProvider.claude, .openAI, .gemini] {
+            func ready(account: Bool, programReady: Bool, key: Bool) -> Bool {
+                WelcomeAIStatus.resolve(
+                    hasKey: { key && $0 == provider.keyAccount },
+                    usesAccount: { account && $0 == provider },
+                    accountReady: programReady ? [provider] : [],
+                    localModels: [],
+                    rememberedModel: .opus,
+                    defaults: defaults
+                ).readyProviders.contains(provider)
+            }
+            #expect(ready(account: true, programReady: true, key: false), "\(provider)")
+            #expect(!ready(account: true, programReady: false, key: true), "\(provider)")
+            #expect(ready(account: false, programReady: false, key: true), "\(provider)")
+            #expect(!ready(account: false, programReady: true, key: false), "\(provider)")
+        }
+        // OpenAI on its account, ready: its first model is the one offered.
+        let status = WelcomeAIStatus.resolve(
+            hasKey: { _ in false }, usesAccount: { $0 == .openAI }, accountReady: [.openAI],
+            localModels: [], rememberedModel: .opus, defaults: defaults
+        )
+        #expect(status.readyProviders == [.openAI])
+        #expect(status.preferredModel == AssistantSession.Model.openAI[0])
+    }
+
+    /// The dock's model is checked again once the probes have run: an id agy no longer lists
+    /// moves to one it does, as the chat itself would move it.
+    @MainActor @Test func theDocksModelIsOneTheMenuOffers() throws {
+        let suite = "WelcomeTests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        defaults.set(true, forKey: AssistantSettings.geminiUsesAccountKey)
+        let status = WelcomeAIStatus.resolve(
+            hasKey: { _ in false }, usesAccount: { $0 == .gemini || $0 == .claude }, accountReady: [.gemini],
+            localModels: ["llama3"], rememberedModel: .opus, defaults: defaults
+        )
+        #expect(status.readyProviders == [.gemini, .local])
+        // agy has not listed any yet: every id stands, as for the chat.
+        let argon = AssistantSession.Model(.gemini, "gemini-4-argon")
+        #expect(status.validated(argon, defaults: defaults) == argon)
+        // It has: one it lists stays, one it does not gives way to the first it does.
+        defaults.set("gemini-4-neon\ngemini-4-carbon", forKey: AssistantSettings.antigravityModelsKey)
+        #expect(status.validated(argon, defaults: defaults) == AssistantSession.Model(.gemini, "gemini-4-neon"))
+        let carbon = AssistantSession.Model(.gemini, "gemini-4-carbon")
+        #expect(status.validated(carbon, defaults: defaults) == carbon)
+        // A provider not ready, or a local model not listed, takes the preferred one.
+        #expect(status.validated(.sonnet, defaults: defaults) == status.preferredModel)
+        #expect(status.validated(AssistantSession.Model(.local, "gone"), defaults: defaults) == status.preferredModel)
+        #expect(status.validated(AssistantSession.Model(.local, "llama3"), defaults: defaults) == AssistantSession.Model(.local, "llama3"))
+    }
+
+    /// Each provider's probe is shown as it answers: a slow agy holds back only Gemini.
+    @MainActor @Test func eachProbeIsPublishedAsItAnswers() async {
+        final class Gate { var open = false; var published: [(AssistantProvider, Bool)] = [] }
+        let gate = Gate()
+        let probe: @MainActor (AssistantProvider) async -> Bool = { provider in
+            if provider == .gemini { while !gate.open { try? await Task.sleep(for: .milliseconds(2)) } }
+            return provider != .openAI
+        }
+        let run = Task { await WelcomeAIStatus.probeAccounts([.claude, .openAI, .gemini], probe: probe) { gate.published.append(($0, $1)) } }
+        #expect(await eventually(within: 30) { gate.published.count == 2 })
+        #expect(Set(gate.published.map(\.0)) == [.claude, .openAI])
+        #expect(gate.published.first { $0.0 == .claude }?.1 == true)
+        #expect(gate.published.first { $0.0 == .openAI }?.1 == false)
+        gate.open = true
+        await run.value
+        #expect(gate.published.count == 3 && gate.published.last?.0 == .gemini && gate.published.last?.1 == true)
+
+        // A run cancelled (the settings changed) publishes nothing more.
+        let stale = Gate()
+        let slow: @MainActor (AssistantProvider) async -> Bool = { _ in
+            while !stale.open { try? await Task.sleep(for: .milliseconds(2)) }
+            return true
+        }
+        let cancelled = Task { await WelcomeAIStatus.probeAccounts([.gemini], probe: slow) { stale.published.append(($0, $1)) } }
+        try? await Task.sleep(for: .milliseconds(20))
+        cancelled.cancel()
+        stale.open = true
+        await cancelled.value
+        #expect(stale.published.isEmpty)
+    }
+
+    @Test func codexSignInIsWhatLoginStatusSays() {
+        #expect(WelcomeAIStatus.isSignedIn(codexStatus: "Logged in using ChatGPT\n", exitCode: 0))
+        #expect(WelcomeAIStatus.isSignedIn(codexStatus: "WARNING: something\nLogged in using ChatGPT\n", exitCode: 0))
+        // Signed in, but not on a ChatGPT account: the chat would refuse it.
+        #expect(!WelcomeAIStatus.isSignedIn(codexStatus: "API key configured - sk-test-***00000\nAuthentication is checked when you send a request.\n", exitCode: 0))
+        #expect(!WelcomeAIStatus.isSignedIn(codexStatus: "Logged in using an API key - sk-…\n", exitCode: 0))
+        #expect(!WelcomeAIStatus.isSignedIn(codexStatus: "Logged in using access token\n", exitCode: 0))
+        #expect(!WelcomeAIStatus.isSignedIn(codexStatus: "Logged in using Amazon Bedrock API key\n", exitCode: 0))
+        #expect(!WelcomeAIStatus.isSignedIn(codexStatus: "Not logged in\n", exitCode: 1))
+        #expect(!WelcomeAIStatus.isSignedIn(codexStatus: "Not logged in\n", exitCode: 0))
+        #expect(!WelcomeAIStatus.isSignedIn(codexStatus: "Logged in using ChatGPT", exitCode: 1))
+        #expect(!WelcomeAIStatus.isSignedIn(codexStatus: "", exitCode: 0))
     }
 
     @Test func claudeSignInIsWhatAuthStatusSays() {
