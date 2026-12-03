@@ -256,6 +256,10 @@ public final class AssistantSession: Identifiable {
     @ObservationIgnored private let credentials: (Model) -> String?
     /// What `credentials` said when the open line was made.
     @ObservationIgnored private var transportCredentials: String?
+    /// The model the open line was started on. `followSettings` can move `model` off it while
+    /// the line stays open; `connect` then replaces the line, so the model shown is the one
+    /// that answers.
+    @ObservationIgnored private var transportModel: Model?
     @ObservationIgnored private var starting: Task<Bool, Never>?
     /// Counts messages sent, so the end of one's setup never touches a later one's.
     @ObservationIgnored private var sends = 0
@@ -325,8 +329,10 @@ public final class AssistantSession: Identifiable {
     /// how that provider signs in changed: an id only Codex or Antigravity listed is not one
     /// the public API knows, nor the reverse. The conversation shown stays; the line, opened
     /// with the old sign-in, is replaced at the next message (`connect`), which says it starts
-    /// over. A line still open on the same sign-in keeps its model, as does an answer under
-    /// way, and a session whose credentials are not tracked (a test's own transport).
+    /// over. That holds even if the sign-in is switched back before then: the line is replaced
+    /// whenever the model shown is not the one it was started on. A line still open on the same
+    /// sign-in keeps its model, as does an answer under way, and a session whose credentials
+    /// are not tracked (a test's own transport).
     func followSettings() {
         guard !isWorking, let now = credentials(model) else { return }
         guard transport == nil || now != transportCredentials else { return }
@@ -1183,10 +1189,10 @@ public final class AssistantSession: Identifiable {
 
     private func connect() async -> Bool {
         if transport != nil, starting == nil {
-            guard credentials(model) != transportCredentials else { return true }
-            // Settings changed how the provider signs in since the line opened: the program
-            // holds what it started with, so it is replaced, and the model starts the
-            // conversation over.
+            guard credentials(model) != transportCredentials || model != transportModel else { return true }
+            // Settings changed how the provider signs in since the line opened (and with it,
+            // perhaps, the model `followSettings` shows): the program holds what it started
+            // with, so it is replaced, and the model shown starts the conversation over.
             transport?.onMessage = nil
             transport?.onClose = nil
             transport?.stop()
@@ -1200,6 +1206,7 @@ public final class AssistantSession: Identifiable {
         let transport = makeTransport?() ?? AssistantProvider.transport(for: model)
         self.transport = transport
         transportCredentials = credentials(model)
+        transportModel = model
         transport.onMessage = { [weak self] message in self?.receive(message) }
         transport.onClose = { [weak self, weak transport] problem in
             guard let self, self.transport === transport else { return }
