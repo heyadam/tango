@@ -127,8 +127,6 @@ public final class CodexTransport: AssistantTransport {
     private var startMessage: [String: Any]?
     private var openingThread = false
     private var threadID: String?
-    /// Why the thread could not be started: every message after is answered with it.
-    private var threadProblem: String?
     /// The person's messages sent before the thread existed, sent once it does.
     private var beforeThread: [[String: Any]] = []
     private var model: String?
@@ -354,7 +352,7 @@ public final class CodexTransport: AssistantTransport {
     }
 
     private func openThread() {
-        guard ready, !closed, let start = startMessage, threadID == nil, threadProblem == nil, !openingThread else { return }
+        guard ready, !closed, let start = startMessage, threadID == nil, !openingThread else { return }
         openingThread = true
         var params: [String: Any] = [
             "cwd": folder?.path ?? "",
@@ -379,8 +377,8 @@ public final class CodexTransport: AssistantTransport {
             guard let self else { return }
             do {
                 let answer = try await peer.request("thread/start", params)
-                // Given up on meanwhile: what it says now is too late.
-                guard openingThread else { return }
+                // Given up on meanwhile (the line is ended): what it says now is too late.
+                guard openingThread, !closed else { return }
                 guard let id = (answer["thread"] as? [String: Any])?["id"] as? String else {
                     throw AssistantSetupError(message: "Codex did not start a conversation.")
                 }
@@ -401,16 +399,15 @@ public final class CodexTransport: AssistantTransport {
         }
     }
 
-    /// The thread could not be started: messages waiting for it, and every one after, are
-    /// answered with why.
+    /// The thread could not be started: said once (a turn waiting for it then ends), and the
+    /// line is ended, so the next message starts a fresh Codex rather than meet the same error.
     private func failThread(_ problem: String) {
+        guard !closed else { return }
         openingThread = false
-        threadProblem = problem
-        if !beforeThread.isEmpty {
-            beforeThread = []
-            emit(["type": "error", "message": problem])
-            emit(["type": "done"])
-        }
+        emit(["type": "error", "message": problem])
+        if !beforeThread.isEmpty { emit(["type": "done"]) }
+        beforeThread = []
+        endLine()
     }
 
     /// Tango's tools as Codex's dynamic tools.
@@ -439,10 +436,7 @@ public final class CodexTransport: AssistantTransport {
         case "fast":
             fast = message["on"] as? Bool ?? false
         case "user":
-            if let threadProblem {
-                emit(["type": "error", "message": threadProblem])
-                emit(["type": "done"])
-            } else if threadID == nil {
+            if threadID == nil {
                 beforeThread.append(message)
             } else {
                 submit(message)
@@ -707,6 +701,21 @@ public final class CodexTransport: AssistantTransport {
         removeFolder()
         // While starting, what went wrong is what `start` throws.
         if ready { onClose?(problem) }
+    }
+
+    /// Ends the line from this side, saying nothing more: what went wrong was said already, so
+    /// the session drops the transport (`onClose(nil)` after a `done` reports nothing) and the
+    /// next message starts Codex again.
+    private func endLine() {
+        guard !closed else { return }
+        closed = true
+        stoppedOnPurpose = true
+        line.onClose = nil
+        line.stop()
+        peer.close("Codex stopped.")
+        waitingCalls = []
+        removeFolder()
+        onClose?(nil)
     }
 
     /// What Codex wrote to standard error, without its colours.

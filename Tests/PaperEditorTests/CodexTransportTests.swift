@@ -307,9 +307,10 @@ import Testing
         #expect((turn["input"] as? [[String: Any]])?.first?["text"] as? String == "First")
     }
 
-    /// Starting the thread has a deadline too: messages waiting for it end in an error and
-    /// done, as does each one after, and a late answer starts nothing.
-    @Test func aThreadThatNeverStartsEndsTheWait() async throws {
+    /// Starting the thread has a deadline too: the turn waiting for it ends in one error and
+    /// done, and the line is ended (Codex stopped, `onClose(nil)`, so the session reports
+    /// nothing more and the next message starts a fresh Codex). A late answer starts nothing.
+    @Test func aThreadThatNeverStartsEndsTheLine() async throws {
         let line = FakeLine()
         line.held = ["thread/start"]
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("codex-stuck-\(UUID().uuidString)", isDirectory: true)
@@ -323,19 +324,60 @@ import Testing
             try? FileManager.default.removeItem(at: folder)
         }
         var messages: [[String: Any]] = []
+        var closes: [String?] = []
         transport.onMessage = { messages.append($0) }
+        transport.onClose = { closes.append($0) }
         try await transport.start(progress: { _ in })
         transport.send(["type": "start", "systemPrompt": "S"])
         transport.send(["type": "user", "text": "First"])
-        await eventually(within: 10) { messages.contains { $0["type"] as? String == "done" } }
+        await eventually(within: 10) { !closes.isEmpty }
         #expect(messages.compactMap { $0["type"] as? String } == ["error", "done"])
         #expect((messages.first?["message"] as? String)?.hasPrefix("Codex did not start a conversation.") == true)
+        #expect(closes.count == 1 && closes.first! == nil)
+        #expect(line.stopped && !FileManager.default.fileExists(atPath: folder.path))
+        // The process saying it ended, a late answer and a later message all say nothing more.
+        line.onClose?(1, "killed")
         line.answer("thread/start")
         transport.send(["type": "user", "text": "Again"])
-        #expect(messages.compactMap { $0["type"] as? String } == ["error", "done", "error", "done"])
         try await Task.sleep(for: .milliseconds(100))
-        #expect(line.requests("turn/start").isEmpty && !messages.contains { $0["type"] as? String == "model" })
-        transport.stop()
+        #expect(messages.compactMap { $0["type"] as? String } == ["error", "done"])
+        #expect(closes.count == 1)
+        #expect(line.requests("turn/start").isEmpty)
+    }
+
+    /// `thread/start` answered with an error ends the line the same way.
+    @Test func aThreadStartErrorEndsTheLine() async throws {
+        let line = FakeLine()
+        line.held = ["thread/start"]
+        let setup = Setup(line)
+        try await setup.transport.start(progress: { _ in })
+        setup.transport.send(["type": "start", "systemPrompt": "S"])
+        setup.transport.send(["type": "user", "text": "First"])
+        await eventually(within: 10) { !line.requests("thread/start").isEmpty }
+        let id = try #require(line.requests("thread/start").last?["id"])
+        line.onLine?(["id": id, "error": ["code": -32600, "message": "No threads today."]])
+        await eventually(within: 10) { !setup.closes.isEmpty }
+        #expect(setup.types == ["error", "done"])
+        #expect(setup.messages.first?["message"] as? String == "No threads today.")
+        #expect(setup.closes.count == 1 && setup.closes.first! == nil)
+        #expect(line.stopped && !FileManager.default.fileExists(atPath: setup.folder.path))
+        setup.transport.send(["type": "user", "text": "Again"])
+        #expect(setup.types == ["error", "done"])
+    }
+
+    /// With no turn waiting, the error is still said once, with no done, and the line ends.
+    @Test func aThreadThatFailsWithNoTurnWaitingSaysSoOnce() async throws {
+        let line = FakeLine()
+        line.held = ["thread/start"]
+        let setup = Setup(line)
+        try await setup.transport.start(progress: { _ in })
+        setup.transport.send(["type": "start", "systemPrompt": "S"])
+        await eventually(within: 10) { !line.requests("thread/start").isEmpty }
+        let id = try #require(line.requests("thread/start").last?["id"])
+        line.onLine?(["id": id, "error": ["code": -32600, "message": "No threads today."]])
+        await eventually(within: 10) { !setup.closes.isEmpty }
+        #expect(setup.types == ["error"])
+        #expect(setup.closes.count == 1 && line.stopped)
     }
 
     @Test func textAndThinkingBecomeTheSidecarsMessages() async throws {
