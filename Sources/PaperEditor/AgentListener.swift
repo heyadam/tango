@@ -258,11 +258,15 @@ public final class AgentListener {
         }
         /// The bodies `queue` holds, together.
         private(set) var queuedBytes = 0
-        /// Reading stopped because `queue` holds as much as one connection may have waiting:
-        /// what is unread waits in the socket, and in `buffer`, until answers make room.
+        /// The body of the request whose answer is being worked out, or 0.
+        var answeringBytes = 0
+        /// Reading stopped because the connection has as much waiting as it may: what is
+        /// unread waits in the socket, and in `buffer`, until answers make room.
         var paused = false
         /// Requests read and not yet answered, the one being worked out among them.
         var waiting: Int { queue.count + (answering ? 1 : 0) }
+        /// The bodies of the requests `waiting` counts, together.
+        var waitingBytes: Int { queuedBytes + answeringBytes }
         /// The client finished sending while reading was paused.
         var sawEnd = false
         /// Whether an answer is being worked out: the idle timer waits for it.
@@ -446,6 +450,8 @@ public final class AgentListener {
     var activeConnectionCount: Int { connections.count }
     /// Requests read and not yet answered, on every connection.
     var waitingRequestCount: Int { connections.reduce(0) { $0 + $1.waiting } }
+    /// The bodies of those requests, together.
+    var waitingByteCount: Int { connections.reduce(0) { $0 + $1.waitingBytes } }
 
     public init(
         server: AgentServer,
@@ -605,7 +611,8 @@ public final class AgentListener {
 
     /// Reads what has arrived on a connection: answers its whole requests, or queues them for
     /// a listener that answers later, then reads on (or stops reading while that queue is full).
-    private func process(_ client: ClientConnection, data: Data?, finished: Bool) {
+    /// `resumed` is reading starting again after a pause, which stopped the request timer.
+    private func process(_ client: ClientConnection, data: Data?, finished: Bool, resumed: Bool = false) {
         let hadIncompleteRequest = !client.buffer.isEmpty
         if let data { client.buffer.append(data) }
         var outgoing = Data()
@@ -637,10 +644,18 @@ public final class AgentListener {
                     client.toldToContinue = true
                     client.send(Data("HTTP/1.1 100 Continue\r\n\r\n".utf8))
                 }
+                // A request half read that would take the connection past what it may have
+                // waiting is read no further until answers make room; with nothing else
+                // waiting it is always read, however large.
+                if case .later = self.answering, self.cannotTake(client.buffer.count, on: client) {
+                    pause(client, finished: false)
+                    return
+                }
                 client.resetIdleTimer()
                 if client.buffer.isEmpty {
                     client.clearRequestTimer()
-                } else if parsedAnyRequest || !hadIncompleteRequest {
+                } else if parsedAnyRequest || !hadIncompleteRequest || resumed {
+                    // A request begun gets its deadline; one that waited out a pause gets it again.
                     client.resetRequestTimer()
                 }
                 self.read(client)
@@ -657,6 +672,12 @@ public final class AgentListener {
                 client.sendAndClose(outgoing)
                 return
             case let .request(request, length):
+                // A request that would take the connection past the bytes it may have waiting
+                // stays in the buffer, unread, until answers make room (alone it always fits).
+                if case .later = self.answering, self.cannotTake(request.body.count, on: client) {
+                    pause(client, finished: finished)
+                    return
+                }
                 parsedAnyRequest = true
                 client.toldToContinue = false
                 client.buffer = length == client.buffer.count ? Data() : Data(client.buffer.dropFirst(length))
@@ -670,15 +691,9 @@ public final class AgentListener {
                         return
                     }
                     // As much is waiting as one connection may have: nothing more is
-                    // read until answers make room (`answerNext` reads on). What is in
-                    // the buffer stays there; the end of the stream, if it came, is
-                    // seen again when reading resumes. The answer being worked out
-                    // holds the idle timer, and a request half read waits unread.
+                    // read until answers make room.
                     if self.isFull(client) {
-                        client.paused = true
-                        client.clearRequestTimer()
-                        if finished { client.sawEnd = true }
-                        self.answerNext(client)
+                        pause(client, finished: finished)
                         return
                     }
                     continue
@@ -697,7 +712,24 @@ public final class AgentListener {
     /// Whether a connection has as much waiting for answers as it may, counting the one
     /// being worked out.
     private func isFull(_ client: ClientConnection) -> Bool {
-        client.waiting >= mostWaiting || client.queuedBytes >= mostWaitingBytes
+        client.waiting >= mostWaiting || client.waitingBytes >= mostWaitingBytes
+    }
+
+    /// Whether `bytes` more would take a connection past the bytes it may have waiting. One
+    /// with nothing waiting takes anything, so a request larger than the budget runs alone.
+    private func cannotTake(_ bytes: Int, on client: ClientConnection) -> Bool {
+        client.waiting > 0 && bytes > mostWaitingBytes - client.waitingBytes
+    }
+
+    /// Stops reading a connection until answers make room (`answerNext` reads on). What is in
+    /// the buffer stays there; the end of the stream, if it came, is seen again when reading
+    /// resumes. The answer being worked out holds the idle timer, and a request half read
+    /// waits unread, so its deadline stops until reading resumes.
+    private func pause(_ client: ClientConnection, finished: Bool) {
+        client.paused = true
+        client.clearRequestTimer()
+        if finished { client.sawEnd = true }
+        answerNext(client)
     }
 
     /// The answer the listener gives itself, before any server sees the request: refused
@@ -736,12 +768,14 @@ public final class AgentListener {
             return
         }
         let request = client.queue.removeFirst()
+        client.answeringBytes = request.body.count
         client.answering = true
         Task { [weak self, weak client] in
             guard let self else { return }
             let response = await self.answer(request)
             guard let client, !client.isClosed else { return }
             client.answering = false
+            client.answeringBytes = 0
             if request.headers["connection"]?.lowercased().contains("close") == true
                 || (client.closeWhenAnswered && client.queue.isEmpty) {
                 client.queue.removeAll()
@@ -754,7 +788,7 @@ public final class AgentListener {
             // Room again: what was left unread is read now, then the socket.
             if client.paused, !client.isClosed, !self.isFull(client) {
                 client.paused = false
-                self.process(client, data: nil, finished: client.sawEnd)
+                self.process(client, data: nil, finished: client.sawEnd, resumed: true)
             }
         }
     }

@@ -42,7 +42,15 @@ struct ChatToolServerTests {
         return connection
     }
 
-    private func readUntilClose(_ connection: NWConnection) async -> String {
+    /// Reads until the listener closes, or `enough` holds for what has arrived. Past `seconds`
+    /// the test lets the connection go itself (a cancelled connection ends its pending read), so
+    /// a listener that never answers fails the test rather than hanging the run.
+    private func read(_ connection: NWConnection, within seconds: Double = 60, until enough: (String) -> Bool = { _ in false }) async -> String {
+        let watchdog = Task { @MainActor in
+            do { try await Task.sleep(for: .seconds(seconds)) } catch { return }
+            connection.cancel()
+        }
+        defer { watchdog.cancel() }
         var collected = Data()
         while true {
             let (chunk, complete, error): (Data?, Bool, NWError?) = await withCheckedContinuation { continuation in
@@ -51,8 +59,13 @@ struct ChatToolServerTests {
                 }
             }
             if let chunk { collected.append(chunk) }
-            if complete || error != nil { return String(decoding: collected, as: UTF8.self) }
+            let text = String(decoding: collected, as: UTF8.self)
+            if complete || error != nil || enough(text) { return text }
         }
+    }
+
+    private func readUntilClose(_ connection: NWConnection) async -> String {
+        await read(connection)
     }
 
     private func post(_ text: String, port: UInt16, close: Bool = false) -> Data {
@@ -138,6 +151,112 @@ struct ChatToolServerTests {
             #expect(reply.components(separatedBy: "HTTP/1.1 200 OK").count == 7)
             #expect(await eventually(within: 60) { listener.activeConnectionCount == 0 })
         }
+    }
+
+    @Test func theEndOfTheStreamWhilePausedIsSeenOnceTheAnswersAreOut() async throws {
+        var gate: CheckedContinuation<Void, Never>?
+        let listener = AgentListener(idleTimeout: 5, mostWaiting: 2) { request in
+            if request.body == Data("req-1".utf8) { await withCheckedContinuation { gate = $0 } }
+            return HTTPResponse(status: 200, body: request.body)
+        }
+        defer { listener.stop() }
+        let port = try await listener.listen(within: 120)
+        let client = try await connect(port)
+        defer { client.cancel() }
+        // Five requests, none saying it closes, then the client says it is done sending.
+        var all = Data()
+        for index in 1...5 { all += post("req-\(index)", port: port) }
+        client.send(content: all, completion: .contentProcessed { _ in })
+        client.send(content: nil, contentContext: .finalMessage, isComplete: true, completion: .contentProcessed { _ in })
+        guard await eventually(within: 60, { gate != nil && listener.waitingRequestCount == 2 }) else {
+            Issue.record("never paused with two waiting (\(listener.waitingRequestCount))")
+            return
+        }
+        #expect(listener.activeConnectionCount == 1)
+        gate?.resume()
+        // Every request is answered, in order, and only then does the connection end.
+        let reply = await readUntilClose(client)
+        let places = try (1...5).map { try #require(reply.range(of: "req-\($0)")).lowerBound }
+        #expect(places == places.sorted(), "got: \(reply)")
+        #expect(reply.components(separatedBy: "HTTP/1.1 200 OK").count == 6)
+        #expect(await eventually(within: 60) { listener.activeConnectionCount == 0 })
+    }
+
+    @Test func aRequestHalfReadGetsItsDeadlineAgainAfterAPause() async throws {
+        var gate: CheckedContinuation<Void, Never>?
+        let listener = AgentListener(idleTimeout: 0.3, mostWaiting: 1) { request in
+            if request.body == Data("req-1".utf8) { await withCheckedContinuation { gate = $0 } }
+            return HTTPResponse(status: 200, body: request.body)
+        }
+        defer { listener.stop() }
+        let port = try await listener.listen(within: 120)
+        let client = try await connect(port)
+        defer { client.cancel() }
+        // One request fills the connection; the start of a second waits unread behind it.
+        let partial = Data("POST /mcp HTTP/1.1\r\nHost: 127.0.0.1\r\nX-Slow: ".utf8)
+        client.send(content: post("req-1", port: port) + partial, completion: .contentProcessed { _ in })
+        guard await eventually(within: 60, { gate != nil }) else {
+            Issue.record("the request never reached the handler")
+            return
+        }
+        // Paused longer than the timeouts: the request being answered holds the connection.
+        try await Task.sleep(for: .milliseconds(600))
+        #expect(listener.activeConnectionCount == 1)
+        gate?.resume()
+        let first = await read(client) { $0.contains("req-1") }
+        #expect(first.contains("req-1"), "got: \(first)")
+        // A client that drips the rest a byte at a time keeps the idle timer awake, but the
+        // half-read request has its deadline again, so the connection is let go anyway.
+        var dripped = 0
+        while listener.activeConnectionCount > 0, dripped < 60 {
+            client.send(content: Data("a".utf8), completion: .contentProcessed { _ in })
+            dripped += 1
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        #expect(listener.activeConnectionCount == 0, "still open after \(dripped) drips")
+    }
+
+    @Test func theByteBudgetCountsTheAnswerBeingWorkedOutAndLetsALargeRequestRunAlone() async throws {
+        var gate: CheckedContinuation<Void, Never>?
+        var probe: AgentListener?
+        // What was waiting each time an answer began: the requests, and their bodies together.
+        var seen: [(count: Int, bytes: Int)] = []
+        let budget = 10
+        let listener = AgentListener(idleTimeout: 5, mostWaiting: 8, mostWaitingBytes: budget) { request in
+            if let probe { seen.append((probe.waitingRequestCount, probe.waitingByteCount)) }
+            if request.body == Data("req-01".utf8) { await withCheckedContinuation { gate = $0 } }
+            return HTTPResponse(status: 200, body: request.body)
+        }
+        probe = listener
+        defer { listener.stop() }
+        let port = try await listener.listen(within: 120)
+        let client = try await connect(port)
+        defer { client.cancel() }
+        // Six bytes each, but for one of twenty: larger than the whole budget.
+        let large = String(repeating: "L", count: 20)
+        let bodies = ["req-01", "req-02", large, "req-04"]
+        var all = Data()
+        for (index, text) in bodies.enumerated() { all += post(text, port: port, close: index == bodies.count - 1) }
+        client.send(content: all, completion: .contentProcessed { _ in })
+        guard await eventually(within: 60, { gate != nil }) else {
+            Issue.record("the request never reached the handler")
+            return
+        }
+        // The first, being answered, counts: a second of six bytes would pass the budget, so
+        // it is left unread.
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(listener.waitingRequestCount == 1)
+        #expect(listener.waitingByteCount == 6)
+        gate?.resume()
+        let reply = await readUntilClose(client)
+        let places = try bodies.map { try #require(reply.range(of: $0)).lowerBound }
+        #expect(places == places.sorted(), "got: \(reply)")
+        #expect(reply.components(separatedBy: "HTTP/1.1 200 OK").count == bodies.count + 1)
+        // Never past the budget, but for the large request, which ran alone.
+        #expect(seen.count == bodies.count)
+        #expect(seen.allSatisfy { $0.bytes <= budget || $0.count == 1 }, "\(seen)")
+        #expect(seen.contains { $0.bytes == 20 && $0.count == 1 })
+        #expect(await eventually(within: 60) { listener.activeConnectionCount == 0 })
     }
 
     // MARK: The server
