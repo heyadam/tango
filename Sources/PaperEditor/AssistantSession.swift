@@ -1625,29 +1625,52 @@ public final class AssistantSession: Identifiable {
     /// (Claude Code, Codex or Antigravity), which finishes in the browser.
     public func signIn() {
         let provider = model.provider
-        let command = Self.signInCommand(for: provider)
-        guard provider == .openAI || provider == .gemini else {
-            guard let claude = ProcessTransport.claudeExecutable else {
-                entries.append(Entry(kind: .problem, text: command.byHand))
-                return
-            }
-            openSignIn(program: claude, arguments: command.arguments, script: "Sign In to Claude.command", byHand: command.byHand)
-            return
-        }
+        let byHand = Self.signInCommand(for: provider).byHand
         Task {
-            guard let program = await ProcessTransport.findProgram(command.program) else {
-                entries.append(Entry(kind: .problem, text: command.byHand))
+            guard let launch = await Self.signInLaunch(for: provider) else {
+                entries.append(Entry(kind: .problem, text: byHand))
                 return
             }
-            // Installed with npm, the program is a script Node runs, and a Terminal script may
-            // not have the PATH the person's shell sets up: it is started with the one found.
-            let environment = ProcessTransport.programEnvironment(program, node: try? await ProcessTransport.findNode())
-            openSignIn(
-                program: URL(fileURLWithPath: "/usr/bin/env"),
-                arguments: ["PATH=\(environment["PATH"] ?? "/usr/bin:/bin")", program.path] + command.arguments,
-                script: "Sign In to \(provider.accountProgram ?? provider.name).command", byHand: command.byHand
-            )
+            do {
+                try Self.openSignIn(launch)
+            } catch {
+                entries.append(Entry(kind: .problem, text: byHand))
+                return
+            }
+            // The next message starts fresh, so it picks up the new login.
+            let kept = entries, waiting = queued
+            newChat()
+            queued = waiting
+            entries = kept + [Entry(kind: .notice, text: "Finish signing in in Terminal and your browser, then send your message again.")]
         }
+    }
+
+    /// What Terminal runs to sign a provider's program in, found as the chat finds it: Claude
+    /// Code the agent's SDK installed, else one the person installed (`claudeProgram`), and
+    /// Codex or `agy` on the PATH or where their installers put them. Nil when the program is
+    /// not on this Mac. Settings' Sign In button runs the same.
+    static func signInLaunch(for provider: AssistantProvider) async -> (program: URL, arguments: [String], script: String)? {
+        let command = signInCommand(for: provider)
+        guard provider == .openAI || provider == .gemini else {
+            guard let claude = WelcomeAIStatus.claudeProgram(home: FileManager.default.homeDirectoryForCurrentUser) else { return nil }
+            return (claude, command.arguments, "Sign In to Claude.command")
+        }
+        guard let program = await ProcessTransport.findProgram(command.program) else { return nil }
+        // Installed with npm, the program is a script Node runs, and a Terminal script may
+        // not have the PATH the person's shell sets up: it is started with the one found.
+        let environment = ProcessTransport.programEnvironment(program, node: try? await ProcessTransport.findNode())
+        return (
+            URL(fileURLWithPath: "/usr/bin/env"),
+            ["PATH=\(environment["PATH"] ?? "/usr/bin:/bin")", program.path] + command.arguments,
+            "Sign In to \(provider.accountProgram ?? provider.name).command"
+        )
+    }
+
+    /// Writes the sign-in into a Terminal script in the app's Assistant folder and opens it.
+    static func openSignIn(_ launch: (program: URL, arguments: [String], script: String)) throws {
+        let text = ProcessTransport.signInScript(program: launch.program, arguments: launch.arguments)
+        let script = try writeSignInScript(text, named: launch.script, in: ProcessTransport.directory)
+        NSWorkspace.shared.open(script)
     }
 
     /// Writes a Terminal script named `name` into `directory`, made first if need be (only
@@ -1659,20 +1682,5 @@ public final class AssistantSession: Identifiable {
         try text.write(to: script, atomically: true, encoding: .utf8)
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: script.path)
         return script
-    }
-
-    private func openSignIn(program: URL, arguments: [String], script name: String, byHand: String) {
-        let text = ProcessTransport.signInScript(program: program, arguments: arguments)
-        do {
-            let script = try Self.writeSignInScript(text, named: name, in: ProcessTransport.directory)
-            NSWorkspace.shared.open(script)
-            // The next message starts fresh, so it picks up the new login.
-            let kept = entries, waiting = queued
-            newChat()
-            queued = waiting
-            entries = kept + [Entry(kind: .notice, text: "Finish signing in in Terminal and your browser, then send your message again.")]
-        } catch {
-            entries.append(Entry(kind: .problem, text: byHand))
-        }
     }
 }

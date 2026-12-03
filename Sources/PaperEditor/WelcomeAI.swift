@@ -96,7 +96,16 @@ struct WelcomeAIStatus: Equatable {
         probe: @escaping @Sendable @MainActor (AssistantProvider) async -> Bool = { await probeAccount($0) },
         publish: (AssistantProvider, Bool) -> Void
     ) async {
-        await withTaskGroup(of: (AssistantProvider, Bool).self) { group in
+        await eachAnswer(providers, probe: probe, publish: publish)
+    }
+
+    /// `probeAccounts` for any answer: Settings' asks for an `AccountCheck`.
+    static func eachAnswer<Answer: Sendable>(
+        _ providers: Set<AssistantProvider>,
+        probe: @escaping @Sendable @MainActor (AssistantProvider) async -> Answer,
+        publish: (AssistantProvider, Answer) -> Void
+    ) async {
+        await withTaskGroup(of: (AssistantProvider, Answer).self) { group in
             for provider in providers {
                 group.addTask { (provider, await probe(provider)) }
             }
@@ -110,34 +119,10 @@ struct WelcomeAIStatus: Equatable {
         }
     }
 
-    /// Whether a provider's program on this Mac can answer on its account.
+    /// Whether a provider's program on this Mac can answer on its account
+    /// (`AccountCheck.check`).
     static func probeAccount(_ provider: AssistantProvider) async -> Bool {
-        switch provider {
-        case .claude: await probeClaudeAccount()
-        case .openAI: await probeCodexAccount()
-        case .gemini: await probeAntigravity()
-        case .openRouter, .local: false
-        }
-    }
-
-    /// Whether this Mac is signed in to a Claude account the agent can answer on, with a Node
-    /// runtime for `ProcessTransport`. Asks Claude Code itself (`claude auth status`) off the
-    /// main thread: files such as `~/.claude.json` stay behind after signing out, so they
-    /// prove nothing. Never opens a Keychain prompt of Tango's own.
-    static func probeClaudeAccount(
-        home: URL = FileManager.default.homeDirectoryForCurrentUser,
-        environment: [String: String] = ProcessInfo.processInfo.environment
-    ) async -> Bool {
-        let signedIn: Bool
-        if let token = environment["CLAUDE_CODE_OAUTH_TOKEN"], !token.isEmpty {
-            signedIn = true
-        } else if let claude = claudeProgram(home: home) {
-            signedIn = await authStatus(of: claude).map(isSignedIn(authStatus:)) ?? false
-        } else {
-            signedIn = false
-        }
-        guard signedIn else { return false }
-        return (try? await ProcessTransport.findNode()) != nil
+        await AccountCheck.check(provider).isReady
     }
 
     /// The Claude Code program to ask: the one the agent's own SDK installed, else one the
@@ -157,71 +142,73 @@ struct WelcomeAIStatus: Equatable {
         return candidates.first(where: isExecutable).map { URL(fileURLWithPath: $0) }
     }
 
-    /// What `claude auth status` printed, or nil when it failed or took over five seconds.
-    private static func authStatus(of claude: URL) async -> Data? {
-        await statusOutput(of: claude, ["auth", "status"])?.output
-    }
-
-    /// Whether this Mac's Codex is signed in, for OpenAI on a ChatGPT account. Asks Codex
-    /// itself (`codex login status`), with the same five seconds as Claude's.
-    static func probeCodexAccount() async -> Bool {
-        guard let codex = await ProcessTransport.findProgram("codex") else { return false }
-        // Installed with npm, Codex is a script Node runs: Node's folder goes on its PATH.
-        let environment = ProcessTransport.programEnvironment(codex, node: try? await ProcessTransport.findNode())
-        guard let status = await statusOutput(of: codex, ["login", "status"], environment: environment, withErrors: true) else {
-            return false
-        }
-        return isSignedIn(codexStatus: String(decoding: status.output, as: UTF8.self), exitCode: status.exitCode)
-    }
-
-    /// Reads `codex login status`: signed in only when it ended well and says it is on
-    /// ChatGPT. Codex 0.172 prints "Logged in using ChatGPT" on its error stream; on an API key
-    /// it prints "API key configured - sk-…" (older versions "Logged in using an API key"),
-    /// and other logins "Logged in using" something else (an access token, Bedrock), none of
-    /// them the ChatGPT account the chat answers on. Signed out it prints "Not logged in" and
-    /// ends with 1.
+    /// Whether `codex login status` says Codex is signed in with ChatGPT
+    /// (`AccountCheck.reading(codexStatus:exitCode:)`).
     static func isSignedIn(codexStatus text: String, exitCode: Int32) -> Bool {
-        guard exitCode == 0 else { return false }
-        return text.split(whereSeparator: \.isNewline).contains { $0.trimmingCharacters(in: .whitespaces).hasPrefix("Logged in using ChatGPT") }
+        AccountCheck.reading(codexStatus: text, exitCode: exitCode) == .signedIn
     }
 
-    /// Whether Gemini can answer through Antigravity on this Mac: ready when its `agy` opened
-    /// a session (installed and signed in; `agy` has no command that says so), which also
-    /// keeps the models it offers for the menu (`AntigravityTransport.refreshModels`). agy
-    /// saves every session it opens, even an empty one, so a session opened in the last hour
-    /// counts without opening another, while `agy` can still be found (a line that finds it
-    /// signed out or gone forgets that hour: `AntigravityTransport.forgetReady`). Settings and
-    /// Welcome may ask at once: a second caller waits on the session the first opened.
+    /// Whether Gemini can answer through Antigravity on this Mac (`checkAntigravity`).
+    /// `refresh` stands in for opening a session, in tests.
     static func probeAntigravity(
         defaults: UserDefaults = .standard,
         now: Date = Date(),
-        find: @MainActor () async -> URL? = { await ProcessTransport.findProgram("agy") },
-        refresh: @escaping @MainActor (UserDefaults) async -> Bool = { await AntigravityTransport.refreshModels(defaults: $0) }
+        find: @escaping @MainActor () async -> URL? = { await ProcessTransport.findProgram("agy") },
+        refresh: (@MainActor (UserDefaults) async -> Bool)? = nil
     ) async -> Bool {
+        let opening: @MainActor (UserDefaults) async -> AntigravityTransport.SessionCheck
+        if let refresh {
+            opening = { await refresh($0) ? .opened : .failed }
+        } else {
+            opening = { await AntigravityTransport.checkSession(defaults: $0) }
+        }
+        return await checkAntigravity(defaults: defaults, now: now, find: find, open: opening).isReady
+    }
+
+    /// Whether Gemini can answer through Antigravity on this Mac: signed in when its `agy`
+    /// opened a session (`agy` has no command that says so), which also keeps the models it
+    /// offers for the menu (`AntigravityTransport.refreshModels`). agy saves every session it
+    /// opens, even an empty one, so one opened in the last hour counts without opening
+    /// another while `agy` can still be found (`readyRecently`; a line that finds it signed
+    /// out or gone forgets that hour: `AntigravityTransport.forgetReady`). Settings and
+    /// Welcome may ask at once: a second caller waits on the session the first opened.
+    static func checkAntigravity(
+        defaults: UserDefaults = .standard,
+        now: Date = Date(),
+        find: @MainActor () async -> URL? = { await ProcessTransport.findProgram("agy") },
+        open: @escaping @MainActor (UserDefaults) async -> AntigravityTransport.SessionCheck = { await AntigravityTransport.checkSession(defaults: $0) }
+    ) async -> AccountCheck {
         let key = ObjectIdentifier(defaults)
         if let running = antigravityProbes[key] { return await running.value }
         let refreshed = defaults.double(forKey: AntigravityTransport.refreshedKey)
         if refreshed > 0, now.timeIntervalSince1970 - refreshed < 3600, refreshed <= now.timeIntervalSince1970 {
-            if await find() != nil { return true }
+            if await find() != nil { return .readyRecently }
             AntigravityTransport.forgetReady(in: defaults)
-            return false
+            return .missing(.gemini)
         }
         // Nothing is awaited between the check above and this, so no second session starts;
         // only the caller that started the probe takes it away.
-        let task = Task { @MainActor in await refresh(defaults) }
+        let task = Task { @MainActor () -> AccountCheck in
+            switch await open(defaults) {
+            case .opened: .signedIn
+            case .signedOut: .signedOut(.gemini)
+            case .missing: .missing(.gemini)
+            case .failed: .unknown(.gemini)
+            }
+        }
         antigravityProbes[key] = task
-        let ready = await task.value
+        let check = await task.value
         antigravityProbes[key] = nil
-        return ready
+        return check
     }
 
     /// The Antigravity probes under way, by the defaults they keep the models in (Settings
     /// and Welcome share `.standard`), which later callers wait on.
-    private static var antigravityProbes: [ObjectIdentifier: Task<Bool, Never>] = [:]
+    private static var antigravityProbes: [ObjectIdentifier: Task<AccountCheck, Never>] = [:]
 
     /// What a program printed and how it ended, or nil when it could not start or took over
     /// five seconds. With `withErrors`, its error stream is read with its output.
-    private static func statusOutput(
+    static func statusOutput(
         of program: URL, _ arguments: [String], environment: [String: String]? = nil, withErrors: Bool = false
     ) async -> (output: Data, exitCode: Int32)? {
         await Task.detached(priority: .utility) { () -> (output: Data, exitCode: Int32)? in
@@ -243,8 +230,7 @@ struct WelcomeAIStatus: Equatable {
 
     /// Reads `claude auth status`'s JSON: signed in only when it says `"loggedIn": true`.
     static func isSignedIn(authStatus data: Data) -> Bool {
-        guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return false }
-        return object["loggedIn"] as? Bool == true
+        AccountCheck.reading(claudeStatus: data) == .signedIn
     }
 }
 
