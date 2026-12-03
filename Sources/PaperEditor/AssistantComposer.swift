@@ -76,13 +76,15 @@ struct AssistantComposer: View {
     var onEscape: (() -> Bool)? = nil
 
     @Environment(\.openSettings) private var openSettings
+    /// The scene's, when the composer is in a workspace pane (Agents mode's chat).
+    @Environment(\.sceneOpenSettings) private var sceneOpenSettings
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
     /// Opens Settings on the pane that has the keys and the local server.
     private func showAISettings() {
         UserDefaults.standard.set(SettingsPane.ai.rawValue, forKey: "settingsPane")
-        openSettings()
+        (sceneOpenSettings ?? openSettings)()
     }
 
     /// The local server's models, followed here so the menu has them as soon as Settings lists them.
