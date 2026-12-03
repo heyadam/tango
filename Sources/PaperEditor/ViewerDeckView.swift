@@ -494,11 +494,17 @@ struct ViewerSlotCaption: View {
                 .layoutPriority(1)
                 .help(title)
             if let status = slot?.status(), !status.isEmpty {
-                Text(status)
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
+                // Whole or not at all: squeezed beside the title in a narrow cell, a status
+                // was cut to a sliver of its first letter.
+                ViewThatFits(in: .horizontal) {
+                    Text(status)
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .fixedSize()
+                    Color.clear.frame(width: 0, height: 0)
+                }
+                .help(status)
             }
             Spacer(minLength: 0)
             if let action = slot?.action {
