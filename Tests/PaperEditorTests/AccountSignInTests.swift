@@ -250,6 +250,40 @@ import Testing
         #expect(kept.model == AssistantSession.Model(.openAI, "gpt-a"))
     }
 
+    /// Switched to a key and back before the next message: the sign-in matches the open line
+    /// again, but the model shown moved, so the next message must go to the model shown.
+    @Test func switchingTheSignInAndBackAnswersWithTheModelShown() async throws {
+        let cases: [(AssistantSession.Model, String, String)] = [
+            (AssistantSession.Model(.openAI, "gpt-codex-only"), AssistantSettings.openAIUsesAccountKey, AssistantSettings.codexModelsKey),
+            (AssistantSession.Model(.gemini, "gemini-antigravity-only"), AssistantSettings.geminiUsesAccountKey, AssistantSettings.antigravityModelsKey),
+        ]
+        for (accountOnly, usesAccount, listed) in cases {
+            let defaults = try defaults("\(#function).\(accountOnly.provider)")
+            defaults.set(true, forKey: usesAccount)
+            defaults.set(accountOnly.rawValue, forKey: listed)
+            let (session, line) = tracked(accountOnly, defaults)
+            await session.send("Hi")
+            let first = try #require(line())
+            #expect(first.sent("start").first?["model"] as? String == accountOnly.rawValue)
+            first.onMessage?(["type": "done"])
+            // To a key: the shown model moves to one the key's menu offers.
+            defaults.set(false, forKey: usesAccount)
+            session.followSettings()
+            let shown = session.model
+            #expect(shown != accountOnly)
+            // And back, before sending: the line matches the sign-in again, the shown model stays.
+            defaults.set(true, forKey: usesAccount)
+            session.followSettings()
+            #expect(session.model == shown)
+            #expect(session.entries.contains { $0.kind == .user && $0.text == "Hi" })
+            // The next message goes out on a new line, started on the model shown.
+            await session.send("Again")
+            let second = try #require(line())
+            #expect(second !== first && first.stopped)
+            #expect(second.sent("start").first?["model"] as? String == session.model.rawValue)
+        }
+    }
+
     // MARK: Signing in
 
     @Test func theSignInScriptMakesItsFolder() throws {
