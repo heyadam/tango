@@ -35,6 +35,8 @@ public final class AssistantSession: Identifiable {
         public var symbol = "wand.and.stars"
         /// What the assistant saw, when the action was a look at the prototype.
         public var picture: Data?
+        /// What an `edit_document` step changed, for Agent mode's interactive tool chips.
+        public var editSummary: EditSummary?
         public var changes: Changes?
         public var team: AgentTeam?
         /// Where the time of the answer went, on the answer's last entry.
@@ -52,6 +54,16 @@ public final class AssistantSession: Identifiable {
         /// Store revision when `after` was recorded, to short-circuit `canUndo` without
         /// deep-comparing whole documents on every SwiftUI body evaluation.
         public var afterRevision: Int? = nil
+        /// Structured diff of what this answer changed, for Agent mode's inline edit card.
+        public var summary: EditSummary? = nil
+    }
+
+    /// What changed since `before` (a whole document), itemized as the person sees it now:
+    /// inside the component they are editing, if any, with other components' changes counted.
+    /// Step and turn summaries both come from here, so their views and patches always match
+    /// what the summoned pane shows.
+    func editSummary(from before: PaperModel.Document) -> EditSummary {
+        EditSummary.diff(from: before, to: store.fullDocument, scopePath: store.scopePath, registry: store.registry)
     }
 
     /// A message waiting for the answer in progress to finish.
@@ -972,10 +984,15 @@ public final class AssistantSession: Identifiable {
                 return
             }
             let result: AssistantToolResult
+            var stepSummary: EditSummary?
             if name == "edit_document", let useId = message["useId"] as? String,
                let live = liveEdits.removeValue(forKey: useId) {
+                let stepBefore = live.startingSnapshot.wholeDocument
                 result = withOwnRefs {
                     finishLive(live, operations: input["operations"] as? [[String: Any]] ?? [], preview: input["preview"])
+                }
+                if !result.isError, stepBefore != store.fullDocument {
+                    stepSummary = editSummary(from: stepBefore)
                 }
                 lastAssistantDocument = store.fullDocument
             } else if name == "undo" || name == "redo" {
@@ -1000,6 +1017,7 @@ public final class AssistantSession: Identifiable {
                 if store.fullDocument != before {
                     if turnBefore == nil { turnBefore = before }
                     turnSteps += 1
+                    if !result.isError { stepSummary = editSummary(from: before) }
                 }
                 lastAssistantDocument = store.fullDocument
             }
@@ -1007,7 +1025,8 @@ public final class AssistantSession: Identifiable {
             if name != "get_document" || entries.last?.text != result.summary {
                 entries.append(Entry(
                     kind: result.isError ? .problem : .action, text: result.summary,
-                    symbol: Self.symbol(of: name), picture: result.images.last
+                    symbol: Self.symbol(of: name), picture: result.images.last,
+                    editSummary: stepSummary
                 ))
             }
             var answer: [String: Any] = ["type": "tool_result", "id": id, "text": result.text, "isError": result.isError]
@@ -1032,9 +1051,13 @@ public final class AssistantSession: Identifiable {
             finishedAnswers += 1
             status = ""
             if let before = turnBefore, before != store.fullDocument {
+                let summary = editSummary(from: before)
                 entries.append(Entry(
                     kind: .changes, text: turnSteps == 1 ? "Changed the prototype" : "Changed the prototype in \(turnSteps) steps",
-                    changes: Changes(steps: turnSteps, before: before, after: store.fullDocument, afterRevision: store.documentRevision)
+                    changes: Changes(
+                        steps: turnSteps, before: before, after: store.fullDocument,
+                        afterRevision: store.documentRevision, summary: summary
+                    )
                 ))
             }
             if let took = timing.finish(at: now()), let last = entries.indices.last,

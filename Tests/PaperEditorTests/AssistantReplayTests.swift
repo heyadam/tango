@@ -297,6 +297,35 @@ import PaperModel
         event(type, point.x, view.bounds.height - point.y)
     }
 
+    @Test func aPressThatPicksAViewSendsNoTouchAtAll() {
+        let store = playground()
+        store.setViewMode(.agent)
+        let view = viewer(store)
+        let at = Point2(x: 200, y: 200)
+        func commandMouse(_ type: NSEvent.EventType) -> NSEvent {
+            NSEvent.mouseEvent(
+                with: type, location: NSPoint(x: at.x, y: view.bounds.height - at.y), modifierFlags: [.command],
+                timestamp: 0, windowNumber: 0, context: nil, eventNumber: 0, clickCount: 1, pressure: 1
+            )!
+        }
+        // Command-Click in Agent mode references the Button; its drag and release are not touches.
+        view.mouseDown(with: commandMouse(.leftMouseDown))
+        #expect(view.isPressPicking)
+        #expect(store.assistantReferences.contains { $0.target == .view(store.document.screen.children[0].id) })
+        view.mouseDragged(with: commandMouse(.leftMouseDragged))
+        view.mouseUp(with: commandMouse(.leftMouseUp))
+        for _ in 0..<4 { view.advance(by: frame) }
+        #expect(!view.isPressPicking)
+        #expect(!output("interaction", "down", in: view, store).boolValue)
+        #expect(output("counter", "value", in: view, store).numberValue == 0)
+
+        // The next plain click is a touch again.
+        view.mouseDown(with: mouse(.leftMouseDown, at: at, in: view))
+        view.mouseUp(with: mouse(.leftMouseUp, at: at, in: view))
+        for _ in 0..<4 { view.advance(by: frame) }
+        #expect(output("counter", "value", in: view, store).numberValue == 1)
+    }
+
     @Test func aFingerLeftDownByTheStepsIsLiftedWhenTheReplayEnds() {
         let store = playground()
         let view = viewer(store)

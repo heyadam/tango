@@ -182,8 +182,111 @@ final class ViewerDeckView: NSView {
 
     func prototypeHeight(forContentWidth width: CGFloat) -> CGFloat { max((width - gaps) / max(shapes, 0.01), 1) }
 
+    // MARK: Grid
+
+    /// How many prototypes go in each row; nil puts them all in one. The docked stage sets it
+    /// from `bestGrid(in:)`, so a tall, narrow pane shows four variations two by two rather
+    /// than as a strip of small phones. The floating window keeps one row: it is sized by it.
+    var grid: Grid? {
+        didSet { if grid != oldValue { needsLayout = true } }
+    }
+
+    /// How many prototypes `grid` puts in a row; nil is one row of all of them.
+    var columns: Int? { grid?.columns }
+
+    /// A way to arrange the prototypes: so many to a row, each this tall.
+    struct Grid: Equatable {
+        var columns: Int
+        var prototypeHeight: CGFloat
+    }
+
+    /// `items` in rows of `columns`, the last row holding what is left.
+    static func rows<T>(_ items: [T], columns: Int) -> [[T]] {
+        let columns = max(min(columns, items.count), 1)
+        return stride(from: 0, to: items.count, by: columns).map { Array(items[$0..<min($0 + columns, items.count)]) }
+    }
+
+    /// The tallest every prototype can be when `shapes` sit in rows of `columns` inside
+    /// `size`, each row adding `chrome` (its captions and tools) to the prototype's height.
+    static func prototypeHeight(shapes: [CGFloat], columns: Int, in size: NSSize, chrome: CGFloat) -> CGFloat {
+        let rows = rows(shapes, columns: columns)
+        guard !rows.isEmpty else { return 1 }
+        let byWidth = rows.map { row in
+            (size.width - gap * CGFloat(row.count - 1)) / max(row.reduce(0, +), 0.01)
+        }.min() ?? 1
+        let byHeight = (size.height - gap * CGFloat(rows.count - 1)) / CGFloat(rows.count) - chrome
+        return max(min(byWidth, byHeight).rounded(.down), 1)
+    }
+
+    /// The column count that draws the prototypes largest in `size`. A tie keeps more to a
+    /// row, so a wide space still shows one row.
+    static func bestGrid(shapes: [CGFloat], in size: NSSize, chrome: CGFloat) -> Grid {
+        var best = Grid(columns: max(shapes.count, 1), prototypeHeight: 0)
+        for columns in stride(from: shapes.count, through: 1, by: -1) {
+            let height = prototypeHeight(shapes: shapes, columns: columns, in: size, chrome: chrome)
+            if height > best.prototypeHeight + 0.5 { best = Grid(columns: columns, prototypeHeight: height) }
+        }
+        return best
+    }
+
+    /// How large the prototypes are in rows of `columns`, each `height` tall.
+    static func contentSize(shapes: [CGFloat], columns: Int, prototypeHeight height: CGFloat, chrome: CGFloat) -> NSSize {
+        let rows = rows(shapes, columns: columns)
+        let width = rows.map { height * $0.reduce(0, +) + gap * CGFloat($0.count - 1) }.max() ?? 0
+        let tall = CGFloat(rows.count) * (height + chrome) + gap * CGFloat(max(rows.count - 1, 0))
+        // Up, not to the nearest: the grid is then laid out in this size at the very height
+        // it was chosen for, with no point lost to rounding.
+        return NSSize(width: width.rounded(.up), height: tall.rounded(.up))
+    }
+
+    func bestGrid(in size: NSSize) -> Grid {
+        Self.bestGrid(shapes: cells.map(\.shape), in: size, chrome: caption + bottomTools)
+    }
+
+    func contentSize(prototypeHeight height: CGFloat, columns: Int) -> NSSize {
+        Self.contentSize(shapes: cells.map(\.shape), columns: columns, prototypeHeight: height, chrome: caption + bottomTools)
+    }
+
+    /// The cells in rows of `columns`, each row centred, the whole centred in the bounds.
+    private func layoutGrid(_ grid: Grid) {
+        let chrome = caption + bottomTools
+        let columns = grid.columns
+        // The height the grid was chosen at, unless these bounds are smaller (a movie's frame
+        // held while the pane changed).
+        let height = min(
+            grid.prototypeHeight,
+            Self.prototypeHeight(shapes: cells.map(\.shape), columns: columns, in: bounds.size, chrome: chrome)
+        )
+        let rows = Self.rows(cells, columns: columns)
+        let rowHeight = height + chrome
+        let total = CGFloat(rows.count) * rowHeight + Self.gap * CGFloat(rows.count - 1)
+        var top = ((bounds.height + total) / 2).rounded()
+        var bottom = top
+        for row in rows {
+            let width = height * row.reduce(0) { $0 + $1.shape } + Self.gap * CGFloat(row.count - 1)
+            var x = (bounds.width - width) / 2
+            let y = (top - rowHeight).rounded()
+            for cell in row {
+                let left = x.rounded(), right = (x + height * cell.shape).rounded()
+                cell.frame = NSRect(x: left, y: y, width: max(right - left, 0), height: top - y)
+                x += height * cell.shape + Self.gap
+            }
+            bottom = y
+            top = y - Self.gap
+        }
+        if showsBottomTools {
+            // The handle sits on the bottom row's trays; every row's trays follow it.
+            let hit = ToolsResizeDivider.hitThickness
+            bottomDivider.frame = NSRect(x: 0, y: bottom + currentBottomToolsHeight - hit / 2, width: bounds.width, height: hit)
+        }
+    }
+
     override func layout() {
         super.layout()
+        if let grid, grid.columns < cells.count {
+            layoutGrid(grid)
+            return
+        }
         // Whatever size the row is given, each prototype gets its share of the width.
         let width = max(bounds.width - gaps, 0)
         let total = max(shapes, 0.01)
@@ -382,16 +485,26 @@ struct ViewerSlotCaption: View {
             if slot?.isWorking() == true {
                 ProgressView().controlSize(.mini)
             }
+            // The title gives way before the buttons: a narrow cell (a grid's) shows all of
+            // Apply and truncates the name, which the pointer still shows in full.
             Text(title)
                 .font(.caption.weight(.semibold))
                 .lineLimit(1)
+                .truncationMode(.tail)
                 .layoutPriority(1)
+                .help(title)
             if let status = slot?.status(), !status.isEmpty {
-                Text(status)
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
+                // Whole or not at all: squeezed beside the title in a narrow cell, a status
+                // was cut to a sliver of its first letter.
+                ViewThatFits(in: .horizontal) {
+                    Text(status)
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .fixedSize()
+                    Color.clear.frame(width: 0, height: 0)
+                }
+                .help(status)
             }
             Spacer(minLength: 0)
             if let action = slot?.action {
@@ -400,12 +513,14 @@ struct ViewerSlotCaption: View {
                     .controlSize(.mini)
                     .disabled(!action.isEnabled())
                     .help(action.help)
+                    .fixedSize()
             }
             if let close {
                 Button("Close", systemImage: "xmark") { close() }
                     .labelStyle(.iconOnly)
                     .buttonStyle(.borderless)
                     .controlSize(.small)
+                    .fixedSize()
                     .help("Take this prototype out of the Viewer. Its card in the chat shows it again.")
             }
         }

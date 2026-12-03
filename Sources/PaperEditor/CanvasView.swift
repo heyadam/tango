@@ -70,6 +70,8 @@ public final class CanvasView: NSView, NSTextFieldDelegate {
     private var chosenNodes: Set<NodeID> = []
     private var tool: CanvasTool = .select
     private var fitRequest = 0
+    private var focusRequest = 0
+    private var pendingFocusSelection = false
     /// The screen the Viewer is showing, marked on its title.
     private(set) var viewerScreen: LayerID?
     /// The screen the Viewer starts on, when it is not the first.
@@ -362,8 +364,8 @@ public final class CanvasView: NSView, NSTextFieldDelegate {
 
     func update(
         document: PaperModel.Document, selection: Set<LayerID>, selectedNodes: Set<NodeID> = [],
-        tool: CanvasTool, registryRevision: Int = 0, fitRequest: Int = 0, viewerScreen: LayerID? = nil, startScreen: LayerID? = nil,
-        openView: LayerID? = nil
+        tool: CanvasTool, registryRevision: Int = 0, fitRequest: Int = 0, focusRequest: Int = 0,
+        viewerScreen: LayerID? = nil, startScreen: LayerID? = nil, openView: LayerID? = nil
     ) {
         // Stepping into or out of a view dims and marks another level.
         if openView != self.shownOpenView {
@@ -416,8 +418,20 @@ public final class CanvasView: NSView, NSTextFieldDelegate {
         chosenNodes = selectedNodes
         self.tool = tool
         var fitted = false
-        if fitRequest != self.fitRequest {
+        if focusRequest != self.focusRequest {
+            self.focusRequest = focusRequest
+            // A fit asked for in the same step (opening the level the focus is on) is taken
+            // as done, so a later update does not fit the board over the focus.
             self.fitRequest = fitRequest
+            hasFitted = false
+            pendingFocusSelection = true
+            if bounds.width > 40, bounds.height > 40 {
+                zoomToSelection(keepReframingOnResize: true)
+                fitted = true
+            }
+        } else if fitRequest != self.fitRequest {
+            self.fitRequest = fitRequest
+            pendingFocusSelection = false
             fitted = fitBoard()
         } else if needsFit, bounds.width > 40, bounds.height > 40 {
             fitted = fitBoard()
@@ -484,9 +498,13 @@ public final class CanvasView: NSView, NSTextFieldDelegate {
             if bounds != redrawingBounds { needsLayout = true }
             return
         }
-        // Keep the board fitted while panes settle and resize, until the person takes
-        // over by panning or zooming.
+        // Keep the board (or scoped selection) fitted while panes settle and resize, until
+        // the person takes over by panning or zooming.
         if !hasFitted, bounds.width > 40, bounds.height > 40 {
+            if pendingFocusSelection {
+                zoomToSelection(keepReframingOnResize: true)
+                return
+            }
             _ = fitBoard()
         }
         redraw()
@@ -2075,19 +2093,44 @@ public final class CanvasView: NSView, NSTextFieldDelegate {
         cursor(for: hovered).set()
     }
 
+    /// Takes a focus request as already carried out, so it does not zoom when first shown.
+    func focusRequestIsDone(_ request: Int) { focusRequest = request }
+    /// Whether a focus is still being framed as the pane settles.
+    var isFocusPending: Bool { pendingFocusSelection }
+
     /// Fits what is selected in view, or the screen it is on when that is small: the way
     /// to look closely at one screen of many.
-    func zoomToSelection() {
+    func zoomToSelection(keepReframingOnResize: Bool = false) {
         let ids = selection.isEmpty ? [] : Array(selection)
         var box = ids.compactMap { boardRect(of: $0) }.reduce(CGRect.null) { $0.union($1) }
-        if box.isNull || (box.width < 80 && box.height < 80), let first = ids.first {
+        let tooSmallForSoloZoom = keepReframingOnResize
+            ? (box.width < 160 || box.height < 120)
+                // Framing what changed: the screen stands in for small views only when they
+                // are all on it, or the others would be left out of sight.
+                && Set(ids.map { frameIndex(of: $0) }).count == 1
+            : (box.width < 80 && box.height < 80)
+        if box.isNull || tooSmallForSoloZoom, let first = ids.first {
             box = board.frames[frameIndex(of: first)].rect
         }
         guard !box.isNull, box.width > 0, box.height > 0 else { return zoomToFit() }
-        hasFitted = true
-        let available = bounds.insetBy(dx: 48, dy: 48)
-        zoom = min(max(min(available.width / box.width, available.height / box.height, 4), 0.05), 16)
-        offset = CGPoint(x: bounds.midX - box.midX * zoom, y: bounds.midY - box.midY * zoom)
+        guard keepReframingOnResize else {
+            // Command-2: as close as 4x, in a 48-point margin.
+            hasFitted = true
+            pendingFocusSelection = false
+            let available = bounds.insetBy(dx: 48, dy: 48)
+            zoom = min(max(min(available.width / box.width, available.height / box.height, 4), 0.05), 16)
+            offset = CGPoint(x: bounds.midX - box.midX * zoom, y: bounds.midY - box.midY * zoom)
+            redraw()
+            return
+        }
+        // An Agent pane framing what changed: no closer than 1.25x, clear of its header bar.
+        let topClearance: CGFloat = 60
+        let availableWidth = bounds.width - 96
+        let availableHeight = bounds.height - topClearance - 48
+        guard availableWidth > 0, availableHeight > 0 else { return }
+        zoom = min(max(min(availableWidth / box.width, availableHeight / box.height, 1.25), 0.05), 16)
+        let centerY = topClearance + availableHeight / 2
+        offset = CGPoint(x: bounds.midX - box.midX * zoom, y: centerY - box.midY * zoom)
         redraw()
     }
 
@@ -2170,16 +2213,22 @@ struct CanvasRepresentable: NSViewRepresentable {
     /// redraws the Canvas too, as it does the Patch Editor.
     var registryRevision = 0
     var fitRequest = 0
+    var focusRequest = 0
+    /// Whether `focusRequest` is newer than the last fit (`DocumentStore.canvasFocusIsLatest`).
+    var focusIsLatest = true
 
     func makeNSView(context: Context) -> CanvasView {
-        CanvasView(store: store)
+        let view = CanvasView(store: store)
+        // A Canvas made afresh after a fit was asked for does not zoom to a focus from before it.
+        if !focusIsLatest { view.focusRequestIsDone(focusRequest) }
+        return view
     }
 
     func updateNSView(_ view: CanvasView, context: Context) {
         view.update(
             document: document, selection: selection, selectedNodes: selectedNodes, tool: tool,
-            registryRevision: registryRevision, fitRequest: fitRequest, viewerScreen: viewerScreen,
-            startScreen: startScreen, openView: openView
+            registryRevision: registryRevision, fitRequest: fitRequest, focusRequest: focusRequest,
+            viewerScreen: viewerScreen, startScreen: startScreen, openView: openView
         )
     }
 }

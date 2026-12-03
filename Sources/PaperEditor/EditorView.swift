@@ -64,12 +64,31 @@ public struct EditorView: View {
     @Bindable var store: DocumentStore
     @Environment(\.undoManager) private var undoManager
     @Environment(\.appearsActive) private var appearsActive
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var assistant: AssistantChats
+    /// Lazily owns the single live Viewer controller shared between floating and docked surfaces.
+    @State private var viewerSession = ViewerSession()
     private let fileURL: URL?
+    /// Whether the window takes back its saved mode and Viewer placements when it appears.
+    /// papertool sets them itself before showing the window, so it turns this off.
+    private let restoresWindowState: Bool
     /// What is installed on this Mac; a change there changes what this document's patches do.
     private let extensions: ExtensionStore
     @State private var extensionReview: ExtensionReview?
     @State private var dismissedOffers: Set<ExtensionStore.Offer> = []
+    /// Only fade workspace switches after the first mode change so initial window open is instant.
+    @State private var hasSwitchedMode = false
+    /// The window's mode and where each mode puts the Viewer, restored with the window
+    /// when the app opens again (window state, never saved in the document).
+    @SceneStorage("viewMode") private var savedViewMode: EditorViewMode = .design
+    @SceneStorage("designViewerPlacement") private var savedDesignPlacement: ViewerPlacement = .floating
+    @SceneStorage("agentViewerPlacement") private var savedAgentPlacement: ViewerPlacement = .docked
+    /// How wide each mode's right sidebar was last laid out. Given back as the column's ideal
+    /// width: an ideal that differs from the width the person dragged it to pulls the column
+    /// toward it, and springs it back, every time this body runs again (each step of a drag
+    /// on a design tool's slider), so the sidebar's contents jumped sideways.
+    @SceneStorage("designInspectorWidth") private var designInspectorWidth: Double = 300
+    @SceneStorage("agentInspectorWidth") private var agentInspectorWidth: Double = 390
 
     /// What an outside agent sees this document called.
     private var documentName: String {
@@ -86,10 +105,12 @@ public struct EditorView: View {
 
     /// `assistant` is given by `papertool`, to show conversations it has prepared.
     public init(
-        store: DocumentStore, fileURL: URL? = nil, assistant: AssistantChats? = nil, extensions: ExtensionStore = .shared
+        store: DocumentStore, fileURL: URL? = nil, assistant: AssistantChats? = nil, extensions: ExtensionStore = .shared,
+        restoresWindowState: Bool = true
     ) {
         self.store = store
         self.fileURL = fileURL
+        self.restoresWindowState = restoresWindowState
         self.extensions = extensions
         // Opus while the assistant is being tested; `.standard` leaves the choice to the account.
         _assistant = State(initialValue: assistant ?? AssistantChats(store: store, model: AssistantSettings.model(), fast: AssistantSettings.fast(), agents: AssistantSettings.agents()))
@@ -99,109 +120,200 @@ public struct EditorView: View {
         store.setRegistry(extensions.registry(carrying: store.carriedExtensions))
     }
 
+    private var sidebarVisibility: Binding<NavigationSplitViewVisibility> {
+        Binding(
+            get: {
+                let shown = store.viewMode == .design ? store.showsSidebar : store.showsAgentSidebar
+                return shown ? .all : .detailOnly
+            },
+            set: { visibility in
+                let shown = visibility != .detailOnly
+                if store.viewMode == .design {
+                    store.showsSidebar = shown
+                } else {
+                    store.showsAgentSidebar = shown
+                }
+            }
+        )
+    }
+
+    private var inspectorPresented: Binding<Bool> {
+        Binding(
+            get: { store.viewMode == .design ? store.showsInspector : store.showsAgentInspector },
+            set: { shown in
+                if store.viewMode == .design {
+                    store.showsInspector = shown
+                } else {
+                    store.showsAgentInspector = shown
+                }
+            }
+        )
+    }
+
     public var body: some View {
-        NavigationSplitView(columnVisibility: Binding(
-            get: { store.showsSidebar ? .all : .detailOnly },
-            set: { store.showsSidebar = $0 != .detailOnly }
-        )) {
-            // The views or the assistant, switched from the sidebar's part of the toolbar as
-            // Xcode switches its navigators. A ZStack, not a Group: a Group hands its modifiers
-            // to each branch, so the column width would be set twice and each side would keep
-            // its own width, snapping between the two on every switch. One container, one width.
+        // One root NavigationSplitView for both Design and Agent modes so macOS preserves the
+        // full-height sidebar safe-area inset under the traffic lights and the unified toolbar
+        // tracking separator cleanly across every mode switch.
+        NavigationSplitView(columnVisibility: sidebarVisibility) {
+            // A ZStack, not a Group: a Group hands its modifiers to each branch, so the column
+            // width would be set twice and each side would keep its own width.
             ZStack {
-                switch store.sidebarMode {
-                case .views: LayerSidebar(store: store)
-                case .assistant: AssistantView(chats: assistant)
+                switch store.viewMode {
+                case .design:
+                    switch store.sidebarMode {
+                    case .views: LayerSidebar(store: store)
+                    case .assistant: AssistantView(chats: assistant)
+                    }
+                case .agent:
+                    AgentChatSidebar(chats: assistant)
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .navigationSplitViewColumnWidth(min: 240, ideal: 300, max: 520)
             .toolbar {
-                ToolbarItem {
-                    Picker("Sidebar", selection: $store.sidebarSwitch) {
-                        Label("Views", systemImage: "square.3.layers.3d").tag(SidebarMode?.some(.views))
-                        Label("Agent", systemImage: "sparkles").tag(SidebarMode?.some(.assistant))
-                    }
-                    .pickerStyle(.segmented)
-                    .labelStyle(.iconOnly)
-                    .overlay(alignment: .topTrailing) {
-                        if store.sidebarMode == .views, assistant.working > 0 || assistant.hasAnyUnseenAnswer {
-                            Circle()
-                                .fill(Color.accentColor)
-                                .frame(width: 6, height: 6)
-                                .offset(x: -2, y: 2)
-                                .allowsHitTesting(false)
+                if store.viewMode == .design {
+                    ToolbarItem {
+                        Picker("Sidebar", selection: $store.sidebarSwitch) {
+                            Label("Views", systemImage: "square.3.layers.3d").tag(SidebarMode?.some(.views))
+                            Label("Agent", systemImage: "sparkles").tag(SidebarMode?.some(.assistant))
                         }
-                    }
-                    .help("Show the views or the agent (Option-Command-A)")
-                }
-                // One contextual button after the switch in either mode so the segmented control
-                // stays anchored in place when switching between Views and Assistant.
-                ToolbarItem {
-                    switch store.sidebarMode {
-                    case .views:
-                        Button("Group", systemImage: "folder.badge.plus") {
-                            store.groupSelectedLayers()
+                        .pickerStyle(.segmented)
+                        .labelStyle(.iconOnly)
+                        .overlay(alignment: .topTrailing) {
+                            if store.sidebarMode == .views, assistant.working > 0 || assistant.hasAnyUnseenAnswer {
+                                Circle()
+                                    .fill(Color.accentColor)
+                                    .frame(width: 6, height: 6)
+                                    .offset(x: -2, y: 2)
+                                    .allowsHitTesting(false)
+                            }
                         }
-                        .disabled(store.selectedLayers.subtracting([store.document.screen.id]).isEmpty || store.selectionHasScreen)
-                        .help("Put the selected views in a new view (Command-G)")
-                    case .assistant:
-                        Button("New Chat", systemImage: "square.and.pencil") { assistant.newChat() }
-                            .disabled(assistant.current.isEmpty)
-                            .help("Start another chat (Option-Command-N). The others keep going, and the document keeps every change.")
+                        .help("Show the views or the agent (Option-Command-A)")
+                    }
+                    // One contextual button after the switch in either mode so the segmented control
+                    // stays anchored in place when switching between Views and Assistant.
+                    ToolbarItem {
+                        switch store.sidebarMode {
+                        case .views:
+                            Button("Group", systemImage: "folder.badge.plus") {
+                                store.groupSelectedLayers()
+                            }
+                            .disabled(store.selectedLayers.subtracting([store.document.screen.id]).isEmpty || store.selectionHasScreen)
+                            .help("Put the selected views in a new view (Command-G)")
+                        case .assistant:
+                            Button("New Chat", systemImage: "square.and.pencil") { assistant.newChat() }
+                                .disabled(assistant.current.isEmpty)
+                                .help("Start another chat (Option-Command-N). The others keep going, and the document keeps every change.")
+                        }
                     }
                 }
             }
         } detail: {
             VStack(spacing: 0) {
-            // What the document needs that this Mac lacks, said once above the graph.
-            ExtensionOffers(
-                store: store, extensions: extensions, dismissed: $dismissedOffers, review: $extensionReview
-            )
-            // The patch graph, with the canvas above it when it is shown. Each surface reads
-            // what it shows in a view of its own, so a change one of them does not show (a
-            // drag on the Canvas, a selection) does not build this whole window again.
-            VSplitView {
-                if store.showsCanvas {
-                    CanvasPane(store: store)
-                        .surfaceLabel("Canvas", symbol: "rectangle.dashed")
-                        .frame(minWidth: 320, maxWidth: .infinity, minHeight: 160, idealHeight: 380, maxHeight: .infinity)
-                }
+                // What the document needs that this Mac lacks, said once above the workspace.
+                ExtensionOffers(
+                    store: store, extensions: extensions, dismissed: $dismissedOffers, review: $extensionReview
+                )
+                ZStack {
+                    switch store.viewMode {
+                    case .design:
+                        // The patch graph, with the canvas above it when it is shown, and
+                        // the docked Viewer alongside both when attached in Design mode.
+                        HSplitView {
+                            VSplitView {
+                                if store.showsCanvas {
+                                    CanvasPane(store: store)
+                                        .surfaceLabel("Canvas", symbol: "rectangle.dashed")
+                                        .frame(minWidth: 320, maxWidth: .infinity, minHeight: 160, idealHeight: 380, maxHeight: .infinity)
+                                }
 
-                PatchPane(store: store)
-                    .surfaceLabel(store.showsCanvas ? "Patches" : "", symbol: "point.3.connected.trianglepath.dotted")
-                    .frame(minWidth: 320, maxWidth: .infinity, minHeight: 160, idealHeight: 420, maxHeight: .infinity)
+                                PatchPane(store: store)
+                                    .surfaceLabel(store.showsCanvas ? "Patches" : "", symbol: "point.3.connected.trianglepath.dotted")
+                                    .frame(minWidth: 320, maxWidth: .infinity, minHeight: 160, idealHeight: 420, maxHeight: .infinity)
 
-                // A shader's code stays open here while the Viewer runs it.
-                if let id = store.editingShader, store.document.layer(id)?.shader != nil {
-                    ShaderEditorPane(store: store, layerID: id)
-                        .frame(minWidth: 320, maxWidth: .infinity, minHeight: 160, idealHeight: 320, maxHeight: .infinity)
+                                // A shader's code stays open here while the Viewer runs it.
+                                if let id = store.editingShader, store.document.layer(id)?.shader != nil {
+                                    ShaderEditorPane(store: store, layerID: id)
+                                        .frame(minWidth: 320, maxWidth: .infinity, minHeight: 160, idealHeight: 320, maxHeight: .infinity)
+                                }
+                            }
+                            .frame(minWidth: 360, maxWidth: .infinity, maxHeight: .infinity)
+
+                            if store.showsViewer, store.designViewerPlacement == .docked {
+                                DockedViewerPane(store: store, session: viewerSession, extensions: extensions)
+                                    .frame(minWidth: 260, idealWidth: 360, maxWidth: 680, maxHeight: .infinity)
+                            }
+                        }
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .modifier(ModeFadeIn(enabled: hasSwitchedMode && !reduceMotion))
+                    case .agent:
+                        // Chat-first workspace: conversation on the left, optional summoned
+                        // Canvas or Patches pane beside it, and the segmented right sidebar
+                        // (Viewer | Inspector | Views) in the window's `.inspector` column.
+                        HSplitView {
+                            AgentChatSurface(store: store, chats: assistant)
+                                .frame(minWidth: 360, maxWidth: .infinity, maxHeight: .infinity)
+
+                            if store.agentPane != nil {
+                                AgentWorkspacePane(store: store)
+                                    .frame(minWidth: 340, idealWidth: 480, maxWidth: .infinity, maxHeight: .infinity)
+                            }
+                        }
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .modifier(ModeFadeIn(enabled: !reduceMotion))
+                    }
                 }
             }
-            // The Viewer is a window of its own, floating over this one.
-            .background(ViewerPane(store: store, extensions: extensions, coveredBySheet: extensionReview != nil))
-            // A paired iPhone gets what the Viewer gets.
+            // The single live Viewer controller sits outside the mode switch so moving between
+            // Design and Agent — or attaching and detaching — never restarts the prototype.
+            .background(ViewerPane(
+                store: store, session: viewerSession, extensions: extensions, coveredBySheet: extensionReview != nil
+            ))
+            // A paired iPhone gets what the Viewer gets in both modes.
             .background(DeviceLinkBridge(
                 store: store, name: documentName, fileURL: fileURL, link: .shared
             ))
-            }
             .overlay(alignment: .topTrailing) {
                 AgentActivityBadge(service: AgentService.shared)
             }
             .overlay(alignment: .bottom) {
-                if store.showsQuickPrompt {
+                if store.viewMode == .design, store.showsQuickPrompt {
                     QuickPromptHUD(store: store, chats: assistant)
                         .padding(.horizontal, 16)
                         .padding(.bottom, 16)
                         .transition(.move(edge: .bottom).combined(with: .opacity))
                 }
             }
-            .animation(.snappy(duration: 0.2), value: store.showsQuickPrompt)
-            .animation(.snappy(duration: 0.2), value: AgentService.shared.activeTool != nil)
+            .animation(reduceMotion ? nil : .snappy(duration: 0.2), value: store.showsQuickPrompt)
+            .animation(reduceMotion ? nil : .snappy(duration: 0.2), value: AgentService.shared.activeTool != nil)
         }
-        .inspector(isPresented: $store.showsInspector) {
-            InspectorView(store: store)
-                .inspectorColumnWidth(min: 260, ideal: 300, max: 440)
+        .inspector(isPresented: inspectorPresented) {
+            ZStack {
+                switch store.viewMode {
+                case .design:
+                    InspectorView(store: store)
+                case .agent:
+                    AgentRightSidebar(
+                        store: store,
+                        session: viewerSession,
+                        extensions: extensions,
+                        viewerSymbol: viewerSymbol
+                    )
+                }
+            }
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width in
+                guard width > 0 else { return }
+                let width = Double(width.rounded())
+                switch store.viewMode {
+                case .design: if designInspectorWidth != width { designInspectorWidth = width }
+                case .agent: if agentInspectorWidth != width { agentInspectorWidth = width }
+                }
+            }
+            .inspectorColumnWidth(
+                min: store.viewMode == .design ? 260 : 300,
+                ideal: store.viewMode == .design ? designInspectorWidth : agentInspectorWidth,
+                max: store.viewMode == .design ? 440 : 620
+            )
         }
         .sheet(item: $extensionReview) { review in
             ExtensionReviewSheet(review: review, extensions: extensions)
@@ -214,11 +326,10 @@ public struct EditorView: View {
             (store.scope.flatMap { store.fullDocument.component($0) }.map { ["Editing \($0.name)"] } ?? [])
                 + (store.openView != nil ? [store.openPath.map(\.name).joined(separator: " › ")] : [])
         ).joined(separator: ": "))
-        // Laid out with clear functional groups: insert beside the title, workspace controls
-        // and prototype playback separated in the middle, and the Inspector on the trailing edge.
-        // The sidebar's switch stays in the sidebar's own toolbar.
+        // Window toolbar: the view mode switcher (IDE | Agents) sits at the trailing edge, just
+        // before the right sidebar's button; mode-specific editing tools sit in the principal island.
         .toolbar {
-            // Going back out of a view is in the sidebar, above the outline.
+            // Going back out of a component is always available in both modes.
             if store.scope != nil, store.openView == nil {
                 ToolbarItem(placement: .navigation) {
                     Button("Done", systemImage: "chevron.backward") { store.exitComponent() }
@@ -227,33 +338,61 @@ public struct EditorView: View {
                         .help("Finish editing this component (Command-Escape)")
                 }
             }
-            ToolbarItem(placement: .navigation) {
-                InsertMenu(store: store)
-            }
-            if store.showsCanvas {
-                ToolbarItem(placement: .principal) {
-                    Picker("Tool", selection: $store.tool) {
-                        Label("Select", systemImage: "cursorarrow").tag(CanvasTool.select)
-                        Label("View", systemImage: "rectangle").tag(CanvasTool.view)
-                        Label("Ellipse", systemImage: "circle").tag(CanvasTool.ellipse)
-                        Label("Text", systemImage: "textformat").tag(CanvasTool.text)
+            if store.viewMode == .design {
+                ToolbarItem(placement: .navigation) {
+                    InsertMenu(store: store)
+                }
+            } else {
+                ToolbarItem(placement: .navigation) {
+                    Button("New Chat", systemImage: "square.and.pencil") {
+                        assistant.newChat()
+                        store.requestAssistantFocus()
                     }
-                    .pickerStyle(.segmented)
-                    .labelStyle(.iconOnly)
-                    .help("Canvas tool: Select (V), View (R), Ellipse (O), Text (T)")
+                    .disabled(assistant.current.isEmpty)
+                    .help("Start another chat (Option-Command-N). The document keeps every change.")
+                }
+            }
+            if store.viewMode == .design {
+                if store.showsCanvas {
+                    ToolbarItem(placement: .principal) {
+                        Picker("Tool", selection: $store.tool) {
+                            Label("Select", systemImage: "cursorarrow").tag(CanvasTool.select)
+                            Label("View", systemImage: "rectangle").tag(CanvasTool.view)
+                            Label("Ellipse", systemImage: "circle").tag(CanvasTool.ellipse)
+                            Label("Text", systemImage: "textformat").tag(CanvasTool.text)
+                        }
+                        .pickerStyle(.segmented)
+                        .labelStyle(.iconOnly)
+                        .help("Canvas tool: Select (V), View (R), Ellipse (O), Text (T)")
+                    }
+                    ToolbarSpacer(.fixed, placement: .principal)
+                }
+                ToolbarItemGroup(placement: .principal) {
+                    Toggle("Canvas", systemImage: "rectangle.dashed", isOn: $store.showsCanvas)
+                        .help("Show or hide the canvas: every screen side by side, to arrange views and draw flows between screens (Option-Command-C)")
+                    Button("Fit", systemImage: "arrow.up.left.and.arrow.down.right") {
+                        store.requestFitPatches()
+                        store.requestFitCanvas()
+                    }
+                    .help("Fit the whole graph, and every screen on the canvas, in view")
+                }
+                ToolbarSpacer(.fixed, placement: .principal)
+            } else {
+                ToolbarItem(placement: .principal) {
+                    Toggle("Canvas", systemImage: "rectangle.dashed", isOn: Binding(
+                        get: { store.agentPane != nil },
+                        set: { shown in
+                            if shown {
+                                store.setAgentPaneSurface(.canvas)
+                            } else {
+                                store.dismissAgentPane()
+                            }
+                        }
+                    ))
+                    .help("Show or hide the Canvas and Patch Editor pane beside the chat (Option-Command-C)")
                 }
                 ToolbarSpacer(.fixed, placement: .principal)
             }
-            ToolbarItemGroup(placement: .principal) {
-                Toggle("Canvas", systemImage: "rectangle.dashed", isOn: $store.showsCanvas)
-                    .help("Show or hide the canvas: every screen side by side, to arrange views and draw flows between screens (Option-Command-C)")
-                Button("Fit", systemImage: "arrow.up.left.and.arrow.down.right") {
-                    store.requestFitPatches()
-                    store.requestFitCanvas()
-                }
-                .help("Fit the whole graph, and every screen on the canvas, in view")
-            }
-            ToolbarSpacer(.fixed, placement: .principal)
             // The screen is sized for a device; a component's root is not a screen.
             if store.scope == nil {
                 ToolbarItem(placement: .principal) {
@@ -261,8 +400,11 @@ public struct EditorView: View {
                 }
             }
             ToolbarItemGroup(placement: .principal) {
-                Toggle("Viewer", systemImage: viewerSymbol, isOn: $store.showsViewer)
-                    .help("Show or hide the Viewer window (Option-Command-V)")
+                Toggle("Viewer", systemImage: viewerSymbol, isOn: Binding(
+                    get: { store.isViewerVisible },
+                    set: { store.setViewerVisible($0) }
+                ))
+                .help("Show or hide the Viewer (Option-Command-V)")
                 if ToolsPanelView.hasAnyControls(store) {
                     Toggle("Tools", systemImage: "slider.horizontal.3", isOn: $store.showsTools)
                         .help("Show or hide the design tools in the Viewer")
@@ -277,8 +419,39 @@ public struct EditorView: View {
                 DeviceLinkButton(link: .shared)
             }
             ToolbarItem(placement: .primaryAction) {
-                Toggle("Inspector", systemImage: "sidebar.trailing", isOn: $store.showsInspector)
-                    .help("Show or hide the Inspector")
+                Picker("View Mode", selection: Binding(
+                    get: { store.viewMode },
+                    set: { store.setViewMode($0) }
+                )) {
+                    Text("IDE").tag(EditorViewMode.design)
+                    Text("Agents").tag(EditorViewMode.agent)
+                }
+                .pickerStyle(.segmented)
+                .overlay(alignment: .topTrailing) {
+                    if store.viewMode == .design, assistant.working > 0 || assistant.hasAnyUnseenAnswer {
+                        Circle()
+                            .fill(Color.accentColor)
+                            .frame(width: 6, height: 6)
+                            .offset(x: -3, y: 3)
+                            .allowsHitTesting(false)
+                    }
+                }
+                .disabled(!store.canSwitchViewMode)
+                .help(store.canSwitchViewMode
+                    ? "Switch between IDE (Option-Command-1) and Agents (Option-Command-2)"
+                    : "Finish recording to switch modes: the movie keeps the Viewer where it began")
+            }
+            ToolbarSpacer(.fixed, placement: .primaryAction)
+            if store.viewMode == .design {
+                ToolbarItem(placement: .primaryAction) {
+                    Toggle("Inspector", systemImage: "sidebar.trailing", isOn: $store.showsInspector)
+                        .help("Show or hide the Inspector")
+                }
+            } else {
+                ToolbarItem(placement: .primaryAction) {
+                    Toggle("Sidebar", systemImage: "sidebar.trailing", isOn: $store.showsAgentInspector)
+                        .help("Show or hide the right sidebar (Viewer, Inspector, and Views)")
+                }
             }
         }
         .sheet(isPresented: Binding(
@@ -294,11 +467,17 @@ public struct EditorView: View {
         }
         .onAppear {
             store.undoManager = undoManager
+            if restoresWindowState {
+                store.restoreWindowState(
+                    viewMode: savedViewMode, designPlacement: savedDesignPlacement, agentPlacement: savedAgentPlacement
+                )
+            }
             OpenDocuments.shared.open(store, name: documentName)
             if appearsActive { OpenDocuments.shared.bringToFront(store) }
             // A prototype of several screens is opened where they can be seen side by side,
             // without changing what other windows open with.
             if !store.screens.isEmpty { store.showCanvasForThisDocument() }
+            if assistant.chats.count > 1 { store.showsAgentSidebar = true }
             if let launch = WelcomePromptLaunch.shared.consume(for: store) {
                 assistant.setModel(launch.model)
                 store.sidebarMode = .assistant
@@ -314,6 +493,13 @@ public struct EditorView: View {
             OpenDocuments.shared.close(store)
             assistant.closeAll()
         })
+        .onChange(of: store.viewMode) { _, mode in
+            // Restoring the window's mode as it opens is not a switch to fade.
+            if mode != savedViewMode { hasSwitchedMode = true }
+            savedViewMode = mode
+        }
+        .onChange(of: store.designViewerPlacement) { _, placement in savedDesignPlacement = placement }
+        .onChange(of: store.agentViewerPlacement) { _, placement in savedAgentPlacement = placement }
         .onChange(of: documentName) { _, name in OpenDocuments.shared.open(store, name: name) }
         .onChange(of: appearsActive) { _, active in
             if active { OpenDocuments.shared.bringToFront(store) }
@@ -324,24 +510,51 @@ public struct EditorView: View {
     }
 }
 
+/// Pure opacity fade on appear so AppKit split views and `NSViewRepresentable`s mount at
+/// their full bounds immediately instead of animating frames out from the top-left corner.
+private struct ModeFadeIn: ViewModifier {
+    let enabled: Bool
+    @State private var visible = false
+
+    func body(content: Content) -> some View {
+        content
+            .opacity(!enabled || visible ? 1 : 0)
+            .onAppear {
+                guard enabled else {
+                    visible = true
+                    return
+                }
+                withAnimation(.easeOut(duration: 0.16)) {
+                    visible = true
+                }
+            }
+    }
+}
+
 /// The Canvas, reading what it shows itself so that the window around it is not built again
 /// for it.
-private struct CanvasPane: View {
+struct CanvasPane: View {
     let store: DocumentStore
+    var focusRequest: Int = 0
+    var focusIsLatest = true
 
     var body: some View {
         CanvasRepresentable(
             store: store, document: store.document, selection: store.selectedLayers,
             selectedNodes: store.selectedNodes, tool: store.tool, openView: store.openView,
             viewerScreen: store.showsViewer ? store.viewerScreen : nil, startScreen: store.previewScreen,
-            registryRevision: store.registryRevision, fitRequest: store.canvasFitRequest
+            registryRevision: store.registryRevision, fitRequest: store.canvasFitRequest,
+            focusRequest: focusRequest, focusIsLatest: focusIsLatest
         )
     }
 }
 
 /// The patch graph, reading what it shows itself.
-private struct PatchPane: View {
+struct PatchPane: View {
     let store: DocumentStore
+    var focusRequest: Int = 0
+    var focusNodes: Set<NodeID> = []
+    var focusIsLatest = true
 
     var body: some View {
         PatchEditorRepresentable(
@@ -353,36 +566,46 @@ private struct PatchPane: View {
             components: store.document.components,
             libraryRequest: store.libraryRequest,
             fitRequest: store.fitRequest,
+            focusRequest: focusRequest,
+            focusNodes: focusNodes,
+            focusIsLatest: focusIsLatest,
             registryRevision: store.registryRevision,
             highlight: store.toolHighlight
         )
     }
 }
 
-/// The Viewer's window, fed what it runs.
+/// The Viewer controller bridge, fed what the prototype runs and whether it is docked or floating.
 private struct ViewerPane: View {
     let store: DocumentStore
+    let session: ViewerSession
     let extensions: ExtensionStore
-    /// A sheet is up that the floating Viewer would cover.
+    /// A sheet is up that a floating Viewer would cover.
     var coveredBySheet = false
 
     var body: some View {
+        let docked = store.isViewerDocked
+        // A floating Viewer steps aside for sheets so it never covers them; a docked Viewer
+        // sits naturally inside the document window underneath any presented sheet.
+        let covered = !docked && (store.editingScript != nil || coveredBySheet)
         ViewerWindowBridge(
-            store: store, document: store.runtimeDocument,
+            store: store,
+            session: session,
+            document: store.runtimeDocument,
             restartToken: store.restartToken,
-            // The Viewer floats above everything, so it steps aside for the script editor.
-            // and for an extension's review sheet.
-            shown: store.showsViewer && store.editingScript == nil && !coveredBySheet,
+            shown: store.showsViewer && !covered,
             slots: store.viewerDeck.slots,
             keys: extensions.keys,
             tools: store.showsTools && ToolsPanelView.hasAnyControls(store),
-            highlight: store.toolHighlight?.layers ?? []
+            highlight: store.toolHighlight?.layers ?? [],
+            docked: docked,
+            dockVisible: store.isViewerVisibleInDock
         )
     }
 }
 
 /// What the document needs that this Mac lacks, said once above the graph.
-private struct ExtensionOffers: View {
+struct ExtensionOffers: View {
     let store: DocumentStore
     let extensions: ExtensionStore
     @Binding var dismissed: Set<ExtensionStore.Offer>
@@ -644,25 +867,62 @@ struct EditorCommands: Commands {
                 .help("Copy what changed since the starting point, to paste into a coding agent")
         }
         CommandGroup(after: .sidebar) {
-            Button(store?.showsCanvas == true ? "Hide Canvas" : "Show Canvas") { store?.showsCanvas.toggle() }
-                .keyboardShortcut("c", modifiers: [.command, .option])
-                .disabled(store == nil)
+            Toggle("IDE", isOn: Binding(
+                get: { store?.viewMode == .design },
+                set: { if $0 { store?.setViewMode(.design) } }
+            ))
+            .keyboardShortcut("1", modifiers: [.command, .option])
+            .disabled(store?.canSwitchViewMode != true)
+            Toggle("Agents", isOn: Binding(
+                get: { store?.viewMode == .agent },
+                set: { if $0 { store?.setViewMode(.agent) } }
+            ))
+            .keyboardShortcut("2", modifiers: [.command, .option])
+            .disabled(store?.canSwitchViewMode != true)
+            Divider()
+            Button(canvasCommandTitle) {
+                guard let store else { return }
+                if store.viewMode == .agent {
+                    if store.agentPane?.surface == .canvas {
+                        store.dismissAgentPane()
+                    } else {
+                        store.setAgentPaneSurface(.canvas)
+                    }
+                } else {
+                    store.showsCanvas.toggle()
+                }
+            }
+            .keyboardShortcut("c", modifiers: [.command, .option])
+            .disabled(store == nil)
             Button(store?.showsSidebar == true && store?.sidebarMode == .assistant ? "Show Views" : "Show Agent") {
                 store?.toggleAssistant()
             }
             .keyboardShortcut("a", modifiers: [.command, .option])
+            .disabled(store == nil || store?.viewMode == .agent)
+            Button("Quick Prompt…") {
+                guard let store else { return }
+                if store.viewMode == .agent {
+                    store.requestAssistantFocus()
+                } else {
+                    store.showsQuickPrompt.toggle()
+                }
+            }
+            .keyboardShortcut("k", modifiers: .command)
             .disabled(store == nil)
-            Button("Quick Prompt…") { store?.showsQuickPrompt.toggle() }
-                .keyboardShortcut("k", modifiers: .command)
-                .disabled(store == nil)
             Button("Add Selection to Agent") { store?.addToAssistant() }
                 .keyboardShortcut("l", modifiers: .command)
                 .disabled(store?.selectedNodes.isEmpty != false)
+            Button("Stop Agent") { chats?.current.stop() }
+                .keyboardShortcut(".", modifiers: .command)
+                .disabled(chats?.current.isWorking != true)
             Divider()
             Button("New Chat") {
                 chats?.newChat()
-                store?.sidebarMode = .assistant
-                store?.showsSidebar = true
+                if store?.viewMode == .design {
+                    store?.sidebarMode = .assistant
+                    store?.showsSidebar = true
+                }
+                store?.requestAssistantFocus()
             }
             .keyboardShortcut("n", modifiers: [.command, .option])
             .disabled(chats == nil)
@@ -765,19 +1025,26 @@ struct EditorCommands: Commands {
                 .keyboardShortcut("e", modifiers: [.command, .shift])
                 .disabled(selectedShader == nil)
             Divider()
-            Button("Show All Patches") { store?.requestFitPatches() }
+            Button("Show All Patches") { store?.showAllPatches() }
                 .disabled(store == nil)
         }
         CommandMenu("Prototype") {
             Button("Restart") { store?.restartPrototype() }
                 .keyboardShortcut("r", modifiers: .command)
                 .disabled(store == nil)
-            Button(store?.showsViewer == false ? "Show Viewer" : "Hide Viewer") { store?.showsViewer.toggle() }
-                .keyboardShortcut("v", modifiers: [.command, .option])
-                .disabled(store == nil)
+            Button(store?.isViewerVisible == false ? "Show Viewer" : "Hide Viewer") {
+                store?.setViewerVisible(!(store?.isViewerVisible ?? false))
+            }
+            .keyboardShortcut("v", modifiers: [.command, .option])
+            .disabled(store == nil)
+            Button(store?.isViewerDocked == true ? "Detach Viewer to Window" : "Attach Viewer to Sidebar") {
+                store?.toggleViewerPlacement()
+            }
+            .keyboardShortcut("v", modifiers: [.command, .option, .shift])
+            .disabled(store == nil || store?.isRecording == true)
             Button(store?.showsTools == false ? "Show Tools" : "Hide Tools") {
                 store?.showsTools.toggle()
-                if store?.showsTools == true { store?.showsViewer = true }
+                if store?.showsTools == true { store?.setViewerVisible(true) }
             }
             .disabled(store.map { !ToolsPanelView.hasAnyControls($0) } ?? true)
             Divider()
@@ -791,6 +1058,14 @@ struct EditorCommands: Commands {
     private var selectedShader: LayerID? {
         guard let store, let layer = store.selectedLayer, layer.shader != nil else { return nil }
         return layer.id
+    }
+
+    private var canvasCommandTitle: String {
+        guard let store else { return "Show Canvas" }
+        if store.viewMode == .agent {
+            return store.agentPane?.surface == .canvas ? "Hide Canvas Pane" : "Show Canvas Pane"
+        }
+        return store.showsCanvas ? "Hide Canvas" : "Show Canvas"
     }
 
     /// The selected patch, when it is a single JavaScript patch.

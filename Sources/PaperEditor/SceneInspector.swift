@@ -209,7 +209,7 @@ struct SceneInputRow: View {
         } label: {
             Button {
                 if isDriven, let patch {
-                    store.show(patch.id)
+                    store.revealInGraph(patch.id)
                 } else {
                     store.setScenePort(key.port, of: layer.id, shown: !isShown)
                 }

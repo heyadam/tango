@@ -27,6 +27,124 @@ public enum SidebarMode: Sendable, Hashable {
     case assistant
 }
 
+/// The editor window's primary layout: Design (outline, graph/canvas, inspector, sidebar agent)
+/// or Agent (chat-first workspace with inline edit cards and a summoned canvas/patch pane).
+/// Per-window UI state only — never saved in the document.
+public enum EditorViewMode: String, CaseIterable, Identifiable, Sendable, Hashable {
+    case design
+    case agent
+
+    public var id: Self { self }
+
+    public var title: String {
+        switch self {
+        case .design: "IDE"
+        case .agent: "Agents"
+        }
+    }
+
+    public var symbol: String {
+        switch self {
+        case .design: "square.3.layers.3d"
+        case .agent: "sparkles"
+        }
+    }
+}
+
+/// Where the Viewer is presented: attached inside the editor window, or detached as an
+/// independent floating panel. Per-window UI state only — never saved in the document.
+public enum ViewerPlacement: String, CaseIterable, Identifiable, Sendable, Hashable {
+    case floating
+    case docked
+
+    public var id: Self { self }
+}
+
+/// Which utility panel is shown in Agent mode's trailing `.inspector` sidebar.
+public enum AgentSidebarTab: String, CaseIterable, Identifiable, Sendable, Hashable {
+    case viewer
+    case inspector
+    case views
+
+    public var id: Self { self }
+
+    public var title: String {
+        switch self {
+        case .viewer: "Viewer"
+        case .inspector: "Inspector"
+        case .views: "Views"
+        }
+    }
+
+    public var symbol: String {
+        switch self {
+        case .viewer: "iphone"
+        case .inspector: "slider.horizontal.3"
+        case .views: "square.3.layers.3d"
+        }
+    }
+}
+
+/// Which real editor surface is summoned beside the chat in Agent mode.
+public enum AgentSurface: String, CaseIterable, Identifiable, Sendable, Hashable {
+    case canvas
+    case patches
+
+    public var id: Self { self }
+
+    public var title: String {
+        switch self {
+        case .canvas: "Canvas"
+        case .patches: "Patches"
+        }
+    }
+
+    public var symbol: String {
+        switch self {
+        case .canvas: "rectangle.dashed"
+        case .patches: "point.3.connected.trianglepath.dotted"
+        }
+    }
+}
+
+/// The summoned editor pane shown beside the chat in Agent mode, scoped to a specific
+/// agent edit or selection.
+public struct AgentPane: Equatable, Sendable {
+    public var surface: AgentSurface
+    /// Concise caption describing what the pane is scoped to.
+    public var title: String
+    /// The transcript entry that summoned this pane, so its inline card can highlight as active
+    /// and toggle-dismiss on a second click.
+    public var sourceEntryID: UUID?
+    /// Views touched by the edit, used to frame and select in Canvas.
+    public var layerIDs: Set<LayerID>
+    /// Patches (and view patches) touched by the edit, used to frame and select in Patch Editor.
+    public var nodeIDs: Set<NodeID>
+    /// Container level (`openView`) where the edit landed, if nested inside a view.
+    public var level: LayerID?
+    /// The components the ids live inside (`DocumentStore.scopePath`), entered or left when the
+    /// pane is summoned; nil keeps whatever is being edited.
+    public var scopePath: [ComponentID]?
+
+    public init(
+        surface: AgentSurface,
+        title: String,
+        sourceEntryID: UUID? = nil,
+        layerIDs: Set<LayerID> = [],
+        nodeIDs: Set<NodeID> = [],
+        level: LayerID? = nil,
+        scopePath: [ComponentID]? = nil
+    ) {
+        self.surface = surface
+        self.title = title
+        self.sourceEntryID = sourceEntryID
+        self.layerIDs = layerIDs
+        self.nodeIDs = nodeIDs
+        self.level = level
+        self.scopePath = scopePath
+    }
+}
+
 /// The single owner of an open document. Every edit goes through `apply` (or the
 /// interactive variants for drags), which is what makes undo and live preview uniform.
 @Observable
@@ -175,6 +293,45 @@ public final class DocumentStore {
         revealNode = id
     }
 
+    /// `show`, for what asks to see a patch in the graph (Show in Graph, a cable's other end,
+    /// what drives a value): in Agent mode, where the graph is in the summoned pane, the pane
+    /// opens on Patches framing it. A click that only picks a patch (a flow's arrow on the
+    /// Canvas) uses `show` and leaves the pane as it is.
+    public func revealInGraph(_ id: NodeID) {
+        show(id)
+        guard let node = document.graph.node(id) else { return }
+        bringGraphIntoView(title: title(for: node), nodeIDs: [id])
+    }
+
+    // MARK: Where the graph and the Canvas are
+
+    /// For anything that needs the patch graph on screen: in Design mode it always is; in
+    /// Agent mode it is in the summoned pane, which this opens on Patches, framing the ids
+    /// given (with no title, the pane keeps what it frames and only changes surface).
+    /// Returns whether the pane was opened just now: its graph is made and put in the window
+    /// a moment later, so a request that needs it there (a popover) waits a turn.
+    /// Go through this rather than checking `viewMode`, so a new feature works in both modes.
+    @discardableResult
+    public func bringGraphIntoView(title: String? = nil, layerIDs: Set<LayerID> = [], nodeIDs: Set<NodeID> = []) -> Bool {
+        guard viewMode == .agent, agentPane?.surface != .patches else { return false }
+        if let title {
+            summonAgentPane(AgentPane(surface: .patches, title: title, layerIDs: layerIDs, nodeIDs: nodeIDs))
+        } else {
+            setAgentPaneSurface(.patches)
+        }
+        return true
+    }
+
+    /// For anything that shows views on the Canvas: in Design mode they are selected where
+    /// they are; in Agent mode the pane opens on the Canvas framing them.
+    public func showOnCanvas(_ layers: Set<LayerID>, title: String) {
+        if viewMode == .agent {
+            summonAgentPane(AgentPane(surface: .canvas, title: title, layerIDs: layers))
+        } else {
+            selectedLayers = layers
+        }
+    }
+
     /// Whether the canvas is shown above the patch graph.
     public var showsCanvas = UserDefaults.standard.bool(forKey: DocumentStore.showsCanvasKey) {
         didSet { if !showsCanvasQuietly { UserDefaults.standard.set(showsCanvas, forKey: DocumentStore.showsCanvasKey) } }
@@ -185,15 +342,65 @@ public final class DocumentStore {
     /// Shows the canvas in this window without making it what every new window starts with:
     /// for a document of several screens, which opens with them in sight.
     public func showCanvasForThisDocument() {
-        guard !showsCanvas else { return }
+        setShowsCanvasForThisWindow(true)
+    }
+
+    /// Shows or hides the canvas in this window only, leaving what new windows start with
+    /// alone (an outside agent's `set_window`).
+    public func setShowsCanvasForThisWindow(_ shown: Bool) {
+        guard showsCanvas != shown else { return }
         showsCanvasQuietly = true
-        showsCanvas = true
+        showsCanvas = shown
         showsCanvasQuietly = false
     }
     public var tool: CanvasTool = .select
-    /// Whether the floating Viewer window is open.
-    public var showsViewer = true
-    /// Whether the Viewer shows the design tools beside the prototype (`docs/tools.md`).
+    /// Whether the Viewer is open (floating or docked).
+    public var showsViewer = true {
+        didSet {
+            guard showsViewer != oldValue else { return }
+            defer { endPickingIfViewerHidden() }
+            guard viewMode == .agent, agentViewerPlacement == .docked else { return }
+            if showsViewer {
+                showsAgentInspector = true
+                agentSidebarTab = .viewer
+            } else if agentSidebarTab == .viewer {
+                if agentPane != nil {
+                    agentSidebarTab = .inspector
+                } else {
+                    showsAgentInspector = false
+                }
+            }
+        }
+    }
+    /// Per-mode Viewer attachment: floating by default in Design mode, docked by default in
+    /// Agent mode. Freely attachable or detachable in either mode (per-window UI state only).
+    public var designViewerPlacement: ViewerPlacement = .floating
+    public var agentViewerPlacement: ViewerPlacement = .docked
+    /// Active Viewer placement for the current view mode.
+    public var viewerPlacement: ViewerPlacement {
+        get { viewMode == .design ? designViewerPlacement : agentViewerPlacement }
+        set {
+            if viewMode == .design {
+                designViewerPlacement = newValue
+            } else {
+                agentViewerPlacement = newValue
+            }
+        }
+    }
+    /// Whether the Viewer is currently attached inside the editor window.
+    public var isViewerDocked: Bool { viewerPlacement == .docked }
+    /// Whether the docked Viewer slot is currently visible on screen in the editor window.
+    public var isViewerVisibleInDock: Bool {
+        guard showsViewer, isViewerDocked else { return false }
+        if viewMode == .design { return true }
+        return showsAgentInspector && agentSidebarTab == .viewer
+    }
+    /// Whether the Viewer is currently visible to the user (either floating or shown in its dock).
+    public var isViewerVisible: Bool {
+        guard showsViewer else { return false }
+        return isViewerDocked ? isViewerVisibleInDock : true
+    }
+    /// Whether the Viewer shows the design tools beside or below the prototype (`docs/tools.md`).
     public var showsTools = true
     /// What the control under the pointer in the Tools panel reaches, lit up in the graph
     /// and the Viewer.
@@ -206,10 +413,39 @@ public final class DocumentStore {
     /// The JavaScript patch whose script is open for editing.
     public var editingScript: NodeID?
     /// The shader view whose code is open under the patch graph.
-    public var editingShader: LayerID?
+    public var editingShader: LayerID? {
+        didSet {
+            // The shader's code opens under the graph; in Agent mode that is the Patches pane.
+            guard let id = editingShader, id != oldValue, let layer = document.layer(id) else { return }
+            bringGraphIntoView(title: layer.name, layerIDs: [id])
+        }
+    }
+    /// The editor window's primary layout mode (per-window UI state, never saved in the document).
+    public var viewMode: EditorViewMode = .design
+    /// The summoned Canvas or Patch Editor pane beside the chat in Agent mode.
+    public var agentPane: AgentPane?
+    /// Whether Agent mode's trailing `.inspector` sidebar (Viewer | Inspector | Views) is open.
+    public var showsAgentInspector = true {
+        didSet { endPickingIfViewerHidden() }
+    }
+    /// Active segment of Agent mode's trailing `.inspector` sidebar.
+    public var agentSidebarTab: AgentSidebarTab = .viewer {
+        didSet { endPickingIfViewerHidden() }
+    }
+    /// Picking a view needs a Viewer to click in: once it is out of sight the next click
+    /// there, perhaps much later, is a touch again.
+    private func endPickingIfViewerHidden() {
+        if isPickingViewerView, !isViewerVisible { isPickingViewerView = false }
+    }
+    /// One-shot Viewer picking mode toggled from the Agent composer: the next click in the Viewer
+    /// references the clicked view in the composer instead of sending a touch.
+    public var isPickingViewerView = false
     /// Whether the leading sidebar is open, and whether it shows the views or the assistant.
     public var showsSidebar = true
     public var sidebarMode: SidebarMode = .views
+    /// Whether the chat history sidebar is open in Agent mode (collapsed by default so the
+    /// conversation owns the window).
+    public var showsAgentSidebar = false
     /// Whether the floating Cmd-K Quick-Prompt HUD is visible over the workspace.
     public var showsQuickPrompt = false
     /// Whether the Inspector, on the trailing edge, is open.
@@ -279,7 +515,9 @@ public final class DocumentStore {
     /// Bumped to ask the Patch Editor to open the Patch Library.
     public private(set) var libraryRequest = 0
     /// Bumped to ask the Patch Editor to fit the whole graph in view.
-    public private(set) var fitRequest = 0
+    public private(set) var fitRequest = 0 {
+        didSet { patchFocusIsLatest = false }
+    }
     /// Set to ask the Patch Editor to scroll a patch into view.
     public var revealNode: NodeID?
     /// The Inspector property a dragged cable is hovering over.
@@ -495,6 +733,19 @@ public final class DocumentStore {
         fitRequest += 1
     }
 
+    /// Edits inside exactly these components, outermost first (empty: the document itself), as
+    /// entering and leaving them one at a time would. Ignored when one of them is gone.
+    public func showScope(_ path: [ComponentID]) {
+        guard path != scopePath, Set(path).count == path.count,
+              path.allSatisfy({ fullDocument.component($0) != nil })
+        else { return }
+        selectedLayers = []
+        selectedNodes = []
+        openView = nil
+        scopePath = path
+        fitRequest += 1
+    }
+
     /// Goes back out one level.
     public func exitComponent() {
         guard !scopePath.isEmpty else { return }
@@ -565,6 +816,8 @@ public final class DocumentStore {
     public struct Snapshot {
         fileprivate let document: Document
         fileprivate let assets: [String: Data]
+        /// The whole document as it was, components included, whatever was being edited.
+        public var wholeDocument: Document { document }
     }
 
     public var snapshot: Snapshot { Snapshot(document: fullDocument, assets: assets) }
@@ -799,6 +1052,15 @@ public final class DocumentStore {
         // An editor open on something that is gone closes.
         if let script = editingScript, !nodeIDs.contains(script) { editingScript = nil }
         if let shader = editingShader, document.layer(shader) == nil { editingShader = nil }
+        // Keep the summoned Agent pane's scoped ids pruned to what still exists in the document,
+        // when it is the component (or document) they belong to that is being edited.
+        if var pane = agentPane, pane.scopePath.map({ $0 == scopePath }) ?? true {
+            let layerIDs = Set(document.screen.flattened.map(\.id))
+            pane.layerIDs.formIntersection(layerIDs)
+            pane.nodeIDs.formIntersection(nodeIDs)
+            if let level = pane.level, document.container(level).id != level { pane.level = nil }
+            if pane != agentPane { agentPane = pane }
+        }
     }
 
     // MARK: Live preview plumbing
@@ -820,12 +1082,64 @@ public final class DocumentStore {
     /// The screen the Viewer starts on, when the person asked to preview from one
     /// (`preview(from:)`); nil is the first screen. For this window only.
     public var previewScreen: LayerID?
-    public func requestPatchLibrary() { libraryRequest += 1 }
+    public func requestPatchLibrary() {
+        // In Agent mode the graph is in the summoned pane: open it on Patches first, and ask
+        // once it is made and in its window (a new graph takes a request made before it as
+        // done, and the Library is a popover that needs a window to show from).
+        if bringGraphIntoView() {
+            DispatchQueue.main.async { [weak self] in self?.libraryRequest += 1 }
+        } else {
+            libraryRequest += 1
+        }
+    }
     public func requestFitPatches() { fitRequest += 1 }
 
+    /// Patch > Show All Patches: the whole graph in view. In Agent mode the graph is in the
+    /// summoned pane, which this opens on Patches first. A graph made afresh takes a fit asked
+    /// before it as done and frames itself at a readable size, so the one this opens is told
+    /// to fit all of it instead (`takeGraphOpensFitted`).
+    public func showAllPatches() {
+        if bringGraphIntoView() { graphOpensFitted = true }
+        requestFitPatches()
+    }
+
+    @ObservationIgnored private var graphOpensFitted = false
+
+    /// For the next patch graph made: whether it opens fitted whole. Answered once.
+    func takeGraphOpensFitted() -> Bool {
+        defer { graphOpensFitted = false }
+        return graphOpensFitted
+    }
+
     /// Bumped to make the Canvas show every screen again.
-    public private(set) var canvasFitRequest = 0
+    public private(set) var canvasFitRequest = 0 {
+        didSet { canvasFocusIsLatest = false }
+    }
     public func requestFitCanvas() { canvasFitRequest += 1 }
+
+    /// Bumped to make the Canvas zoom smoothly onto the current selection (used when summoning
+    /// Canvas from an inline edit card in Agent mode).
+    public private(set) var canvasFocusRequest = 0
+    public func requestFocusCanvas() {
+        canvasFocusRequest += 1
+        canvasFocusIsLatest = true
+    }
+    /// Whether the Canvas was last asked to focus rather than to fit. A pane made afresh
+    /// (the Agent pane is made each time it is summoned) carries out only the latest of the
+    /// two, or it would frame an earlier card's views over a fit asked for since.
+    public private(set) var canvasFocusIsLatest = false
+
+    /// Bumped to make the Patch Editor frame a specific subset of nodes (used when summoning
+    /// Patches from an inline edit card in Agent mode).
+    public private(set) var patchFocusRequest = 0
+    public var patchFocusNodes: Set<NodeID> = []
+    public func requestFocusPatches(_ nodes: Set<NodeID>) {
+        patchFocusNodes = nodes
+        patchFocusRequest += 1
+        patchFocusIsLatest = true
+    }
+    /// The same for the Patch Editor: any fit since (opening a level, Fit) wins over a focus.
+    public private(set) var patchFocusIsLatest = false
 
     func addFrameObserver(_ owner: AnyObject, _ callback: @escaping () -> Void) {
         frameObservers[ObjectIdentifier(owner)] = callback

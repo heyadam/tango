@@ -33,7 +33,7 @@ swift run papertool examples Examples [--prune]    # rewrite the example documen
 swift run papertool sample-video Sources/PaperGallery/Media/Sunset.mov   # the clip the Video Scrubbing pattern plays
 swift run papertool viewer <doc> out.png [--tap x,y] [--seconds t]
 swift run papertool record <doc> out.mov [--tap x,y] [--seconds t] [--no-touches] [--replay '<interact_prototype steps as JSON>']
-swift run papertool editor <doc> out.png [--canvas] [--select-layer name] [--shader-code] [--tools tools.png] [--assistant "<request>" [--chat "<earlier chat>"] [--attach file,…] [--queue "<request>"] [--agents [--viewer row.png [--tap x,y] [--seconds t]]]]
+swift run papertool editor <doc> out.png [--canvas] [--agent-mode] [--agent-pane canvas|patches|inspector] [--agent-sidebar viewer|inspector|views] [--viewer-docked|--viewer-floating] [--select-layer name] [--shader-code] [--tools tools.png] [--assistant "<request>" [--chat "<earlier chat>"] [--attach file,…] [--queue "<request>"] [--agents [--viewer row.png [--tap x,y] [--seconds t]]]]
 swift run papertool json <doc>
 swift run papertool reference                       # what agents are told: every view property, patch and port id, component, icon set
 swift run papertool link <doc> [--port n] [--edit "<text>"]   # send a document to a player on this Mac (the simulator), as Play on iPhone does
@@ -114,6 +114,7 @@ Loops, network and AI patches, components, touches and gestures, text fields, sc
 - **UI uses standard Apple components**: SwiftUI, `NavigationSplitView`, `List`, `Form`, `.inspector`, toolbar items, sheets, Liquid Glass. Only the canvas, patch graph and viewer surfaces are custom-drawn AppKit. Do not hand-roll headers, sidebars, selection highlights or inspectors.
 - In files that import SwiftUI or Foundation, write `PaperModel.Document` and `PaperEngine.Port`; the bare names are ambiguous.
 - New `PortType`, `LayerKind`, `ViewType`, `LayerProperty` or `PatchCategory` cases break exhaustive switches in the model (`Layer.swift`), the editor (`PatchStyle`, `LayerListView`, `PatchLibraryView`, `PatchEditorView.parse`) and in `LayerRenderer`. Build to find them. A new property also needs a place in `LayerProperty.properties(for:)` (both of them) and in `inspectorSections` (`InspectorView.swift`), alone or in a group row that shares a label (Position is X and Y); a property with a few fixed choices can show them as icons in `optionSymbols`.
+- A feature that shows something in the patch graph or on the Canvas calls `DocumentStore.bringGraphIntoView` / `revealInGraph` or `showOnCanvas`, not its own `viewMode` check: in Agent mode those surfaces are in the summoned pane.
 - A patch, view type or renderer change that an extension could also provide should go through the same registry and resolved tree; do not add a second path for extensions.
 - New optional model fields must decode from older files: use optionals or `decodeIfPresent`. `Document.currentVersion` is 5 (3 made views patches, 4 gave the graph levels, 5 counted the anchor on the parent too).
 - Every feature gets tests that drive `Runtime` or `DocumentStore` directly. Tests that register undo need an `UndoManager` with `groupsByEvent = false` and explicit grouping (see `StoreTests`).

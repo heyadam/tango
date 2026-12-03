@@ -70,8 +70,14 @@ struct AssistantComposer: View {
     var changeModel: ((AssistantSession.Model) -> Void)?
     /// What switching Multi-Agent does; the list of chats starts a new chat for it when this one has begun.
     var changeAgents: ((Bool) -> Void)?
+    /// Spacious, elevated styling for chat-first Agent mode.
+    var prominent: Bool = false
+    /// Optional Escape hook when no mention popup is open (e.g. dismissing the summoned pane).
+    var onEscape: (() -> Bool)? = nil
 
     @Environment(\.openSettings) private var openSettings
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
     /// Opens Settings on the pane that has the keys and the local server.
     private func showAISettings() {
@@ -141,10 +147,10 @@ struct AssistantComposer: View {
                         .strokeBorder(AssistantStyle.subtleLine, lineWidth: 1)
                 }
             }
-            VStack(alignment: .leading, spacing: 9) {
+            VStack(alignment: .leading, spacing: prominent ? 12 : 9) {
                 chips
                 TextField(session.isWorking ? "Add a follow-up…" : "Ask Tango to build or change…", text: $draft, axis: .vertical)
-                    .lineLimit(1...8)
+                    .lineLimit(prominent ? 2...10 : 1...8)
                     .textFieldStyle(.plain)
                     .font(AssistantStyle.body)
                     .focused(typing)
@@ -161,13 +167,25 @@ struct AssistantComposer: View {
                         return .ignored
                     }
                     .onKeyPress(.escape) {
-                        guard mentionQuery != nil else { return .ignored }
-                        dismissedFor = draft
-                        return .handled
+                        if mentionQuery != nil {
+                            dismissedFor = draft
+                            return .handled
+                        }
+                        if store.isPickingViewerView {
+                            store.isPickingViewerView = false
+                            return .handled
+                        }
+                        if let onEscape, onEscape() {
+                            return .handled
+                        }
+                        return .ignored
                     }
                 controls
             }
-            .assistantComposerSurface(focused: typing.wrappedValue, dropTargeted: isDropTarget)
+            .modifier(ComposerSurfaceModifier(
+                prominent: prominent, focused: typing.wrappedValue,
+                dropTargeted: isDropTarget, reduceTransparency: reduceTransparency
+            ))
         }
         .onChange(of: draft) {
             highlighted = 0
@@ -179,10 +197,10 @@ struct AssistantComposer: View {
         } message: {
             Text("Fast answers are billed at a premium, about twice the usual price where a model has them. Multi-Agent runs several agents at once, each using as much as a chat of its own.")
         }
-        .animation(.snappy(duration: 0.2), value: store.assistantReferences.map(\.id))
-        .animation(.snappy(duration: 0.18), value: mentionQuery != nil)
-        .animation(.snappy(duration: 0.18), value: canSend)
-        .animation(.snappy(duration: 0.18), value: session.isWorking)
+        .animation(reduceMotion ? nil : .snappy(duration: 0.2), value: store.assistantReferences.map(\.id))
+        .animation(reduceMotion ? nil : .snappy(duration: 0.18), value: mentionQuery != nil)
+        .animation(reduceMotion ? nil : .snappy(duration: 0.18), value: canSend)
+        .animation(reduceMotion ? nil : .snappy(duration: 0.18), value: session.isWorking)
     }
 
     // MARK: Chips
@@ -190,6 +208,15 @@ struct AssistantComposer: View {
     private var selectionTitle: String? {
         let selected = store.selectedNodes
         guard !selected.isEmpty else { return nil }
+        // Avoid duplicating the dashed selection chip when every selected node is already pinned.
+        let pinnedTargets = Set(store.assistantReferences.compactMap { ref -> NodeID? in
+            switch ref.target {
+            case let .patch(id): id
+            case let .view(layerID): store.viewNode(for: layerID)?.id
+            case .media: nil
+            }
+        })
+        if selected.isSubset(of: pinnedTargets) { return nil }
         if selected.count == 1, let node = store.document.graph.node(selected.first!) { return store.title(for: node) }
         return "\(selected.count) selected"
     }
@@ -222,7 +249,7 @@ struct AssistantComposer: View {
     // MARK: Controls
 
     private var controls: some View {
-        HStack(spacing: 2) {
+        HStack(spacing: prominent ? 4 : 2) {
             Button("Attach Picture or Video", systemImage: "paperclip", action: chooseFiles)
                 .buttonStyle(AssistantIconButtonStyle())
                 .help("Attach a picture or a video of what you want. You can also drop or paste one.")
@@ -234,6 +261,31 @@ struct AssistantComposer: View {
             }
             .buttonStyle(AssistantIconButtonStyle())
             .help("Point at a view or a patch by name")
+            if prominent, store.isViewerVisible {
+                Rectangle()
+                    .fill(AssistantStyle.subtleLine)
+                    .frame(width: 1, height: 14)
+                    .padding(.horizontal, 2)
+                Button {
+                    store.isPickingViewerView.toggle()
+                } label: {
+                    AssistantMenuPill(active: store.isPickingViewerView) {
+                        HStack(spacing: 4) {
+                            Image(systemName: "scope")
+                                .font(.system(size: 11.5, weight: .medium))
+                            if store.isPickingViewerView {
+                                Text("Click in Viewer…")
+                                    .font(AssistantStyle.tiny.weight(.medium))
+                            }
+                        }
+                    }
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Pick a View from the Viewer")
+                .help(store.isPickingViewerView
+                    ? "Click any view in the Viewer to reference it here, or press Escape to cancel"
+                    : "Pick a view from the Viewer to reference it here (or Command-Click any view in the Viewer)")
+            }
 
             Spacer(minLength: 4)
 
@@ -714,7 +766,10 @@ struct AssistantChip: View {
 
     private var help: String {
         switch chip.target {
-        case .view, .patch: "Show \(chip.title) in the patch graph"
+        case .view:
+            store.viewMode == .agent ? "Inspect \(chip.title) on the Canvas" : "Show \(chip.title) in the patch graph"
+        case .patch:
+            store.viewMode == .agent ? "Inspect \(chip.title) in Patches" : "Show \(chip.title) in the patch graph"
         case let .media(media):
             media.duration.map { String(format: "%@: %.1f seconds, sent as %d stills", media.name, $0, media.frames.count) } ?? media.name
         }
@@ -723,11 +778,30 @@ struct AssistantChip: View {
     private func open() {
         switch chip.target {
         case let .view(id):
-            if store.document.layer(id) != nil { store.selectedLayers = [id] }
+            guard store.document.layer(id) != nil else { return }
+            store.showOnCanvas([id], title: chip.title)
         case let .patch(id):
-            store.show(id)
+            guard store.document.graph.node(id) != nil else { return }
+            store.revealInGraph(id)
         case .media:
             showsPreview = true
+        }
+    }
+}
+
+private struct ComposerSurfaceModifier: ViewModifier {
+    let prominent: Bool
+    let focused: Bool
+    let dropTargeted: Bool
+    let reduceTransparency: Bool
+
+    func body(content: Content) -> some View {
+        if prominent {
+            content.assistantProminentComposerSurface(
+                focused: focused, dropTargeted: dropTargeted, reduceTransparency: reduceTransparency
+            )
+        } else {
+            content.assistantComposerSurface(focused: focused, dropTargeted: dropTargeted)
         }
     }
 }

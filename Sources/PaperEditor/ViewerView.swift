@@ -188,6 +188,9 @@ public final class ViewerView: NSView {
 
     private var services: DeviceServices?
     private var isActive = true
+    /// Set by `ViewerPanelController` while moving this view between the floating panel and a
+    /// docked container so `viewDidMoveToWindow` preserves live hardware, AI calls, and video.
+    var isReparenting = false
 
     var hasDisplayLink: Bool { link != nil }
     var hasModifierMonitor: Bool { modifierMonitor != nil }
@@ -341,15 +344,29 @@ public final class ViewerView: NSView {
             ) { [weak self] _ in
                 MainActor.assumeIsolated { self?.syncVisibility() }
             }
-            syncVisibility()
+            if isReparenting {
+                // Moved between the floating panel and the editor window: the new window may
+                // be shown only a moment later (the panel is ordered front after the move), so
+                // what is out of sight is decided then, not now, or speech and the microphone
+                // would stop for nothing.
+                DispatchQueue.main.async { [weak self] in
+                    guard let self, self.window != nil else { return }
+                    self.syncVisibility()
+                }
+            } else {
+                syncVisibility()
+            }
             // In a window, seen or not, the prototype runs (see `syncVisibility`).
             wake()
         } else {
-            releasePressedKeys()
-            services?.stop()
-            ai.stopAll()
             stopDisplayLink()
-            host.playsVideo = false
+            // Keys go up whatever the move: the key-up may reach another window now.
+            releasePressedKeys()
+            if !isReparenting {
+                services?.stop()
+                ai.stopAll()
+                host.playsVideo = false
+            }
         }
     }
 
@@ -606,6 +623,13 @@ public final class ViewerView: NSView {
             drawHighlight()
         }
     }
+    /// View under the pointer while picking a reference for the Agent composer.
+    private var hoveredPickLayer: LayerID? {
+        didSet {
+            guard hoveredPickLayer != oldValue else { return }
+            drawHighlight()
+        }
+    }
     private let highlightLayer = CAShapeLayer()
 
     /// Outlines each highlighted view where it is now, turned and scaled as it is drawn.
@@ -613,7 +637,8 @@ public final class ViewerView: NSView {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         defer { CATransaction.commit() }
-        guard !highlightedLayers.isEmpty else {
+        let combined = hoveredPickLayer.map { highlightedLayers.union([$0]) } ?? highlightedLayers
+        guard !combined.isEmpty else {
             highlightLayer.path = nil
             return
         }
@@ -622,7 +647,7 @@ public final class ViewerView: NSView {
         // ones written, which run under the instance's.
         let tree = runtime.resolved
         let path = CGMutablePath()
-        for written in highlightedLayers {
+        for written in combined {
             let id = runtime.inspectionMap?(written) ?? written
             guard let found = tree.find(id), let transform = tree.transform(toRootFrom: id) else { continue }
             let size = found.size
@@ -1156,9 +1181,40 @@ public final class ViewerView: NSView {
     }
 
     private var isTouching = false
+    /// The press under way picked a view instead of touching: its drags and its release
+    /// are not touches either, so the prototype, the mirror and a recording never see a
+    /// touch end with no beginning.
+    private(set) var isPressPicking = false
     private var cursorArea: NSTrackingArea?
 
-    private func showTouchCursor() {
+    /// Whether a click right now picks a view to reference in the assistant instead of touching
+    /// the prototype: pick mode toggled in Agent mode, Command-Click in Agent mode, or
+    /// Option-Command-Click in either mode.
+    private func isPickingView(modifiers: NSEvent.ModifierFlags = NSEvent.modifierFlags) -> Bool {
+        if store.isPickingViewerView { return true }
+        if modifiers.contains([.option, .command]) { return true }
+        return store.viewMode == .agent && modifiers.contains(.command)
+    }
+
+    /// The view to reference for a click at `point`, as the document writes it. Inside a
+    /// component the Viewer shows a stand-in instance whose views have derived ids, so a hit
+    /// is mapped back through `inspectionMap` to the definition's view.
+    func pickCandidate(at point: Point2) -> LayerID? {
+        let hits = host.runtime.resolved.hitTest(point, options: .editing)
+        let document = store.document
+        var written: [LayerID: LayerID] = [:]
+        if let map = host.runtime.inspectionMap {
+            for layer in document.screen.flattened { written[map(layer.id)] = layer.id }
+        }
+        let candidates = hits.compactMap { hit in document.layer(hit) != nil ? hit : written[hit] }
+        return candidates.first(where: { $0 != document.screen.id }) ?? candidates.first
+    }
+
+    private func showTouchCursor(modifiers: NSEvent.ModifierFlags = NSEvent.modifierFlags) {
+        if !isTouching, isPickingView(modifiers: modifiers) {
+            NSCursor.crosshair.set()
+            return
+        }
         (isTouching ? Self.pressedTouchCursor : Self.touchCursor).set()
     }
 
@@ -1177,19 +1233,30 @@ public final class ViewerView: NSView {
     }
 
     public override func resetCursorRects() {
-        addCursorRect(bounds, cursor: isTouching ? Self.pressedTouchCursor : Self.touchCursor)
+        let cursor = (!isTouching && isPickingView()) ? NSCursor.crosshair : (isTouching ? Self.pressedTouchCursor : Self.touchCursor)
+        addCursorRect(bounds, cursor: cursor)
     }
 
-    public override func cursorUpdate(with event: NSEvent) { showTouchCursor() }
-    public override func mouseEntered(with event: NSEvent) { showTouchCursor() }
+    public override func cursorUpdate(with event: NSEvent) { showTouchCursor(modifiers: event.modifierFlags) }
+    public override func mouseEntered(with event: NSEvent) { showTouchCursor(modifiers: event.modifierFlags) }
     public override func mouseMoved(with event: NSEvent) {
-        showTouchCursor()
-        hover(artboardPoint(event))
-        trackFingers(to: convert(event.locationInWindow, from: nil), modifiers: event.modifierFlags)
+        let location = convert(event.locationInWindow, from: nil)
+        showTouchCursor(modifiers: event.modifierFlags)
+        let point = artboardPoint(event)
+        if !isTouching, isPickingView(modifiers: event.modifierFlags) {
+            pointer = location
+            hoveredPickLayer = pickCandidate(at: point)
+            hover(nil)
+            return
+        }
+        hoveredPickLayer = nil
+        hover(point)
+        trackFingers(to: location, modifiers: event.modifierFlags)
     }
 
     public override func mouseExited(with event: NSEvent) {
         if !isTouching { NSCursor.arrow.set() }
+        hoveredPickLayer = nil
         hover(nil)
         pointer = nil
         if !secondFingerDown { setSecondFinger(hidden: true) }
@@ -1276,7 +1343,15 @@ public final class ViewerView: NSView {
     }
 
     private func modifiersChanged(_ modifiers: NSEvent.ModifierFlags) {
-        guard pointer != nil else { return }
+        guard let pointer else { return }
+        if !isTouching, isPickingView(modifiers: modifiers) {
+            showTouchCursor(modifiers: modifiers)
+            hoveredPickLayer = pickCandidate(at: artboardPoint(view: pointer))
+            if !secondFingerDown { setSecondFinger(hidden: true) }
+            return
+        }
+        hoveredPickLayer = nil
+        showTouchCursor(modifiers: modifiers)
         if modifiers.contains(.option) {
             placeSecondFinger()
         } else if !secondFingerDown {
@@ -1334,20 +1409,22 @@ public final class ViewerView: NSView {
     }
 
     public override func mouseDown(with event: NSEvent) {
-        // Option-Command-Click picks the rendered view under the pointer, pins it as an
-        // assistant reference, and opens the Cmd-K Quick-Prompt HUD without sending a touch.
-        if event.modifierFlags.contains([.option, .command]) {
+        // Picking a rendered view references it in the assistant without sending a touch:
+        // active pick mode, Command-Click in Agent mode, or Option-Command-Click in either mode.
+        if isPickingView(modifiers: event.modifierFlags) {
             let point = artboardPoint(event)
-            let hits = host.runtime.resolved.hitTest(point, options: .editing)
-            if let hit = hits.first(where: { store.document.layer($0) != nil && $0 != store.document.screen.id })
-                ?? hits.first(where: { store.document.layer($0) != nil })
-            {
-                store.selectedLayers = [hit]
-                let ref = AssistantReference(.view(hit))
-                if !store.assistantReferences.contains(where: { $0.target == ref.target }) {
-                    store.assistantReferences.append(ref)
-                }
-                store.showsQuickPrompt = true
+            if let hit = pickCandidate(at: point) {
+                hoveredPickLayer = nil
+                isPressPicking = true
+                store.pickLayerFromViewer(hit)
+                showTouchCursor(modifiers: event.modifierFlags)
+                return
+            }
+            if store.isPickingViewerView {
+                store.isPickingViewerView = false
+                hoveredPickLayer = nil
+                isPressPicking = true
+                showTouchCursor(modifiers: event.modifierFlags)
                 return
             }
         }
@@ -1368,6 +1445,7 @@ public final class ViewerView: NSView {
     }
 
     public override func mouseDragged(with event: NSEvent) {
+        guard !isPressPicking else { return }
         showTouchCursor()
         let location = convert(event.locationInWindow, from: nil)
         sendInput(.touchChanged(id: 0, artboardPoint(event)))
@@ -1383,6 +1461,10 @@ public final class ViewerView: NSView {
     }
 
     public override func mouseUp(with event: NSEvent) {
+        if isPressPicking {
+            isPressPicking = false
+            return
+        }
         isTouching = false
         let location = convert(event.locationInWindow, from: nil)
         if secondFingerDown {
@@ -1464,6 +1546,7 @@ public final class ViewerView: NSView {
     /// panel hidden, the window closed): the mouse-up or pinch end never arrives here then,
     /// and the prototype would hold the touch for ever.
     func cancelTouches() {
+        isPressPicking = false
         if isTouching {
             isTouching = false
             sendInput(.touchCancelled(id: 0))

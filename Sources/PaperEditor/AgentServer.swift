@@ -208,6 +208,21 @@ public final class AgentServer {
                 return reply("\(error)", isError: true)
             }
 
+        case "set_window":
+            // A variation is a document without a window of its own.
+            if let variation = arguments["variation"] as? String, !variation.isEmpty {
+                return reply("set_window arranges a document's window, and a variation has none: pass its document instead (list_documents shows which).", isError: true)
+            }
+            do {
+                let store = try documents.find(arguments["document"] as? String).store
+                let result = Self.setWindow(store, arguments)
+                return reply(result.text, isError: result.isError)
+            } catch let problem as OpenDocuments.NotFound {
+                return reply(problem.message, isError: true)
+            } catch {
+                return reply("\(error.localizedDescription)", isError: true)
+            }
+
         case "get_reference":
             let store = try? documents.find(arguments["document"] as? String).store
             let registry = store?.registry ?? ExtensionStore.shared.registry()
@@ -230,6 +245,131 @@ public final class AgentServer {
                 return reply("\(error.localizedDescription)", isError: true)
             }
         }
+    }
+
+    // MARK: The window
+
+    /// `set_window`: what the person sees of a document, never the document itself. Each
+    /// argument left out stays as it is; with none, it only reports. Changes go through the
+    /// same store calls as the toolbar and menus, so what those refuse (a mode switch or a move
+    /// of the Viewer while a movie records) is refused here too, and said. What is said wrong
+    /// (an unknown argument, a value of the wrong kind) is said too, never passed over.
+    static func setWindow(_ store: DocumentStore, _ arguments: [String: Any]) -> (text: String, isError: Bool) {
+        var problems: [String] = []
+
+        // Every argument by the kind it must be, so a misspelling or a "false" in quotes is
+        // reported instead of read as left out.
+        let kinds: [String: String] = [
+            "mode": "text", "pane": "text", "viewer_placement": "text",
+            "canvas": "true or false", "viewer": "true or false", "tools": "true or false",
+        ]
+        for key in arguments.keys.sorted() where key != "document" && kinds[key] == nil {
+            problems.append("Unknown argument \"\(key)\": set_window takes \(kinds.keys.sorted().joined(separator: ", ")).")
+        }
+        func text(_ key: String) -> String? {
+            guard let value = arguments[key] else { return nil }
+            guard let text = value as? String else {
+                problems.append("\"\(key)\" must be text.")
+                return nil
+            }
+            return text.lowercased()
+        }
+        func flag(_ key: String) -> Bool? {
+            guard let value = arguments[key] else { return nil }
+            // JSON true and false, not the numbers 1 and 0 that Foundation also bridges to Bool.
+            guard let number = value as? NSNumber, CFGetTypeID(number) == CFBooleanGetTypeID() else {
+                problems.append("\"\(key)\" must be true or false.")
+                return nil
+            }
+            return number.boolValue
+        }
+
+        // The mode first: what follows applies to the mode the window ends in.
+        var modeRefused = false
+        if let wanted = text("mode") {
+            let mode: EditorViewMode? = switch wanted {
+            case "ide", "design": .design
+            case "agents", "agent": .agent
+            default: nil
+            }
+            if let mode {
+                store.setViewMode(mode)
+                if store.viewMode != mode {
+                    modeRefused = true
+                    problems.append("The mode cannot change while the Viewer records a movie it is attached for.")
+                }
+            } else {
+                problems.append("Unknown mode \"\(wanted)\": use \"ide\" or \"agents\".")
+            }
+        }
+
+        if let wanted = text("pane") {
+            if store.viewMode != .agent {
+                if !modeRefused {
+                    problems.append("\"pane\" is the pane beside the chat in Agents mode; pass mode \"agents\" too, or use \"canvas\" in IDE mode.")
+                }
+            } else {
+                switch wanted {
+                case "canvas": store.setAgentPaneSurface(.canvas)
+                case "patches": store.setAgentPaneSurface(.patches)
+                case "closed", "none": store.dismissAgentPane()
+                default: problems.append("Unknown pane \"\(wanted)\": use \"canvas\", \"patches\" or \"closed\".")
+                }
+            }
+        }
+
+        if let canvas = flag("canvas") {
+            if store.viewMode == .design {
+                // This window only: not what every new window opens with.
+                store.setShowsCanvasForThisWindow(canvas)
+            } else if !modeRefused {
+                problems.append("\"canvas\" is the Canvas above the graph in IDE mode; in Agents mode use pane \"canvas\".")
+            }
+        }
+
+        let viewer = flag("viewer")
+        if let wanted = text("viewer_placement") {
+            let placement: ViewerPlacement? = switch wanted {
+            case "docked", "attached": .docked
+            case "floating", "detached": .floating
+            default: nil
+            }
+            if let placement {
+                // Moving the Viewer also shows it, as the toolbar's button does; asked only to
+                // move it, a hidden Viewer stays hidden, and the sidebar as it was.
+                let shown = store.showsViewer
+                let sidebar = (store.showsAgentInspector, store.agentSidebarTab)
+                store.setViewerPlacement(placement)
+                if viewer == nil, !shown, store.showsViewer {
+                    store.showsViewer = false
+                    (store.showsAgentInspector, store.agentSidebarTab) = sidebar
+                }
+                if store.viewerPlacement != placement {
+                    problems.append("The Viewer cannot move while it records a movie.")
+                }
+            } else {
+                problems.append("Unknown viewer_placement \"\(wanted)\": use \"docked\" or \"floating\".")
+            }
+        }
+
+        if let viewer { store.setViewerVisible(viewer) }
+        if let tools = flag("tools") { store.showsTools = tools }
+
+        var state: [String: Any] = [
+            "mode": store.viewMode == .design ? "ide" : "agents",
+            // Whether it is on screen, as the toolbar's Viewer button shows: docked in Agents
+            // mode behind another sidebar tab, it is not.
+            "viewer": store.isViewerVisible,
+            "viewer_placement": store.viewerPlacement.rawValue,
+            "tools": store.showsTools,
+        ]
+        if store.viewMode == .design {
+            state["canvas"] = store.showsCanvas
+        } else {
+            state["pane"] = store.agentPane?.surface.rawValue ?? "closed"
+        }
+        if !problems.isEmpty { state["problems"] = problems }
+        return (AssistantToolbox.json(state), !problems.isEmpty)
     }
 
     /// Opens a fresh untitled document (or a gallery example) in the running Mac app.
@@ -728,6 +868,18 @@ public final class AgentServer {
         tool(
             "clear_variations",
             "Remove all MCP-created variations from the document's Viewer Deck."
+        ),
+        tool(
+            "set_window",
+            "Arrange the document's window, not the document: switch between IDE mode (outline, patch graph, Canvas, Inspector) and Agents mode (the built-in chat, with a Canvas or Patches pane beside it), open that pane, and show, hide, dock or float the Viewer. Every argument is optional and what is left out stays as it is; call it with none to read how the window is now. Returns the window's state.",
+            [
+                "mode": ["type": "string", "enum": ["ide", "agents"], "description": "Which mode the window is in."],
+                "pane": ["type": "string", "enum": ["canvas", "patches", "closed"], "description": "Agents mode only: the pane beside the chat."],
+                "canvas": ["type": "boolean", "description": "IDE mode only: whether the Canvas shows above the patch graph."],
+                "viewer": ["type": "boolean", "description": "Whether the Viewer is shown."],
+                "viewer_placement": ["type": "string", "enum": ["docked", "floating"], "description": "Whether the Viewer is attached in the window or floats beside it, for the current mode."],
+                "tools": ["type": "boolean", "description": "Whether the Viewer shows the design tools."],
+            ]
         ),
         tool("undo", "Undo the last change to the document, yours or the person's."),
         tool("redo", "Redo the change that was just undone."),

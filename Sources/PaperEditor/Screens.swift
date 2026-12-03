@@ -28,7 +28,7 @@ extension DocumentStore {
     public func preview(from screen: LayerID?) {
         // The first screen is where it starts anyway.
         previewScreen = screen.flatMap { isScreen($0) && $0 != screens.first?.id ? $0 : nil }
-        showsViewer = true
+        setViewerVisible(true)
         restartPrototype()
     }
 

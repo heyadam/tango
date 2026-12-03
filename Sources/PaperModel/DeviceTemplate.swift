@@ -7,18 +7,21 @@ public struct DeviceTemplate: Hashable, Identifiable, Sendable {
     public let name: String
     /// In points.
     public let size: Size2
+    /// Display corner radius in points (0 for square screens).
+    public let cornerRadius: Double
     /// Other names an agent may use for it, lowercased.
     public let aliases: [String]
 
-    public init(id: String, name: String, size: Size2, aliases: [String] = []) {
+    public init(id: String, name: String, size: Size2, cornerRadius: Double = 0, aliases: [String] = []) {
         self.id = id
         self.name = name
         self.size = size
+        self.cornerRadius = cornerRadius
         self.aliases = aliases
     }
 
     public static let iPhone18Pro = DeviceTemplate(
-        id: "iphone-18-pro", name: "iPhone 18 Pro", size: Size2(width: 402, height: 874)
+        id: "iphone-18-pro", name: "iPhone 18 Pro", size: Size2(width: 402, height: 874), cornerRadius: 62
     )
     /// A MacBook Pro's 16:10 screen.
     public static let macBookPro = DeviceTemplate(
