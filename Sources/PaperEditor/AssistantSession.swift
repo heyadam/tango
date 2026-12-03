@@ -1018,7 +1018,7 @@ public final class AssistantSession: Identifiable {
     /// Whether this session talks over direct HTTP (`ChatTransport`), where tools can toggle mid-chat.
     var supportsDynamicTools: Bool {
         if let transport { return transport is ChatTransport }
-        return model.provider != .claude || AssistantSettings.claudeUsesKey()
+        return !AssistantSettings.usesAccount(model.provider)
     }
 
     /// Compact summary of the last few turns, carried into a branched chat when switching
@@ -1152,15 +1152,15 @@ public final class AssistantSession: Identifiable {
     private func connect() async -> Bool {
         if transport != nil, starting == nil {
             guard credentials(model) != transportCredentials else { return true }
-            // Settings changed how Claude signs in, or its key, since the line opened: the
-            // Node program holds what it started with, so it is replaced, and the model
-            // starts the conversation over.
+            // Settings changed how the provider signs in since the line opened: the program
+            // holds what it started with, so it is replaced, and the model starts the
+            // conversation over.
             transport?.onMessage = nil
             transport?.onClose = nil
             transport?.stop()
             transport = nil
             entries.insert(
-                Entry(kind: .notice, text: "Claude's sign-in changed in Settings, so Claude starts this conversation over."),
+                Entry(kind: .notice, text: "\(model.provider.name)'s sign-in changed in Settings, so it starts this conversation over."),
                 at: max(entries.count - 1, 0)
             )
         }
