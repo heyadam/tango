@@ -154,6 +154,8 @@ public enum AssistantProvider: String, CaseIterable, Identifiable, Sendable {
             return transport
         case .openAI where AssistantSettings.usesAccount(.openAI, defaults):
             return CodexTransport()
+        case .gemini where AssistantSettings.usesAccount(.gemini, defaults):
+            return AntigravityTransport()
         case .openAI, .gemini, .openRouter, .local:
             var problem: String?
             if provider != .local, key == nil {

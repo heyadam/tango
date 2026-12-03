@@ -60,6 +60,7 @@ func papertoolTransport(for model: AssistantSession.Model, arguments: [String]) 
     if arguments.contains("--account") {
         switch model.provider {
         case .openAI: return { CodexTransport() }
+        case .gemini: return { AntigravityTransport() }
         default: fail("--account is for openai: models (Codex) and gemini: models (Antigravity)")
         }
     }
