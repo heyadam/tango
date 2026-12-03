@@ -79,7 +79,7 @@ struct AntigravityTransportTests {
         var messages: [[String: Any]] = []
         var closed: [String?] = []
 
-        init() {
+        init(setupTimeout: TimeInterval = 45) {
             folder = FileManager.default.temporaryDirectory.appendingPathComponent("agy-\(UUID().uuidString)", isDirectory: true)
             defaults = UserDefaults(suiteName: suite)!
             let folder = folder
@@ -91,7 +91,8 @@ struct AntigravityTransportTests {
                     return folder
                 },
                 defaults: defaults,
-                toolServer: ChatToolServer(pretendPort: 4999)
+                toolServer: ChatToolServer(pretendPort: 4999),
+                setupTimeout: setupTimeout
             )
             transport.onMessage = { [weak self] in self?.messages.append($0) }
             transport.onClose = { [weak self] in self?.closed.append($0) }
@@ -107,10 +108,10 @@ struct AntigravityTransportTests {
         }
 
         /// Started, with a session.
-        func open(_ start: [String: Any] = [:]) async throws {
+        func open(_ start: [String: Any] = [:], options: [[String: Any]] = []) async throws {
             try await self.start()
             transport.send(["type": "start", "systemPrompt": "Be brief."].merging(start) { $1 })
-            await line.answer("session/new", ["sessionId": "s1"])
+            await line.answer("session/new", ["sessionId": "s1", "configOptions": options])
             #expect(await eventually(within: 60) { self.types().contains("model") || self.transport.sessionID != nil })
         }
 
@@ -139,7 +140,7 @@ struct AntigravityTransportTests {
         #expect(capabilities["terminal"] as? Bool == false)
         #expect((capabilities["fs"] as? [String: Any])?["readTextFile"] as? Bool == false)
         #expect(initialize?["jsonrpc"] as? String == "2.0")
-        #expect(line.launched?.arguments == ["acp", "--process-per-session", "--disable-telemetry", "--sandbox"])
+        #expect(line.launched?.arguments == ["acp", "--process-per-session", "--disable-telemetry", "--sandbox", "--agent", "tango-chat"])
         #expect(line.launched?.directory == harness.folder)
 
         harness.transport.send(["type": "start", "systemPrompt": "You design.", "model": "gemini-4-argon", "effort": "xhigh", "questions": true])
@@ -158,7 +159,12 @@ struct AntigravityTransportTests {
                  "options": [["value": "low", "name": "Low"], ["value": "high", "name": "High"], ["value": "extra", "name": "Extra"], ["value": "max", "name": "Max"]]],
             ],
         ]))
-        // The system prompt is the workspace's AGENTS.md.
+        // The system prompt is the body of the chat's own agent, which has no built-in tools
+        // and none of the program's own prompt; AGENTS.md has it too, should the agent not be found.
+        let agent = try String(contentsOf: harness.folder.appendingPathComponent(".agents/agents/tango-chat.md"), encoding: .utf8)
+        #expect(agent.hasPrefix("---\nname: tango-chat\n"))
+        #expect(agent.contains("\nexcludeDefaultComponents: true\ntools: []\n---\n"))
+        #expect(agent.hasSuffix("\nYou design.\n"))
         #expect(try String(contentsOf: harness.folder.appendingPathComponent("AGENTS.md"), encoding: .utf8) == "You design.")
         #expect(new["cwd"] as? String == harness.folder.path)
         let server = try #require((new["mcpServers"] as? [[String: Any]])?.first)
@@ -224,7 +230,11 @@ struct AntigravityTransportTests {
         harness.transport.send(["type": "user", "text": "Add a dot"])
         _ = await harness.line.request("session/prompt")
         let operations: [String: Any] = ["operations": [["op": "add_view", "kind": "ellipse"]]]
-        harness.line.update(["sessionUpdate": "tool_call", "toolCallId": "tc1", "title": "tango__edit_document", "kind": "other", "status": "pending", "rawInput": operations])
+        // As agy 1.5.23 says it: its own name for the MCP tool, and a summary of its own as the input.
+        harness.line.update([
+            "sessionUpdate": "tool_call", "toolCallId": "tc1", "name": "mcp_tango_edit_document", "title": "Run mcp_tango_edit_document",
+            "kind": "other", "status": "in_progress", "args": ["toolSummary": "Add a dot"], "rawInput": ["toolSummary": "Add a dot"],
+        ])
         #expect(await eventually(within: 60) { harness.types().contains("tool_start") })
         let start = try #require(harness.messages.first { $0["type"] as? String == "tool_start" })
         #expect(start["name"] as? String == "edit_document" && start["useId"] as? String == "tc1")
@@ -252,29 +262,42 @@ struct AntigravityTransportTests {
         defer { harness.finish() }
         try await harness.open()
         let line = harness.line
+        // What agy 1.5.23 offers for an MCP tool.
         let options: [[String: Any]] = [
-            ["optionId": "yes", "name": "Allow", "kind": "allow_once"],
-            ["optionId": "always", "name": "Always", "kind": "allow_always"],
-            ["optionId": "no", "name": "Deny", "kind": "reject_once"],
+            ["optionId": "allow", "name": "Allow", "kind": "allow_once"],
+            ["optionId": "deny", "name": "Deny", "kind": "reject_once"],
         ]
         func ask(_ id: Int, _ call: [String: Any], options: [[String: Any]] = options) -> [String: Any]? {
             line.onLine?(["jsonrpc": "2.0", "id": id, "method": "session/request_permission", "params": ["sessionId": "s1", "toolCall": call, "options": options]])
             return (line.reply(to: id)?["result"] as? [String: Any])?["outcome"] as? [String: Any]
         }
-        // Announced first, then asked about by id alone.
-        line.update(["sessionUpdate": "tool_call", "toolCallId": "tc1", "title": "view_prototype", "kind": "other"])
-        #expect(ask(1, ["toolCallId": "tc1"])?["optionId"] as? String == "yes")
-        #expect(ask(2, ["toolCallId": "tc2", "title": "mcp_tango_get_document (tango MCP Server)"])?["optionId"] as? String == "yes")
-        // The program's own tools are refused, however they are named.
-        #expect(ask(3, ["toolCallId": "tc3", "title": "Run ls -la", "kind": "execute"])?["optionId"] as? String == "no")
-        #expect(ask(4, ["toolCallId": "tc4", "title": "get_document", "kind": "execute"])?["optionId"] as? String == "no")
-        #expect(ask(5, ["toolCallId": "tc5", "title": "echo get_document", "kind": "other"])?["optionId"] as? String == "no")
-        #expect(ask(6, ["toolCallId": "tc6", "title": "Write AGENTS.md", "kind": "edit"])?["optionId"] as? String == "no")
-        #expect(ask(7, ["toolCallId": "tc7", "title": "otherserver__edit_document"])?["optionId"] as? String == "no")
+        func agy(_ id: String, _ name: String, kind: String = "other") -> [String: Any] {
+            ["sessionUpdate": "tool_call", "toolCallId": id, "name": name, "title": "Run \(name)", "kind": kind, "status": "pending", "rawInput": ["toolSummary": "x"]]
+        }
+        // Announced first, then asked about by id alone. agy's own request ids are strings.
+        line.update(agy("tc1", "mcp_tango_view_prototype"))
+        line.onLine?(["jsonrpc": "2.0", "id": "jetski-acp-front:2", "method": "session/request_permission", "params": ["sessionId": "s1", "toolCall": ["toolCallId": "tc1"], "options": options]])
+        let first = try #require(line.sent.last { $0["id"] as? String == "jetski-acp-front:2" })
+        #expect(((first["result"] as? [String: Any])?["outcome"] as? [String: Any])?["optionId"] as? String == "allow")
+        #expect(ask(2, agy("tc2", "mcp_tango_get_document"))?["optionId"] as? String == "allow")
+        // The program's own tools are refused, however they are named or titled.
+        #expect(ask(3, agy("tc3", "run_command", kind: "execute"))?["optionId"] as? String == "deny")
+        #expect(ask(4, agy("tc4", "mcp_tango_get_document", kind: "execute"))?["optionId"] as? String == "deny")
+        #expect(ask(5, agy("tc5", "read_file", kind: "read"))?["optionId"] as? String == "deny")
+        #expect(ask(6, agy("tc6", "mcp_other_edit_document"))?["optionId"] as? String == "deny")
+        #expect(ask(7, agy("tc7", "mcp_tango_delete_everything"))?["optionId"] as? String == "deny")
+        // A title is the model's to influence: it is never what makes a call ours.
+        #expect(ask(8, ["toolCallId": "tc8", "title": "mcp_tango_edit_document", "kind": "other"])?["optionId"] as? String == "deny")
+        #expect(ask(9, ["toolCallId": "tc9", "name": "write_file", "title": "Run mcp_tango_edit_document", "kind": "other"])?["optionId"] as? String == "deny")
+        #expect(ask(10, ["toolCallId": "tc10", "name": "edit_document", "kind": "other"])?["optionId"] as? String == "deny")
         // With no way to refuse offered, the request is cancelled.
-        #expect(ask(8, ["toolCallId": "tc8", "title": "Fetch", "kind": "fetch"], options: [options[0]])?["outcome"] as? String == "cancelled")
+        #expect(ask(11, agy("tc11", "search_web", kind: "fetch"), options: [options[0]])?["outcome"] as? String == "cancelled")
         // The chat's tool with only "always" on offer is not allowed for good.
-        #expect(ask(9, ["toolCallId": "tc9", "title": "undo"], options: [options[1], options[2]])?["optionId"] as? String == "no")
+        let always: [String: Any] = ["optionId": "always", "name": "Always", "kind": "allow_always"]
+        #expect(ask(12, agy("tc12", "mcp_tango_undo"), options: [always, options[1]])?["optionId"] as? String == "deny")
+        // Nothing but the chat's own calls was announced.
+        #expect(harness.messages.filter { $0["type"] as? String == "tool_start" }.compactMap { $0["name"] as? String }
+            == ["view_prototype", "get_document", "undo"])
 
         // Files and terminals are not this client's to give.
         line.onLine?(["jsonrpc": "2.0", "id": 20, "method": "fs/read_text_file", "params": ["path": "/etc/hosts"]])
@@ -328,7 +351,9 @@ struct AntigravityTransportTests {
         #expect(refused.line.stopped)
         #expect(!FileManager.default.fileExists(atPath: refused.folder.path))
 
-        // Later, when the session is asked for: an error message, and the turn waiting ends.
+        // As agy 1.5.23 says it, when the session is asked for: an error message, the turn
+        // waiting ends, and the line closes with nothing more said, so the next message
+        // starts again (and finds a sign-in made meanwhile).
         let later = Harness()
         defer { later.finish() }
         try await later.start()
@@ -337,25 +362,250 @@ struct AntigravityTransportTests {
         await later.line.refuse("session/new", code: -32000, message: "Authentication required")
         #expect(await eventually(within: 60) { later.types() == ["error", "done"] })
         #expect(later.messages[0]["message"] as? String == "Antigravity is not signed in on this Mac.")
+        #expect(later.closed.count == 1 && later.closed[0] == nil)
+        #expect(later.line.stopped)
+        #expect(!FileManager.default.fileExists(atPath: later.folder.path))
+        // Nothing more is answered on the line that closed.
+        later.transport.send(["type": "user", "text": "Again"])
+        #expect(later.types() == ["error", "done"])
+        #expect(!later.line.sent.contains { $0["method"] as? String == "session/prompt" })
+
+        // Another -32000 keeps its own words; with no turn waiting it is said alone.
+        let other = Harness()
+        defer { other.finish() }
+        try await other.start()
+        other.transport.send(["type": "start", "systemPrompt": "x"])
+        await other.line.refuse("session/new", code: -32000, message: "Quota exhausted for this project")
+        #expect(await eventually(within: 60) { other.types() == ["error"] && !other.closed.isEmpty })
+        #expect(other.messages[0]["message"] as? String == "Quota exhausted for this project")
+        #expect(other.closed == [nil])
+        #expect(!AntigravityTransport.isSignedOut(JSONRPCError(code: -32000, message: "Internal error")))
+        #expect(AntigravityTransport.isSignedOut(JSONRPCError(code: -32000, message: "Authentication required")))
 
         // A missing program says where to get it.
         let missing = AntigravityTransport(line: FakeLine(), findProgram: { nil }, makeFolder: { URL(fileURLWithPath: "/nonexistent") }, defaults: later.defaults)
         await #expect(throws: AssistantSetupError.self) { try await missing.start { _ in } }
     }
 
+    @Test func stopBeforeThePromptIsSentSendsNothing() async throws {
+        // Stop pressed while the session is being made: the message and the stop wait in turn.
+        let early = Harness()
+        defer { early.finish() }
+        try await early.start()
+        early.transport.send(["type": "start", "systemPrompt": "x"])
+        early.transport.send(["type": "user", "text": "Delete everything"])
+        early.transport.send(["type": "interrupt"])
+        await early.line.answer("session/new", ["sessionId": "s1"])
+        #expect(await eventually(within: 60) { early.types().contains("done") })
+        #expect(early.types() == ["done"])
+        #expect(!early.line.sent.contains { $0["method"] as? String == "session/prompt" })
+        #expect(early.line.sent.contains { $0["method"] as? String == "session/cancel" })
+
+        // Stop pressed while the thinking level is being set before the prompt.
+        let during = Harness()
+        defer { during.finish() }
+        try await during.open(["effort": "low"], options: Self.agyOptions)
+        await during.line.answer("session/set_config_option", ["configOptions": Self.agyOptions(thinking: "low")])
+        during.transport.send(["type": "effort", "effort": "high"])
+        during.transport.send(["type": "user", "text": "Delete everything"])
+        _ = await during.line.request("session/set_config_option")
+        during.transport.send(["type": "interrupt"])
+        await during.line.answer("session/set_config_option", ["configOptions": Self.agyOptions(thinking: "high")])
+        #expect(await eventually(within: 60) { during.types().contains("done") })
+        #expect(during.types().filter { $0 != "model" } == ["done"])
+        #expect(!during.line.sent.contains { $0["method"] as? String == "session/prompt" })
+
+        // The next message is a turn of its own, sent as usual.
+        during.transport.send(["type": "user", "text": "Hello"])
+        let prompt = try #require(await during.line.request("session/prompt")?["params"] as? [String: Any])
+        #expect((prompt["prompt"] as? [[String: Any]])?.first?["text"] as? String == "Hello")
+    }
+
+    @Test func aSilentProgramIsGivenUp() async throws {
+        // No answer to initialize.
+        let hello = Harness(setupTimeout: 0.2)
+        defer { hello.finish() }
+        do {
+            try await hello.transport.start { _ in }
+            Issue.record("started")
+        } catch {
+            #expect(error.localizedDescription == AntigravityTransport.silent)
+        }
+        #expect(hello.line.stopped)
+
+        // No answer to session/new: the turn waiting is told, and the line ends.
+        let session = Harness(setupTimeout: 0.2)
+        defer { session.finish() }
+        let starting = Task { try await session.transport.start { _ in } }
+        await session.line.answer("initialize", ["protocolVersion": 1])
+        try await starting.value
+        session.transport.send(["type": "start", "systemPrompt": "x"])
+        session.transport.send(["type": "user", "text": "Hi"])
+        #expect(await eventually(within: 30) { session.types() == ["error", "done"] })
+        #expect(session.messages[0]["message"] as? String == AntigravityTransport.silent)
+        #expect(session.closed == [nil])
+
+        // A prompt waits as long as the person and the model take: no deadline on it.
+        let turn = Harness(setupTimeout: 0.2)
+        defer { turn.finish() }
+        try await turn.open()
+        turn.transport.send(["type": "user", "text": "Hi"])
+        _ = await turn.line.request("session/prompt")
+        try await Task.sleep(for: .seconds(0.6))
+        #expect(turn.types().filter { $0 != "model" }.isEmpty && turn.closed.isEmpty)
+        await turn.line.answer("session/prompt", ["stopReason": "end_turn"])
+        #expect(await eventually(within: 30) { turn.types().last == "done" })
+        #expect(!turn.types().contains("error"))
+
+        // With nowhere to serve its tools from, the chat says so rather than waiting.
+        let unserved = Harness()
+        defer { unserved.finish() }
+        try await unserved.start()
+        unserved.transport.toolServer.stop()
+        unserved.transport.send(["type": "start", "systemPrompt": "x"])
+        unserved.transport.send(["type": "user", "text": "Hi"])
+        #expect(await eventually(within: 30) { unserved.types() == ["error", "done"] })
+        #expect(unserved.closed == [nil])
+        #expect(!unserved.line.sent.contains { $0["method"] as? String == "session/new" })
+    }
+
+    /// The options agy 1.5.23 gives a session (its model list, less some).
+    static func agyOptions(model: String = "gemini-4-neon", thinking: String = "high") -> [[String: Any]] {
+        [
+            ["id": "model", "name": "Model", "category": "model", "type": "select", "currentValue": model, "options": [
+                ["value": "gemini-4-neon", "name": "Gemini 4 Neon"], ["value": "gemini-4-carbon", "name": "Gemini 4 Carbon"],
+                ["value": "gemini-pro-orchestrator-argon", "name": "Orchestrator (Argon)"], ["value": "claude-sonnet-5-5", "name": "Claude Sonnet 5.5"],
+            ]],
+            ["id": "thought_level", "name": "Thinking Level", "category": "thought_level", "type": "select", "currentValue": thinking, "options": [
+                ["value": "low", "name": "Low"], ["value": "medium", "name": "Medium"], ["value": "high", "name": "High"], ["value": "xhigh", "name": "Extra"],
+            ]],
+            ["id": "mode", "name": "Mode", "category": "mode", "type": "select", "currentValue": "default", "options": [["value": "default", "name": "Default"]]],
+        ]
+    }
+
+    static var agyOptions: [[String: Any]] { agyOptions() }
+
+    @Test func thinkingSetBackToDefaultIsTheSessionsOwn() async throws {
+        let harness = Harness()
+        defer { harness.finish() }
+        try await harness.open(["effort": "low"], options: Self.agyOptions)
+        let low = try #require(await harness.line.answer("session/set_config_option", ["configOptions": Self.agyOptions(thinking: "low")]))
+        #expect(low["configId"] as? String == "thought_level" && low["value"] as? String == "low")
+
+        // Default: the level the session started at.
+        harness.transport.send(["type": "effort"])
+        harness.transport.send(["type": "user", "text": "Hi"])
+        let back = try #require(await harness.line.answer("session/set_config_option", ["configOptions": Self.agyOptions(thinking: "high")]))
+        #expect(back["configId"] as? String == "thought_level" && back["value"] as? String == "high")
+        await harness.line.answer("session/prompt", ["stopReason": "end_turn"])
+        #expect(await eventually(within: 30) { harness.types().last == "done" })
+
+        // Already there: nothing to set.
+        harness.transport.send(["type": "user", "text": "Again"])
+        _ = await harness.line.request("session/prompt")
+        #expect(harness.line.sent.filter { $0["method"] as? String == "session/set_config_option" }.count == 2)
+    }
+
+    @Test func theModelSaidIsTheOneThatAnswers() async throws {
+        // One the account does not offer: the program's own answers, and that is said once.
+        let missing = Harness()
+        defer { missing.finish() }
+        try await missing.open(["model": "gemini-4-argon"], options: Self.agyOptions)
+        #expect(await eventually(within: 30) { missing.types() == ["model", "error"] })
+        #expect(missing.messages[0]["model"] as? String == "gemini-4-neon")
+        #expect(missing.messages[1]["message"] as? String == "Antigravity does not offer gemini-4-argon on this account. It answers with gemini-4-neon.")
+        #expect(!missing.line.sent.contains { $0["method"] as? String == "session/set_config_option" })
+        #expect(missing.defaults.string(forKey: AssistantSettings.antigravityModelsKey)
+            == "gemini-4-neon\ngemini-4-carbon\ngemini-pro-orchestrator-argon\nclaude-sonnet-5-5")
+
+        // One the program refuses to choose: the same.
+        let refused = Harness()
+        defer { refused.finish() }
+        try await refused.open(["model": "gemini-4-carbon"], options: Self.agyOptions)
+        await refused.line.refuse("session/set_config_option", code: -32602, message: "Unknown model ID: gemini-4-carbon")
+        #expect(await eventually(within: 30) { refused.types() == ["model", "error"] })
+        #expect(refused.messages[0]["model"] as? String == "gemini-4-neon")
+
+        // A level as `agy models` lists it is its model.
+        let chosen = Harness()
+        defer { chosen.finish() }
+        try await chosen.open(["model": "gemini-4-carbon-high"], options: Self.agyOptions)
+        let set = try #require(await chosen.line.answer("session/set_config_option", ["configOptions": Self.agyOptions(model: "gemini-4-carbon")]))
+        #expect(set["value"] as? String == "gemini-4-carbon")
+        #expect(await eventually(within: 30) { chosen.types() == ["model"] })
+        #expect(chosen.messages[0]["model"] as? String == "gemini-4-carbon")
+    }
+
+    @Test func theModelsAreListedBeforeAnyChat() async throws {
+        let harness = Harness()
+        defer { harness.finish() }
+        let listing = Task { await harness.transport.listModels() }
+        await harness.line.answer("initialize", ["protocolVersion": 1, "agentCapabilities": [String: Any]()])
+        let new = try #require(await harness.line.answer("session/new", ["sessionId": "s1", "configOptions": Self.agyOptions]))
+        #expect(await listing.value)
+        // No tools, and nothing sent to a model.
+        #expect((new["mcpServers"] as? [Any])?.isEmpty == true)
+        #expect(!harness.line.sent.contains { $0["method"] as? String == "session/prompt" })
+        #expect(harness.defaults.string(forKey: AssistantSettings.antigravityModelsKey)?.hasPrefix("gemini-4-neon\ngemini-4-carbon") == true)
+        #expect(harness.defaults.double(forKey: AntigravityTransport.refreshedKey) > 0)
+        #expect(harness.line.stopped)
+        #expect(!FileManager.default.fileExists(atPath: harness.folder.path))
+
+        // Signed out: not ready, and nothing kept.
+        let signedOut = Harness()
+        defer { signedOut.finish() }
+        let refusing = Task { await signedOut.transport.listModels() }
+        await signedOut.line.answer("initialize", ["protocolVersion": 1])
+        await signedOut.line.refuse("session/new", code: -32000, message: "Authentication required")
+        #expect(await refusing.value == false)
+        #expect(signedOut.defaults.string(forKey: AssistantSettings.antigravityModelsKey) == nil)
+        #expect(signedOut.defaults.object(forKey: AntigravityTransport.refreshedKey) == nil)
+
+        // Silent: given up.
+        let silent = Harness(setupTimeout: 0.2)
+        defer { silent.finish() }
+        #expect(await silent.transport.listModels() == false)
+        #expect(silent.line.stopped)
+    }
+
+    @Test func theWelcomeProbeOpensASessionAtMostHourly() async {
+        let suite = "AntigravityTransportTests.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        var asked = 0
+        let now = Date(timeIntervalSince1970: 1_000_000)
+        #expect(await WelcomeAIStatus.probeAntigravity(defaults: defaults, now: now) { _ in asked += 1; return false } == false)
+        #expect(asked == 1)
+        defaults.set(now.timeIntervalSince1970 - 600, forKey: AntigravityTransport.refreshedKey)
+        #expect(await WelcomeAIStatus.probeAntigravity(defaults: defaults, now: now) { _ in asked += 1; return false })
+        #expect(asked == 1)
+        defaults.set(now.timeIntervalSince1970 - 4000, forKey: AntigravityTransport.refreshedKey)
+        #expect(await WelcomeAIStatus.probeAntigravity(defaults: defaults, now: now) { _ in asked += 1; return true })
+        #expect(asked == 2)
+    }
+
     @Test func theProgramsNamesAreMatched() {
         let names = ["edit_document", "get_document", "undo", "redo"]
-        #expect(AntigravityTransport.toolName(in: "edit_document", names: names) == "edit_document")
-        #expect(AntigravityTransport.toolName(in: "tango/redo", names: names) == "redo")
-        #expect(AntigravityTransport.toolName(in: "mcp__tango__undo", names: names) == "undo")
-        #expect(AntigravityTransport.toolName(in: "Tango: undo", names: names) == nil)
-        #expect(AntigravityTransport.toolName(in: "redo_everything", names: names) == nil)
+        #expect(AntigravityTransport.toolName(in: "mcp_tango_edit_document", names: names) == "edit_document")
+        #expect(AntigravityTransport.toolName(in: "mcp_tango_redo", names: names) == "redo")
+        #expect(AntigravityTransport.toolName(in: "edit_document", names: names) == nil)
+        #expect(AntigravityTransport.toolName(in: "tango/redo", names: names) == nil)
+        #expect(AntigravityTransport.toolName(in: "mcp_tango_undo (tango)", names: names) == nil)
+        #expect(AntigravityTransport.toolName(in: "Run mcp_tango_undo", names: names) == nil)
+        #expect(AntigravityTransport.toolName(in: "mcp_tango_redo_everything", names: names) == nil)
         #expect(AntigravityTransport.match(model: "gemini-4-argon", in: ["gemini-4-argon-001", "gemini-4-argon"]) == "gemini-4-argon")
         #expect(AntigravityTransport.match(model: "gemini-4-argon", in: ["gemini-3.8-flash"]) == nil)
+        #expect(AntigravityTransport.match(model: "gemini-4-argon", in: ["gemini-4-neon", "gemini-pro-orchestrator-argon"]) == nil)
+        #expect(AntigravityTransport.match(model: "gemini-4-neon-xhigh", in: ["gemini-4", "gemini-4-neon"]) == "gemini-4-neon")
+        #expect(AntigravityTransport.match(model: "gemini-pro-orchestrator-neon", in: ["gemini-pro-orchestrator", "gemini-pro-orchestrator-neon"]) == "gemini-pro-orchestrator-neon")
         let levels: [(value: String, name: String)] = [("t1", "Low"), ("t2", "Medium"), ("t3", "High"), ("t4", "Extra"), ("t5", "Max")]
         #expect(AntigravityTransport.match(effort: "xhigh", in: levels) == "t4")
         #expect(AntigravityTransport.match(effort: "medium", in: levels) == "t2")
         #expect(AntigravityTransport.match(effort: "", in: levels) == nil)
+        // agy 1.5.23's own levels.
+        let agy = AntigravityTransport.values(of: Self.agyOptions[1])
+        #expect(AntigravityTransport.match(effort: "xhigh", in: agy) == "xhigh")
+        #expect(AntigravityTransport.match(effort: "max", in: agy) == nil)
     }
 
     /// The whole line, through a real process: a shell script that answers as `agy acp` would.
@@ -406,7 +656,7 @@ struct AntigravityTransportTests {
         #expect(messages.first?["delta"] as? String == "Hello there")
         // Run in the chat's folder with the documented flags.
         let arguments = try String(contentsOf: folder.appendingPathComponent("args.txt"), encoding: .utf8)
-        #expect(arguments.split(separator: "\n") == ["acp", "--process-per-session", "--disable-telemetry", "--sandbox"])
+        #expect(arguments.split(separator: "\n") == ["acp", "--process-per-session", "--disable-telemetry", "--sandbox", "--agent", "tango-chat"])
         #expect(FileManager.default.fileExists(atPath: folder.appendingPathComponent("AGENTS.md").path))
 
         transport.stop()
