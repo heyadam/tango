@@ -437,6 +437,12 @@ case "editor":
                 ])
                 while team.isWorking { try? await Task.sleep(for: .milliseconds(20)) }
             }
+            // --question leaves the stand-in asking something, its card waiting for an answer.
+            if arguments.contains("--question") {
+                RehearsedTransport.asks = true
+                await made.send("Add a tab bar")
+                while made.waitingQuestion == nil { try? await Task.sleep(for: .milliseconds(20)) }
+            }
             if let queued = option("--queue", in: arguments) {
                 await made.send("Now check it once more")
                 await made.send(queued)
@@ -609,6 +615,8 @@ final class RehearsedTransport: AssistantTransport {
     var onMessage: (([String: Any]) -> Void)?
     var onClose: ((String?) -> Void)?
     private var turns = 0
+    /// Whether the second message is answered with a question (`editor --question`).
+    static var asks = false
 
     func start(progress: @escaping (String) -> Void) async throws {}
     func stop() {}
@@ -619,6 +627,28 @@ final class RehearsedTransport: AssistantTransport {
         // The second message is left unanswered, so the picture shows an answer in progress:
         // the model still thinking.
         guard turns == 1 else {
+            if Self.asks {
+                let questions: [[String: Any]] = [
+                    [
+                        "question": "How many tabs should the bar have?", "header": "Tabs",
+                        "options": [
+                            ["label": "Three", "description": "Home, Search and Profile: room for labels under the icons."],
+                            ["label": "Five", "description": "Adds Saved and Inbox, with icons only."],
+                        ],
+                    ],
+                    [
+                        "question": "Which of these should it do?", "header": "Behavior", "multiSelect": true,
+                        "options": [
+                            ["label": "Hide on scroll", "description": "Slides away as the list scrolls down."],
+                            ["label": "Badge on Inbox", "description": "A count on the tab that has something new."],
+                        ],
+                    ],
+                ]
+                DispatchQueue.main.async { [self] in
+                    onMessage?(["type": "tool_call", "id": "ask", "name": "ask_user", "input": ["questions": questions]])
+                }
+                return
+            }
             DispatchQueue.main.async { [self] in
                 onMessage?(["type": "thinking"])
                 onMessage?(["type": "thought", "delta": "The person wants another look. I'll view the prototype at rest, then after a tap, and compare the caption's size with the card's title."])

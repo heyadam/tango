@@ -33,7 +33,7 @@ swift run papertool examples Examples [--prune]    # rewrite the example documen
 swift run papertool sample-video Sources/PaperGallery/Media/Sunset.mov   # the clip the Video Scrubbing pattern plays
 swift run papertool viewer <doc> out.png [--tap x,y] [--seconds t]
 swift run papertool record <doc> out.mov [--tap x,y] [--seconds t] [--no-touches] [--replay '<interact_prototype steps as JSON>']
-swift run papertool editor <doc> out.png [--canvas] [--agent-mode] [--agent-pane canvas|patches|inspector] [--agent-sidebar viewer|inspector|views] [--viewer-docked|--viewer-floating] [--select-layer name] [--shader-code] [--tools tools.png] [--assistant "<request>" [--chat "<earlier chat>"] [--attach file,…] [--queue "<request>"] [--agents [--viewer row.png [--tap x,y] [--seconds t]]]]
+swift run papertool editor <doc> out.png [--canvas] [--agent-mode] [--agent-pane canvas|patches|inspector] [--agent-sidebar viewer|inspector|views] [--viewer-docked|--viewer-floating] [--select-layer name] [--shader-code] [--tools tools.png] [--assistant "<request>" [--chat "<earlier chat>"] [--attach file,…] [--queue "<request>"] [--question] [--agents [--viewer row.png [--tap x,y] [--seconds t]]]]
 swift run papertool json <doc>
 swift run papertool reference                       # what agents are told: every view property, patch and port id, component, icon set
 swift run papertool link <doc> [--port n] [--edit "<text>"]   # send a document to a player on this Mac (the simulator), as Play on iPhone does

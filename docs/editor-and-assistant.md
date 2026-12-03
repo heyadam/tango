@@ -216,6 +216,11 @@ AssistantView  <->  AssistantSession  <-- JSON lines on stdin/stdout -->  Assist
 - **The model has no file or shell tools.** Its built-in tools are `get_document`, `edit_document`, `view_prototype`, `interact_prototype`, `undo` and `redo`, whose schemas are `AgentServer.tools`.
   - `ChatRequest.tools` takes those six and leaves out `document`/`variation`; `ProcessTransport.outgoing` sends them in `start`, and the sidecar turns each JSON Schema into a Zod shape with `shapeOf`.
   - The app answers them through `AssistantToolbox`, which calls the same `DocumentStore` commands the interface uses.
+- **`ask_user` asks the person in the middle of an answer** (`QuestionTool`, `AssistantQuestion`): one to four questions, each with two to four options (`label`, `description`), `multiSelect`, and always room for an answer of the person's own.
+  - Like the agent tools it is the built-in assistant's alone: it is not in `AgentServer.tools`, and `ChatRequest.tools(agents:questions:)` adds it when the session's `asksQuestions` is on (`start` carries `questions`). It is off for an agent on its copy (`child(store:)`) and for `papertool assistant`, where nobody could answer; a stray call there is answered at once with "decide for yourself". The prompt's line about asking follows: with the tool it says when to call it (`QuestionTool.prompt`), without it the plain "ask one short question" (`AssistantPrompt.plainAsking`), which is also what outside agents read.
+  - The call waits as `run_agents` does. `AssistantSession.ask` appends an entry of kind `.question`, sets `waitingQuestion` and the status "Waiting for your answer…", and returns without a `tool_result`. `answer(_:_:)` sends it (`"<question>" = "<answer>"` for each) and the answer goes on. A question that cannot be shown (no words, fewer than two options) and a second call while one waits are answered as errors.
+  - The card (`AssistantQuestionCard`, drawn by both chat views) shows options as buttons: one question with one choice answers on the click, otherwise an Answer button. While a question waits, what is sent from the composer is the answer to it (`send` checks `openQuestion`), not a queued message.
+  - Stop, Steer, and the answer ending any other way (`isWorking`'s `didSet`) dismiss the question; the line answers the waiting call itself when interrupted. The list of chats says "Needs your answer". The sidecar raises its tool timeouts for a chat that may ask, as for one that leads agents.
 - **`AssistantPrompt` generates the system prompt from the code:** every view type and its properties, every patch in the registry, every library component. A new patch needs no prompt change. A new `edit_document` operation needs a line in the prompt and a case in `AssistantToolbox.perform`. The design tool operations (`add_design_tool`, `update_design_tool`, `remove_design_tool`) are described in [tools](tools.md).
 
 #### `edit_document`
@@ -376,7 +381,7 @@ The lead gets `AgentTools` only when `agents` is on, and only in the built-in as
 
 - `run_agents {agents: [{name, brief}], mode?}` starts a team.
 - `message_agent {id, message}` sends one a follow-up, which goes on from its own copy.
-- `adopt_agent {id}` puts one's document in place of the open one inside the answer's undo step. It is refused when the open document has changed since the agents took their copies (`AgentTeam.documentMoved`): only the person discards their own later edits, from the card.
+- `adopt_agent {id}` puts one's document in place of the open one inside the answer's undo step, which with variations settles on it as the person's Apply does (below). It is refused when the open document has changed since the agents took their copies (`AgentTeam.documentMoved`): only the person discards their own later edits, from the card.
 
 How the calls are answered:
 
@@ -392,7 +397,12 @@ In the default mode each agent makes its own version of the whole prototype. The
 
 - **Apply** (`AgentTeam.apply`) puts the copy's document in place of the open one, as one undo step, from outside any component the person had stepped into, since an edit made inside one goes to that component alone.
   - The open document keeps its own files and gains the agent's; one whose name is taken by a different file gets a name of its own, with what names it pointed there, because Undo puts back the document only and what it brings back must still find its files.
-  - A card counts as applied only while the document is what applying it made (`isApplied`).
+- **Applying settles on that variation** (`AgentTeam.commit`): it is the document now, and what the person asks next is about it alone.
+  - Every agent of the team is stopped and its line closed, the chosen one's too; the variations leave the Viewer; the team's card folds to the chosen one, marked Applied, with a line saying how many were discarded (`chosen`, `discardedCount`, `isSettled`). No Apply, Refine or Open is left on it.
+  - The chat forgets the team (`AssistantSession.variationApplied`): it leaves `teams`, earlier teams of variations are discarded with it (`AgentTeam.discard`), and `message_agent` or `adopt_agent` naming one of those agents is refused with which variation was applied.
+  - The lead is told once. If its `run_agents` or `message_agent` call was still waiting on the team, that call is answered with it (`appliedMeanwhile`). Otherwise a note goes before the next message (`takeAppliedNote`) naming the variation, with the document as it stands when it is small, in place of the "designer edited" delta, which an applied variation is not. Adopting needs no note: the lead did it.
+  - Undo still brings back the document as it was before, as one step. The variations do not come back, and if the person did undo, the note says so.
+  - Parts are not settled this way: there is nothing to choose between.
 - **Open** makes a new untitled document, as the gallery opens an example.
 - **Live in the Viewer.** Each variation runs live in the Viewer's row from the moment its agent starts (`AgentTeam.showInViewer`: a `ViewerSlot` on the run's own store, owned by the team, with Apply as its action, in place of an earlier team's; the Viewer is shown if it was put away). The person plays them side by side with their own prototype, touches mirrored.
   - Since the slot's Viewer is the newest of the agent's store, the agent's own tries of its prototype (`replayInViewer`) play there.
@@ -447,7 +457,7 @@ To try it by hand: `curl -s http://127.0.0.1:47821/mcp -H 'Content-Type: applica
 - **Prompts:** `sketch_from_code`, `apply_changes`, `ideate_variations` and `add_design_tools`.
 - **`set_window`** arranges a document's window, never the document, so it is no undo step: `mode` (`ide` or `agents`), `pane` (Agents mode's Canvas or Patches beside the chat, or `closed`), `canvas` (IDE mode's Canvas above the graph), `viewer`, `viewer_placement` (`docked` or `floating`, for the current mode) and `tools`. Each argument left out stays as it is (moving a hidden Viewer leaves it hidden), and with none it only reports the state it returns; `viewer` there is whether the Viewer is on screen, as the toolbar's button shows (docked behind another Agents sidebar tab, it is not). It calls the same store methods as the toolbar and menus (`AgentServer.setWindow`), so what they refuse while a movie records it refuses too, and says so as an error, as it does an argument that does not apply to the mode, one it does not know, a value of the wrong kind (a quoted `"false"`), and a `variation`, which has no window. Its `canvas` is this window's only (`setShowsCanvasForThisWindow`), not what new windows open with. It cannot post into the built-in Agents chat: an outside agent works beside that chat, not through it. The built-in assistant does not offer it.
 - **Choosing a document.** Every document tool takes an optional `document` (id or name from `list_documents`) or `variation` (id from `create_variation`) and otherwise uses the front window. `EditorView` registers its store with `OpenDocuments.shared` while it is on screen; a document that leaves the screen and returns keeps its id.
-- **Live variations.** `AgentVariationStore` pushes variations into the document's `ViewerDeck`, side by side, up to 6 (`AgentTeam.most`), each reached by passing `variation` to the document tools.
+- **Live variations.** `AgentVariationStore` pushes variations into the document's `ViewerDeck`, side by side, up to 6 (`AgentTeam.most`), each reached by passing `variation` to the document tools. Applying one, from the Viewer or with `apply_variation`, settles on it as in the built-in assistant: the document's other variations are cleared with it, and their ids stop working.
 - **Checks.** What an agent sends is checked in `AssistantToolbox`: numbers must be finite and within `limit` (`number`, `whole`), because a view with NaN or infinity cannot be drawn or saved and JSON cannot write one. An edit that arrives while the person is mid-drag first closes their change as its own undo step (`store.finishInteractive`).
 
 ### Outside agents build in steps
@@ -456,7 +466,7 @@ Their calls reach the app whole, so the live building the built-in assistant get
 
 ### The built-in assistant's share
 
-The built-in assistant's `sidecar.mjs` offers the same tools except `get_reference`, `list_documents`, `new_document`, the three variation tools and the three sketch tools: it offers `get_document`, `edit_document`, `view_prototype`, `interact_prototype`, `undo` and `redo`. It has no schemas of its own: a new tool for it needs its name in `ChatRequest.tools` (and a JSON Schema `shapeOf` reads: objects, lists, text, numbers, yes or no, text choices); pictures go back as `images` with `imageMediaTypes`.
+The built-in assistant's `sidecar.mjs` offers the same tools except `get_reference`, `list_documents`, `new_document`, the three variation tools and the three sketch tools: it offers `get_document`, `edit_document`, `view_prototype`, `interact_prototype`, `undo` and `redo`. Beside those it has `ask_user` and, leading agents, the three agent tools, which outside agents do not. It has no schemas of its own: a new tool for it needs its name in `ChatRequest.tools` (and a JSON Schema `shapeOf` reads: objects, lists, text, numbers, yes or no, text choices); pictures go back as `images` with `imageMediaTypes`.
 
 ## A scratch pad for code
 
