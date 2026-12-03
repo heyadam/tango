@@ -1535,7 +1535,7 @@ public final class AssistantSession: Identifiable {
             return
         }
         let script = ProcessTransport.directory.appendingPathComponent("Sign In to Claude.command")
-        let text = ProcessTransport.signInScript(claude: claude)
+        let text = ProcessTransport.signInScript(program: claude, arguments: ["auth", "login"])
         do {
             try text.write(to: script, atomically: true, encoding: .utf8)
             try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: script.path)

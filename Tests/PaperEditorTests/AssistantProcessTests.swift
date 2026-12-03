@@ -240,8 +240,8 @@ import Testing
     // MARK: Signing in
 
     @Test func theSignInScriptRunsOnlyTheProgram() {
-        let script = ProcessTransport.signInScript(claude: URL(fileURLWithPath: "/Users/o'brien/$(rm -rf ~)/`x`/claude"))
-        #expect(script.contains(#"'/Users/o'\''brien/$(rm -rf ~)/`x`/claude' auth login"#))
+        let script = ProcessTransport.signInScript(program: URL(fileURLWithPath: "/Users/o'brien/$(rm -rf ~)/`x`/claude"), arguments: ["auth", "login"])
+        #expect(script.contains(#"'/Users/o'\''brien/$(rm -rf ~)/`x`/claude' 'auth' 'login'"#))
         #expect(ProcessTransport.shellQuoted("plain") == "'plain'")
     }
 
