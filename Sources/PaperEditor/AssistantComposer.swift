@@ -779,18 +779,10 @@ struct AssistantChip: View {
         switch chip.target {
         case let .view(id):
             guard store.document.layer(id) != nil else { return }
-            if store.viewMode == .agent {
-                store.summonAgentPane(AgentPane(surface: .canvas, title: chip.title, layerIDs: [id]))
-            } else {
-                store.selectedLayers = [id]
-            }
+            store.showOnCanvas([id], title: chip.title)
         case let .patch(id):
             guard store.document.graph.node(id) != nil else { return }
-            if store.viewMode == .agent {
-                store.summonAgentPane(AgentPane(surface: .patches, title: chip.title, nodeIDs: [id]))
-            } else {
-                store.show(id)
-            }
+            store.revealInGraph(id)
         case .media:
             showsPreview = true
         }

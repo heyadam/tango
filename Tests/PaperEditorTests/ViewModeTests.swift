@@ -826,11 +826,37 @@ import Testing
         }
         #expect(store.libraryRequest == asked + 1)
 
+        // Already on Patches, the pane stays and the patch is picked in it.
+        let pane = store.agentPane
+        store.revealInGraph(node)
+        #expect(store.agentPane == pane)
+        #expect(store.selectedNodes == [node])
+        #expect(!store.bringGraphIntoView())
+
         // In Design mode nothing is summoned.
         store.setViewMode(.design)
         store.agentPane = nil
         store.revealInGraph(node)
         #expect(store.agentPane == nil)
+        #expect(!store.bringGraphIntoView(title: "Glow", layerIDs: [layer]))
+        #expect(store.agentPane == nil)
+    }
+
+    @Test func showingViewsOnTheCanvasSelectsThemOrOpensThePane() throws {
+        let (store, undo) = makeStore()
+        var added: LayerID?
+        step(undo) { added = store.addLayer(.view, frame: CGRect(x: 0, y: 0, width: 80, height: 80), name: "Glow") }
+        let layer = try #require(added)
+        store.selectedLayers = []
+
+        store.showOnCanvas([layer], title: "Glow")
+        #expect(store.selectedLayers == [layer])
+        #expect(store.agentPane == nil)
+
+        store.setViewMode(.agent)
+        store.showOnCanvas([layer], title: "Glow")
+        #expect(store.agentPane?.surface == .canvas)
+        #expect(store.agentPane?.layerIDs == [layer])
     }
 
     @Test func summariesCoverReordersRemovedCablesAndTheDocumentOutsideAComponent() throws {

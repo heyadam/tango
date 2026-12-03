@@ -299,8 +299,37 @@ public final class DocumentStore {
     /// Canvas) uses `show` and leaves the pane as it is.
     public func revealInGraph(_ id: NodeID) {
         show(id)
-        guard viewMode == .agent, agentPane?.surface != .patches, let node = document.graph.node(id) else { return }
-        summonAgentPane(AgentPane(surface: .patches, title: title(for: node), nodeIDs: [id]))
+        guard let node = document.graph.node(id) else { return }
+        bringGraphIntoView(title: title(for: node), nodeIDs: [id])
+    }
+
+    // MARK: Where the graph and the Canvas are
+
+    /// For anything that needs the patch graph on screen: in Design mode it always is; in
+    /// Agent mode it is in the summoned pane, which this opens on Patches, framing the ids
+    /// given (with no title, the pane keeps what it frames and only changes surface).
+    /// Returns whether the pane was opened just now: its graph is made and put in the window
+    /// a moment later, so a request that needs it there (a popover) waits a turn.
+    /// Go through this rather than checking `viewMode`, so a new feature works in both modes.
+    @discardableResult
+    public func bringGraphIntoView(title: String? = nil, layerIDs: Set<LayerID> = [], nodeIDs: Set<NodeID> = []) -> Bool {
+        guard viewMode == .agent, agentPane?.surface != .patches else { return false }
+        if let title {
+            summonAgentPane(AgentPane(surface: .patches, title: title, layerIDs: layerIDs, nodeIDs: nodeIDs))
+        } else {
+            setAgentPaneSurface(.patches)
+        }
+        return true
+    }
+
+    /// For anything that shows views on the Canvas: in Design mode they are selected where
+    /// they are; in Agent mode the pane opens on the Canvas framing them.
+    public func showOnCanvas(_ layers: Set<LayerID>, title: String) {
+        if viewMode == .agent {
+            summonAgentPane(AgentPane(surface: .canvas, title: title, layerIDs: layers))
+        } else {
+            selectedLayers = layers
+        }
     }
 
     /// Whether the canvas is shown above the patch graph.
@@ -381,10 +410,8 @@ public final class DocumentStore {
     public var editingShader: LayerID? {
         didSet {
             // The shader's code opens under the graph; in Agent mode that is the Patches pane.
-            guard let id = editingShader, id != oldValue, viewMode == .agent, agentPane?.surface != .patches,
-                  let layer = document.layer(id)
-            else { return }
-            summonAgentPane(AgentPane(surface: .patches, title: layer.name, layerIDs: [id]))
+            guard let id = editingShader, id != oldValue, let layer = document.layer(id) else { return }
+            bringGraphIntoView(title: layer.name, layerIDs: [id])
         }
     }
     /// The editor window's primary layout mode (per-window UI state, never saved in the document).
@@ -1053,12 +1080,11 @@ public final class DocumentStore {
         // In Agent mode the graph is in the summoned pane: open it on Patches first, and ask
         // once it is made and in its window (a new graph takes a request made before it as
         // done, and the Library is a popover that needs a window to show from).
-        if viewMode == .agent, agentPane?.surface != .patches {
-            setAgentPaneSurface(.patches)
+        if bringGraphIntoView() {
             DispatchQueue.main.async { [weak self] in self?.libraryRequest += 1 }
-            return
+        } else {
+            libraryRequest += 1
         }
-        libraryRequest += 1
     }
     public func requestFitPatches() { fitRequest += 1 }
 
