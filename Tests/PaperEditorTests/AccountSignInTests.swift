@@ -21,13 +21,14 @@ import Testing
         #expect(AISettingsPane.accountWarning(for: [.openRouter, .local]) == nil)
         // Nor does Antigravity: Google's terms allow its CLI in another app over ACP.
         #expect(AISettingsPane.accountWarning(for: [.gemini]) == nil)
+        // Nor Codex: OpenAI's app-server docs allow its ChatGPT sign-in in a local or open-source app.
+        #expect(AISettingsPane.accountWarning(for: [.openAI]) == nil)
+        #expect(AISettingsPane.accountWarning(for: [.openAI, .gemini]) == nil)
         let cases: [([AssistantProvider], String)] = [
             ([.claude], "the Claude Code program"),
-            ([.openAI], "the Codex program"),
-            ([.claude, .openAI], "the Claude Code and Codex programs"),
+            ([.claude, .openAI], "the Claude Code program"),
             ([.claude, .gemini], "the Claude Code program"),
-            ([.openAI, .gemini], "the Codex program"),
-            ([.claude, .openAI, .gemini], "the Claude Code and Codex programs"),
+            ([.claude, .openAI, .gemini], "the Claude Code program"),
         ]
         for (providers, named) in cases {
             #expect(AISettingsPane.accountWarning(for: providers) == "Account sign-in uses \(named)\(tail)", "\(providers)")
@@ -44,7 +45,10 @@ import Testing
         #expect(AssistantSettings.accountProviders(defaults) == [.gemini])
         #expect(AISettingsPane.accountWarning(for: AssistantSettings.accountProviders(defaults)) == nil)
         defaults.set(true, forKey: AssistantSettings.openAIUsesAccountKey)
-        #expect(AISettingsPane.accountWarning(for: AssistantSettings.accountProviders(defaults))?.contains("the Codex program") == true)
+        #expect(AISettingsPane.accountWarning(for: AssistantSettings.accountProviders(defaults)) == nil)
+        // Claude back on its login brings the warning back, naming Claude Code alone.
+        defaults.set(false, forKey: AssistantSettings.claudeUsesKeyKey)
+        #expect(AISettingsPane.accountWarning(for: AssistantSettings.accountProviders(defaults))?.contains("the Claude Code program") == true)
     }
 
     // MARK: The model menu
