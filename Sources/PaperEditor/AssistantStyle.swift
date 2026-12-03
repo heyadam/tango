@@ -45,10 +45,13 @@ enum AssistantStyle {
     // MARK: Sizes
 
     /// Continuous corner radii across the chat hierarchy.
+    static let prominentComposerRadius: CGFloat = 18
     static let composerRadius: CGFloat = 15
     static let bubbleRadius: CGFloat = 13
     static let radius: CGFloat = 11
     static let smallRadius: CGFloat = 7
+    /// Comfortable centered reading column width in Agent mode.
+    static let agentColumnMaxWidth: CGFloat = 740
     /// From the panel's edge to a box, and from a box's edge to what is in it.
     static let margin: CGFloat = 12
     static let inset: CGFloat = 11
@@ -123,6 +126,54 @@ extension View {
                     )
             }
             .shadow(color: AssistantStyle.shadow, radius: focused ? 8 : 4, y: focused ? 3 : 2)
+    }
+
+    /// Larger, prominent composer surface for chat-first Agent mode, adapting to Reduce Transparency.
+    func assistantProminentComposerSurface(focused: Bool, dropTargeted: Bool, reduceTransparency: Bool) -> some View {
+        let shape = RoundedRectangle(cornerRadius: AssistantStyle.prominentComposerRadius, style: .continuous)
+        return padding(.horizontal, 16)
+            .padding(.top, 14)
+            .padding(.bottom, 10)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(
+                reduceTransparency ? AnyShapeStyle(Color(nsColor: .controlBackgroundColor)) : AnyShapeStyle(AssistantStyle.composerFill),
+                in: shape
+            )
+            .overlay {
+                shape.strokeBorder(
+                    dropTargeted
+                        ? AnyShapeStyle(.tint)
+                        : focused
+                            ? AnyShapeStyle(Color.accentColor.opacity(0.28))
+                            : AnyShapeStyle(AssistantStyle.composerBorder),
+                    lineWidth: dropTargeted ? 1.75 : 1
+                )
+            }
+            .shadow(
+                color: focused ? Color.accentColor.opacity(0.08) : AssistantStyle.shadow,
+                radius: focused ? 14 : 8,
+                y: focused ? 4 : 3
+            )
+            .shadow(color: AssistantStyle.shadow, radius: focused ? 10 : 4, y: focused ? 4 : 2)
+    }
+
+    /// Standard Liquid Glass container that falls back to an opaque semantic surface when
+    /// Reduce Transparency is enabled, with a hairline border for crisp light-mode contrast.
+    @ViewBuilder
+    func assistantGlassSurface<S: InsettableShape>(in shape: S, reduceTransparency: Bool) -> some View {
+        if reduceTransparency {
+            self
+                .background(AssistantStyle.popoverFill, in: shape)
+                .overlay {
+                    shape.strokeBorder(AssistantStyle.composerBorder, lineWidth: 1)
+                }
+        } else {
+            self
+                .glassEffect(.regular, in: shape)
+                .overlay {
+                    shape.strokeBorder(AssistantStyle.subtleLine, lineWidth: 0.75)
+                }
+        }
     }
 }
 

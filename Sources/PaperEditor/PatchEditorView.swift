@@ -16,6 +16,7 @@ public final class PatchEditorView: NSView, NSTextFieldDelegate {
     private var pan = CGPoint(x: 24, y: 24)
     private var zoom: CGFloat = 1
     private var hasFramedContent = false
+    private var scopedFocusNodes: Set<NodeID>?
 
     private enum Drag {
         case none
@@ -257,18 +258,57 @@ public final class PatchEditorView: NSView, NSTextFieldDelegate {
 
     public override func layout() {
         super.layout()
-        // Keep the graph framed while panes settle and resize, until the person pans,
-        // zooms, or starts editing.
+        // Keep the graph (or scoped nodes) framed while panes settle and resize, until the
+        // person pans, zooms, or starts editing.
         if !hasFramedContent, bounds.width > 40, bounds.height > 40 {
-            frameContent(readable: true)
+            if let nodes = scopedFocusNodes {
+                frameNodes(nodes, keepReframingOnResize: true)
+            } else {
+                frameContent(readable: true)
+            }
         }
     }
 
     public override func setFrameSize(_ newSize: NSSize) {
         super.setFrameSize(newSize)
         if !hasFramedContent, newSize.width > 40, newSize.height > 40 {
-            frameContent(readable: true)
+            if let nodes = scopedFocusNodes {
+                frameNodes(nodes, keepReframingOnResize: true)
+            } else {
+                frameContent(readable: true)
+            }
         }
+    }
+
+    /// Positions the view to frame a specific subset of nodes (used when summoning Patches
+    /// from an inline edit card in Agent mode). Falls back to `frameContent(readable: true)`.
+    public func frameNodes(_ ids: Set<NodeID>, keepReframingOnResize: Bool = true) {
+        scopedFocusNodes = ids
+        if keepReframingOnResize { hasFramedContent = false }
+        guard bounds.width > 40, bounds.height > 40 else { return }
+        let frames = ids.compactMap { layouts[$0]?.frame }
+        guard let first = frames.first else {
+            frameContent(readable: true)
+            return
+        }
+        let content = frames.dropFirst().reduce(first) { $0.union($1) }
+        let topClearance: CGFloat = 64
+        let sidePad: CGFloat = 36
+        let bottomPad: CGFloat = 36
+        let availableWidth = bounds.width - sidePad * 2
+        let availableHeight = bounds.height - topClearance - bottomPad
+        guard availableWidth > 0, availableHeight > 0 else { return }
+        zoom = min(1, max(0.25, min(availableWidth / max(content.width, 1), availableHeight / max(content.height, 1))))
+        let centerY = topClearance + availableHeight / 2
+        pan = CGPoint(
+            x: bounds.midX - content.midX * zoom,
+            y: centerY - content.midY * zoom
+        )
+        needsDisplay = true
+    }
+
+    public func clearScopedFocus() {
+        scopedFocusNodes = nil
     }
 
     /// Positions the view so the whole graph is visible, zooming out if it has to.
@@ -2188,6 +2228,8 @@ struct PatchEditorRepresentable: NSViewRepresentable {
     var components: [ComponentDefinition] = []
     let libraryRequest: Int
     let fitRequest: Int
+    var focusRequest: Int = 0
+    var focusNodes: Set<NodeID> = []
     /// Patches are drawn from their definitions, so a change of those redraws the graph too.
     var registryRevision = 0
     /// What the control under the pointer in the Tools panel reaches.
@@ -2196,6 +2238,7 @@ struct PatchEditorRepresentable: NSViewRepresentable {
     final class Coordinator {
         var libraryRequest = 0
         var fitRequest = 0
+        var focusRequest = 0
     }
 
     func makeCoordinator() -> Coordinator {
@@ -2220,8 +2263,17 @@ struct PatchEditorRepresentable: NSViewRepresentable {
             context.coordinator.libraryRequest = libraryRequest
             view.showLibrary()
         }
+        if context.coordinator.focusRequest != focusRequest {
+            context.coordinator.focusRequest = focusRequest
+            if !focusNodes.isEmpty {
+                view.frameNodes(focusNodes)
+            } else {
+                view.frameContent(readable: true)
+            }
+        }
         if context.coordinator.fitRequest != fitRequest {
             context.coordinator.fitRequest = fitRequest
+            view.clearScopedFocus()
             view.frameContent()
         }
     }

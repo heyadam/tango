@@ -386,6 +386,19 @@ case "editor":
     }
     // The Canvas above the graph: every screen side by side, with the flows between them.
     store.showsCanvas = arguments.contains("--canvas")
+    if arguments.contains("--agent-mode") {
+        store.setViewMode(.agent)
+    }
+    if arguments.contains("--viewer-docked") {
+        store.setViewerPlacement(.docked)
+    } else if arguments.contains("--viewer-floating") {
+        store.setViewerPlacement(.floating)
+    }
+    if let tabName = option("--agent-sidebar", in: arguments),
+       let tab = AgentSidebarTab(rawValue: tabName) {
+        store.showsAgentInspector = true
+        store.agentSidebarTab = tab
+    }
     // Opens the code of the selected shader view under the graph.
     if arguments.contains("--shader-code"), let layer = store.selectedLayer, layer.shader != nil {
         store.editingShader = layer.id
@@ -432,11 +445,29 @@ case "editor":
         }
         while done.wait(timeout: .now()) == .timedOut { spinRunLoop(0.05) }
     }
+    if let surfaceName = option("--agent-pane", in: arguments) {
+        store.setViewMode(.agent)
+        if surfaceName == "inspector" {
+            store.showAgentInspector()
+        } else if let surface = AgentSurface(rawValue: surfaceName) {
+            if let entry = chats?.current.entries.last(where: { $0.changes?.summary != nil }),
+               let summary = entry.changes?.summary {
+                store.summonAgentPane(for: summary, surface: surface, entryID: entry.id)
+            } else {
+                store.setAgentPaneSurface(surface)
+            }
+        }
+    }
     let window = NSWindow(
         contentRect: CGRect(x: 0, y: 0, width: width, height: height),
         styleMask: [.titled, .resizable], backing: .buffered, defer: false
     )
-    let host = NSHostingView(rootView: EditorView(store: store, assistant: chats, extensions: installedExtensions))
+    window.appearance = appearance
+    let scheme: ColorScheme = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? .dark : .light
+    let host = NSHostingView(
+        rootView: EditorView(store: store, assistant: chats, extensions: installedExtensions)
+            .preferredColorScheme(scheme)
+    )
     host.frame = CGRect(x: 0, y: 0, width: width, height: height)
     window.contentView = host
     window.setFrameOrigin(CGPoint(x: -10000, y: -10000))

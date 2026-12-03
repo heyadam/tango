@@ -16,15 +16,16 @@ _Part of the guidance for coding agents: [AGENTS.md](../AGENTS.md) has the build
 
 ### The window
 
-- **The patch graph is the main workspace.** The window is the outline of views (sidebar), the graph, and the Inspector.
-  - The canvas is an optional pane above the graph (`store.showsCanvas`, Option-Command-C, off by default, remembered in the defaults): every screen side by side, edited in place, with the flows between them (see [screens-and-flows](screens-and-flows.md)).
-  - The toolbar's Fit fits the graph and the board (`store.requestFitCanvas`).
-- **The window toolbar** is laid out like Origami's, icons only, no labels:
-  - over the sidebar: the Views | Agent switch and the sidebar's one button;
-  - beside the title: Insert (a `+` menu listing the Patch Library, views, components, screens and comments), and Done while a component is being edited;
-  - in the middle: the Canvas tools (Select, View, Ellipse, Text, only while the canvas is shown), Canvas and Fit, then Device, Viewer, Tools (only when the document has design tools), Restart and Play on iPhone (`DeviceLinkButton`);
-  - on the right: the Inspector.
-- **The leading sidebar** shows either the outline of views or the assistant, switched by a segmented control in the sidebar's part of the toolbar as Xcode switches navigators (`store.sidebarMode`, `store.showsSidebar`, bound to the split view's column visibility). The interface calls the assistant "Agent".
+- **Two view modes (`store.viewMode`: `EditorViewMode.design` and `.agent`).** Both layouts share the same `DocumentStore`, `AssistantChats`, selection, open level, undo stack, and single live `ViewerPanelController` (`ViewerSession` + `ViewerPane` sit outside the mode switch so switching modes — or attaching and detaching the Viewer — never interrupts a running prototype or an in-flight agent). Mode and Viewer placement are per-window UI state, never saved in the document.
+  - Switched by a toolbar segmented control (`Design | Agent`), View > Design Mode (`Option-Command-1`), and View > Agent Mode (`Option-Command-2`), with a pure opacity fade (`ModeFadeIn`) respecting Reduce Motion. While in Design mode, an accent dot on the `Agent` segment signals working chats or unseen answers.
+  - **Design mode** (the default; Viewer floating by default, attachable alongside the workspace) is the outline of views / assistant sidebar, the patch graph (with optional Canvas above it, `store.showsCanvas`, Option-Command-C), an optional docked Viewer split pane (`DockedViewerPane` when `store.designViewerPlacement == .docked`), and the trailing Inspector (`store.showsInspector`).
+  - **Agent mode** (`AgentModeView.swift`, hosted in the same root `NavigationSplitView` and `.inspector` as Design mode so sidebar safe-area insets and toolbar tracking stay native) is chat-first: a collapsible native chat-history sidebar (`store.showsAgentSidebar`, collapsed by default when there is one chat), the centered conversation and prominent composer (`AgentChatSurface`) with an optional middle summoned Canvas / Patch Editor split pane (`store.agentPane`, `AgentWorkspacePane`) expanded from an inline edit card, tool chip, reference chip, or `Option-Command-C`, and a trailing `.inspector` right sidebar (`store.showsAgentInspector`, `AgentRightSidebar`) with a segmented switcher for **Viewer** (docked by default in Agent mode, with generated Design Tools below it), **Inspector**, and **Views**.
+- **The window toolbar** keeps the mode switcher and playback controls anchored across both modes:
+  - over the sidebar (Design mode): the Views | Agent switch and the sidebar's one button;
+  - beside the title: Done while a component is being edited, plus Insert (`+` menu) in Design mode or New Chat in Agent mode;
+  - in the middle: the `Design | Agent` segmented control, then in Design mode the Canvas tools (only while the canvas is shown), Canvas and Fit (or in Agent mode the Canvas/Patches pane toggle); followed in both modes by Device, Viewer, Tools (only when the document has design tools), Restart and Play on iPhone (`DeviceLinkButton`);
+  - on the right: the Inspector toggle in Design mode, or the Right Sidebar (Viewer / Inspector / Views) toggle in Agent mode.
+- **The leading sidebar (Design mode)** shows either the outline of views or the assistant, switched by a segmented control in the sidebar's part of the toolbar as Xcode switches navigators (`store.sidebarMode`, `store.showsSidebar`, bound to the split view's column visibility). The interface calls the assistant "Agent".
   - The sidebar's toolbar keeps one button after the switch in either mode (Group, or New Chat), so the switch does not move.
   - The trailing column is the Inspector only (`store.showsInspector`).
 - **The app opens with a welcome window** (`WelcomeView`, a `Window` with `.defaultLaunchBehavior(.presented)`, which keeps `DocumentGroup` from showing its Open panel at launch). It has:
@@ -73,7 +74,11 @@ _Part of the guidance for coding agents: [AGENTS.md](../AGENTS.md) has the build
 
 ## The Viewer
 
-- **The Viewer is an independent floating `NSPanel`**, deliberately not a child window: child windows stutter when dragged. Over it the pointer is a round touch cursor (`ViewerView.touchCursor`), because prototypes are for phones. It is a system cursor, so a recording cannot capture it.
+- **Attachable and detachable (`ViewerPlacement`: `.floating` or `.docked`).** A single `ViewerPanelController` (owned lazily by `ViewerSession` in `EditorView`) reparents its live `ViewerRowView` between an independent floating `NSPanel` and a `DockedViewerStageView` inside the editor window — preserving runtime state, animations, hardware services, AI calls, and video playback (`ViewerView.isReparenting`).
+  - Defaults are per-mode (per-window UI state, never saved): `.floating` in Design mode and `.docked` in Agent mode. Prototype > Attach Viewer to Sidebar / Detach Viewer to Window (`Shift-Option-Command-V`) and the Viewer's own Attach/Detach button toggle placement freely in either mode (locked while a recording is in progress so movie frame dimensions stay fixed).
+  - When **floating**, it is an independent floating `NSPanel`, deliberately not a child window (child windows stutter when dragged), with solo Design Tools in a right-side column.
+  - When **docked**, it sits in the right sidebar's `Viewer` tab in Agent mode (`AgentRightSidebar`) or alongside Canvas/Patches and Inspector in Design mode (`DockedViewerPane`), centers the aspect-ratio-fitted prototype on an adaptive stage so recordings and touch cursors stay strictly within the prototype bounds, places solo Design Tools in a full-width resizable tray **below** the Viewer (`ViewerRowView.ToolsPlacement.bottom`), and scales cleanly instead of mutating screen dimensions in Resizable mode.
+  - Over the prototype the pointer is a round touch cursor (`ViewerView.touchCursor`), because prototypes are for phones. It is a system cursor, so a recording cannot capture it.
 
 ### Viewer modes
 
@@ -330,12 +335,13 @@ AssistantView  <->  AssistantSession  <-- JSON lines on stdin/stdout -->  Assist
 
 ### Flow-state UI
 
-- **Quick Prompt.** `QuickPromptHUD` (Command-K, View > Quick Prompt…) floats a Liquid Glass prompt bar over the workspace with live status, one-click Undo for the last change, a Fast toggle, and Open in Sidebar.
-- **Picking from the Viewer.** Option-Command-click in the live `ViewerView` picks the rendered view under the pointer, pins it as an assistant reference, and opens the Quick Prompt.
-- **Steer.** While an answer is in progress, the composer and the Quick Prompt offer Steer (`session.steer`, Option-Return), which interrupts and redirects the turn, beside Queue (Return).
-- `AssistantEmptyState` adapts its starter cards when the document already has views.
+- **Quick Prompt.** `QuickPromptHUD` (Command-K, View > Quick Prompt…) floats a Liquid Glass prompt bar over the workspace in Design mode with live status, one-click Undo for the last change, a Fast toggle, and Open in Sidebar; in Agent mode, Command-K focuses the main composer.
+- **Picking from the Viewer.** `store.pickLayerFromViewer(_:)` pins the rendered view under the pointer as an assistant reference and selects it: in Design mode (`Option-Command-click`) it opens the Quick Prompt; in Agent mode (`Command-click`, `Option-Command-click`, or clicking while the composer's Pick-from-Viewer `scope` toggle `store.isPickingViewerView` is active, which live-highlights the hovered view) it references the view straight in the Agent composer and focuses it without disturbing normal prototype touches.
+- **Agent mode inline edit cards & summoned pane.** `AssistantSession.EditSummary` (`AssistantEditSummary.swift`) diffs `before` and `after` documents on `edit_document` steps and turn checkpoints (`.changes`). In Agent mode (`AgentModeView.swift`), consecutive tool steps render as interactive capsule chips (`AgentToolChipRow`), and each editing turn ends with an `AgentEditSummaryCard` showing what changed, clickable view/patch pills, Undo/Redo, and **Canvas** / **Patches** buttons that summon `AgentSurfacePane` (`.inspector`) scoped to the touched views, patches, and container level (`CanvasView.zoomToSelection` / `PatchEditorView.frameNodes`). A floating Liquid Glass header bar (falling back to opaque surfaces under Reduce Transparency) switches between Canvas, Patches, and Inspector, fits or steps out, jumps to Design mode, or dismisses (`Escape`).
+- **Steer & Stop.** While an answer is in progress, the composer and the Quick Prompt offer Steer (`session.steer`, Option-Return), which interrupts and redirects the turn, beside Queue (Return); Command-Period stops the active turn.
+- `AssistantEmptyState` (sidebar) and `AgentEmptyState` (Agent mode's 2-column starter grid) adapt their starter prompts when the document already has views.
 - Finished `AgentCard`s have a Refine popover that calls `team.message(run, …)` in one hop.
-- When the sidebar is on Views, a dot on the Views | Agent switch signals working chats or unseen answers.
+- When the sidebar is on Views (Design mode), a dot on the Views | Agent switch (and on the toolbar's `Agent` mode segment) signals working chats or unseen answers.
 - Pictures in the transcript and variation cards are cached in `AssistantImageCache`.
 
 ### How the chat looks
@@ -350,7 +356,7 @@ AssistantView  <->  AssistantSession  <-- JSON lines on stdin/stdout -->  Assist
 
 ### Trying it
 
-- `papertool editor <doc> out.png --assistant "<request>"` draws the window with a conversation played by `RehearsedTransport`, for looking at the chat without Claude. `--appearance light|dark` picks the appearance (dark by default), and `--assistant ""` shows the empty chat.
+- `papertool editor <doc> out.png --assistant "<request>" [--agent-mode] [--agent-pane canvas|patches|inspector]` draws the window with a conversation played by `RehearsedTransport`, for looking at the chat in Design or Agent mode without Claude. `--appearance light|dark` picks the appearance (dark by default), and `--assistant ""` shows the empty chat.
 - Tests use `FakeTransport`, never the real process. To try a real turn without the app: `swift run papertool assistant empty "Make a card that grows when tapped"`. A shell started by Claude Code carries its own `CLAUDE_CODE_*` login variables, so run that from a normal terminal.
 
 ## Agents inside the assistant (Multi-Agent)

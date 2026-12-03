@@ -40,9 +40,202 @@ extension DocumentStore {
                 assistantReferences.append(AssistantReference(target))
             }
         }
-        sidebarMode = .assistant
-        showsSidebar = true
+        if viewMode == .design {
+            sidebarMode = .assistant
+            showsSidebar = true
+        }
         requestAssistantFocus()
+    }
+
+    // MARK: View Modes, Viewer Placement & Agent Pane
+
+    /// Switches between Design mode and Agent mode without losing document state,
+    /// selection, open level, Viewer, undo stack, or an active agent conversation.
+    public func setViewMode(_ mode: EditorViewMode) {
+        guard viewMode != mode else { return }
+        isPickingViewerView = false
+        viewMode = mode
+        if mode == .agent {
+            showsQuickPrompt = false
+            if showsViewer, agentViewerPlacement == .docked {
+                showsAgentInspector = true
+            }
+            requestAssistantFocus()
+        }
+    }
+
+    /// Attaches the Viewer into the editor window or detaches it into a floating panel
+    /// for the active view mode, preserving the running prototype without restarting.
+    public func setViewerPlacement(_ placement: ViewerPlacement) {
+        guard !isRecording else { return }
+        viewerPlacement = placement
+        showsViewer = true
+        guard viewMode == .agent else { return }
+        switch placement {
+        case .docked:
+            showsAgentInspector = true
+            agentSidebarTab = .viewer
+        case .floating:
+            if agentSidebarTab == .viewer {
+                if agentPane != nil {
+                    agentSidebarTab = .inspector
+                } else {
+                    showsAgentInspector = false
+                }
+            }
+        }
+    }
+
+    /// Toggles the Viewer between docked and floating for the active view mode.
+    public func toggleViewerPlacement() {
+        setViewerPlacement(isViewerDocked ? .floating : .docked)
+    }
+
+    /// Shows or hides the Viewer, bringing the docked Viewer tab forward in Agent mode
+    /// when showing while docked.
+    public func setViewerVisible(_ visible: Bool) {
+        if visible {
+            if viewMode == .agent, agentViewerPlacement == .docked {
+                showsAgentInspector = true
+                agentSidebarTab = .viewer
+            }
+            showsViewer = true
+        } else {
+            showsViewer = false
+        }
+    }
+
+    /// Opens Agent mode's trailing sidebar on the Inspector tab.
+    public func showAgentInspector() {
+        showsAgentInspector = true
+        agentSidebarTab = .inspector
+    }
+
+    /// Opens the summoned Canvas or Patch Editor pane beside the chat in Agent mode,
+    /// scoped to the given views/patches and container level.
+    public func summonAgentPane(_ pane: AgentPane) {
+        let document = self.document
+        let existingLayers = Set(document.screen.flattened.map(\.id))
+        let existingNodes = Set(document.graph.nodes.map(\.id))
+
+        var scoped = pane
+        scoped.layerIDs.formIntersection(existingLayers)
+        scoped.nodeIDs.formIntersection(existingNodes)
+
+        // Ensure view patches for scoped layers are included so Patch Editor selects and frames them.
+        for layerID in scoped.layerIDs {
+            if let viewNode = viewNode(for: layerID) {
+                scoped.nodeIDs.insert(viewNode.id)
+            }
+        }
+
+        // Resolve the container level where the changed items live.
+        let resolvedLevel: LayerID?
+        if let requested = scoped.level, document.container(requested).id == requested {
+            resolvedLevel = requested == document.screen.id ? nil : requested
+        } else if !scoped.layerIDs.isEmpty {
+            let level = document.level(showing: scoped.layerIDs)
+            resolvedLevel = level == document.screen.id ? nil : level
+        } else {
+            let homes: Set<LayerID?> = Set(scoped.nodeIDs.compactMap { id -> LayerID?? in
+                guard let node = document.graph.node(id) else { return nil }
+                if let layerID = node.layerID {
+                    let level = document.level(showing: [layerID])
+                    return .some(level == document.screen.id ? nil : level)
+                }
+                return .some(node.home)
+            }.compactMap { $0 })
+            resolvedLevel = homes.count == 1 ? homes.first ?? nil : openView
+        }
+        scoped.level = resolvedLevel
+        agentPane = scoped
+
+        // Navigate the graph to the scoped level and select what changed.
+        if openView != resolvedLevel { open(resolvedLevel) }
+        let levelNodeIDs = Set(levelGraph.nodes.map(\.id))
+        let inLevelNodes = scoped.nodeIDs.intersection(levelNodeIDs)
+
+        switch scoped.surface {
+        case .canvas:
+            if !scoped.layerIDs.isEmpty {
+                selectedLayers = scoped.layerIDs
+                requestFocusCanvas()
+            } else {
+                requestFitCanvas()
+            }
+        case .patches:
+            if !inLevelNodes.isEmpty {
+                selectedNodes = inLevelNodes
+                requestFocusPatches(inLevelNodes)
+            } else {
+                requestFitPatches()
+            }
+        }
+    }
+
+    /// Summons (or toggles off) the Agent mode pane for an inline edit summary card.
+    public func summonAgentPane(
+        for summary: AssistantSession.EditSummary,
+        surface: AgentSurface,
+        entryID: UUID? = nil
+    ) {
+        if let entryID, let current = agentPane, current.sourceEntryID == entryID {
+            if current.surface == surface {
+                dismissAgentPane()
+                return
+            }
+            setAgentPaneSurface(surface)
+            return
+        }
+        let pane = AgentPane(
+            surface: surface,
+            title: summary.headline,
+            sourceEntryID: entryID,
+            layerIDs: summary.touchedLayerIDs,
+            nodeIDs: summary.touchedNodeIDs,
+            level: summary.targetLevel
+        )
+        summonAgentPane(pane)
+    }
+
+    /// Switches the active surface inside an open summoned pane without closing it.
+    public func setAgentPaneSurface(_ surface: AgentSurface) {
+        guard var pane = agentPane else {
+            let title = selectedLayer?.name ?? document.screen.name
+            let pane = AgentPane(
+                surface: surface,
+                title: title,
+                layerIDs: selectedLayers,
+                nodeIDs: selectedNodes,
+                level: openView
+            )
+            summonAgentPane(pane)
+            return
+        }
+        pane.surface = surface
+        summonAgentPane(pane)
+    }
+
+    /// Dismisses the summoned Canvas / Patch Editor pane in Agent mode.
+    public func dismissAgentPane() {
+        agentPane = nil
+    }
+
+    /// Handles picking a view from the live Viewer: selects it, pins it as an assistant
+    /// reference, and routes focus to the Agent composer (in Agent mode) or Quick Prompt (in Design mode).
+    public func pickLayerFromViewer(_ id: LayerID) {
+        guard document.layer(id) != nil else { return }
+        selectedLayers = [id]
+        let ref = AssistantReference(.view(id))
+        if !assistantReferences.contains(where: { $0.target == ref.target }) {
+            assistantReferences.append(ref)
+        }
+        isPickingViewerView = false
+        if viewMode == .agent {
+            requestAssistantFocus()
+        } else {
+            showsQuickPrompt = true
+        }
     }
 
     // MARK: Layers

@@ -1,0 +1,450 @@
+import AppKit
+import Foundation
+import PaperEngine
+import PaperModel
+import Testing
+@testable import PaperEditor
+
+@MainActor
+@Suite struct ViewModeTests {
+    private func makeStore() -> (DocumentStore, UndoManager) {
+        let store = DocumentStore()
+        let undo = UndoManager()
+        undo.groupsByEvent = false
+        store.undoManager = undo
+        return (store, undo)
+    }
+
+    private func step(_ undo: UndoManager, _ body: () -> Void) {
+        undo.beginUndoGrouping()
+        body()
+        undo.endUndoGrouping()
+    }
+
+    @Test func defaultModeIsDesignAndSwitchingPreservesEverything() {
+        let (store, undo) = makeStore()
+        #expect(store.viewMode == .design)
+        #expect(store.agentPane == nil)
+
+        var containerID: LayerID!
+        var childID: LayerID!
+        step(undo) {
+            containerID = store.addLayer(.view, frame: CGRect(x: 20, y: 20, width: 300, height: 240), name: "Card")
+            childID = store.addLayer(.text, frame: CGRect(x: 12, y: 12, width: 120, height: 28), name: "Title", into: containerID)
+        }
+        store.open(containerID)
+        store.selectedLayers = [childID]
+        store.assistantReferences = [AssistantReference(.view(childID))]
+        store.showsQuickPrompt = true
+        let focusBefore = store.assistantFocusRequest
+        let docSnapshot = store.fullDocument
+        let selectionBefore = store.selectedNodes
+
+        // Switch to Agent mode: preserves document, selection, level, Viewer, refs, undo stack.
+        store.setViewMode(.agent)
+        #expect(store.viewMode == .agent)
+        #expect(!store.showsQuickPrompt)
+        #expect(store.assistantFocusRequest == focusBefore + 1)
+        #expect(store.fullDocument == docSnapshot)
+        #expect(store.selectedNodes == selectionBefore)
+        #expect(store.openView == containerID)
+        #expect(store.showsViewer)
+        #expect(store.assistantReferences.map(\.target) == [.view(childID)])
+        #expect(undo.canUndo)
+
+        // Switch back to Design mode: everything still intact and undoable.
+        store.setViewMode(.design)
+        #expect(store.viewMode == .design)
+        #expect(store.selectedNodes == selectionBefore)
+        #expect(store.openView == containerID)
+
+        undo.undo()
+        #expect(store.document.layer(containerID) == nil)
+        #expect(store.openView == nil)
+        undo.redo()
+        #expect(store.document.layer(containerID) != nil)
+    }
+
+    @Test func viewModeAndAgentPaneAreNotSavedInDocument() throws {
+        let store = DocumentStore()
+        let id = store.addLayer(.view, frame: CGRect(x: 10, y: 10, width: 100, height: 100), name: "Box")
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .sortedKeys
+        let baselineData = try encoder.encode(store.package.document)
+
+        store.setViewMode(.agent)
+        store.summonAgentPane(AgentPane(surface: .canvas, title: "Box", layerIDs: [id]))
+        let inAgentModeData = try encoder.encode(store.package.document)
+        #expect(inAgentModeData == baselineData)
+
+        let decoded = try JSONDecoder().decode(PaperModel.Document.self, from: inAgentModeData)
+        let reopened = DocumentStore(package: DocumentPackage(document: decoded))
+        #expect(reopened.viewMode == .design)
+        #expect(reopened.agentPane == nil)
+    }
+
+    @Test func switchingModesMidRunShowsLiveEditsAndProducesEditSummary() async throws {
+        let (store, undo) = makeStore()
+        store.setViewMode(.agent)
+        let transport = FakeTransport()
+        let session = AssistantSession(store: store) { transport }
+
+        await session.send("Make a card that grows when tapped")
+        #expect(session.isWorking)
+
+        // Start live-streaming an edit batch in Agent mode.
+        let batch = AssistantToolboxTests.cardBatch
+        step(undo) {
+            transport.onMessage?(["type": "tool_start", "useId": "u1", "name": "edit_document"])
+            transport.onMessage?(["type": "tool_item", "useId": "u1", "name": "edit_document", "item": batch[0]])
+        }
+        #expect(store.document.screen.children.map(\.name) == ["Card"])
+
+        // Switch to Design mode mid-run: session keeps streaming and edits continue landing live.
+        store.setViewMode(.design)
+        #expect(session.isWorking)
+
+        step(undo) {
+            for op in batch.dropFirst() {
+                transport.onMessage?(["type": "tool_item", "useId": "u1", "name": "edit_document", "item": op])
+            }
+            transport.onMessage?([
+                "type": "tool_call", "id": "call-1", "useId": "u1", "name": "edit_document",
+                "input": ["operations": batch],
+            ])
+            transport.onMessage?(["type": "text", "delta": "Built an expandable card."])
+            transport.onMessage?(["type": "done"])
+        }
+
+        #expect(!session.isWorking)
+        #expect(store.document.graph.patches.count == 4)
+
+        // Both the edit action chip and the final checkpoint card carry structured EditSummary.
+        let actionEntry = try #require(session.entries.first(where: { $0.kind == .action }))
+        let actionSummary = try #require(actionEntry.editSummary)
+        #expect(actionSummary.addedViews.map(\.name) == ["Card"])
+        #expect(actionSummary.addedPatches.count == 4)
+        #expect(actionSummary.addedCables == 4)
+
+        let changesEntry = try #require(session.entries.last(where: { $0.kind == .changes }))
+        let summary = try #require(changesEntry.changes?.summary)
+        #expect(summary.addedViews.map(\.name) == ["Card"])
+        #expect(summary.addedPatches.count == 4)
+        #expect(summary.addedCables == 4)
+        #expect(summary.preferredSurface == .patches)
+        #expect(summary.headline.contains("Card"))
+        #expect(summary.detailMetrics.contains("+1 view"))
+        #expect(summary.detailMetrics.contains("+4 patches"))
+        #expect(summary.detailMetrics.contains("+4 cables"))
+
+        // Switch back to Agent mode and expand the inline card into the real Patch Editor.
+        store.setViewMode(.agent)
+        store.summonAgentPane(for: summary, surface: .patches, entryID: changesEntry.id)
+        #expect(store.agentPane?.surface == .patches)
+        #expect(store.agentPane?.sourceEntryID == changesEntry.id)
+        #expect(!store.selectedNodes.isEmpty)
+        #expect(store.patchFocusRequest > 0)
+    }
+
+    @Test func editSummaryDiffCapturesPropertyEditsAndNestedContainerLevel() {
+        let store = DocumentStore()
+        let cardID = store.addLayer(.view, frame: CGRect(x: 20, y: 40, width: 320, height: 220), name: "Card")
+        let titleID = store.addLayer(.text, frame: CGRect(x: 16, y: 16, width: 200, height: 28), name: "Title", into: cardID)
+        let before = store.fullDocument
+
+        // Modify only the nested Title view and add a sibling Subtitle inside Card.
+        store.setProperty(.opacity, of: titleID, to: .number(0.8))
+        let subtitleID = store.addLayer(.text, frame: CGRect(x: 16, y: 50, width: 200, height: 22), name: "Subtitle", into: cardID)
+        let after = store.fullDocument
+
+        let summary = AssistantSession.EditSummary.diff(from: before, to: after, registry: store.registry)
+        #expect(summary.addedViews.map(\.name) == ["Subtitle"])
+        #expect(summary.modifiedViews.map(\.name) == ["Title"])
+        // Unchanged parent Card is not falsely flagged as modified.
+        #expect(!summary.modifiedViews.contains(where: { $0.name == "Card" }))
+        #expect(summary.targetLevel == cardID)
+        #expect(summary.touchedLayerIDs == [titleID, subtitleID])
+        #expect(summary.preferredSurface == .canvas)
+        #expect(summary.hasVisualChanges)
+        #expect(!summary.hasGraphChanges)
+    }
+
+    @Test func summonAgentPaneScopesLevelTogglesAndPrunesOnUndo() {
+        let (store, undo) = makeStore()
+        store.setViewMode(.agent)
+
+        var cardID: LayerID!
+        step(undo) {
+            cardID = store.addLayer(.view, frame: CGRect(x: 20, y: 40, width: 320, height: 200), name: "Card")
+        }
+        let before = store.fullDocument
+        var badgeID: LayerID!
+        step(undo) {
+            badgeID = store.addLayer(.view, frame: CGRect(x: 10, y: 10, width: 48, height: 24), name: "Badge", into: cardID)
+        }
+        let summary = AssistantSession.EditSummary.diff(from: before, to: store.fullDocument, registry: store.registry)
+        let entryID = UUID()
+
+        // Open on Patches: steps into Card's level and frames Badge's view patch.
+        store.summonAgentPane(for: summary, surface: .patches, entryID: entryID)
+        #expect(store.agentPane?.surface == .patches)
+        #expect(store.openView == cardID)
+        #expect(store.patchFocusRequest == 1)
+        #expect(!store.patchFocusNodes.isEmpty)
+
+        // Clicking Canvas on the same card switches surface in place and focuses Canvas.
+        let canvasFocusBefore = store.canvasFocusRequest
+        store.summonAgentPane(for: summary, surface: .canvas, entryID: entryID)
+        #expect(store.agentPane?.surface == .canvas)
+        #expect(store.canvasFocusRequest == canvasFocusBefore + 1)
+        #expect(store.selectedLayers == [badgeID])
+
+        // Undo removes Badge: pruneSelection drops Badge from agentPane without crashing.
+        undo.undo()
+        #expect(store.agentPane != nil)
+        #expect(store.agentPane?.layerIDs.contains(badgeID) == false)
+
+        // Clicking Canvas on the same card again toggles the summoned pane closed.
+        store.summonAgentPane(for: summary, surface: .canvas, entryID: entryID)
+        #expect(store.agentPane == nil)
+    }
+
+    @Test func pickingViewFromViewerReferencesItInComposer() {
+        let store = DocumentStore()
+        let heroID = store.addLayer(.view, frame: CGRect(x: 0, y: 0, width: 300, height: 200), name: "Hero")
+
+        // In Agent mode: picks view into assistantReferences, clears pick mode, focuses composer (no Quick Prompt).
+        store.setViewMode(.agent)
+        store.isPickingViewerView = true
+        let focusBefore = store.assistantFocusRequest
+
+        store.pickLayerFromViewer(heroID)
+        #expect(store.selectedLayers == [heroID])
+        #expect(store.assistantReferences.map(\.target) == [.view(heroID)])
+        #expect(!store.isPickingViewerView)
+        #expect(store.assistantFocusRequest == focusBefore + 1)
+        #expect(!store.showsQuickPrompt)
+
+        // Picking the same view again does not duplicate the chip.
+        store.pickLayerFromViewer(heroID)
+        #expect(store.assistantReferences.count == 1)
+
+        // In Design mode: picking opens Quick Prompt as before.
+        store.setViewMode(.design)
+        store.pickLayerFromViewer(heroID)
+        #expect(store.showsQuickPrompt)
+    }
+
+    @Test func addToAssistantInAgentModeLeavesDesignSidebarAlone() {
+        let store = DocumentStore()
+        let boxID = store.addLayer(.view, frame: CGRect(x: 10, y: 10, width: 80, height: 80), name: "Box")
+        store.sidebarMode = .views
+        store.showsSidebar = false
+        store.setViewMode(.agent)
+        store.selectedLayers = [boxID]
+        let focusBefore = store.assistantFocusRequest
+
+        store.addToAssistant()
+        #expect(store.assistantReferences.map(\.target) == [.view(boxID)])
+        #expect(store.assistantFocusRequest == focusBefore + 1)
+        #expect(store.sidebarMode == .views)
+        #expect(!store.showsSidebar)
+    }
+
+    @Test func viewerPlacementDefaultsPerModeAndIsNotSavedInDocument() throws {
+        let store = DocumentStore()
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .sortedKeys
+        let baseline = try encoder.encode(store.package.document)
+
+        // Default: floating in Design mode, docked in Agent mode.
+        #expect(store.viewMode == .design)
+        #expect(store.designViewerPlacement == .floating)
+        #expect(store.agentViewerPlacement == .docked)
+        #expect(!store.isViewerDocked)
+
+        store.setViewMode(.agent)
+        #expect(store.isViewerDocked)
+        #expect(store.showsAgentInspector)
+        #expect(store.agentSidebarTab == .viewer)
+        #expect(store.isViewerVisibleInDock)
+
+        // Attach in Design mode and detach in Agent mode: each mode keeps its own choice.
+        store.setViewerPlacement(.floating)
+        #expect(store.agentViewerPlacement == .floating)
+        #expect(!store.isViewerDocked)
+        // Detaching from Viewer with no Canvas/Patches pane collapses the right sidebar.
+        #expect(!store.showsAgentInspector)
+
+        store.setViewMode(.design)
+        #expect(store.designViewerPlacement == .floating)
+        store.setViewerPlacement(.docked)
+        #expect(store.designViewerPlacement == .docked)
+        #expect(store.isViewerDocked)
+        #expect(store.isViewerVisibleInDock)
+
+        // Switching back to Agent respects its detached state.
+        store.setViewMode(.agent)
+        #expect(store.agentViewerPlacement == .floating)
+        #expect(!store.isViewerDocked)
+
+        // Never persisted to Document JSON.
+        #expect(try encoder.encode(store.package.document) == baseline)
+    }
+
+    @Test func agentRightSidebarCoordinatesViewerAttachDetachAndRecordingLock() {
+        let store = DocumentStore()
+        let boxID = store.addLayer(.view, frame: CGRect(x: 10, y: 10, width: 100, height: 100), name: "Card")
+        store.setViewMode(.agent)
+        #expect(store.isViewerDocked)
+        #expect(store.showsAgentInspector)
+        #expect(store.agentSidebarTab == .viewer)
+
+        // Switching to Inspector hides the docked Viewer without hiding the Viewer preference.
+        store.agentSidebarTab = .inspector
+        #expect(store.showsViewer)
+        #expect(!store.isViewerVisibleInDock)
+        #expect(!store.isViewerVisible)
+
+        // Explicitly showing Viewer brings the docked Viewer tab back forward.
+        store.setViewerVisible(true)
+        #expect(store.showsAgentInspector)
+        #expect(store.agentSidebarTab == .viewer)
+        #expect(store.isViewerVisibleInDock)
+
+        // With Canvas open beside chat, detaching switches the right sidebar to Inspector.
+        store.summonAgentPane(AgentPane(surface: .canvas, title: "Card", layerIDs: [boxID]))
+        store.setViewerPlacement(.floating)
+        #expect(store.showsAgentInspector)
+        #expect(store.agentSidebarTab == .inspector)
+
+        // Recording locks placement changes until finished.
+        store.isRecording = true
+        store.setViewerPlacement(.docked)
+        #expect(store.agentViewerPlacement == .floating)
+        store.isRecording = false
+        store.setViewerPlacement(.docked)
+        #expect(store.agentViewerPlacement == .docked)
+        #expect(store.agentSidebarTab == .viewer)
+    }
+
+    @Test func viewerPanelControllerReparentsLiveRowBetweenFloatingAndDockedWithoutReset() async throws {
+        let store = DocumentStore()
+        let tool = store.addTool(named: "Feel")
+        _ = store.addControl(PatchKind.slider, to: tool, label: "Speed")
+        store.setResizable()
+
+        weak var weakViewer: ViewerView?
+        do {
+            let controller = ViewerPanelController(store: store, live: false)
+            let viewer = controller.viewerView
+            let runtimeID = ObjectIdentifier(viewer.runtime)
+            viewer.usesDevice = false
+            weakViewer = viewer
+
+            let window = NSWindow(
+                contentRect: NSRect(x: 0, y: 0, width: 420, height: 820),
+                styleMask: [.titled], backing: .buffered, defer: false
+            )
+            window.isReleasedWhenClosed = false
+            let stage = DockedViewerStageView(frame: NSRect(x: 0, y: 0, width: 420, height: 820))
+            window.contentView = stage
+
+            // Starts floating with solo tools on the trailing edge.
+            controller.update(
+                document: store.runtimeDocument, restartToken: store.restartToken,
+                shown: false, tools: true, docked: false, dockVisible: false
+            )
+            #expect(controller.viewerPanel.contentView === controller.rowView)
+            #expect(!controller.rowView.isDocked)
+            #expect(controller.rowView.toolsPlacement == .trailing)
+
+            // Attach to docked stage: exact same ViewerView & Runtime move in, solo tools move below.
+            controller.attachDock(stage)
+            controller.update(
+                document: store.runtimeDocument, restartToken: store.restartToken,
+                shown: true, tools: true, docked: true, dockVisible: true
+            )
+            stage.layoutSubtreeIfNeeded()
+            controller.rowView.layoutSubtreeIfNeeded()
+
+            #expect(controller.rowView.superview === stage)
+            #expect(controller.viewerPanel.contentView == nil)
+            #expect(!controller.viewerPanel.isVisible)
+            #expect(controller.rowView.isDocked)
+            #expect(controller.rowView.toolsPlacement == .bottom)
+            #expect(controller.rowView.tools.frame.minY == 0)
+            #expect(controller.deckView.frame.minY >= controller.rowView.tools.frame.maxY)
+            #expect(controller.viewerView === viewer)
+            #expect(ObjectIdentifier(controller.viewerView.runtime) == runtimeID)
+
+            // Detach back to floating: exact same ViewerView & Runtime return, solo tools back to trailing.
+            controller.update(
+                document: store.runtimeDocument, restartToken: store.restartToken,
+                shown: false, tools: true, docked: false, dockVisible: false
+            )
+            #expect(controller.viewerPanel.contentView === controller.rowView)
+            #expect(!controller.rowView.isDocked)
+            #expect(controller.rowView.toolsPlacement == .trailing)
+            #expect(controller.viewerView === viewer)
+            #expect(ObjectIdentifier(controller.viewerView.runtime) == runtimeID)
+
+            controller.detachDock(stage)
+            controller.close()
+            window.contentView = nil
+        }
+
+        await eventually { weakViewer == nil }
+        #expect(weakViewer == nil)
+    }
+
+    @Test func dockedIPhone18ProUsesScaledContinuousRoundedCorners() {
+        let store = DocumentStore(package: DocumentPackage(document: .blank(for: .iPhone18Pro)))
+        let controller = ViewerPanelController(store: store, live: false)
+        defer { controller.close() }
+        controller.viewerView.usesDevice = false
+
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 390, height: 820),
+            styleMask: [.titled], backing: .buffered, defer: false
+        )
+        window.isReleasedWhenClosed = false
+        let stage = DockedViewerStageView(frame: NSRect(x: 0, y: 0, width: 390, height: 820))
+        window.contentView = stage
+
+        controller.attachDock(stage)
+        controller.update(
+            document: store.runtimeDocument, restartToken: store.restartToken,
+            shown: true, docked: true, dockVisible: true
+        )
+        stage.layoutSubtreeIfNeeded()
+        controller.rowView.layoutSubtreeIfNeeded()
+
+        let scale = controller.deckView.frame.height / CGFloat(DeviceTemplate.iPhone18Pro.size.height)
+        let expected = CGFloat(DeviceTemplate.iPhone18Pro.cornerRadius) * scale
+        #expect(controller.deckView.layer?.cornerCurve == .continuous)
+        #expect(controller.deckView.layer?.masksToBounds == true)
+        #expect(abs((controller.deckView.layer?.cornerRadius ?? 0) - expected) < 0.5)
+
+        // Switching to MacBook Pro clears the phone corner radius.
+        store.setDevice(.macBookPro)
+        controller.update(
+            document: store.runtimeDocument, restartToken: store.restartToken,
+            shown: true, docked: true, dockVisible: true
+        )
+        controller.rowView.layoutSubtreeIfNeeded()
+        #expect(controller.deckView.layer?.cornerRadius == 0)
+
+        // Switching back to iPhone 18 Pro and detaching resets corners to 0 for the floating window.
+        store.setDevice(.iPhone18Pro)
+        controller.update(
+            document: store.runtimeDocument, restartToken: store.restartToken,
+            shown: false, docked: false, dockVisible: false
+        )
+        #expect(controller.deckView.layer?.cornerRadius == 0)
+        #expect(controller.deckView.layer?.masksToBounds == false)
+
+        controller.detachDock(stage)
+        window.contentView = nil
+    }
+}

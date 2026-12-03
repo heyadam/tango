@@ -32,6 +32,13 @@ final class ViewerPanelController: NSObject, NSWindowDelegate {
     /// Whether the design tools are asked for; a movie keeps its size, so a change waits
     /// for the recording to end.
     private var wantsTools = false
+    /// Whether the Viewer is currently attached inside the editor window rather than floating.
+    private var isDocked = false
+    /// Whether the docked Viewer's pane is currently visible on screen (not hidden behind
+    /// another tab or collapsed sidebar).
+    private var dockVisible = false
+    /// The docked stage view hosting `row` while attached to the editor window.
+    private weak var dockStage: DockedViewerStageView?
     private weak var host: NSWindow?
     private var wantsShown = true
     private var artboardSize = Size2(width: 390, height: 844)
@@ -51,6 +58,7 @@ final class ViewerPanelController: NSObject, NSWindowDelegate {
     var viewerPanel: NSPanel { panel }
     var deckView: ViewerDeckView { deck }
     var rowView: ViewerRowView { row }
+    var isDockedInWindow: Bool { isDocked }
 
     private static let autosaveName = "TangoViewer"
     /// Marks the Viewer's window, so the menus know it stands for its document.
@@ -108,8 +116,12 @@ final class ViewerPanelController: NSObject, NSWindowDelegate {
 
     func update(
         document: PaperModel.Document, restartToken: Int, shown: Bool, slots: [ViewerSlot] = [], tools: Bool = false,
-        highlight: Set<LayerID> = []
+        highlight: Set<LayerID> = [], docked: Bool = false, dockVisible: Bool = false
     ) {
+        let dockChanged = isDocked != docked
+        isDocked = docked
+        self.dockVisible = dockVisible
+        syncHostContainer()
         // Resizable: the window writes the screen's size as it is dragged, and an update
         // can arrive after the next step with a size already passed. The store's document is
         // the latest, so the window never snaps back to an older size mid-drag.
@@ -122,6 +134,10 @@ final class ViewerPanelController: NSObject, NSWindowDelegate {
             artboardSize = size
             applyAspect(resize: true)
         }
+        let templateCorner = (!store.fullDocument.resizable && store.scope == nil)
+            ? CGFloat(DeviceTemplate.matching(artboardSize)?.cornerRadius ?? 0)
+            : 0
+        row.screenCornerRadius = templateCorner
         syncResizable()
         // A movie keeps the size it began with, so the row holds still until it is over.
         if viewer.isRecording {
@@ -130,6 +146,9 @@ final class ViewerPanelController: NSObject, NSWindowDelegate {
             waitingSlots = nil
             setSlots(slots)
             applyTools()
+        }
+        if dockChanged, !isDocked {
+            fit()
         }
         // The title bar's Tools button comes and goes with the controls; re-measure only then
         // (the slots re-measure it themselves), not on every edit.
@@ -142,15 +161,81 @@ final class ViewerPanelController: NSObject, NSWindowDelegate {
         syncVisibility()
     }
 
-    /// Shows or hides the design tools modularly: on the right side for a single prototype,
-    /// or along the bottom of each prototype when comparing variations. Every prototype keeps
-    /// its size.
+    /// Connects a docked stage container inside the document window so `row` can mount into it
+    /// without restarting the live prototype.
+    func attachDock(_ stage: DockedViewerStageView) {
+        guard dockStage !== stage else { return }
+        dockStage = stage
+        syncHostContainer()
+        applyTools()
+        syncVisibility()
+    }
+
+    /// Disconnects a docked stage container when its SwiftUI view dismantles or hides.
+    func detachDock(_ stage: DockedViewerStageView) {
+        guard dockStage === stage else { return }
+        dockStage = nil
+        if isDocked {
+            withReparenting {
+                if row.superview === stage { row.removeFromSuperview() }
+            }
+        }
+        syncVisibility()
+    }
+
+    private func withReparenting(_ body: () -> Void) {
+        for v in deck.viewers { v.isReparenting = true }
+        defer { for v in deck.viewers { v.isReparenting = false } }
+        body()
+    }
+
+    /// Moves the single live `row` between the floating `NSPanel` and the docked stage view.
+    private func syncHostContainer() {
+        if isDocked {
+            if panel.isVisible { panel.orderOut(nil) }
+            if let stage = dockStage {
+                if row.superview !== stage {
+                    withReparenting {
+                        if panel.contentView === row { panel.contentView = nil }
+                        row.removeFromSuperview()
+                        row.isDocked = true
+                        stage.mount(row)
+                    }
+                } else if !row.isDocked {
+                    row.isDocked = true
+                }
+            }
+        } else {
+            if panel.contentView !== row {
+                withReparenting {
+                    row.removeFromSuperview()
+                    row.isDocked = false
+                    panel.contentView = row
+                }
+            } else if row.isDocked {
+                row.isDocked = false
+            }
+        }
+    }
+
+    /// Shows or hides the design tools modularly: on the right side for a single floating
+    /// prototype, along the bottom for a docked solo prototype, or along the bottom of each
+    /// prototype when comparing variations. Every prototype keeps its proportions.
     private func applyTools() {
         let multi = !deck.slotIDs.isEmpty
-        let side = wantsTools && !multi
+        if isDocked {
+            let placement: ViewerRowView.ToolsPlacement = (wantsTools && !multi) ? .bottom : .hidden
+            let cellBottom = wantsTools && multi
+            guard placement != row.toolsPlacement || cellBottom != deck.showsBottomTools else { return }
+            row.toolsPlacement = placement
+            deck.showsBottomTools = cellBottom
+            row.needsLayout = true
+            return
+        }
+        let placement: ViewerRowView.ToolsPlacement = (wantsTools && !multi) ? .trailing : .hidden
         let bottom = wantsTools && multi
-        guard side != row.showsTools || bottom != deck.showsBottomTools else { return }
-        row.showsTools = side
+        guard placement != row.toolsPlacement || bottom != deck.showsBottomTools else { return }
+        row.toolsPlacement = placement
         deck.showsBottomTools = bottom
         fit()
         keepFrame()
@@ -159,6 +244,7 @@ final class ViewerPanelController: NSObject, NSWindowDelegate {
     /// Resizes the right-side tools column while keeping the right edge anchored so the
     /// divider tracks the pointer directly and the prototype keeps its exact size.
     private func resizeSideTools(to width: CGFloat) {
+        guard !isDocked else { return }
         let clamped = min(max(width.rounded(), ViewerRowView.minToolsWidth), ViewerRowView.maxToolsWidth)
         guard clamped != row.currentToolsWidth else { return }
         let rightEdge = panel.frame.maxX
@@ -176,10 +262,17 @@ final class ViewerPanelController: NSObject, NSWindowDelegate {
     /// Resizes the bottom tools trays across all variation cells while keeping the bottom
     /// edge anchored so the divider tracks the pointer directly.
     private func resizeBottomTools(to height: CGFloat) {
-        let clamped = min(max(height.rounded(), ViewerDeckView.minBottomToolsHeight), ViewerDeckView.maxBottomToolsHeight)
+        let maxHeight = isDocked
+            ? max(ViewerDeckView.minBottomToolsHeight, (row.bounds.height * 0.55).rounded())
+            : ViewerDeckView.maxBottomToolsHeight
+        let clamped = min(max(height.rounded(), ViewerDeckView.minBottomToolsHeight), maxHeight)
         guard clamped != deck.currentBottomToolsHeight else { return }
-        let origin = panel.frame.origin
         deck.currentBottomToolsHeight = clamped
+        guard !isDocked else {
+            row.needsLayout = true
+            return
+        }
+        let origin = panel.frame.origin
         applyLimits()
         let content = row.contentSize(prototypeHeight: prototypeHeight)
         var frame = panel.frameRect(forContentRect: NSRect(origin: .zero, size: content))
@@ -218,7 +311,14 @@ final class ViewerPanelController: NSObject, NSWindowDelegate {
         }
         // Keep tools placement modular as slots join or leave before fitting.
         let multi = !deck.slotIDs.isEmpty
-        row.showsTools = wantsTools && !multi
+        if isDocked {
+            row.toolsPlacement = (wantsTools && !multi) ? .bottom : .hidden
+            deck.showsBottomTools = wantsTools && multi
+            row.needsLayout = true
+            refreshTitleControls()
+            return
+        }
+        row.toolsPlacement = (wantsTools && !multi) ? .trailing : .hidden
         deck.showsBottomTools = wantsTools && multi
         fit()
         keepFrame()
@@ -368,6 +468,8 @@ final class ViewerPanelController: NSObject, NSWindowDelegate {
         NotificationCenter.default.removeObserver(self)
         panel.delegate = nil
         panel.orderOut(nil)
+        dockStage = nil
+        row.removeFromSuperview()
         deck.stop()
         panel.contentView = nil
     }
@@ -390,11 +492,11 @@ final class ViewerPanelController: NSObject, NSWindowDelegate {
     private static let smallestResizable: CGFloat = 200
 
     /// Whether the window can take any shape, its screen following it: the document is in
-    /// the Viewer's Resizable mode and alone (a row of variations keeps its proportions),
-    /// and no component is open (its preview is not the screen).
-    /// A recording keeps the size it began with.
+    /// the Viewer's Resizable mode, floating and alone (a row of variations or a docked sidebar
+    /// keeps its proportions without editing the screen), and no component is open (its preview
+    /// is not the screen). A recording keeps the size it began with.
     private var isResizable: Bool {
-        store.fullDocument.resizable && store.scope == nil && deck.slotIDs.isEmpty && !viewer.isRecording
+        store.fullDocument.resizable && !isDocked && store.scope == nil && deck.slotIDs.isEmpty && !viewer.isRecording
     }
 
     /// The window just became resizable or stopped being: its limits change, and a
@@ -428,6 +530,10 @@ final class ViewerPanelController: NSObject, NSWindowDelegate {
     private func applyAspect(resize: Bool) {
         let width = deck.documentViewer.frame.width > 0 ? deck.documentViewer.frame.width : 300
         deck.documentShape = artboardSize.width / artboardSize.height
+        if isDocked {
+            row.needsLayout = true
+            return
+        }
         applyLimits()
         guard resize else { return }
         // Resizable: the window is the screen, at its size in points (as far as it fits).
@@ -442,6 +548,10 @@ final class ViewerPanelController: NSObject, NSWindowDelegate {
     /// Sizes the window to its row at the height the prototypes have, keeping its top left
     /// corner where it is, and on the screen.
     private func fit() {
+        guard !isDocked else {
+            row.needsLayout = true
+            return
+        }
         applyLimits()
         let top = NSPoint(x: panel.frame.minX, y: panel.frame.maxY)
         arrange {
@@ -593,6 +703,18 @@ final class ViewerPanelController: NSObject, NSWindowDelegate {
     private func syncVisibility() {
         // Put away by the person: a recording under way ends, and is offered to be saved.
         if !store.showsViewer, viewer.isRecording { toggleRecording() }
+        if isDocked {
+            if panel.isVisible { panel.orderOut(nil) }
+            let hostReady: Bool
+            if let host {
+                hostReady = host.isVisible && !host.isMiniaturized && !NSApp.isHidden
+            } else {
+                hostReady = dockStage?.window != nil
+            }
+            let active = wantsShown && dockVisible && row.superview === dockStage && dockStage?.window != nil && hostReady
+            deck.setActive(active)
+            return
+        }
         guard let host, wantsShown, !host.isMiniaturized else {
             hide()
             return
@@ -626,22 +748,54 @@ final class ViewerPanelController: NSObject, NSWindowDelegate {
     }
 }
 
-/// What the Viewer window holds: the row of prototypes, and to its right the design tools
-/// (`ToolsPanelView`) while viewing a single prototype with tools shown. When viewing
-/// multiple prototypes in a variation deck, each cell hosts its own tools at the bottom
-/// instead. All size math goes through here so every prototype keeps its size.
+/// What the Viewer holds: the row of prototypes, and the design tools (`ToolsPanelView`).
+/// In a floating window, solo tools sit to the right of the prototype (and multi-slot tools
+/// sit along the bottom of each cell). When docked inside the editor window's right pane,
+/// solo tools sit in a full-width resizable tray below the aspect-ratio-fitted prototype.
 final class ViewerRowView: NSView {
+    enum ToolsPlacement: Equatable {
+        case hidden
+        case trailing
+        case bottom
+    }
+
     let deck: ViewerDeckView
     let tools: NSView
-    /// An interactive hairline between the prototype and the right-side tools column.
+    /// Subtle hairline border + soft shadow behind the centered prototype when docked.
+    private let deckBackdrop = NSView()
+    /// An interactive hairline between the prototype and the right-side tools column (floating).
     private let divider = ToolsResizeDivider(axis: .vertical)
+    /// An interactive hairline between the prototype stage and the bottom tools tray (docked).
+    private let bottomDivider = ToolsResizeDivider(axis: .horizontal)
     static let toolsWidth: CGFloat = 280
     static let minToolsWidth: CGFloat = 240
     static let maxToolsWidth: CGFloat = 420
+    static let dockedToolsHeight: CGFloat = 286
+    static let minDockedToolsHeight: CGFloat = 160
 
     var onToolsWidthChange: ((CGFloat) -> Void)?
 
-    /// Current width of the right-side tools column when `showsTools` is on.
+    /// Display corner radius of the active device template in screen points (e.g. 62 pt for
+    /// iPhone 18 Pro), scaled proportionally to the docked prototype frame.
+    var screenCornerRadius: CGFloat = 0 {
+        didSet {
+            guard screenCornerRadius != oldValue else { return }
+            place()
+        }
+    }
+
+    /// Whether this row is currently hosted inside a docked sidebar stage rather than the
+    /// floating Viewer panel.
+    var isDocked = false {
+        didSet {
+            guard isDocked != oldValue else { return }
+            deckBackdrop.isHidden = !isDocked
+            updateBackdropAppearance()
+            place()
+        }
+    }
+
+    /// Current width of the right-side tools column when `toolsPlacement == .trailing`.
     var currentToolsWidth: CGFloat = ViewerRowView.toolsWidth {
         didSet {
             let clamped = min(max(currentToolsWidth.rounded(), Self.minToolsWidth), Self.maxToolsWidth)
@@ -651,22 +805,44 @@ final class ViewerRowView: NSView {
         }
     }
 
-    var showsTools = false {
+    /// Current height of the full-width bottom tools tray when `toolsPlacement == .bottom`.
+    var currentDockedToolsHeight: CGFloat = ViewerRowView.dockedToolsHeight {
         didSet {
-            tools.isHidden = !showsTools
-            divider.isHidden = !showsTools
+            let maxAllowed = max(Self.minDockedToolsHeight, (bounds.height * 0.55).rounded())
+            let clamped = min(max(currentDockedToolsHeight.rounded(), Self.minDockedToolsHeight), maxAllowed)
+            if currentDockedToolsHeight != clamped { currentDockedToolsHeight = clamped }
+            guard currentDockedToolsHeight != oldValue else { return }
             place()
         }
     }
 
-    private var activeToolsWidth: CGFloat { showsTools ? currentToolsWidth : 0 }
+    var toolsPlacement: ToolsPlacement = .hidden {
+        didSet {
+            guard toolsPlacement != oldValue else { return }
+            tools.isHidden = toolsPlacement == .hidden
+            divider.isHidden = toolsPlacement != .trailing
+            bottomDivider.isHidden = toolsPlacement != .bottom
+            place()
+        }
+    }
+
+    /// Legacy convenience accessor for the floating right-side tools column.
+    var showsTools: Bool {
+        get { toolsPlacement == .trailing }
+        set { toolsPlacement = newValue ? .trailing : .hidden }
+    }
+
+    private var activeToolsWidth: CGFloat { toolsPlacement == .trailing ? currentToolsWidth : 0 }
 
     init(deck: ViewerDeckView, tools: NSView) {
         self.deck = deck
         self.tools = tools
         super.init(frame: .zero)
+        deckBackdrop.wantsLayer = true
+        deckBackdrop.isHidden = true
         tools.isHidden = true
         divider.isHidden = true
+        bottomDivider.isHidden = true
         divider.onDrag = { [weak self] delta in
             guard let self else { return }
             // Dragging the divider left widens the right-side tools column.
@@ -674,9 +850,19 @@ final class ViewerRowView: NSView {
             guard next != self.currentToolsWidth else { return }
             self.onToolsWidthChange?(next)
         }
+        bottomDivider.onDrag = { [weak self] delta in
+            guard let self else { return }
+            // Dragging the horizontal divider upward grows the bottom tools tray.
+            let maxAllowed = max(Self.minDockedToolsHeight, (self.bounds.height * 0.55).rounded())
+            let next = min(max((self.currentDockedToolsHeight + delta).rounded(), Self.minDockedToolsHeight), maxAllowed)
+            guard next != self.currentDockedToolsHeight else { return }
+            self.currentDockedToolsHeight = next
+        }
+        addSubview(deckBackdrop)
         addSubview(deck)
         addSubview(tools)
         addSubview(divider)
+        addSubview(bottomDivider)
     }
 
     @available(*, unavailable)
@@ -691,6 +877,27 @@ final class ViewerRowView: NSView {
 
     func prototypeHeight(forContentWidth width: CGFloat) -> CGFloat { deck.prototypeHeight(forContentWidth: width - activeToolsWidth) }
 
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        updateBackdropAppearance()
+    }
+
+    private func updateBackdropAppearance() {
+        guard isDocked, let layer = deckBackdrop.layer else { return }
+        let isDark = effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+        effectiveAppearance.performAsCurrentDrawingAppearance {
+            layer.backgroundColor = NSColor.black.withAlphaComponent(isDark ? 0.25 : 0.05).cgColor
+            layer.borderWidth = 1
+            layer.borderColor = (isDark
+                ? NSColor.white.withAlphaComponent(0.11)
+                : NSColor.black.withAlphaComponent(0.11)).cgColor
+            layer.shadowColor = NSColor.black.cgColor
+            layer.shadowOpacity = isDark ? 0.42 : 0.14
+            layer.shadowRadius = isDark ? 20 : 14
+            layer.shadowOffset = CGSize(width: 0, height: -5)
+        }
+    }
+
     // Placed as soon as the window resizes, as the deck was when it filled the window.
     override func resizeSubviews(withOldSize oldSize: NSSize) { place() }
 
@@ -700,10 +907,61 @@ final class ViewerRowView: NSView {
     }
 
     private func place() {
+        let hit = ToolsResizeDivider.hitThickness
+        if isDocked {
+            let maxTools = max(Self.minDockedToolsHeight, (bounds.height * 0.55).rounded())
+            let bottomHeight: CGFloat = toolsPlacement == .bottom
+                ? min(max(currentDockedToolsHeight, Self.minDockedToolsHeight), maxTools)
+                : 0
+            let stageRect = NSRect(x: 0, y: bottomHeight, width: bounds.width, height: max(bounds.height - bottomHeight, 1))
+            let padX: CGFloat = 18
+            let padY: CGFloat = 16
+            let available = NSRect(
+                x: stageRect.minX + padX,
+                y: stageRect.minY + padY,
+                width: max(stageRect.width - padX * 2, 1),
+                height: max(stageRect.height - padY * 2, 1)
+            )
+            let fittedSize: NSSize
+            let displayCorner: CGFloat
+            if deck.slotIDs.isEmpty {
+                let shape = max(deck.documentShape, 0.01)
+                let screenHeight = deck.documentViewer.host.screenSize.height
+                let maxScaleHeight = screenHeight > 0 ? screenHeight : available.height
+                let height = max(min(available.height, available.width / shape, maxScaleHeight), 1)
+                fittedSize = NSSize(width: max((height * shape).rounded(), 1), height: max(height.rounded(), 1))
+                let scale = screenHeight > 0 ? (fittedSize.height / screenHeight) : 1
+                displayCorner = screenCornerRadius > 0 ? (screenCornerRadius * scale) : 0
+            } else {
+                let byHeight = deck.prototypeHeight(forContentHeight: available.height)
+                let byWidth = deck.prototypeHeight(forContentWidth: available.width)
+                let height = max(min(byHeight, byWidth), 1)
+                fittedSize = deck.contentSize(prototypeHeight: height)
+                displayCorner = 0
+            }
+            let x = stageRect.minX + ((stageRect.width - fittedSize.width) / 2).rounded()
+            let y = stageRect.minY + ((stageRect.height - fittedSize.height) / 2).rounded()
+            let deckFrame = NSRect(x: x, y: y, width: fittedSize.width, height: fittedSize.height)
+            deck.frame = deckFrame
+            deck.layer?.cornerCurve = .continuous
+            deck.layer?.cornerRadius = displayCorner
+            deck.layer?.masksToBounds = displayCorner > 0
+            deckBackdrop.frame = deckFrame.insetBy(dx: -1, dy: -1)
+            deckBackdrop.layer?.cornerCurve = .continuous
+            deckBackdrop.layer?.cornerRadius = displayCorner > 0 ? displayCorner + 1 : 0
+            deckBackdrop.isHidden = false
+            updateBackdropAppearance()
+            tools.frame = NSRect(x: 0, y: 0, width: bounds.width, height: bottomHeight)
+            bottomDivider.frame = NSRect(x: 0, y: bottomHeight - hit / 2, width: bounds.width, height: hit)
+            return
+        }
+        deck.layer?.cornerRadius = 0
+        deck.layer?.masksToBounds = false
+        deckBackdrop.layer?.cornerRadius = 0
+        deckBackdrop.isHidden = true
         let width = max(bounds.width - activeToolsWidth, 1)
         deck.frame = NSRect(x: 0, y: 0, width: width, height: bounds.height)
         tools.frame = NSRect(x: width, y: 0, width: activeToolsWidth, height: bounds.height)
-        let hit = ToolsResizeDivider.hitThickness
         divider.frame = NSRect(x: width - hit / 2, y: 0, width: hit, height: bounds.height)
     }
 }
@@ -786,11 +1044,29 @@ final class ToolsResizeDivider: NSView {
             NSRect(x: (bounds.width - thickness) / 2, y: 0, width: thickness, height: bounds.height).fill()
         } else {
             NSRect(x: 0, y: (bounds.height - thickness) / 2, width: bounds.width, height: thickness).fill()
+            // Subtle center grip pill so the resizable boundary above the bottom tools tray
+            // is immediately discoverable without adding visual clutter.
+            let gripWidth: CGFloat = min(30, max(bounds.width * 0.12, 18))
+            let gripHeight: CGFloat = 3
+            let gripRect = NSRect(
+                x: ((bounds.width - gripWidth) / 2).rounded(),
+                y: ((bounds.height - gripHeight) / 2).rounded(),
+                width: gripWidth,
+                height: gripHeight
+            )
+            let gripColor: NSColor = dragging
+                ? NSColor.controlAccentColor.withAlphaComponent(0.85)
+                : hovered
+                    ? NSColor.controlAccentColor.withAlphaComponent(0.6)
+                    : NSColor.tertiaryLabelColor.withAlphaComponent(0.55)
+            gripColor.setFill()
+            NSBezierPath(roundedRect: gripRect, xRadius: gripHeight / 2, yRadius: gripHeight / 2).fill()
         }
     }
 }
 
-/// The controls in the Viewer's title bar: mirror touches, tools toggle, record, and restart.
+/// The controls in the Viewer's floating title bar: mirror touches, tools toggle, record,
+/// restart, and attach to sidebar.
 struct ViewerTitleControls: View {
     let store: DocumentStore
     let toggleRecording: () -> Void
@@ -822,6 +1098,12 @@ struct ViewerTitleControls: View {
             .help(store.isRecording ? "Stop and save the recording" : "Record the prototype as a movie")
             Button { store.restartPrototype() } label: { icon("Restart", "arrow.counterclockwise") }
                 .help("Restart the prototype")
+            Button { store.setViewerPlacement(.docked) } label: { icon("Attach to Sidebar", "sidebar.trailing") }
+                .disabled(store.isRecording)
+                .foregroundStyle(.secondary)
+                .help(store.isRecording
+                    ? "Finish recording to attach the Viewer to the sidebar"
+                    : "Attach the Viewer to the editor sidebar (Shift-Option-Command-V)")
         }
         .labelStyle(.iconOnly)
         .buttonStyle(.borderless)
@@ -840,18 +1122,304 @@ struct ViewerTitleControls: View {
     }
 }
 
-/// Ties a Viewer window to the document window this view sits in.
+/// Lazily owns the single `ViewerPanelController` shared between the floating Viewer panel
+/// and docked Viewer panes inside `EditorView`, so reparenting preserves the live prototype.
+@MainActor
+@Observable
+final class ViewerSession {
+    @ObservationIgnored private(set) var controller: ViewerPanelController?
+
+    func ensureController(store: DocumentStore, keys: ExtensionKeys?) -> ViewerPanelController {
+        if let controller { return controller }
+        let created = ViewerPanelController(store: store, keys: keys)
+        controller = created
+        return created
+    }
+
+    func close() {
+        controller?.close()
+        controller = nil
+    }
+}
+
+/// Adaptive stage container inside the editor window that hosts the live `ViewerRowView`
+/// when the Viewer is attached.
+final class DockedViewerStageView: NSView {
+    private weak var mountedRow: ViewerRowView?
+    var onWindowChange: (() -> Void)?
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        wantsLayer = true
+        updateAppearance()
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
+
+    func mount(_ row: ViewerRowView) {
+        mountedRow = row
+        if row.superview !== self {
+            addSubview(row)
+        }
+        row.frame = bounds
+        row.autoresizingMask = [.width, .height]
+        row.needsLayout = true
+    }
+
+    override func layout() {
+        super.layout()
+        if let row = mountedRow, row.superview === self {
+            row.frame = bounds
+        }
+    }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        updateAppearance()
+        onWindowChange?()
+    }
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        updateAppearance()
+    }
+
+    private func updateAppearance() {
+        guard let layer else { return }
+        let isDark = effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+        effectiveAppearance.performAsCurrentDrawingAppearance {
+            layer.backgroundColor = isDark
+                ? NSColor(white: 0.11, alpha: 1).cgColor
+                : NSColor.underPageBackgroundColor.cgColor
+        }
+    }
+}
+
+/// Mounts the shared `ViewerPanelController`'s live `ViewerRowView` inside SwiftUI when docked.
+struct DockedViewerHost: NSViewRepresentable {
+    let store: DocumentStore
+    let session: ViewerSession
+    let extensions: ExtensionStore
+
+    final class Coordinator {
+        weak var controller: ViewerPanelController?
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    func makeNSView(context: Context) -> DockedViewerStageView {
+        let stage = DockedViewerStageView()
+        let controller = session.ensureController(store: store, keys: extensions.keys)
+        context.coordinator.controller = controller
+        stage.onWindowChange = { [weak controller, weak stage] in
+            guard let controller, let stage else { return }
+            controller.attachDock(stage)
+        }
+        controller.attachDock(stage)
+        return stage
+    }
+
+    func updateNSView(_ stage: DockedViewerStageView, context: Context) {
+        let controller = session.ensureController(store: store, keys: extensions.keys)
+        context.coordinator.controller = controller
+        controller.attachDock(stage)
+    }
+
+    static func dismantleNSView(_ stage: DockedViewerStageView, coordinator: Coordinator) {
+        coordinator.controller?.detachDock(stage)
+    }
+}
+
+/// Compact Viewer action controls shared between Design mode's docked Viewer header and
+/// Agent mode's right sidebar header.
+struct DockedViewerControls: View {
+    let store: DocumentStore
+    let session: ViewerSession
+    var showsClose = false
+    @AppStorage(ViewerView.mirrorsTouchesKey) private var mirrorsTouches = true
+
+    var body: some View {
+        HStack(spacing: 2) {
+            if !store.viewerDeck.slots.isEmpty {
+                DockedControlButton(
+                    label: "Mirror Touches",
+                    symbol: mirrorsTouches ? "hand.tap.fill" : "hand.tap",
+                    isActive: mirrorsTouches
+                ) {
+                    mirrorsTouches.toggle()
+                    if !mirrorsTouches { store.viewerDeck.mirror.letGo() }
+                }
+                .help(mirrorsTouches
+                    ? "Touches are mirrored across prototypes. Click to touch one at a time."
+                    : "Mirror touches across prototypes")
+            }
+            if ToolsPanelView.hasAnyControls(store) {
+                DockedControlButton(
+                    label: store.showsTools ? "Hide Tools" : "Show Tools",
+                    symbol: "slider.horizontal.3",
+                    isActive: store.showsTools
+                ) {
+                    store.showsTools.toggle()
+                }
+                .help(store.showsTools ? "Hide design tools" : "Show design tools below the Viewer")
+            }
+            DockedControlButton(
+                label: store.isRecording ? "Stop Recording" : "Record",
+                symbol: store.isRecording ? "stop.circle.fill" : "record.circle",
+                tint: store.isRecording ? .red : nil
+            ) {
+                session.controller?.toggleRecording()
+            }
+            .help(store.isRecording ? "Stop and save the recording" : "Record the prototype as a movie")
+            DockedControlButton(
+                label: "Restart",
+                symbol: "arrow.counterclockwise"
+            ) {
+                store.restartPrototype()
+            }
+            .help("Restart the prototype (Command-R)")
+
+            Rectangle()
+                .fill(AssistantStyle.subtleLine)
+                .frame(width: 1, height: 14)
+                .padding(.horizontal, 4)
+
+            DockedControlButton(
+                label: "Detach Viewer",
+                symbol: "pip.exit",
+                isDisabled: store.isRecording
+            ) {
+                store.setViewerPlacement(.floating)
+            }
+            .help(store.isRecording
+                ? "Finish recording to detach the Viewer"
+                : "Detach Viewer into a floating window (Shift-Option-Command-V)")
+
+            if showsClose {
+                DockedControlButton(
+                    label: "Hide Viewer",
+                    symbol: "xmark",
+                    iconSize: 10.5,
+                    weight: .semibold
+                ) {
+                    store.setViewerVisible(false)
+                }
+                .help("Hide Viewer (Option-Command-V)")
+            }
+        }
+    }
+}
+
+/// Subtle hover-plated icon button used in docked Viewer and Agent right sidebar headers.
+struct DockedControlButton: View {
+    let label: String
+    let symbol: String
+    var iconSize: CGFloat = 11.5
+    var weight: Font.Weight = .medium
+    var isActive = false
+    var tint: Color?
+    var isDisabled = false
+    let action: () -> Void
+
+    @State private var isHovered = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: iconSize, weight: weight))
+                .foregroundStyle(foreground)
+                .frame(width: 25, height: 25)
+                .background(
+                    backgroundFill,
+                    in: .rect(cornerRadius: 6, style: .continuous)
+                )
+                .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .disabled(isDisabled)
+        .opacity(isDisabled ? 0.4 : 1)
+        .onHover { isHovered = $0 }
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: isHovered)
+        .accessibilityLabel(label)
+    }
+
+    private var foreground: AnyShapeStyle {
+        if let tint { return AnyShapeStyle(tint) }
+        if isActive { return AnyShapeStyle(.tint) }
+        return AnyShapeStyle(isHovered ? AssistantStyle.text : AssistantStyle.dim)
+    }
+
+    private var backgroundFill: Color {
+        if isActive { return AssistantStyle.accentSoft }
+        if isHovered, !isDisabled { return AssistantStyle.raised }
+        return .clear
+    }
+}
+
+/// Docked Viewer pane mounted alongside the patch graph/canvas and Inspector in Design mode.
+struct DockedViewerPane: View {
+    let store: DocumentStore
+    let session: ViewerSession
+    let extensions: ExtensionStore
+
+    private var deviceBadge: String {
+        switch ViewerMode(store.fullDocument) {
+        case .device(let template): return template.name
+        case .resizable: return "Resizable"
+        case .custom:
+            let size = store.document.screen.value(.size).sizeValue
+            return "\(size.width.whole)×\(size.height.whole)"
+        }
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 7) {
+                Text("Viewer")
+                    .font(.callout.weight(.semibold))
+                    .foregroundStyle(AssistantStyle.text)
+                    .lineLimit(1)
+                if store.scope == nil {
+                    Text(deviceBadge)
+                        .font(.caption2.weight(.medium))
+                        .foregroundStyle(AssistantStyle.faint)
+                        .lineLimit(1)
+                }
+                Spacer(minLength: 4)
+                DockedViewerControls(store: store, session: session, showsClose: true)
+            }
+            .padding(.horizontal, 12)
+            .frame(height: 36)
+            .background(Color(nsColor: .windowBackgroundColor))
+            Rectangle()
+                .fill(AssistantStyle.subtleLine)
+                .frame(height: 1)
+            DockedViewerHost(store: store, session: session, extensions: extensions)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+    }
+}
+
+/// Ties a Viewer controller to the document window this view sits in, coordinating floating
+/// panel visibility and docked stage attachment.
 struct ViewerWindowBridge: NSViewRepresentable {
     let store: DocumentStore
+    let session: ViewerSession
     let document: PaperModel.Document
     let restartToken: Int
     let shown: Bool
     var slots: [ViewerSlot] = []
     var keys: ExtensionKeys?
-    /// Whether the design tools show beside the prototype.
+    /// Whether the design tools show beside or below the prototype.
     var tools = false
     /// The views the control under the pointer changes.
     var highlight: Set<LayerID> = []
+    /// Whether the Viewer is attached inside the editor window.
+    var docked = false
+    /// Whether the docked Viewer container is currently visible (not behind another tab).
+    var dockVisible = false
 
     final class Anchor: NSView {
         var onWindow: ((NSWindow?) -> Void)?
@@ -862,20 +1430,24 @@ struct ViewerWindowBridge: NSViewRepresentable {
         }
     }
 
-    func makeCoordinator() -> ViewerPanelController { ViewerPanelController(store: store, keys: keys) }
+    func makeCoordinator() -> ViewerSession { session }
 
     func makeNSView(context: Context) -> Anchor {
         let anchor = Anchor()
-        let controller = context.coordinator
+        let controller = session.ensureController(store: store, keys: keys)
         anchor.onWindow = { [weak controller] window in controller?.hostChanged(window) }
         return anchor
     }
 
     func updateNSView(_ anchor: Anchor, context: Context) {
-        context.coordinator.update(document: document, restartToken: restartToken, shown: shown, slots: slots, tools: tools, highlight: highlight)
+        let controller = session.ensureController(store: store, keys: keys)
+        controller.update(
+            document: document, restartToken: restartToken, shown: shown, slots: slots,
+            tools: tools, highlight: highlight, docked: docked, dockVisible: dockVisible
+        )
     }
 
-    static func dismantleNSView(_ anchor: Anchor, coordinator: ViewerPanelController) {
+    static func dismantleNSView(_ anchor: Anchor, coordinator: ViewerSession) {
         coordinator.close()
     }
 }

@@ -186,12 +186,19 @@ private struct EmptyHintLabelStyle: LabelStyle {
 }
 
 /// Full-panel visual target shown while dragging images or videos over the assistant.
-private struct AssistantDropOverlay: View {
+struct AssistantDropOverlay: View {
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+
     var body: some View {
         ZStack {
-            Rectangle()
-                .fill(.ultraThinMaterial)
-                .opacity(0.85)
+            if reduceTransparency {
+                Rectangle()
+                    .fill(Color(nsColor: .windowBackgroundColor).opacity(0.92))
+            } else {
+                Rectangle()
+                    .fill(.ultraThinMaterial)
+                    .opacity(0.85)
+            }
             VStack(spacing: 8) {
                 Image(systemName: "photo.on.rectangle.angled")
                     .font(.system(size: 24, weight: .medium))
@@ -422,7 +429,7 @@ enum AssistantBlock: Identifiable, Equatable {
 }
 
 /// Live thinking / planning status row with animated sparkles and shimmer sweep.
-private struct AssistantWorkingRow: View {
+struct AssistantWorkingRow: View {
     let status: String
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -441,7 +448,7 @@ private struct AssistantWorkingRow: View {
 }
 
 /// A message waiting for the answer in progress: docked cleanly above the composer.
-private struct QueuedRow: View {
+struct QueuedRow: View {
     let message: AssistantSession.Queued
     let session: AssistantSession
 
@@ -714,7 +721,7 @@ struct AssistantThought: View {
 }
 
 /// Elevated user message card with attached reference chips and a hover Copy button.
-private struct AssistantUserMessage: View {
+struct AssistantUserMessage: View {
     let entry: AssistantSession.Entry
     let store: DocumentStore
     @State private var isHovered = false
@@ -748,7 +755,7 @@ private struct AssistantUserMessage: View {
 }
 
 /// Assistant markdown response with a subtle hover utility bar and optional timing caption.
-private struct AssistantResponseView: View {
+struct AssistantResponseView: View {
     let entry: AssistantSession.Entry
     let isStreaming: Bool
     @State private var isHovered = false
@@ -839,7 +846,7 @@ private struct AssistantChangesCard: View {
 }
 
 /// What the assistant saw when it looked at the prototype: device-framed thumbnail, larger on click.
-private struct AssistantLook: View {
+struct AssistantLook: View {
     let image: NSImage
     @State private var isEnlarged = false
     @State private var isHovered = false
