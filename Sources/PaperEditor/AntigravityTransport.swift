@@ -697,12 +697,24 @@ public final class AntigravityTransport: AssistantTransport {
 
     // MARK: The models, before any chat
 
+    /// How opening a session went: it opened (agy is installed and signed in), agy refused
+    /// for want of a sign-in, agy is not on this Mac, or it failed some other way (silent,
+    /// ended, offline), which says nothing about the sign-in.
+    enum SessionCheck: Equatable {
+        case opened, signedOut, missing, failed
+    }
+
     /// Opens a session with nothing in it, keeps the models it offers for the menu, and ends.
     /// Nothing is sent to a model. True when a session opened (agy is installed and signed in).
     func listModels() async -> Bool {
+        await checkSession() == .opened
+    }
+
+    /// `listModels`, saying why a session did not open.
+    func checkSession() async -> SessionCheck {
         guard let program = await findProgram() else {
             Self.forgetReady(in: defaults)
-            return false
+            return .missing
         }
         defer { stop() }
         do {
@@ -716,15 +728,15 @@ public final class AntigravityTransport: AssistantTransport {
             let answer = try await setupRequest("session/new", ["cwd": folder.path, "mcpServers": [[String: Any]]()])
             guard answer["sessionId"] is String else {
                 Self.forgetReady(in: defaults)
-                return false
+                return .failed
             }
             Self.keepModels(of: answer["configOptions"] as? [[String: Any]] ?? [], in: defaults)
             defaults.set(Date().timeIntervalSince1970, forKey: Self.refreshedKey)
-            return true
+            return .opened
         } catch {
             // Not ready, whatever the reason: the next probe asks again.
             Self.forgetReady(in: defaults)
-            return false
+            return Self.isSignedOut(error) ? .signedOut : .failed
         }
     }
 
@@ -734,7 +746,12 @@ public final class AntigravityTransport: AssistantTransport {
     /// when a session opened, so Antigravity is installed and signed in.
     @discardableResult
     static func refreshModels(defaults: UserDefaults = .standard, setupTimeout: TimeInterval = 20) async -> Bool {
+        await checkSession(defaults: defaults, setupTimeout: setupTimeout) == .opened
+    }
+
+    /// `refreshModels`, saying why a session did not open.
+    static func checkSession(defaults: UserDefaults = .standard, setupTimeout: TimeInterval = 20) async -> SessionCheck {
         let transport = AntigravityTransport(line: JSONLineProcess(), defaults: defaults, setupTimeout: setupTimeout)
-        return await transport.listModels()
+        return await transport.checkSession()
     }
 }

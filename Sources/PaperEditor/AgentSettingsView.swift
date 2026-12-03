@@ -92,6 +92,14 @@ struct AISettingsPane: View {
     @AppStorage(AssistantSettings.geminiUsesAccountKey) private var geminiUsesAccount = false
     /// Read once when the pane opens: whether Apple's model can answer on this Mac.
     @State private var apple = AppleIntelligence.status
+    /// What each provider on an account was found to be by its own program
+    /// (`WelcomeAIStatus.probeAccount`); absent while it is being asked.
+    @State private var accountChecks: [AssistantProvider: AccountCheck] = [:]
+    /// The check under way, and which run it is: a new run cancels the last, and an answer
+    /// from any run but the latest is dropped, so an older "signed out" cannot land on a
+    /// newer "signed in".
+    @State private var checking: Task<Void, Never>?
+    @State private var checkRun = 0
 
     /// The providers on an account as the pickers are set now, in the order of their sections
     /// (what `AssistantSettings.accountProviders` reads, followed live).
@@ -117,9 +125,10 @@ struct AISettingsPane: View {
                     Text("Claude Account").tag(false)
                     Text("API Key").tag(true)
                 }
+                if !claudeUsesKey { problemRow(for: .claude) }
                 APIKeyRow(keys: keys, account: AssistantProvider.claude.keyAccount)
             } header: {
-                ProviderHeader("Claude", status: claudeUsesKey ? status(of: .claude) : nil)
+                ProviderHeader("Claude", status: claudeUsesKey ? status(of: .claude) : accountStatus(of: .claude))
             } footer: {
                 ProviderFooter(
                     claudeUsesKey
@@ -133,10 +142,11 @@ struct AISettingsPane: View {
                     Text("ChatGPT Account (Codex)").tag(true)
                     Text("API Key").tag(false)
                 }
+                if openAIUsesAccount { problemRow(for: .openAI) }
                 // Kept on an account too: the AI patches answer on it.
                 APIKeyRow(keys: keys, account: AssistantProvider.openAI.keyAccount)
             } header: {
-                ProviderHeader("OpenAI", status: openAIUsesAccount ? nil : status(of: .openAI))
+                ProviderHeader("OpenAI", status: openAIUsesAccount ? accountStatus(of: .openAI) : status(of: .openAI))
             } footer: {
                 ProviderFooter(
                     openAIUsesAccount
@@ -150,14 +160,10 @@ struct AISettingsPane: View {
                     Text("Google Account (Antigravity)").tag(true)
                     Text("API Key").tag(false)
                 }
-                // The menu's models on an account are the ones agy lists, so they are asked
-                // for as soon as the account is chosen, not at the first chat (at most hourly).
-                .task(id: geminiUsesAccount) {
-                    if geminiUsesAccount { _ = await WelcomeAIStatus.probeAntigravity() }
-                }
+                if geminiUsesAccount { problemRow(for: .gemini) }
                 APIKeyRow(keys: keys, account: AssistantProvider.gemini.keyAccount)
             } header: {
-                ProviderHeader("Gemini", status: geminiUsesAccount ? nil : status(of: .gemini))
+                ProviderHeader("Gemini", status: geminiUsesAccount ? accountStatus(of: .gemini) : status(of: .gemini))
             } footer: {
                 ProviderFooter(
                     geminiUsesAccount
@@ -192,16 +198,58 @@ struct AISettingsPane: View {
                 Text("API keys are kept in the keychain on this Mac and sent only to their own provider. Usage is billed to your account with that provider.")
             }
         }
+        // Asked as soon as an account is chosen, and again when Tango comes back to the front
+        // (the person may have signed in in Terminal meanwhile). Gemini's probe also keeps
+        // the models agy lists for the menu, so they are there before the first chat.
+        // Every time the pane appears, not only the first: Settings' tabs keep its state, and
+        // leaving the tab cancels a check under way.
+        .onAppear { checkAccounts() }
+        .onChange(of: onAccounts) { checkAccounts() }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            checkAccounts()
+        }
+        .onDisappear { checking?.cancel() }
     }
 
     private func status(of provider: AssistantProvider) -> ProviderStatus {
         keys.hasKey(account: provider.keyAccount) ? .ready("Ready") : .off("No API key")
     }
 
+    /// A provider on an account: signed in when its program says so. Nothing while its
+    /// problem row says what is wrong, so the header does not repeat it.
+    private func accountStatus(of provider: AssistantProvider) -> ProviderStatus? {
+        guard let check = accountChecks[provider] else { return .off("Checking…") }
+        return check.status
+    }
+
+    /// What is wrong with a provider on an account and how to fix it, under its picker;
+    /// nothing while it is signed in or still being asked.
+    @ViewBuilder private func problemRow(for provider: AssistantProvider) -> some View {
+        if let fix = accountChecks[provider]?.fix {
+            AccountProblemRow(fix: fix) { checkAccounts() }
+                .id(fix.title + (fix.command ?? ""))
+        }
+    }
+
+    /// Asks each program in use whether it can answer, showing each answer as it comes (a
+    /// slow agy holds back only Gemini). An answer already shown stays until the new one
+    /// replaces it, so it does not flicker.
+    private func checkAccounts() {
+        checking?.cancel()
+        checkRun += 1
+        let run = checkRun
+        let providers = Set(onAccounts)
+        checking = Task {
+            await WelcomeAIStatus.eachAnswer(providers, probe: { await AccountCheck.check($0) }) { provider, check in
+                guard run == checkRun else { return }
+                accountChecks[provider] = check
+            }
+        }
+    }
+
     /// What the pane warns while any provider answers through a program signed in on this
     /// Mac, naming only the programs in use; nil while every one is on a key. (On an account a
-    /// provider needs no key, and whether it is signed in is not known here, so its header
-    /// says nothing.) Antigravity is left out: Google's terms allow its unmodified CLI in
+    /// provider needs no key; its header says whether its program is signed in.) Antigravity is left out: Google's terms allow its unmodified CLI in
     /// another app's interface over ACP. So is Codex: OpenAI's app-server docs allow its own
     /// ChatGPT sign-in in a local or open-source app (docs/editor-and-assistant.md, "Account sign-in").
     static func accountWarning(for providers: [AssistantProvider]) -> String? {
@@ -211,6 +259,81 @@ struct AISettingsPane: View {
             ? "the \(last) program"
             : "the \(programs.dropLast().joined(separator: ", ")) and \(last) programs"
         return "Account sign-in uses \(named) signed in on this Mac. It is for development on your own Mac only: a build you distribute must use API keys."
+    }
+}
+
+/// A provider on an account that cannot answer: what is wrong and the one step that fixes it,
+/// under its picker. Tango asks again on its own when it comes back to the front (as after
+/// signing in in Terminal); Check Again is for when it never left.
+private struct AccountProblemRow: View {
+    let fix: AccountFix
+    let checkAgain: () -> Void
+    @State private var copied = false
+    /// What to run by hand when Sign In could not open Terminal.
+    @State private var byHand: String?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .firstTextBaseline) {
+                Label(fix.title, systemImage: "exclamationmark.triangle.fill")
+                    .symbolRenderingMode(.multicolor)
+                    .fontWeight(.medium)
+                Spacer()
+                Button("Check Again", action: checkAgain)
+                    .controlSize(.small)
+            }
+            Text(fix.detail)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            if let command = fix.command {
+                HStack(spacing: 8) {
+                    Text(command)
+                        .font(.callout.monospaced())
+                        .textSelection(.enabled)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    Button(copied ? "Copied" : "Copy") {
+                        NSPasteboard.general.clearContents()
+                        NSPasteboard.general.setString(command, forType: .string)
+                        copied = true
+                    }
+                    .controlSize(.small)
+                }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 6)
+                .background(.quaternary, in: .rect(cornerRadius: 6))
+            }
+            if let link = fix.link {
+                Link(link.title, destination: link.url)
+            }
+            if let provider = fix.signIn {
+                Button("Sign In…") {
+                    Task {
+                        // Found when the row was shown, so this finds it too; if it is gone
+                        // since, Check Again says so.
+                        guard let launch = await AssistantSession.signInLaunch(for: provider) else {
+                            checkAgain()
+                            return
+                        }
+                        do {
+                            try AssistantSession.openSignIn(launch)
+                            byHand = nil
+                        } catch {
+                            byHand = AssistantSession.signInCommand(for: provider).byHand
+                        }
+                    }
+                }
+                .buttonStyle(.borderedProminent)
+                if let byHand {
+                    // The by-hand words mark commands with backticks: read as Markdown.
+                    Label(LocalizedStringKey(byHand), systemImage: "exclamationmark.circle")
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        }
+        .padding(.vertical, 4)
     }
 }
 

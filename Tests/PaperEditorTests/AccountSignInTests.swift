@@ -14,6 +14,126 @@ import Testing
 
     // MARK: Settings
 
+    /// Probes that answer as a Mac with everything installed and signed in, for each test to
+    /// change one thing.
+    private func probes() -> AccountProbes {
+        AccountProbes(
+            environment: [:],
+            findNode: { URL(fileURLWithPath: "/usr/local/bin/node") },
+            claudeProgram: { URL(fileURLWithPath: "/usr/local/bin/claude") },
+            claudeAuthStatus: { _ in Data(#"{"loggedIn": true}"#.utf8) },
+            findProgram: { URL(fileURLWithPath: "/usr/local/bin/\($0)") },
+            codexStatus: { _ in (Data("Logged in using ChatGPT\n".utf8), 0) },
+            antigravity: { .signedIn }
+        )
+    }
+
+    @Test func claudeIsAskedForNodeThenItsProgramThenItsSignIn() async {
+        var probes = probes()
+        #expect(await AccountCheck.check(.claude, probes: probes) == .signedIn)
+        probes.claudeAuthStatus = { _ in Data(#"{"loggedIn": false}"#.utf8) }
+        #expect(await AccountCheck.check(.claude, probes: probes) == .signedOut(.claude))
+        // Timed out, or words not known here: nothing is said of the sign-in.
+        probes.claudeAuthStatus = { _ in nil }
+        #expect(await AccountCheck.check(.claude, probes: probes) == .unknown(.claude, timedOut: true))
+        probes.claudeAuthStatus = { _ in Data("Error: something".utf8) }
+        #expect(await AccountCheck.check(.claude, probes: probes) == .unknown(.claude, timedOut: false))
+        probes.claudeProgram = { nil }
+        #expect(await AccountCheck.check(.claude, probes: probes) == .missing(.claude))
+        probes.environment = ["CLAUDE_CODE_OAUTH_TOKEN": "token"]
+        #expect(await AccountCheck.check(.claude, probes: probes) == .signedIn)
+        probes.findNode = { nil }
+        #expect(await AccountCheck.check(.claude, probes: probes) == .missingNode)
+    }
+
+    @Test func codexIsAskedForItsProgramThenItsLogin() async {
+        var probes = probes()
+        #expect(await AccountCheck.check(.openAI, probes: probes) == .signedIn)
+        probes.codexStatus = { _ in (Data("Not logged in\n".utf8), 1) }
+        #expect(await AccountCheck.check(.openAI, probes: probes) == .signedOut(.openAI))
+        probes.codexStatus = { _ in (Data("API key configured - sk-test-***00000\n".utf8), 0) }
+        #expect(await AccountCheck.check(.openAI, probes: probes) == .otherLogin(.openAI))
+        probes.codexStatus = { _ in (Data("Logged in using access token\n".utf8), 0) }
+        #expect(await AccountCheck.check(.openAI, probes: probes) == .otherLogin(.openAI))
+        // Failed (Node missing for an npm Codex, a crash) or timed out.
+        probes.codexStatus = { _ in (Data("env: node: No such file or directory\n".utf8), 127) }
+        #expect(await AccountCheck.check(.openAI, probes: probes) == .unknown(.openAI, timedOut: false))
+        probes.codexStatus = { _ in nil }
+        #expect(await AccountCheck.check(.openAI, probes: probes) == .unknown(.openAI, timedOut: true))
+        probes.findProgram = { _ in nil }
+        #expect(await AccountCheck.check(.openAI, probes: probes) == .missing(.openAI))
+    }
+
+    @Test func antigravitySaysWhyASessionDidNotOpen() async {
+        let suite = "AccountSignInTests.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let agy: @MainActor () async -> URL? = { URL(fileURLWithPath: "/usr/local/bin/agy") }
+        let answers: [(AntigravityTransport.SessionCheck, AccountCheck)] = [
+            (.opened, .signedIn), (.signedOut, .signedOut(.gemini)), (.missing, .missing(.gemini)), (.failed, .unknown(.gemini, timedOut: false)),
+        ]
+        for (session, check) in answers {
+            defaults.removeObject(forKey: AntigravityTransport.refreshedKey)
+            #expect(await WelcomeAIStatus.checkAntigravity(defaults: defaults, find: agy, open: { _ in session }) == check)
+        }
+        // A session opened in the last hour is not opened again, and says only "Ready".
+        let now = Date(timeIntervalSince1970: 1_000_000)
+        defaults.set(now.timeIntervalSince1970 - 600, forKey: AntigravityTransport.refreshedKey)
+        var opened = 0
+        #expect(await WelcomeAIStatus.checkAntigravity(defaults: defaults, now: now, find: agy, open: { _ in opened += 1; return .opened }) == .readyRecently)
+        #expect(opened == 0)
+        #expect(AccountCheck.readyRecently.status == .ready("Ready"))
+        #expect(AccountCheck.readyRecently.isReady)
+    }
+
+    @Test func eachProviderIsShownWithoutWaitingForASlowOne() async {
+        final class Gate { var open = false }
+        let gate = Gate()
+        var shown: [AssistantProvider: AccountCheck] = [:]
+        let run = Task {
+            await WelcomeAIStatus.eachAnswer([.openAI, .gemini], probe: { provider -> AccountCheck in
+                guard provider == .gemini else { return .missing(.openAI) }
+                while !gate.open { try? await Task.sleep(for: .milliseconds(2)) }
+                return .signedIn
+            }) { provider, check in
+                shown[provider] = check
+            }
+        }
+        // Codex's problem is shown while agy is still opening its session.
+        #expect(await eventually(within: 30) { shown[.openAI] == .missing(.openAI) })
+        #expect(shown[.gemini] == nil)
+        gate.open = true
+        await run.value
+        #expect(shown[.gemini] == .signedIn)
+    }
+
+    @Test func eachProblemSaysHowToFixIt() {
+        #expect(AccountCheck.signedIn.status == .ready("Signed in"))
+        #expect(AccountCheck.signedIn.fix == nil)
+        #expect(AccountCheck.readyRecently.fix == nil)
+        // A sign-in runs the program Tango found, not a command that may not be on the PATH.
+        for provider in [AssistantProvider.claude, .openAI, .gemini] {
+            #expect(AccountCheck.signedOut(provider).fix?.signIn == provider)
+            #expect(AccountCheck.signedOut(provider).fix?.command == nil)
+            #expect(AccountCheck.signedOut(provider).status == nil)
+            #expect(AccountCheck.missing(provider).fix?.command != nil)
+            // Timed out, checking again may do; failed, it says what to run to see why.
+            #expect(AccountCheck.unknown(provider, timedOut: true).fix?.signIn == nil)
+            #expect(AccountCheck.unknown(provider, timedOut: true).fix?.command == nil)
+            #expect(AccountCheck.unknown(provider, timedOut: true).fix?.detail.contains("in time") == true)
+            #expect(AccountCheck.unknown(provider, timedOut: false).fix?.command == AssistantSession.statusCommand(for: provider))
+            #expect(AccountCheck.unknown(provider, timedOut: false).fix?.detail.contains("in time") == false)
+        }
+        #expect(AccountCheck.otherLogin(.openAI).fix?.signIn == .openAI)
+        #expect(AccountCheck.missing(.claude).fix?.command == "curl -fsSL https://claude.ai/install.sh | bash")
+        #expect(AccountCheck.missing(.openAI).fix?.command == "npm install -g @openai/codex")
+        #expect(AccountCheck.missing(.gemini).fix?.command == "curl -fsSL https://antigravity.google/cli/install.sh | bash")
+        #expect(AccountCheck.missingNode.fix?.link?.url.absoluteString == "https://nodejs.org")
+        #expect(AccountCheck.unknown(.gemini, timedOut: true).fix?.title == "Couldn't check Antigravity")
+        #expect(AssistantSession.statusCommand(for: .claude) == "claude auth status")
+        #expect(AssistantSession.statusCommand(for: .openAI) == "codex login status")
+    }
+
     @Test func theWarningNamesOnlyTheProgramsInUse() {
         let tail = " signed in on this Mac. It is for development on your own Mac only: a build you distribute must use API keys."
         #expect(AISettingsPane.accountWarning(for: []) == nil)
