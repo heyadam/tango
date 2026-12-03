@@ -28,10 +28,11 @@ import Testing
                     "id": "gpt-a", "model": "gpt-a",
                     "supportedReasoningEfforts": [["reasoningEffort": "low"], ["reasoningEffort": "medium"], ["reasoningEffort": "high"], ["reasoningEffort": "xhigh"]],
                     "serviceTiers": [["id": "priority", "name": "Fast", "description": ""]],
+                    "defaultReasoningEffort": "high",
                 ],
                 ["id": "gpt-b", "model": "gpt-b", "supportedReasoningEfforts": [["reasoningEffort": "medium"]]],
             ]],
-            "thread/start": ["thread": ["id": "t1"], "model": "gpt-a"],
+            "thread/start": ["thread": ["id": "t1"], "model": "gpt-a", "reasoningEffort": "medium"],
             "turn/start": ["turn": ["id": "u1", "status": "inProgress", "items": [] as [Any]]],
             "turn/steer": ["turnId": "u1"],
             "turn/interrupt": [:],
@@ -156,17 +157,20 @@ import Testing
         #expect(setup.messages.first { $0["type"] as? String == "model" }?["model"] as? String == "gpt-a")
     }
 
-    @Test func codexIsStartedWithItsOwnToolsAndThePersonsServersOff() {
+    @Test func codexIsStartedWithItsOwnToolsAndThePersonsServersOff() throws {
         let list = #"""
-        [{"name":"xcode","transport":{"type":"stdio","command":"xcrun"}},{"name":"chrome-devtools","transport":{"type":"stdio"}},
-         {"name":"vercel","transport":{"type":"streamable_http","url":"https://x"}},{"name":"odd.name"},{"name":"has space"}]
+        [{"name":"xcode","enabled":true,"transport":{"type":"stdio","command":"xcrun"}},{"name":"chrome-devtools","transport":{"type":"stdio"}},
+         {"name":"vercel","transport":{"type":"streamable_http","url":"https://x"}},{"name":"odd.name"},{"name":"has \"quote\" and space"},
+         {"name":"xcode"}]
         """#
-        let servers = CodexTransport.serverSettings(inList: list)
-        // Each server off, with a placeholder of its kind, so one a plugin brings is still a valid entry.
+        let servers = try CodexTransport.serverSettings(inList: list)
+        // One inline table, every server off with a placeholder of its kind (so one a plugin
+        // brings is still a valid entry), and quoted keys that spell any name; a name listed
+        // twice is given once, since TOML refuses a key twice.
         #expect(servers == [
-            "mcp_servers.xcode.enabled=false", #"mcp_servers.xcode.command="false""#,
-            "mcp_servers.chrome-devtools.enabled=false", #"mcp_servers.chrome-devtools.command="false""#,
-            "mcp_servers.vercel.enabled=false", #"mcp_servers.vercel.url="http://127.0.0.1:9/""#,
+            #"mcp_servers={"xcode"={enabled=false,command="false"},"chrome-devtools"={enabled=false,command="false"},"#
+                + #""vercel"={enabled=false,url="http://127.0.0.1:9/"},"odd.name"={enabled=false,command="false"},"#
+                + #""has \"quote\" and space"={enabled=false,command="false"}}"#,
         ])
         let arguments = CodexTransport.arguments(turningOff: servers)
         #expect(arguments.suffix(3) == ["app-server", "--listen", "stdio://"])
@@ -176,21 +180,63 @@ import Testing
         for feature in ["shell_tool", "unified_exec", "view_image", "apps", "plugins", "multi_agent", "computer_use"] {
             #expect(settings.contains("features.\(feature)=false"))
         }
-        #expect(settings.contains("mcp_servers.xcode.enabled=false") && settings.contains("mcp_servers.chrome-devtools.enabled=false"))
-        #expect(CodexTransport.serverSettings(inList: "not json").isEmpty)
+        #expect(settings.last == servers.first)
+        // A listing that names no server is one, and turns nothing off.
+        #expect(try CodexTransport.serverSettings(inList: "[]").isEmpty)
+        #expect(try CodexTransport.serverSettings(inList: " [ ]\n").isEmpty)
+        #expect(CodexTransport.tomlString("a\\b\u{1}") == #""a\\b\u0001""#)
+    }
+
+    /// A listing that cannot be read never starts Codex with the person's servers on.
+    @Test func anUnreadableListingRefusesToStart() {
+        for text in ["", "not json", #"{"name":"xcode"}"#, #"[{"name":"xcode"},{"transport":{"type":"stdio"}}]"#, #"[{"name":3}]"#, #"["xcode"]"#] {
+            let error = #expect(throws: AssistantSetupError.self) { try CodexTransport.serverSettings(inList: text) }
+            #expect(error?.message.hasPrefix("Codex was not started: Tango could not turn off the MCP servers") == true)
+            #expect(error.map { AssistantSession.isSignInProblem($0.message) } == false)
+        }
+    }
+
+    /// The listing is asked of the program that is started: one that fails, or prints what
+    /// cannot be read, starts nothing.
+    @Test func codexIsNotStartedWhenItsServersCannotBeListed() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("codex-list-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        func program(_ body: String) throws -> URL {
+            let file = folder.appendingPathComponent("codex-\(UUID().uuidString)")
+            try "#!/bin/sh\n\(body)\n".write(to: file, atomically: true, encoding: .utf8)
+            try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: file.path)
+            return file
+        }
+        let failing = try program("echo '[]'; exit 1")
+        let failed = await #expect(throws: AssistantSetupError.self) { try await CodexProcessLine.launching(failing, in: folder, environment: [:]) }
+        #expect(failed?.message.contains("failed or did not answer") == true)
+        let garbled = try program("echo 'Error: unknown flag --json'")
+        await #expect(throws: AssistantSetupError.self) { try await CodexProcessLine.launching(garbled, in: folder, environment: [:]) }
+
+        let listing = try program(#"[ "$1 $2 $3" = "mcp list --json" ] && echo '[{"name":"a.b","transport":{"type":"stdio"}}]'"#)
+        let launched = try await CodexProcessLine.launching(listing, in: folder, environment: [:])
+        #expect(launched.executable == listing)
+        #expect(launched.arguments.contains(#"mcp_servers={"a.b"={enabled=false,command="false"}}"#))
+        let empty = try program("echo '[]'")
+        let none = try await CodexProcessLine.launching(empty, in: folder, environment: [:])
+        #expect(!none.arguments.contains { $0.hasPrefix("mcp_servers") })
     }
 
     /// The whole of a long listing is read, not only its end.
-    @Test func aProgramsWholeOutputIsRead() async {
+    @Test func aProgramsWholeOutputIsRead() async throws {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("codex-out-\(UUID().uuidString)", isDirectory: true)
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: folder) }
         let script = #"printf '['; i=0; while [ $i -lt 3000 ]; do printf '{"name":"s%d"},' $i; i=$((i+1)); done; printf '{"name":"last"}]'"#
-        let text = await CodexProcessLine.output(of: URL(fileURLWithPath: "/bin/sh"), ["-c", script], in: folder, environment: [:])
+        let text = try #require(await CodexProcessLine.output(of: URL(fileURLWithPath: "/bin/sh"), ["-c", script], in: folder, environment: [:]))
         #expect(text.count > 40_000 && text.hasPrefix("[") && text.hasSuffix("]"))
-        #expect(CodexTransport.serverSettings(inList: text).count == 3001 * 2)
+        let setting = try #require(try CodexTransport.serverSettings(inList: text).first)
+        #expect(setting.contains(#""s0"={"#) && setting.contains(#""s2999"={"#) && setting.contains(#""last"={"#))
         let failed = await CodexProcessLine.output(of: URL(fileURLWithPath: "/bin/sh"), ["-c", "echo no; exit 2"], in: folder, environment: [:])
-        #expect(failed.isEmpty)
+        #expect(failed == nil)
+        let empty = await CodexProcessLine.output(of: URL(fileURLWithPath: "/bin/sh"), ["-c", "exit 0"], in: folder, environment: [:])
+        #expect(empty == "")
     }
 
     @Test func noAccountIsTheSignedOutProblem() async throws {
@@ -204,6 +250,32 @@ import Testing
         #expect(setup.line.stopped)
         #expect(!FileManager.default.fileExists(atPath: setup.folder.path))
         #expect(setup.defaults.string(forKey: AssistantSettings.codexModelsKey) == nil)
+    }
+
+    /// An API key, or another provider, answers but not on the ChatGPT account chosen: a setup
+    /// problem in words that are not read as signed out, whose sign-in would not change it.
+    @Test func onlyAChatGPTAccountIsTaken() async throws {
+        #expect(CodexTransport.accountProblem(["account": ["type": "chatgpt", "email": NSNull(), "planType": "pro"], "requiresOpenaiAuth": true]) == nil)
+        let signedOut = try #require(CodexTransport.accountProblem(["account": NSNull(), "requiresOpenaiAuth": true]))
+        #expect(AssistantSession.isSignInProblem(signedOut))
+        for answer: [String: Any] in [
+            ["account": ["type": "apiKey"], "requiresOpenaiAuth": true],
+            ["account": ["type": "amazonBedrock"], "requiresOpenaiAuth": false],
+            ["account": NSNull(), "requiresOpenaiAuth": false],
+            ["account": ["email": "a@b.c"], "requiresOpenaiAuth": true],
+        ] {
+            let problem = try #require(CodexTransport.accountProblem(answer))
+            #expect(!AssistantSession.isSignInProblem(problem))
+            #expect(problem.contains("not a ChatGPT account"))
+        }
+
+        var answers = FakeLine.standard
+        answers["account/read"] = ["account": ["type": "apiKey"], "requiresOpenaiAuth": true]
+        let setup = Setup(FakeLine(answers: answers))
+        let error = await #expect(throws: AssistantSetupError.self) { try await setup.transport.start(progress: { _ in }) }
+        #expect(error?.message.hasPrefix("Codex on this Mac is signed in with an API key, not a ChatGPT account.") == true)
+        #expect(error?.message.contains("codex logout") == true)
+        #expect(setup.line.stopped && setup.line.requests("model/list").isEmpty)
     }
 
     @Test func aCodexThatNeverAnswersFailsToStart() async throws {
@@ -233,6 +305,37 @@ import Testing
         let turn = line.params("turn/start")
         #expect(turn["threadId"] as? String == "t1")
         #expect((turn["input"] as? [[String: Any]])?.first?["text"] as? String == "First")
+    }
+
+    /// Starting the thread has a deadline too: messages waiting for it end in an error and
+    /// done, as does each one after, and a late answer starts nothing.
+    @Test func aThreadThatNeverStartsEndsTheWait() async throws {
+        let line = FakeLine()
+        line.held = ["thread/start"]
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("codex-stuck-\(UUID().uuidString)", isDirectory: true)
+        let suite = "CodexTransportTests-\(UUID().uuidString)"
+        let transport = CodexTransport(line: line, defaults: UserDefaults(suiteName: suite)!, threadTimeout: 0.2) {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            return folder
+        }
+        defer {
+            UserDefaults().removePersistentDomain(forName: suite)
+            try? FileManager.default.removeItem(at: folder)
+        }
+        var messages: [[String: Any]] = []
+        transport.onMessage = { messages.append($0) }
+        try await transport.start(progress: { _ in })
+        transport.send(["type": "start", "systemPrompt": "S"])
+        transport.send(["type": "user", "text": "First"])
+        await eventually(within: 10) { messages.contains { $0["type"] as? String == "done" } }
+        #expect(messages.compactMap { $0["type"] as? String } == ["error", "done"])
+        #expect((messages.first?["message"] as? String)?.hasPrefix("Codex did not start a conversation.") == true)
+        line.answer("thread/start")
+        transport.send(["type": "user", "text": "Again"])
+        #expect(messages.compactMap { $0["type"] as? String } == ["error", "done", "error", "done"])
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(line.requests("turn/start").isEmpty && !messages.contains { $0["type"] as? String == "model" })
+        transport.stop()
     }
 
     @Test func textAndThinkingBecomeTheSidecarsMessages() async throws {
@@ -356,7 +459,8 @@ import Testing
         setup.transport.send(["type": "user", "text": "Again", "images": [["label": "A picture:", "data": "QUJD", "mediaType": "image/png"]]])
         await eventually(within: 10) { line.requests("turn/start").count == 2 }
         let second = line.params("turn/start")
-        #expect(second["effort"] == nil && second["serviceTier"] as? String == "default")
+        // A turn's effort stays for the turns after it: Default asks for the thread's own again.
+        #expect(second["effort"] as? String == "medium" && second["serviceTier"] as? String == "default")
         let input = second["input"] as? [[String: Any]] ?? []
         #expect(input.compactMap { $0["type"] as? String } == ["text", "text", "localImage"])
         let path = try #require(input.last?["path"] as? String)
@@ -364,6 +468,16 @@ import Testing
         #expect(FileManager.default.contents(atPath: path) == Data("ABC".utf8))
         setup.transport.stop()
         #expect(line.stopped && !FileManager.default.fileExists(atPath: setup.folder.path))
+    }
+
+    /// A thread that does not say its effort falls back on the model's default.
+    @Test func defaultEffortIsTheModelsWhenTheThreadDoesNotSay() async throws {
+        var answers = FakeLine.standard
+        answers["thread/start"] = ["thread": ["id": "t1"], "model": "gpt-a"]
+        let setup = Setup(FakeLine(answers: answers))
+        try await setup.opened(["type": "start", "systemPrompt": "S", "model": "gpt-a"])
+        await setup.turning()
+        #expect(setup.line.params("turn/start")["effort"] as? String == "high")
     }
 
     @Test func aMessageWhileATurnRunsSteersIt() async throws {
