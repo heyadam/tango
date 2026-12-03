@@ -225,6 +225,62 @@ import PaperModel
         #expect(defaults.bool(forKey: DocumentStore.showsCanvasKey) == true)
     }
 
+    @Test func theCanvasAndPatchesHideOneAtATimeAndTheGraphReturnsWhenNeeded() {
+        let defaults = UserDefaults.standard
+        let savedCanvas = defaults.object(forKey: DocumentStore.showsCanvasKey)
+        let savedPatches = defaults.object(forKey: DocumentStore.showsPatchesKey)
+        defer {
+            defaults.set(savedCanvas, forKey: DocumentStore.showsCanvasKey)
+            defaults.set(savedPatches, forKey: DocumentStore.showsPatchesKey)
+        }
+        let store = DocumentStore()
+        store.showsCanvas = true
+        store.showsPatches = false
+        #expect(store.showsCanvas && !store.showsPatches)
+        // Hiding the canvas too leaves the graph rather than nothing.
+        store.showsCanvas = false
+        #expect(store.showsPatches)
+        // Hiding the graph with the canvas hidden shows the canvas.
+        store.showsPatches = false
+        #expect(store.showsCanvas && !store.showsPatches)
+        // Something that needs the graph in Design mode brings it back.
+        #expect(store.bringGraphIntoView())
+        #expect(store.showsPatches)
+        #expect(!store.bringGraphIntoView())
+    }
+
+    @Test func aWindowOnlyCanvasNeverLeavesNewWindowsWithNeither() {
+        let defaults = UserDefaults.standard
+        let savedCanvas = defaults.object(forKey: DocumentStore.showsCanvasKey)
+        let savedPatches = defaults.object(forKey: DocumentStore.showsPatchesKey)
+        defer {
+            defaults.set(savedCanvas, forKey: DocumentStore.showsCanvasKey)
+            defaults.set(savedPatches, forKey: DocumentStore.showsPatchesKey)
+        }
+        defaults.set(false, forKey: DocumentStore.showsCanvasKey)
+        defaults.set(true, forKey: DocumentStore.showsPatchesKey)
+        // A document of several screens shows the canvas for its window only; the person
+        // then hides the graph, which is saved.
+        let store = DocumentStore()
+        store.showCanvasForThisDocument()
+        store.showsPatches = false
+        #expect(defaults.bool(forKey: DocumentStore.showsPatchesKey) == false)
+        #expect(defaults.bool(forKey: DocumentStore.showsCanvasKey) == false)
+        // The next window opens with the graph rather than empty.
+        let next = DocumentStore()
+        #expect(!next.showsCanvas)
+        #expect(next.showsPatches)
+
+        // Hiding the canvas for this window only brings the graph back without saving it.
+        store.setShowsCanvasForThisWindow(false)
+        #expect(store.showsPatches)
+        #expect(defaults.bool(forKey: DocumentStore.showsPatchesKey) == false)
+        // And the graph hidden for this window only shows the canvas, saving neither.
+        store.setShowsPatchesForThisWindow(false)
+        #expect(store.showsCanvas && !store.showsPatches)
+        #expect(defaults.bool(forKey: DocumentStore.showsCanvasKey) == false)
+    }
+
     @Test func aModelsProblemIsAskedOnceUntilTheAssetsChange() throws {
         let store = DocumentStore()
         let object = SceneObject(name: "Model", shape: .model, model: "missing.usdz", values: [:])
