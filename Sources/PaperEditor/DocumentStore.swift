@@ -293,6 +293,16 @@ public final class DocumentStore {
         revealNode = id
     }
 
+    /// `show`, for what asks to see a patch in the graph (Show in Graph, a cable's other end,
+    /// what drives a value): in Agent mode, where the graph is in the summoned pane, the pane
+    /// opens on Patches framing it. A click that only picks a patch (a flow's arrow on the
+    /// Canvas) uses `show` and leaves the pane as it is.
+    public func revealInGraph(_ id: NodeID) {
+        show(id)
+        guard viewMode == .agent, agentPane?.surface != .patches, let node = document.graph.node(id) else { return }
+        summonAgentPane(AgentPane(surface: .patches, title: title(for: node), nodeIDs: [id]))
+    }
+
     /// Whether the canvas is shown above the patch graph.
     public var showsCanvas = UserDefaults.standard.bool(forKey: DocumentStore.showsCanvasKey) {
         didSet { if !showsCanvasQuietly { UserDefaults.standard.set(showsCanvas, forKey: DocumentStore.showsCanvasKey) } }
@@ -368,7 +378,15 @@ public final class DocumentStore {
     /// The JavaScript patch whose script is open for editing.
     public var editingScript: NodeID?
     /// The shader view whose code is open under the patch graph.
-    public var editingShader: LayerID?
+    public var editingShader: LayerID? {
+        didSet {
+            // The shader's code opens under the graph; in Agent mode that is the Patches pane.
+            guard let id = editingShader, id != oldValue, viewMode == .agent, agentPane?.surface != .patches,
+                  let layer = document.layer(id)
+            else { return }
+            summonAgentPane(AgentPane(surface: .patches, title: layer.name, layerIDs: [id]))
+        }
+    }
     /// The editor window's primary layout mode (per-window UI state, never saved in the document).
     public var viewMode: EditorViewMode = .design
     /// The summoned Canvas or Patch Editor pane beside the chat in Agent mode.
@@ -1031,7 +1049,17 @@ public final class DocumentStore {
     /// The screen the Viewer starts on, when the person asked to preview from one
     /// (`preview(from:)`); nil is the first screen. For this window only.
     public var previewScreen: LayerID?
-    public func requestPatchLibrary() { libraryRequest += 1 }
+    public func requestPatchLibrary() {
+        // In Agent mode the graph is in the summoned pane: open it on Patches first, and ask
+        // once it is made and in its window (a new graph takes a request made before it as
+        // done, and the Library is a popover that needs a window to show from).
+        if viewMode == .agent, agentPane?.surface != .patches {
+            setAgentPaneSurface(.patches)
+            DispatchQueue.main.async { [weak self] in self?.libraryRequest += 1 }
+            return
+        }
+        libraryRequest += 1
+    }
     public func requestFitPatches() { fitRequest += 1 }
 
     /// Bumped to make the Canvas show every screen again.

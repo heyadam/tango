@@ -595,7 +595,7 @@ import Testing
         let stage = DockedViewerStageView(frame: NSRect(x: 0, y: 0, width: 390, height: 820))
         stage.onWindowChange = { [weak controller, weak stage] in
             guard let controller, let stage else { return }
-            controller.attachDock(stage)
+            controller.dockWindowChanged(stage)
         }
         controller.attachDock(stage)
         controller.update(
@@ -729,6 +729,108 @@ import Testing
         // Between batches the pane goes to the edit.
         store.summonAgentPane(pane)
         #expect(store.openView == card)
+    }
+
+    @Test func aCanvasCardDoesNotOpenALevelWhileABatchIsOpen() throws {
+        let (store, undo) = makeStore()
+        var card: LayerID!
+        var title: LayerID!
+        step(undo) {
+            card = store.addLayer(.view, frame: CGRect(x: 20, y: 20, width: 300, height: 240), name: "Card")
+            title = store.addLayer(.text, frame: CGRect(x: 12, y: 12, width: 120, height: 28), name: "Title", into: card)
+        }
+        store.setViewMode(.agent)
+        store.open(nil)
+        let pane = AgentPane(surface: .canvas, title: "Title", layerIDs: [title], level: card)
+
+        // Selecting the title would open the card: while the batch is open nothing moves.
+        #expect(store.beginTransaction())
+        store.summonAgentPane(pane)
+        #expect(store.openView == nil)
+        #expect(!store.selectedLayers.contains(title))
+        #expect(store.agentPane?.surface == .canvas)
+        store.endTransaction("Assistant Edit")
+
+        store.summonAgentPane(pane)
+        #expect(store.selectedLayers == [title])
+        #expect(store.openView == card)
+    }
+
+    @Test func aPaneLeavingItsWindowDoesNotTakeTheViewerFromTheNewOne() {
+        let store = DocumentStore()
+        let controller = ViewerPanelController(store: store, live: false)
+        defer { controller.close() }
+        controller.viewerView.usesDevice = false
+        func stageInWindow() -> (DockedViewerStageView, NSWindow) {
+            let window = NSWindow(
+                contentRect: NSRect(x: 0, y: 0, width: 390, height: 820),
+                styleMask: [.titled], backing: .buffered, defer: false
+            )
+            window.isReleasedWhenClosed = false
+            let stage = DockedViewerStageView(frame: NSRect(x: 0, y: 0, width: 390, height: 820))
+            stage.onWindowChange = { [weak controller, weak stage] in
+                guard let controller, let stage else { return }
+                controller.dockWindowChanged(stage)
+            }
+            window.contentView = stage
+            return (stage, window)
+        }
+        let (old, oldWindow) = stageInWindow()
+        controller.attachDock(old)
+        controller.update(
+            document: store.runtimeDocument, restartToken: store.restartToken,
+            shown: true, docked: true, dockVisible: true
+        )
+        // SwiftUI makes the new pane before it takes the old one down.
+        let (new, newWindow) = stageInWindow()
+        controller.attachDock(new)
+        #expect(controller.viewerView.isDescendant(of: new))
+
+        oldWindow.contentView = nil
+        #expect(controller.viewerView.isDescendant(of: new))
+        #expect(controller.viewerView.hasDisplayLink)
+
+        controller.detachDock(new)
+        newWindow.contentView = nil
+    }
+
+    @Test func whatAsksForTheGraphOpensThePatchesPaneInAgentMode() async throws {
+        let (store, undo) = makeStore()
+        var node: NodeID!
+        var layer: LayerID!
+        step(undo) {
+            node = store.addPatch("switch")
+            layer = store.addLayer(.view, frame: CGRect(x: 0, y: 0, width: 80, height: 80), name: "Glow")
+        }
+        store.setViewMode(.agent)
+
+        // Show in Graph, a cable's other end, what drives a value.
+        store.summonAgentPane(AgentPane(surface: .canvas, title: "Glow", layerIDs: [layer]))
+        store.revealInGraph(node)
+        #expect(store.agentPane?.surface == .patches)
+        #expect(store.agentPane?.nodeIDs == Set([node!]))
+
+        // Edit Shader: its code opens under the graph.
+        store.summonAgentPane(AgentPane(surface: .canvas, title: "Glow", layerIDs: [layer]))
+        store.editingShader = layer
+        #expect(store.agentPane?.surface == .patches)
+
+        // The Library is asked for once the Patches pane is there.
+        store.setAgentPaneSurface(.canvas)
+        let asked = store.libraryRequest
+        store.requestPatchLibrary()
+        #expect(store.agentPane?.surface == .patches)
+        #expect(store.libraryRequest == asked)
+        for _ in 0..<50 where store.libraryRequest == asked {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(store.libraryRequest == asked + 1)
+
+        // In Design mode nothing is summoned.
+        store.setViewMode(.design)
+        store.agentPane = nil
+        store.revealInGraph(node)
+        #expect(store.agentPane == nil)
     }
 
     @Test func summariesCoverReordersRemovedCablesAndTheDocumentOutsideAComponent() throws {

@@ -173,8 +173,13 @@ extension DocumentStore {
 
         switch scoped.surface {
         case .canvas:
-            if !scoped.layerIDs.isEmpty {
-                selectedLayers = scoped.layerIDs
+            // Selecting views opens the level they are on (`selectedLayers`), so while the
+            // agent's batch is open only those already in sight are selected and framed.
+            let selectable = navigates ? scoped.layerIDs : scoped.layerIDs.filter { id in
+                viewNode(for: id).map { document.shows($0, in: openContainer) } ?? false
+            }
+            if !selectable.isEmpty {
+                selectedLayers = selectable
                 requestFocusCanvas()
             } else {
                 requestFitCanvas()

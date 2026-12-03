@@ -177,6 +177,15 @@ final class ViewerPanelController: NSObject, NSWindowDelegate {
         syncVisibility()
     }
 
+    /// A stage joined or left its window. Only the stage that holds the row settles it again:
+    /// an outgoing stage leaving its window as the next one is installed must not take the
+    /// row back from it.
+    func dockWindowChanged(_ stage: DockedViewerStageView) {
+        guard dockStage === stage else { return }
+        syncHostContainer()
+        syncVisibility()
+    }
+
     /// Disconnects a docked stage container when its SwiftUI view dismantles or hides.
     func detachDock(_ stage: DockedViewerStageView) {
         guard dockStage === stage else { return }
@@ -1261,7 +1270,7 @@ struct DockedViewerHost: NSViewRepresentable {
         context.coordinator.controller = controller
         stage.onWindowChange = { [weak controller, weak stage] in
             guard let controller, let stage else { return }
-            controller.attachDock(stage)
+            controller.dockWindowChanged(stage)
         }
         controller.attachDock(stage)
         return stage

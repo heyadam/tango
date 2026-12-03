@@ -2146,6 +2146,8 @@ public final class PatchEditorView: NSView, NSTextFieldDelegate {
     /// Opens the Patch Library at a point in the graph; the chosen patch is placed there.
     public func showLibrary(at graphLocation: CGPoint? = nil) {
         popover?.close()
+        // A popover needs a window to show from.
+        guard window != nil else { return }
         // Asked for from the menu or Option-Space with the pointer over the graph: open
         // where the pointer is, as Return does. Otherwise in the middle of what is shown.
         var pointer: CGPoint?

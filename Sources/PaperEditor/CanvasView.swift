@@ -2105,6 +2105,9 @@ public final class CanvasView: NSView, NSTextFieldDelegate {
         var box = ids.compactMap { boardRect(of: $0) }.reduce(CGRect.null) { $0.union($1) }
         let tooSmallForSoloZoom = keepReframingOnResize
             ? (box.width < 160 || box.height < 120)
+                // Framing what changed: the screen stands in for small views only when they
+                // are all on it, or the others would be left out of sight.
+                && Set(ids.map { frameIndex(of: $0) }).count == 1
             : (box.width < 80 && box.height < 80)
         if box.isNull || tooSmallForSoloZoom, let first = ids.first {
             box = board.frames[frameIndex(of: first)].rect

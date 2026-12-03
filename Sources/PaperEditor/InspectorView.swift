@@ -1194,7 +1194,7 @@ struct CableLink: View {
     var body: some View {
         HStack(spacing: 4) {
             Text(word).foregroundStyle(.secondary)
-            Button(end.shortName) { store.show(end.ref.node) }
+            Button(end.shortName) { store.revealInGraph(end.ref.node) }
                 .buttonStyle(.link)
         }
         .lineLimit(1)
@@ -1255,7 +1255,7 @@ struct PatchInspector: View {
                 if let layerID = node.layerID {
                     LabeledContent("View") {
                         Button(store.document.layer(layerID)?.name ?? "Missing View") {
-                            if let patch = store.viewNode(for: layerID) { store.show(patch.id) }
+                            if let patch = store.viewNode(for: layerID) { store.revealInGraph(patch.id) }
                         }
                         .buttonStyle(.link)
                     }

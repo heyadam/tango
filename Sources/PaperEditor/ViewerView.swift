@@ -360,8 +360,9 @@ public final class ViewerView: NSView {
             wake()
         } else {
             stopDisplayLink()
+            // Keys go up whatever the move: the key-up may reach another window now.
+            releasePressedKeys()
             if !isReparenting {
-                releasePressedKeys()
                 services?.stop()
                 ai.stopAll()
                 host.playsVideo = false

@@ -130,7 +130,7 @@ private struct ToolHeader: View {
                     renaming = true
                 }
                 Button("Show in Graph") {
-                    if let first = tool.controls.first { store.show(first) }
+                    if let first = tool.controls.first { store.revealInGraph(first) }
                 }
                 .disabled(tool.controls.isEmpty)
                 Button("Reset All to Design Values") { store.reset(tool: tool.id) }
@@ -272,7 +272,7 @@ struct ControlRow: View {
             if hasEditableRange {
                 Button("Edit Range…") { editingRange = true }
             }
-            Button("Show in Graph") { store.show(node.id) }
+            Button("Show in Graph") { store.revealInGraph(node.id) }
             Divider()
             Button("Remove and Keep Value") { store.removeControl(node.id, keepValue: true) }
             Button("Remove and Restore Value") { store.removeControl(node.id, keepValue: false) }
