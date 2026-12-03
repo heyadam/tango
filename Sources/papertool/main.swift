@@ -436,6 +436,8 @@ case "editor":
                     AgentTeam.Brief(name: "Playful Avatar", brief: "An avatar that reacts to the name."),
                 ])
                 while team.isWorking { try? await Task.sleep(for: .milliseconds(20)) }
+                // --apply settles on the second, as pressing Apply on its card does.
+                if arguments.contains("--apply") { team.apply(team.runs[1]) }
             }
             // --question leaves the stand-in asking something, its card waiting for an answer.
             if arguments.contains("--question") {
