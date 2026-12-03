@@ -329,12 +329,18 @@ struct IdeationHarnessTests {
         #expect(!editedVar.isError)
         // Primary document is untouched until applied.
         #expect(primary.document.screen.children.isEmpty)
+        #expect(!(try call(server, "create_variation", ["title": "Cool Glass", "document": "Main"])).isError)
+        #expect(primary.viewerDeck.slots.count == 2)
 
         undo.beginUndoGrouping()
         let appliedVar = try call(server, "apply_variation", ["variation": "var-1"])
         undo.endUndoGrouping()
         #expect(!appliedVar.isError)
         #expect(primary.document.screen.children.first?.name == "WarmTitle")
+        // Applying settles on it: the other variation is gone, from the Viewer and by its id.
+        #expect(primary.viewerDeck.slots.isEmpty && appliedVar.text.contains("other variations were discarded"))
+        #expect(try call(server, "get_document", ["variation": "var-2"]).isError)
+        #expect(try call(server, "get_document", ["variation": "var-1"]).isError)
 
         // Single undo reverts apply_variation.
         undo.undo()

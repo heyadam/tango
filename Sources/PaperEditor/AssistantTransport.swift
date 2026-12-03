@@ -17,11 +17,11 @@ public protocol AssistantTransport: AnyObject {
     /// Has the model read the instructions before the first message, so a server that keeps
     /// what it read (oMLX) answers that message sooner. Only a line to a server on this Mac
     /// does; the task it gives can be cancelled to give the request up.
-    func warm(systemPrompt: String, agents: Bool) -> Task<Void, Never>?
+    func warm(systemPrompt: String, agents: Bool, questions: Bool) -> Task<Void, Never>?
 }
 
 extension AssistantTransport {
-    public func warm(systemPrompt: String, agents: Bool) -> Task<Void, Never>? { nil }
+    public func warm(systemPrompt: String, agents: Bool, questions: Bool) -> Task<Void, Never>? { nil }
 }
 
 public struct AssistantSetupError: Error, LocalizedError {
@@ -177,7 +177,9 @@ public final class ProcessTransport: AssistantTransport {
     static func outgoing(_ message: [String: Any], apiKey: String?) -> [String: Any] {
         guard message["type"] as? String == "start" else { return message }
         var start = message
-        start["tools"] = ChatRequest.sidecarTools(agents: message["agents"] as? Bool ?? false)
+        start["tools"] = ChatRequest.sidecarTools(
+            agents: message["agents"] as? Bool ?? false, questions: message["questions"] as? Bool ?? false
+        )
         if let apiKey { start["apiKey"] = apiKey }
         return start
     }

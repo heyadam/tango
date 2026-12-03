@@ -184,7 +184,8 @@ public final class AgentTeam: Identifiable, Equatable {
     public let id = UUID()
     public private(set) var runs: [AgentRun] = []
     /// The run whose work is what the open document holds now, if any: not one that was
-    /// applied and then undone, or edited over.
+    /// applied and then undone, or edited over. A chosen variation too stops being this once
+    /// the document moves on, though the team stays settled on it.
     public var applied: AgentRun.ID? {
         guard let taken else { return nil }
         if parent.documentRevision == taken.resultRevision { return taken.id }
@@ -201,6 +202,19 @@ public final class AgentTeam: Identifiable, Equatable {
     /// The last work taken: whose, its copy then, the document it made, and their revisions
     /// so SwiftUI body evaluations avoid deep `Document ==` comparisons on every tick.
     private var taken: (id: AgentRun.ID, source: PaperModel.Document, sourceRevision: Int, result: PaperModel.Document, resultRevision: Int)?
+    /// The variation that was applied. From then it is the document: the team's other
+    /// variations are discarded with their agents, and this one's agent is let go too.
+    public private(set) var chosen: AgentRun.ID?
+    /// How many variations were discarded, when one of these or another was applied.
+    public private(set) var discardedCount = 0
+    /// The variation applied in place of all of this team's, when it came from elsewhere
+    /// (another team, an outside agent): its id, and how the model is told of it.
+    @ObservationIgnored private(set) var supersededBy: (id: String, said: String)?
+    /// Nothing more can be done with the team: one was applied, or all were discarded.
+    public var isSettled: Bool { chosen != nil || discardedCount > 0 }
+    var chosenRun: AgentRun? { chosen.flatMap(run) }
+    /// The chat that started the team, which is told when one of its variations is applied.
+    @ObservationIgnored private weak var lead: AssistantSession?
     @ObservationIgnored let parent: DocumentStore
     /// The open document when the team began.
     @ObservationIgnored let base: PaperModel.Document
@@ -215,6 +229,7 @@ public final class AgentTeam: Identifiable, Equatable {
     init(parent: DocumentStore, lead: AssistantSession, briefs: [Brief], mode: Mode = .variations, firstNumber: Int = 1) {
         self.mode = mode
         self.parent = parent
+        self.lead = lead
         base = parent.fullDocument
         baseRevision = parent.documentRevision
         // Render the unmodified starting document once and share it across all agents instead
@@ -265,7 +280,7 @@ public final class AgentTeam: Identifiable, Equatable {
                 isWorking: { [weak run] in run?.state == .working },
                 action: ViewerSlot.Action(
                     title: "Apply",
-                    help: "Put this prototype in place of the document. One Undo takes it back.",
+                    help: "Put this prototype in place of the document and discard the other variations. One Undo takes it back.",
                     isEnabled: { [weak self, weak run] in
                         guard let self, let run else { return false }
                         return run.state != .working && run.hasChanges && !self.isApplied(run)
@@ -445,7 +460,11 @@ public final class AgentTeam: Identifiable, Equatable {
     /// The open document keeps its own files and gains the agent's: Undo puts back the
     /// document only, and what it brings back must still find the files it shows, such as
     /// a picture imported after the agents took their copies.
-    public func apply(_ run: AgentRun, actionName: String = "Apply Agent’s Work") {
+    ///
+    /// Applying a variation settles on it: the others are discarded (`commit`).
+    public func apply(_ run: AgentRun, actionName: String = "Apply Agent’s Work", byLead: Bool = false) {
+        guard !isSettled else { return }
+        let before = parent.fullDocument
         let source = run.store.fullDocument
         var document = source
         let renamed = bringFiles(from: run.store)
@@ -464,6 +483,38 @@ public final class AgentTeam: Identifiable, Equatable {
         let sourceRevision = run.store.documentRevision
         parent.apply(actionName) { $0 = replacement }
         taken = (run.id, source, sourceRevision, parent.fullDocument, parent.documentRevision)
+        if mode == .variations { commit(to: run, before: before, byLead: byLead) }
+    }
+
+    /// Settles on one variation, now that it is the document: every agent stops and its
+    /// line is let go, the variations leave the Viewer, and only the chosen one's card
+    /// stays. Undo still brings back the document as it was; the variations do not come back.
+    private func commit(to run: AgentRun, before: PaperModel.Document, byLead: Bool) {
+        chosen = run.id
+        // A call of the lead's still waiting on these is answered as they stop.
+        stopAll()
+        let others = runs.filter { $0 !== run }
+        close()
+        discardedCount = others.count
+        runs = [run]
+        lead?.variationApplied(self, run, others: others, before: before, byLead: byLead)
+        // Variations of the same document held elsewhere (an outside agent's, another chat's)
+        // go too: the person settled on this one.
+        parent.variationApplied(AppliedVariation(
+            id: run.id, name: run.name, maker: "another chat",
+            before: before, result: parent.fullDocument, resultRevision: parent.documentRevision
+        ), by: lead)
+    }
+
+    /// Lets every variation go, when another variation was applied: `id` is that one's, and
+    /// `said` how a call of the lead's still waiting on these is told of it as they stop.
+    func discard(for id: String, said: String) {
+        guard !isSettled else { return }
+        supersededBy = (id, said)
+        stopAll()
+        close()
+        discardedCount = runs.count
+        runs = []
     }
 
     /// Copies an agent's files among the open document's. One whose name is taken there by
@@ -562,7 +613,7 @@ enum AgentTools {
         ),
         (
             adopt,
-            "Put one agent's prototype in place of the person's document, as part of this answer's undo step.",
+            "Put one agent's prototype in place of the person's document, as part of this answer's undo step. With variations this settles on it: the other variations are discarded and cannot be adopted or messaged afterwards.",
             [
                 "type": "object",
                 "properties": ["id": ["type": "string", "description": "The agent's id, such as agent-2."]],
@@ -578,7 +629,9 @@ enum AgentTools {
         Multi-Agent is on: you can hand work to agents. An agent is another instance of you \
         with the same tools for building, working at the same time as the others on a private \
         copy of the prototype as it is at that moment. Nothing an agent builds reaches the \
-        person's document unless you adopt it or they press Apply on its card. This costs the \
+        person's document unless you adopt it or they press Apply on its card. Applying or \
+        adopting a variation settles on it: it becomes the document, and the other variations \
+        and their agents are discarded for good. This costs the \
         person more, and they chose it, so use it where it helps and build small things yourself.
 
         - `run_agents` when the person asks for several takes, options, variations or \
@@ -606,8 +659,9 @@ enum AgentTools {
         differ and which you would pick and why, and let them apply one from its card. The \
         variations are already running side by side in their Viewer, so point them at what to \
         try there (a tap, a drag) to feel the difference; never tell them to open one. \
-        `adopt_agent` when they asked you to pick the best, or told you which. After adopting \
-        you can go on editing the document yourself.
+        `adopt_agent` when they asked you to pick the best, or told you which. After one is \
+        adopted or applied, everything the person asks is about that document: edit it \
+        yourself, and do not bring the other takes back or start new ones unless they ask.
         """
 
     /// What the app writes before a message when the person asked for a number of variations.

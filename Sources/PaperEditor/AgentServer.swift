@@ -192,7 +192,12 @@ public final class AgentServer {
             }
             do {
                 let entry = try variations.apply(id)
-                return reply("Applied variation \"\(entry.title)\" (\(entry.id)) to the document as one undo step.")
+                // Named as list_documents names it: left out, a later call would go to
+                // whichever window is in front, which may be another document.
+                guard let document = documents.all.first(where: { $0.store === entry.parent })?.entry else {
+                    return reply("Applied variation \"\(entry.title)\" (\(entry.id)) to its document as one undo step. It is the document now: the other variations were discarded, so their ids no longer work. Call list_documents to find that document's id, and pass it as `document`.")
+                }
+                return reply("Applied variation \"\(entry.title)\" (\(entry.id)) to the document \"\(document.name)\" (id \(document.id)) as one undo step. It is the document now: the other variations were discarded, so their ids no longer work. From here on pass document: \"\(document.id)\" in place of `variation`, so your calls reach this document and not whichever window is in front.")
             } catch {
                 return reply(error.localizedDescription, isError: true)
             }
@@ -861,7 +866,7 @@ public final class AgentServer {
         ),
         tool(
             "apply_variation",
-            "Apply a live variation from create_variation onto its parent document as one undo step.",
+            "Apply a live variation from create_variation onto its parent document as one undo step. This settles on it: every other variation of that document is discarded and its id stops working, so apply only the one the designer picked, and go on editing the document itself.",
             ["variation": ["type": "string", "description": "The variation id returned by create_variation."]],
             required: ["variation"], forDocument: false
         ),

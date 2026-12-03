@@ -149,7 +149,7 @@ struct AssistantComposer: View {
             }
             VStack(alignment: .leading, spacing: prominent ? 12 : 9) {
                 chips
-                TextField(session.isWorking ? "Add a follow-up…" : "Ask Tango to build or change…", text: $draft, axis: .vertical)
+                TextField(session.waitingQuestion != nil ? "Type your answer…" : session.isWorking ? "Add a follow-up…" : "Ask Tango to build or change…", text: $draft, axis: .vertical)
                     .lineLimit(prominent ? 2...10 : 1...8)
                     .textFieldStyle(.plain)
                     .font(AssistantStyle.body)
@@ -387,16 +387,18 @@ struct AssistantComposer: View {
                         title: "Steer", symbol: "arrow.turn.down.right", iconSize: 11,
                         isOn: true, fill: AnyShapeStyle(Color.orange), iconColor: .white, action: steer
                     )
-                    .help("Interrupt the current turn and redirect it with this message (Option-Return)")
+                    .help(session.waitingQuestion != nil
+                        ? "Set the question aside, interrupt the current turn and redirect it with this message (Option-Return)"
+                        : "Interrupt the current turn and redirect it with this message (Option-Return)")
                     .transition(.scale(scale: 0.85).combined(with: .opacity))
                 }
                 if !session.isWorking || canSend {
                     ComposerActionButton(
-                        title: session.isWorking ? "Queue" : "Send", symbol: "arrow.up", iconSize: 12,
+                        title: sendTitle, symbol: "arrow.up", iconSize: 12,
                         isOn: canSend, fill: AnyShapeStyle(.tint), iconColor: .white, action: send
                     )
                     .disabled(!canSend)
-                    .help(session.isWorking ? "Send when the answer in progress is finished (Return)" : "Send (Return)")
+                    .help(sendHelp)
                     .transition(.scale(scale: 0.85).combined(with: .opacity))
                 }
             }
@@ -404,6 +406,16 @@ struct AssistantComposer: View {
         }
         // Align the leading icon visually with the text input above.
         .padding(.leading, -5)
+    }
+
+    /// While a question waits, what is sent answers it at once rather than waiting its turn.
+    private var sendTitle: String {
+        session.waitingQuestion != nil ? "Answer" : session.isWorking ? "Queue" : "Send"
+    }
+
+    private var sendHelp: String {
+        if session.waitingQuestion != nil { return "Answer the question with this, and the answer goes on (Return)" }
+        return session.isWorking ? "Send when the answer in progress is finished (Return)" : "Send (Return)"
     }
 
     /// A switch for something that costs more: remembered for new chats and windows, and

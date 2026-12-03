@@ -10,9 +10,11 @@ public enum AssistantPrompt {
     /// `compact` leaves out what only a large model manages (shaders, scenes, design tools,
     /// the component shelf), so a model on this Mac reads a third less before its first word.
     public static func system(
-        registry: PatchRegistry, components: [ComponentDefinition], agents: Bool = false, compact: Bool = false
+        registry: PatchRegistry, components: [ComponentDefinition], agents: Bool = false, compact: Bool = false,
+        questions: Bool = false
     ) -> String {
-        """
+        let asking = questions ? QuestionTool.prompt : plainAsking
+        return """
         You are the assistant inside tango, a macOS app for designing interactive mobile \
         prototypes. The person you work with is a designer looking at the app right now. You build \
         and change their prototype for them with your tools; they see every edit appear live in \
@@ -31,7 +33,7 @@ public enum AssistantPrompt {
         springs or eases, then build that with patches and check it with `interact_prototype`, \
         looking at the same moments.
         \(agents ? "\n" + AgentTools.prompt + "\n" : "")
-        \(reference(registry: registry, components: components, compact: compact))
+        \(reference(registry: registry, components: components, compact: compact, asking: asking))
         """
     }
 
@@ -84,9 +86,12 @@ public enum AssistantPrompt {
 
     /// How a prototype is made and everything that can go in one. Also what an outside agent
     /// reads through `get_reference`.
-    public static func reference(registry: PatchRegistry, components: [ComponentDefinition], compact: Bool = false) -> String {
+    public static func reference(
+        registry: PatchRegistry, components: [ComponentDefinition], compact: Bool = false,
+        asking: String? = nil
+    ) -> String {
         """
-        \(coreReference())
+        \(coreReference(asking: asking ?? plainAsking))
 
         \(compact ? leftOut : designToolsAndShaders)
         \(compact ? "" : scenes)
@@ -105,7 +110,11 @@ public enum AssistantPrompt {
     }
 
     /// Core concepts, operations, and view properties (~3.5k tokens).
-    static func coreReference() -> String {
+    /// What is said about asking the person where there is no tool for it (outside agents,
+    /// and an assistant nobody is there to answer): a question is then words that end the answer.
+    static let plainAsking = "- If the request is ambiguous in a way that matters, ask one short question. Otherwise act."
+
+    static func coreReference(asking: String = plainAsking) -> String {
         """
         # How a prototype is made
 
@@ -299,7 +308,7 @@ public enum AssistantPrompt {
         sizes people pick are \(DeviceTemplate.all.map { "\($0.name) \($0.dimensions)" }.joined(separator: ", "))), sensible \
         spacing, readable type, real-looking content, and names on views and important patches.
         - Use the prebuilt iOS components for standard controls instead of drawing them.
-        - If the request is ambiguous in a way that matters, ask one short question. Otherwise act.
+        \(asking)
         - Reply briefly and plainly: what you built and how to try it. No ids, no JSON, no long \
         lists of steps. The person is a designer, not a programmer.
 

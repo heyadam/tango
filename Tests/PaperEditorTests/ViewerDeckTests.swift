@@ -67,11 +67,7 @@ import Testing
 
         build(transports()[0], view: "Red")
         #expect(!slot.isWorking() && slot.status() == nil)
-        // Apply in the Viewer is Apply on the card.
         #expect(slot.action?.isEnabled() == true)
-        slot.action?.run()
-        #expect(store.document.screen.children.map(\.name) == ["Red"])
-        #expect(team.isApplied(team.runs[0]) && slot.action?.isEnabled() == false)
 
         // Closed by the person, its card brings it back.
         store.viewerDeck.close(id: slot.id)
@@ -85,6 +81,16 @@ import Testing
         #expect(store.viewerDeck.slots.count == 3)
         #expect(store.viewerDeck.slots.allSatisfy { slot in next.runs.contains { $0.store === slot.store } })
         #expect(!team.canShowInViewer(team.runs[0]))
+
+        // Apply in the Viewer is Apply on the card, and settles on that one: every
+        // variation leaves the Viewer, which shows the document alone again.
+        build(transports()[3], view: "Blue")
+        let chosen = try #require(store.viewerDeck.slots.dropFirst().first)
+        #expect(chosen.action?.isEnabled() == true)
+        chosen.action?.run()
+        #expect(store.document.screen.children.map(\.name) == ["Blue"])
+        #expect(next.chosen == "agent-4" && store.viewerDeck.slots.isEmpty && lead.teams.isEmpty)
+        #expect(team.isSettled && team.runs.isEmpty)
 
         lead.close()
         #expect(store.viewerDeck.slots.isEmpty)

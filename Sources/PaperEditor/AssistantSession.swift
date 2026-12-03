@@ -24,6 +24,8 @@ public final class AssistantSession: Identifiable {
             case changes
             /// Agents working at once on copies of the document, with what each made.
             case agents
+            /// Something the assistant asked the person, which its answer waits on.
+            case question
         }
 
         public let id = UUID()
@@ -39,6 +41,7 @@ public final class AssistantSession: Identifiable {
         public var editSummary: EditSummary?
         public var changes: Changes?
         public var team: AgentTeam?
+        public var question: AssistantQuestion?
         /// Where the time of the answer went, on the answer's last entry.
         public var timing: String?
         /// How long a thought took, once it is over.
@@ -122,6 +125,7 @@ public final class AssistantSession: Identifiable {
             // refused): agents it left working have nobody to report to, so they stop, and
             // nothing they made is handed over or answered into a later conversation.
             answersEnded &+= 1
+            dismissQuestion()
             for team in teams where team.isWorking { team.stopAll() }
             onIdle?()
         }
@@ -140,6 +144,21 @@ public final class AssistantSession: Identifiable {
     /// Whether a message says what is selected. An agent's does not: nobody is looking at
     /// its copy, and what its last batch left selected is not something anyone pointed at.
     @ObservationIgnored private var notesSelection = true
+    /// Whether the model is given the tool for asking the person (`QuestionTool`). Off where
+    /// nobody is there to answer: an agent on its copy, a run with no window.
+    @ObservationIgnored public var asksQuestions = true
+    /// The question the answer in progress is waiting on, if it is.
+    public private(set) var waitingQuestion: AssistantQuestion.ID?
+    /// The call that question answers.
+    @ObservationIgnored private var questionCall: String?
+    /// Agents whose variations were discarded when one was applied, with what to say to a
+    /// call that still names one.
+    @ObservationIgnored private var discarded: [AgentRun.ID: String] = [:]
+    /// A variation applied that the model has not been told of yet.
+    @ObservationIgnored private var appliedNote: AppliedNote?
+    /// The variation whose applying the model was told of in the answer to a call it was
+    /// waiting on, by its id.
+    @ObservationIgnored private var toldOfApply: String?
     /// What the assistant is busy with, shown while it works.
     public private(set) var status = ""
     /// The model that is actually answering, once it has said so. This is how the
@@ -304,6 +323,8 @@ public final class AssistantSession: Identifiable {
         }
         session.fast = fast
         session.notesSelection = false
+        // Nobody watches an agent's conversation, so nobody could answer.
+        session.asksQuestions = false
         // AgentTeam injects the starting document context directly into the brief once.
         session.includesDocumentContext = false
         return session
@@ -329,6 +350,15 @@ public final class AssistantSession: Identifiable {
         if let whenIdle { team.onIdle = { [weak team] in team.map(whenIdle) } }
         agentsMade += team.runs.count
         teams.append(team)
+        // A variation applied from elsewhere (an outside agent's, another chat's) settles
+        // the document, and this chat's variations go.
+        if mode == .variations {
+            store.variationHolders[ObjectIdentifier(self)] = { [weak self] applied in
+                guard let self else { return false }
+                self.variationAppliedElsewhere(applied)
+                return true
+            }
+        }
         let names = team.runs.count == 1 ? "1 agent" : "\(team.runs.count) agents"
         entries.append(Entry(kind: .agents, text: "Started \(names)", team: team))
         return team
@@ -343,7 +373,8 @@ public final class AssistantSession: Identifiable {
         let chat = self.chat
         if name == AgentTools.message {
             guard let id = input["id"] as? String, let (team, run) = agent(id) else {
-                return refuse("There is no agent with the id \(input["id"] as? String ?? "").")
+                let id = input["id"] as? String ?? ""
+                return refuse(discarded[id] ?? "There is no agent with the id \(id).")
             }
             guard run.state != .working else { return refuse("\(run.name) is still working.") }
             // Its part is a component of the document now, placed perhaps and cabled: what
@@ -363,6 +394,9 @@ public final class AssistantSession: Identifiable {
                 guard let self, let team, let run else { return }
                 team.watch(run)
                 guard chat == self.chat, ended == self.answersEnded else { return }
+                // The person applied a variation while this one was being refined.
+                if let chosen = team.chosenRun { return self.answer(call, self.appliedMeanwhile(team, chosen)) }
+                if let other = team.supersededBy { return self.answer(call, self.discardedMeanwhile(other)) }
                 // A part that could not be handed over before may be ready now.
                 let parts = stops == self.stops ? self.handOver(team, [run]) : [:]
                 self.answer(call, Self.report([run], parts: parts))
@@ -389,6 +423,10 @@ public final class AssistantSession: Identifiable {
             answered = true
             team.onIdle = nil
             guard chat == self.chat, ended == self.answersEnded else { return }
+            // The person applied one before the rest had finished: that is the answer.
+            if let chosen = team.chosenRun { return self.answer(call, self.appliedMeanwhile(team, chosen)) }
+            // Or one from elsewhere, which discarded all of these.
+            if let other = team.supersededBy { return self.answer(call, self.discardedMeanwhile(other)) }
             // Stopped, nothing more goes into the document: what was built stays on the cards.
             let parts = stops == self.stops ? self.handOver(team, team.runs) : [:]
             var report = Self.report(team.runs, parts: parts)
@@ -456,7 +494,8 @@ public final class AssistantSession: Identifiable {
     /// Puts an agent's prototype in place of the document, for the lead.
     private func adopt(_ input: [String: Any]) -> AssistantToolResult {
         guard let id = input["id"] as? String, let (team, run) = agent(id) else {
-            let text = "There is no agent with the id \(input["id"] as? String ?? "")."
+            let id = input["id"] as? String ?? ""
+            let text = discarded[id] ?? "There is no agent with the id \(id)."
             return AssistantToolResult(text: text, isError: true, summary: text)
         }
         guard run.state != .working else {
@@ -468,15 +507,251 @@ public final class AssistantSession: Identifiable {
             let text = "The document has changed since the agents took their copies, so adopting \(run.name) would discard those changes. Do not adopt: tell the person, who can press Apply on its card if that is what they want."
             return AssistantToolResult(text: text, isError: true, summary: "Did not adopt \(run.name): the document has changed since")
         }
-        team.apply(run, actionName: AssistantToolbox(store: store).editName)
-        let described = AssistantToolbox.json(AssistantToolbox(store: store).describe())
-        let detail = described.utf8.count <= 10_000
-            ? "The document is now \(run.id)'s prototype. Its current state (new ids):\n\(described)"
-            : "The document is now \(run.id)'s prototype. Read it with get_document before editing it: its ids are not the ones you knew."
+        let variations = team.mode == .variations
+        team.apply(run, actionName: AssistantToolbox(store: store).editName, byLead: true)
+        let rest = variations ? " The other variations are discarded: from here on there is only this document." : ""
         return AssistantToolResult(
-            text: detail,
+            text: "The document is now \(run.id)'s prototype.\(rest) \(nowTheDocument)",
             summary: "Adopted \(run.name)"
         )
+    }
+
+    /// The document as it stands, for a model that knew another: its ids are new.
+    private var nowTheDocument: String {
+        let described = AssistantToolbox.json(AssistantToolbox(store: store).describe())
+        return described.utf8.count <= 10_000
+            ? "Its current state (new ids):\n\(described)"
+            : "Read it with get_document before editing it: its ids are not the ones you knew."
+    }
+
+    // MARK: Settling on a variation
+
+    /// A variation applied that the model has not been told of yet.
+    private struct AppliedNote {
+        /// Who applied what, as the note begins: "The person applied Calm (agent-2)".
+        var applied: String
+        /// The same, taken back: "The person applied Calm (agent-2) and then took it back with Undo".
+        var undone: String
+        /// What went with it: "The other variations … are discarded".
+        var gone: String
+        /// The document it replaced, and the one it made, with that one's revision.
+        var before: PaperModel.Document
+        var result: PaperModel.Document
+        var resultRevision: Int
+        /// What the model had last seen of the document before it was applied, from which
+        /// the edits the designer made by hand are told if it is taken back.
+        var baseline: PaperModel.Document?
+    }
+
+    /// One variation was applied, by the person or by the lead: it is the document now. The
+    /// team's other agents, and every other team of variations of this chat, are gone, and
+    /// nothing the model asks of them afterwards reaches them.
+    func variationApplied(
+        _ team: AgentTeam, _ run: AgentRun, others: [AgentRun], before: PaperModel.Document, byLead: Bool
+    ) {
+        let baseline = appliedNote?.baseline ?? lastAssistantDocument
+        discarded[run.id] = "\(run.name) (\(run.id)) was applied: its prototype is the document now. Change the document itself with edit_document."
+        let gone = "was discarded when \(run.name) (\(run.id)) was applied. That prototype is the document now, and the only one: work on it with edit_document."
+        for other in others { discarded[other.id] = "\(other.name) (\(other.id)) \(gone)" }
+        teams.removeAll { $0 === team }
+        discardVariations(gone: gone, for: run.id, said: "\(run.name) (\(run.id)), a variation of another set, was applied")
+        // The lead applied it itself, or was told in the answer to a call it was waiting on.
+        let told = byLead || toldOfApply == run.id
+        appliedNote = told ? nil : AppliedNote(
+            applied: "The person applied \(run.name) (\(run.id))",
+            undone: "The person applied \(run.name) (\(run.id)) and then took it back with Undo",
+            gone: "The other variations and the document they began from are discarded, and their agents are gone.",
+            before: before, result: store.fullDocument, resultRevision: store.documentRevision,
+            baseline: baseline
+        )
+        toldOfApply = nil
+        // What the document gained is the variation, not edits the designer made by hand.
+        lastAssistantDocument = store.fullDocument
+    }
+
+    /// A variation of the same document from elsewhere (an outside agent's, another chat's)
+    /// was applied: every team of variations of this chat goes, as when one of its own is.
+    func variationAppliedElsewhere(_ applied: AppliedVariation) {
+        guard teams.contains(where: { $0.mode == .variations }) else { return }
+        let baseline = appliedNote?.baseline ?? lastAssistantDocument
+        let what = "\"\(applied.name)\", a variation \(applied.maker) made"
+        discardVariations(
+            gone: "was discarded when \(what) was applied. That prototype is the document now, and the only one: work on it with edit_document.",
+            for: applied.id, said: "\(what), was applied"
+        )
+        let told = toldOfApply == applied.id
+        appliedNote = told ? nil : AppliedNote(
+            applied: "\(what), was applied in place of your variations",
+            undone: "\(what), was applied in place of your variations and then taken back with Undo",
+            gone: "Your variations are discarded, and their agents are gone.",
+            before: applied.before, result: applied.result, resultRevision: applied.resultRevision,
+            baseline: baseline
+        )
+        toldOfApply = nil
+        lastAssistantDocument = store.fullDocument
+    }
+
+    /// Lets go of every team of variations left, once another variation was applied. A call
+    /// still waiting on one is answered with what was applied (`discardedMeanwhile`).
+    private func discardVariations(gone: String, for id: String, said: String) {
+        for old in teams where old.mode == .variations {
+            for other in old.runs { discarded[other.id] = "\(other.name) (\(other.id)) \(gone)" }
+            old.discard(for: id, said: said)
+        }
+        teams.removeAll { $0.mode == .variations }
+    }
+
+    /// What a call still waiting on a team's agents is answered once the person has applied one.
+    private func appliedMeanwhile(_ team: AgentTeam, _ run: AgentRun) -> AssistantToolResult {
+        toldOfApply = run.id
+        return AssistantToolResult(
+            text: "The person applied \(run.name) (\(run.id)) without waiting for the rest. Its prototype is the document now; the other variations and the document they began from are discarded, and their agents are gone. Everything from here on is about this document only. \(nowTheDocument)",
+            summary: "The person applied \(run.name)"
+        )
+    }
+
+    /// What a call still waiting on a team's agents is answered when a variation from
+    /// elsewhere was applied and discarded them all.
+    private func discardedMeanwhile(_ other: (id: String, said: String)) -> AssistantToolResult {
+        toldOfApply = other.id
+        return AssistantToolResult(
+            text: "While these agents worked, \(other.said): its prototype is the document now. These variations are discarded and their agents are gone. Everything from here on is about this document only. \(nowTheDocument)",
+            summary: "Variations discarded: another was applied"
+        )
+    }
+
+    /// The note that tells the model which variation was applied: with the next message, or
+    /// with the next result it gets if it is in the middle of an answer. Said as the document
+    /// stands now, which may have moved on since.
+    private func takeAppliedNote() -> String? {
+        guard let note = appliedNote else { return nil }
+        appliedNote = nil
+        // Still exactly what applying made.
+        if store.documentRevision == note.resultRevision || store.fullDocument == note.result {
+            lastAssistantDocument = store.fullDocument
+            return "[\(note.applied): its prototype is the document now. \(note.gone) Everything from here on is about this document only: do not offer the others again or start new variations unless asked. \(nowTheDocument)]"
+        }
+        // Applied and then undone: the document is the one the variations began from again,
+        // and what the designer did by hand before is told from where the model last saw it.
+        if store.fullDocument == note.before {
+            lastAssistantDocument = note.baseline
+            return "[\(note.undone): the document is as it was before the variations. \(note.gone) Work on this document only.]"
+        }
+        // Undone and edited, or edited on top of it: which, the undo history does not say.
+        lastAssistantDocument = store.fullDocument
+        return "[\(note.applied) earlier, and the document has changed since: it may have been undone, or edited. \(note.gone) Call get_document before editing: the ids you knew may be gone.]"
+    }
+
+    /// Adds the note of a variation applied, if one is waiting, to what the model is sent as
+    /// a call's result, so a model in the middle of an answer does not go on with ids that
+    /// are gone.
+    private func withAppliedNote(_ text: String, _ note: String?) -> String {
+        guard let note else { return text }
+        return text + "\n\n" + note
+    }
+
+    // MARK: Questions
+
+    static let asking = "Waiting for your answer…"
+
+    /// Shows what the model asks and leaves its call waiting for the person.
+    private func ask(_ input: [String: Any], call: String) {
+        guard asksQuestions else { return sendResult(call, QuestionTool.nobody) }
+        // Stop or Steer was pressed and the answer is winding down: nobody is waiting to be
+        // asked, and the status must still say it is stopping, which a second Stop relies on.
+        guard status != Self.stopping, status != Self.redirecting else {
+            return sendResult(call, "Stopped by the user.", isError: true)
+        }
+        guard waitingQuestion == nil else {
+            return sendResult(call, "A question is already waiting for the person. Ask everything in one ask_user call.", isError: true)
+        }
+        let question: AssistantQuestion
+        do {
+            question = try AssistantQuestion.parse(input)
+        } catch {
+            return sendResult(call, error.text, isError: true)
+        }
+        entries.append(Entry(kind: .question, text: question.items.map(\.question).joined(separator: "\n"), question: question))
+        waitingQuestion = question.id
+        questionCall = call
+        timing.enter(.asking, at: now())
+        status = Self.asking
+    }
+
+    /// The person's answers to the question that is waiting, one for each thing asked, in
+    /// order. The model's answer goes on from them. `attached` is what the person pointed at
+    /// or attached with an answer they typed: its note and its pictures go back with it.
+    public func answer(_ id: AssistantQuestion.ID, _ answers: [String], attached: AssistantMessage? = nil) {
+        guard let (index, question) = waiting(id) else { return }
+        let said = question.items.indices.map { item -> String in
+            let answer = item < answers.count ? answers[item].trimmingCharacters(in: .whitespacesAndNewlines) : ""
+            return answer.isEmpty ? "No answer: decide for yourself" : answer
+        }
+        settle(index, .answered(said), question.result(said), attached: attached)
+    }
+
+    /// What the person typed while a question with several parts waited: one reply to them
+    /// all, sent once rather than copied as the answer to each.
+    func reply(_ id: AssistantQuestion.ID, _ text: String, attached: AssistantMessage? = nil) {
+        guard let (index, _) = waiting(id) else { return }
+        let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        settle(index, .replied(text), AssistantQuestion.reply(text), attached: attached)
+    }
+
+    /// The entry of the question `id`, if it is the one waiting.
+    private func waiting(_ id: AssistantQuestion.ID) -> (Int, AssistantQuestion)? {
+        guard waitingQuestion == id, questionCall != nil,
+              let index = entries.lastIndex(where: { $0.question?.id == id }),
+              let question = entries[index].question else { return nil }
+        return (index, question)
+    }
+
+    /// Answers the waiting call with what the person said, and with what went with it: the
+    /// note on what they attached, each picture's label (a video's stills carry their times
+    /// there, as in a message), and a variation applied while the question waited, which the
+    /// model would otherwise not hear of.
+    private func settle(_ index: Int, _ state: AssistantQuestion.State, _ text: String, attached: AssistantMessage?) {
+        guard let call = questionCall else { return }
+        entries[index].question?.state = state
+        waitingQuestion = nil
+        questionCall = nil
+        var lines = [text]
+        let note = attached?.text.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        if !note.isEmpty { lines.append(note) }
+        lines += attached?.pictures.map(\.label) ?? []
+        if let applied = takeAppliedNote() { lines.append(applied) }
+        sendResult(call, lines.joined(separator: "\n"), images: attached?.pictures.map(\.data) ?? [])
+    }
+
+    /// The question that is waiting, as it was asked.
+    public var openQuestion: AssistantQuestion? {
+        guard let id = waitingQuestion else { return nil }
+        return entries.last { $0.question?.id == id }?.question
+    }
+
+    /// The answer the question was part of is over: nothing is waiting on it any more. The
+    /// line answers the call itself when it is stopped.
+    private func dismissQuestion() {
+        guard let id = waitingQuestion else { return }
+        waitingQuestion = nil
+        questionCall = nil
+        if let index = entries.lastIndex(where: { $0.question?.id == id }) { entries[index].question?.state = .dismissed }
+    }
+
+    private func sendResult(_ call: String, _ text: String, isError: Bool = false, images: [Data] = []) {
+        var result: [String: Any] = ["type": "tool_result", "id": call, "text": text, "isError": isError]
+        if !images.isEmpty {
+            result["images"] = images.map { $0.base64EncodedString() }
+            result["imageMediaTypes"] = images.map(AssistantToolResult.mediaType(for:))
+        }
+        transport?.send(result)
+        // A call refused while a question still waits leaves the answer waiting on the person.
+        guard waitingQuestion == nil else {
+            timing.enter(.asking, at: now())
+            return
+        }
+        timing.enter(.waiting, at: now())
+        if isWorking, status != Self.stopping, status != Self.redirecting { status = "Working…" }
     }
 
     /// Answers a call the line is waiting on.
@@ -484,7 +759,8 @@ public final class AssistantSession: Identifiable {
         if !result.isError || entries.last?.text != result.summary {
             entries.append(Entry(kind: result.isError ? .problem : .action, text: result.summary, symbol: "person.2"))
         }
-        var answer: [String: Any] = ["type": "tool_result", "id": call, "text": result.text, "isError": result.isError]
+        let text = withAppliedNote(result.text, isWorking ? takeAppliedNote() : nil)
+        var answer: [String: Any] = ["type": "tool_result", "id": call, "text": text, "isError": result.isError]
         if !result.images.isEmpty {
             answer["images"] = result.images.map { $0.base64EncodedString() }
             answer["imageMediaTypes"] = result.images.map(AssistantToolResult.mediaType(for:))
@@ -511,6 +787,20 @@ public final class AssistantSession: Identifiable {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         let attached = references ?? store.assistantReferences
         guard !trimmed.isEmpty else { return }
+        // A question is waiting: what is typed is the answer to it, not a new message. What
+        // was attached goes with the answer, and is used up by it as by a message.
+        if let question = openQuestion {
+            if references == nil { store.assistantReferences = [] }
+            composerNotice = nil
+            let with = attached.isEmpty ? nil : AssistantMessage.make("", references: attached, selection: false, store: store)
+            // One question takes it as its answer; several take it once, as a reply to them all.
+            if question.items.count == 1 {
+                answer(question.id, [trimmed], attached: with)
+            } else {
+                reply(question.id, trimmed, attached: with)
+            }
+            return
+        }
         if references == nil { store.assistantReferences = [] }
         composerNotice = nil
         queued.append(Queued(
@@ -547,7 +837,7 @@ public final class AssistantSession: Identifiable {
         if !isWorking {
             await sendNext()
         } else {
-            status = "Redirecting…"
+            status = Self.redirecting
         }
     }
 
@@ -562,6 +852,7 @@ public final class AssistantSession: Identifiable {
             contextParts.append(carried)
             carriedContext = nil
         }
+        if let applied = takeAppliedNote() { contextParts.append(applied) }
         if includesDocumentContext,
            let docContext = AssistantMessage.documentContext(store: store, previous: lastAssistantDocument, isFirstTurn: sentTurns == 0) {
             contextParts.append(docContext)
@@ -640,6 +931,7 @@ public final class AssistantSession: Identifiable {
     public func stop() {
         stops &+= 1
         endThought()
+        dismissQuestion()
         for team in teams { team.stopAll() }
         guard isWorking else { return }
         holdsQueue = true
@@ -675,6 +967,7 @@ public final class AssistantSession: Identifiable {
     }
 
     static let stopping = "Stopping…"
+    static let redirecting = "Redirecting…"
 
 
     /// Closes the line to the model and stops what it was doing, keeping the transcript: the
@@ -746,6 +1039,11 @@ public final class AssistantSession: Identifiable {
     public func newChat() {
         for team in teams { team.close() }
         teams = []
+        discarded = [:]
+        appliedNote = nil
+        toldOfApply = nil
+        waitingQuestion = nil
+        questionCall = nil
         thoughtBegan = nil
         coolDown()
         chat += 1
@@ -811,7 +1109,7 @@ public final class AssistantSession: Identifiable {
     private func systemPrompt(agents: Bool) -> String {
         AssistantPrompt.system(
             registry: store.registry, components: store.fullDocument.components, agents: agents,
-            compact: model.provider == .local && AssistantSettings.localCompact()
+            compact: model.provider == .local && AssistantSettings.localCompact(), questions: asksQuestions
         )
     }
 
@@ -830,7 +1128,7 @@ public final class AssistantSession: Identifiable {
         warmed = key
         warming?.cancel()
         let line = makeTransport?() ?? AssistantProvider.transport(for: model)
-        warming = line.warm(systemPrompt: systemPrompt(agents: agents), agents: agents)
+        warming = line.warm(systemPrompt: systemPrompt(agents: agents), agents: agents, questions: asksQuestions)
     }
 
     /// Gives up a warm-up still running, when its chat, model or window is let go, so the
@@ -898,6 +1196,7 @@ public final class AssistantSession: Identifiable {
                 if self.effort != .standard { start["effort"] = self.effort.rawValue }
                 if self.fast { start["fast"] = true }
                 if leads { start["agents"] = true }
+                if self.asksQuestions { start["questions"] = true }
                 transport.send(start)
                 self.status = self.waitingStatus
                 return true
@@ -977,12 +1276,20 @@ public final class AssistantSession: Identifiable {
             endThought()
             let input = message["input"] as? [String: Any] ?? [:]
             timing.enter(["view_prototype", "interact_prototype"].contains(name) ? .looking : .applying, at: now())
+            // A question is answered when the person has answered it.
+            if name == QuestionTool.name {
+                ask(input, call: id)
+                return
+            }
             // Work handed to agents is answered when they have finished, not now.
             if agents, name == AgentTools.run || name == AgentTools.message {
                 timing.enter(.agents, at: now())
                 delegate(name, input: input, call: id)
                 return
             }
+            // A variation applied while this answer went on is told with this call's result.
+            // Taken before the call runs, so it speaks of the document the call found.
+            let appliedSince = takeAppliedNote()
             let result: AssistantToolResult
             var stepSummary: EditSummary?
             if name == "edit_document", let useId = message["useId"] as? String,
@@ -1029,7 +1336,9 @@ public final class AssistantSession: Identifiable {
                     editSummary: stepSummary
                 ))
             }
-            var answer: [String: Any] = ["type": "tool_result", "id": id, "text": result.text, "isError": result.isError]
+            var answer: [String: Any] = [
+                "type": "tool_result", "id": id, "text": withAppliedNote(result.text, appliedSince), "isError": result.isError,
+            ]
             if !result.images.isEmpty {
                 answer["images"] = result.images.map { $0.base64EncodedString() }
                 answer["imageMediaTypes"] = result.images.map(AssistantToolResult.mediaType(for:))
