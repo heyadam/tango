@@ -209,6 +209,10 @@ public final class AgentServer {
             }
 
         case "set_window":
+            // A variation is a document without a window of its own.
+            if let variation = arguments["variation"] as? String, !variation.isEmpty {
+                return reply("set_window arranges a document's window, and a variation has none: pass its document instead (list_documents shows which).", isError: true)
+            }
             do {
                 let store = try documents.find(arguments["document"] as? String).store
                 let result = Self.setWindow(store, arguments)
@@ -248,12 +252,42 @@ public final class AgentServer {
     /// `set_window`: what the person sees of a document, never the document itself. Each
     /// argument left out stays as it is; with none, it only reports. Changes go through the
     /// same store calls as the toolbar and menus, so what those refuse (a mode switch or a move
-    /// of the Viewer while a movie records) is refused here too, and said.
+    /// of the Viewer while a movie records) is refused here too, and said. What is said wrong
+    /// (an unknown argument, a value of the wrong kind) is said too, never passed over.
     static func setWindow(_ store: DocumentStore, _ arguments: [String: Any]) -> (text: String, isError: Bool) {
         var problems: [String] = []
 
-        if let wanted = arguments["mode"] as? String {
-            let mode: EditorViewMode? = switch wanted.lowercased() {
+        // Every argument by the kind it must be, so a misspelling or a "false" in quotes is
+        // reported instead of read as left out.
+        let kinds: [String: String] = [
+            "mode": "text", "pane": "text", "viewer_placement": "text",
+            "canvas": "true or false", "viewer": "true or false", "tools": "true or false",
+        ]
+        for key in arguments.keys.sorted() where key != "document" && kinds[key] == nil {
+            problems.append("Unknown argument \"\(key)\": set_window takes \(kinds.keys.sorted().joined(separator: ", ")).")
+        }
+        func text(_ key: String) -> String? {
+            guard let value = arguments[key] else { return nil }
+            guard let text = value as? String else {
+                problems.append("\"\(key)\" must be text.")
+                return nil
+            }
+            return text.lowercased()
+        }
+        func flag(_ key: String) -> Bool? {
+            guard let value = arguments[key] else { return nil }
+            // JSON true and false, not the numbers 1 and 0 that Foundation also bridges to Bool.
+            guard let number = value as? NSNumber, CFGetTypeID(number) == CFBooleanGetTypeID() else {
+                problems.append("\"\(key)\" must be true or false.")
+                return nil
+            }
+            return number.boolValue
+        }
+
+        // The mode first: what follows applies to the mode the window ends in.
+        var modeRefused = false
+        if let wanted = text("mode") {
+            let mode: EditorViewMode? = switch wanted {
             case "ide", "design": .design
             case "agents", "agent": .agent
             default: nil
@@ -261,6 +295,7 @@ public final class AgentServer {
             if let mode {
                 store.setViewMode(mode)
                 if store.viewMode != mode {
+                    modeRefused = true
                     problems.append("The mode cannot change while the Viewer records a movie it is attached for.")
                 }
             } else {
@@ -268,11 +303,13 @@ public final class AgentServer {
             }
         }
 
-        if let wanted = arguments["pane"] as? String {
+        if let wanted = text("pane") {
             if store.viewMode != .agent {
-                problems.append("\"pane\" is the pane beside the chat in Agents mode; pass mode \"agents\" too, or use \"canvas\" in IDE mode.")
+                if !modeRefused {
+                    problems.append("\"pane\" is the pane beside the chat in Agents mode; pass mode \"agents\" too, or use \"canvas\" in IDE mode.")
+                }
             } else {
-                switch wanted.lowercased() {
+                switch wanted {
                 case "canvas": store.setAgentPaneSurface(.canvas)
                 case "patches": store.setAgentPaneSurface(.patches)
                 case "closed", "none": store.dismissAgentPane()
@@ -281,22 +318,32 @@ public final class AgentServer {
             }
         }
 
-        if let canvas = arguments["canvas"] as? Bool {
+        if let canvas = flag("canvas") {
             if store.viewMode == .design {
-                store.showsCanvas = canvas
-            } else {
+                // This window only: not what every new window opens with.
+                store.setShowsCanvasForThisWindow(canvas)
+            } else if !modeRefused {
                 problems.append("\"canvas\" is the Canvas above the graph in IDE mode; in Agents mode use pane \"canvas\".")
             }
         }
 
-        if let wanted = arguments["viewer_placement"] as? String {
-            let placement: ViewerPlacement? = switch wanted.lowercased() {
+        let viewer = flag("viewer")
+        if let wanted = text("viewer_placement") {
+            let placement: ViewerPlacement? = switch wanted {
             case "docked", "attached": .docked
             case "floating", "detached": .floating
             default: nil
             }
             if let placement {
+                // Moving the Viewer also shows it, as the toolbar's button does; asked only to
+                // move it, a hidden Viewer stays hidden, and the sidebar as it was.
+                let shown = store.showsViewer
+                let sidebar = (store.showsAgentInspector, store.agentSidebarTab)
                 store.setViewerPlacement(placement)
+                if viewer == nil, !shown, store.showsViewer {
+                    store.showsViewer = false
+                    (store.showsAgentInspector, store.agentSidebarTab) = sidebar
+                }
                 if store.viewerPlacement != placement {
                     problems.append("The Viewer cannot move while it records a movie.")
                 }
@@ -305,12 +352,14 @@ public final class AgentServer {
             }
         }
 
-        if let viewer = arguments["viewer"] as? Bool { store.setViewerVisible(viewer) }
-        if let tools = arguments["tools"] as? Bool { store.showsTools = tools }
+        if let viewer { store.setViewerVisible(viewer) }
+        if let tools = flag("tools") { store.showsTools = tools }
 
         var state: [String: Any] = [
             "mode": store.viewMode == .design ? "ide" : "agents",
-            "viewer": store.showsViewer,
+            // Whether it is on screen, as the toolbar's Viewer button shows: docked in Agents
+            // mode behind another sidebar tab, it is not.
+            "viewer": store.isViewerVisible,
             "viewer_placement": store.viewerPlacement.rawValue,
             "tools": store.showsTools,
         ]

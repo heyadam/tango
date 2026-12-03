@@ -17,6 +17,10 @@ public final class PatchEditorView: NSView, NSTextFieldDelegate {
     private var zoom: CGFloat = 1
     private var hasFramedContent = false
     private var scopedFocusNodes: Set<NodeID>?
+    /// Whether this graph was made to show all of it (Show All Patches opening the Agent
+    /// pane): its first framing fits the whole graph, as the command does, instead of
+    /// stopping at a readable size.
+    private let opensFitted: Bool
 
     private enum Drag {
         case none
@@ -85,6 +89,7 @@ public final class PatchEditorView: NSView, NSTextFieldDelegate {
     public init(store: DocumentStore) {
         self.store = store
         graph = store.levelGraph
+        opensFitted = store.takeGraphOpensFitted()
         super.init(frame: .zero)
         rebuildLayouts()
     }
@@ -264,7 +269,7 @@ public final class PatchEditorView: NSView, NSTextFieldDelegate {
             if let nodes = scopedFocusNodes {
                 frameNodes(nodes, keepReframingOnResize: true)
             } else {
-                frameContent(readable: true)
+                frameContent(readable: !opensFitted)
             }
         }
     }
@@ -275,7 +280,7 @@ public final class PatchEditorView: NSView, NSTextFieldDelegate {
             if let nodes = scopedFocusNodes {
                 frameNodes(nodes, keepReframingOnResize: true)
             } else {
-                frameContent(readable: true)
+                frameContent(readable: !opensFitted)
             }
         }
     }

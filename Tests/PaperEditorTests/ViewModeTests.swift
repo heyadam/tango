@@ -617,6 +617,23 @@ import Testing
         #expect(store.fitRequest > before)
     }
 
+    @Test func aGraphOpenedByShowAllPatchesFitsAllOfIt() {
+        let (store, _) = makeStore()
+        // In Design mode the graph is already there: none is made for it.
+        store.showAllPatches()
+        #expect(!store.takeGraphOpensFitted())
+
+        // In Agent mode the pane it opens makes a graph, which takes the request once.
+        store.setViewMode(.agent)
+        store.showAllPatches()
+        _ = PatchEditorView(store: store)
+        #expect(!store.takeGraphOpensFitted())
+
+        // The pane already on Patches: its graph fits itself as asked; none is made.
+        store.showAllPatches()
+        #expect(!store.takeGraphOpensFitted())
+    }
+
     // MARK: Edit summaries and components
 
     private func storeWithComponent() throws -> (DocumentStore, UndoManager, ComponentID) {

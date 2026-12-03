@@ -342,9 +342,15 @@ public final class DocumentStore {
     /// Shows the canvas in this window without making it what every new window starts with:
     /// for a document of several screens, which opens with them in sight.
     public func showCanvasForThisDocument() {
-        guard !showsCanvas else { return }
+        setShowsCanvasForThisWindow(true)
+    }
+
+    /// Shows or hides the canvas in this window only, leaving what new windows start with
+    /// alone (an outside agent's `set_window`).
+    public func setShowsCanvasForThisWindow(_ shown: Bool) {
+        guard showsCanvas != shown else { return }
         showsCanvasQuietly = true
-        showsCanvas = true
+        showsCanvas = shown
         showsCanvasQuietly = false
     }
     public var tool: CanvasTool = .select
@@ -1089,10 +1095,20 @@ public final class DocumentStore {
     public func requestFitPatches() { fitRequest += 1 }
 
     /// Patch > Show All Patches: the whole graph in view. In Agent mode the graph is in the
-    /// summoned pane, which this opens on Patches first; a graph made afresh frames itself whole.
+    /// summoned pane, which this opens on Patches first. A graph made afresh takes a fit asked
+    /// before it as done and frames itself at a readable size, so the one this opens is told
+    /// to fit all of it instead (`takeGraphOpensFitted`).
     public func showAllPatches() {
-        bringGraphIntoView()
+        if bringGraphIntoView() { graphOpensFitted = true }
         requestFitPatches()
+    }
+
+    @ObservationIgnored private var graphOpensFitted = false
+
+    /// For the next patch graph made: whether it opens fitted whole. Answered once.
+    func takeGraphOpensFitted() -> Bool {
+        defer { graphOpensFitted = false }
+        return graphOpensFitted
     }
 
     /// Bumped to make the Canvas show every screen again.

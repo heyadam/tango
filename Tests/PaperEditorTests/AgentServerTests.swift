@@ -60,6 +60,14 @@ import PaperModel
     @Test func setWindowSwitchesModesOpensThePaneAndMovesTheViewer() throws {
         let store = DocumentStore()
         let server = server(("Card", store))
+        // The Canvas is shown in this window only: what new windows open with stays as it was.
+        let defaults = UserDefaults.standard
+        let savedCanvas = defaults.object(forKey: DocumentStore.showsCanvasKey)
+        defer {
+            if let savedCanvas { defaults.set(savedCanvas, forKey: DocumentStore.showsCanvasKey) }
+            else { defaults.removeObject(forKey: DocumentStore.showsCanvasKey) }
+        }
+        store.setShowsCanvasForThisWindow(false)
 
         // With no arguments it only reports.
         var answer = try call(server, "set_window")
@@ -86,7 +94,7 @@ import PaperModel
         #expect(store.showsCanvas)
         #expect(store.showsViewer)
         #expect(store.agentViewerPlacement == .floating)
-        store.showsCanvas = false
+        #expect(defaults.object(forKey: DocumentStore.showsCanvasKey) as? Bool == savedCanvas as? Bool)
 
         // What does not apply to the mode, or is not known, is refused and said.
         answer = try call(server, "set_window", ["pane": "patches"])
@@ -102,9 +110,65 @@ import PaperModel
         let server = server(("Card", store))
         store.isRecording = true
         defer { store.isRecording = false }
-        let answer = try call(server, "set_window", ["mode": "agents"])
+        // Only the refusal is said: the pane is not blamed on a mode that was asked for.
+        let answer = try call(server, "set_window", ["mode": "agents", "pane": "patches"])
         #expect(answer.isError)
         #expect(answer.text.contains("records"))
+        #expect(!answer.text.contains("pass mode"))
+        #expect(store.viewMode == .design)
+    }
+
+    @Test func setWindowMovesAHiddenViewerWithoutShowingIt() throws {
+        let store = DocumentStore()
+        let server = server(("Card", store))
+        _ = try call(server, "set_window", ["mode": "agents", "pane": "patches"])
+        store.showAgentInspector()
+        store.setViewerVisible(false)
+        let sidebar = (store.showsAgentInspector, store.agentSidebarTab)
+
+        let answer = try call(server, "set_window", ["viewer_placement": "floating"])
+        #expect(!answer.isError)
+        #expect(store.agentViewerPlacement == .floating)
+        #expect(!store.showsViewer)
+        #expect(store.showsAgentInspector == sidebar.0)
+        #expect(store.agentSidebarTab == sidebar.1)
+
+        // Asked to show it as well, it shows.
+        _ = try call(server, "set_window", ["viewer_placement": "docked", "viewer": true])
+        #expect(store.isViewerVisible)
+    }
+
+    @Test func setWindowReportsWhetherTheViewerIsOnScreen() throws {
+        let store = DocumentStore()
+        let server = server(("Card", store))
+        _ = try call(server, "set_window", ["mode": "agents", "viewer_placement": "docked", "viewer": true])
+        // Docked behind the Inspector tab, it is open but not on screen, as the toolbar shows.
+        store.showAgentInspector()
+        #expect(store.showsViewer)
+        let answer = try call(server, "set_window")
+        #expect(answer.text.contains("\"viewer\":false") || answer.text.contains("\"viewer\" : false"))
+    }
+
+    @Test func setWindowRefusesWhatItCannotRead() throws {
+        let store = DocumentStore()
+        let server = server(("Card", store))
+        // Quoted, as a number, or misspelled: said, not read as left out.
+        var answer = try call(server, "set_window", ["viewer": "false"])
+        #expect(answer.isError)
+        #expect(store.showsViewer)
+        answer = try call(server, "set_window", ["tools": 0])
+        #expect(answer.isError)
+        #expect(store.showsTools)
+        answer = try call(server, "set_window", ["mode": 1])
+        #expect(answer.isError)
+        answer = try call(server, "set_window", ["placement": "docked"])
+        #expect(answer.isError)
+        #expect(answer.text.contains("placement"))
+        #expect(store.viewerPlacement == .floating)
+
+        // A variation has no window: it is refused, and the front document is left alone.
+        answer = try call(server, "set_window", ["variation": "v1", "mode": "agents"])
+        #expect(answer.isError)
         #expect(store.viewMode == .design)
     }
 
