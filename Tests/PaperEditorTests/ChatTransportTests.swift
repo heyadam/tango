@@ -636,7 +636,7 @@ import PaperModel
         let tools = try #require(start["tools"] as? [[String: Any]])
         #expect(tools.compactMap { $0["name"] as? String } == ["get_document", "edit_document", "view_prototype", "interact_prototype", "undo", "redo"])
         let outsideOnly = Set(AgentServer.tools.compactMap { $0["name"] as? String }).subtracting(tools.compactMap { $0["name"] as? String })
-        #expect(outsideOnly == ["get_reference", "list_documents", "new_document", "create_variation", "apply_variation", "clear_variations", "mark_baseline", "get_changes", "compare_prototype"])
+        #expect(outsideOnly == ["get_reference", "list_documents", "new_document", "create_variation", "apply_variation", "clear_variations", "set_window", "mark_baseline", "get_changes", "compare_prototype"])
         for tool in tools {
             let schema = try #require(tool["inputSchema"] as? [String: Any])
             #expect(schema["type"] as? String == "object")

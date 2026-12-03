@@ -51,10 +51,61 @@ import PaperModel
             "get_reference", "list_documents", "new_document", "get_document", "edit_document",
             "view_prototype", "interact_prototype",
             "create_variation", "apply_variation", "clear_variations",
-            "undo", "redo",
+            "set_window", "undo", "redo",
             "mark_baseline", "get_changes", "compare_prototype",
         ])
         for tool in tools { #expect((tool["inputSchema"] as? [String: Any])?["type"] as? String == "object") }
+    }
+
+    @Test func setWindowSwitchesModesOpensThePaneAndMovesTheViewer() throws {
+        let store = DocumentStore()
+        let server = server(("Card", store))
+
+        // With no arguments it only reports.
+        var answer = try call(server, "set_window")
+        #expect(!answer.isError)
+        #expect(answer.text.contains("\"mode\" : \"ide\"") || answer.text.contains("\"mode\":\"ide\""))
+        #expect(store.viewMode == .design)
+
+        // Into Agents mode with the Patches pane open beside the chat.
+        answer = try call(server, "set_window", ["mode": "agents", "pane": "patches"])
+        #expect(!answer.isError)
+        #expect(store.viewMode == .agent)
+        #expect(store.agentPane?.surface == .patches)
+
+        answer = try call(server, "set_window", ["pane": "closed", "viewer_placement": "floating", "viewer": false])
+        #expect(!answer.isError)
+        #expect(store.agentPane == nil)
+        #expect(store.agentViewerPlacement == .floating)
+        #expect(!store.showsViewer)
+
+        // Back to IDE mode with the Canvas above the graph; Agents mode kept its own placement.
+        answer = try call(server, "set_window", ["mode": "ide", "canvas": true, "viewer": true])
+        #expect(!answer.isError)
+        #expect(store.viewMode == .design)
+        #expect(store.showsCanvas)
+        #expect(store.showsViewer)
+        #expect(store.agentViewerPlacement == .floating)
+        store.showsCanvas = false
+
+        // What does not apply to the mode, or is not known, is refused and said.
+        answer = try call(server, "set_window", ["pane": "patches"])
+        #expect(answer.isError)
+        #expect(store.agentPane == nil)
+        answer = try call(server, "set_window", ["mode": "fullscreen"])
+        #expect(answer.isError)
+        #expect(store.viewMode == .design)
+    }
+
+    @Test func setWindowSaysWhenARecordingHoldsTheModeStill() throws {
+        let store = DocumentStore()
+        let server = server(("Card", store))
+        store.isRecording = true
+        defer { store.isRecording = false }
+        let answer = try call(server, "set_window", ["mode": "agents"])
+        #expect(answer.isError)
+        #expect(answer.text.contains("records"))
+        #expect(store.viewMode == .design)
     }
 
     @Test func notificationsAreNotAnsweredAndUnknownMethodsAreRefused() throws {

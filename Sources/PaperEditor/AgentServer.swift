@@ -208,6 +208,17 @@ public final class AgentServer {
                 return reply("\(error)", isError: true)
             }
 
+        case "set_window":
+            do {
+                let store = try documents.find(arguments["document"] as? String).store
+                let result = Self.setWindow(store, arguments)
+                return reply(result.text, isError: result.isError)
+            } catch let problem as OpenDocuments.NotFound {
+                return reply(problem.message, isError: true)
+            } catch {
+                return reply("\(error.localizedDescription)", isError: true)
+            }
+
         case "get_reference":
             let store = try? documents.find(arguments["document"] as? String).store
             let registry = store?.registry ?? ExtensionStore.shared.registry()
@@ -230,6 +241,86 @@ public final class AgentServer {
                 return reply("\(error.localizedDescription)", isError: true)
             }
         }
+    }
+
+    // MARK: The window
+
+    /// `set_window`: what the person sees of a document, never the document itself. Each
+    /// argument left out stays as it is; with none, it only reports. Changes go through the
+    /// same store calls as the toolbar and menus, so what those refuse (a mode switch or a move
+    /// of the Viewer while a movie records) is refused here too, and said.
+    static func setWindow(_ store: DocumentStore, _ arguments: [String: Any]) -> (text: String, isError: Bool) {
+        var problems: [String] = []
+
+        if let wanted = arguments["mode"] as? String {
+            let mode: EditorViewMode? = switch wanted.lowercased() {
+            case "ide", "design": .design
+            case "agents", "agent": .agent
+            default: nil
+            }
+            if let mode {
+                store.setViewMode(mode)
+                if store.viewMode != mode {
+                    problems.append("The mode cannot change while the Viewer records a movie it is attached for.")
+                }
+            } else {
+                problems.append("Unknown mode \"\(wanted)\": use \"ide\" or \"agents\".")
+            }
+        }
+
+        if let wanted = arguments["pane"] as? String {
+            if store.viewMode != .agent {
+                problems.append("\"pane\" is the pane beside the chat in Agents mode; pass mode \"agents\" too, or use \"canvas\" in IDE mode.")
+            } else {
+                switch wanted.lowercased() {
+                case "canvas": store.setAgentPaneSurface(.canvas)
+                case "patches": store.setAgentPaneSurface(.patches)
+                case "closed", "none": store.dismissAgentPane()
+                default: problems.append("Unknown pane \"\(wanted)\": use \"canvas\", \"patches\" or \"closed\".")
+                }
+            }
+        }
+
+        if let canvas = arguments["canvas"] as? Bool {
+            if store.viewMode == .design {
+                store.showsCanvas = canvas
+            } else {
+                problems.append("\"canvas\" is the Canvas above the graph in IDE mode; in Agents mode use pane \"canvas\".")
+            }
+        }
+
+        if let wanted = arguments["viewer_placement"] as? String {
+            let placement: ViewerPlacement? = switch wanted.lowercased() {
+            case "docked", "attached": .docked
+            case "floating", "detached": .floating
+            default: nil
+            }
+            if let placement {
+                store.setViewerPlacement(placement)
+                if store.viewerPlacement != placement {
+                    problems.append("The Viewer cannot move while it records a movie.")
+                }
+            } else {
+                problems.append("Unknown viewer_placement \"\(wanted)\": use \"docked\" or \"floating\".")
+            }
+        }
+
+        if let viewer = arguments["viewer"] as? Bool { store.setViewerVisible(viewer) }
+        if let tools = arguments["tools"] as? Bool { store.showsTools = tools }
+
+        var state: [String: Any] = [
+            "mode": store.viewMode == .design ? "ide" : "agents",
+            "viewer": store.showsViewer,
+            "viewer_placement": store.viewerPlacement.rawValue,
+            "tools": store.showsTools,
+        ]
+        if store.viewMode == .design {
+            state["canvas"] = store.showsCanvas
+        } else {
+            state["pane"] = store.agentPane?.surface.rawValue ?? "closed"
+        }
+        if !problems.isEmpty { state["problems"] = problems }
+        return (AssistantToolbox.json(state), !problems.isEmpty)
     }
 
     /// Opens a fresh untitled document (or a gallery example) in the running Mac app.
@@ -728,6 +819,18 @@ public final class AgentServer {
         tool(
             "clear_variations",
             "Remove all MCP-created variations from the document's Viewer Deck."
+        ),
+        tool(
+            "set_window",
+            "Arrange the document's window, not the document: switch between IDE mode (outline, patch graph, Canvas, Inspector) and Agents mode (the built-in chat, with a Canvas or Patches pane beside it), open that pane, and show, hide, dock or float the Viewer. Every argument is optional and what is left out stays as it is; call it with none to read how the window is now. Returns the window's state.",
+            [
+                "mode": ["type": "string", "enum": ["ide", "agents"], "description": "Which mode the window is in."],
+                "pane": ["type": "string", "enum": ["canvas", "patches", "closed"], "description": "Agents mode only: the pane beside the chat."],
+                "canvas": ["type": "boolean", "description": "IDE mode only: whether the Canvas shows above the patch graph."],
+                "viewer": ["type": "boolean", "description": "Whether the Viewer is shown."],
+                "viewer_placement": ["type": "string", "enum": ["docked", "floating"], "description": "Whether the Viewer is attached in the window or floats beside it, for the current mode."],
+                "tools": ["type": "boolean", "description": "Whether the Viewer shows the design tools."],
+            ]
         ),
         tool("undo", "Undo the last change to the document, yours or the person's."),
         tool("redo", "Redo the change that was just undone."),
