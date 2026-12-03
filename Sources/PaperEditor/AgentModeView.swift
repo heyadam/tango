@@ -1104,10 +1104,9 @@ private struct SurfaceToggleButton: View {
 
 /// Real Canvas or Patch Editor summoned beside the chat in Agent mode.
 /// Sits in the middle split between the conversation and the trailing right sidebar,
-/// with a floating Liquid Glass control bar (adapting cleanly to Reduce Transparency).
+/// with a floating Liquid Glass control bar of standard controls.
 struct AgentWorkspacePane: View {
     @Bindable var store: DocumentStore
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
     private var surface: AgentSurface { store.agentPane?.surface ?? .canvas }
     private var title: String { store.agentPane?.title ?? store.document.screen.name }
@@ -1149,6 +1148,9 @@ struct AgentWorkspacePane: View {
         }
     }
 
+    /// The pane's controls, floating over the Canvas or graph as the window's toolbar floats
+    /// over its content: standard controls in their glass styles, which also answer Reduce
+    /// Transparency and Increase Contrast themselves.
     private var headerBar: some View {
         GlassEffectContainer(spacing: 8) {
             HStack(spacing: 8) {
@@ -1167,61 +1169,33 @@ struct AgentWorkspacePane: View {
                 .help("Switch between Canvas and Patches")
 
                 if store.openView != nil {
-                    Button {
-                        store.closeView()
-                    } label: {
-                        Label("Step Out", systemImage: "chevron.backward")
-                            .font(AssistantStyle.tiny.weight(.medium))
-                            .foregroundStyle(AssistantStyle.text)
-                            .padding(.horizontal, 8)
-                            .frame(height: 26)
-                    }
-                    .buttonStyle(.plain)
-                    .assistantGlassSurface(in: .capsule, reduceTransparency: reduceTransparency)
-                    .help("Step out to the containing view (Command-Up)")
+                    Button("Step Out", systemImage: "chevron.backward") { store.closeView() }
+                        .buttonStyle(.glass)
+                        .help("Step out to the containing view (Command-Up)")
                 }
 
                 Text(title)
-                    .font(AssistantStyle.tiny.weight(.medium))
-                    .foregroundStyle(AssistantStyle.text)
                     .lineLimit(1)
                     .truncationMode(.tail)
                     .padding(.horizontal, 10)
-                    .frame(height: 26)
-                    .assistantGlassSurface(in: .capsule, reduceTransparency: reduceTransparency)
+                    .padding(.vertical, 4)
+                    .glassEffect(.regular, in: .capsule)
 
                 Spacer(minLength: 4)
 
-                HStack(spacing: 6) {
-                    PaneHeaderIconButton(
-                        label: "Fit",
-                        symbol: "arrow.up.left.and.arrow.down.right",
-                        reduceTransparency: reduceTransparency
-                    ) {
-                        if surface == .canvas { store.requestFitCanvas() } else { store.requestFitPatches() }
-                    }
-                    .help("Fit everything in view")
-
-                    PaneHeaderIconButton(
-                        label: "Open in IDE",
-                        symbol: "arrow.up.right.square",
-                        reduceTransparency: reduceTransparency
-                    ) {
-                        store.setViewMode(.design)
-                    }
-                    .help("Switch to the IDE with this selection (Option-Command-1)")
-
-                    PaneHeaderIconButton(
-                        label: "Close Pane",
-                        symbol: "xmark",
-                        weight: .semibold,
-                        reduceTransparency: reduceTransparency
-                    ) {
-                        store.dismissAgentPane()
-                    }
-                    .help("Dismiss this pane (Escape)")
+                Button("Fit", systemImage: "arrow.up.left.and.arrow.down.right") {
+                    if surface == .canvas { store.requestFitCanvas() } else { store.requestFitPatches() }
                 }
+                .help("Fit everything in view")
+                Button("Open in IDE", systemImage: "arrow.up.right.square") { store.setViewMode(.design) }
+                    .help("Switch to the IDE with this selection (Option-Command-1)")
+                Button("Close Pane", systemImage: "xmark") { store.dismissAgentPane() }
+                    .help("Dismiss this pane (Escape)")
             }
+            .labelStyle(.iconOnly)
+            .buttonStyle(.glass)
+            .buttonBorderShape(.circle)
+            .controlSize(.regular)
         }
     }
 }
@@ -1358,41 +1332,3 @@ struct AgentRightSidebar: View {
     }
 }
 
-private struct PaneHeaderIconButton: View {
-    let label: String
-    let symbol: String
-    var weight: Font.Weight = .medium
-    let reduceTransparency: Bool
-    let action: () -> Void
-
-    @State private var isHovered = false
-
-    var body: some View {
-        if reduceTransparency {
-            Button(action: action) {
-                Image(systemName: symbol)
-                    .font(.system(size: 11, weight: weight))
-                    .foregroundStyle(isHovered ? AssistantStyle.text : AssistantStyle.dim)
-                    .frame(width: 26, height: 26)
-            }
-            .buttonStyle(.plain)
-            .assistantGlassSurface(in: .circle, reduceTransparency: true)
-            .onHover { isHovered = $0 }
-            .accessibilityLabel(label)
-        } else {
-            Button(action: action) {
-                Image(systemName: symbol)
-                    .font(.system(size: 11, weight: weight))
-                    .foregroundStyle(AssistantStyle.text)
-                    .frame(width: 24, height: 24)
-            }
-            .buttonStyle(.glass)
-            .buttonBorderShape(.circle)
-            .overlay {
-                Circle().strokeBorder(AssistantStyle.subtleLine, lineWidth: 0.75)
-                    .allowsHitTesting(false)
-            }
-            .accessibilityLabel(label)
-        }
-    }
-}

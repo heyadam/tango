@@ -209,6 +209,27 @@ import Testing
         #expect(store.agentPane == nil)
     }
 
+    @Test func anEditToARootPatchOpensTheRootFromInsideAContainer() {
+        let (store, undo) = makeStore()
+        store.setViewMode(.agent)
+        var cardID: LayerID!
+        var node: NodeID!
+        step(undo) { node = store.addPatch("switch") }
+        step(undo) {
+            cardID = store.addLayer(.view, frame: CGRect(x: 20, y: 40, width: 320, height: 200), name: "Card")
+            _ = store.addLayer(.view, frame: CGRect(x: 10, y: 10, width: 48, height: 24), name: "Badge", into: cardID)
+        }
+        #expect(store.document.graph.node(node)?.home == nil)
+
+        // Inside Card, a card for the root patch alone goes back out to the root.
+        store.open(cardID)
+        #expect(store.openView == cardID)
+        store.summonAgentPane(AgentPane(surface: .patches, title: "Switch", nodeIDs: [node]))
+        #expect(store.openView == nil)
+        #expect(store.agentPane?.level == nil)
+        #expect(store.selectedNodes == [node])
+    }
+
     @Test func pickingViewFromViewerReferencesItInComposer() {
         let store = DocumentStore()
         let heroID = store.addLayer(.view, frame: CGRect(x: 0, y: 0, width: 300, height: 200), name: "Hero")

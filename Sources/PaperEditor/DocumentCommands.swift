@@ -159,6 +159,8 @@ extension DocumentStore {
             let level = document.level(showing: scoped.layerIDs)
             resolvedLevel = level == document.screen.id ? nil : level
         } else {
+            // Each patch's level, nil being the root: only patches that are gone are dropped,
+            // never a root home, or an edit at the root would open whatever level is open.
             let homes: Set<LayerID?> = Set(scoped.nodeIDs.compactMap { id -> LayerID?? in
                 guard let node = document.graph.node(id) else { return nil }
                 if let layerID = node.layerID {
@@ -166,7 +168,7 @@ extension DocumentStore {
                     return .some(level == document.screen.id ? nil : level)
                 }
                 return .some(node.home)
-            }.compactMap { $0 })
+            })
             resolvedLevel = homes.count == 1 ? homes.first ?? nil : openView
         }
         scoped.level = resolvedLevel
