@@ -55,8 +55,8 @@ public struct EditorScene: Scene {
 }
 
 /// The document window, assembled from standard containers: a sidebar with the outline of
-/// views or the assistant, the patch graph in the middle, and the system inspector on the
-/// trailing edge.
+/// views or the assistant, then the workspace split (`WorkspaceSplitView`): in IDE mode the
+/// patch graph, the Inspector and the docked Viewer at the window's edge.
 /// The graph is the main workspace: every view is a patch in it. The canvas is an optional
 /// pane above it. Tools live in the window toolbar. Only the surfaces themselves (patch
 /// graph, canvas, viewer) are custom-drawn.

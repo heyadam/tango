@@ -171,7 +171,7 @@ import PaperModel
         #expect(store.showsTools)
         answer = try call(server, "set_window", ["mode": 1])
         #expect(answer.isError)
-        answer = try call(server, "set_window", ["placement": "docked"])
+        answer = try call(server, "set_window", ["placement": "floating"])
         #expect(answer.isError)
         #expect(answer.text.contains("placement"))
         #expect(store.viewerPlacement == .docked)

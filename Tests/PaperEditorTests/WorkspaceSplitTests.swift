@@ -12,11 +12,36 @@ import Testing
         var calls: [(String, Bool)] = []
     }
 
-    struct Rig {
+    final class Rig {
         let controller: WorkspaceSplitController
         let window: NSWindow
         let defaults: UserDefaults
+        let suite: String
         let shown: Shown
+
+        init(controller: WorkspaceSplitController, window: NSWindow, defaults: UserDefaults, suite: String, shown: Shown) {
+            self.controller = controller
+            self.window = window
+            self.defaults = defaults
+            self.suite = suite
+            self.shown = shown
+        }
+
+        /// Each test's own preferences go when it ends, so runs leave no files behind.
+        isolated deinit { defaults.removePersistentDomain(forName: suite) }
+
+        /// A press, drag or release at `x` (window coordinates), halfway up the split.
+        func mouse(_ type: NSEvent.EventType, at x: CGFloat, clickCount: Int = 1) -> Bool {
+            let event = NSEvent.mouseEvent(with: type, location: NSPoint(x: x, y: 300), modifierFlags: [],
+                                           timestamp: 0, windowNumber: window.windowNumber, context: nil,
+                                           eventNumber: 0, clickCount: clickCount, pressure: 1)!
+            return controller.mouse(event)
+        }
+
+        /// Where the divider after pane `index` is, in window coordinates.
+        func divider(after index: Int) -> CGFloat {
+            controller.splitView.convert(NSPoint(x: controller.splitView.arrangedSubviews[index].frame.maxX, y: 0), to: nil).x
+        }
 
         func width(_ index: Int) -> CGFloat {
             controller.splitView.arrangedSubviews[index].frame.width
@@ -46,8 +71,12 @@ import Testing
         ]
     }
 
-    private func makeRig(width: CGFloat = 1200, stored: [String: Double]? = nil, defaults given: UserDefaults? = nil) -> Rig {
-        let defaults = given ?? UserDefaults(suiteName: "WorkspaceSplitTests.\(UUID().uuidString)")!
+    private func makeRig(width: CGFloat = 1200, stored: [String: Double]? = nil) -> Rig {
+        // One suite for every test, cleared at each one's start and end: macOS leaves an empty
+        // file for each suite it has removed, so a suite per test left one per test.
+        let suite = "WorkspaceSplitTests"
+        let defaults = UserDefaults(suiteName: suite)!
+        defaults.removePersistentDomain(forName: suite)
         if let stored { defaults.set(stored, forKey: "WorkspaceSplit.Test") }
         let shown = Shown()
         let controller = WorkspaceSplitController(name: "Test", defaults: defaults)
@@ -56,7 +85,7 @@ import Testing
                               styleMask: [.titled, .resizable], backing: .buffered, defer: false)
         window.contentViewController = controller
         window.setContentSize(NSSize(width: width, height: 600))
-        let rig = Rig(controller: controller, window: window, defaults: defaults, shown: shown)
+        let rig = Rig(controller: controller, window: window, defaults: defaults, suite: suite, shown: shown)
         rig.layout()
         return rig
     }
@@ -157,5 +186,85 @@ import Testing
         #expect(rig.width(0) == 390)
         #expect(rig.width(1) == inspector - 30)
         #expect(rig.width(2) == viewer)
+    }
+
+    @Test func aPressThatSqueezedPanesHeldGivesThemTheirWidthsBack() {
+        let rig = makeRig(width: 1100, stored: ["inspector": 440, "viewer": 340])
+        // A press that does not move holds nothing: a wider window gives both panes their room.
+        rig.controller.beginDrag(1, 2)
+        rig.controller.endDrag()
+        rig.window.setContentSize(NSSize(width: 1600, height: 600))
+        rig.layout()
+        #expect(rig.width(1) == 440)
+        #expect(rig.width(2) == 340)
+
+        // Squeezed again, a drag keeps the widths it gave the two panes beside it, and the
+        // pane it held gets its own back.
+        rig.window.setContentSize(NSSize(width: 1100, height: 600))
+        rig.layout()
+        let inspector = rig.width(1)
+        rig.controller.beginDrag(0, 1)
+        rig.controller.dragged(by: 30)
+        rig.controller.endDrag()
+        rig.window.setContentSize(NSSize(width: 1600, height: 600))
+        rig.layout()
+        #expect(rig.width(1) == inspector - 30)
+        #expect(rig.width(2) == 340)
+    }
+
+    @Test func aPressOnADividerDragsItAndKeepsTheWidths() {
+        let rig = makeRig()
+        let edge = rig.divider(after: 0), graph = rig.width(0)
+        #expect(rig.mouse(.leftMouseDown, at: edge))
+        #expect(rig.mouse(.leftMouseDragged, at: edge - 40))
+        #expect(rig.mouse(.leftMouseUp, at: edge - 40))
+        rig.layout()
+        #expect(rig.width(0) == graph - 40)
+        #expect(rig.width(1) == 340)
+        #expect(rig.stored() == ["inspector": 340])
+        // With the drag over, the next drag is the pane's.
+        #expect(!rig.mouse(.leftMouseDragged, at: edge))
+    }
+
+    @Test func pressesOffTheDividerOrUnderSomethingOverItAreLeftAlone() {
+        let rig = makeRig()
+        let edge = rig.divider(after: 0)
+        // Into a pane past the divider's few points: the pane's.
+        #expect(!rig.mouse(.leftMouseDown, at: edge - 10))
+        #expect(!rig.mouse(.leftMouseDown, at: edge + 10))
+        // Under a view drawn over the split (a HUD, the toolbar): that view's.
+        let frame = rig.window.contentView!.superview!
+        let cover = NSView(frame: NSRect(x: edge - 50, y: 0, width: 100, height: 600))
+        frame.addSubview(cover)
+        #expect(!rig.mouse(.leftMouseDown, at: edge))
+        cover.removeFromSuperview()
+        #expect(rig.mouse(.leftMouseDown, at: edge))
+        _ = rig.mouse(.leftMouseUp, at: edge)
+    }
+
+    @Test func aDoubleClickOnADividerIsUsedUpWithoutADrag() {
+        let rig = makeRig()
+        let edge = rig.divider(after: 1), inspector = rig.width(1)
+        #expect(rig.mouse(.leftMouseDown, at: edge, clickCount: 2))
+        #expect(!rig.mouse(.leftMouseDragged, at: edge + 30))
+        rig.layout()
+        #expect(rig.width(1) == inspector)
+    }
+
+    @Test func aDragTheWorkspaceLeavesEnds() {
+        let rig = makeRig()
+        let edge = rig.divider(after: 1)
+        #expect(rig.mouse(.leftMouseDown, at: edge))
+        #expect(rig.mouse(.leftMouseDragged, at: edge + 20))
+        rig.controller.viewDidDisappear()
+        // Its release was never seen; the next drag in the workspace is not taken for it.
+        #expect(!rig.mouse(.leftMouseDragged, at: edge + 60))
+        #expect(rig.stored() == ["inspector": 320, "viewer": 320])
+    }
+
+    @Test func widthsThatAreNotFiniteAreDropped() {
+        let rig = makeRig(stored: ["inspector": .infinity, "viewer": .nan])
+        #expect(rig.width(1) == 300)
+        #expect(rig.width(2) == 340)
     }
 }

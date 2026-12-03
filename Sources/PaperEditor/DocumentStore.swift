@@ -60,7 +60,7 @@ public enum ViewerPlacement: String, CaseIterable, Identifiable, Sendable, Hasha
     public var id: Self { self }
 }
 
-/// Which utility panel is shown in Agent mode's trailing `.inspector` sidebar.
+/// Which utility panel is shown in Agent mode's right sidebar.
 public enum AgentSidebarTab: String, CaseIterable, Identifiable, Sendable, Hashable {
     case viewer
     case inspector
@@ -468,11 +468,12 @@ public final class DocumentStore {
     public var viewMode: EditorViewMode = .design
     /// The summoned Canvas or Patch Editor pane beside the chat in Agent mode.
     public var agentPane: AgentPane?
-    /// Whether Agent mode's trailing `.inspector` sidebar (Viewer | Inspector | Views) is open.
+    /// Whether Agent mode's right sidebar (Viewer | Inspector | Views), at the window's edge in
+    /// the workspace split, is open.
     public var showsAgentInspector = true {
         didSet { endPickingIfViewerHidden() }
     }
-    /// Active segment of Agent mode's trailing `.inspector` sidebar.
+    /// Active segment of Agent mode's right sidebar.
     public var agentSidebarTab: AgentSidebarTab = .viewer {
         didSet { endPickingIfViewerHidden() }
     }

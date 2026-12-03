@@ -81,7 +81,11 @@ final class WorkspaceSplitController: NSSplitViewController {
     }
 
     private static func storedWidths(in defaults: UserDefaults, key: String) -> [String: CGFloat] {
-        (defaults.dictionary(forKey: key) as? [String: Double])?.mapValues { CGFloat($0) } ?? [:]
+        // A width that is not finite and positive (a hand-edited file) is dropped: the pane's
+        // ideal width applies instead.
+        ((defaults.dictionary(forKey: key) as? [String: Double]) ?? [:])
+            .filter { $0.value.isFinite && $0.value > 0 }
+            .mapValues { CGFloat($0) }
     }
 
     @available(*, unavailable)
@@ -96,6 +100,9 @@ final class WorkspaceSplitController: NSSplitViewController {
     private struct Drag {
         let left: Int, right: Int
         let leftWidth: CGFloat, rightWidth: CGFloat
+        /// The kept widths of panes the window had squeezed, as they were before the drag held
+        /// them where they are: they come back when it ends, but for the two panes it resized.
+        let squeezed: [Int: CGFloat]
         var startX: CGFloat = 0
         var moved = false
         /// The drag closed a pane: the rest of it is used up and changes nothing.
@@ -117,10 +124,13 @@ final class WorkspaceSplitController: NSSplitViewController {
         super.viewDidDisappear()
         if let mouseMonitor { NSEvent.removeMonitor(mouseMonitor) }
         mouseMonitor = nil
+        // A drag the workspace leaves mid-way ends here: its release will not be seen, and a
+        // drag left open would take the next plain drag in this workspace.
+        endDrag()
     }
 
     /// Whether the event was a divider's and is used up.
-    private func mouse(_ event: NSEvent) -> Bool {
+    func mouse(_ event: NSEvent) -> Bool {
         switch event.type {
         case .leftMouseDown:
             guard let window = view.window, event.window === window, window.attachedSheet == nil,
@@ -155,11 +165,16 @@ final class WorkspaceSplitController: NSSplitViewController {
     /// its kept width keeps the width it has, so the drag moves only the two panes beside it.
     func beginDrag(_ left: Int, _ right: Int) {
         let views = splitView.arrangedSubviews
+        var squeezed: [Int: CGFloat] = [:]
         for index in splitViewItems.indices where index > 0 && !splitViewItems[index].isCollapsed {
             let width = views[index].frame.width
-            if let keep = keeps[index], abs(keep.constant - width) > 0.5 { keep.constant = width }
+            if let keep = keeps[index], abs(keep.constant - width) > 0.5 {
+                squeezed[index] = keep.constant
+                keep.constant = width
+            }
         }
-        drag = Drag(left: left, right: right, leftWidth: views[left].frame.width, rightWidth: views[right].frame.width)
+        drag = Drag(left: left, right: right, leftWidth: views[left].frame.width,
+                    rightWidth: views[right].frame.width, squeezed: squeezed)
     }
 
     /// Moves the dragged edge `dx` from where it started, as far as both panes' limits allow. A
@@ -191,11 +206,17 @@ final class WorkspaceSplitController: NSSplitViewController {
     }
 
     /// Ends a drag and keeps the widths it gave the two panes, merged into what is kept, so
-    /// another window's widths are not written over with this one's.
+    /// another window's widths are not written over with this one's. Squeezed panes it held get
+    /// their kept widths back, so a wider window gives them room again; the two it resized keep
+    /// their new ones.
     func endDrag() {
         guard let drag else { return }
         self.drag = nil
-        guard drag.moved, !drag.closed else { return }
+        let resized = drag.moved && !drag.closed
+        for (index, width) in drag.squeezed where !resized || (index != drag.left && index != drag.right) {
+            keeps[index]?.constant = width
+        }
+        guard resized else { return }
         var stored = Self.storedWidths(in: defaults, key: defaultsKey)
         for index in [drag.left, drag.right] where index > 0 {
             let width = splitView.arrangedSubviews[index].frame.width.rounded()
@@ -214,7 +235,9 @@ final class WorkspaceSplitController: NSSplitViewController {
         let open = splitViewItems.indices.filter { !splitViewItems[$0].isCollapsed && $0 < views.count }
         for (left, right) in zip(open, open.dropFirst()) {
             let edge = views[left].frame.maxX, next = views[right].frame.minX
-            if point.x >= edge - 5 && point.x <= max(next, edge) + 5 { return (left, right) }
+            // A few points either side, no more: the panes' own edges (a scroller, the
+            // prototype) are under the rest.
+            if point.x >= edge - 3 && point.x <= max(next, edge) + 3 { return (left, right) }
         }
         return nil
     }
@@ -230,6 +253,8 @@ final class WorkspaceSplitController: NSSplitViewController {
             build(newPanes)
             return
         }
+        // The items, hosts and kept widths are matched to the panes by position.
+        precondition(newPanes.map(\.id) == panes.map(\.id), "A workspace split's panes never change")
         panes = newPanes
         for (index, pane) in newPanes.enumerated() {
             hosts[index].rootView = pane.content
