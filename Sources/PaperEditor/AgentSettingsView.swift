@@ -150,6 +150,11 @@ struct AISettingsPane: View {
                     Text("Google Account (Antigravity)").tag(true)
                     Text("API Key").tag(false)
                 }
+                // The menu's models on an account are the ones agy lists, so they are asked
+                // for as soon as the account is chosen, not at the first chat (at most hourly).
+                .task(id: geminiUsesAccount) {
+                    if geminiUsesAccount { _ = await WelcomeAIStatus.probeAntigravity() }
+                }
                 APIKeyRow(keys: keys, account: AssistantProvider.gemini.keyAccount)
             } header: {
                 ProviderHeader("Gemini", status: geminiUsesAccount ? nil : status(of: .gemini))
