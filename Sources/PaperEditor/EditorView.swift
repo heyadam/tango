@@ -69,6 +69,9 @@ public struct EditorView: View {
     /// Lazily owns the single live Viewer controller shared between floating and docked surfaces.
     @State private var viewerSession = ViewerSession()
     private let fileURL: URL?
+    /// Whether the window takes back its saved mode and Viewer placements when it appears.
+    /// papertool sets them itself before showing the window, so it turns this off.
+    private let restoresWindowState: Bool
     /// What is installed on this Mac; a change there changes what this document's patches do.
     private let extensions: ExtensionStore
     @State private var extensionReview: ExtensionReview?
@@ -102,10 +105,12 @@ public struct EditorView: View {
 
     /// `assistant` is given by `papertool`, to show conversations it has prepared.
     public init(
-        store: DocumentStore, fileURL: URL? = nil, assistant: AssistantChats? = nil, extensions: ExtensionStore = .shared
+        store: DocumentStore, fileURL: URL? = nil, assistant: AssistantChats? = nil, extensions: ExtensionStore = .shared,
+        restoresWindowState: Bool = true
     ) {
         self.store = store
         self.fileURL = fileURL
+        self.restoresWindowState = restoresWindowState
         self.extensions = extensions
         // Opus while the assistant is being tested; `.standard` leaves the choice to the account.
         _assistant = State(initialValue: assistant ?? AssistantChats(store: store, model: AssistantSettings.model(), fast: AssistantSettings.fast(), agents: AssistantSettings.agents()))
@@ -462,9 +467,11 @@ public struct EditorView: View {
         }
         .onAppear {
             store.undoManager = undoManager
-            store.restoreWindowState(
-                viewMode: savedViewMode, designPlacement: savedDesignPlacement, agentPlacement: savedAgentPlacement
-            )
+            if restoresWindowState {
+                store.restoreWindowState(
+                    viewMode: savedViewMode, designPlacement: savedDesignPlacement, agentPlacement: savedAgentPlacement
+                )
+            }
             OpenDocuments.shared.open(store, name: documentName)
             if appearsActive { OpenDocuments.shared.bringToFront(store) }
             // A prototype of several screens is opened where they can be seen side by side,
@@ -1018,7 +1025,7 @@ struct EditorCommands: Commands {
                 .keyboardShortcut("e", modifiers: [.command, .shift])
                 .disabled(selectedShader == nil)
             Divider()
-            Button("Show All Patches") { store?.requestFitPatches() }
+            Button("Show All Patches") { store?.showAllPatches() }
                 .disabled(store == nil)
         }
         CommandMenu("Prototype") {

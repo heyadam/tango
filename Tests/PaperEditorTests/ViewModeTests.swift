@@ -596,6 +596,27 @@ import Testing
         window.contentView = nil
     }
 
+    @Test func showAllPatchesOpensTheGraphInAgentMode() {
+        let (store, _) = makeStore()
+        // In Design mode the graph is always there: only the fit is asked for.
+        let fit = store.fitRequest
+        store.showAllPatches()
+        #expect(store.agentPane == nil)
+        #expect(store.fitRequest == fit + 1)
+
+        // In Agent mode the summoned pane opens on Patches, from closed or from the Canvas.
+        store.setViewMode(.agent)
+        var before = store.fitRequest
+        store.showAllPatches()
+        #expect(store.agentPane?.surface == .patches)
+        #expect(store.fitRequest > before)
+        store.setAgentPaneSurface(.canvas)
+        before = store.fitRequest
+        store.showAllPatches()
+        #expect(store.agentPane?.surface == .patches)
+        #expect(store.fitRequest > before)
+    }
+
     // MARK: Edit summaries and components
 
     private func storeWithComponent() throws -> (DocumentStore, UndoManager, ComponentID) {

@@ -808,6 +808,15 @@ private struct AgentToolChip: View {
                             RoundedRectangle(cornerRadius: 10, style: .continuous)
                                 .strokeBorder(AssistantStyle.line, lineWidth: 1)
                         }
+                    // A step that edited and took a picture of the result: what it changed
+                    // can still be opened, as on a chip without a picture.
+                    if let summary = entry.editSummary, !summary.isEmpty {
+                        Button("Inspect in \(summary.preferredSurface.title)", systemImage: "arrow.up.right") {
+                            showsPopover = false
+                            store.summonAgentPane(for: summary, surface: summary.preferredSurface, entryID: entry.id)
+                        }
+                        .controlSize(.small)
+                    }
                 }
                 .padding(12)
             } else if isProblem {
@@ -823,7 +832,11 @@ private struct AgentToolChip: View {
 
     private var helpText: String {
         if isProblem { return "Click to read the full issue" }
-        if hasPicture { return "Click to inspect what the agent saw" }
+        if hasPicture {
+            return isEditSummonable
+                ? "Click to inspect what the agent saw and what it changed"
+                : "Click to inspect what the agent saw"
+        }
         if let summary = entry.editSummary, !summary.isEmpty {
             return "Click to inspect in \(summary.preferredSurface.title)"
         }

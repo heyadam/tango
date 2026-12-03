@@ -1088,6 +1088,13 @@ public final class DocumentStore {
     }
     public func requestFitPatches() { fitRequest += 1 }
 
+    /// Patch > Show All Patches: the whole graph in view. In Agent mode the graph is in the
+    /// summoned pane, which this opens on Patches first; a graph made afresh frames itself whole.
+    public func showAllPatches() {
+        bringGraphIntoView()
+        requestFitPatches()
+    }
+
     /// Bumped to make the Canvas show every screen again.
     public private(set) var canvasFitRequest = 0 {
         didSet { canvasFocusIsLatest = false }

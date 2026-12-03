@@ -732,7 +732,9 @@ final class ViewerPanelController: NSObject, NSWindowDelegate {
 
     private func syncVisibility() {
         // Put away by the person: a recording under way ends, and is offered to be saved.
-        if !store.showsViewer, viewer.isRecording { toggleRecording() }
+        // `store.isRecording` goes false at once, so a second pass before the movie is closed
+        // (the dock's own detach callback) stops nothing more.
+        if !store.showsViewer, viewer.isRecording, store.isRecording { toggleRecording() }
         if isDocked {
             if panel.isVisible { panel.orderOut(nil) }
             let hostReady: Bool
