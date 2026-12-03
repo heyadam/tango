@@ -411,9 +411,9 @@ public final class DocumentStore {
             }
         }
     }
-    /// Per-mode Viewer attachment: floating by default in Design mode, docked by default in
-    /// Agent mode. Freely attachable or detachable in either mode (per-window UI state only).
-    public var designViewerPlacement: ViewerPlacement = .floating
+    /// Per-mode Viewer attachment: docked by default in both modes. Freely attachable or
+    /// detachable in either mode (per-window UI state only).
+    public var designViewerPlacement: ViewerPlacement = .docked
     public var agentViewerPlacement: ViewerPlacement = .docked
     /// Active Viewer placement for the current view mode.
     public var viewerPlacement: ViewerPlacement {
@@ -428,6 +428,11 @@ public final class DocumentStore {
     }
     /// Whether the Viewer is currently attached inside the editor window.
     public var isViewerDocked: Bool { viewerPlacement == .docked }
+    /// Whether Design mode shows the docked Viewer's pane, at the window's edge right of the
+    /// Inspector.
+    public var showsDockedViewerPane: Bool {
+        viewMode == .design && showsViewer && designViewerPlacement == .docked
+    }
     /// Whether the docked Viewer slot is currently visible on screen in the editor window.
     public var isViewerVisibleInDock: Bool {
         guard showsViewer, isViewerDocked else { return false }

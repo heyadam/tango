@@ -81,14 +81,8 @@ public struct EditorView: View {
     /// The window's mode and where each mode puts the Viewer, restored with the window
     /// when the app opens again (window state, never saved in the document).
     @SceneStorage("viewMode") private var savedViewMode: EditorViewMode = .design
-    @SceneStorage("designViewerPlacement") private var savedDesignPlacement: ViewerPlacement = .floating
+    @SceneStorage("designViewerPlacement") private var savedDesignPlacement: ViewerPlacement = .docked
     @SceneStorage("agentViewerPlacement") private var savedAgentPlacement: ViewerPlacement = .docked
-    /// How wide each mode's right sidebar was last laid out. Given back as the column's ideal
-    /// width: an ideal that differs from the width the person dragged it to pulls the column
-    /// toward it, and springs it back, every time this body runs again (each step of a drag
-    /// on a design tool's slider), so the sidebar's contents jumped sideways.
-    @SceneStorage("designInspectorWidth") private var designInspectorWidth: Double = 300
-    @SceneStorage("agentInspectorWidth") private var agentInspectorWidth: Double = 390
 
     /// What an outside agent sees this document called.
     private var documentName: String {
@@ -137,17 +131,55 @@ public struct EditorView: View {
         )
     }
 
-    private var inspectorPresented: Binding<Bool> {
-        Binding(
-            get: { store.viewMode == .design ? store.showsInspector : store.showsAgentInspector },
-            set: { shown in
-                if store.viewMode == .design {
-                    store.showsInspector = shown
-                } else {
-                    store.showsAgentInspector = shown
-                }
-            }
-        )
+    /// IDE mode's workspace: the graph, the Inspector, and the docked Viewer at the window's
+    /// edge, in one native split (`WorkspaceSplitView`). The graph takes a window resize.
+    private var designPanes: [WorkspacePane] {
+        [
+            WorkspacePane(
+                id: "graph", minWidth: 360, idealWidth: 600, holdingPriority: .init(250),
+                content: AnyView(DesignGraphArea(store: store))
+            ),
+            WorkspacePane(
+                id: "inspector", minWidth: 260, maxWidth: 440, idealWidth: 300, holdingPriority: .init(270),
+                isShown: store.showsInspector,
+                setShown: { [store] in store.showsInspector = $0 },
+                content: AnyView(store.showsInspector ? AnyView(InspectorView(store: store)) : AnyView(Color.clear))
+            ),
+            WorkspacePane(
+                id: "viewer", minWidth: 200, idealWidth: 340, holdingPriority: .init(265),
+                isShown: store.showsDockedViewerPane,
+                setShown: { [store] in store.setViewerVisible($0) },
+                // Only while it is shown: the Viewer moves into the pane's stage when it appears.
+                content: store.showsDockedViewerPane
+                    ? AnyView(DockedViewerPane(store: store, session: viewerSession, extensions: extensions))
+                    : AnyView(Color.clear)
+            ),
+        ]
+    }
+
+    /// Agents mode's workspace: the chat, the Canvas or Patches pane it summons, and the right
+    /// sidebar (Viewer | Inspector | Views). The chat takes a window resize.
+    private var agentPanes: [WorkspacePane] {
+        [
+            WorkspacePane(
+                id: "chat", minWidth: 360, idealWidth: 600, holdingPriority: .init(250),
+                content: AnyView(AgentChatSurface(store: store, chats: assistant))
+            ),
+            WorkspacePane(
+                id: "pane", minWidth: 340, idealWidth: 480, holdingPriority: .init(255),
+                isShown: store.agentPane != nil,
+                setShown: { [store] shown in if !shown { store.dismissAgentPane() } },
+                content: store.agentPane != nil ? AnyView(AgentWorkspacePane(store: store)) : AnyView(Color.clear)
+            ),
+            WorkspacePane(
+                id: "sidebar", minWidth: 300, maxWidth: 620, idealWidth: 390, holdingPriority: .init(270),
+                isShown: store.showsAgentInspector,
+                setShown: { [store] in store.showsAgentInspector = $0 },
+                content: store.showsAgentInspector
+                    ? AnyView(AgentRightSidebar(store: store, session: viewerSession, extensions: extensions, viewerSymbol: viewerSymbol))
+                    : AnyView(Color.clear)
+            ),
+        ]
     }
 
     public var body: some View {
@@ -217,51 +249,14 @@ public struct EditorView: View {
                 ZStack {
                     switch store.viewMode {
                     case .design:
-                        // The patch graph, with the canvas above it when it is shown, and
-                        // the docked Viewer alongside both when attached in Design mode.
-                        HSplitView {
-                            VSplitView {
-                                if store.showsCanvas {
-                                    CanvasPane(store: store)
-                                        .surfaceLabel("Canvas", symbol: "rectangle.dashed")
-                                        .frame(minWidth: 320, maxWidth: .infinity, minHeight: 160, idealHeight: 380, maxHeight: .infinity)
-                                }
-
-                                if store.showsPatches {
-                                    PatchPane(store: store)
-                                        .surfaceLabel(store.showsCanvas ? "Patches" : "", symbol: "point.3.connected.trianglepath.dotted")
-                                        .frame(minWidth: 320, maxWidth: .infinity, minHeight: 160, idealHeight: 420, maxHeight: .infinity)
-                                }
-
-                                // A shader's code stays open here while the Viewer runs it.
-                                if let id = store.editingShader, store.document.layer(id)?.shader != nil {
-                                    ShaderEditorPane(store: store, layerID: id)
-                                        .frame(minWidth: 320, maxWidth: .infinity, minHeight: 160, idealHeight: 320, maxHeight: .infinity)
-                                }
-                            }
-                            .frame(minWidth: 360, maxWidth: .infinity, maxHeight: .infinity)
-
-                            if store.showsViewer, store.designViewerPlacement == .docked {
-                                DockedViewerPane(store: store, session: viewerSession, extensions: extensions)
-                                    .frame(minWidth: 260, idealWidth: 360, maxWidth: 680, maxHeight: .infinity)
-                            }
-                        }
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        WorkspaceSplitView(
+                            name: "IDE", panes: designPanes, animates: !reduceMotion, store: store, chats: assistant
+                        )
                         .modifier(ModeFadeIn(enabled: hasSwitchedMode && !reduceMotion))
                     case .agent:
-                        // Chat-first workspace: conversation on the left, optional summoned
-                        // Canvas or Patches pane beside it, and the segmented right sidebar
-                        // (Viewer | Inspector | Views) in the window's `.inspector` column.
-                        HSplitView {
-                            AgentChatSurface(store: store, chats: assistant)
-                                .frame(minWidth: 360, maxWidth: .infinity, maxHeight: .infinity)
-
-                            if store.agentPane != nil {
-                                AgentWorkspacePane(store: store)
-                                    .frame(minWidth: 340, idealWidth: 480, maxWidth: .infinity, maxHeight: .infinity)
-                            }
-                        }
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        WorkspaceSplitView(
+                            name: "Agents", panes: agentPanes, animates: !reduceMotion, store: store, chats: assistant
+                        )
                         .modifier(ModeFadeIn(enabled: !reduceMotion))
                     }
                 }
@@ -288,34 +283,6 @@ public struct EditorView: View {
             }
             .animation(reduceMotion ? nil : .snappy(duration: 0.2), value: store.showsQuickPrompt)
             .animation(reduceMotion ? nil : .snappy(duration: 0.2), value: AgentService.shared.activeTool != nil)
-        }
-        .inspector(isPresented: inspectorPresented) {
-            ZStack {
-                switch store.viewMode {
-                case .design:
-                    InspectorView(store: store)
-                case .agent:
-                    AgentRightSidebar(
-                        store: store,
-                        session: viewerSession,
-                        extensions: extensions,
-                        viewerSymbol: viewerSymbol
-                    )
-                }
-            }
-            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width in
-                guard width > 0 else { return }
-                let width = Double(width.rounded())
-                switch store.viewMode {
-                case .design: if designInspectorWidth != width { designInspectorWidth = width }
-                case .agent: if agentInspectorWidth != width { agentInspectorWidth = width }
-                }
-            }
-            .inspectorColumnWidth(
-                min: store.viewMode == .design ? 260 : 300,
-                ideal: store.viewMode == .design ? designInspectorWidth : agentInspectorWidth,
-                max: store.viewMode == .design ? 440 : 620
-            )
         }
         .sheet(item: $extensionReview) { review in
             ExtensionReviewSheet(review: review, extensions: extensions)
@@ -415,11 +382,6 @@ public struct EditorView: View {
                 }
             }
             ToolbarItemGroup(placement: .principal) {
-                Toggle("Viewer", systemImage: viewerSymbol, isOn: Binding(
-                    get: { store.isViewerVisible },
-                    set: { store.setViewerVisible($0) }
-                ))
-                .help("Show or hide the Viewer (Option-Command-V)")
                 if ToolsPanelView.hasAnyControls(store) {
                     Toggle("Tools", systemImage: "slider.horizontal.3", isOn: $store.showsTools)
                         .help("Show or hide the design tools in the Viewer")
@@ -467,6 +429,14 @@ public struct EditorView: View {
                     Toggle("Sidebar", systemImage: "sidebar.trailing", isOn: $store.showsAgentInspector)
                         .help("Show or hide the right sidebar (Viewer, Inspector, and Views)")
                 }
+            }
+            // Last in the toolbar, right of the sidebar toggle: the Viewer sits at the window's edge.
+            ToolbarItem(placement: .primaryAction) {
+                Toggle("Viewer", systemImage: viewerSymbol, isOn: Binding(
+                    get: { store.isViewerVisible },
+                    set: { store.setViewerVisible($0) }
+                ))
+                .help("Show or hide the Viewer (Option-Command-V)")
             }
         }
         .sheet(isPresented: Binding(
@@ -1237,4 +1207,33 @@ struct WindowCloseWatcher: NSViewRepresentable {
     }
 
     func updateNSView(_ watcher: Watcher, context: Context) { watcher.closed = closed }
+}
+
+/// IDE mode's first pane: the patch graph, with the Canvas above it when it is shown and a
+/// shader's code below while it is open.
+private struct DesignGraphArea: View {
+    let store: DocumentStore
+
+    var body: some View {
+        VSplitView {
+            if store.showsCanvas {
+                CanvasPane(store: store)
+                    .surfaceLabel("Canvas", symbol: "rectangle.dashed")
+                    .frame(minWidth: 320, maxWidth: .infinity, minHeight: 160, idealHeight: 380, maxHeight: .infinity)
+            }
+
+            if store.showsPatches {
+                PatchPane(store: store)
+                    .surfaceLabel(store.showsCanvas ? "Patches" : "", symbol: "point.3.connected.trianglepath.dotted")
+                    .frame(minWidth: 320, maxWidth: .infinity, minHeight: 160, idealHeight: 420, maxHeight: .infinity)
+            }
+
+            // A shader's code stays open here while the Viewer runs it.
+            if let id = store.editingShader, store.document.layer(id)?.shader != nil {
+                ShaderEditorPane(store: store, layerID: id)
+                    .frame(minWidth: 320, maxWidth: .infinity, minHeight: 160, idealHeight: 320, maxHeight: .infinity)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
 }
