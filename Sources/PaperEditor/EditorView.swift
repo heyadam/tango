@@ -80,6 +80,12 @@ public struct EditorView: View {
     @SceneStorage("viewMode") private var savedViewMode: EditorViewMode = .design
     @SceneStorage("designViewerPlacement") private var savedDesignPlacement: ViewerPlacement = .floating
     @SceneStorage("agentViewerPlacement") private var savedAgentPlacement: ViewerPlacement = .docked
+    /// How wide each mode's right sidebar was last laid out. Given back as the column's ideal
+    /// width: an ideal that differs from the width the person dragged it to pulls the column
+    /// toward it, and springs it back, every time this body runs again (each step of a drag
+    /// on a design tool's slider), so the sidebar's contents jumped sideways.
+    @SceneStorage("designInspectorWidth") private var designInspectorWidth: Double = 300
+    @SceneStorage("agentInspectorWidth") private var agentInspectorWidth: Double = 390
 
     /// What an outside agent sees this document called.
     private var documentName: String {
@@ -290,9 +296,17 @@ public struct EditorView: View {
                     )
                 }
             }
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width in
+                guard width > 0 else { return }
+                let width = Double(width.rounded())
+                switch store.viewMode {
+                case .design: if designInspectorWidth != width { designInspectorWidth = width }
+                case .agent: if agentInspectorWidth != width { agentInspectorWidth = width }
+                }
+            }
             .inspectorColumnWidth(
                 min: store.viewMode == .design ? 260 : 300,
-                ideal: store.viewMode == .design ? 300 : 390,
+                ideal: store.viewMode == .design ? designInspectorWidth : agentInspectorWidth,
                 max: store.viewMode == .design ? 440 : 620
             )
         }
