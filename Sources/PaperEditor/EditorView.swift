@@ -346,7 +346,10 @@ public struct EditorView: View {
                             .allowsHitTesting(false)
                     }
                 }
-                .help("Switch between Design mode (Option-Command-1) and Agent mode (Option-Command-2)")
+                .disabled(!store.canSwitchViewMode)
+                .help(store.canSwitchViewMode
+                    ? "Switch between Design mode (Option-Command-1) and Agent mode (Option-Command-2)"
+                    : "Finish recording to switch modes: the movie keeps the Viewer where it began")
             }
             ToolbarSpacer(.fixed, placement: .principal)
             if store.viewMode == .design {
@@ -831,13 +834,13 @@ struct EditorCommands: Commands {
                 set: { if $0 { store?.setViewMode(.design) } }
             ))
             .keyboardShortcut("1", modifiers: [.command, .option])
-            .disabled(store == nil)
+            .disabled(store?.canSwitchViewMode != true)
             Toggle("Agent Mode", isOn: Binding(
                 get: { store?.viewMode == .agent },
                 set: { if $0 { store?.setViewMode(.agent) } }
             ))
             .keyboardShortcut("2", modifiers: [.command, .option])
-            .disabled(store == nil)
+            .disabled(store?.canSwitchViewMode != true)
             Divider()
             Button(canvasCommandTitle) {
                 guard let store else { return }

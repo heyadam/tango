@@ -325,11 +325,40 @@ final class ViewerPanelController: NSObject, NSWindowDelegate {
         refreshTitleControls()
     }
 
+    /// What happens to a finished movie: by default the person is asked where to keep it.
+    /// Tests replace it so no save panel opens.
+    var offerRecording: @MainActor (URL) -> Void = ViewerPanelController.saveRecording
+
+    /// Asks where to keep a finished movie, in a window of its own (the Viewer is too narrow
+    /// to hold a save sheet, and an attached one sits in the editor's sidebar).
+    static func saveRecording(_ movie: URL) {
+        let save = NSSavePanel()
+        save.allowedContentTypes = [.quickTimeMovie]
+        save.nameFieldStringValue = "Prototype.mov"
+        save.begin { response in
+            if response == .OK, let destination = save.url {
+                do {
+                    try exportRecording(from: movie, to: destination)
+                } catch {
+                    try? FileManager.default.removeItem(at: movie)
+                    let alert = NSAlert()
+                    alert.alertStyle = .warning
+                    alert.messageText = "Could not save recording"
+                    alert.informativeText = error.localizedDescription
+                    alert.addButton(withTitle: "OK")
+                    alert.runModal()
+                }
+            } else {
+                try? FileManager.default.removeItem(at: movie)
+            }
+        }
+    }
+
     /// Starts a recording, or stops the one in progress and asks where to keep it.
     func toggleRecording() {
         if viewer.isRecording {
             store.isRecording = false
-            Task { @MainActor [viewer, panel] in
+            Task { @MainActor [viewer] in
                 let movie = await viewer.stopRecording()
                 self.syncResizable()
                 // The row may change again: what waited on the recording is shown now.
@@ -338,32 +367,13 @@ final class ViewerPanelController: NSObject, NSWindowDelegate {
                     self.setSlots(waiting)
                 }
                 self.applyTools()
+                // Attached, the prototype held its size for the movie; it fits its pane again.
+                self.row.needsLayout = true
                 guard let movie else {
                     Self.alert("Could not finish the recording", "The movie could not be written.")
                     return
                 }
-                let save = NSSavePanel()
-                save.allowedContentTypes = [.quickTimeMovie]
-                save.nameFieldStringValue = "Prototype.mov"
-                // A window of its own: the Viewer is too narrow to hold a save sheet.
-                _ = panel
-                save.begin { response in
-                    if response == .OK, let destination = save.url {
-                        do {
-                            try Self.exportRecording(from: movie, to: destination)
-                        } catch {
-                            try? FileManager.default.removeItem(at: movie)
-                            let alert = NSAlert()
-                            alert.alertStyle = .warning
-                            alert.messageText = "Could not save recording"
-                            alert.informativeText = error.localizedDescription
-                            alert.addButton(withTitle: "OK")
-                            alert.runModal()
-                        }
-                    } else {
-                        try? FileManager.default.removeItem(at: movie)
-                    }
-                }
+                self.offerRecording(movie)
             }
         } else {
             let url = FileManager.default.temporaryDirectory
@@ -711,7 +721,12 @@ final class ViewerPanelController: NSObject, NSWindowDelegate {
             } else {
                 hostReady = dockStage?.window != nil
             }
-            let active = wantsShown && dockVisible && row.superview === dockStage && dockStage?.window != nil && hostReady
+            let mounted = row.superview === dockStage && dockStage?.window != nil
+            // Put out of sight by the person (another tab, the sidebar closed, the pane gone):
+            // the recording ends rather than filming a paused prototype. `store.isRecording`
+            // goes false at once, so a second pass before the movie is closed stops nothing.
+            if viewer.isRecording, store.isRecording, !(dockVisible && mounted) { toggleRecording() }
+            let active = wantsShown && dockVisible && mounted && hostReady
             deck.setActive(active)
             return
         }
@@ -922,21 +937,30 @@ final class ViewerRowView: NSView {
                 width: max(stageRect.width - padX * 2, 1),
                 height: max(stageRect.height - padY * 2, 1)
             )
-            let fittedSize: NSSize
-            let displayCorner: CGFloat
+            var fittedSize: NSSize
             if deck.slotIDs.isEmpty {
                 let shape = max(deck.documentShape, 0.01)
                 let screenHeight = deck.documentViewer.host.screenSize.height
                 let maxScaleHeight = screenHeight > 0 ? screenHeight : available.height
                 let height = max(min(available.height, available.width / shape, maxScaleHeight), 1)
                 fittedSize = NSSize(width: max((height * shape).rounded(), 1), height: max(height.rounded(), 1))
-                let scale = screenHeight > 0 ? (fittedSize.height / screenHeight) : 1
-                displayCorner = screenCornerRadius > 0 ? (screenCornerRadius * scale) : 0
             } else {
                 let byHeight = deck.prototypeHeight(forContentHeight: available.height)
                 let byWidth = deck.prototypeHeight(forContentWidth: available.width)
                 let height = max(min(byHeight, byWidth), 1)
                 fittedSize = deck.contentSize(prototypeHeight: height)
+            }
+            // A movie keeps the size it began with: while recording, the prototype holds its
+            // size and only re-centres as the window, the pane or the tools tray changes.
+            if deck.documentViewer.isRecording, deck.frame.width > 1, deck.frame.height > 1 {
+                fittedSize = deck.frame.size
+            }
+            let displayCorner: CGFloat
+            if deck.slotIDs.isEmpty, screenCornerRadius > 0 {
+                let screenHeight = deck.documentViewer.host.screenSize.height
+                let scale = screenHeight > 0 ? (fittedSize.height / screenHeight) : 1
+                displayCorner = screenCornerRadius * scale
+            } else {
                 displayCorner = 0
             }
             let x = stageRect.minX + ((stageRect.width - fittedSize.width) / 2).rounded()

@@ -997,11 +997,13 @@ struct AgentEditSummaryCard: View {
         switch item.kind {
         case let .view(id):
             store.summonAgentPane(AgentPane(
-                surface: .canvas, title: item.name, sourceEntryID: entry.id, layerIDs: [id]
+                surface: .canvas, title: item.name, sourceEntryID: entry.id, layerIDs: [id],
+                scopePath: summary?.scopePath
             ))
         case let .patch(id):
             store.summonAgentPane(AgentPane(
-                surface: .patches, title: item.name, sourceEntryID: entry.id, nodeIDs: [id]
+                surface: .patches, title: item.name, sourceEntryID: entry.id, nodeIDs: [id],
+                scopePath: summary?.scopePath
             ))
         }
     }

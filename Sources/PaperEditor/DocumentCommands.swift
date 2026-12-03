@@ -52,7 +52,7 @@ extension DocumentStore {
     /// Switches between Design mode and Agent mode without losing document state,
     /// selection, open level, Viewer, undo stack, or an active agent conversation.
     public func setViewMode(_ mode: EditorViewMode) {
-        guard viewMode != mode else { return }
+        guard viewMode != mode, canSwitchViewMode else { return }
         isPickingViewerView = false
         viewMode = mode
         if mode == .agent {
@@ -62,6 +62,13 @@ extension DocumentStore {
             }
             requestAssistantFocus()
         }
+    }
+
+    /// Whether the view mode can change now. A movie keeps the size and the place it began
+    /// with, so while recording the mode stays put whenever either mode attaches the Viewer
+    /// (switching would move it into or out of the window, or onto another pane).
+    public var canSwitchViewMode: Bool {
+        !isRecording || (designViewerPlacement == .floating && agentViewerPlacement == .floating)
     }
 
     /// Attaches the Viewer into the editor window or detaches it into a floating panel
@@ -114,6 +121,8 @@ extension DocumentStore {
     /// Opens the summoned Canvas or Patch Editor pane beside the chat in Agent mode,
     /// scoped to the given views/patches and container level.
     public func summonAgentPane(_ pane: AgentPane) {
+        // The ids are those of the component the edit was itemized in: go in (or out) first.
+        if let path = pane.scopePath, path != scopePath { showScope(path) }
         let document = self.document
         let existingLayers = Set(document.screen.flattened.map(\.id))
         let existingNodes = Set(document.graph.nodes.map(\.id))
@@ -193,7 +202,8 @@ extension DocumentStore {
             sourceEntryID: entryID,
             layerIDs: summary.touchedLayerIDs,
             nodeIDs: summary.touchedNodeIDs,
-            level: summary.targetLevel
+            level: summary.targetLevel,
+            scopePath: summary.scopePath
         )
         summonAgentPane(pane)
     }

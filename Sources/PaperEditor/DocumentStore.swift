@@ -122,6 +122,9 @@ public struct AgentPane: Equatable, Sendable {
     public var nodeIDs: Set<NodeID>
     /// Container level (`openView`) where the edit landed, if nested inside a view.
     public var level: LayerID?
+    /// The components the ids live inside (`DocumentStore.scopePath`), entered or left when the
+    /// pane is summoned; nil keeps whatever is being edited.
+    public var scopePath: [ComponentID]?
 
     public init(
         surface: AgentSurface,
@@ -129,7 +132,8 @@ public struct AgentPane: Equatable, Sendable {
         sourceEntryID: UUID? = nil,
         layerIDs: Set<LayerID> = [],
         nodeIDs: Set<NodeID> = [],
-        level: LayerID? = nil
+        level: LayerID? = nil,
+        scopePath: [ComponentID]? = nil
     ) {
         self.surface = surface
         self.title = title
@@ -137,6 +141,7 @@ public struct AgentPane: Equatable, Sendable {
         self.layerIDs = layerIDs
         self.nodeIDs = nodeIDs
         self.level = level
+        self.scopePath = scopePath
     }
 }
 
@@ -665,6 +670,19 @@ public final class DocumentStore {
         fitRequest += 1
     }
 
+    /// Edits inside exactly these components, outermost first (empty: the document itself), as
+    /// entering and leaving them one at a time would. Ignored when one of them is gone.
+    public func showScope(_ path: [ComponentID]) {
+        guard path != scopePath, Set(path).count == path.count,
+              path.allSatisfy({ fullDocument.component($0) != nil })
+        else { return }
+        selectedLayers = []
+        selectedNodes = []
+        openView = nil
+        scopePath = path
+        fitRequest += 1
+    }
+
     /// Goes back out one level.
     public func exitComponent() {
         guard !scopePath.isEmpty else { return }
@@ -735,6 +753,8 @@ public final class DocumentStore {
     public struct Snapshot {
         fileprivate let document: Document
         fileprivate let assets: [String: Data]
+        /// The whole document as it was, components included, whatever was being edited.
+        public var wholeDocument: Document { document }
     }
 
     public var snapshot: Snapshot { Snapshot(document: fullDocument, assets: assets) }

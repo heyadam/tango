@@ -447,4 +447,140 @@ import Testing
         controller.detachDock(stage)
         window.contentView = nil
     }
+
+    // MARK: Recording with an attached Viewer
+
+    @Test func theModeStaysPutWhileRecordingWhenEitherModeAttachesTheViewer() {
+        let store = DocumentStore()
+        #expect(store.agentViewerPlacement == .docked)
+        store.isRecording = true
+        #expect(!store.canSwitchViewMode)
+        // Agent mode would move the floating Viewer into the sidebar mid-movie.
+        store.setViewMode(.agent)
+        #expect(store.viewMode == .design)
+
+        // With both modes floating, nothing moves, so the mode may change.
+        store.isRecording = false
+        store.setViewMode(.agent)
+        store.setViewerPlacement(.floating)
+        store.isRecording = true
+        #expect(store.canSwitchViewMode)
+        store.setViewMode(.design)
+        #expect(store.viewMode == .design)
+        store.isRecording = false
+    }
+
+    @Test func anAttachedViewerHoldsItsSizeWhileRecordingAndStopsWhenPutAway() async throws {
+        let store = DocumentStore(package: DocumentPackage(document: .blank(for: .iPhone18Pro)))
+        let controller = ViewerPanelController(store: store, live: false)
+        defer { controller.close() }
+        controller.viewerView.usesDevice = false
+        var offered: URL?
+        controller.offerRecording = { offered = $0 }
+
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 390, height: 820),
+            styleMask: [.titled], backing: .buffered, defer: false
+        )
+        window.isReleasedWhenClosed = false
+        let stage = DockedViewerStageView(frame: NSRect(x: 0, y: 0, width: 390, height: 820))
+        window.contentView = stage
+        func update(visible: Bool) {
+            controller.update(
+                document: store.runtimeDocument, restartToken: store.restartToken,
+                shown: true, docked: true, dockVisible: visible
+            )
+            stage.layoutSubtreeIfNeeded()
+            controller.rowView.layoutSubtreeIfNeeded()
+        }
+        controller.attachDock(stage)
+        update(visible: true)
+        let started = controller.deckView.frame.size
+        #expect(started.width > 1 && started.height > 1)
+
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("dock-\(UUID().uuidString.prefix(8)).mov")
+        defer { try? FileManager.default.removeItem(at: url) }
+        try controller.viewerView.startRecording(to: url, wallClock: false, touches: false)
+        store.isRecording = true
+
+        // The pane narrows: the movie keeps the size it began with.
+        window.setContentSize(NSSize(width: 300, height: 600))
+        stage.frame = NSRect(x: 0, y: 0, width: 300, height: 600)
+        update(visible: true)
+        #expect(controller.deckView.frame.size == started)
+
+        // Another tab in front: the recording ends and is offered, not left filming a pause.
+        update(visible: false)
+        #expect(!store.isRecording)
+        #expect(await eventually { offered != nil })
+        #expect(!controller.viewerView.isRecording)
+
+        // Over, the prototype fits its narrower pane again.
+        update(visible: true)
+        #expect(controller.deckView.frame.size != started)
+        #expect(controller.deckView.frame.width <= 300)
+
+        controller.detachDock(stage)
+        window.contentView = nil
+    }
+
+    // MARK: Edit summaries and components
+
+    private func storeWithComponent() throws -> (DocumentStore, UndoManager, ComponentID) {
+        let (store, undo) = makeStore()
+        var component: ComponentID?
+        step(undo) {
+            let box = store.addLayer(.view, frame: CGRect(x: 20, y: 20, width: 200, height: 120), name: "Box")
+            store.selectedLayers = [box]
+            component = store.createComponentFromSelection(named: "Badge")
+        }
+        return (store, undo, try #require(component))
+    }
+
+    @Test func aChangeToAComponentAloneIsSummarizedByName() throws {
+        let (store, undo, component) = try storeWithComponent()
+        let before = store.fullDocument
+        store.enterComponent(component)
+        step(undo) {
+            _ = store.addLayer(.text, frame: CGRect(x: 8, y: 8, width: 120, height: 24), name: "Count")
+        }
+        store.exitComponent()
+
+        // Seen from the document, only the component's definition changed.
+        let summary = AssistantSession.EditSummary.diff(from: before, to: store.fullDocument, registry: store.registry)
+        #expect(!summary.isEmpty)
+        #expect(summary.addedViews.isEmpty && summary.modifiedViews.isEmpty)
+        #expect(summary.modifiedComponents == ["Badge"])
+        #expect(summary.headline == "Updated component Badge")
+        #expect(summary.detailMetrics.contains("1 component edited"))
+        #expect(summary.preferredSurface == .canvas)
+    }
+
+    @Test func editsInsideAnOpenComponentAreItemizedThereAndThePaneGoesBackIn() throws {
+        let (store, undo, component) = try storeWithComponent()
+        store.enterComponent(component)
+        let before = store.fullDocument
+        var added: LayerID?
+        step(undo) {
+            added = store.addLayer(.text, frame: CGRect(x: 8, y: 8, width: 120, height: 24), name: "Count")
+        }
+        let count = try #require(added)
+
+        // Step and turn summaries come from one place, itemized inside the open component.
+        let session = AssistantSession(store: store) { FakeTransport() }
+        let summary = session.editSummary(from: before)
+        #expect(summary.scopePath == [component])
+        #expect(summary.addedViews.map(\.name) == ["Count"])
+        #expect(summary.touchedLayerIDs == [count])
+        // The open component's own definition is not counted a second time.
+        #expect(!summary.hasComponentChanges)
+
+        // Out of the component, the card's Canvas button goes back in and selects what changed.
+        store.exitComponent()
+        store.setViewMode(.agent)
+        store.summonAgentPane(for: summary, surface: .canvas, entryID: UUID())
+        #expect(store.scope == component)
+        #expect(store.agentPane?.layerIDs == [count])
+        #expect(store.selectedLayers == [count])
+    }
 }

@@ -39,15 +39,27 @@ extension AssistantSession {
         public var touchedLayerIDs: Set<LayerID>
         /// All touched patches plus the view patches of touched views (for Patch Editor framing).
         public var touchedNodeIDs: Set<NodeID>
+        /// Names of components defined or changed elsewhere than where the person is editing
+        /// (a component's inside is itemized as views and patches when it is the one open).
+        public var addedComponents: [String] = []
+        public var modifiedComponents: [String] = []
+        public var removedComponentCount = 0
+        /// The components the person was editing inside (`DocumentStore.scopePath`) when this
+        /// was itemized; the views and patches above live there. Empty is the document itself.
+        public var scopePath: [ComponentID] = []
 
         public var isEmpty: Bool {
             addedViews.isEmpty && modifiedViews.isEmpty && removedViewCount == 0
                 && addedPatches.isEmpty && modifiedPatches.isEmpty && removedPatchCount == 0
-                && addedCables == 0 && removedCables == 0
+                && addedCables == 0 && removedCables == 0 && !hasComponentChanges
+        }
+
+        public var hasComponentChanges: Bool {
+            !addedComponents.isEmpty || !modifiedComponents.isEmpty || removedComponentCount > 0
         }
 
         public var hasVisualChanges: Bool {
-            !addedViews.isEmpty || !modifiedViews.isEmpty || removedViewCount > 0
+            !addedViews.isEmpty || !modifiedViews.isEmpty || removedViewCount > 0 || hasComponentChanges
         }
 
         public var hasGraphChanges: Bool {
@@ -104,10 +116,19 @@ extension AssistantSession {
             if addedCables > 0 || removedCables > 0 {
                 return addedCables > 0 ? "Wired \(Self.plural(addedCables, "cable", "cables"))" : "Updated cables"
             }
-            if removedViewCount > 0 || removedPatchCount > 0 {
+            if !addedComponents.isEmpty || !modifiedComponents.isEmpty {
+                let names = addedComponents + modifiedComponents
+                let verb = modifiedComponents.isEmpty ? "Added" : "Updated"
+                if names.count == 1, let only = names.first { return "\(verb) component \(only)" }
+                return "\(verb) \(Self.plural(names.count, "component", "components"))"
+            }
+            if removedViewCount > 0 || removedPatchCount > 0 || removedComponentCount > 0 {
                 var removed: [String] = []
                 if removedViewCount > 0 { removed.append(Self.plural(removedViewCount, "view", "views")) }
                 if removedPatchCount > 0 { removed.append(Self.plural(removedPatchCount, "patch", "patches")) }
+                if removedComponentCount > 0 {
+                    removed.append(Self.plural(removedComponentCount, "component", "components"))
+                }
                 return "Removed " + removed.joined(separator: " and ")
             }
             return "Updated prototype"
@@ -124,6 +145,15 @@ extension AssistantSession {
             if removedPatchCount > 0 { parts.append("-\(Self.plural(removedPatchCount, "patch", "patches"))") }
             if addedCables > 0 { parts.append("+\(Self.plural(addedCables, "cable", "cables"))") }
             if removedCables > 0 { parts.append("-\(Self.plural(removedCables, "cable", "cables"))") }
+            if !addedComponents.isEmpty {
+                parts.append("+\(Self.plural(addedComponents.count, "component", "components"))")
+            }
+            if !modifiedComponents.isEmpty {
+                parts.append("\(Self.plural(modifiedComponents.count, "component", "components")) edited")
+            }
+            if removedComponentCount > 0 {
+                parts.append("-\(Self.plural(removedComponentCount, "component", "components"))")
+            }
             return parts.joined(separator: " · ")
         }
 
@@ -131,12 +161,28 @@ extension AssistantSession {
             "\(count) \(count == 1 ? one : many)"
         }
 
-        /// Computes a structured diff between two document snapshots.
+        /// Computes a structured diff between two whole-document snapshots. Views and patches
+        /// are itemized as the editor shows them inside `scopePath` (the inside of the component
+        /// open there, as `DocumentStore.document` is); changes to every other component are
+        /// counted by name.
         public static func diff(
-            from before: PaperModel.Document,
-            to after: PaperModel.Document,
+            from wholeBefore: PaperModel.Document,
+            to wholeAfter: PaperModel.Document,
+            scopePath: [ComponentID] = [],
             registry: PatchRegistry
         ) -> EditSummary {
+            let shownComponent = scopePath.last
+            let before: PaperModel.Document
+            let after: PaperModel.Document
+            if let shownComponent,
+               let shownBefore = wholeBefore.inside(of: shownComponent),
+               let shownAfter = wholeAfter.inside(of: shownComponent) {
+                before = shownBefore
+                after = shownAfter
+            } else {
+                before = wholeBefore
+                after = wholeAfter
+            }
             let oldLayers = indexLayers(in: before.screen)
             let newLayers = indexLayers(in: after.screen)
 
@@ -227,6 +273,24 @@ extension AssistantSession {
                 in: after, touchedLayerIDs: touchedLayerIDs, touchedNodeIDs: touchedNodeIDs
             )
 
+            // Component definitions, outside the one shown (whose inside is itemized above).
+            let oldComponents = Dictionary(
+                wholeBefore.components.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first }
+            )
+            let newComponentIDs = Set(wholeAfter.components.map(\.id))
+            var addedComponents: [String] = []
+            var modifiedComponents: [String] = []
+            for component in wholeAfter.components where component.id != shownComponent {
+                if let previous = oldComponents[component.id] {
+                    if previous != component { modifiedComponents.append(component.name) }
+                } else {
+                    addedComponents.append(component.name)
+                }
+            }
+            let removedComponentCount = oldComponents.keys.count {
+                $0 != shownComponent && !newComponentIDs.contains($0)
+            }
+
             return EditSummary(
                 addedViews: addedViews,
                 modifiedViews: modifiedViews,
@@ -238,7 +302,11 @@ extension AssistantSession {
                 removedCables: removedCables,
                 targetLevel: targetLevel,
                 touchedLayerIDs: touchedLayerIDs,
-                touchedNodeIDs: touchedNodeIDs
+                touchedNodeIDs: touchedNodeIDs,
+                addedComponents: addedComponents,
+                modifiedComponents: modifiedComponents,
+                removedComponentCount: removedComponentCount,
+                scopePath: scopePath
             )
         }
 

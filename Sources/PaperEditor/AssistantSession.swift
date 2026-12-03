@@ -58,6 +58,14 @@ public final class AssistantSession: Identifiable {
         public var summary: EditSummary? = nil
     }
 
+    /// What changed since `before` (a whole document), itemized as the person sees it now:
+    /// inside the component they are editing, if any, with other components' changes counted.
+    /// Step and turn summaries both come from here, so their views and patches always match
+    /// what the summoned pane shows.
+    func editSummary(from before: PaperModel.Document) -> EditSummary {
+        EditSummary.diff(from: before, to: store.fullDocument, scopePath: store.scopePath, registry: store.registry)
+    }
+
     /// A message waiting for the answer in progress to finish.
     public struct Queued: Identifiable, Equatable {
         public let id = UUID()
@@ -979,12 +987,12 @@ public final class AssistantSession: Identifiable {
             var stepSummary: EditSummary?
             if name == "edit_document", let useId = message["useId"] as? String,
                let live = liveEdits.removeValue(forKey: useId) {
-                let stepBefore = live.startingPoint
+                let stepBefore = live.startingSnapshot.wholeDocument
                 result = withOwnRefs {
                     finishLive(live, operations: input["operations"] as? [[String: Any]] ?? [], preview: input["preview"])
                 }
-                if !result.isError, stepBefore != store.document {
-                    stepSummary = EditSummary.diff(from: stepBefore, to: store.document, registry: store.registry)
+                if !result.isError, stepBefore != store.fullDocument {
+                    stepSummary = editSummary(from: stepBefore)
                 }
                 lastAssistantDocument = store.fullDocument
             } else if name == "undo" || name == "redo" {
@@ -1000,7 +1008,6 @@ public final class AssistantSession: Identifiable {
                 lastAssistantDocument = store.fullDocument
             } else {
                 let before = store.fullDocument
-                let stepBefore = store.document
                 // Held like a batch built as it streams, so a chat building meanwhile
                 // knows this one changed the document too.
                 store.holdTransaction()
@@ -1010,9 +1017,7 @@ public final class AssistantSession: Identifiable {
                 if store.fullDocument != before {
                     if turnBefore == nil { turnBefore = before }
                     turnSteps += 1
-                    if !result.isError, stepBefore != store.document {
-                        stepSummary = EditSummary.diff(from: stepBefore, to: store.document, registry: store.registry)
-                    }
+                    if !result.isError { stepSummary = editSummary(from: before) }
                 }
                 lastAssistantDocument = store.fullDocument
             }
@@ -1046,7 +1051,7 @@ public final class AssistantSession: Identifiable {
             finishedAnswers += 1
             status = ""
             if let before = turnBefore, before != store.fullDocument {
-                let summary = EditSummary.diff(from: before, to: store.fullDocument, registry: store.registry)
+                let summary = editSummary(from: before)
                 entries.append(Entry(
                     kind: .changes, text: turnSteps == 1 ? "Changed the prototype" : "Changed the prototype in \(turnSteps) steps",
                     changes: Changes(
