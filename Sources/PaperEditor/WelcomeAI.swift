@@ -72,6 +72,54 @@ struct WelcomeAIStatus: Equatable {
         return WelcomeAIStatus(readyProviders: ready, localModels: localModels, openRouterModels: openRouterModels, preferredModel: chosen)
     }
 
+    /// The model the dock should show in place of `selected`: itself while its provider is
+    /// ready and its menu still offers it, else what the chat would move it to. OpenAI and
+    /// Gemini follow `AssistantSettings.offered`, as the chat does (`followSettings`), so an id
+    /// their program stopped listing moves to one it lists instead of being swapped unseen
+    /// once the chat opens.
+    func validated(_ selected: AssistantSession.Model, defaults: UserDefaults = .standard) -> AssistantSession.Model {
+        guard isAvailable else { return selected }
+        guard readyProviders.contains(selected.provider) else { return preferredModel }
+        switch selected.provider {
+        case .claude: return selected
+        case .openAI, .gemini: return AssistantSettings.offered(selected, defaults)
+        case .openRouter, .local: return models(for: selected.provider).contains(selected) ? selected : preferredModel
+        }
+    }
+
+    /// Asks the program of each provider on an account whether it can answer, all at once,
+    /// and hands each answer to `publish` as it comes: a slow program (agy's session can take
+    /// many seconds) holds back only its own provider. Once the task is cancelled nothing
+    /// more is published.
+    static func probeAccounts(
+        _ providers: Set<AssistantProvider>,
+        probe: @escaping @Sendable @MainActor (AssistantProvider) async -> Bool = { await probeAccount($0) },
+        publish: (AssistantProvider, Bool) -> Void
+    ) async {
+        await withTaskGroup(of: (AssistantProvider, Bool).self) { group in
+            for provider in providers {
+                group.addTask { (provider, await probe(provider)) }
+            }
+            while let answer = await group.next() {
+                guard !Task.isCancelled else {
+                    group.cancelAll()
+                    return
+                }
+                publish(answer.0, answer.1)
+            }
+        }
+    }
+
+    /// Whether a provider's program on this Mac can answer on its account.
+    static func probeAccount(_ provider: AssistantProvider) async -> Bool {
+        switch provider {
+        case .claude: await probeClaudeAccount()
+        case .openAI: await probeCodexAccount()
+        case .gemini: await probeAntigravity()
+        case .openRouter, .local: false
+        }
+    }
+
     /// Whether this Mac is signed in to a Claude account the agent can answer on, with a Node
     /// runtime for `ProcessTransport`. Asks Claude Code itself (`claude auth status`) off the
     /// main thread: files such as `~/.claude.json` stay behind after signing out, so they
@@ -141,16 +189,35 @@ struct WelcomeAIStatus: Equatable {
     /// a session (installed and signed in; `agy` has no command that says so), which also
     /// keeps the models it offers for the menu (`AntigravityTransport.refreshModels`). agy
     /// saves every session it opens, even an empty one, so a session opened in the last hour
-    /// counts without opening another.
+    /// counts without opening another, while `agy` can still be found (a line that finds it
+    /// signed out or gone forgets that hour: `AntigravityTransport.forgetReady`). Settings and
+    /// Welcome may ask at once: a second caller waits on the session the first opened.
     static func probeAntigravity(
         defaults: UserDefaults = .standard,
         now: Date = Date(),
-        refresh: @MainActor (UserDefaults) async -> Bool = { await AntigravityTransport.refreshModels(defaults: $0) }
+        find: @MainActor () async -> URL? = { await ProcessTransport.findProgram("agy") },
+        refresh: @escaping @MainActor (UserDefaults) async -> Bool = { await AntigravityTransport.refreshModels(defaults: $0) }
     ) async -> Bool {
+        let key = ObjectIdentifier(defaults)
+        if let running = antigravityProbes[key] { return await running.value }
         let refreshed = defaults.double(forKey: AntigravityTransport.refreshedKey)
-        if refreshed > 0, now.timeIntervalSince1970 - refreshed < 3600, refreshed <= now.timeIntervalSince1970 { return true }
-        return await refresh(defaults)
+        if refreshed > 0, now.timeIntervalSince1970 - refreshed < 3600, refreshed <= now.timeIntervalSince1970 {
+            if await find() != nil { return true }
+            AntigravityTransport.forgetReady(in: defaults)
+            return false
+        }
+        // Nothing is awaited between the check above and this, so no second session starts;
+        // only the caller that started the probe takes it away.
+        let task = Task { @MainActor in await refresh(defaults) }
+        antigravityProbes[key] = task
+        let ready = await task.value
+        antigravityProbes[key] = nil
+        return ready
     }
+
+    /// The Antigravity probes under way, by the defaults they keep the models in (Settings
+    /// and Welcome share `.standard`), which later callers wait on.
+    private static var antigravityProbes: [ObjectIdentifier: Task<Bool, Never>] = [:]
 
     /// What a program printed and how it ended, or nil when it could not start or took over
     /// five seconds. With `withErrors`, its error stream is read with its output.

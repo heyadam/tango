@@ -421,6 +421,24 @@ struct AntigravityTransportTests {
         #expect((prompt["prompt"] as? [[String: Any]])?.first?["text"] as? String == "Hello")
     }
 
+    @Test func aStoppedTurnWhoseSettingTimedOutEndsTheLine() async throws {
+        // Stop pressed while the thinking level is being set, and agy never answers that.
+        let harness = Harness(setupTimeout: 0.2)
+        defer { harness.finish() }
+        try await harness.open(options: Self.agyOptions)
+        harness.transport.send(["type": "effort", "effort": "low"])
+        harness.transport.send(["type": "user", "text": "Hi"])
+        _ = await harness.line.request("session/set_config_option")
+        harness.transport.send(["type": "interrupt"])
+        // One done, no error for a turn the person stopped, and the line ends, so the next
+        // message opens a new one instead of failing on the old.
+        #expect(await eventually(within: 30) { !harness.closed.isEmpty })
+        #expect(harness.types().filter { $0 != "model" } == ["done"])
+        #expect(harness.closed == [nil])
+        #expect(harness.line.stopped)
+        #expect(!harness.line.sent.contains { $0["method"] as? String == "session/prompt" })
+    }
+
     @Test func aSilentProgramIsGivenUp() async throws {
         // No answer to initialize.
         let hello = Harness(setupTimeout: 0.2)
@@ -574,14 +592,91 @@ struct AntigravityTransportTests {
         defer { defaults.removePersistentDomain(forName: suite) }
         var asked = 0
         let now = Date(timeIntervalSince1970: 1_000_000)
-        #expect(await WelcomeAIStatus.probeAntigravity(defaults: defaults, now: now) { _ in asked += 1; return false } == false)
+        let agy: @MainActor () async -> URL? = { URL(fileURLWithPath: "/usr/local/bin/agy") }
+        #expect(await WelcomeAIStatus.probeAntigravity(defaults: defaults, now: now, find: agy) { _ in asked += 1; return false } == false)
         #expect(asked == 1)
         defaults.set(now.timeIntervalSince1970 - 600, forKey: AntigravityTransport.refreshedKey)
-        #expect(await WelcomeAIStatus.probeAntigravity(defaults: defaults, now: now) { _ in asked += 1; return false })
+        #expect(await WelcomeAIStatus.probeAntigravity(defaults: defaults, now: now, find: agy) { _ in asked += 1; return false })
         #expect(asked == 1)
         defaults.set(now.timeIntervalSince1970 - 4000, forKey: AntigravityTransport.refreshedKey)
-        #expect(await WelcomeAIStatus.probeAntigravity(defaults: defaults, now: now) { _ in asked += 1; return true })
+        #expect(await WelcomeAIStatus.probeAntigravity(defaults: defaults, now: now, find: agy) { _ in asked += 1; return true })
         #expect(asked == 2)
+
+        // The hour counts only while agy can still be found: gone, it is forgotten.
+        defaults.set(now.timeIntervalSince1970 - 600, forKey: AntigravityTransport.refreshedKey)
+        #expect(await WelcomeAIStatus.probeAntigravity(defaults: defaults, now: now, find: { nil }) { _ in asked += 1; return true } == false)
+        #expect(asked == 2)
+        #expect(defaults.object(forKey: AntigravityTransport.refreshedKey) == nil)
+    }
+
+    @Test func settingsAndWelcomeShareOneProbe() async {
+        let suite = "AntigravityTransportTests.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        final class Gate { var asked = 0; var open = false }
+        let gate = Gate()
+        let refresh: @MainActor (UserDefaults) async -> Bool = { _ in
+            gate.asked += 1
+            while !gate.open { try? await Task.sleep(for: .milliseconds(2)) }
+            return true
+        }
+        let agy: @MainActor () async -> URL? = { URL(fileURLWithPath: "/usr/local/bin/agy") }
+        let first = Task { await WelcomeAIStatus.probeAntigravity(defaults: defaults, find: agy, refresh: refresh) }
+        #expect(await eventually(within: 30) { gate.asked == 1 })
+        // Asked while the first is still opening its session: it waits on that one.
+        let second = Task { await WelcomeAIStatus.probeAntigravity(defaults: defaults, find: agy, refresh: refresh) }
+        try? await Task.sleep(for: .milliseconds(50))
+        gate.open = true
+        #expect(await first.value)
+        #expect(await second.value)
+        #expect(gate.asked == 1)
+        // Once it has ended, the next probe opens its own.
+        #expect(await WelcomeAIStatus.probeAntigravity(defaults: defaults, find: agy, refresh: refresh))
+        #expect(gate.asked == 2)
+    }
+
+    @Test func signedOutOrGoneForgetsTheReadyHour() async throws {
+        // A chat whose session agy refuses for want of a sign-in.
+        let chat = Harness()
+        defer { chat.finish() }
+        chat.defaults.set(Date().timeIntervalSince1970, forKey: AntigravityTransport.refreshedKey)
+        try await chat.start()
+        chat.transport.send(["type": "start", "systemPrompt": "x"])
+        await chat.line.refuse("session/new", code: -32000, message: "Authentication required")
+        #expect(await eventually(within: 30) { !chat.closed.isEmpty })
+        #expect(chat.defaults.object(forKey: AntigravityTransport.refreshedKey) == nil)
+
+        // Another refusal leaves it.
+        let other = Harness()
+        defer { other.finish() }
+        other.defaults.set(Date().timeIntervalSince1970, forKey: AntigravityTransport.refreshedKey)
+        try await other.start()
+        other.transport.send(["type": "start", "systemPrompt": "x"])
+        await other.line.refuse("session/new", code: -32000, message: "Quota exhausted for this project")
+        #expect(await eventually(within: 30) { !other.closed.isEmpty })
+        #expect(other.defaults.object(forKey: AntigravityTransport.refreshedKey) != nil)
+
+        // A listing signed out.
+        let listing = Harness()
+        defer { listing.finish() }
+        listing.defaults.set(Date().timeIntervalSince1970, forKey: AntigravityTransport.refreshedKey)
+        let refusing = Task { await listing.transport.listModels() }
+        await listing.line.answer("initialize", ["protocolVersion": 1])
+        await listing.line.refuse("session/new", code: -32000, message: "Authentication required")
+        #expect(await refusing.value == false)
+        #expect(listing.defaults.object(forKey: AntigravityTransport.refreshedKey) == nil)
+
+        // agy gone, for a chat and for a listing.
+        let suite = "AntigravityTransportTests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let missing = AntigravityTransport(line: FakeLine(), findProgram: { nil }, makeFolder: { URL(fileURLWithPath: "/nonexistent") }, defaults: defaults)
+        defaults.set(Date().timeIntervalSince1970, forKey: AntigravityTransport.refreshedKey)
+        await #expect(throws: AssistantSetupError.self) { try await missing.start { _ in } }
+        #expect(defaults.object(forKey: AntigravityTransport.refreshedKey) == nil)
+        defaults.set(Date().timeIntervalSince1970, forKey: AntigravityTransport.refreshedKey)
+        #expect(await missing.listModels() == false)
+        #expect(defaults.object(forKey: AntigravityTransport.refreshedKey) == nil)
     }
 
     @Test func theProgramsNamesAreMatched() {

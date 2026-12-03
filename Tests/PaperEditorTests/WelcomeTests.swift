@@ -165,6 +165,63 @@ struct WelcomeTests {
         #expect(status.preferredModel == AssistantSession.Model.openAI[0])
     }
 
+    /// The dock's model is checked again once the probes have run: an id agy no longer lists
+    /// moves to one it does, as the chat itself would move it.
+    @MainActor @Test func theDocksModelIsOneTheMenuOffers() throws {
+        let suite = "WelcomeTests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        defaults.set(true, forKey: AssistantSettings.geminiUsesAccountKey)
+        let status = WelcomeAIStatus.resolve(
+            hasKey: { _ in false }, usesAccount: { $0 == .gemini || $0 == .claude }, accountReady: [.gemini],
+            localModels: ["llama3"], rememberedModel: .opus, defaults: defaults
+        )
+        #expect(status.readyProviders == [.gemini, .local])
+        // agy has not listed any yet: every id stands, as for the chat.
+        let argon = AssistantSession.Model(.gemini, "gemini-4-argon")
+        #expect(status.validated(argon, defaults: defaults) == argon)
+        // It has: one it lists stays, one it does not gives way to the first it does.
+        defaults.set("gemini-4-neon\ngemini-4-carbon", forKey: AssistantSettings.antigravityModelsKey)
+        #expect(status.validated(argon, defaults: defaults) == AssistantSession.Model(.gemini, "gemini-4-neon"))
+        let carbon = AssistantSession.Model(.gemini, "gemini-4-carbon")
+        #expect(status.validated(carbon, defaults: defaults) == carbon)
+        // A provider not ready, or a local model not listed, takes the preferred one.
+        #expect(status.validated(.sonnet, defaults: defaults) == status.preferredModel)
+        #expect(status.validated(AssistantSession.Model(.local, "gone"), defaults: defaults) == status.preferredModel)
+        #expect(status.validated(AssistantSession.Model(.local, "llama3"), defaults: defaults) == AssistantSession.Model(.local, "llama3"))
+    }
+
+    /// Each provider's probe is shown as it answers: a slow agy holds back only Gemini.
+    @MainActor @Test func eachProbeIsPublishedAsItAnswers() async {
+        final class Gate { var open = false; var published: [(AssistantProvider, Bool)] = [] }
+        let gate = Gate()
+        let probe: @MainActor (AssistantProvider) async -> Bool = { provider in
+            if provider == .gemini { while !gate.open { try? await Task.sleep(for: .milliseconds(2)) } }
+            return provider != .openAI
+        }
+        let run = Task { await WelcomeAIStatus.probeAccounts([.claude, .openAI, .gemini], probe: probe) { gate.published.append(($0, $1)) } }
+        #expect(await eventually(within: 30) { gate.published.count == 2 })
+        #expect(Set(gate.published.map(\.0)) == [.claude, .openAI])
+        #expect(gate.published.first { $0.0 == .claude }?.1 == true)
+        #expect(gate.published.first { $0.0 == .openAI }?.1 == false)
+        gate.open = true
+        await run.value
+        #expect(gate.published.count == 3 && gate.published.last?.0 == .gemini && gate.published.last?.1 == true)
+
+        // A run cancelled (the settings changed) publishes nothing more.
+        let stale = Gate()
+        let slow: @MainActor (AssistantProvider) async -> Bool = { _ in
+            while !stale.open { try? await Task.sleep(for: .milliseconds(2)) }
+            return true
+        }
+        let cancelled = Task { await WelcomeAIStatus.probeAccounts([.gemini], probe: slow) { stale.published.append(($0, $1)) } }
+        try? await Task.sleep(for: .milliseconds(20))
+        cancelled.cancel()
+        stale.open = true
+        await cancelled.value
+        #expect(stale.published.isEmpty)
+    }
+
     @Test func codexSignInIsWhatLoginStatusSays() {
         #expect(WelcomeAIStatus.isSignedIn(codexStatus: "Logged in using ChatGPT\n", exitCode: 0))
         #expect(WelcomeAIStatus.isSignedIn(codexStatus: "WARNING: something\nLogged in using ChatGPT\n", exitCode: 0))

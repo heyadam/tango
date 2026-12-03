@@ -129,7 +129,10 @@ public final class AntigravityTransport: AssistantTransport {
     // MARK: Starting
 
     public func start(progress: @escaping (String) -> Void) async throws {
-        guard let program = await findProgram() else { throw AssistantSetupError(message: Self.notFound) }
+        guard let program = await findProgram() else {
+            Self.forgetReady(in: defaults)
+            throw AssistantSetupError(message: Self.notFound)
+        }
         guard !stoppedOnPurpose else { throw CancellationError() }
         do {
             let folder = try makeFolder()
@@ -151,7 +154,7 @@ public final class AntigravityTransport: AssistantTransport {
         } catch {
             close()
             if error is CancellationError { throw error }
-            throw AssistantSetupError(message: Self.words(for: error))
+            throw AssistantSetupError(message: words(for: error))
         }
         initialized = true
         pump()
@@ -320,7 +323,7 @@ public final class AntigravityTransport: AssistantTransport {
             await applyEffort()
             if gaveUp { throw JSONRPCError(code: 0, message: Self.silent) }
         } catch {
-            sessionFailed(Self.words(for: error))
+            sessionFailed(words(for: error))
         }
     }
 
@@ -395,10 +398,13 @@ public final class AntigravityTransport: AssistantTransport {
             guard let self else { return }
             await self.applyEffort()
             // Stopped before it went (Stop pressed while the session was being made, or while
-            // the thinking level was set): nothing is sent, and the turn simply ends.
+            // the thinking level was set): nothing is sent, and the turn simply ends. Should
+            // that setting have timed out, the line is given up too, saying nothing more, so
+            // the next message starts a new one.
             self.unsent.remove(turn)
             guard self.stoppedUnsent.remove(turn) == nil, !self.closed else {
                 self.emit(["type": "done"])
+                if self.gaveUp { self.endLine() }
                 return
             }
             if self.gaveUp {
@@ -413,7 +419,7 @@ public final class AntigravityTransport: AssistantTransport {
                     self.emit(["type": "error", "message": problem])
                 }
             } catch {
-                self.emit(["type": "error", "message": Self.words(for: error)])
+                self.emit(["type": "error", "message": self.words(for: error)])
             }
             self.announced.removeAll()
             self.emit(["type": "done"])
@@ -644,7 +650,7 @@ public final class AntigravityTransport: AssistantTransport {
     private func lineClosed(status: Int32, detail: String) {
         closed = true
         let failed = status != 0 && !stoppedOnPurpose && !endedOnPurpose
-        let problem = failed ? Self.words(for: detail.isEmpty ? "The agent stopped (code \(status))." : detail) : nil
+        let problem = failed ? words(for: detail.isEmpty ? "The agent stopped (code \(status))." : detail) : nil
         peer.close(problem ?? "Antigravity stopped.")
         close()
         onClose?(problem)
@@ -671,12 +677,33 @@ public final class AntigravityTransport: AssistantTransport {
         isSignedOut(text) ? signedOut : text
     }
 
+    /// The words for a problem, forgetting that agy was found ready when it says it is signed
+    /// out, so the next probe asks it again.
+    private func words(for error: Error) -> String {
+        if Self.isSignedOut(error) { Self.forgetReady(in: defaults) }
+        return Self.words(for: error)
+    }
+
+    private func words(for text: String) -> String {
+        if Self.isSignedOut(text) { Self.forgetReady(in: defaults) }
+        return Self.words(for: text)
+    }
+
+    /// Forgets when a session last opened (`refreshedKey`): agy was found signed out or gone,
+    /// so Welcome's probe (`WelcomeAIStatus.probeAntigravity`) asks it again.
+    static func forgetReady(in defaults: UserDefaults) {
+        defaults.removeObject(forKey: refreshedKey)
+    }
+
     // MARK: The models, before any chat
 
     /// Opens a session with nothing in it, keeps the models it offers for the menu, and ends.
     /// Nothing is sent to a model. True when a session opened (agy is installed and signed in).
     func listModels() async -> Bool {
-        guard let program = await findProgram() else { return false }
+        guard let program = await findProgram() else {
+            Self.forgetReady(in: defaults)
+            return false
+        }
         defer { stop() }
         do {
             let folder = try makeFolder()
@@ -687,11 +714,16 @@ public final class AntigravityTransport: AssistantTransport {
             )
             _ = try await setupRequest("initialize", Self.initializeParams)
             let answer = try await setupRequest("session/new", ["cwd": folder.path, "mcpServers": [[String: Any]]()])
-            guard answer["sessionId"] is String else { return false }
+            guard answer["sessionId"] is String else {
+                Self.forgetReady(in: defaults)
+                return false
+            }
             Self.keepModels(of: answer["configOptions"] as? [[String: Any]] ?? [], in: defaults)
             defaults.set(Date().timeIntervalSince1970, forKey: Self.refreshedKey)
             return true
         } catch {
+            // Not ready, whatever the reason: the next probe asks again.
+            Self.forgetReady(in: defaults)
             return false
         }
     }
