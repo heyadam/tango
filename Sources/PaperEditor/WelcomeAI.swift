@@ -134,12 +134,19 @@ struct WelcomeAIStatus: Equatable {
         return text.split(whereSeparator: \.isNewline).contains { $0.trimmingCharacters(in: .whitespaces).hasPrefix("Logged in") }
     }
 
-    /// Whether Gemini can answer through Antigravity on this Mac: ready when its `agy` is
-    /// found. Antigravity has no command that says whether it is signed in (it signs in when
-    /// `agy` is first run, and keeps the session in the keyring), so a signed-out `agy` is
-    /// only found out when the agent first answers.
-    static func probeAntigravity() async -> Bool {
-        await ProcessTransport.findProgram("agy") != nil
+    /// Whether Gemini can answer through Antigravity on this Mac: ready when its `agy` opened
+    /// a session (installed and signed in; `agy` has no command that says so), which also
+    /// keeps the models it offers for the menu (`AntigravityTransport.refreshModels`). agy
+    /// saves every session it opens, even an empty one, so a session opened in the last hour
+    /// counts without opening another.
+    static func probeAntigravity(
+        defaults: UserDefaults = .standard,
+        now: Date = Date(),
+        refresh: @MainActor (UserDefaults) async -> Bool = { await AntigravityTransport.refreshModels(defaults: $0) }
+    ) async -> Bool {
+        let refreshed = defaults.double(forKey: AntigravityTransport.refreshedKey)
+        if refreshed > 0, now.timeIntervalSince1970 - refreshed < 3600, refreshed <= now.timeIntervalSince1970 { return true }
+        return await refresh(defaults)
     }
 
     /// What a program printed and how it ended, or nil when it could not start or took over
