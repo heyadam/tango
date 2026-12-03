@@ -104,15 +104,18 @@ struct WelcomeView: View {
         Set(AssistantProvider.allCases.filter(usesAccount))
     }
 
-    /// Asks the program of each provider on an account whether it can answer, off the main thread.
+    /// Asks the program of each provider on an account whether it can answer, all at once,
+    /// showing each as it is found ready. A provider no longer on an account goes at once; one
+    /// still on it keeps what it was found until its program answers again.
     private func probeAccounts(_ providers: Set<AssistantProvider>) async {
-        var ready: Set<AssistantProvider> = []
-        if providers.contains(.claude), await WelcomeAIStatus.probeClaudeAccount() { ready.insert(.claude) }
-        if providers.contains(.openAI), await WelcomeAIStatus.probeCodexAccount() { ready.insert(.openAI) }
-        if providers.contains(.gemini), await WelcomeAIStatus.probeAntigravity() { ready.insert(.gemini) }
-        guard !Task.isCancelled else { return }
-        accountReady = ready
+        accountReady.formIntersection(providers)
         syncSelectedModel()
+        await WelcomeAIStatus.probeAccounts(providers) { provider, ready in
+            // A run the settings have moved on from says nothing (it is cancelled, too).
+            guard accountProviders.contains(provider) else { return }
+            if ready { accountReady.insert(provider) } else { accountReady.remove(provider) }
+            syncSelectedModel()
+        }
     }
 
     private var filteredItems: [GalleryItem] { browseMode.items }
@@ -460,13 +463,9 @@ struct WelcomeView: View {
     }
 
     private func syncSelectedModel() {
-        let status = aiStatus
-        guard status.isAvailable else { return }
-        if !status.readyProviders.contains(selectedModel.provider)
-            || (selectedModel.provider == .local && !status.localModels.contains(selectedModel.rawValue))
-            || (selectedModel.provider == .openRouter && !status.openRouterModels.contains(selectedModel.rawValue)) {
-            selectedModel = status.preferredModel
-        }
+        // Run after each probe too: Antigravity's refreshes the models agy lists.
+        let validated = aiStatus.validated(selectedModel)
+        if validated != selectedModel { selectedModel = validated }
     }
 
     private func newPrototype() {
