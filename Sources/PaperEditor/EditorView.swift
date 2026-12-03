@@ -321,8 +321,8 @@ public struct EditorView: View {
             (store.scope.flatMap { store.fullDocument.component($0) }.map { ["Editing \($0.name)"] } ?? [])
                 + (store.openView != nil ? [store.openPath.map(\.name).joined(separator: " › ")] : [])
         ).joined(separator: ": "))
-        // Window toolbar: view mode switcher (Design | Agent) anchored in the principal island
-        // alongside playback controls; mode-specific editing tools adapt cleanly around it.
+        // Window toolbar: the view mode switcher (IDE | Agents) sits at the trailing edge, just
+        // before the right sidebar's button; mode-specific editing tools sit in the principal island.
         .toolbar {
             // Going back out of a component is always available in both modes.
             if store.scope != nil, store.openView == nil {
@@ -347,30 +347,6 @@ public struct EditorView: View {
                     .help("Start another chat (Option-Command-N). The document keeps every change.")
                 }
             }
-            ToolbarItem(placement: .principal) {
-                Picker("View Mode", selection: Binding(
-                    get: { store.viewMode },
-                    set: { store.setViewMode($0) }
-                )) {
-                    Text("Design").tag(EditorViewMode.design)
-                    Text("Agent").tag(EditorViewMode.agent)
-                }
-                .pickerStyle(.segmented)
-                .overlay(alignment: .topTrailing) {
-                    if store.viewMode == .design, assistant.working > 0 || assistant.hasAnyUnseenAnswer {
-                        Circle()
-                            .fill(Color.accentColor)
-                            .frame(width: 6, height: 6)
-                            .offset(x: -3, y: 3)
-                            .allowsHitTesting(false)
-                    }
-                }
-                .disabled(!store.canSwitchViewMode)
-                .help(store.canSwitchViewMode
-                    ? "Switch between Design mode (Option-Command-1) and Agent mode (Option-Command-2)"
-                    : "Finish recording to switch modes: the movie keeps the Viewer where it began")
-            }
-            ToolbarSpacer(.fixed, placement: .principal)
             if store.viewMode == .design {
                 if store.showsCanvas {
                     ToolbarItem(placement: .principal) {
@@ -437,6 +413,30 @@ public struct EditorView: View {
                 .help("Restart the prototype in the Viewer (Command-R)")
                 DeviceLinkButton(link: .shared)
             }
+            ToolbarItem(placement: .primaryAction) {
+                Picker("View Mode", selection: Binding(
+                    get: { store.viewMode },
+                    set: { store.setViewMode($0) }
+                )) {
+                    Text("IDE").tag(EditorViewMode.design)
+                    Text("Agents").tag(EditorViewMode.agent)
+                }
+                .pickerStyle(.segmented)
+                .overlay(alignment: .topTrailing) {
+                    if store.viewMode == .design, assistant.working > 0 || assistant.hasAnyUnseenAnswer {
+                        Circle()
+                            .fill(Color.accentColor)
+                            .frame(width: 6, height: 6)
+                            .offset(x: -3, y: 3)
+                            .allowsHitTesting(false)
+                    }
+                }
+                .disabled(!store.canSwitchViewMode)
+                .help(store.canSwitchViewMode
+                    ? "Switch between IDE (Option-Command-1) and Agents (Option-Command-2)"
+                    : "Finish recording to switch modes: the movie keeps the Viewer where it began")
+            }
+            ToolbarSpacer(.fixed, placement: .primaryAction)
             if store.viewMode == .design {
                 ToolbarItem(placement: .primaryAction) {
                     Toggle("Inspector", systemImage: "sidebar.trailing", isOn: $store.showsInspector)
