@@ -35,9 +35,9 @@ import Testing
         #expect(await AccountCheck.check(.claude, probes: probes) == .signedOut(.claude))
         // Timed out, or words not known here: nothing is said of the sign-in.
         probes.claudeAuthStatus = { _ in nil }
-        #expect(await AccountCheck.check(.claude, probes: probes) == .unknown(.claude))
+        #expect(await AccountCheck.check(.claude, probes: probes) == .unknown(.claude, timedOut: true))
         probes.claudeAuthStatus = { _ in Data("Error: something".utf8) }
-        #expect(await AccountCheck.check(.claude, probes: probes) == .unknown(.claude))
+        #expect(await AccountCheck.check(.claude, probes: probes) == .unknown(.claude, timedOut: false))
         probes.claudeProgram = { nil }
         #expect(await AccountCheck.check(.claude, probes: probes) == .missing(.claude))
         probes.environment = ["CLAUDE_CODE_OAUTH_TOKEN": "token"]
@@ -57,9 +57,9 @@ import Testing
         #expect(await AccountCheck.check(.openAI, probes: probes) == .otherLogin(.openAI))
         // Failed (Node missing for an npm Codex, a crash) or timed out.
         probes.codexStatus = { _ in (Data("env: node: No such file or directory\n".utf8), 127) }
-        #expect(await AccountCheck.check(.openAI, probes: probes) == .unknown(.openAI))
+        #expect(await AccountCheck.check(.openAI, probes: probes) == .unknown(.openAI, timedOut: false))
         probes.codexStatus = { _ in nil }
-        #expect(await AccountCheck.check(.openAI, probes: probes) == .unknown(.openAI))
+        #expect(await AccountCheck.check(.openAI, probes: probes) == .unknown(.openAI, timedOut: true))
         probes.findProgram = { _ in nil }
         #expect(await AccountCheck.check(.openAI, probes: probes) == .missing(.openAI))
     }
@@ -70,7 +70,7 @@ import Testing
         defer { defaults.removePersistentDomain(forName: suite) }
         let agy: @MainActor () async -> URL? = { URL(fileURLWithPath: "/usr/local/bin/agy") }
         let answers: [(AntigravityTransport.SessionCheck, AccountCheck)] = [
-            (.opened, .signedIn), (.signedOut, .signedOut(.gemini)), (.missing, .missing(.gemini)), (.failed, .unknown(.gemini)),
+            (.opened, .signedIn), (.signedOut, .signedOut(.gemini)), (.missing, .missing(.gemini)), (.failed, .unknown(.gemini, timedOut: false)),
         ]
         for (session, check) in answers {
             defaults.removeObject(forKey: AntigravityTransport.refreshedKey)
@@ -117,15 +117,21 @@ import Testing
             #expect(AccountCheck.signedOut(provider).fix?.command == nil)
             #expect(AccountCheck.signedOut(provider).status == nil)
             #expect(AccountCheck.missing(provider).fix?.command != nil)
-            #expect(AccountCheck.unknown(provider).fix?.signIn == nil)
-            #expect(AccountCheck.unknown(provider).fix?.command == nil)
+            // Timed out, checking again may do; failed, it says what to run to see why.
+            #expect(AccountCheck.unknown(provider, timedOut: true).fix?.signIn == nil)
+            #expect(AccountCheck.unknown(provider, timedOut: true).fix?.command == nil)
+            #expect(AccountCheck.unknown(provider, timedOut: true).fix?.detail.contains("in time") == true)
+            #expect(AccountCheck.unknown(provider, timedOut: false).fix?.command == AssistantSession.statusCommand(for: provider))
+            #expect(AccountCheck.unknown(provider, timedOut: false).fix?.detail.contains("in time") == false)
         }
         #expect(AccountCheck.otherLogin(.openAI).fix?.signIn == .openAI)
         #expect(AccountCheck.missing(.claude).fix?.command == "curl -fsSL https://claude.ai/install.sh | bash")
         #expect(AccountCheck.missing(.openAI).fix?.command == "npm install -g @openai/codex")
         #expect(AccountCheck.missing(.gemini).fix?.command == "curl -fsSL https://antigravity.google/cli/install.sh | bash")
         #expect(AccountCheck.missingNode.fix?.link?.url.absoluteString == "https://nodejs.org")
-        #expect(AccountCheck.unknown(.gemini).fix?.title == "Couldn't check Antigravity")
+        #expect(AccountCheck.unknown(.gemini, timedOut: true).fix?.title == "Couldn't check Antigravity")
+        #expect(AssistantSession.statusCommand(for: .claude) == "claude auth status")
+        #expect(AssistantSession.statusCommand(for: .openAI) == "codex login status")
     }
 
     @Test func theWarningNamesOnlyTheProgramsInUse() {

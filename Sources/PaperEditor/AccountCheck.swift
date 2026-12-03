@@ -19,9 +19,10 @@ enum AccountCheck: Equatable, Sendable {
     case missing(AssistantProvider)
     /// Node.js is not on this Mac, which the Claude agent runs on.
     case missingNode
-    /// Its program did not say: it took too long, failed, or answered in words not known
-    /// here. Nothing is known about the sign-in, so nothing is said of it.
-    case unknown(AssistantProvider)
+    /// Its program did not say, so nothing is said of the sign-in: it took too long
+    /// (`timedOut`, which checking again may clear), or it failed or answered in words not
+    /// known here, which it will likely do again.
+    case unknown(AssistantProvider, timedOut: Bool)
 
     var isReady: Bool { self == .signedIn || self == .readyRecently }
 
@@ -64,8 +65,14 @@ enum AccountCheck: Equatable, Sendable {
             return AccountFix(title: "\(Self.program(provider)) not found", detail: "Install it in Terminal, then sign in.", command: "curl -fsSL https://antigravity.google/cli/install.sh | bash")
         case .missingNode:
             return AccountFix(title: "Node.js not found", detail: "The agent runs on Node.js 18 or later.", link: ("Download Node.js", URL(string: "https://nodejs.org")!))
-        case let .unknown(provider):
+        case let .unknown(provider, timedOut: true):
             return AccountFix(title: "Couldn't check \(Self.program(provider))", detail: "It didn't answer in time. Check again in a moment.")
+        case let .unknown(provider, timedOut: false):
+            return AccountFix(
+                title: "Couldn't check \(Self.program(provider))",
+                detail: "It didn't say whether it's signed in. Run this in Terminal to see what's wrong.",
+                command: AssistantSession.statusCommand(for: provider)
+            )
         }
     }
 
@@ -82,24 +89,24 @@ enum AccountCheck: Equatable, Sendable {
             // The agent runs Claude Code through Node, signed in or not.
             guard await probes.findNode() != nil else { return .missingNode }
             if let token = probes.environment["CLAUDE_CODE_OAUTH_TOKEN"], !token.isEmpty { return .signedIn }
-            guard let claude = probes.claudeProgram() else { return .missing(.claude) }
-            guard let status = await probes.claudeAuthStatus(claude) else { return .unknown(.claude) }
+            guard let claude = await probes.claudeProgram() else { return .missing(.claude) }
+            guard let status = await probes.claudeAuthStatus(claude) else { return .unknown(.claude, timedOut: true) }
             return reading(claudeStatus: status)
         case .openAI:
             guard let codex = await probes.findProgram("codex") else { return .missing(.openAI) }
-            guard let status = await probes.codexStatus(codex) else { return .unknown(.openAI) }
+            guard let status = await probes.codexStatus(codex) else { return .unknown(.openAI, timedOut: true) }
             return reading(codexStatus: String(decoding: status.output, as: UTF8.self), exitCode: status.exitCode)
         case .gemini:
             return await probes.antigravity()
         case .openRouter, .local:
-            return .unknown(provider)
+            return .unknown(provider, timedOut: false)
         }
     }
 
     /// Reads `claude auth status`'s JSON: `"loggedIn"` true or false, anything else unknown.
     static func reading(claudeStatus data: Data) -> AccountCheck {
         guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let loggedIn = object["loggedIn"] as? Bool else { return .unknown(.claude) }
+              let loggedIn = object["loggedIn"] as? Bool else { return .unknown(.claude, timedOut: false) }
         return loggedIn ? .signedIn : .signedOut(.claude)
     }
 
@@ -111,12 +118,12 @@ enum AccountCheck: Equatable, Sendable {
     static func reading(codexStatus text: String, exitCode: Int32) -> AccountCheck {
         let lines = text.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }
         if lines.contains(where: { $0.lowercased().hasPrefix("not logged in") }) { return .signedOut(.openAI) }
-        guard exitCode == 0 else { return .unknown(.openAI) }
+        guard exitCode == 0 else { return .unknown(.openAI, timedOut: false) }
         if lines.contains(where: { $0.hasPrefix("Logged in using ChatGPT") }) { return .signedIn }
         if lines.contains(where: { $0.hasPrefix("Logged in using") || $0.hasPrefix("API key configured") }) {
             return .otherLogin(.openAI)
         }
-        return .unknown(.openAI)
+        return .unknown(.openAI, timedOut: false)
     }
 }
 
@@ -136,7 +143,7 @@ struct AccountFix {
 struct AccountProbes {
     var environment: [String: String]
     var findNode: () async -> URL?
-    var claudeProgram: () -> URL?
+    var claudeProgram: () async -> URL?
     var claudeAuthStatus: (URL) async -> Data?
     var findProgram: (String) async -> URL?
     var codexStatus: (URL) async -> (output: Data, exitCode: Int32)?
@@ -146,8 +153,12 @@ struct AccountProbes {
         AccountProbes(
             environment: ProcessInfo.processInfo.environment,
             findNode: { try? await ProcessTransport.findNode() },
-            claudeProgram: { WelcomeAIStatus.claudeProgram(home: FileManager.default.homeDirectoryForCurrentUser) },
-            claudeAuthStatus: { await WelcomeAIStatus.statusOutput(of: $0, ["auth", "status"])?.output },
+            claudeProgram: { await WelcomeAIStatus.findClaude() },
+            claudeAuthStatus: { claude in
+                // Installed with npm, Claude Code is a script Node runs, as Codex can be.
+                let environment = ProcessTransport.programEnvironment(claude, node: try? await ProcessTransport.findNode())
+                return await WelcomeAIStatus.statusOutput(of: claude, ["auth", "status"], environment: environment)?.output
+            },
             findProgram: { await ProcessTransport.findProgram($0) },
             codexStatus: { codex in
                 // Installed with npm, Codex is a script Node runs: Node's folder goes on its PATH.

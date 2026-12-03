@@ -1621,6 +1621,17 @@ public final class AssistantSession: Identifiable {
         }
     }
 
+    /// What to run in Terminal to see what a provider's program says of its sign-in, when
+    /// Tango could not tell. agy has no such command: started with nothing, it asks how to
+    /// sign in.
+    static func statusCommand(for provider: AssistantProvider) -> String {
+        switch provider {
+        case .openAI: "codex login status"
+        case .gemini: "agy"
+        default: "claude auth status"
+        }
+    }
+
     /// Opens Terminal on the sign-in of the program the model's provider answers through
     /// (Claude Code, Codex or Antigravity), which finishes in the browser.
     public func signIn() {
@@ -1645,24 +1656,23 @@ public final class AssistantSession: Identifiable {
         }
     }
 
-    /// What Terminal runs to sign a provider's program in, found as the chat finds it: Claude
-    /// Code the agent's SDK installed, else one the person installed (`claudeProgram`), and
-    /// Codex or `agy` on the PATH or where their installers put them. Nil when the program is
-    /// not on this Mac. Settings' Sign In button runs the same.
+    /// What Terminal runs to sign a provider's program in, found as Settings' check finds it:
+    /// Claude Code the agent's SDK installed or the person did (`WelcomeAIStatus.findClaude`),
+    /// and Codex or `agy` on the PATH or where their installers put them. Nil when the
+    /// program is not on this Mac. Settings' Sign In button runs the same.
     static func signInLaunch(for provider: AssistantProvider) async -> (program: URL, arguments: [String], script: String)? {
         let command = signInCommand(for: provider)
-        guard provider == .openAI || provider == .gemini else {
-            guard let claude = WelcomeAIStatus.claudeProgram(home: FileManager.default.homeDirectoryForCurrentUser) else { return nil }
-            return (claude, command.arguments, "Sign In to Claude.command")
-        }
-        guard let program = await ProcessTransport.findProgram(command.program) else { return nil }
+        let found = provider == .openAI || provider == .gemini
+            ? await ProcessTransport.findProgram(command.program)
+            : await WelcomeAIStatus.findClaude()
+        guard let program = found else { return nil }
         // Installed with npm, the program is a script Node runs, and a Terminal script may
         // not have the PATH the person's shell sets up: it is started with the one found.
         let environment = ProcessTransport.programEnvironment(program, node: try? await ProcessTransport.findNode())
         return (
             URL(fileURLWithPath: "/usr/bin/env"),
             ["PATH=\(environment["PATH"] ?? "/usr/bin:/bin")", program.path] + command.arguments,
-            "Sign In to \(provider.accountProgram ?? provider.name).command"
+            "Sign In to \(provider == .claude ? "Claude" : provider.accountProgram ?? provider.name).command"
         )
     }
 

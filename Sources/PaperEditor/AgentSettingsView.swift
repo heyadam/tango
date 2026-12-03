@@ -201,7 +201,10 @@ struct AISettingsPane: View {
         // Asked as soon as an account is chosen, and again when Tango comes back to the front
         // (the person may have signed in in Terminal meanwhile). Gemini's probe also keeps
         // the models agy lists for the menu, so they are there before the first chat.
-        .onChange(of: onAccounts, initial: true) { checkAccounts() }
+        // Every time the pane appears, not only the first: Settings' tabs keep its state, and
+        // leaving the tab cancels a check under way.
+        .onAppear { checkAccounts() }
+        .onChange(of: onAccounts) { checkAccounts() }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             checkAccounts()
         }
@@ -266,6 +269,8 @@ private struct AccountProblemRow: View {
     let fix: AccountFix
     let checkAgain: () -> Void
     @State private var copied = false
+    /// What to run by hand when Sign In could not open Terminal.
+    @State private var byHand: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -307,14 +312,25 @@ private struct AccountProblemRow: View {
                     Task {
                         // Found when the row was shown, so this finds it too; if it is gone
                         // since, Check Again says so.
-                        if let launch = await AssistantSession.signInLaunch(for: provider) {
-                            try? AssistantSession.openSignIn(launch)
-                        } else {
+                        guard let launch = await AssistantSession.signInLaunch(for: provider) else {
                             checkAgain()
+                            return
+                        }
+                        do {
+                            try AssistantSession.openSignIn(launch)
+                            byHand = nil
+                        } catch {
+                            byHand = AssistantSession.signInCommand(for: provider).byHand
                         }
                     }
                 }
                 .buttonStyle(.borderedProminent)
+                if let byHand {
+                    // The by-hand words mark commands with backticks: read as Markdown.
+                    Label(LocalizedStringKey(byHand), systemImage: "exclamationmark.circle")
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
         }
         .padding(.vertical, 4)

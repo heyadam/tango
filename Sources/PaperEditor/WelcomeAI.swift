@@ -142,6 +142,13 @@ struct WelcomeAIStatus: Equatable {
         return candidates.first(where: isExecutable).map { URL(fileURLWithPath: $0) }
     }
 
+    /// Claude Code wherever it is: `claudeProgram`, else where Codex and agy are looked for
+    /// (the PATH, a login shell, nvm, volta and the other installers' folders).
+    static func findClaude() async -> URL? {
+        if let claude = claudeProgram(home: FileManager.default.homeDirectoryForCurrentUser) { return claude }
+        return await ProcessTransport.findProgram("claude")
+    }
+
     /// Whether `codex login status` says Codex is signed in with ChatGPT
     /// (`AccountCheck.reading(codexStatus:exitCode:)`).
     static func isSignedIn(codexStatus text: String, exitCode: Int32) -> Bool {
@@ -193,7 +200,7 @@ struct WelcomeAIStatus: Equatable {
             case .opened: .signedIn
             case .signedOut: .signedOut(.gemini)
             case .missing: .missing(.gemini)
-            case .failed: .unknown(.gemini)
+            case .failed: .unknown(.gemini, timedOut: false)
             }
         }
         antigravityProbes[key] = task
