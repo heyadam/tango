@@ -501,6 +501,7 @@ private struct ModeFadeIn: ViewModifier {
 struct CanvasPane: View {
     let store: DocumentStore
     var focusRequest: Int = 0
+    var focusIsLatest = true
 
     var body: some View {
         CanvasRepresentable(
@@ -508,7 +509,7 @@ struct CanvasPane: View {
             selectedNodes: store.selectedNodes, tool: store.tool, openView: store.openView,
             viewerScreen: store.showsViewer ? store.viewerScreen : nil, startScreen: store.previewScreen,
             registryRevision: store.registryRevision, fitRequest: store.canvasFitRequest,
-            focusRequest: focusRequest
+            focusRequest: focusRequest, focusIsLatest: focusIsLatest
         )
     }
 }
@@ -518,6 +519,7 @@ struct PatchPane: View {
     let store: DocumentStore
     var focusRequest: Int = 0
     var focusNodes: Set<NodeID> = []
+    var focusIsLatest = true
 
     var body: some View {
         PatchEditorRepresentable(
@@ -531,6 +533,7 @@ struct PatchPane: View {
             fitRequest: store.fitRequest,
             focusRequest: focusRequest,
             focusNodes: focusNodes,
+            focusIsLatest: focusIsLatest,
             registryRevision: store.registryRevision,
             highlight: store.toolHighlight
         )

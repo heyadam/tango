@@ -2230,6 +2230,8 @@ struct PatchEditorRepresentable: NSViewRepresentable {
     let fitRequest: Int
     var focusRequest: Int = 0
     var focusNodes: Set<NodeID> = []
+    /// Whether `focusRequest` is newer than the last fit (`DocumentStore.patchFocusIsLatest`).
+    var focusIsLatest = true
     /// Patches are drawn from their definitions, so a change of those redraws the graph too.
     var registryRevision = 0
     /// What the control under the pointer in the Tools panel reaches.
@@ -2258,6 +2260,9 @@ struct PatchEditorRepresentable: NSViewRepresentable {
         // A fit asked for before the graph was shown is not done again when it first is: the
         // graph frames itself then.
         coordinator.fitRequest = fitRequest
+        // Likewise a focus asked for before a fit that came after it is spent: a graph made
+        // afresh does not frame an earlier card's patches over that fit.
+        if !focusIsLatest { coordinator.focusRequest = focusRequest }
         return coordinator
     }
 

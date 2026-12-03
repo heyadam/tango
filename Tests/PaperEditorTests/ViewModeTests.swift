@@ -809,4 +809,92 @@ import Testing
         store.preview(from: nil)
         #expect(store.agentSidebarTab == .viewer && store.isViewerVisible)
     }
+
+    // MARK: Second review fixes
+
+    @Test func takingAWiredPatchAwayIsARemovalNotACableChange() {
+        let (store, undo) = makeStore()
+        var a: NodeID!
+        var b: NodeID!
+        step(undo) {
+            a = store.addPatch("switch")
+            b = store.addPatch("spring")
+            _ = store.connect(from: PortRef(node: a, port: "on"), to: PortRef(node: b, port: "target"))
+        }
+        let before = store.fullDocument
+        step(undo) { store.deletePatches([b]) }
+        let summary = AssistantSession.EditSummary.diff(from: before, to: store.fullDocument, registry: store.registry)
+        #expect(summary.removedPatchCount == 1)
+        #expect(summary.removedCables == 0)
+        #expect(summary.headline == "Removed 1 patch")
+    }
+
+    @Test func aPaneKeepsWhatItShowsWhileThePersonEditsOutsideItsComponent() throws {
+        let (store, undo, component) = try storeWithComponent()
+        store.enterComponent(component)
+        var added: LayerID?
+        step(undo) {
+            added = store.addLayer(.text, frame: CGRect(x: 8, y: 8, width: 120, height: 24), name: "Count")
+        }
+        let count = try #require(added)
+        store.setViewMode(.agent)
+        store.summonAgentPane(AgentPane(surface: .canvas, title: "Count", layerIDs: [count]))
+        #expect(store.agentPane?.scopePath == [component])
+
+        // Out of the component, an edit to the document does not empty the pane.
+        store.exitComponent()
+        step(undo) { _ = store.addLayer(.view, frame: CGRect(x: 0, y: 500, width: 40, height: 40), name: "Elsewhere") }
+        #expect(store.agentPane?.layerIDs == [count])
+
+        // Switching its surface goes back in to what it shows.
+        store.setAgentPaneSurface(.patches)
+        #expect(store.scope == component)
+    }
+
+    @Test func aFreshPaneCarriesOutOnlyTheLatestOfAFocusAndAFit() {
+        let store = DocumentStore()
+        #expect(!store.patchFocusIsLatest && !store.canvasFocusIsLatest)
+        store.requestFocusPatches([NodeID()])
+        store.requestFocusCanvas()
+        #expect(store.patchFocusIsLatest && store.canvasFocusIsLatest)
+        // A fit since (a card with only removals, Fit, opening a level) is what a new pane does.
+        store.requestFitPatches()
+        store.requestFitCanvas()
+        #expect(!store.patchFocusIsLatest && !store.canvasFocusIsLatest)
+
+        // A Canvas made afresh after that fit does not zoom to the old focus.
+        let canvas = CanvasView(store: store)
+        canvas.focusRequestIsDone(store.canvasFocusRequest)
+        canvas.update(
+            document: store.document, selection: [], tool: .select,
+            fitRequest: store.canvasFitRequest, focusRequest: store.canvasFocusRequest
+        )
+        #expect(!canvas.isFocusPending)
+    }
+
+    @Test func anAttachedPaneLeavingItsWindowIsAMoveForItsViewers() async {
+        let store = DocumentStore()
+        let controller = ViewerPanelController(store: store, live: false)
+        defer { controller.close() }
+        controller.viewerView.usesDevice = false
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 390, height: 820),
+            styleMask: [.titled], backing: .buffered, defer: false
+        )
+        window.isReleasedWhenClosed = false
+        let stage = DockedViewerStageView(frame: NSRect(x: 0, y: 0, width: 390, height: 820))
+        window.contentView = stage
+        controller.attachDock(stage)
+        controller.update(
+            document: store.runtimeDocument, restartToken: store.restartToken,
+            shown: true, docked: true, dockVisible: true
+        )
+        #expect(!controller.viewerView.isReparenting)
+
+        // SwiftUI takes the pane out of the window before dismantling it.
+        window.contentView = nil
+        #expect(controller.viewerView.isReparenting)
+        #expect(await eventually { !controller.viewerView.isReparenting })
+        controller.detachDock(stage)
+    }
 }

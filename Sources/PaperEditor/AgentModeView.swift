@@ -1103,14 +1103,18 @@ struct AgentWorkspacePane: View {
         VStack(spacing: 0) {
             switch surface {
             case .canvas:
-                CanvasPane(store: store, focusRequest: store.canvasFocusRequest)
+                CanvasPane(
+                    store: store, focusRequest: store.canvasFocusRequest,
+                    focusIsLatest: store.canvasFocusIsLatest
+                )
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             case .patches:
                 VSplitView {
                     PatchPane(
                         store: store,
                         focusRequest: store.patchFocusRequest,
-                        focusNodes: store.patchFocusNodes
+                        focusNodes: store.patchFocusNodes,
+                        focusIsLatest: store.patchFocusIsLatest
                     )
                     .frame(minHeight: 200, maxHeight: .infinity)
 

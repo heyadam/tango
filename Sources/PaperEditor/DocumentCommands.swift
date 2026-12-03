@@ -161,6 +161,9 @@ extension DocumentStore {
             resolvedLevel = homes.count == 1 ? homes.first ?? nil : openView
         }
         scoped.level = resolvedLevel
+        // The pane belongs to the component its ids were found in, so they are kept (not
+        // pruned away) while the person edits elsewhere, and toggling its surface goes back.
+        scoped.scopePath = scopePath
         agentPane = scoped
 
         // Navigate the graph to the scoped level and select what changed.

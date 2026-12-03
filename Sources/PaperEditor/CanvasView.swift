@@ -2093,6 +2093,11 @@ public final class CanvasView: NSView, NSTextFieldDelegate {
         cursor(for: hovered).set()
     }
 
+    /// Takes a focus request as already carried out, so it does not zoom when first shown.
+    func focusRequestIsDone(_ request: Int) { focusRequest = request }
+    /// Whether a focus is still being framed as the pane settles.
+    var isFocusPending: Bool { pendingFocusSelection }
+
     /// Fits what is selected in view, or the screen it is on when that is small: the way
     /// to look closely at one screen of many.
     func zoomToSelection(keepReframingOnResize: Bool = false) {
@@ -2206,9 +2211,14 @@ struct CanvasRepresentable: NSViewRepresentable {
     var registryRevision = 0
     var fitRequest = 0
     var focusRequest = 0
+    /// Whether `focusRequest` is newer than the last fit (`DocumentStore.canvasFocusIsLatest`).
+    var focusIsLatest = true
 
     func makeNSView(context: Context) -> CanvasView {
-        CanvasView(store: store)
+        let view = CanvasView(store: store)
+        // A Canvas made afresh after a fit was asked for does not zoom to a focus from before it.
+        if !focusIsLatest { view.focusRequestIsDone(focusRequest) }
+        return view
     }
 
     func updateNSView(_ view: CanvasView, context: Context) {

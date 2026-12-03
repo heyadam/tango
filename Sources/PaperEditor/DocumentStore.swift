@@ -464,7 +464,9 @@ public final class DocumentStore {
     /// Bumped to ask the Patch Editor to open the Patch Library.
     public private(set) var libraryRequest = 0
     /// Bumped to ask the Patch Editor to fit the whole graph in view.
-    public private(set) var fitRequest = 0
+    public private(set) var fitRequest = 0 {
+        didSet { patchFocusIsLatest = false }
+    }
     /// Set to ask the Patch Editor to scroll a patch into view.
     public var revealNode: NodeID?
     /// The Inspector property a dragged cable is hovering over.
@@ -999,8 +1001,9 @@ public final class DocumentStore {
         // An editor open on something that is gone closes.
         if let script = editingScript, !nodeIDs.contains(script) { editingScript = nil }
         if let shader = editingShader, document.layer(shader) == nil { editingShader = nil }
-        // Keep the summoned Agent pane's scoped ids pruned to what still exists in the document.
-        if var pane = agentPane {
+        // Keep the summoned Agent pane's scoped ids pruned to what still exists in the document,
+        // when it is the component (or document) they belong to that is being edited.
+        if var pane = agentPane, pane.scopePath.map({ $0 == scopePath }) ?? true {
             let layerIDs = Set(document.screen.flattened.map(\.id))
             pane.layerIDs.formIntersection(layerIDs)
             pane.nodeIDs.formIntersection(nodeIDs)
@@ -1032,13 +1035,22 @@ public final class DocumentStore {
     public func requestFitPatches() { fitRequest += 1 }
 
     /// Bumped to make the Canvas show every screen again.
-    public private(set) var canvasFitRequest = 0
+    public private(set) var canvasFitRequest = 0 {
+        didSet { canvasFocusIsLatest = false }
+    }
     public func requestFitCanvas() { canvasFitRequest += 1 }
 
     /// Bumped to make the Canvas zoom smoothly onto the current selection (used when summoning
     /// Canvas from an inline edit card in Agent mode).
     public private(set) var canvasFocusRequest = 0
-    public func requestFocusCanvas() { canvasFocusRequest += 1 }
+    public func requestFocusCanvas() {
+        canvasFocusRequest += 1
+        canvasFocusIsLatest = true
+    }
+    /// Whether the Canvas was last asked to focus rather than to fit. A pane made afresh
+    /// (the Agent pane is made each time it is summoned) carries out only the latest of the
+    /// two, or it would frame an earlier card's views over a fit asked for since.
+    public private(set) var canvasFocusIsLatest = false
 
     /// Bumped to make the Patch Editor frame a specific subset of nodes (used when summoning
     /// Patches from an inline edit card in Agent mode).
@@ -1047,7 +1059,10 @@ public final class DocumentStore {
     public func requestFocusPatches(_ nodes: Set<NodeID>) {
         patchFocusNodes = nodes
         patchFocusRequest += 1
+        patchFocusIsLatest = true
     }
+    /// The same for the Patch Editor: any fit since (opening a level, Fit) wins over a focus.
+    public private(set) var patchFocusIsLatest = false
 
     func addFrameObserver(_ owner: AnyObject, _ callback: @escaping () -> Void) {
         frameObservers[ObjectIdentifier(owner)] = callback

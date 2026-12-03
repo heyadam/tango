@@ -1180,6 +1180,10 @@ public final class ViewerView: NSView {
     }
 
     private var isTouching = false
+    /// The press under way picked a view instead of touching: its drags and its release
+    /// are not touches either, so the prototype, the mirror and a recording never see a
+    /// touch end with no beginning.
+    private(set) var isPressPicking = false
     private var cursorArea: NSTrackingArea?
 
     /// Whether a click right now picks a view to reference in the assistant instead of touching
@@ -1410,6 +1414,7 @@ public final class ViewerView: NSView {
             let point = artboardPoint(event)
             if let hit = pickCandidate(at: point) {
                 hoveredPickLayer = nil
+                isPressPicking = true
                 store.pickLayerFromViewer(hit)
                 showTouchCursor(modifiers: event.modifierFlags)
                 return
@@ -1417,6 +1422,7 @@ public final class ViewerView: NSView {
             if store.isPickingViewerView {
                 store.isPickingViewerView = false
                 hoveredPickLayer = nil
+                isPressPicking = true
                 showTouchCursor(modifiers: event.modifierFlags)
                 return
             }
@@ -1438,6 +1444,7 @@ public final class ViewerView: NSView {
     }
 
     public override func mouseDragged(with event: NSEvent) {
+        guard !isPressPicking else { return }
         showTouchCursor()
         let location = convert(event.locationInWindow, from: nil)
         sendInput(.touchChanged(id: 0, artboardPoint(event)))
@@ -1453,6 +1460,10 @@ public final class ViewerView: NSView {
     }
 
     public override func mouseUp(with event: NSEvent) {
+        if isPressPicking {
+            isPressPicking = false
+            return
+        }
         isTouching = false
         let location = convert(event.locationInWindow, from: nil)
         if secondFingerDown {
@@ -1534,6 +1545,7 @@ public final class ViewerView: NSView {
     /// panel hidden, the window closed): the mouse-up or pinch end never arrives here then,
     /// and the prototype would hold the touch for ever.
     func cancelTouches() {
+        isPressPicking = false
         if isTouching {
             isTouching = false
             sendInput(.touchCancelled(id: 0))

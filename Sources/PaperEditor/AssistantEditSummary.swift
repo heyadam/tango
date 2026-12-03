@@ -118,9 +118,6 @@ extension AssistantSession {
                 if editedPatches == 1, let first = modifiedPatches.first { return "Updated \(first.name)" }
                 return "Updated \(Self.plural(editedPatches, "patch", "patches"))"
             }
-            if addedCables > 0 || removedCables > 0 {
-                return addedCables > 0 ? "Wired \(Self.plural(addedCables, "cable", "cables"))" : "Updated cables"
-            }
             if !addedComponents.isEmpty || !modifiedComponents.isEmpty {
                 let names = addedComponents + modifiedComponents
                 let verb = modifiedComponents.isEmpty ? "Added" : "Updated"
@@ -138,6 +135,9 @@ extension AssistantSession {
                     removed.append(Self.plural(removedComponentCount, "component", "components"))
                 }
                 return "Removed " + removed.joined(separator: " and ")
+            }
+            if addedCables > 0 || removedCables > 0 {
+                return addedCables > 0 ? "Wired \(Self.plural(addedCables, "cable", "cables"))" : "Updated cables"
             }
             return "Updated prototype"
         }
@@ -272,7 +272,11 @@ extension AssistantSession {
             let oldConnections = Set(before.graph.connections)
             let newConnections = Set(after.graph.connections)
             let addedCables = newConnections.subtracting(oldConnections).count
-            let removedCables = oldConnections.subtracting(newConnections).count
+            // A cable that went with a patch or view taken away is part of that removal, not a
+            // change of wiring of its own.
+            let removedCables = oldConnections.subtracting(newConnections).count {
+                after.graph.node($0.from.node) != nil && after.graph.node($0.to.node) != nil
+            }
 
             let viewNodeByLayer = Dictionary(
                 after.graph.nodes.filter { $0.kind == PatchKind.view }.compactMap { node in

@@ -1206,6 +1206,21 @@ final class DockedViewerStageView: NSView {
         }
     }
 
+    /// SwiftUI may take this stage out of the window before it dismantles it (a sidebar tab
+    /// switched, the sidebar closed, the mode changed). The row's Viewers must take that as a
+    /// move, not as the Viewer going away for good: what is out of sight is quieted by the
+    /// controller (`setActive(false)`), but answers in flight, recordings by AI patches and
+    /// the hardware are not torn down. The mark lasts until the move is over.
+    override func viewWillMove(toWindow newWindow: NSWindow?) {
+        super.viewWillMove(toWindow: newWindow)
+        guard newWindow == nil, window != nil, let row = mountedRow, row.superview === self else { return }
+        let viewers = row.deck.viewers
+        for viewer in viewers { viewer.isReparenting = true }
+        DispatchQueue.main.async {
+            for viewer in viewers { viewer.isReparenting = false }
+        }
+    }
+
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
         updateAppearance()
