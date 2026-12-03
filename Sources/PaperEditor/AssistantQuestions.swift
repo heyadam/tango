@@ -18,12 +18,23 @@ public struct AssistantQuestion: Identifiable, Equatable {
         public var options: [Option]
         /// Whether several choices can be taken at once.
         public var multiSelect: Bool
+
+        /// What the person said to it: the choices taken, in the order they were offered,
+        /// then what they typed. Several are joined with "; ", since a label may itself hold
+        /// a comma and the model must still tell where one choice ends.
+        func answer(picked: Set<String>, typed: String) -> String {
+            let chosen = options.map(\.label).filter(picked.contains)
+            let own = typed.trimmingCharacters(in: .whitespacesAndNewlines)
+            return (chosen + (own.isEmpty ? [] : [own])).joined(separator: "; ")
+        }
     }
 
     public enum State: Equatable {
         case waiting
         /// What the person said to each question, in order.
         case answered([String])
+        /// What the person typed in reply to several questions at once, in their own words.
+        case replied(String)
         /// The answer it was part of ended before the person said anything.
         case dismissed
     }
@@ -40,8 +51,9 @@ public struct AssistantQuestion: Identifiable, Equatable {
     static let mostQuestions = 4
     static let mostOptions = 4
 
-    /// Reads the model's call. Questions and choices past the most that fit are left out; a
-    /// question with no words, or nothing to choose between, is refused.
+    /// Reads the model's call. Questions and choices past the most that fit are left out, and
+    /// so is a choice whose label repeats an earlier one; a question with no words, or nothing
+    /// to choose between, is refused.
     static func parse(_ input: [String: Any]) throws(Problem) -> AssistantQuestion {
         // One question may come on its own, without the list around it.
         let raw = input["questions"] as? [[String: Any]] ?? (input["question"] is String ? [input] : [])
@@ -50,11 +62,14 @@ public struct AssistantQuestion: Identifiable, Equatable {
         for (index, entry) in raw.prefix(mostQuestions).enumerated() {
             let question = (entry["question"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
             guard !question.isEmpty else { throw Problem(text: "Question \(index + 1) has no `question`.") }
+            // The label is what the person picks and what the model is told, so two choices
+            // with one label could not be told apart: the later one is left out.
+            var seen: Set<String> = []
             let options = (entry["options"] as? [Any] ?? []).compactMap { option -> Option? in
                 // A choice may be only its label.
                 let label = ((option as? [String: Any])?["label"] as? String ?? option as? String ?? "")
                     .trimmingCharacters(in: .whitespacesAndNewlines)
-                guard !label.isEmpty else { return nil }
+                guard !label.isEmpty, seen.insert(label.lowercased()).inserted else { return nil }
                 let detail = ((option as? [String: Any])?["description"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
                 return Option(label: label, detail: detail)
             }
@@ -74,6 +89,12 @@ public struct AssistantQuestion: Identifiable, Equatable {
     func result(_ answers: [String]) -> String {
         let lines = zip(items, answers).map { item, answer in "\"\(item.question)\" = \"\(answer)\"" }
         return "The person answered: " + lines.joined(separator: "; ") + ". Go on with these answers."
+    }
+
+    /// What the model is told when the person typed one reply to several questions: it goes
+    /// once, not as the answer to each, so the model reads what it says to each.
+    static func reply(_ text: String) -> String {
+        "The person replied to these questions in their own words: \"\(text)\". Take from it what answers each; decide the rest yourself."
     }
 }
 

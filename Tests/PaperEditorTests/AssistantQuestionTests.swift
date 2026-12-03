@@ -60,17 +60,117 @@ import Testing
         let store = DocumentStore()
         let (session, transport) = make(store)
         await session.send("Build a tab bar")
-        ask(transport, count: 2, multi: true)
+        ask(transport)
         await session.send("  Four, with a big plus in the middle ")
         // Not a message of its own: nothing waits its turn and nothing new is said to the model.
         #expect(session.queued.isEmpty && transport.sent("user").count == 1)
         let text = try #require(transport.sent("tool_result").first?["text"] as? String)
         #expect(text.contains("\"How many tabs 1?\" = \"Four, with a big plus in the middle\""))
-        #expect(text.contains("\"How many tabs 2?\" = \"Four, with a big plus in the middle\""))
-        #expect(session.entries.last?.question?.state == .answered(Array(repeating: "Four, with a big plus in the middle", count: 2)))
+        #expect(session.entries.last?.question?.state == .answered(["Four, with a big plus in the middle"]))
         // With nothing waiting, what is typed while the answer goes on waits its turn as before.
         await session.send("And a search field")
         #expect(session.queued.map(\.text) == ["And a search field"])
+    }
+
+    @Test func whatIsTypedToSeveralQuestionsGoesOnceAsAReply() async throws {
+        let (session, transport) = make()
+        await session.send("Build a tab bar")
+        ask(transport, count: 2, multi: true)
+        await session.send("  Four, with a big plus in the middle ")
+        let text = try #require(transport.sent("tool_result").first?["text"] as? String)
+        // Said once, not given as the answer to each question.
+        #expect(text == AssistantQuestion.reply("Four, with a big plus in the middle"))
+        #expect(text.contains("in their own words") && !text.contains("\" = \""))
+        #expect(session.entries.last?.question?.state == .replied("Four, with a big plus in the middle"))
+        #expect(session.waitingQuestion == nil && session.status == "Working…")
+    }
+
+    @Test func aVideoAttachedToATypedAnswerKeepsTheTimesOfItsStills() async throws {
+        let store = DocumentStore()
+        let (session, transport) = make(store)
+        await session.send("Build a tab bar")
+        ask(transport)
+        let still = Data([0xFF, 0xD8, 0xFF, 0xE0])
+        let clip = AssistantMedia(name: "clip", frames: [.init(time: 0, data: still), .init(time: 0.5, data: still)], duration: 2)
+        store.assistantReferences = [AssistantReference(.media(clip))]
+        await session.send("Like this")
+        let result = try #require(transport.sent("tool_result").first)
+        let lines = try #require(result["text"] as? String).components(separatedBy: "\n")
+        // Each still's label follows the note, in order, as it would in a message.
+        #expect(lines.suffix(2) == ["Image 1: \"clip\" at 0.0 s of 2.0 s", "Image 2: \"clip\" at 0.5 s of 2.0 s"])
+        #expect((result["images"] as? [String])?.count == 2)
+    }
+
+    @Test func aVariationAppliedWhileAQuestionWaitsIsToldWithTheAnswer() async throws {
+        let store = DocumentStore()
+        var made: [FakeTransport] = []
+        let session = AssistantSession(store: store) {
+            let transport = FakeTransport()
+            made.append(transport)
+            return transport
+        }
+        session.agents = true
+        await session.send("Give me a take")
+        let team = await session.startTeam([AgentTeam.Brief(name: "Bold", brief: "Make it bold.")])
+        let agent = try #require(made.last)
+        let operations: [[String: Any]] = [["op": "add_view", "kind": "view", "name": "Bold"]]
+        agent.onMessage?(["type": "tool_call", "id": "call-1", "name": "edit_document", "input": ["operations": operations]])
+        agent.onMessage?(["type": "done"])
+
+        ask(made[0])
+        team.apply(team.runs[0])
+        #expect(store.document.screen.children.map(\.name) == ["Bold"])
+        let question = try #require(session.openQuestion)
+        session.answer(question.id, ["Five"])
+        let text = try #require(made[0].sent("tool_result").last?["text"] as? String)
+        #expect(text.contains("= \"Five\"") && text.contains("The person applied Bold (agent-1)"))
+        // Told once: the next message does not say it again.
+        made[0].onMessage?(["type": "done"])
+        await session.send("Bigger")
+        #expect((made[0].sent("user").last?["text"] as? String)?.contains("The person applied") == false)
+    }
+
+    @Test func aQuestionAfterStopIsRefusedAndStopCanStillCloseTheLine() async throws {
+        let (session, transport) = make()
+        await session.send("Build a tab bar")
+        session.stop()
+        #expect(session.status == AssistantSession.stopping)
+        ask(transport)
+        let result = try #require(transport.sent("tool_result").first)
+        #expect(result["text"] as? String == "Stopped by the user." && result["isError"] as? Bool == true)
+        #expect(session.waitingQuestion == nil && !session.entries.contains { $0.kind == .question })
+        #expect(session.status == AssistantSession.stopping)
+        // Asked a second time, Stop closes the line as it would have.
+        session.stop()
+        #expect(!session.isWorking && transport.stopped)
+
+        // So too while Steer waits for the turn to end.
+        await session.send("Again")
+        await session.steer("No, a sidebar")
+        #expect(session.status == AssistantSession.redirecting)
+        ask(transport, call: "q-2")
+        #expect(transport.sent("tool_result").last?["isError"] as? Bool == true)
+        #expect(session.status == AssistantSession.redirecting && session.waitingQuestion == nil)
+    }
+
+    @Test func aCallRefusedWhileAQuestionWaitsLeavesItWaiting() async throws {
+        let (session, transport) = make()
+        var clock: TimeInterval = 100
+        session.now = { clock }
+        await session.send("Build a tab bar")
+        ask(transport)
+        clock += 1
+        ask(transport, call: "q-2")
+        #expect(transport.sent("tool_result").first?["isError"] as? Bool == true)
+        #expect(session.status == "Waiting for your answer…" && session.waitingQuestion != nil)
+        // The time spent until the answer is the person's, not the model's.
+        clock += 30
+        let question = try #require(session.openQuestion)
+        session.answer(question.id, ["Five"])
+        transport.onMessage?(["type": "text", "delta": "Five it is."])
+        transport.onMessage?(["type": "done"])
+        let timing = try #require(session.entries.last?.timing)
+        #expect(timing.contains("waiting for your answer 31 s"))
     }
 
     @Test func whatIsAttachedGoesWithATypedAnswerAndIsUsedUp() async throws {
@@ -177,6 +277,40 @@ import Testing
         // One question at a time: a second call while the first waits is sent back.
         let second = call("e", ["questions": [["question": "And?", "options": ["A", "B"]]]])
         #expect(second?["isError"] as? Bool == true && session.openQuestion?.id == shown.id)
+    }
+
+    @Test func parseDropsWhatCannotBeShown() throws {
+        // `questions` that is not a list is no question at all.
+        #expect(throws: AssistantQuestion.Problem.self) { try AssistantQuestion.parse(["questions": "Which?"]) }
+        // A choice that is neither words nor an object is left out, and then too few remain.
+        #expect(throws: AssistantQuestion.Problem.self) {
+            try AssistantQuestion.parse(["questions": [["question": "Which?", "options": ["A", 3] as [Any]]]])
+        }
+        let kept = try AssistantQuestion.parse(["questions": [["question": "Which?", "options": ["A", 3, ["label": "B"], true] as [Any]]]])
+        #expect(kept.items[0].options.map(\.label) == ["A", "B"])
+        // Past four questions, the rest are left out.
+        let many = (1...6).map { ["question": "Q\($0)?", "options": ["A", "B"]] as [String: Any] }
+        #expect(try AssistantQuestion.parse(["questions": many]).items.map(\.question) == ["Q1?", "Q2?", "Q3?", "Q4?"])
+    }
+
+    @Test func aRepeatedLabelIsLeftOut() throws {
+        let options: [Any] = [["label": "Tabs", "description": "First"], ["label": " tabs ", "description": "Again"], "Sidebar"]
+        let question = try AssistantQuestion.parse(["questions": [["question": "Which?", "options": options]]])
+        #expect(question.items[0].options.map(\.label) == ["Tabs", "Sidebar"] && question.items[0].options[0].detail == "First")
+        // Two that are one, and nothing else, leave nothing to choose between.
+        #expect(throws: AssistantQuestion.Problem.self) {
+            try AssistantQuestion.parse(["questions": [["question": "Which?", "options": ["Same", "SAME"]]]])
+        }
+    }
+
+    @Test func severalChoicesReadApartEvenWithCommasInThem() throws {
+        let question = try AssistantQuestion.parse(["questions": [[
+            "question": "Which?", "multiSelect": true, "options": ["Home, Search", "Profile", "Settings"],
+        ] as [String: Any]]])
+        let item = question.items[0]
+        // In the order offered, then what was typed, each set apart by "; ".
+        #expect(item.answer(picked: ["Profile", "Home, Search"], typed: " Inbox ") == "Home, Search; Profile; Inbox")
+        #expect(item.answer(picked: [], typed: "  ") == "")
     }
 
     @Test func toolListsHaveAskUserOnlyWhereSomeoneCanAnswer() throws {
