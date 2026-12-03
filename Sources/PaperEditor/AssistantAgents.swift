@@ -184,9 +184,9 @@ public final class AgentTeam: Identifiable, Equatable {
     public let id = UUID()
     public private(set) var runs: [AgentRun] = []
     /// The run whose work is what the open document holds now, if any: not one that was
-    /// applied and then undone, or edited over.
+    /// applied and then undone, or edited over. A chosen variation too stops being this once
+    /// the document moves on, though the team stays settled on it.
     public var applied: AgentRun.ID? {
-        if let chosen { return chosen }
         guard let taken else { return nil }
         if parent.documentRevision == taken.resultRevision { return taken.id }
         return parent.fullDocument == taken.result ? taken.id : nil
@@ -194,7 +194,6 @@ public final class AgentTeam: Identifiable, Equatable {
 
     /// Whether Apply would change nothing: this run's work, as it stands, is the document.
     public func isApplied(_ run: AgentRun) -> Bool {
-        if let chosen { return chosen == run.id }
         guard applied == run.id, let taken else { return false }
         if run.store.documentRevision == taken.sourceRevision { return true }
         return run.store.fullDocument == taken.source
@@ -206,8 +205,11 @@ public final class AgentTeam: Identifiable, Equatable {
     /// The variation that was applied. From then it is the document: the team's other
     /// variations are discarded with their agents, and this one's agent is let go too.
     public private(set) var chosen: AgentRun.ID?
-    /// How many variations were discarded, when one of these or of a later team was applied.
+    /// How many variations were discarded, when one of these or another was applied.
     public private(set) var discardedCount = 0
+    /// The variation applied in place of all of this team's, when it came from elsewhere
+    /// (another team, an outside agent): its id, and how the model is told of it.
+    @ObservationIgnored private(set) var supersededBy: (id: String, said: String)?
     /// Nothing more can be done with the team: one was applied, or all were discarded.
     public var isSettled: Bool { chosen != nil || discardedCount > 0 }
     var chosenRun: AgentRun? { chosen.flatMap(run) }
@@ -496,11 +498,19 @@ public final class AgentTeam: Identifiable, Equatable {
         discardedCount = others.count
         runs = [run]
         lead?.variationApplied(self, run, others: others, before: before, byLead: byLead)
+        // Variations of the same document held elsewhere (an outside agent's, another chat's)
+        // go too: the person settled on this one.
+        parent.variationApplied(AppliedVariation(
+            id: run.id, name: run.name, maker: "another chat",
+            before: before, result: parent.fullDocument, resultRevision: parent.documentRevision
+        ), by: lead)
     }
 
-    /// Lets every variation go, when one of a later team was applied.
-    func discard() {
+    /// Lets every variation go, when another variation was applied: `id` is that one's, and
+    /// `said` how a call of the lead's still waiting on these is told of it as they stop.
+    func discard(for id: String, said: String) {
         guard !isSettled else { return }
+        supersededBy = (id, said)
         stopAll()
         close()
         discardedCount = runs.count

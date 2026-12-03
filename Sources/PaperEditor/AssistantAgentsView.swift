@@ -67,7 +67,11 @@ struct AgentTeamView: View {
     }
 
     private var title: String {
-        if let chosen = team.chosenRun { return "Applied \(chosen.name)" }
+        // Applied, it is the document only while the document is exactly what applying made:
+        // undone or edited since, the team stays settled on it, but says it was earlier.
+        if let chosen = team.chosenRun {
+            return team.isApplied(chosen) ? "Applied \(chosen.name)" : "Applied \(chosen.name) earlier"
+        }
         if team.isSettled {
             return team.discardedCount == 1 ? "1 variation discarded" : "\(team.discardedCount) variations discarded"
         }
@@ -204,7 +208,17 @@ private struct AgentCard: View {
                     .buttonStyle(AssistantIconButtonStyle(size: 20, iconSize: 11))
                     .help("Open this agent's prototype as a new document")
             } else {
-                if applied {
+                if team.isSettled {
+                    // Settled, there is nothing left to apply: it is the document, or was.
+                    if applied {
+                        Label("Applied", systemImage: "checkmark")
+                            .font(AssistantStyle.micro.weight(.semibold))
+                            .foregroundStyle(.tint)
+                            .padding(.horizontal, 7)
+                            .frame(height: 20)
+                            .background(AssistantStyle.accentSoft, in: .capsule)
+                    }
+                } else if applied {
                     Label("Applied", systemImage: "checkmark")
                         .font(AssistantStyle.micro.weight(.semibold))
                         .foregroundStyle(.tint)
@@ -268,7 +282,7 @@ private struct AgentCard: View {
                 Text(run.name)
                     .font(.headline)
                 Spacer(minLength: 8)
-                if team.mode == .variations, run.state != .working {
+                if team.mode == .variations, run.state != .working, !team.isSettled || applied {
                     Button(applied ? "Applied" : "Apply") {
                         team.apply(run)
                         isEnlarged = false
@@ -325,7 +339,7 @@ private struct AgentCard: View {
     }
 
     private var status: String {
-        if team.chosen == run.id { return "Now the document" }
+        if team.chosen == run.id { return applied ? "Now the document" : "No longer the document" }
         return switch run.state {
         case .working: run.session.status.isEmpty ? "Working…" : run.session.status
         case .done: run.hasChanges ? "Ready" : "No changes"

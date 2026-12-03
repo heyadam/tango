@@ -154,11 +154,11 @@ public final class AssistantSession: Identifiable {
     /// Agents whose variations were discarded when one was applied, with what to say to a
     /// call that still names one.
     @ObservationIgnored private var discarded: [AgentRun.ID: String] = [:]
-    /// A variation the person applied that the model has not been told of yet, and the
-    /// document it replaced.
-    @ObservationIgnored private var appliedNote: (id: AgentRun.ID, name: String, before: PaperModel.Document)?
-    /// The team whose applying the model was told of in the answer to a call it was waiting on.
-    @ObservationIgnored private var toldOfApply: AgentTeam.ID?
+    /// A variation applied that the model has not been told of yet.
+    @ObservationIgnored private var appliedNote: AppliedNote?
+    /// The variation whose applying the model was told of in the answer to a call it was
+    /// waiting on, by its id.
+    @ObservationIgnored private var toldOfApply: String?
     /// What the assistant is busy with, shown while it works.
     public private(set) var status = ""
     /// The model that is actually answering, once it has said so. This is how the
@@ -350,6 +350,15 @@ public final class AssistantSession: Identifiable {
         if let whenIdle { team.onIdle = { [weak team] in team.map(whenIdle) } }
         agentsMade += team.runs.count
         teams.append(team)
+        // A variation applied from elsewhere (an outside agent's, another chat's) settles
+        // the document, and this chat's variations go.
+        if mode == .variations {
+            store.variationHolders[ObjectIdentifier(self)] = { [weak self] applied in
+                guard let self else { return false }
+                self.variationAppliedElsewhere(applied)
+                return true
+            }
+        }
         let names = team.runs.count == 1 ? "1 agent" : "\(team.runs.count) agents"
         entries.append(Entry(kind: .agents, text: "Started \(names)", team: team))
         return team
@@ -387,6 +396,7 @@ public final class AssistantSession: Identifiable {
                 guard chat == self.chat, ended == self.answersEnded else { return }
                 // The person applied a variation while this one was being refined.
                 if let chosen = team.chosenRun { return self.answer(call, self.appliedMeanwhile(team, chosen)) }
+                if let other = team.supersededBy { return self.answer(call, self.discardedMeanwhile(other)) }
                 // A part that could not be handed over before may be ready now.
                 let parts = stops == self.stops ? self.handOver(team, [run]) : [:]
                 self.answer(call, Self.report([run], parts: parts))
@@ -415,6 +425,8 @@ public final class AssistantSession: Identifiable {
             guard chat == self.chat, ended == self.answersEnded else { return }
             // The person applied one before the rest had finished: that is the answer.
             if let chosen = team.chosenRun { return self.answer(call, self.appliedMeanwhile(team, chosen)) }
+            // Or one from elsewhere, which discarded all of these.
+            if let other = team.supersededBy { return self.answer(call, self.discardedMeanwhile(other)) }
             // Stopped, nothing more goes into the document: what was built stays on the cards.
             let parts = stops == self.stops ? self.handOver(team, team.runs) : [:]
             var report = Self.report(team.runs, parts: parts)
@@ -514,47 +526,128 @@ public final class AssistantSession: Identifiable {
 
     // MARK: Settling on a variation
 
+    /// A variation applied that the model has not been told of yet.
+    private struct AppliedNote {
+        /// Who applied what, as the note begins: "The person applied Calm (agent-2)".
+        var applied: String
+        /// The same, taken back: "The person applied Calm (agent-2) and then took it back with Undo".
+        var undone: String
+        /// What went with it: "The other variations … are discarded".
+        var gone: String
+        /// The document it replaced, and the one it made, with that one's revision.
+        var before: PaperModel.Document
+        var result: PaperModel.Document
+        var resultRevision: Int
+        /// What the model had last seen of the document before it was applied, from which
+        /// the edits the designer made by hand are told if it is taken back.
+        var baseline: PaperModel.Document?
+    }
+
     /// One variation was applied, by the person or by the lead: it is the document now. The
-    /// team's other agents, and every earlier team of variations, are gone, and nothing the
-    /// model asks of them afterwards reaches them.
+    /// team's other agents, and every other team of variations of this chat, are gone, and
+    /// nothing the model asks of them afterwards reaches them.
     func variationApplied(
         _ team: AgentTeam, _ run: AgentRun, others: [AgentRun], before: PaperModel.Document, byLead: Bool
     ) {
+        let baseline = appliedNote?.baseline ?? lastAssistantDocument
         discarded[run.id] = "\(run.name) (\(run.id)) was applied: its prototype is the document now. Change the document itself with edit_document."
         let gone = "was discarded when \(run.name) (\(run.id)) was applied. That prototype is the document now, and the only one: work on it with edit_document."
         for other in others { discarded[other.id] = "\(other.name) (\(other.id)) \(gone)" }
         teams.removeAll { $0 === team }
-        for old in teams where old.mode == .variations {
-            for other in old.runs { discarded[other.id] = "\(other.name) (\(other.id)) \(gone)" }
-            old.discard()
-        }
-        teams.removeAll { $0.mode == .variations }
-        // The lead applied it itself, or was told in the answer to the call it was waiting on.
-        appliedNote = byLead || toldOfApply == team.id ? nil : (run.id, run.name, before)
+        discardVariations(gone: gone, for: run.id, said: "\(run.name) (\(run.id)), a variation of another set, was applied")
+        // The lead applied it itself, or was told in the answer to a call it was waiting on.
+        let told = byLead || toldOfApply == run.id
+        appliedNote = told ? nil : AppliedNote(
+            applied: "The person applied \(run.name) (\(run.id))",
+            undone: "The person applied \(run.name) (\(run.id)) and then took it back with Undo",
+            gone: "The other variations and the document they began from are discarded, and their agents are gone.",
+            before: before, result: store.fullDocument, resultRevision: store.documentRevision,
+            baseline: baseline
+        )
         toldOfApply = nil
         // What the document gained is the variation, not edits the designer made by hand.
         lastAssistantDocument = store.fullDocument
     }
 
+    /// A variation of the same document from elsewhere (an outside agent's, another chat's)
+    /// was applied: every team of variations of this chat goes, as when one of its own is.
+    func variationAppliedElsewhere(_ applied: AppliedVariation) {
+        guard teams.contains(where: { $0.mode == .variations }) else { return }
+        let baseline = appliedNote?.baseline ?? lastAssistantDocument
+        let what = "\"\(applied.name)\", a variation \(applied.maker) made"
+        discardVariations(
+            gone: "was discarded when \(what) was applied. That prototype is the document now, and the only one: work on it with edit_document.",
+            for: applied.id, said: "\(what), was applied"
+        )
+        let told = toldOfApply == applied.id
+        appliedNote = told ? nil : AppliedNote(
+            applied: "\(what), was applied in place of your variations",
+            undone: "\(what), was applied in place of your variations and then taken back with Undo",
+            gone: "Your variations are discarded, and their agents are gone.",
+            before: applied.before, result: applied.result, resultRevision: applied.resultRevision,
+            baseline: baseline
+        )
+        toldOfApply = nil
+        lastAssistantDocument = store.fullDocument
+    }
+
+    /// Lets go of every team of variations left, once another variation was applied. A call
+    /// still waiting on one is answered with what was applied (`discardedMeanwhile`).
+    private func discardVariations(gone: String, for id: String, said: String) {
+        for old in teams where old.mode == .variations {
+            for other in old.runs { discarded[other.id] = "\(other.name) (\(other.id)) \(gone)" }
+            old.discard(for: id, said: said)
+        }
+        teams.removeAll { $0.mode == .variations }
+    }
+
     /// What a call still waiting on a team's agents is answered once the person has applied one.
     private func appliedMeanwhile(_ team: AgentTeam, _ run: AgentRun) -> AssistantToolResult {
-        toldOfApply = team.id
+        toldOfApply = run.id
         return AssistantToolResult(
             text: "The person applied \(run.name) (\(run.id)) without waiting for the rest. Its prototype is the document now; the other variations and the document they began from are discarded, and their agents are gone. Everything from here on is about this document only. \(nowTheDocument)",
             summary: "The person applied \(run.name)"
         )
     }
 
-    /// The note that tells the model, with the next message, which variation the person applied.
+    /// What a call still waiting on a team's agents is answered when a variation from
+    /// elsewhere was applied and discarded them all.
+    private func discardedMeanwhile(_ other: (id: String, said: String)) -> AssistantToolResult {
+        toldOfApply = other.id
+        return AssistantToolResult(
+            text: "While these agents worked, \(other.said): its prototype is the document now. These variations are discarded and their agents are gone. Everything from here on is about this document only. \(nowTheDocument)",
+            summary: "Variations discarded: another was applied"
+        )
+    }
+
+    /// The note that tells the model which variation was applied: with the next message, or
+    /// with the next result it gets if it is in the middle of an answer. Said as the document
+    /// stands now, which may have moved on since.
     private func takeAppliedNote() -> String? {
         guard let note = appliedNote else { return nil }
         appliedNote = nil
-        // Applied and then undone: the document is the one the variations began from again.
-        if store.fullDocument == note.before {
-            lastAssistantDocument = note.before
-            return "[The person applied \(note.name) (\(note.id)) and then took it back with Undo: the document is as it was before the variations. The variations are all discarded and their agents are gone, so work on this document only.]"
+        // Still exactly what applying made.
+        if store.documentRevision == note.resultRevision || store.fullDocument == note.result {
+            lastAssistantDocument = store.fullDocument
+            return "[\(note.applied): its prototype is the document now. \(note.gone) Everything from here on is about this document only: do not offer the others again or start new variations unless asked. \(nowTheDocument)]"
         }
-        return "[The person applied \(note.name) (\(note.id)): its prototype is the document now. The other variations and the document they began from are discarded, and their agents are gone. Everything from here on is about this document only: do not offer the others again or start new variations unless asked. \(nowTheDocument)]"
+        // Applied and then undone: the document is the one the variations began from again,
+        // and what the designer did by hand before is told from where the model last saw it.
+        if store.fullDocument == note.before {
+            lastAssistantDocument = note.baseline
+            return "[\(note.undone): the document is as it was before the variations. \(note.gone) Work on this document only.]"
+        }
+        // Undone and edited, or edited on top of it: which, the undo history does not say.
+        lastAssistantDocument = store.fullDocument
+        return "[\(note.applied) earlier, and the document has changed since: it may have been undone, or edited. \(note.gone) Call get_document before editing: the ids you knew may be gone.]"
+    }
+
+    /// Adds the note of a variation applied, if one is waiting, to what the model is sent as
+    /// a call's result, so a model in the middle of an answer does not go on with ids that
+    /// are gone.
+    private func withAppliedNote(_ text: String, _ note: String?) -> String {
+        guard let note else { return text }
+        return text + "\n\n" + note
     }
 
     // MARK: Questions
@@ -629,7 +722,8 @@ public final class AssistantSession: Identifiable {
         if !result.isError || entries.last?.text != result.summary {
             entries.append(Entry(kind: result.isError ? .problem : .action, text: result.summary, symbol: "person.2"))
         }
-        var answer: [String: Any] = ["type": "tool_result", "id": call, "text": result.text, "isError": result.isError]
+        let text = withAppliedNote(result.text, isWorking ? takeAppliedNote() : nil)
+        var answer: [String: Any] = ["type": "tool_result", "id": call, "text": text, "isError": result.isError]
         if !result.images.isEmpty {
             answer["images"] = result.images.map { $0.base64EncodedString() }
             answer["imageMediaTypes"] = result.images.map(AssistantToolResult.mediaType(for:))
@@ -1150,6 +1244,9 @@ public final class AssistantSession: Identifiable {
                 delegate(name, input: input, call: id)
                 return
             }
+            // A variation applied while this answer went on is told with this call's result.
+            // Taken before the call runs, so it speaks of the document the call found.
+            let appliedSince = takeAppliedNote()
             let result: AssistantToolResult
             var stepSummary: EditSummary?
             if name == "edit_document", let useId = message["useId"] as? String,
@@ -1196,7 +1293,9 @@ public final class AssistantSession: Identifiable {
                     editSummary: stepSummary
                 ))
             }
-            var answer: [String: Any] = ["type": "tool_result", "id": id, "text": result.text, "isError": result.isError]
+            var answer: [String: Any] = [
+                "type": "tool_result", "id": id, "text": withAppliedNote(result.text, appliedSince), "isError": result.isError,
+            ]
             if !result.images.isEmpty {
                 answer["images"] = result.images.map { $0.base64EncodedString() }
                 answer["imageMediaTypes"] = result.images.map(AssistantToolResult.mediaType(for:))

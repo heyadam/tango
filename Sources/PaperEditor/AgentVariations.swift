@@ -1,6 +1,31 @@
 import Foundation
 import PaperModel
 
+/// A variation that was applied to a document, as the others holding variations of that
+/// document are told of it.
+struct AppliedVariation {
+    /// Its id where it was made (`agent-2`, `var-1`) and its name.
+    var id: String
+    var name: String
+    /// Who made it, as a model with variations of its own is told: "an outside agent".
+    var maker: String
+    /// The document it replaced, and the one it made, with that one's revision.
+    var before: PaperModel.Document
+    var result: PaperModel.Document
+    var resultRevision: Int
+}
+
+extension DocumentStore {
+    /// Tells everyone else with variations of this document that one was applied, so theirs
+    /// are discarded too: the person settled on one, wherever it came from.
+    func variationApplied(_ applied: AppliedVariation, by holder: AnyObject?) {
+        let own = holder.map(ObjectIdentifier.init)
+        for (key, tell) in variationHolders where key != own {
+            if !tell(applied) { variationHolders.removeValue(forKey: key) }
+        }
+    }
+}
+
 /// Manages live side-by-side variations created by external MCP agents inside an open
 /// document's floating `ViewerDeck` (with mirrored touches and one-click Apply).
 public final class AgentVariationStore {
@@ -45,6 +70,12 @@ public final class AgentVariationStore {
         let entry = Entry(id: id, title: displayTitle, store: copy, parent: parent)
         entries[id] = entry
         order.append(id)
+        // A variation of a chat's applied to the same document settles it: these go.
+        parent.variationHolders[ObjectIdentifier(self)] = { [weak self, weak parent] _ in
+            guard let self, let parent else { return false }
+            self.clear(in: parent)
+            return true
+        }
 
         let slotID = "\(Self.deckOwner)-\(id)"
         parent.viewerDeck.add(ViewerSlot(
@@ -86,13 +117,15 @@ public final class AgentVariationStore {
 
     /// Applies a variation's document and assets into its parent document as one undo step.
     /// That settles on it: the document's other variations are discarded with it, and their
-    /// places in the Viewer go. Undo brings back the document, not the variations.
+    /// places in the Viewer go, and so do the variations of the document's chats. Undo brings
+    /// back the document, not the variations.
     @discardableResult
     public func apply(_ id: String) throws -> Entry {
         let entry = try find(id)
         guard let parent = entry.parent else {
             throw Problem("The document for variation \"\(id)\" is no longer open.")
         }
+        let before = parent.fullDocument
         var document = entry.store.fullDocument
         let renamed = bringFiles(from: entry.store, into: parent)
         if !renamed.isEmpty {
@@ -107,6 +140,10 @@ public final class AgentVariationStore {
         let replacement = document
         parent.apply("Apply Variation “\(entry.title)”") { $0 = replacement }
         clear(in: parent)
+        parent.variationApplied(AppliedVariation(
+            id: entry.id, name: entry.title, maker: "an outside agent",
+            before: before, result: parent.fullDocument, resultRevision: parent.documentRevision
+        ), by: self)
         return entry
     }
 

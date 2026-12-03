@@ -456,6 +456,11 @@ public final class DocumentStore {
     /// The refs agents gave what they made, kept while the document is open so a later batch
     /// can name what an earlier one made. Ids only; a ref whose thing is gone is ignored.
     @ObservationIgnored public var agentRefs = AgentRefs()
+    /// Everyone with variations of this document live, by who they are: the chats with teams
+    /// of variations, and the store of outside agents' variations. When one variation is
+    /// applied the others are told (`variationApplied(_:by:)`), so only one set is ever live.
+    /// Each answers whether it is still there to be told.
+    @ObservationIgnored var variationHolders: [ObjectIdentifier: (AppliedVariation) -> Bool] = [:]
     @ObservationIgnored private var transactionHolds = 0
     @ObservationIgnored private var holdsOwnTransaction = false
     /// Bumped to ask the assistant's composer to take the keyboard.
