@@ -448,6 +448,74 @@ import Testing
         window.contentView = nil
     }
 
+    // MARK: Variations in a grid
+
+    @Test func variationsTakeWhicheverGridDrawsThemLargest() {
+        let phone: CGFloat = 402.0 / 874.0
+        let four = Array(repeating: phone, count: 4)
+        // A tall, narrow pane: two by two beats a strip of four by half again.
+        let tall = ViewerDeckView.bestGrid(shapes: four, in: NSSize(width: 554, height: 938), chrome: 28)
+        let strip = ViewerDeckView.prototypeHeight(shapes: four, columns: 4, in: NSSize(width: 554, height: 938), chrome: 28)
+        #expect(tall.columns == 2)
+        #expect(tall.prototypeHeight > strip * 1.4)
+        // A wide one keeps one row.
+        #expect(ViewerDeckView.bestGrid(shapes: four, in: NSSize(width: 1600, height: 700), chrome: 28).columns == 4)
+        // Three in a tall pane: two above, one centred below.
+        let three = ViewerDeckView.bestGrid(shapes: Array(four.prefix(3)), in: NSSize(width: 554, height: 938), chrome: 28)
+        #expect(three.columns == 2)
+        #expect(ViewerDeckView.rows([1, 2, 3], columns: 2) == [[1, 2], [3]])
+        // What the grid is said to need fits where it was asked for.
+        let size = ViewerDeckView.contentSize(shapes: four, columns: tall.columns, prototypeHeight: tall.prototypeHeight, chrome: 28)
+        #expect(size.width <= 554 && size.height <= 938)
+        // Nothing to arrange is still a size, not a crash.
+        #expect(ViewerDeckView.bestGrid(shapes: [], in: NSSize(width: 10, height: 10), chrome: 0).columns == 1)
+    }
+
+    @Test func aDockedViewerShowsVariationsTwoByTwoInANarrowPaneAndOneRowFloating() {
+        let store = DocumentStore(package: DocumentPackage(document: .blank(for: .iPhone18Pro)))
+        let controller = ViewerPanelController(store: store, live: false)
+        defer { controller.close() }
+        controller.viewerView.usesDevice = false
+        for id in ["a", "b", "c"] {
+            store.viewerDeck.add(ViewerSlot(id: id, title: id, store: DocumentStore(package: DocumentPackage(document: .blank(for: .iPhone18Pro)))))
+        }
+
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 600, height: 1000),
+            styleMask: [.titled], backing: .buffered, defer: false
+        )
+        window.isReleasedWhenClosed = false
+        let stage = DockedViewerStageView(frame: NSRect(x: 0, y: 0, width: 600, height: 1000))
+        window.contentView = stage
+        controller.attachDock(stage)
+        controller.update(
+            document: store.runtimeDocument, restartToken: store.restartToken,
+            shown: true, slots: store.viewerDeck.slots, docked: true, dockVisible: true
+        )
+        stage.layoutSubtreeIfNeeded()
+        controller.rowView.layoutSubtreeIfNeeded()
+        controller.deckView.layoutSubtreeIfNeeded()
+
+        #expect(controller.deckView.columns == 2)
+        let frames = controller.deckView.viewers.compactMap { $0.superview?.frame }
+        #expect(frames.count == 4)
+        // Two rows of two, and every phone the same size.
+        #expect(Set(frames.map { $0.minY.rounded() }).count == 2)
+        #expect(Set(frames.map { $0.height.rounded() }).count == 1)
+        #expect(frames.allSatisfy { controller.deckView.bounds.contains($0) })
+
+        // Floating, the row is one strip again.
+        controller.update(
+            document: store.runtimeDocument, restartToken: store.restartToken,
+            shown: false, slots: store.viewerDeck.slots, docked: false, dockVisible: false
+        )
+        controller.rowView.layoutSubtreeIfNeeded()
+        #expect(controller.deckView.columns == nil)
+
+        controller.detachDock(stage)
+        window.contentView = nil
+    }
+
     // MARK: Recording with an attached Viewer
 
     @Test func theModeStaysPutWhileRecordingWhenEitherModeAttachesTheViewer() {

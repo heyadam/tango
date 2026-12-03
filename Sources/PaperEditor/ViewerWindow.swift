@@ -965,10 +965,11 @@ final class ViewerRowView: NSView {
                 let height = max(min(available.height, available.width / shape, maxScaleHeight), 1)
                 fittedSize = NSSize(width: max((height * shape).rounded(), 1), height: max(height.rounded(), 1))
             } else {
-                let byHeight = deck.prototypeHeight(forContentHeight: available.height)
-                let byWidth = deck.prototypeHeight(forContentWidth: available.width)
-                let height = max(min(byHeight, byWidth), 1)
-                fittedSize = deck.contentSize(prototypeHeight: height)
+                // Variations take whichever grid draws them largest in the pane: two by two
+                // in a tall, narrow one, one row in a wide one.
+                let grid = deck.bestGrid(in: available.size)
+                if !deck.documentViewer.isRecording { deck.columns = grid.columns }
+                fittedSize = deck.contentSize(prototypeHeight: grid.prototypeHeight, columns: grid.columns)
             }
             // A movie keeps the size it began with: while recording, the prototype holds its
             // size and only re-centres as the window, the pane or the tools tray changes.
@@ -999,6 +1000,7 @@ final class ViewerRowView: NSView {
             bottomDivider.frame = NSRect(x: 0, y: bottomHeight - hit / 2, width: bounds.width, height: hit)
             return
         }
+        deck.columns = nil
         deck.layer?.cornerRadius = 0
         deck.layer?.masksToBounds = false
         deckBackdrop.layer?.cornerRadius = 0
