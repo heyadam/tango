@@ -995,6 +995,8 @@ extension DocumentStore {
         }
         selectedNodes = [node.id]
         revealNode = node.id
+        // Asked to be seen: a hidden graph (or Agents mode's pane) opens on it.
+        bringGraphIntoView(title: title(for: node), nodeIDs: [node.id])
         return node.id
     }
 
@@ -1557,6 +1559,8 @@ extension DocumentStore {
         guard let existing = componentPatch(for: layer) else { return nil }
         selectedNodes = [existing.id]
         revealNode = existing.id
+        // Asked to be seen: a hidden graph (or Agents mode's pane) opens on it.
+        bringGraphIntoView(title: title(for: existing), nodeIDs: [existing.id])
         return existing.id
     }
 

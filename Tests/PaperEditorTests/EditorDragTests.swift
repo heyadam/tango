@@ -247,6 +247,14 @@ import PaperModel
         #expect(store.bringGraphIntoView())
         #expect(store.showsPatches)
         #expect(!store.bringGraphIntoView())
+
+        // Showing a property's cable in the graph opens a hidden graph on it.
+        store.showsCanvas = true
+        store.showsPatches = false
+        let layer = store.addLayer(.view, frame: CGRect(x: 0, y: 0, width: 40, height: 40))
+        let node = store.revealPropertyPatch(.opacity, of: layer)
+        #expect(node != nil)
+        #expect(store.showsPatches)
     }
 
     @Test func aWindowOnlyCanvasNeverLeavesNewWindowsWithNeither() {
