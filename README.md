@@ -10,7 +10,7 @@ You lay out a screen, then cable a tap to a state, the state to a spring, and th
 - **Screens and flows.** Several screens on a canvas, with push, modal, fade, morph and swipe-back transitions between them.
 - **An iOS shelf.** iOS 26 controls, bars, rows and presentations, measured against real SwiftUI, with Liquid Glass as a shader.
 - **Rich media.** Metal shader views, 3D scenes (with ray tracing where the GPU has it), video, icons, Google Fonts, Unsplash photos and Poly Haven assets.
-- **An assistant.** Ask for a screen or a change in words; answered by Claude, OpenAI, Gemini or a local model.
+- **An assistant.** Ask for a screen or a change in words, in the IDE's sidebar or the chat-first Agents mode; it can ask you a question mid-answer and build variations side by side to choose from. Answered by Claude, OpenAI, Gemini, OpenRouter or a local model.
 - **An MCP server.** Claude Code, Codex or any MCP client can build, play and test prototypes in the running app, and sketch a screen from your code and carry the changes back.
 - **Design tools.** Panels of sliders, switches, springs and curves beside the Viewer, each control a patch.
 - **An iPhone player.** The prototype in the front window plays on a paired iPhone and follows every edit.
