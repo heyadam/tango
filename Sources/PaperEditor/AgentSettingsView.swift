@@ -156,7 +156,7 @@ struct AISettingsPane: View {
             } footer: {
                 ProviderFooter(
                     geminiUsesAccount
-                        ? "The agent uses the Google account Antigravity is signed in to on this Mac. For local development only."
+                        ? "The agent uses the Google account Antigravity is signed in to on this Mac. Google's terms allow its unmodified CLI in another app, over ACP."
                         : "Used by the agent.",
                     provider: .gemini
                 )
@@ -196,9 +196,10 @@ struct AISettingsPane: View {
     /// What the pane warns while any provider answers through a program signed in on this
     /// Mac, naming only the programs in use; nil while every one is on a key. (On an account a
     /// provider needs no key, and whether it is signed in is not known here, so its header
-    /// says nothing.)
+    /// says nothing.) Antigravity is left out: Google's terms allow its unmodified CLI in
+    /// another app's interface over ACP (docs/editor-and-assistant.md, "Account sign-in").
     static func accountWarning(for providers: [AssistantProvider]) -> String? {
-        let programs = providers.compactMap(\.accountProgram)
+        let programs = providers.filter { $0 != .gemini }.compactMap(\.accountProgram)
         guard let last = programs.last else { return nil }
         let named = programs.count == 1
             ? "the \(last) program"

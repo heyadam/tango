@@ -19,14 +19,15 @@ import Testing
         #expect(AISettingsPane.accountWarning(for: []) == nil)
         // Providers with no program never appear.
         #expect(AISettingsPane.accountWarning(for: [.openRouter, .local]) == nil)
+        // Nor does Antigravity: Google's terms allow its CLI in another app over ACP.
+        #expect(AISettingsPane.accountWarning(for: [.gemini]) == nil)
         let cases: [([AssistantProvider], String)] = [
             ([.claude], "the Claude Code program"),
             ([.openAI], "the Codex program"),
-            ([.gemini], "the Antigravity program"),
             ([.claude, .openAI], "the Claude Code and Codex programs"),
-            ([.claude, .gemini], "the Claude Code and Antigravity programs"),
-            ([.openAI, .gemini], "the Codex and Antigravity programs"),
-            ([.claude, .openAI, .gemini], "the Claude Code, Codex and Antigravity programs"),
+            ([.claude, .gemini], "the Claude Code program"),
+            ([.openAI, .gemini], "the Codex program"),
+            ([.claude, .openAI, .gemini], "the Claude Code and Codex programs"),
         ]
         for (providers, named) in cases {
             #expect(AISettingsPane.accountWarning(for: providers) == "Account sign-in uses \(named)\(tail)", "\(providers)")
@@ -40,7 +41,10 @@ import Testing
         defaults.set(true, forKey: AssistantSettings.claudeUsesKeyKey)
         #expect(AISettingsPane.accountWarning(for: AssistantSettings.accountProviders(defaults)) == nil)
         defaults.set(true, forKey: AssistantSettings.geminiUsesAccountKey)
-        #expect(AISettingsPane.accountWarning(for: AssistantSettings.accountProviders(defaults))?.contains("the Antigravity program") == true)
+        #expect(AssistantSettings.accountProviders(defaults) == [.gemini])
+        #expect(AISettingsPane.accountWarning(for: AssistantSettings.accountProviders(defaults)) == nil)
+        defaults.set(true, forKey: AssistantSettings.openAIUsesAccountKey)
+        #expect(AISettingsPane.accountWarning(for: AssistantSettings.accountProviders(defaults))?.contains("the Codex program") == true)
     }
 
     // MARK: The model menu
