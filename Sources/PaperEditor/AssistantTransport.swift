@@ -35,9 +35,7 @@ public final class ProcessTransport: AssistantTransport {
     public var onMessage: (([String: Any]) -> Void)?
     public var onClose: ((String?) -> Void)?
 
-    private var process: Process?
-    private var input: FileHandle?
-    private let errors = LineBuffer()
+    private let line = JSONLineProcess()
     private var stoppedOnPurpose = false
     /// A Claude API key to answer on, in place of this Mac's Claude login.
     private let apiKey: String?
@@ -92,78 +90,18 @@ public final class ProcessTransport: AssistantTransport {
     /// Starts the program and wires its three pipes. Separate from `start` so tests can run
     /// a small shell script in place of Node and the sidecar.
     func launch(_ executable: URL, arguments: [String], in directory: URL?, environment: [String: String]?) throws {
-        let process = Process()
-        process.executableURL = executable
-        process.arguments = arguments
-        process.currentDirectoryURL = directory
-        if let environment { process.environment = environment }
-        let stdin = Pipe(), stdout = Pipe(), stderr = Pipe()
-        process.standardInput = stdin
-        process.standardOutput = stdout
-        process.standardError = stderr
-
-        // The line closes once the program has exited and everything it wrote has been read,
-        // so its last messages (an error, `done`) are never lost to the exit.
-        let ending = Ending(grace: Self.drainGrace) { [weak self] status in
-            DispatchQueue.main.async {
-                MainActor.assumeIsolated { self?.closed(status: status) }
-            }
+        line.onLine = { [weak self] message in self?.onMessage?(message) }
+        line.onClose = { [weak self] status, detail in
+            guard let self else { return }
+            let failed = status != 0 && !self.stoppedOnPurpose
+            self.onClose?(failed ? (detail.isEmpty ? "The agent stopped (code \(status))." : detail) : nil)
         }
-        let lines = LineBuffer()
-        stdout.fileHandleForReading.readabilityHandler = { [weak self] handle in
-            let data = handle.availableData
-            guard !data.isEmpty else {
-                // The end of the pipe: a handler left in place is called again at once, forever.
-                handle.readabilityHandler = nil
-                ending.end()
-                return
-            }
-            let complete = lines.append(data)
-            guard !complete.isEmpty else { return }
-            DispatchQueue.main.async {
-                MainActor.assumeIsolated {
-                    for line in complete {
-                        guard let object = try? JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: Any] else { continue }
-                        self?.onMessage?(object)
-                    }
-                }
-            }
-        }
-        let errors = self.errors
-        stderr.fileHandleForReading.readabilityHandler = { handle in
-            let data = handle.availableData
-            if data.isEmpty { handle.readabilityHandler = nil } else { errors.keep(data) }
-        }
-        process.terminationHandler = { finished in ending.exit(finished.terminationStatus) }
-        // Writing to a helper that has just died must be an error, not the end of the app.
-        signal(SIGPIPE, SIG_IGN)
         do {
-            try process.run()
+            try line.launch(executable, arguments: arguments, in: directory, environment: environment)
         } catch {
             Self.clearNodeCache()
             throw error
         }
-        Self.track(process)
-        self.process = process
-        self.stdout = stdout
-        self.stderr = stderr
-        input = stdin.fileHandleForWriting
-    }
-
-    private var stdout: Pipe?
-    private var stderr: Pipe?
-
-    private func closed(status: Int32) {
-        stdout?.fileHandleForReading.readabilityHandler = nil
-        stderr?.fileHandleForReading.readabilityHandler = nil
-        stdout = nil
-        stderr = nil
-        let detail = errors.text.trimmingCharacters(in: .whitespacesAndNewlines)
-        let failed = status != 0 && !stoppedOnPurpose
-        if let process { Self.running.removeAll { $0 === process } }
-        process = nil
-        input = nil
-        onClose?(failed ? (detail.isEmpty ? "The agent stopped (code \(status))." : detail) : nil)
     }
 
     /// How long after the program exits its output may still be arriving.
@@ -184,34 +122,13 @@ public final class ProcessTransport: AssistantTransport {
         return start
     }
 
-    /// Writes go out one at a time, off the main thread: a message with pictures is megabytes,
-    /// and a pipe the other end is slow to read would otherwise stop the app.
-    private let writer = DispatchQueue(label: "tango.assistant.stdin")
-
     public func send(_ message: [String: Any]) {
-        guard let input, process?.isRunning == true,
-              var data = try? JSONSerialization.data(withJSONObject: Self.outgoing(message, apiKey: apiKey))
-        else { return }
-        data.append(0x0A)
-        writer.async { try? input.write(contentsOf: data) }
+        line.send(Self.outgoing(message, apiKey: apiKey))
     }
 
     public func stop() {
         stoppedOnPurpose = true
-        if let input {
-            // After whatever is still being written.
-            writer.async { try? input.close() }
-        }
-        if let process { Self.end(process, grace: Self.stopGrace) }
-        input = nil
-    }
-
-    isolated deinit {
-        stoppedOnPurpose = true
-        stdout?.fileHandleForReading.readabilityHandler = nil
-        stderr?.fileHandleForReading.readabilityHandler = nil
-        if let input { writer.async { try? input.close() } }
-        if let process { Self.end(process, grace: Self.stopGrace) }
+        line.stop()
     }
 
     /// Asks a program to stop and kills it if it has not after `grace` seconds: an
@@ -282,7 +199,11 @@ public final class ProcessTransport: AssistantTransport {
     private static var running: [Process] = []
     private static var quitObserver: NSObjectProtocol?
 
-    private static func track(_ process: Process) {
+    static func untrack(_ process: Process) {
+        running.removeAll { $0 === process }
+    }
+
+    static func track(_ process: Process) {
         running.removeAll { !$0.isRunning }
         running.append(process)
         guard quitObserver == nil else { return }
@@ -306,10 +227,12 @@ public final class ProcessTransport: AssistantTransport {
         killSurvivors(members)
     }
 
-    /// The Terminal script that signs in to Claude with the program at `claude`. The path is
-    /// single-quoted, so a folder with a quote, a dollar sign or a backtick runs nothing.
-    static func signInScript(claude: URL) -> String {
-        "#!/bin/zsh\nclear\n\(shellQuoted(claude.path)) auth login\necho\necho \"You can close this window and go back to tango.\"\n"
+    /// The Terminal script that signs in with `program` (Claude Code's `auth login`, Codex's
+    /// `login`). The path and each argument are single-quoted, so a folder with a quote, a
+    /// dollar sign or a backtick runs nothing.
+    static func signInScript(program: URL, arguments: [String]) -> String {
+        let command = ([program.path] + arguments).map(shellQuoted).joined(separator: " ")
+        return "#!/bin/zsh\nclear\n\(command)\necho\necho \"You can close this window and go back to tango.\"\n"
     }
 
     static func shellQuoted(_ text: String) -> String {

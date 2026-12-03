@@ -3,9 +3,10 @@ import Foundation
 import PaperEngine
 import PaperModel
 
-/// Who can answer in the assistant. Claude runs through the Agent SDK in the Node program
-/// (`ProcessTransport`); everyone else is spoken to directly, in the Chat Completions
-/// dialect they all understand (`ChatTransport`).
+/// Who can answer in the assistant. Each is spoken to directly on its API key
+/// (`ChatTransport`), or, for the three with an agent program of their own, through that
+/// program signed in on this Mac: Claude Code by the Agent SDK in the Node program
+/// (`ProcessTransport`), Codex (`CodexTransport`) and Antigravity (`AntigravityTransport`).
 public enum AssistantProvider: String, CaseIterable, Identifiable, Sendable {
     case claude
     case openAI
@@ -37,6 +38,31 @@ public enum AssistantProvider: String, CaseIterable, Identifiable, Sendable {
         case .gemini: AIKeys.gemini
         case .openRouter: AIKeys.openRouter
         case .local: AIKeys.local
+        }
+    }
+
+    /// Whether it can answer through an agent program signed in on this Mac, in place of an
+    /// API key: Claude Code, Codex or Antigravity. For development on one's own Mac only:
+    /// a build that is given to others answers on keys.
+    var hasAccountSignIn: Bool { accountProgram != nil }
+
+    /// The program whose sign-in on this Mac it can answer through.
+    var accountProgram: String? {
+        switch self {
+        case .claude: "Claude Code"
+        case .openAI: "Codex"
+        case .gemini: "Antigravity"
+        case .openRouter, .local: nil
+        }
+    }
+
+    /// What the account that program is signed in to is called.
+    var accountName: String? {
+        switch self {
+        case .claude: "Claude Account"
+        case .openAI: "ChatGPT Account"
+        case .gemini: "Google Account"
+        case .openRouter, .local: nil
         }
     }
 
@@ -92,14 +118,14 @@ public enum AssistantProvider: String, CaseIterable, Identifiable, Sendable {
         return ChatTransport(config)
     }
 
-    /// What a line to this model was opened with that only a new line can change: for Claude,
-    /// whether it answers on this Mac's login (`ProcessTransport`) or an API key (`ChatTransport`).
+    /// What a line to this model was opened with that only a new line can change: whether it
+    /// answers through the program signed in on this Mac or on an API key (`ChatTransport`).
     /// Updating the key value itself is picked up live by `ChatTransport.currentKey` on the next request.
     static func credentials(
         for model: AssistantSession.Model, keys: AIKeys = .shared, defaults: UserDefaults = .standard
     ) -> String? {
-        guard model.provider == .claude else { return nil }
-        return AssistantSettings.claudeUsesKey(defaults) ? "key" : "account"
+        guard model.provider.hasAccountSignIn else { return nil }
+        return AssistantSettings.usesAccount(model.provider, defaults) ? "account" : "key"
     }
 
     /// The line a chat with this model talks over.
@@ -126,6 +152,10 @@ public enum AssistantProvider: String, CaseIterable, Identifiable, Sendable {
             )
             transport.currentKey = keyFor
             return transport
+        case .openAI where AssistantSettings.usesAccount(.openAI, defaults):
+            return CodexTransport()
+        case .gemini where AssistantSettings.usesAccount(.gemini, defaults):
+            return AntigravityTransport()
         case .openAI, .gemini, .openRouter, .local:
             var problem: String?
             if provider != .local, key == nil {
@@ -167,6 +197,15 @@ extension ChatTransport.Config {
 enum AssistantSettings {
     /// Whether Claude answers on the saved API key and not on this Mac's Claude login.
     static let claudeUsesKeyKey = "assistantClaudeUsesKey"
+    /// Whether OpenAI's models answer through the Codex signed in on this Mac, and Gemini's
+    /// through Antigravity, and not on their API keys. Off unless chosen, where Claude's
+    /// login is on unless a key is chosen: that is what each did before there was a choice.
+    static let openAIUsesAccountKey = "assistantOpenAIUsesAccount"
+    static let geminiUsesAccountKey = "assistantGeminiUsesAccount"
+    /// The models the Codex and the Antigravity on this Mac last listed, one per line, so the
+    /// menu offers what the account can use.
+    static let codexModelsKey = "assistantCodexModels"
+    static let antigravityModelsKey = "assistantAntigravityModels"
     static let localURLKey = "assistantLocalURL"
     static let localSeesPicturesKey = "assistantLocalSeesPictures"
     /// Whether local models get the full instructions; off, they get the compact ones,
@@ -237,6 +276,30 @@ enum AssistantSettings {
         defaults.bool(forKey: claudeUsesKeyKey)
     }
 
+    /// Whether a provider answers through the program signed in on this Mac.
+    static func usesAccount(_ provider: AssistantProvider, _ defaults: UserDefaults = .standard) -> Bool {
+        switch provider {
+        case .claude: !claudeUsesKey(defaults)
+        case .openAI: defaults.bool(forKey: openAIUsesAccountKey)
+        case .gemini: defaults.bool(forKey: geminiUsesAccountKey)
+        case .openRouter, .local: false
+        }
+    }
+
+    /// The providers answering through a program's sign-in: what Settings warns about.
+    static func accountProviders(_ defaults: UserDefaults = .standard) -> [AssistantProvider] {
+        AssistantProvider.allCases.filter { usesAccount($0, defaults) }
+    }
+
+    /// The models a provider's program listed for its account, when it has been asked.
+    static func accountModels(_ provider: AssistantProvider, _ defaults: UserDefaults = .standard) -> [String] {
+        switch provider {
+        case .openAI: models(in: defaults.string(forKey: codexModelsKey) ?? "")
+        case .gemini: models(in: defaults.string(forKey: antigravityModelsKey) ?? "")
+        default: []
+        }
+    }
+
     static func localCompact(_ defaults: UserDefaults = .standard) -> Bool {
         !defaults.bool(forKey: localFullPromptKey)
     }
@@ -298,11 +361,28 @@ enum AssistantSettings {
     /// The model a new chat starts with: the last one chosen, or Opus. An OpenRouter or local
     /// model since taken out of the menu gives way to the first its provider still offers, so
     /// a chat never starts on a model the person removed (and on none of what was said of it).
+    /// Likewise an OpenAI or Gemini model only its program listed, once that provider is back
+    /// on a key, or a built-in id its program did not list while on an account (`offered`).
     static func model(_ defaults: UserDefaults = .standard) -> AssistantSession.Model {
         let remembered = defaults.string(forKey: modelKey).flatMap(AssistantSession.Model.init(stored:)) ?? .opus
-        guard [.openRouter, .local].contains(remembered.provider) else { return remembered }
-        let offered = AssistantSession.Model.models(for: remembered.provider, defaults: defaults)
-        return offered.contains(remembered) ? remembered : offered.first ?? .opus
+        return offered(remembered, defaults)
+    }
+
+    /// The model itself while its provider's menu still offers it, otherwise the first that
+    /// menu offers, or Opus. Claude's are always offered. OpenAI and Gemini on an account whose
+    /// program has not listed its models yet keep any id: the menu shows the built-in ones
+    /// only until the program says which the account may use.
+    static func offered(_ model: AssistantSession.Model, _ defaults: UserDefaults = .standard) -> AssistantSession.Model {
+        switch model.provider {
+        case .claude:
+            return model
+        case .openAI, .gemini:
+            if usesAccount(model.provider, defaults), accountModels(model.provider, defaults).isEmpty { return model }
+        case .openRouter, .local:
+            break
+        }
+        let offered = AssistantSession.Model.models(for: model.provider, defaults: defaults)
+        return offered.contains(model) ? model : offered.first ?? .opus
     }
 
     /// Whether the model takes a thinking level: not a local one, nor one OpenRouter says does not think.
@@ -350,11 +430,17 @@ extension AssistantSession {
         /// What the menu lists for a provider. A local server's are the ones it last listed.
         static func models(for provider: AssistantProvider, defaults: UserDefaults = .standard) -> [Model] {
             switch provider {
-            case .claude: allCases
-            case .openAI: openAI
-            case .gemini: gemini
-            case .openRouter: AssistantSettings.openRouterModels(defaults).map { Model(.openRouter, $0.id) }
-            case .local: models(listed: AssistantSettings.shownLocalModels(defaults))
+            case .claude:
+                return allCases
+            case .openAI, .gemini:
+                // On an account, what its program said the account may use, once it has.
+                let listed = AssistantSettings.usesAccount(provider, defaults) ? AssistantSettings.accountModels(provider, defaults) : []
+                if !listed.isEmpty { return listed.map { Model(provider, $0) } }
+                return provider == .openAI ? openAI : gemini
+            case .openRouter:
+                return AssistantSettings.openRouterModels(defaults).map { Model(.openRouter, $0.id) }
+            case .local:
+                return models(listed: AssistantSettings.shownLocalModels(defaults))
             }
         }
 

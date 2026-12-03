@@ -20,30 +20,33 @@ struct WelcomeAIStatus: Equatable {
     func models(for provider: AssistantProvider) -> [AssistantSession.Model] {
         switch provider {
         case .claude: AssistantSession.Model.allCases
-        case .openAI: AssistantSession.Model.openAI
-        case .gemini: AssistantSession.Model.gemini
+        // On an account, what its program listed once it has (`Model.models(for:)`).
+        case .openAI, .gemini: AssistantSession.Model.models(for: provider)
         case .openRouter: openRouterModels.map { AssistantSession.Model(.openRouter, $0) }
         case .local: AssistantSession.Model.models(listed: localModels)
         }
     }
 
-    /// Resolves which providers are ready from saved hints, settings, and an optional
-    /// Claude Account readiness flag (probed off the main thread).
+    /// Resolves which providers are ready from saved hints and settings. A provider that
+    /// answers through a program signed in on this Mac (`usesAccount`) is ready when that
+    /// program was found ready (`accountReady`, probed off the main thread); otherwise when it
+    /// has a key.
     static func resolve(
         hasKey: (String) -> Bool,
-        claudeUsesKey: Bool,
-        claudeAccountReady: Bool,
+        usesAccount: (AssistantProvider) -> Bool,
+        accountReady: Set<AssistantProvider>,
         localModels: [String],
         openRouterModels: [String] = [],
-        rememberedModel: AssistantSession.Model
+        rememberedModel: AssistantSession.Model,
+        defaults: UserDefaults = .standard
     ) -> WelcomeAIStatus {
         var ready: [AssistantProvider] = []
-        let claudeReady = claudeUsesKey
-            ? hasKey(AssistantProvider.claude.keyAccount)
-            : claudeAccountReady
-        if claudeReady { ready.append(.claude) }
-        if hasKey(AssistantProvider.openAI.keyAccount) { ready.append(.openAI) }
-        if hasKey(AssistantProvider.gemini.keyAccount) { ready.append(.gemini) }
+        for provider in [AssistantProvider.claude, .openAI, .gemini] {
+            let isReady = provider.hasAccountSignIn && usesAccount(provider)
+                ? accountReady.contains(provider)
+                : hasKey(provider.keyAccount)
+            if isReady { ready.append(provider) }
+        }
         if hasKey(AssistantProvider.openRouter.keyAccount), !openRouterModels.isEmpty { ready.append(.openRouter) }
         if !localModels.isEmpty { ready.append(.local) }
 
@@ -58,8 +61,7 @@ struct WelcomeAIStatus: Equatable {
         } else if let first = ready.first {
             switch first {
             case .claude: chosen = .opus
-            case .openAI: chosen = AssistantSession.Model.openAI.first ?? rememberedModel
-            case .gemini: chosen = AssistantSession.Model.gemini.first ?? rememberedModel
+            case .openAI, .gemini: chosen = AssistantSession.Model.models(for: first, defaults: defaults).first ?? rememberedModel
             case .openRouter: chosen = openRouterModels.first.map { AssistantSession.Model(.openRouter, $0) } ?? rememberedModel
             case .local: chosen = localModels.first.map { AssistantSession.Model(.local, $0) } ?? rememberedModel
             }
@@ -68,6 +70,54 @@ struct WelcomeAIStatus: Equatable {
         }
 
         return WelcomeAIStatus(readyProviders: ready, localModels: localModels, openRouterModels: openRouterModels, preferredModel: chosen)
+    }
+
+    /// The model the dock should show in place of `selected`: itself while its provider is
+    /// ready and its menu still offers it, else what the chat would move it to. OpenAI and
+    /// Gemini follow `AssistantSettings.offered`, as the chat does (`followSettings`), so an id
+    /// their program stopped listing moves to one it lists instead of being swapped unseen
+    /// once the chat opens.
+    func validated(_ selected: AssistantSession.Model, defaults: UserDefaults = .standard) -> AssistantSession.Model {
+        guard isAvailable else { return selected }
+        guard readyProviders.contains(selected.provider) else { return preferredModel }
+        switch selected.provider {
+        case .claude: return selected
+        case .openAI, .gemini: return AssistantSettings.offered(selected, defaults)
+        case .openRouter, .local: return models(for: selected.provider).contains(selected) ? selected : preferredModel
+        }
+    }
+
+    /// Asks the program of each provider on an account whether it can answer, all at once,
+    /// and hands each answer to `publish` as it comes: a slow program (agy's session can take
+    /// many seconds) holds back only its own provider. Once the task is cancelled nothing
+    /// more is published.
+    static func probeAccounts(
+        _ providers: Set<AssistantProvider>,
+        probe: @escaping @Sendable @MainActor (AssistantProvider) async -> Bool = { await probeAccount($0) },
+        publish: (AssistantProvider, Bool) -> Void
+    ) async {
+        await withTaskGroup(of: (AssistantProvider, Bool).self) { group in
+            for provider in providers {
+                group.addTask { (provider, await probe(provider)) }
+            }
+            while let answer = await group.next() {
+                guard !Task.isCancelled else {
+                    group.cancelAll()
+                    return
+                }
+                publish(answer.0, answer.1)
+            }
+        }
+    }
+
+    /// Whether a provider's program on this Mac can answer on its account.
+    static func probeAccount(_ provider: AssistantProvider) async -> Bool {
+        switch provider {
+        case .claude: await probeClaudeAccount()
+        case .openAI: await probeCodexAccount()
+        case .gemini: await probeAntigravity()
+        case .openRouter, .local: false
+        }
     }
 
     /// Whether this Mac is signed in to a Claude account the agent can answer on, with a Node
@@ -109,19 +159,85 @@ struct WelcomeAIStatus: Equatable {
 
     /// What `claude auth status` printed, or nil when it failed or took over five seconds.
     private static func authStatus(of claude: URL) async -> Data? {
-        await Task.detached(priority: .utility) { () -> Data? in
+        await statusOutput(of: claude, ["auth", "status"])?.output
+    }
+
+    /// Whether this Mac's Codex is signed in, for OpenAI on a ChatGPT account. Asks Codex
+    /// itself (`codex login status`), with the same five seconds as Claude's.
+    static func probeCodexAccount() async -> Bool {
+        guard let codex = await ProcessTransport.findProgram("codex") else { return false }
+        // Installed with npm, Codex is a script Node runs: Node's folder goes on its PATH.
+        let environment = ProcessTransport.programEnvironment(codex, node: try? await ProcessTransport.findNode())
+        guard let status = await statusOutput(of: codex, ["login", "status"], environment: environment, withErrors: true) else {
+            return false
+        }
+        return isSignedIn(codexStatus: String(decoding: status.output, as: UTF8.self), exitCode: status.exitCode)
+    }
+
+    /// Reads `codex login status`: signed in only when it ended well and says it is on
+    /// ChatGPT. Codex 0.172 prints "Logged in using ChatGPT" on its error stream; on an API key
+    /// it prints "API key configured - sk-…" (older versions "Logged in using an API key"),
+    /// and other logins "Logged in using" something else (an access token, Bedrock), none of
+    /// them the ChatGPT account the chat answers on. Signed out it prints "Not logged in" and
+    /// ends with 1.
+    static func isSignedIn(codexStatus text: String, exitCode: Int32) -> Bool {
+        guard exitCode == 0 else { return false }
+        return text.split(whereSeparator: \.isNewline).contains { $0.trimmingCharacters(in: .whitespaces).hasPrefix("Logged in using ChatGPT") }
+    }
+
+    /// Whether Gemini can answer through Antigravity on this Mac: ready when its `agy` opened
+    /// a session (installed and signed in; `agy` has no command that says so), which also
+    /// keeps the models it offers for the menu (`AntigravityTransport.refreshModels`). agy
+    /// saves every session it opens, even an empty one, so a session opened in the last hour
+    /// counts without opening another, while `agy` can still be found (a line that finds it
+    /// signed out or gone forgets that hour: `AntigravityTransport.forgetReady`). Settings and
+    /// Welcome may ask at once: a second caller waits on the session the first opened.
+    static func probeAntigravity(
+        defaults: UserDefaults = .standard,
+        now: Date = Date(),
+        find: @MainActor () async -> URL? = { await ProcessTransport.findProgram("agy") },
+        refresh: @escaping @MainActor (UserDefaults) async -> Bool = { await AntigravityTransport.refreshModels(defaults: $0) }
+    ) async -> Bool {
+        let key = ObjectIdentifier(defaults)
+        if let running = antigravityProbes[key] { return await running.value }
+        let refreshed = defaults.double(forKey: AntigravityTransport.refreshedKey)
+        if refreshed > 0, now.timeIntervalSince1970 - refreshed < 3600, refreshed <= now.timeIntervalSince1970 {
+            if await find() != nil { return true }
+            AntigravityTransport.forgetReady(in: defaults)
+            return false
+        }
+        // Nothing is awaited between the check above and this, so no second session starts;
+        // only the caller that started the probe takes it away.
+        let task = Task { @MainActor in await refresh(defaults) }
+        antigravityProbes[key] = task
+        let ready = await task.value
+        antigravityProbes[key] = nil
+        return ready
+    }
+
+    /// The Antigravity probes under way, by the defaults they keep the models in (Settings
+    /// and Welcome share `.standard`), which later callers wait on.
+    private static var antigravityProbes: [ObjectIdentifier: Task<Bool, Never>] = [:]
+
+    /// What a program printed and how it ended, or nil when it could not start or took over
+    /// five seconds. With `withErrors`, its error stream is read with its output.
+    private static func statusOutput(
+        of program: URL, _ arguments: [String], environment: [String: String]? = nil, withErrors: Bool = false
+    ) async -> (output: Data, exitCode: Int32)? {
+        await Task.detached(priority: .utility) { () -> (output: Data, exitCode: Int32)? in
             let process = Process()
-            process.executableURL = claude
-            process.arguments = ["auth", "status"]
+            process.executableURL = program
+            process.arguments = arguments
+            if let environment { process.environment = environment }
             let output = Pipe()
             process.standardOutput = output
-            process.standardError = FileHandle.nullDevice
+            process.standardError = withErrors ? output : FileHandle.nullDevice
             process.standardInput = FileHandle.nullDevice
             do { try process.run() } catch { return nil }
             let deadline = Date().addingTimeInterval(5)
             while process.isRunning, Date() < deadline { usleep(50_000) }
             if process.isRunning { process.terminate(); return nil }
-            return output.fileHandleForReading.readDataToEndOfFile()
+            return (output.fileHandleForReading.readDataToEndOfFile(), process.terminationStatus)
         }.value
     }
 

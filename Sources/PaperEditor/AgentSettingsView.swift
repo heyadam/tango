@@ -81,16 +81,37 @@ struct GeneralSettingsPane: View {
 // MARK: - AI
 
 /// Who can answer, one section each: Claude, OpenAI, Gemini, OpenRouter, and a server for local
-/// models. Each says what uses it and whether it is ready.
+/// models. Each says what uses it and whether it is ready. Claude, OpenAI and Gemini can also
+/// answer through an agent program signed in on this Mac, which the pane warns is for
+/// development on one's own Mac only.
 struct AISettingsPane: View {
     let keys: AIKeys
     @AppStorage(AIKeys.asksFirstKey) private var asksFirst = true
     @AppStorage(AssistantSettings.claudeUsesKeyKey) private var claudeUsesKey = false
+    @AppStorage(AssistantSettings.openAIUsesAccountKey) private var openAIUsesAccount = false
+    @AppStorage(AssistantSettings.geminiUsesAccountKey) private var geminiUsesAccount = false
     /// Read once when the pane opens: whether Apple's model can answer on this Mac.
     @State private var apple = AppleIntelligence.status
 
+    /// The providers on an account as the pickers are set now, in the order of their sections
+    /// (what `AssistantSettings.accountProviders` reads, followed live).
+    private var onAccounts: [AssistantProvider] {
+        var providers: [AssistantProvider] = []
+        if !claudeUsesKey { providers.append(.claude) }
+        if openAIUsesAccount { providers.append(.openAI) }
+        if geminiUsesAccount { providers.append(.gemini) }
+        return providers
+    }
+
     var body: some View {
         Form {
+            if let warning = Self.accountWarning(for: onAccounts) {
+                Section {
+                    Label(warning, systemImage: "exclamationmark.triangle")
+                        .foregroundStyle(.orange)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
             Section {
                 Picker("Agent signs in with", selection: $claudeUsesKey) {
                     Text("Claude Account").tag(false)
@@ -98,28 +119,52 @@ struct AISettingsPane: View {
                 }
                 APIKeyRow(keys: keys, account: AssistantProvider.claude.keyAccount)
             } header: {
-                ProviderHeader("Claude", status: claudeStatus)
+                ProviderHeader("Claude", status: claudeUsesKey ? status(of: .claude) : nil)
             } footer: {
                 ProviderFooter(
                     claudeUsesKey
                         ? "Used by the agent and by Generate Text patches."
-                        : "The agent uses the Claude account signed in on this Mac. Generate Text patches use the API key.",
+                        : "The agent uses the Claude account signed in on this Mac. For local development only. Generate Text patches use the API key.",
                     provider: .claude
                 )
             }
             Section {
+                Picker("Agent signs in with", selection: $openAIUsesAccount) {
+                    Text("ChatGPT Account (Codex)").tag(true)
+                    Text("API Key").tag(false)
+                }
+                // Kept on an account too: the AI patches answer on it.
                 APIKeyRow(keys: keys, account: AssistantProvider.openAI.keyAccount)
             } header: {
-                ProviderHeader("OpenAI", status: status(of: .openAI))
+                ProviderHeader("OpenAI", status: openAIUsesAccount ? nil : status(of: .openAI))
             } footer: {
-                ProviderFooter("Used by the agent and by Generate Text, Generate Image, Speak and Transcribe patches.", provider: .openAI)
+                ProviderFooter(
+                    openAIUsesAccount
+                        ? "The agent uses the ChatGPT account Codex is signed in to on this Mac. OpenAI allows this in local and open-source apps, not commercial or hosted ones. Generate Text, Generate Image, Speak and Transcribe patches use the API key."
+                        : "Used by the agent and by Generate Text, Generate Image, Speak and Transcribe patches.",
+                    provider: .openAI
+                )
             }
             Section {
+                Picker("Agent signs in with", selection: $geminiUsesAccount) {
+                    Text("Google Account (Antigravity)").tag(true)
+                    Text("API Key").tag(false)
+                }
+                // The menu's models on an account are the ones agy lists, so they are asked
+                // for as soon as the account is chosen, not at the first chat (at most hourly).
+                .task(id: geminiUsesAccount) {
+                    if geminiUsesAccount { _ = await WelcomeAIStatus.probeAntigravity() }
+                }
                 APIKeyRow(keys: keys, account: AssistantProvider.gemini.keyAccount)
             } header: {
-                ProviderHeader("Gemini", status: status(of: .gemini))
+                ProviderHeader("Gemini", status: geminiUsesAccount ? nil : status(of: .gemini))
             } footer: {
-                ProviderFooter("Used by the agent.", provider: .gemini)
+                ProviderFooter(
+                    geminiUsesAccount
+                        ? "The agent uses the Google account Antigravity is signed in to on this Mac. Google's terms allow its unmodified CLI in another app, over ACP."
+                        : "Used by the agent.",
+                    provider: .gemini
+                )
             }
             OpenRouterSection(keys: keys)
             LocalModelsSection(keys: keys)
@@ -153,9 +198,19 @@ struct AISettingsPane: View {
         keys.hasKey(account: provider.keyAccount) ? .ready("Ready") : .off("No API key")
     }
 
-    /// With its account Claude needs no key, and whether it is signed in is not known here.
-    private var claudeStatus: ProviderStatus? {
-        claudeUsesKey ? status(of: .claude) : nil
+    /// What the pane warns while any provider answers through a program signed in on this
+    /// Mac, naming only the programs in use; nil while every one is on a key. (On an account a
+    /// provider needs no key, and whether it is signed in is not known here, so its header
+    /// says nothing.) Antigravity is left out: Google's terms allow its unmodified CLI in
+    /// another app's interface over ACP. So is Codex: OpenAI's app-server docs allow its own
+    /// ChatGPT sign-in in a local or open-source app (docs/editor-and-assistant.md, "Account sign-in").
+    static func accountWarning(for providers: [AssistantProvider]) -> String? {
+        let programs = providers.filter { $0 != .gemini && $0 != .openAI }.compactMap(\.accountProgram)
+        guard let last = programs.last else { return nil }
+        let named = programs.count == 1
+            ? "the \(last) program"
+            : "the \(programs.dropLast().joined(separator: ", ")) and \(last) programs"
+        return "Account sign-in uses \(named) signed in on this Mac. It is for development on your own Mac only: a build you distribute must use API keys."
     }
 }
 

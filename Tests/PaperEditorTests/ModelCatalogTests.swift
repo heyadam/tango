@@ -224,14 +224,14 @@ import PaperModel
         #expect(AssistantSettings.shownLocalModels(listed: "a\nb\nc\nd", hidden: "b") == ["a", "c", "d"])
 
         let status = WelcomeAIStatus.resolve(
-            hasKey: { $0 == AIKeys.openRouter }, claudeUsesKey: true, claudeAccountReady: false,
+            hasKey: { $0 == AIKeys.openRouter }, usesAccount: { _ in false }, accountReady: [],
             localModels: [], openRouterModels: ["z-ai/glm-5.4"], rememberedModel: .opus
         )
         #expect(status.readyProviders == [.openRouter])
         #expect(status.preferredModel == Model(.openRouter, "z-ai/glm-5.4"))
         // A key with nothing chosen offers nothing yet.
         let none = WelcomeAIStatus.resolve(
-            hasKey: { $0 == AIKeys.openRouter }, claudeUsesKey: true, claudeAccountReady: false,
+            hasKey: { $0 == AIKeys.openRouter }, usesAccount: { _ in false }, accountReady: [],
             localModels: [], rememberedModel: .opus
         )
         #expect(!none.isAvailable)

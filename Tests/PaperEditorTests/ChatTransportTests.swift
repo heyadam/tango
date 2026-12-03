@@ -621,6 +621,37 @@ import PaperModel
         defaults.removePersistentDomain(forName: "ChatTransportTests.settings")
     }
 
+    @Test func aProviderWithAProgramAnswersOnItsAccountOrAKey() throws {
+        let name = "ChatTransportTests.accounts"
+        let defaults = try #require(UserDefaults(suiteName: name))
+        defaults.removePersistentDomain(forName: name)
+        defer { defaults.removePersistentDomain(forName: name) }
+        // As before there was a choice: Claude on this Mac's login, the others on keys.
+        #expect(AssistantSettings.usesAccount(.claude, defaults))
+        #expect(!AssistantSettings.usesAccount(.openAI, defaults) && !AssistantSettings.usesAccount(.gemini, defaults))
+        #expect(AssistantSettings.accountProviders(defaults) == [.claude])
+        #expect(AssistantProvider.allCases.filter(\.hasAccountSignIn) == [.claude, .openAI, .gemini])
+        let gpt = AssistantSession.Model(.openAI, "gpt"), gemini = AssistantSession.Model(.gemini, "gemini-4-argon")
+        #expect(AssistantProvider.credentials(for: .opus, defaults: defaults) == "account")
+        #expect(AssistantProvider.credentials(for: gpt, defaults: defaults) == "key")
+        #expect(AssistantProvider.credentials(for: .init(.openRouter, "a/b"), defaults: defaults) == nil)
+
+        defaults.set(true, forKey: AssistantSettings.claudeUsesKeyKey)
+        defaults.set(true, forKey: AssistantSettings.openAIUsesAccountKey)
+        defaults.set(true, forKey: AssistantSettings.geminiUsesAccountKey)
+        #expect(AssistantSettings.accountProviders(defaults) == [.openAI, .gemini])
+        #expect(AssistantProvider.credentials(for: .opus, defaults: defaults) == "key")
+        #expect(AssistantProvider.credentials(for: gpt, defaults: defaults) == "account")
+        #expect(AssistantProvider.credentials(for: gemini, defaults: defaults) == "account")
+
+        // On an account the menu offers what the program listed, once it has.
+        #expect(AssistantSession.Model.models(for: .openAI, defaults: defaults) == AssistantSession.Model.openAI)
+        defaults.set("gpt-a\ngpt-b", forKey: AssistantSettings.codexModelsKey)
+        #expect(AssistantSession.Model.models(for: .openAI, defaults: defaults).map(\.rawValue) == ["gpt-a", "gpt-b"])
+        defaults.set(false, forKey: AssistantSettings.openAIUsesAccountKey)
+        #expect(AssistantSession.Model.models(for: .openAI, defaults: defaults) == AssistantSession.Model.openAI)
+    }
+
     @Test func claudeTakesItsKeyOnlyWhenThePersonChoseIt() {
         let start: [String: Any] = ["type": "start", "systemPrompt": "p"]
         #expect(ProcessTransport.outgoing(start, apiKey: nil)["apiKey"] == nil)
