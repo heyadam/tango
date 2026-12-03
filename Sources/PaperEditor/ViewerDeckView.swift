@@ -187,9 +187,12 @@ final class ViewerDeckView: NSView {
     /// How many prototypes go in each row; nil puts them all in one. The docked stage sets it
     /// from `bestGrid(in:)`, so a tall, narrow pane shows four variations two by two rather
     /// than as a strip of small phones. The floating window keeps one row: it is sized by it.
-    var columns: Int? {
-        didSet { if columns != oldValue { needsLayout = true } }
+    var grid: Grid? {
+        didSet { if grid != oldValue { needsLayout = true } }
     }
+
+    /// How many prototypes `grid` puts in a row; nil is one row of all of them.
+    var columns: Int? { grid?.columns }
 
     /// A way to arrange the prototypes: so many to a row, each this tall.
     struct Grid: Equatable {
@@ -231,7 +234,9 @@ final class ViewerDeckView: NSView {
         let rows = rows(shapes, columns: columns)
         let width = rows.map { height * $0.reduce(0, +) + gap * CGFloat($0.count - 1) }.max() ?? 0
         let tall = CGFloat(rows.count) * (height + chrome) + gap * CGFloat(max(rows.count - 1, 0))
-        return NSSize(width: width.rounded(), height: tall.rounded())
+        // Up, not to the nearest: the grid is then laid out in this size at the very height
+        // it was chosen for, with no point lost to rounding.
+        return NSSize(width: width.rounded(.up), height: tall.rounded(.up))
     }
 
     func bestGrid(in size: NSSize) -> Grid {
@@ -243,9 +248,15 @@ final class ViewerDeckView: NSView {
     }
 
     /// The cells in rows of `columns`, each row centred, the whole centred in the bounds.
-    private func layoutGrid(columns: Int) {
+    private func layoutGrid(_ grid: Grid) {
         let chrome = caption + bottomTools
-        let height = Self.prototypeHeight(shapes: cells.map(\.shape), columns: columns, in: bounds.size, chrome: chrome)
+        let columns = grid.columns
+        // The height the grid was chosen at, unless these bounds are smaller (a movie's frame
+        // held while the pane changed).
+        let height = min(
+            grid.prototypeHeight,
+            Self.prototypeHeight(shapes: cells.map(\.shape), columns: columns, in: bounds.size, chrome: chrome)
+        )
         let rows = Self.rows(cells, columns: columns)
         let rowHeight = height + chrome
         let total = CGFloat(rows.count) * rowHeight + Self.gap * CGFloat(rows.count - 1)
@@ -272,8 +283,8 @@ final class ViewerDeckView: NSView {
 
     override func layout() {
         super.layout()
-        if let columns, columns < cells.count {
-            layoutGrid(columns: columns)
+        if let grid, grid.columns < cells.count {
+            layoutGrid(grid)
             return
         }
         // Whatever size the row is given, each prototype gets its share of the width.
@@ -474,10 +485,14 @@ struct ViewerSlotCaption: View {
             if slot?.isWorking() == true {
                 ProgressView().controlSize(.mini)
             }
+            // The title gives way before the buttons: a narrow cell (a grid's) shows all of
+            // Apply and truncates the name, which the pointer still shows in full.
             Text(title)
                 .font(.caption.weight(.semibold))
                 .lineLimit(1)
+                .truncationMode(.tail)
                 .layoutPriority(1)
+                .help(title)
             if let status = slot?.status(), !status.isEmpty {
                 Text(status)
                     .font(.caption2)
@@ -492,12 +507,14 @@ struct ViewerSlotCaption: View {
                     .controlSize(.mini)
                     .disabled(!action.isEnabled())
                     .help(action.help)
+                    .fixedSize()
             }
             if let close {
                 Button("Close", systemImage: "xmark") { close() }
                     .labelStyle(.iconOnly)
                     .buttonStyle(.borderless)
                     .controlSize(.small)
+                    .fixedSize()
                     .help("Take this prototype out of the Viewer. Its card in the chat shows it again.")
             }
         }

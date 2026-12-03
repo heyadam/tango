@@ -503,6 +503,10 @@ import Testing
         #expect(Set(frames.map { $0.minY.rounded() }).count == 2)
         #expect(Set(frames.map { $0.height.rounded() }).count == 1)
         #expect(frames.allSatisfy { controller.deckView.bounds.contains($0) })
+        // The rows fill the deck: no strip of backdrop lost to rounding.
+        let union = frames.dropFirst().reduce(frames[0]) { $0.union($1) }
+        #expect(abs(union.height - controller.deckView.bounds.height) < 1)
+        #expect(abs(union.width - controller.deckView.bounds.width) < 1)
 
         // Floating, the row is one strip again.
         controller.update(
