@@ -51,9 +51,18 @@ func writePNG(_ bitmap: NSBitmapImageRep, to path: String) {
 }
 
 /// The line `papertool assistant` talks over for a model that is not Claude: the key from
-/// the environment, a local server's address from --base-url. Nil leaves Claude's own.
+/// the environment, a local server's address from --base-url, or with --account the Codex
+/// or Antigravity signed in on this Mac. Nil leaves Claude's own.
 func papertoolTransport(for model: AssistantSession.Model, arguments: [String]) -> (() -> AssistantTransport)? {
     guard model.provider != .claude else { return nil }
+    // --account answers through the program signed in on this Mac, as Settings can choose:
+    // Codex for OpenAI's models, Antigravity for Gemini's. No key is read.
+    if arguments.contains("--account") {
+        switch model.provider {
+        case .openAI: return { CodexTransport() }
+        default: fail("--account is for openai: models (Codex) and gemini: models (Antigravity)")
+        }
+    }
     let environment = ProcessInfo.processInfo.environment
     let key: String? = switch model.provider {
     case .openAI: environment["OPENAI_API_KEY"]
@@ -101,7 +110,7 @@ guard let command = arguments.first else {
       papertool record <document> <out.mov> [--tap x,y] [--seconds t] [--no-touches]
       papertool record <document> out.mov --replay '<steps as JSON>'
       papertool editor <document> out.png --assistant "<request>" [--chat "<earlier chat>"] [--attach picture-or-video,…] [--queue "<request>"] [--agents]
-      papertool assistant <document> "<request>" [--out result.tango] [--model fable|opus|sonnet|haiku] [--effort low|medium|high|xhigh|max] [--fast] [--agents] [--variations n] [--attach picture-or-video,…]
+      papertool assistant <document> "<request>" [--out result.tango] [--model fable|opus|sonnet|haiku|openai:<id>|gemini:<id>|openrouter:<id>|local:<id>] [--account] [--effort low|medium|high|xhigh|max] [--fast] [--agents] [--variations n] [--attach picture-or-video,…]
       papertool editor <document> <out.png> [--width w] [--height h] [--select-layer name] [--select-patch name]
       papertool extension validate <folder> | install <folder> | list | uninstall <id>
       papertool redline <pictures of the real thing> <out folder> [case…] | redline --cases | redline --motions

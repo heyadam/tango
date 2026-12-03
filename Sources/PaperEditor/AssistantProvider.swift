@@ -3,9 +3,10 @@ import Foundation
 import PaperEngine
 import PaperModel
 
-/// Who can answer in the assistant. Claude runs through the Agent SDK in the Node program
-/// (`ProcessTransport`); everyone else is spoken to directly, in the Chat Completions
-/// dialect they all understand (`ChatTransport`).
+/// Who can answer in the assistant. Each is spoken to directly on its API key
+/// (`ChatTransport`), or, for the three with an agent program of their own, through that
+/// program signed in on this Mac: Claude Code by the Agent SDK in the Node program
+/// (`ProcessTransport`), Codex (`CodexTransport`) and Antigravity (`AntigravityTransport`).
 public enum AssistantProvider: String, CaseIterable, Identifiable, Sendable {
     case claude
     case openAI
@@ -151,6 +152,8 @@ public enum AssistantProvider: String, CaseIterable, Identifiable, Sendable {
             )
             transport.currentKey = keyFor
             return transport
+        case .openAI where AssistantSettings.usesAccount(.openAI, defaults):
+            return CodexTransport()
         case .openAI, .gemini, .openRouter, .local:
             var problem: String?
             if provider != .local, key == nil {
