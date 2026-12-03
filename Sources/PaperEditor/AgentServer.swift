@@ -266,7 +266,7 @@ public final class AgentServer {
         // reported instead of read as left out.
         let kinds: [String: String] = [
             "mode": "text", "pane": "text", "viewer_placement": "text",
-            "canvas": "true or false", "viewer": "true or false", "tools": "true or false",
+            "canvas": "true or false", "patches": "true or false", "viewer": "true or false", "tools": "true or false",
         ]
         for key in arguments.keys.sorted() where key != "document" && kinds[key] == nil {
             problems.append("Unknown argument \"\(key)\": set_window takes \(kinds.keys.sorted().joined(separator: ", ")).")
@@ -332,6 +332,15 @@ public final class AgentServer {
             }
         }
 
+        if let patches = flag("patches") {
+            if store.viewMode == .design {
+                // This window only, as the Canvas is.
+                store.setShowsPatchesForThisWindow(patches)
+            } else if !modeRefused {
+                problems.append("\"patches\" is the patch graph in IDE mode; in Agents mode use pane \"patches\".")
+            }
+        }
+
         let viewer = flag("viewer")
         if let wanted = text("viewer_placement") {
             let placement: ViewerPlacement? = switch wanted {
@@ -370,6 +379,7 @@ public final class AgentServer {
         ]
         if store.viewMode == .design {
             state["canvas"] = store.showsCanvas
+            state["patches"] = store.showsPatches
         } else {
             state["pane"] = store.agentPane?.surface.rawValue ?? "closed"
         }
@@ -876,11 +886,12 @@ public final class AgentServer {
         ),
         tool(
             "set_window",
-            "Arrange the document's window, not the document: switch between IDE mode (outline, patch graph, Canvas, Inspector) and Agents mode (the built-in chat, with a Canvas or Patches pane beside it), open that pane, and show, hide, dock or float the Viewer. Every argument is optional and what is left out stays as it is; call it with none to read how the window is now. Returns the window's state.",
+            "Arrange the document's window, not the document: switch between IDE mode (outline, patch graph, Canvas, Inspector; either the graph or the Canvas can be hidden) and Agents mode (the built-in chat, with a Canvas or Patches pane beside it), open that pane, and show, hide, dock or float the Viewer. Every argument is optional and what is left out stays as it is; call it with none to read how the window is now. Returns the window's state.",
             [
                 "mode": ["type": "string", "enum": ["ide", "agents"], "description": "Which mode the window is in."],
                 "pane": ["type": "string", "enum": ["canvas", "patches", "closed"], "description": "Agents mode only: the pane beside the chat."],
                 "canvas": ["type": "boolean", "description": "IDE mode only: whether the Canvas shows above the patch graph."],
+                "patches": ["type": "boolean", "description": "IDE mode only: whether the patch graph shows. Hiding the Canvas and the graph both leaves the other shown."],
                 "viewer": ["type": "boolean", "description": "Whether the Viewer is shown."],
                 "viewer_placement": ["type": "string", "enum": ["docked", "floating"], "description": "Whether the Viewer is attached in the window or floats beside it, for the current mode."],
                 "tools": ["type": "boolean", "description": "Whether the Viewer shows the design tools."],

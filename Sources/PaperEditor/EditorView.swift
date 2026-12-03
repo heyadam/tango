@@ -227,9 +227,11 @@ public struct EditorView: View {
                                         .frame(minWidth: 320, maxWidth: .infinity, minHeight: 160, idealHeight: 380, maxHeight: .infinity)
                                 }
 
-                                PatchPane(store: store)
-                                    .surfaceLabel(store.showsCanvas ? "Patches" : "", symbol: "point.3.connected.trianglepath.dotted")
-                                    .frame(minWidth: 320, maxWidth: .infinity, minHeight: 160, idealHeight: 420, maxHeight: .infinity)
+                                if store.showsPatches {
+                                    PatchPane(store: store)
+                                        .surfaceLabel(store.showsCanvas ? "Patches" : "", symbol: "point.3.connected.trianglepath.dotted")
+                                        .frame(minWidth: 320, maxWidth: .infinity, minHeight: 160, idealHeight: 420, maxHeight: .infinity)
+                                }
 
                                 // A shader's code stays open here while the Viewer runs it.
                                 if let id = store.editingShader, store.document.layer(id)?.shader != nil {
@@ -370,6 +372,8 @@ public struct EditorView: View {
                 ToolbarItemGroup(placement: .principal) {
                     Toggle("Canvas", systemImage: "rectangle.dashed", isOn: $store.showsCanvas)
                         .help("Show or hide the canvas: every screen side by side, to arrange views and draw flows between screens (Option-Command-C)")
+                    Toggle("Patches", systemImage: "point.3.connected.trianglepath.dotted", isOn: $store.showsPatches)
+                        .help("Show or hide the patch graph (Option-Command-P)")
                     Button("Fit", systemImage: "arrow.up.left.and.arrow.down.right") {
                         store.requestFitPatches()
                         store.requestFitCanvas()
@@ -378,9 +382,9 @@ public struct EditorView: View {
                 }
                 ToolbarSpacer(.fixed, placement: .principal)
             } else {
-                ToolbarItem(placement: .principal) {
+                ToolbarItemGroup(placement: .principal) {
                     Toggle("Canvas", systemImage: "rectangle.dashed", isOn: Binding(
-                        get: { store.agentPane != nil },
+                        get: { store.agentPane?.surface == .canvas },
                         set: { shown in
                             if shown {
                                 store.setAgentPaneSurface(.canvas)
@@ -389,7 +393,18 @@ public struct EditorView: View {
                             }
                         }
                     ))
-                    .help("Show or hide the Canvas and Patch Editor pane beside the chat (Option-Command-C)")
+                    .help("Show or hide the Canvas pane beside the chat (Option-Command-C)")
+                    Toggle("Patches", systemImage: "point.3.connected.trianglepath.dotted", isOn: Binding(
+                        get: { store.agentPane?.surface == .patches },
+                        set: { shown in
+                            if shown {
+                                store.setAgentPaneSurface(.patches)
+                            } else {
+                                store.dismissAgentPane()
+                            }
+                        }
+                    ))
+                    .help("Show or hide the patch graph pane beside the chat (Option-Command-P)")
                 }
                 ToolbarSpacer(.fixed, placement: .principal)
             }
@@ -894,6 +909,20 @@ struct EditorCommands: Commands {
             }
             .keyboardShortcut("c", modifiers: [.command, .option])
             .disabled(store == nil)
+            Button(patchesCommandTitle) {
+                guard let store else { return }
+                if store.viewMode == .agent {
+                    if store.agentPane?.surface == .patches {
+                        store.dismissAgentPane()
+                    } else {
+                        store.setAgentPaneSurface(.patches)
+                    }
+                } else {
+                    store.showsPatches.toggle()
+                }
+            }
+            .keyboardShortcut("p", modifiers: [.command, .option])
+            .disabled(store == nil)
             Button(store?.showsSidebar == true && store?.sidebarMode == .assistant ? "Show Views" : "Show Agent") {
                 store?.toggleAssistant()
             }
@@ -1066,6 +1095,14 @@ struct EditorCommands: Commands {
             return store.agentPane?.surface == .canvas ? "Hide Canvas Pane" : "Show Canvas Pane"
         }
         return store.showsCanvas ? "Hide Canvas" : "Show Canvas"
+    }
+
+    private var patchesCommandTitle: String {
+        guard let store else { return "Show Patches" }
+        if store.viewMode == .agent {
+            return store.agentPane?.surface == .patches ? "Hide Patches Pane" : "Show Patches Pane"
+        }
+        return store.showsPatches ? "Hide Patches" : "Show Patches"
     }
 
     /// The selected patch, when it is a single JavaScript patch.

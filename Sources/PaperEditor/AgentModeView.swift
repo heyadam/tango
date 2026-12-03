@@ -1156,20 +1156,7 @@ struct AgentWorkspacePane: View {
     private var headerBar: some View {
         GlassEffectContainer(spacing: 8) {
             HStack(spacing: 8) {
-                Picker("Surface", selection: Binding(
-                    get: { surface },
-                    set: { store.setAgentPaneSurface($0) }
-                )) {
-                    ForEach(AgentSurface.allCases) { item in
-                        Label(item.title, systemImage: item.symbol).tag(item)
-                    }
-                }
-                .pickerStyle(.segmented)
-                .labelStyle(.iconOnly)
-                .labelsHidden()
-                .fixedSize()
-                .help("Switch between Canvas and Patches")
-
+                // Canvas or Patches is chosen with the toolbar's toggles (Option-Command-C / P).
                 if store.openView != nil {
                     Button("Step Out", systemImage: "chevron.backward") { store.closeView() }
                         .buttonStyle(.glass)

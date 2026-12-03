@@ -313,7 +313,13 @@ public final class DocumentStore {
     /// Go through this rather than checking `viewMode`, so a new feature works in both modes.
     @discardableResult
     public func bringGraphIntoView(title: String? = nil, layerIDs: Set<LayerID> = [], nodeIDs: Set<NodeID> = []) -> Bool {
-        guard viewMode == .agent, agentPane?.surface != .patches else { return false }
+        guard viewMode == .agent else {
+            // In Design mode the graph is below the canvas unless it was hidden.
+            guard !showsPatches else { return false }
+            showsPatches = true
+            return true
+        }
+        guard agentPane?.surface != .patches else { return false }
         if let title {
             summonAgentPane(AgentPane(surface: .patches, title: title, layerIDs: layerIDs, nodeIDs: nodeIDs))
         } else {
@@ -334,10 +340,34 @@ public final class DocumentStore {
 
     /// Whether the canvas is shown above the patch graph.
     public var showsCanvas = UserDefaults.standard.bool(forKey: DocumentStore.showsCanvasKey) {
-        didSet { if !showsCanvasQuietly { UserDefaults.standard.set(showsCanvas, forKey: DocumentStore.showsCanvasKey) } }
+        didSet {
+            if !windowOnly { UserDefaults.standard.set(showsCanvas, forKey: DocumentStore.showsCanvasKey) }
+            // Design mode always shows one of the two: hiding the canvas brings the graph back.
+            if !showsCanvas, !showsPatches { showsPatches = true }
+        }
     }
+
+    /// Whether the patch graph is shown in Design mode (below the canvas when both are).
+    public var showsPatches = DocumentStore.savedShowsPatches {
+        didSet {
+            if !windowOnly { UserDefaults.standard.set(showsPatches, forKey: DocumentStore.showsPatchesKey) }
+            // Hiding the graph with the canvas hidden too shows the canvas instead.
+            if !showsPatches, !showsCanvas { showsCanvas = true }
+        }
+    }
+    public static let showsPatchesKey = "showsPatches"
     public static let showsCanvasKey = "showsCanvas"
-    @ObservationIgnored private var showsCanvasQuietly = false
+    /// Set while a change is for this window only, so neither choice is saved for new windows.
+    @ObservationIgnored private var windowOnly = false
+
+    /// What a new window starts with for the graph. The canvas can be hidden as saved while
+    /// the graph was hidden beside a canvas shown for one window only (a document of
+    /// several screens): a window never opens with neither, so then the graph shows.
+    static var savedShowsPatches: Bool {
+        let defaults = UserDefaults.standard
+        let patches = defaults.object(forKey: showsPatchesKey) as? Bool ?? true
+        return patches || !defaults.bool(forKey: showsCanvasKey)
+    }
 
     /// Shows the canvas in this window without making it what every new window starts with:
     /// for a document of several screens, which opens with them in sight.
@@ -346,12 +376,21 @@ public final class DocumentStore {
     }
 
     /// Shows or hides the canvas in this window only, leaving what new windows start with
-    /// alone (an outside agent's `set_window`).
+    /// alone (an outside agent's `set_window`). Hiding it with the graph hidden shows the graph.
     public func setShowsCanvasForThisWindow(_ shown: Bool) {
         guard showsCanvas != shown else { return }
-        showsCanvasQuietly = true
+        windowOnly = true
         showsCanvas = shown
-        showsCanvasQuietly = false
+        windowOnly = false
+    }
+
+    /// Shows or hides the patch graph in this window only (an outside agent's `set_window`).
+    /// Hiding it with the canvas hidden shows the canvas.
+    public func setShowsPatchesForThisWindow(_ shown: Bool) {
+        guard showsPatches != shown else { return }
+        windowOnly = true
+        showsPatches = shown
+        windowOnly = false
     }
     public var tool: CanvasTool = .select
     /// Whether the Viewer is open (floating or docked).

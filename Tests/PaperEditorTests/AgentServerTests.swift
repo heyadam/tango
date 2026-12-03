@@ -96,6 +96,16 @@ import PaperModel
         #expect(store.agentViewerPlacement == .floating)
         #expect(defaults.object(forKey: DocumentStore.showsCanvasKey) as? Bool == savedCanvas as? Bool)
 
+        // The graph can be hidden in IDE mode too, for this window only, and is reported.
+        let savedPatches = defaults.object(forKey: DocumentStore.showsPatchesKey)
+        answer = try call(server, "set_window", ["patches": false])
+        #expect(!answer.isError)
+        #expect(!store.showsPatches && store.showsCanvas)
+        #expect(answer.text.contains("\"patches\" : false") || answer.text.contains("\"patches\":false"))
+        #expect(defaults.object(forKey: DocumentStore.showsPatchesKey) as? Bool == savedPatches as? Bool)
+        answer = try call(server, "set_window", ["patches": true])
+        #expect(store.showsPatches)
+
         // What does not apply to the mode, or is not known, is refused and said.
         answer = try call(server, "set_window", ["pane": "patches"])
         #expect(answer.isError)
