@@ -1190,13 +1190,13 @@ struct AgentWorkspacePane: View {
                     .help("Fit everything in view")
 
                     PaneHeaderIconButton(
-                        label: "Open in Design Mode",
+                        label: "Open in IDE",
                         symbol: "arrow.up.right.square",
                         reduceTransparency: reduceTransparency
                     ) {
                         store.setViewMode(.design)
                     }
-                    .help("Switch to full Design mode with this selection (Option-Command-1)")
+                    .help("Switch to the IDE with this selection (Option-Command-1)")
 
                     PaneHeaderIconButton(
                         label: "Close Pane",

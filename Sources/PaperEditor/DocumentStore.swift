@@ -38,8 +38,8 @@ public enum EditorViewMode: String, CaseIterable, Identifiable, Sendable, Hashab
 
     public var title: String {
         switch self {
-        case .design: "Design"
-        case .agent: "Agent"
+        case .design: "IDE"
+        case .agent: "Agents"
         }
     }
 

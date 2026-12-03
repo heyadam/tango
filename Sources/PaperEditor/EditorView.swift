@@ -860,13 +860,13 @@ struct EditorCommands: Commands {
                 .help("Copy what changed since the starting point, to paste into a coding agent")
         }
         CommandGroup(after: .sidebar) {
-            Toggle("Design Mode", isOn: Binding(
+            Toggle("IDE", isOn: Binding(
                 get: { store?.viewMode == .design },
                 set: { if $0 { store?.setViewMode(.design) } }
             ))
             .keyboardShortcut("1", modifiers: [.command, .option])
             .disabled(store?.canSwitchViewMode != true)
-            Toggle("Agent Mode", isOn: Binding(
+            Toggle("Agents", isOn: Binding(
                 get: { store?.viewMode == .agent },
                 set: { if $0 { store?.setViewMode(.agent) } }
             ))
