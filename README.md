@@ -4,7 +4,7 @@
   <a href="https://github.com/heyadam/tango/releases/download/v0.2/Tango-0.2.dmg"><img alt="Download Tango 0.2 for Mac" src="https://img.shields.io/badge/Download-Tango%200.2%20for%20Mac-0A84FF?style=for-the-badge&logo=apple&logoColor=white" height="44"></a>
 </p>
 <p align="center">
-  Free · macOS 27 · signed, notarized and updates itself · <a href="#get-started">How to install</a> · <a href="https://github.com/heyadam/tango/releases/latest">Release notes</a>
+  Free · macOS 27 · signed, notarized and updates itself · <a href="#get-started">Get started</a> · <a href="https://github.com/heyadam/tango/releases/latest">Release notes</a>
 </p>
 
 A native macOS app for designing interactive interfaces. Every view is a patch in a graph, next to the patches that give it behavior (gestures, springs, state, network requests, shaders, video), and a live Viewer plays the prototype as you build it.
@@ -27,16 +27,58 @@ The gallery (File > New from Gallery…) opens a dozen worked examples: a music 
 
 ## Get started
 
-No coding needed: you only have to download the app. (Building from source is further down, for developers.)
+Two steps: the Mac app, then the player on your iPhone so your prototypes run on a real phone. The Mac app works on its own if you skip step 2.
 
-1. **Check your Mac.** tango needs **macOS 27**. To see yours, choose Apple menu > About This Mac.
-2. **Download.** Click **[Download Tango 0.2](https://github.com/heyadam/tango/releases/download/v0.2/Tango-0.2.dmg)**. A file called `Tango-0.2.dmg` lands in your Downloads folder.
-3. **Install.** Double-click `Tango-0.2.dmg`, then drag the Tango icon onto the Applications folder in the window that opens. You can then eject the disk image (the eject button beside it in Finder) and delete the `.dmg`.
-4. **Open it.** Open Tango from Applications, Launchpad or Spotlight (⌘-Space, type "Tango"). If macOS asks whether you're sure you want to open an app downloaded from the internet, click **Open**: tango is signed and notarized by Apple.
-5. **Try an example.** Choose File > New from Gallery… and pick one, such as the music player or the holographic card. The Viewer plays it straight away: click and drag in it as you would tap and swipe on a phone.
-6. **Turn on the assistant (optional).** To ask for screens and changes in words, open Tango > Settings… > AI and sign in with your Claude, ChatGPT or Google account, or paste an API key. Signing in with a Claude account also needs [Node.js](https://nodejs.org) 18 or later installed; an API key does not.
+### 1. Download the Mac app
 
-Updates arrive by themselves (or choose Tango > Check for Updates…). Every past version is on the [Releases page](https://github.com/heyadam/tango/releases).
+1. **[Download Tango-0.2.dmg](https://github.com/heyadam/tango/releases/download/v0.2/Tango-0.2.dmg)**. It needs macOS 27.
+2. Open the DMG and drag **Tango** into **Applications**, then open it. It is signed and notarized, and updates itself.
+3. Choose **File > New from Gallery…** and open an example. It plays in the Viewer: click and drag as you would tap and swipe.
+
+To use the assistant, open **Tango > Settings… > AI** and sign in or paste an API key (signing in with a Claude account also needs [Node.js](https://nodejs.org) 18+).
+
+### 2. Run the player on your iPhone and pair it
+
+The player isn't on the App Store yet, so you build it onto your phone with Xcode once. You need **Xcode 27**, an **iPhone with iOS 27**, its cable, and an Apple ID (a free one works).
+
+**Get the code and the one tool it needs:**
+
+```bash
+git clone https://github.com/heyadam/tango.git
+```
+
+```bash
+cd tango && brew install xcodegen
+```
+
+If `xcrun metal --version` fails, also add Xcode's Metal Toolchain (the player's shaders are compiled when it builds):
+
+```bash
+xcodebuild -downloadComponent MetalToolchain
+```
+
+**Tell Xcode who signs the app.** Make `Player/Signing.local.xcconfig` with your Team ID (sign in at [developer.apple.com/account](https://developer.apple.com/account) and look under Membership details, then add the same Apple ID in Xcode > Settings… > Apple Accounts) and any bundle id of your own:
+
+```bash
+printf 'DEVELOPMENT_TEAM = ABCDE12345\nPRODUCT_BUNDLE_IDENTIFIER = com.yourname.tango.player\n' > Player/Signing.local.xcconfig
+```
+
+**Build it onto the phone:**
+
+```bash
+xcodegen generate && open Tango.xcodeproj
+```
+
+1. Plug in your iPhone and tap **Trust** on it. If it asks, turn on **Settings > Privacy & Security > Developer Mode** and let it restart.
+2. In Xcode's toolbar choose the **TangoPlayer** scheme and your iPhone, then press **Run** (⌘R).
+3. With a free Apple ID, the first launch says "Untrusted Developer": on the phone, open **Settings > General > VPN & Device Management**, tap your Apple ID and **Trust**. (A free account's build stops opening after 7 days; press Run again.)
+
+**Pair the two** (Mac and iPhone on the same Wi-Fi):
+
+1. In tango on the Mac, click the **iPhone button** in the toolbar and turn on **Play on iPhone**. A QR code appears. If macOS asks, allow tango on the local network.
+2. On the iPhone, open **tango**, tap **Pair with a Mac** and scan the code. Allow the camera and the local network when asked.
+
+The prototype in the Mac's front window now plays on the phone and follows every edit. Pairing is remembered, so next time just open both apps.
 
 ## Connect a coding agent
 
@@ -94,7 +136,7 @@ In the simulator (an iPhone 18 Pro with iOS 27.2; older iOS 27.0 simulators abor
 xcodebuild -project Tango.xcodeproj -scheme TangoPlayer -destination 'platform=iOS Simulator,name=iPhone 18 Pro,OS=27.2' -derivedDataPath build build
 ```
 
-On your own iPhone: create `Player/Signing.local.xcconfig` with your team and a bundle id you own (`Player/Signing.xcconfig` shows the two lines), and run the `TangoPlayer` scheme from Xcode. Then turn on Play on iPhone in the Mac app's toolbar and scan the code it shows.
+On your own iPhone, see [Run the player on your iPhone and pair it](#2-run-the-player-on-your-iphone-and-pair-it).
 
 ### papertool
 
