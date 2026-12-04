@@ -983,6 +983,9 @@ final class ViewerRowView: NSView {
                 fittedSize = deck.frame.size
             }
             let displayCorner: CGFloat
+            // Variations with their tools trays: the row is rounded as the trays are, so the
+            // hairline around it follows their corners instead of boxing them in square.
+            let rowCorner: CGFloat = deck.showsBottomTools ? DeckCellToolsTray.corner : 0
             if deck.slotIDs.isEmpty, screenCornerRadius > 0 {
                 let screenHeight = deck.documentViewer.host.screenSize.height
                 let scale = screenHeight > 0 ? (fittedSize.height / screenHeight) : 1
@@ -990,17 +993,18 @@ final class ViewerRowView: NSView {
             } else {
                 displayCorner = 0
             }
+            let corner = max(displayCorner, rowCorner)
             let x = stageRect.minX + ((stageRect.width - fittedSize.width) / 2).rounded()
             let y = stageRect.minY + ((stageRect.height - fittedSize.height) / 2).rounded()
             let deckFrame = NSRect(x: x, y: y, width: fittedSize.width, height: fittedSize.height)
             deck.frame = deckFrame
             deck.layer?.cornerCurve = .continuous
-            deck.layer?.cornerRadius = displayCorner
-            deck.layer?.masksToBounds = displayCorner > 0
+            deck.layer?.cornerRadius = corner
+            deck.layer?.masksToBounds = corner > 0
             deck.documentViewer.screenCornerRadius = displayCorner
             deckBackdrop.frame = deckFrame.insetBy(dx: -1, dy: -1)
             deckBackdrop.layer?.cornerCurve = .continuous
-            deckBackdrop.layer?.cornerRadius = displayCorner > 0 ? displayCorner + 1 : 0
+            deckBackdrop.layer?.cornerRadius = corner > 0 ? corner + 1 : 0
             deckBackdrop.isHidden = false
             updateBackdropAppearance()
             tools.frame = NSRect(x: 0, y: 0, width: bounds.width, height: bottomHeight)
