@@ -266,7 +266,9 @@ final class ViewerWorkingOverlay {
     /// Root layer mounted above `PrototypeHost.layer` in `ViewerView`.
     let layer = CAMetalLayer()
 
-    private let shader = WorkingOverlayShader.shared
+    /// Read only once an agent works: the pipeline is compiled from source on first use, so
+    /// a Viewer that never shows the overlay never pays for it (or blocks launch on it).
+    private var shader: WorkingOverlayShader? { WorkingOverlayShader.shared }
     private var timer: Timer?
 
     /// Current logical working state requested by the Viewer's owner.
@@ -313,7 +315,6 @@ final class ViewerWorkingOverlay {
     }
 
     init() {
-        layer.device = shader?.device
         layer.pixelFormat = .bgra8Unorm
         layer.isOpaque = false
         layer.framebufferOnly = true
@@ -571,7 +572,9 @@ final class ViewerWorkingOverlay {
     }
 
     private func renderFrame() {
-        guard let shader, !layer.isHidden, layer.drawableSize.width >= 2, layer.drawableSize.height >= 2 else { return }
+        guard !layer.isHidden, layer.drawableSize.width >= 2, layer.drawableSize.height >= 2,
+              let shader else { return }
+        if layer.device == nil { layer.device = shader.device }
 
         let now = CACurrentMediaTime()
         let dt = now - lastFrameTime
