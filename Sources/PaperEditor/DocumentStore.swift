@@ -512,13 +512,15 @@ public final class DocumentStore {
     public private(set) var assistantFocusRequest = 0
     public func requestAssistantFocus() { assistantFocusRequest += 1 }
 
-    /// True briefly while an outside MCP agent is actively modifying this document or variation.
+    /// Whether an outside agent (through the MCP server) changed this document, or this
+    /// variation, a moment ago: the Viewer shows it working until a while after its last call.
     public private(set) var isExternallyActive = false
     @ObservationIgnored private var externalActivityTask: Task<Void, Never>?
 
-    /// Marks this store as actively being modified by an outside agent for a brief window so
-    /// the Viewer can display its Liquid Glass working shimmer across rapid sequential calls.
-    public func noteExternalAgentActivity(duration: TimeInterval = 1.8) {
+    /// Marks the store as worked on by an outside agent for `duration` after this call. The
+    /// window is long enough to span the thinking between one call and the next, so the
+    /// Viewer's working overlay stays on through a run instead of blinking off between calls.
+    public func noteExternalAgentActivity(duration: TimeInterval = 6) {
         externalActivityTask?.cancel()
         isExternallyActive = true
         let seconds = max(duration, 0.05)

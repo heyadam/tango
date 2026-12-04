@@ -2,8 +2,7 @@ import AppKit
 import Metal
 import QuartzCore
 
-/// Uniform block for the Prismatic Grid Metal fragment shader shown over a Viewer screen
-/// while an agent is building or modifying that prototype.
+/// The uniforms of the working overlay's fragment shader.
 private struct WorkingOverlayUniforms {
     var size: SIMD2<Float>
     var cornerRadius: Float
@@ -29,13 +28,13 @@ private struct WorkingOverlayUniforms {
     var dispersion: Float
     var breatheAmount: Float
 
-    var reduceMotion: Float    // 1.0 for calm static fallback
+    var reduceMotion: Float    // 1 under Reduce Motion: one still frame
     var _pad0: Float = 0
     var _pad1: Float = 0
     var _pad2: Float = 0
 }
 
-/// Compiles and caches the Prismatic Grid Metal pipeline once per process.
+/// The working overlay's Metal pipeline, compiled once per process on first use.
 @MainActor
 private final class WorkingOverlayShader {
     static let shared: WorkingOverlayShader? = {
@@ -118,7 +117,7 @@ private final class WorkingOverlayShader {
         return min(max(q.x, q.y), 0.0) + length(max(q, 0.0)) - r;
     }
 
-    // Liquid Glass cyclic spectrum (azure -> cyan -> indigo -> orchid).
+    // A cyclic palette: azure, cyan, indigo, orchid.
     static float3 liquidGlassColor(float t) {
         float x = fract(t) * 4.0;
         float3 c0 = float3(0.20, 0.52, 0.99);
@@ -184,7 +183,7 @@ private final class WorkingOverlayShader {
             ? 0.0
             : sweepBand(in.uv, u.sweepPhase, u.activeFraction, u.sheenAngle, u.sheenWidth, u.finishAge);
 
-        // Whisper-fine architectural dot matrix illuminated inside the sweeping light wave and edges.
+        // A fine dot grid, lit only inside the sweeping band and near the edges.
         float gridStep = clamp(12.0 / max(u.detailScale, 0.45), 6.0, 26.0);
         float2 cell = fract(pt / gridStep) - 0.5;
         float dotDist = length(cell) * gridStep;
@@ -230,15 +229,14 @@ private final class WorkingOverlayShader {
     """#
 }
 
-/// GPU-rendered Prismatic Grid & Liquid Glass bezel overlay shown over a Viewer screen
-/// while an agent is building or modifying that prototype.
-///
-/// The luminous wave sweeps calmly at `3.0 s` while planning and accelerates smoothly to
-/// `1.5 s` as streaming edits land on the prototype, with zero idle GPU/CPU cost when
-/// hidden, occluded, or finished.
+/// What shows over a Viewer's screen while an agent changes that prototype: a glowing rim
+/// following the screen's corners, a soft bloom inside it, and a band of light that sweeps
+/// across a fine dot grid. The sweep takes 3.0 s (then rests 0.75 s) while the agent thinks,
+/// and speeds up to 1.5 s while its edits land (`noteEdit`). Nothing is drawn while it is
+/// off, hidden or covered.
 @MainActor
 final class ViewerWorkingOverlay {
-    /// Dialed-in Prismatic Grid visual constants.
+    /// The look, tuned by eye.
     private enum Style {
         static let bloomOpacity: Float = 0.63
         static let breatheAmount: Float = 0.196
@@ -269,14 +267,21 @@ final class ViewerWorkingOverlay {
     /// Read only once an agent works: the pipeline is compiled from source on first use, so
     /// a Viewer that never shows the overlay never pays for it (or blocks launch on it).
     private var shader: WorkingOverlayShader? { WorkingOverlayShader.shared }
+    /// The view whose screen paces the frames: a display link from it runs at that display's
+    /// rate (120 Hz on ProMotion) and stops when the view leaves its window. Without one (an
+    /// overlay made alone, as tests do) a 60 Hz timer stands in.
+    weak var hostView: NSView?
+    private var link: CADisplayLink?
     private var timer: Timer?
 
     /// Current logical working state requested by the Viewer's owner.
     private(set) var isWorking = false
     /// Whether the hosting Viewer is visible and active on screen.
     private(set) var isActive = false
-    /// Whether the 60 fps render timer is currently running.
+    /// Whether frames are being drawn, by the display link or the timer.
     private(set) var isAnimating = false
+    /// Whether the frames come from the host view's display link (false: the fallback timer).
+    var isPacedByDisplay: Bool { link != nil }
 
     /// Overridable in tests so Reduce Motion behaviour can be verified deterministically.
     var reduceMotionProvider: () -> Bool = {
@@ -372,7 +377,7 @@ final class ViewerWorkingOverlay {
         }
     }
 
-    /// Transitions working state on or off, with a crisp completion sweep & dissolve on finish.
+    /// Turns working on or off. Off ends with one last sweep and a fade, when animated.
     func setWorking(_ working: Bool, animated: Bool = true) {
         guard working != isWorking else { return }
         isWorking = working
@@ -543,9 +548,28 @@ final class ViewerWorkingOverlay {
         renderFrame()
     }
 
+    /// Holds the overlay weakly, so the display link (which keeps its target) does not keep it.
+    private final class LinkTarget: NSObject {
+        weak var overlay: ViewerWorkingOverlay?
+        init(_ overlay: ViewerWorkingOverlay) { self.overlay = overlay }
+        @objc func step(_ link: CADisplayLink) {
+            guard let overlay else {
+                link.invalidate()
+                return
+            }
+            overlay.renderFrame()
+        }
+    }
+
     private func startTimerIfNeeded() {
         guard shader != nil, !isAnimating else { return }
         isAnimating = true
+        if let hostView {
+            let created = hostView.displayLink(target: LinkTarget(self), selector: #selector(LinkTarget.step(_:)))
+            created.add(to: .main, forMode: .common)
+            link = created
+            return
+        }
         let created = Timer(timeInterval: 1.0 / 60.0, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.renderFrame() }
         }
@@ -555,6 +579,8 @@ final class ViewerWorkingOverlay {
 
     private func stopTimer() {
         isAnimating = false
+        link?.invalidate()
+        link = nil
         timer?.invalidate()
         timer = nil
     }

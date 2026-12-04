@@ -5,7 +5,7 @@ import QuartzCore
 import Testing
 @testable import PaperEditor
 
-/// Tests for the Prismatic Grid Metal overlay shown on Viewer screens while an agent is
+/// Tests for the working overlay shown on Viewer screens while an agent is
 /// building variations or modifying the open document.
 @Suite struct ViewerWorkingOverlayTests {
     private func make(_ store: DocumentStore = DocumentStore()) -> (AssistantSession, () -> [FakeTransport]) {
@@ -62,7 +62,7 @@ import Testing
         overlay.setHiddenForCapture(false)
         #expect(overlay.isVisible)
 
-        // Reduce Motion shows the calm static bezel aura with zero active timer.
+        // Under Reduce Motion one still frame shows, and no frames are drawn after it.
         reduceMotion = true
         overlay.refreshAccessibilityState()
         #expect(overlay.isVisible)
@@ -75,11 +75,25 @@ import Testing
         #expect(!overlay.isAnimating)
     }
 
+    @Test func aHostedOverlayIsPacedByItsViewsDisplayLink() {
+        let view = NSView(frame: CGRect(x: 0, y: 0, width: 320, height: 696))
+        let overlay = ViewerWorkingOverlay()
+        overlay.hostView = view
+        overlay.layout(in: view.bounds, cornerRadius: 48, backingScale: 2)
+        overlay.setActive(true)
+        overlay.setWorking(true, animated: false)
+        #expect(overlay.isAnimating && overlay.isPacedByDisplay)
+
+        overlay.setActive(false)
+        #expect(!overlay.isAnimating && !overlay.isPacedByDisplay)
+        overlay.stop()
+    }
+
     @Test func streamingEditsAccelerateSweepFromThreeSecondsToOneAndAHalfSeconds() {
         let overlay = ViewerWorkingOverlay()
         overlay.setWorking(true, animated: false)
 
-        // Starts at the calm 3.0 s sweep cadence.
+        // Starts at the 3.0 s sweep.
         #expect(abs(overlay.effectiveSweepDuration - 3.0) < 0.01)
 
         // Streaming edits arrive: sweep smoothly ramps toward 1.5 s.
@@ -171,12 +185,12 @@ import Testing
 
         #expect(!session.isBuildingDocument)
 
-        // Direct work on the main document activates the document viewer shimmer.
+        // Direct work on the main document shows the overlay on the document's Viewer.
         await session.send("Make a hero card")
         #expect(session.isWorking)
         #expect(session.isBuildingDocument)
 
-        // Pausing on a question for the user pauses the shimmer.
+        // Pausing on a question for the user pauses the overlay.
         let transport = try #require(transports().first)
         transport.onMessage?([
             "type": "tool_call", "id": "q-1", "name": "ask_user",
@@ -196,7 +210,7 @@ import Testing
         #expect(session.isBuildingDocument)
         partsTeam.stopAll()
 
-        // Starting a variations team moves the shimmer to the variation slots instead.
+        // Starting a variations team moves the overlay to the variation slots instead.
         let variationsTeam = await session.startTeam(briefs(2), mode: .variations)
         #expect(variationsTeam.isWorking)
         #expect(!session.isBuildingDocument)

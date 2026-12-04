@@ -33,7 +33,7 @@ public final class ViewerView: NSView {
     private var origin: CGPoint { host.origin }
     private var restartToken: Int
     private var lastDocumentRevision: Int
-    /// Liquid Glass edge glow and specular sweep shown while an agent is building here.
+    /// The glow and sweep over the screen while an agent changes this prototype.
     private let workingOverlay = ViewerWorkingOverlay()
     /// Makes the calls of AI patches with the person's keys. Apple's models are the host's.
     let ai: AIService
@@ -64,6 +64,7 @@ public final class ViewerView: NSView {
         layer?.backgroundColor = Self.backdrop
         layer?.addSublayer(host.layer)
         layer?.addSublayer(workingOverlay.layer)
+        workingOverlay.hostView = self
         secondFinger.isHidden = true
         secondFinger.borderWidth = 1
         secondFinger.zPosition = 10
@@ -298,8 +299,7 @@ public final class ViewerView: NSView {
         didSet { needsLayout = true }
     }
 
-    /// Whether an agent is actively building or modifying this prototype, showing the
-    /// Liquid Glass edge glow and specular sweep over the screen.
+    /// Whether an agent is changing this prototype: the working overlay shows over the screen.
     public var isAgentWorking = false {
         didSet {
             guard isAgentWorking != oldValue else { return }
@@ -562,7 +562,7 @@ public final class ViewerView: NSView {
             CATransaction.begin()
             CATransaction.setDisableActions(true)
             secondFinger.isHidden = true
-            // What the Tools panel lights up and the agent working shimmer are the editor's, not the prototype's.
+            // What the Tools panel lights up and the working overlay are the editor's, not the prototype's.
             highlightLayer.isHidden = true
             workingOverlay.setHiddenForCapture(true)
             // Mirrored fingers are touches too: a movie without touches shows none of them.

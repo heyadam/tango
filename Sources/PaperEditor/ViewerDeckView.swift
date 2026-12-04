@@ -27,7 +27,7 @@ final class ViewerDeckView: NSView {
     private var isActive = false
     /// Off for a row that is only drawn as a picture: its prototypes send nothing.
     var sendsRequests = true
-    /// Off for picture/snapshot renders so working shimmer overlays never appear in static exports.
+    /// Off for a row that is only drawn as a picture: no working overlay appears in it.
     var showsWorkingOverlay = true
     /// Called when a prototype's screen changed shape, so the window is fitted again.
     var onShapeChange: (() -> Void)?
@@ -430,8 +430,8 @@ final class ViewerDeckCell: NSView {
         }
     }
 
-    /// Observes a slot's working state immediately (unthrottled) so the Liquid Glass shimmer
-    /// starts and finishes right in step with the agent.
+    /// Follows whether the slot's agent is working, unthrottled, so the working overlay starts
+    /// and ends with the agent.
     func followWorking(_ source: (() -> Bool)?) {
         workingGeneration &+= 1
         workingSource = source
