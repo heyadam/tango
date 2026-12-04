@@ -40,6 +40,29 @@ import PaperPlayer
         return (mac, phone)
     }
 
+    /// The app makes its link at launch. Until the person turns it on, the keychain is not
+    /// asked for anything, so a first launch never shows a keychain prompt.
+    @Test func theKeyIsNotReadUntilTheLinkIsTurnedOn() async throws {
+        final class Counting: LinkKeyStore, @unchecked Sendable {
+            let inner = MemoryLinkKeyStore(.random())
+            var loads = 0
+            func load() -> LinkKey? { loads += 1; return inner.load() }
+            func save(_ key: LinkKey?) { inner.save(key) }
+        }
+        let store = Counting()
+        let mac = DeviceLink(keys: store, advertises: false)
+        mac.startIfEnabled()
+        #expect(store.loads == 0)
+        #expect(mac.key == nil)
+        mac.isEnabled = true
+        #expect(store.loads == 1)
+        #expect(mac.key == store.inner.load())
+        mac.isEnabled = false
+        mac.isEnabled = true
+        #expect(store.loads == 1)
+        mac.isEnabled = false
+    }
+
     @Test func aPrototypeReachesThePhoneAndEditsFollowWithItsStateKept() async throws {
         let (mac, phone) = try await pair()
         var document = Gallery.item("card")!.make()

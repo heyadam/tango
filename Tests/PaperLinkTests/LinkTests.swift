@@ -207,6 +207,111 @@ private func snapshot(revision: Int, assets: [String: Data] = [:], restartToken:
     }
 }
 
+/// The Mac's key file: kept between launches, readable by this user alone, and filled once
+/// from where an older build kept the key.
+@Suite struct FileLinkKeyStoreTests {
+    private func folder() throws -> URL {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("link-key-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        return url
+    }
+
+    /// An older store that says no, as a keychain the person did not allow does.
+    final class Refusing: LinkKeyStore, @unchecked Sendable {
+        var loads = 0
+        func load() -> LinkKey? { loads += 1; return nil }
+        func save(_ key: LinkKey?) {}
+        var isUnreadable: Bool { true }
+    }
+
+    @Test func aKeyIsKeptOwnerOnlyAndReadBack() throws {
+        let root = try folder()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let url = root.appendingPathComponent("Tango/device-link-key")
+        let store = FileLinkKeyStore(url: url)
+        #expect(store.load() == nil)
+        #expect(!store.isUnreadable)
+
+        let key = LinkKey.random()
+        store.save(key)
+        #expect(FileLinkKeyStore(url: url).load() == key)
+        let permissions = try FileManager.default.attributesOfItem(atPath: url.path)[.posixPermissions] as? Int
+        #expect(permissions == 0o600)
+
+        let newer = LinkKey.random()
+        store.save(newer)
+        #expect(store.load() == newer)
+        // Only the key file is left: no half-written ones beside it.
+        #expect(try FileManager.default.contentsOfDirectory(atPath: url.deletingLastPathComponent().path) == ["device-link-key"])
+
+        store.save(nil)
+        #expect(!FileManager.default.fileExists(atPath: url.path))
+        #expect(store.load() == nil)
+    }
+
+    @Test func anOlderKeyIsCopiedInOnceAndPhonesStayPaired() throws {
+        let root = try folder()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let url = root.appendingPathComponent("device-link-key")
+        let key = LinkKey.random()
+        let old = MemoryLinkKeyStore(key)
+        #expect(FileLinkKeyStore(url: url, migratingFrom: old).load() == key)
+        #expect(FileManager.default.fileExists(atPath: url.path))
+
+        // From then on the file answers, whatever the old store holds.
+        old.save(LinkKey.random())
+        #expect(FileLinkKeyStore(url: url, migratingFrom: old).load() == key)
+    }
+
+    @Test func anOlderStoreThatSaysNoIsUnreadableUntilThereIsAFile() throws {
+        let root = try folder()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let url = root.appendingPathComponent("device-link-key")
+        let refusing = Refusing()
+        let store = FileLinkKeyStore(url: url, migratingFrom: refusing)
+        #expect(store.isUnreadable)
+        #expect(store.load() == nil)
+        store.save(.random())
+        #expect(!store.isUnreadable)
+        _ = store.load()
+        #expect(refusing.loads == 1)
+    }
+
+    /// The key is still there, only not readable now: a new one would unpair every phone.
+    @Test func aFileThatWillNotOpenIsUnreadable() throws {
+        let root = try folder()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let url = root.appendingPathComponent("device-link-key")
+        let store = FileLinkKeyStore(url: url)
+        store.save(.random())
+        try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: url.path)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path) }
+        #expect(store.load() == nil)
+        #expect(store.isUnreadable)
+    }
+
+    /// A write that fails leaves no half-made file behind.
+    @Test func aFailedWriteLeavesNothing() throws {
+        let root = try folder()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let url = root.appendingPathComponent("device-link-key")
+        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: url.appendingPathComponent("inside"), withIntermediateDirectories: true)
+        #expect(throws: (any Error).self) { try FileLinkKeyStore(url: url).writeFile(.random()) }
+        #expect(try FileManager.default.contentsOfDirectory(atPath: root.path) == ["device-link-key"])
+    }
+
+    @Test func aSpoiledFileIsNoKeyAndNotUnreadable() throws {
+        let root = try folder()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let url = root.appendingPathComponent("device-link-key")
+        try Data("not a key".utf8).write(to: url)
+        let store = FileLinkKeyStore(url: url, migratingFrom: Refusing())
+        #expect(store.load() == nil)
+        #expect(!store.isUnreadable)
+    }
+}
+
 @Suite struct LinkOutboxTests {
     @Test func onlyTheLatestDocumentWaitsAndOneIsOnItsWay() throws {
         var hashes = LinkHashes()

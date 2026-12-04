@@ -362,7 +362,7 @@ EditorView  ->  DeviceLinkBridge  ->  DeviceLink  ->  LinkServer  == TLS with th
 - **Pairing is a key in a QR code** (`LinkKey`, 32 random bytes, `tango-link:…`). It keys TLS as a pre-shared key (`LinkTransport.parameters`: TLS 1.2, `TLS_PSK_WITH_AES_128_GCM_SHA256`, the classic `NWListener`/`NWConnection` API, which is the one that takes a PSK).
 - Not a typed code: a short one can be guessed from a recorded handshake.
 - **Session resumption and tickets are off**: with them a connection with the wrong key was let in on an earlier one's session, which `aPhoneWithTheKeyTalksAndOneWithoutDoesNot` caught. Keep that test.
-- Each side keeps the key in its keychain (`KeychainLinkKeyStore`); New Code makes another and drops every phone.
+- The phone keeps the key in its keychain (`KeychainLinkKeyStore`). The Mac keeps it in a file only the person can read, `~/Library/Application Support/Tango/device-link-key` (`FileLinkKeyStore`): the keychain guards nothing more there and asks about every differently signed build. The Mac reads it only when the link is turned on, never at launch, and copies a key an older build left in the keychain into the file once. New Code makes another and drops every phone.
 - **A pairing key the keychain will not hand over is not replaced** (`LinkKeyStore.isUnreadable`): making a new one would unpair every phone. The panel says so.
 - TLS with a pre-shared key has no forward secrecy: someone who records the link and later gets the key can read what was sent. New Code ends what a lost key can do from then on.
 
@@ -380,7 +380,7 @@ EditorView  ->  DeviceLinkBridge  ->  DeviceLink  ->  LinkServer  == TLS with th
 ### On the Mac
 
 - **Off by default** (`deviceLinkEnabled`): the toolbar's iPhone button (`DeviceLinkButton`) and Settings have the switch, the code and the phones connected (`DeviceLinkPanel`).
-- Only `DeviceLink.shared` advertises and uses the keychain; tests and `papertool link` make their own with `advertises: false`, which listens on loopback only.
+- Only `DeviceLink.shared` advertises and uses the key file; tests and `papertool link` make their own with `advertises: false`, which listens on loopback only.
 
 ### What comes off the wire is not trusted
 

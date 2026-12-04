@@ -141,6 +141,88 @@ public struct KeychainLinkKeyStore: LinkKeyStore {
     }
 }
 
+/// A file only this user can read: the Mac's place for its key. The keychain guards nothing
+/// more here (whatever runs as the person and could read the file can read their documents,
+/// which is all the key lets a phone have), and on the Mac it asks the person about every
+/// build signed differently from the one that saved the key.
+///
+/// `migratingFrom` is where an older build kept the key: read once when the file has none,
+/// and copied into the file, so phones already paired stay paired.
+public struct FileLinkKeyStore: LinkKeyStore {
+    private static let logger = Logger(subsystem: "com.heyadam.tango", category: "PaperLink")
+
+    public let url: URL
+    private let previous: (any LinkKeyStore)?
+
+    public init(url: URL, migratingFrom previous: (any LinkKeyStore)? = nil) {
+        self.url = url
+        self.previous = previous
+    }
+
+    /// `~/Library/Application Support/Tango/device-link-key`.
+    public static var defaultURL: URL {
+        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("Tango", isDirectory: true)
+            .appendingPathComponent("device-link-key")
+    }
+
+    private var hasFile: Bool { FileManager.default.fileExists(atPath: url.path) }
+
+    /// A file that is there but will not open (its owner or mode changed in a restore), or,
+    /// with no file, an older store that may hold the key and would not hand it over. A file
+    /// that opens and holds no key is not: a new key loses nothing a phone could still use.
+    public var isUnreadable: Bool {
+        if hasFile { return (try? Data(contentsOf: url)) == nil }
+        return previous?.isUnreadable ?? false
+    }
+
+    public func load() -> LinkKey? {
+        if hasFile {
+            guard let text = try? String(contentsOf: url, encoding: .utf8) else { return nil }
+            return LinkKey(text: text)
+        }
+        guard let key = previous?.load() else { return nil }
+        save(key)
+        return key
+    }
+
+    public func save(_ key: LinkKey?) {
+        do {
+            try writeFile(key)
+        } catch {
+            Self.logger.error("Could not save the link key to \(url.path, privacy: .public): \(error.localizedDescription, privacy: .public)")
+        }
+    }
+
+    func writeFile(_ key: LinkKey?) throws {
+        let files = FileManager.default
+        guard let key else {
+            if hasFile { try files.removeItem(at: url) }
+            return
+        }
+        let folder = url.deletingLastPathComponent()
+        try files.createDirectory(at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        // Made readable by this user alone before the key is in it, then moved over the old
+        // one in one step, so neither a reader nor a crash ever sees half a key.
+        let temporary = folder.appendingPathComponent(".\(url.lastPathComponent).\(UUID().uuidString)")
+        func failure(_ code: Int32) -> POSIXError { POSIXError(POSIXErrorCode(rawValue: code) ?? .EIO) }
+        let descriptor = open(temporary.path, O_WRONLY | O_CREAT | O_EXCL, 0o600)
+        guard descriptor >= 0 else { throw failure(errno) }
+        let bytes = Array(key.text.utf8)
+        // errno is taken right after the call that failed, before close can change it.
+        var problem: Int32 = 0
+        let written = bytes.withUnsafeBytes { write(descriptor, $0.baseAddress, $0.count) }
+        if written != bytes.count { problem = written < 0 ? errno : EIO }
+        if problem == 0, fsync(descriptor) != 0 { problem = errno }
+        close(descriptor)
+        if problem == 0, rename(temporary.path, url.path) != 0 { problem = errno }
+        guard problem == 0 else {
+            try? files.removeItem(at: temporary)
+            throw failure(problem)
+        }
+    }
+}
+
 /// A key kept only while the app runs; for tests.
 public final class MemoryLinkKeyStore: LinkKeyStore, @unchecked Sendable {
     private let lock = NSLock()
