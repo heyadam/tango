@@ -671,7 +671,18 @@ import SwiftUI
         #expect(!row.showsTools && deck.showsBottomTools)
         let multi = content()
         #expect(abs(multi.width - (alone.width * 2 + ViewerDeckView.gap)) <= 2)
-        #expect(abs(multi.height - (alone.height + ViewerDeckView.captionHeight + ViewerDeckView.bottomToolsHeight)) <= 2)
+        // The trays start closed, each a bar under its prototype.
+        #expect(!deck.toolsState.isOpen)
+        #expect(abs(multi.height - (alone.height + ViewerDeckView.captionHeight + ViewerDeckView.collapsedToolsHeight)) <= 2)
+
+        // Opening any tray opens them all, the window growing by the trays and each
+        // prototype keeping its height; closing gives the height back.
+        deck.toolsState.toggle()
+        #expect(deck.toolsState.isOpen)
+        #expect(abs(content().height - (alone.height + ViewerDeckView.captionHeight + ViewerDeckView.bottomToolsHeight)) <= 2)
+        #expect(abs(content().width - multi.width) <= 1)
+        deck.toolsState.toggle()
+        #expect(abs(content().height - multi.height) <= 1)
 
         // Hiding tools collapses the bottom trays cleanly.
         update(false)

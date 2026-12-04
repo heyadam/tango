@@ -17,6 +17,8 @@ final class ViewerDeckView: NSView {
     /// Default height of each prototype's bottom tools tray when comparing variations.
     static let bottomToolsHeight: CGFloat = 220
     static let minBottomToolsHeight: CGFloat = 150
+    /// Height of a closed tray: the gap above it and its one-line bar.
+    static let collapsedToolsHeight: CGFloat = DeckCellToolsTray.gap + DeckCellToolsTray.barHeight
     static let maxBottomToolsHeight: CGFloat = 380
 
     /// The document's own Viewer: the first cell, always there.
@@ -58,6 +60,16 @@ final class ViewerDeckView: NSView {
         }
     }
 
+    /// Whether every prototype's tray is open, shared by the row so the trays stay level.
+    /// Closed to start: each shows only its bar, and a click on any one opens them all.
+    let toolsState = DeckToolsState()
+
+    /// What the trays take up: their full height when open, their bars when closed.
+    private var trayHeight: CGFloat {
+        guard showsBottomTools else { return 0 }
+        return toolsState.isOpen ? currentBottomToolsHeight : Self.collapsedToolsHeight
+    }
+
     /// Drag handle spanning the top edge of the bottom tools trays.
     private let bottomDivider = ToolsResizeDivider(axis: .horizontal)
 
@@ -68,6 +80,13 @@ final class ViewerDeckView: NSView {
         super.init(frame: .zero)
         wantsLayer = true
         layer?.backgroundColor = ViewerView.backdrop
+        toolsState.onChange = { [weak self] in
+            guard let self else { return }
+            self.syncCellTools()
+            self.needsLayout = true
+            // The row grows or shrinks by the trays' height: the window is fitted again.
+            self.onShapeChange?()
+        }
         addSubview(documentCell)
         bottomDivider.isHidden = true
         bottomDivider.onDrag = { [weak self] delta in
@@ -150,9 +169,13 @@ final class ViewerDeckView: NSView {
     }
 
     private func syncCellTools() {
-        let height = showsBottomTools ? currentBottomToolsHeight : 0
-        for cell in cells { cell.bottomToolsHeight = height }
-        bottomDivider.isHidden = !showsBottomTools
+        let height = trayHeight
+        for cell in cells {
+            cell.toolsState = toolsState
+            cell.bottomToolsHeight = height
+        }
+        // Only an open tray is resized.
+        bottomDivider.isHidden = !showsBottomTools || !toolsState.isOpen
     }
 
     /// Runs or pauses every prototype, as the window is shown or hidden.
@@ -174,7 +197,7 @@ final class ViewerDeckView: NSView {
     private var shapes: CGFloat { cells.reduce(0) { $0 + $1.shape } }
     private var gaps: CGFloat { Self.gap * CGFloat(cells.count - 1) }
     private var caption: CGFloat { showsCaptions ? Self.captionHeight : 0 }
-    private var bottomTools: CGFloat { showsBottomTools ? currentBottomToolsHeight : 0 }
+    private var bottomTools: CGFloat { trayHeight }
 
     /// How large the row is when every prototype is `height` tall.
     func contentSize(prototypeHeight height: CGFloat) -> NSSize {
@@ -277,7 +300,7 @@ final class ViewerDeckView: NSView {
             bottom = y
             top = y - Self.gap
         }
-        if showsBottomTools {
+        if showsBottomTools, toolsState.isOpen {
             // The handle sits on the bottom row's trays; every row's trays follow it.
             let hit = ToolsResizeDivider.hitThickness
             bottomDivider.frame = NSRect(x: 0, y: bottom + currentBottomToolsHeight - hit / 2, width: bounds.width, height: hit)
@@ -301,7 +324,7 @@ final class ViewerDeckView: NSView {
             cell.frame = NSRect(x: left, y: 0, width: max(right - left, 0), height: bounds.height)
             x += share + Self.gap
         }
-        if showsBottomTools {
+        if showsBottomTools, toolsState.isOpen {
             let hit = ToolsResizeDivider.hitThickness
             bottomDivider.frame = NSRect(x: 0, y: currentBottomToolsHeight - hit / 2, width: bounds.width, height: hit)
         }
@@ -319,6 +342,8 @@ final class ViewerDeckCell: NSView {
     var shape: CGFloat = 390.0 / 844.0
     private var captionView: NSHostingView<ViewerSlotCaption>?
     private var toolsView: NSHostingView<DeckCellToolsTray>?
+    /// The row's open or closed trays, which this cell's tray shows and toggles.
+    var toolsState: DeckToolsState?
     private var isFollowing = false
     private var onShapeChange: (() -> Void)?
     private var workingSource: (() -> Bool)?
@@ -333,7 +358,7 @@ final class ViewerDeckCell: NSView {
             // Hidden rather than removed, so the tray keeps what it remembers (which sections
             // are collapsed) when the tools are turned off and on.
             if bottomToolsHeight > 0, toolsView == nil, let store {
-                let host = NSHostingView(rootView: DeckCellToolsTray(store: store))
+                let host = NSHostingView(rootView: DeckCellToolsTray(store: store, state: toolsState ?? DeckToolsState()))
                 // The cell sets its frame: the tray fills that and scrolls inside it, rather
                 // than growing to what its controls would like and running past the cell.
                 host.sizingOptions = []
@@ -483,42 +508,92 @@ final class ViewerDeckCell: NSView {
     }
 }
 
-/// The bottom tools tray inside a single variation cell: shows that prototype's own controls
-/// or a quiet placeholder so all prototypes stay aligned across the row.
+/// Whether a row's tools trays are open: one for the whole row, so a click on any tray's
+/// bar opens or closes them all and they stay level.
+@Observable
+final class DeckToolsState {
+    var isOpen = false
+    @ObservationIgnored var onChange: (() -> Void)?
+
+    func toggle() {
+        isOpen.toggle()
+        onChange?()
+    }
+}
+
+/// The bottom tools tray inside a single variation cell: a card under the prototype with a
+/// bar that opens and closes it, showing that prototype's own controls when open, or a quiet
+/// placeholder so all prototypes stay aligned across the row.
 struct DeckCellToolsTray: View {
     let store: DocumentStore
+    let state: DeckToolsState
+
+    private var count: Int {
+        store.tools.reduce(0) { $0 + $1.controls.count } + store.document.graph.looseControls.count
+    }
 
     var body: some View {
-        Group {
-            if ToolsPanelView.hasControls(store) {
-                ToolsPanelView(store: store, compact: true)
-            } else {
-                VStack(spacing: 4) {
-                    Image(systemName: "slider.horizontal.3")
-                        .font(.system(size: 13))
-                        .foregroundStyle(.quaternary)
+        VStack(spacing: 0) {
+            bar
+            if state.isOpen {
+                Divider()
+                if ToolsPanelView.hasControls(store) {
+                    ToolsPanelView(store: store, compact: true)
+                } else {
                     Text("No design tools")
                         .font(.system(size: 11))
                         .foregroundStyle(.tertiary)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .background(.regularMaterial)
                 }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(.regularMaterial)
             }
         }
-        // A card of its own under the prototype: a gap above it, rounded corners and a
-        // hairline edge, so the tray reads as contained however far its controls scroll.
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .clipShape(RoundedRectangle(cornerRadius: Self.corner, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: Self.corner, style: .continuous)
-                .strokeBorder(.separator, lineWidth: 1)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .background(.regularMaterial)
+        // Attached to the bottom of its prototype: square where they meet, rounded below,
+        // with a hairline edge, so the tray reads as contained however far its controls scroll.
+        .clipShape(Self.shape)
+        .overlay { Self.shape.strokeBorder(.separator, lineWidth: 1) }
+    }
+
+    private static let shape = UnevenRoundedRectangle(
+        bottomLeadingRadius: corner, bottomTrailingRadius: corner, style: .continuous
+    )
+
+    /// The tray's one line: what it holds, and a chevron that opens or closes every tray.
+    private var bar: some View {
+        Button {
+            state.toggle()
+        } label: {
+            // The chevron leads and turns from right to down, as each tool's disclosure
+            // inside does, at the same inset: one column of chevrons down the card.
+            HStack(spacing: 6) {
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 10, weight: .bold))
+                    .rotationEffect(.degrees(state.isOpen ? 90 : 0))
+                    .frame(width: 12, alignment: .leading)
+                Text("Design Tools")
+                    .font(PanelStyle.header)
+                if count > 0 {
+                    Text("\(count)")
+                        .font(PanelStyle.caption)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 4)
+            }
+            .padding(.horizontal, 10)
+            .frame(maxWidth: .infinity, minHeight: Self.barHeight, maxHeight: Self.barHeight)
+            .contentShape(Rectangle())
         }
-        .padding(.top, Self.gap)
+        .buttonStyle(.plain)
+        .help(state.isOpen ? "Close every prototype's design tools" : "Open every prototype's design tools")
     }
 
     static let corner: CGFloat = 10
-    /// The space between the prototype and its tray.
-    static let gap: CGFloat = 6
+    /// The space between the prototype and its tray: none, the tray hangs from it.
+    static let gap: CGFloat = 0
+    /// The height of the bar a closed tray shows.
+    static let barHeight: CGFloat = 32
 }
 
 /// The bar above a prototype in the row: which it is, what is happening to it, and what
@@ -585,7 +660,8 @@ public enum ViewerDeckPicture {
     /// `tap` is made on the document's own prototype, as the person would, so with
     /// mirroring on the others show it too; `seconds` is how long they run after it.
     public static func bitmap(
-        of store: DocumentStore, height: CGFloat = 560, tap: Point2? = nil, seconds: Double = 0.15, tools: Bool = false
+        of store: DocumentStore, height: CGFloat = 560, tap: Point2? = nil, seconds: Double = 0.15, tools: Bool = false,
+        toolsOpen: Bool = false
     ) -> NSBitmapImageRep? {
         // A row of its own that sends nothing and mirrors with nothing else: the picture
         // must not reach the network, nor touch a Viewer that is open.
@@ -595,6 +671,7 @@ public enum ViewerDeckPicture {
             document: store.runtimeDocument, restartToken: store.restartToken, shown: false,
             slots: store.viewerDeck.slots, tools: tools
         )
+        if toolsOpen { controller.deckView.toolsState.toggle() }
         let surface: NSView = tools ? controller.rowView : controller.deckView
         let size = tools ? controller.rowView.contentSize(prototypeHeight: height) : controller.deckView.contentSize(prototypeHeight: height)
         surface.frame = NSRect(origin: .zero, size: size)

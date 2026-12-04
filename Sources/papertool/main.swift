@@ -584,7 +584,8 @@ case "editor":
     writePNG(bitmap, to: arguments[2])
     // --viewer is a second picture: the Viewer's row, the document's prototype and each
     // variation beside it, after --tap on the document's (mirrored to the others);
-    // --viewer-tools adds each prototype's design tools tray below it.
+    // --viewer-tools adds each prototype's design tools tray below it, closed as the row
+    // starts; --viewer-tools-open draws them open.
     if let path = option("--viewer", in: arguments) {
         let tap = option("--tap", in: arguments).flatMap { text -> Point2? in
             let parts = text.split(separator: ",").compactMap { Double($0) }
@@ -593,7 +594,7 @@ case "editor":
         let seconds = option("--seconds", in: arguments).flatMap(Double.init) ?? 0.15
         var picture: NSBitmapImageRep?
         appearance.performAsCurrentDrawingAppearance {
-            picture = ViewerDeckPicture.bitmap(of: store, tap: tap, seconds: seconds, tools: arguments.contains("--viewer-tools"))
+            picture = ViewerDeckPicture.bitmap(of: store, tap: tap, seconds: seconds, tools: arguments.contains("--viewer-tools") || arguments.contains("--viewer-tools-open"), toolsOpen: arguments.contains("--viewer-tools-open"))
         }
         guard let picture else { fail("Could not draw the Viewer") }
         writePNG(picture, to: path)
