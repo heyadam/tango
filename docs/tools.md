@@ -126,4 +126,4 @@ In release, the slowest example (`kit`) went from 6.1 ms a step to 0.8 ms, most 
 swift run papertool editor card out.png --tools tools.png --viewer row.png
 ```
 
-Two gallery examples ship with design tools: `card` (opening spring, corners and dimming) and `product` (Speaker finish, roughness, metalness and glass IOR).
+Two gallery examples ship with design tools: `card` (opening spring, corners and dimming) and `product` (Lighting: key brightness, direction, height, fill, color and room rotation).

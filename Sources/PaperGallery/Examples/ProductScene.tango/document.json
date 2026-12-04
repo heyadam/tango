@@ -94,102 +94,302 @@
       },
       {
         "from" : {
-          "node" : "37D5D2A4-7EBA-4DFE-9F5F-9DC368289D3C",
-          "port" : "tapped"
+          "node" : "B72D1838-2A39-40D2-BE19-C394ED6ABCC5",
+          "port" : "environment"
         },
         "to" : {
-          "node" : "32292B4C-D70B-4884-B91D-2E88235EF1BF",
-          "port" : "set0"
+          "node" : "2B6B900D-9FF0-4D49-BB00-948961FC7A21",
+          "port" : "scene.environment"
         }
       },
       {
         "from" : {
-          "node" : "696DF56C-CE6C-44AE-B13B-D725F8D33DE2",
-          "port" : "tapped"
-        },
-        "to" : {
-          "node" : "32292B4C-D70B-4884-B91D-2E88235EF1BF",
-          "port" : "set1"
-        }
-      },
-      {
-        "from" : {
-          "node" : "08635A55-AD32-43F4-A18B-855904CC768B",
-          "port" : "tapped"
-        },
-        "to" : {
-          "node" : "32292B4C-D70B-4884-B91D-2E88235EF1BF",
-          "port" : "set2"
-        }
-      },
-      {
-        "from" : {
-          "node" : "32292B4C-D70B-4884-B91D-2E88235EF1BF",
-          "port" : "option"
-        },
-        "to" : {
-          "node" : "102838B9-BFEA-493A-AB64-406E3FE48B22",
-          "port" : "option"
-        }
-      },
-      {
-        "from" : {
-          "node" : "102838B9-BFEA-493A-AB64-406E3FE48B22",
+          "node" : "E444C571-7744-456C-95A9-4B92B58CC09E",
           "port" : "value"
         },
         "to" : {
           "node" : "2B6B900D-9FF0-4D49-BB00-948961FC7A21",
-          "port" : "scene.body.color"
+          "port" : "scene.lightIntensity"
         }
       },
       {
         "from" : {
-          "node" : "39BB3CE3-B453-4368-84A4-4339AA170132",
+          "node" : "145C2E64-E57C-4BA8-82FB-32156008B42A",
           "port" : "value"
         },
         "to" : {
-          "node" : "102838B9-BFEA-493A-AB64-406E3FE48B22",
-          "port" : "value0"
+          "node" : "2B6B900D-9FF0-4D49-BB00-948961FC7A21",
+          "port" : "scene.lightYaw"
         }
       },
       {
         "from" : {
-          "node" : "39BB3CE3-B453-4368-84A4-4339AA170132",
+          "node" : "FCE578A1-0AAF-4E40-9531-899292A51BAD",
           "port" : "value"
         },
         "to" : {
-          "node" : "B683EE08-9166-464E-BFBA-7567B992CDD7",
+          "node" : "2B6B900D-9FF0-4D49-BB00-948961FC7A21",
+          "port" : "scene.lightPitch"
+        }
+      },
+      {
+        "from" : {
+          "node" : "EDBB944B-DB93-4728-B79C-25815AF4490A",
+          "port" : "value"
+        },
+        "to" : {
+          "node" : "2B6B900D-9FF0-4D49-BB00-948961FC7A21",
+          "port" : "scene.environmentIntensity"
+        }
+      },
+      {
+        "from" : {
+          "node" : "02F88D11-B1DB-4748-AD86-B96BB4607BB6",
+          "port" : "value"
+        },
+        "to" : {
+          "node" : "2B6B900D-9FF0-4D49-BB00-948961FC7A21",
+          "port" : "scene.lightColor"
+        }
+      },
+      {
+        "from" : {
+          "node" : "01DA1212-EE05-45AF-A2F7-6355934A1A9F",
+          "port" : "value"
+        },
+        "to" : {
+          "node" : "2B6B900D-9FF0-4D49-BB00-948961FC7A21",
+          "port" : "scene.environmentRotation"
+        }
+      },
+      {
+        "from" : {
+          "node" : "B72D1838-2A39-40D2-BE19-C394ED6ABCC5",
+          "port" : "thumbnail"
+        },
+        "to" : {
+          "node" : "F40EA7E2-81F7-467B-8CDE-757CDAB038C1",
+          "port" : "image"
+        }
+      },
+      {
+        "from" : {
+          "node" : "01DA1212-EE05-45AF-A2F7-6355934A1A9F",
+          "port" : "value"
+        },
+        "to" : {
+          "node" : "243FCE12-66B0-4952-8E1A-DC3CB24AA4E1",
+          "port" : "rotation"
+        }
+      },
+      {
+        "from" : {
+          "node" : "4F87913F-17A1-4F1E-9D84-6F008FAAA258",
+          "port" : "value"
+        },
+        "to" : {
+          "node" : "243FCE12-66B0-4952-8E1A-DC3CB24AA4E1",
+          "port" : "yaw"
+        }
+      },
+      {
+        "from" : {
+          "node" : "243FCE12-66B0-4952-8E1A-DC3CB24AA4E1",
+          "port" : "x"
+        },
+        "to" : {
+          "node" : "E282F70C-A389-4B91-8648-DC2F33A03028",
+          "port" : "x"
+        }
+      },
+      {
+        "from" : {
+          "node" : "B72D1838-2A39-40D2-BE19-C394ED6ABCC5",
+          "port" : "thumbnail"
+        },
+        "to" : {
+          "node" : "8DA70696-0C74-46F8-BFA7-1217B56617D9",
+          "port" : "image"
+        }
+      },
+      {
+        "from" : {
+          "node" : "7B52BB76-DCC6-45E4-AC67-0BFB228BA215",
+          "port" : "loop"
+        },
+        "to" : {
+          "node" : "DC004A82-5EB4-4FEF-9DF3-A7AC065D6673",
           "port" : "fill"
         }
       },
       {
         "from" : {
-          "node" : "15CAAA85-B001-4D91-ABE0-47C6C96CF154",
-          "port" : "value"
+          "node" : "D34DC7E5-59E6-4193-BD53-F3D4AA4B3F50",
+          "port" : "tapped"
         },
         "to" : {
-          "node" : "2B6B900D-9FF0-4D49-BB00-948961FC7A21",
-          "port" : "scene.body.roughness"
+          "node" : "EF179A6E-45B8-4010-83EE-CE591A828E27",
+          "port" : "set"
         }
       },
       {
         "from" : {
-          "node" : "60FD465C-C77A-440C-AF16-033561BA74B3",
-          "port" : "value"
+          "node" : "7B52BB76-DCC6-45E4-AC67-0BFB228BA215",
+          "port" : "loop"
         },
         "to" : {
-          "node" : "2B6B900D-9FF0-4D49-BB00-948961FC7A21",
-          "port" : "scene.body.metalness"
+          "node" : "5CD025D9-1444-41C4-B0B3-EC3A18AE537B",
+          "port" : "loop"
         }
       },
       {
         "from" : {
-          "node" : "E2342302-D3AD-4057-868B-4A84B7A6B654",
+          "node" : "EF179A6E-45B8-4010-83EE-CE591A828E27",
+          "port" : "option"
+        },
+        "to" : {
+          "node" : "5CD025D9-1444-41C4-B0B3-EC3A18AE537B",
+          "port" : "index"
+        }
+      },
+      {
+        "from" : {
+          "node" : "5CD025D9-1444-41C4-B0B3-EC3A18AE537B",
           "port" : "value"
         },
         "to" : {
           "node" : "2B6B900D-9FF0-4D49-BB00-948961FC7A21",
-          "port" : "scene.dome.ior"
+          "port" : "scene.622f21c6.color"
+        }
+      },
+      {
+        "from" : {
+          "node" : "6DA12546-9391-44FB-96C9-BC3CA67A02D2",
+          "port" : "loop"
+        },
+        "to" : {
+          "node" : "32CA7017-9D10-4231-9329-80B3FEC18E9B",
+          "port" : "loop"
+        }
+      },
+      {
+        "from" : {
+          "node" : "EF179A6E-45B8-4010-83EE-CE591A828E27",
+          "port" : "option"
+        },
+        "to" : {
+          "node" : "32CA7017-9D10-4231-9329-80B3FEC18E9B",
+          "port" : "index"
+        }
+      },
+      {
+        "from" : {
+          "node" : "32CA7017-9D10-4231-9329-80B3FEC18E9B",
+          "port" : "value"
+        },
+        "to" : {
+          "node" : "2B6B900D-9FF0-4D49-BB00-948961FC7A21",
+          "port" : "scene.622f21c6.metalness"
+        }
+      },
+      {
+        "from" : {
+          "node" : "4A9A3F19-34A7-4AFD-A24B-43399A7B30D0",
+          "port" : "loop"
+        },
+        "to" : {
+          "node" : "50FF1C77-5FD1-41B2-AED1-ACFA5F4014B7",
+          "port" : "loop"
+        }
+      },
+      {
+        "from" : {
+          "node" : "EF179A6E-45B8-4010-83EE-CE591A828E27",
+          "port" : "option"
+        },
+        "to" : {
+          "node" : "50FF1C77-5FD1-41B2-AED1-ACFA5F4014B7",
+          "port" : "index"
+        }
+      },
+      {
+        "from" : {
+          "node" : "50FF1C77-5FD1-41B2-AED1-ACFA5F4014B7",
+          "port" : "value"
+        },
+        "to" : {
+          "node" : "2B6B900D-9FF0-4D49-BB00-948961FC7A21",
+          "port" : "scene.622f21c6.roughness"
+        }
+      },
+      {
+        "from" : {
+          "node" : "1CD2DDFA-4B78-4DB9-ADE1-6BA3879224BD",
+          "port" : "loop"
+        },
+        "to" : {
+          "node" : "5196A34D-9FA2-4DB0-84A7-C3616586B7E3",
+          "port" : "loop"
+        }
+      },
+      {
+        "from" : {
+          "node" : "EF179A6E-45B8-4010-83EE-CE591A828E27",
+          "port" : "option"
+        },
+        "to" : {
+          "node" : "5196A34D-9FA2-4DB0-84A7-C3616586B7E3",
+          "port" : "index"
+        }
+      },
+      {
+        "from" : {
+          "node" : "5196A34D-9FA2-4DB0-84A7-C3616586B7E3",
+          "port" : "value"
+        },
+        "to" : {
+          "node" : "5CD55C49-EF41-429A-BE3D-A0FE0EF14D1C",
+          "port" : "text"
+        }
+      },
+      {
+        "from" : {
+          "node" : "7B52BB76-DCC6-45E4-AC67-0BFB228BA215",
+          "port" : "index"
+        },
+        "to" : {
+          "node" : "1C629988-5C08-4FE0-9CD3-575CEF68B659",
+          "port" : "a"
+        }
+      },
+      {
+        "from" : {
+          "node" : "EF179A6E-45B8-4010-83EE-CE591A828E27",
+          "port" : "option"
+        },
+        "to" : {
+          "node" : "1C629988-5C08-4FE0-9CD3-575CEF68B659",
+          "port" : "b"
+        }
+      },
+      {
+        "from" : {
+          "node" : "1C629988-5C08-4FE0-9CD3-575CEF68B659",
+          "port" : "result"
+        },
+        "to" : {
+          "node" : "6D2CDB36-E6C4-4767-B470-0A3AFE932551",
+          "port" : "condition"
+        }
+      },
+      {
+        "from" : {
+          "node" : "6D2CDB36-E6C4-4767-B470-0A3AFE932551",
+          "port" : "value"
+        },
+        "to" : {
+          "node" : "DC004A82-5EB4-4FEF-9DF3-A7AC065D6673",
+          "port" : "strokeColor"
         }
       }
     ],
@@ -243,20 +443,12 @@
         },
         "scene" : [
           {
-            "id" : "body",
-            "name" : "Body"
-          },
-          {
-            "id" : "band",
-            "name" : "Band"
-          },
-          {
-            "id" : "dome",
-            "name" : "Glass Lens"
-          },
-          {
             "id" : "stand",
             "name" : "Stand"
+          },
+          {
+            "id" : "622f21c6",
+            "name" : "Horse"
           }
         ]
       },
@@ -282,54 +474,6 @@
         "position" : {
           "x" : 48,
           "y" : 192
-        }
-      },
-      {
-        "id" : "BA4557BB-36E9-4527-B5D2-9E4C35F7FB3B",
-        "inputs" : {
-
-        },
-        "kind" : "view",
-        "layerID" : "A392813B-E6AC-4780-B011-619B2B9C278E",
-        "position" : {
-          "x" : 1200,
-          "y" : 408
-        }
-      },
-      {
-        "id" : "B683EE08-9166-464E-BFBA-7567B992CDD7",
-        "inputs" : {
-
-        },
-        "kind" : "view",
-        "layerID" : "E82A52D9-B1F1-459D-A0AB-17FA09E06B31",
-        "position" : {
-          "x" : 1200,
-          "y" : 1056
-        }
-      },
-      {
-        "id" : "C07AE972-E709-4367-B478-D48584A8E91C",
-        "inputs" : {
-
-        },
-        "kind" : "view",
-        "layerID" : "7B6554A2-2E84-4EF1-A8B9-C4EEF21B525D",
-        "position" : {
-          "x" : 1440,
-          "y" : 192
-        }
-      },
-      {
-        "id" : "6C395CE6-E3C4-4F10-A503-FF5E1BEC0E92",
-        "inputs" : {
-
-        },
-        "kind" : "view",
-        "layerID" : "D5450FA6-F4F8-4D1A-8E54-9197F0F1C9D5",
-        "position" : {
-          "x" : 1440,
-          "y" : 384
         }
       },
       {
@@ -438,122 +582,115 @@
         }
       },
       {
-        "id" : "37D5D2A4-7EBA-4DFE-9F5F-9DC368289D3C",
+        "id" : "B72D1838-2A39-40D2-BE19-C394ED6ABCC5",
         "inputs" : {
-
-        },
-        "kind" : "tap",
-        "layerID" : "E82A52D9-B1F1-459D-A0AB-17FA09E06B31",
-        "position" : {
-          "x" : 48,
-          "y" : 456
-        }
-      },
-      {
-        "id" : "696DF56C-CE6C-44AE-B13B-D725F8D33DE2",
-        "inputs" : {
-
-        },
-        "kind" : "tap",
-        "layerID" : "7B6554A2-2E84-4EF1-A8B9-C4EEF21B525D",
-        "position" : {
-          "x" : 48,
-          "y" : 624
-        }
-      },
-      {
-        "id" : "08635A55-AD32-43F4-A18B-855904CC768B",
-        "inputs" : {
-
-        },
-        "kind" : "tap",
-        "layerID" : "D5450FA6-F4F8-4D1A-8E54-9197F0F1C9D5",
-        "position" : {
-          "x" : 48,
-          "y" : 792
-        }
-      },
-      {
-        "id" : "32292B4C-D70B-4884-B91D-2E88235EF1BF",
-        "inputs" : {
-
-        },
-        "kind" : "optionSwitch",
-        "name" : "Finish",
-        "position" : {
-          "x" : 336,
-          "y" : 456
-        }
-      },
-      {
-        "id" : "102838B9-BFEA-493A-AB64-406E3FE48B22",
-        "inputs" : {
-          "value0" : {
-            "type" : "color",
-            "value" : {
-              "alpha" : 1,
-              "blue" : 0.5490196078431373,
-              "green" : 0.22745098039215686,
-              "red" : 0.1803921568627451
-            }
+          "category" : {
+            "type" : "text",
+            "value" : "Indoor"
           },
-          "value1" : {
-            "type" : "color",
-            "value" : {
-              "alpha" : 1,
-              "blue" : 0.2980392156862745,
-              "green" : 0.3803921568627451,
-              "red" : 0.8509803921568627
-            }
-          },
-          "value2" : {
-            "type" : "color",
-            "value" : {
-              "alpha" : 1,
-              "blue" : 0.8470588235294118,
-              "green" : 0.8941176470588236,
-              "red" : 0.9137254901960784
-            }
+          "query" : {
+            "type" : "text",
+            "value" : "photo studio loft"
           }
         },
-        "kind" : "optionPicker",
-        "name" : "Color",
-        "position" : {
-          "x" : 624,
-          "y" : 456
-        },
-        "valueType" : "color"
-      },
-      {
-        "id" : "39BB3CE3-B453-4368-84A4-4339AA170132",
-        "inputs" : {
-          "value" : {
-            "type" : "color",
-            "value" : {
-              "alpha" : 1,
-              "blue" : 0.5490196078431373,
-              "green" : 0.22745098039215686,
-              "red" : 0.1803921568627451
-            }
-          }
-        },
-        "kind" : "control.color",
-        "name" : "Midnight Finish",
+        "kind" : "polyHavenHDRI",
+        "name" : "Studio Light",
         "position" : {
           "x" : 48,
-          "y" : 1056
+          "y" : 768
         }
       },
       {
-        "id" : "15CAAA85-B001-4D91-ABE0-47C6C96CF154",
+        "id" : "E444C571-7744-456C-95A9-4B92B58CC09E",
         "inputs" : {
           "max" : {
             "type" : "number",
-            "value" : 1
+            "value" : 6
           },
           "min" : {
             "type" : "number",
-            "value" : 0.05
+            "value" : 0
+          },
+          "step" : {
+            "type" : "number",
+            "value" : 0.1
+          },
+          "value" : {
+            "type" : "number",
+            "value" : 3.6
+          }
+        },
+        "kind" : "control.slider",
+        "name" : "Key brightness",
+        "position" : {
+          "x" : 48,
+          "y" : 1020
+        }
+      },
+      {
+        "id" : "145C2E64-E57C-4BA8-82FB-32156008B42A",
+        "inputs" : {
+          "max" : {
+            "type" : "number",
+            "value" : 180
+          },
+          "min" : {
+            "type" : "number",
+            "value" : -180
+          },
+          "step" : {
+            "type" : "number",
+            "value" : 1
+          },
+          "value" : {
+            "type" : "number",
+            "value" : -70
+          }
+        },
+        "kind" : "control.slider",
+        "name" : "Key direction",
+        "position" : {
+          "x" : 48,
+          "y" : 1176
+        }
+      },
+      {
+        "id" : "FCE578A1-0AAF-4E40-9531-899292A51BAD",
+        "inputs" : {
+          "max" : {
+            "type" : "number",
+            "value" : 90
+          },
+          "min" : {
+            "type" : "number",
+            "value" : 5
+          },
+          "step" : {
+            "type" : "number",
+            "value" : 1
+          },
+          "value" : {
+            "type" : "number",
+            "value" : 32
+          }
+        },
+        "kind" : "control.slider",
+        "name" : "Key height",
+        "position" : {
+          "x" : 48,
+          "y" : 1332
+        }
+      },
+      {
+        "id" : "EDBB944B-DB93-4728-B79C-25815AF4490A",
+        "inputs" : {
+          "max" : {
+            "type" : "number",
+            "value" : 2
+          },
+          "min" : {
+            "type" : "number",
+            "value" : 0
           },
           "step" : {
             "type" : "number",
@@ -565,18 +702,38 @@
           }
         },
         "kind" : "control.slider",
-        "name" : "Roughness",
+        "name" : "Fill (studio)",
         "position" : {
-          "x" : 336,
-          "y" : 1056
+          "x" : 48,
+          "y" : 1488
         }
       },
       {
-        "id" : "60FD465C-C77A-440C-AF16-033561BA74B3",
+        "id" : "02F88D11-B1DB-4748-AD86-B96BB4607BB6",
+        "inputs" : {
+          "value" : {
+            "type" : "color",
+            "value" : {
+              "alpha" : 1,
+              "blue" : 0.8705882352941177,
+              "green" : 0.9450980392156862,
+              "red" : 1
+            }
+          }
+        },
+        "kind" : "control.color",
+        "name" : "Key color",
+        "position" : {
+          "x" : 48,
+          "y" : 1644
+        }
+      },
+      {
+        "id" : "01DA1212-EE05-45AF-A2F7-6355934A1A9F",
         "inputs" : {
           "max" : {
             "type" : "number",
-            "value" : 1
+            "value" : 360
           },
           "min" : {
             "type" : "number",
@@ -584,86 +741,431 @@
           },
           "step" : {
             "type" : "number",
-            "value" : 0.05
+            "value" : 1
           },
           "value" : {
+            "type" : "number",
+            "value" : 60
+          }
+        },
+        "kind" : "control.slider",
+        "name" : "Room rotation",
+        "position" : {
+          "x" : 48,
+          "y" : 1728
+        }
+      },
+      {
+        "id" : "0D554EB1-B04C-40B8-ABA1-C3D1ADAB6F74",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "36EABA5E-7AA1-4261-B525-A66FE58896CA",
+        "position" : {
+          "x" : 1440,
+          "y" : 768
+        }
+      },
+      {
+        "id" : "F40EA7E2-81F7-467B-8CDE-757CDAB038C1",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "2FA734F9-3A8E-458A-AD48-85A9CB3F74C0",
+        "position" : {
+          "x" : 48,
+          "y" : 432
+        }
+      },
+      {
+        "id" : "F48D0864-8844-4776-9000-7E918A07D064",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "B8159EEF-2E48-4419-81B7-C6C506ADC04D",
+        "position" : {
+          "x" : 48,
+          "y" : 240
+        }
+      },
+      {
+        "id" : "E282F70C-A389-4B91-8648-DC2F33A03028",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "42768FA5-5C3D-40D2-A0ED-F571E2508C0B",
+        "position" : {
+          "x" : 312,
+          "y" : 432
+        }
+      },
+      {
+        "id" : "8DA70696-0C74-46F8-BFA7-1217B56617D9",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "45B7FCF3-F643-40E4-AB7C-B78C84EF491B",
+        "position" : {
+          "x" : 48,
+          "y" : 624
+        }
+      },
+      {
+        "home" : "36EABA5E-7AA1-4261-B525-A66FE58896CA",
+        "id" : "243FCE12-66B0-4952-8E1A-DC3CB24AA4E1",
+        "inputs" : {
+
+        },
+        "kind" : "javascript",
+        "name" : "Room Offset",
+        "position" : {
+          "x" : 48,
+          "y" : 432
+        },
+        "script" : "inputs = { rotation: 60, yaw: 0 };\noutputs = { x: -320 };\neveryFrame = false;\nfunction evaluate(inputs, outputs, time) {\n  var shift = 320 + (inputs.rotation - 60 - inputs.yaw) * (1000 \/ 360);\n  shift = ((shift % 1000) + 1000) % 1000;\n  outputs.x = -shift;\n}"
+      },
+      {
+        "id" : "51BB5670-6FD0-4E4C-98A2-F5A7FC07AA18",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "0601E92A-9901-4B8C-83D8-F77DF2BA1063",
+        "position" : {
+          "x" : 1440,
+          "y" : 960
+        }
+      },
+      {
+        "id" : "DC004A82-5EB4-4FEF-9DF3-A7AC065D6673",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "0887D3C9-3516-44B5-9AE6-9713B059C6A3",
+        "position" : {
+          "x" : 60,
+          "y" : 60
+        }
+      },
+      {
+        "id" : "5CD55C49-EF41-429A-BE3D-A0FE0EF14D1C",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "3CE5E986-01A0-4B57-9676-0EB899D5FB46",
+        "position" : {
+          "x" : 576,
+          "y" : 1884
+        }
+      },
+      {
+        "id" : "7B52BB76-DCC6-45E4-AC67-0BFB228BA215",
+        "inputCount" : 4,
+        "inputs" : {
+          "value0" : {
+            "type" : "color",
+            "value" : {
+              "alpha" : 1,
+              "blue" : 0.9254901960784314,
+              "green" : 0.9450980392156862,
+              "red" : 0.9529411764705882
+            }
+          },
+          "value1" : {
+            "type" : "color",
+            "value" : {
+              "alpha" : 1,
+              "blue" : 0.23529411764705882,
+              "green" : 0.4196078431372549,
+              "red" : 0.611764705882353
+            }
+          },
+          "value2" : {
+            "type" : "color",
+            "value" : {
+              "alpha" : 1,
+              "blue" : 0.35294117647058826,
+              "green" : 0.6980392156862745,
+              "red" : 0.8470588235294118
+            }
+          },
+          "value3" : {
+            "type" : "color",
+            "value" : {
+              "alpha" : 1,
+              "blue" : 0.13333333333333333,
+              "green" : 0.11764705882352941,
+              "red" : 0.11764705882352941
+            }
+          }
+        },
+        "kind" : "loopBuilder",
+        "name" : "Finish Colors",
+        "position" : {
+          "x" : 48,
+          "y" : 1884
+        },
+        "valueType" : "color"
+      },
+      {
+        "id" : "6DA12546-9391-44FB-96C9-BC3CA67A02D2",
+        "inputCount" : 4,
+        "inputs" : {
+          "value0" : {
+            "type" : "number",
+            "value" : 0
+          },
+          "value1" : {
+            "type" : "number",
+            "value" : 1
+          },
+          "value2" : {
+            "type" : "number",
+            "value" : 1
+          },
+          "value3" : {
             "type" : "number",
             "value" : 0
           }
         },
-        "kind" : "control.slider",
-        "name" : "Metalness",
+        "kind" : "loopBuilder",
+        "name" : "Finish Metalness",
         "position" : {
-          "x" : 624,
-          "y" : 1056
+          "x" : 48,
+          "y" : 2040
+        },
+        "valueType" : "number"
+      },
+      {
+        "id" : "4A9A3F19-34A7-4AFD-A24B-43399A7B30D0",
+        "inputCount" : 4,
+        "inputs" : {
+          "value0" : {
+            "type" : "number",
+            "value" : 0.25
+          },
+          "value1" : {
+            "type" : "number",
+            "value" : 0.35
+          },
+          "value2" : {
+            "type" : "number",
+            "value" : 0.18
+          },
+          "value3" : {
+            "type" : "number",
+            "value" : 0.08
+          }
+        },
+        "kind" : "loopBuilder",
+        "name" : "Finish Roughness",
+        "position" : {
+          "x" : 48,
+          "y" : 2196
+        },
+        "valueType" : "number"
+      },
+      {
+        "id" : "1CD2DDFA-4B78-4DB9-ADE1-6BA3879224BD",
+        "inputCount" : 4,
+        "inputs" : {
+          "value0" : {
+            "type" : "text",
+            "value" : "Porcelain"
+          },
+          "value1" : {
+            "type" : "text",
+            "value" : "Bronze"
+          },
+          "value2" : {
+            "type" : "text",
+            "value" : "Gold"
+          },
+          "value3" : {
+            "type" : "text",
+            "value" : "Onyx"
+          }
+        },
+        "kind" : "loopBuilder",
+        "name" : "Finish Names",
+        "position" : {
+          "x" : 48,
+          "y" : 2352
+        },
+        "valueType" : "text"
+      },
+      {
+        "id" : "D34DC7E5-59E6-4193-BD53-F3D4AA4B3F50",
+        "inputs" : {
+
+        },
+        "kind" : "tap",
+        "layerID" : "0887D3C9-3516-44B5-9AE6-9713B059C6A3",
+        "position" : {
+          "x" : 60,
+          "y" : 276
         }
       },
       {
-        "id" : "E2342302-D3AD-4057-868B-4A84B7A6B654",
+        "id" : "EF179A6E-45B8-4010-83EE-CE591A828E27",
         "inputs" : {
-          "max" : {
-            "type" : "number",
-            "value" : 2.4
+
+        },
+        "kind" : "loopOptionSwitch",
+        "name" : "Finish",
+        "position" : {
+          "x" : 48,
+          "y" : 2508
+        }
+      },
+      {
+        "id" : "5CD025D9-1444-41C4-B0B3-EC3A18AE537B",
+        "inputs" : {
+
+        },
+        "kind" : "loopSelect",
+        "position" : {
+          "x" : 312,
+          "y" : 1884
+        },
+        "valueType" : "color"
+      },
+      {
+        "id" : "32CA7017-9D10-4231-9329-80B3FEC18E9B",
+        "inputs" : {
+
+        },
+        "kind" : "loopSelect",
+        "position" : {
+          "x" : 312,
+          "y" : 1992
+        },
+        "valueType" : "number"
+      },
+      {
+        "id" : "50FF1C77-5FD1-41B2-AED1-ACFA5F4014B7",
+        "inputs" : {
+
+        },
+        "kind" : "loopSelect",
+        "position" : {
+          "x" : 312,
+          "y" : 2100
+        },
+        "valueType" : "number"
+      },
+      {
+        "id" : "5196A34D-9FA2-4DB0-84A7-C3616586B7E3",
+        "inputs" : {
+
+        },
+        "kind" : "loopSelect",
+        "position" : {
+          "x" : 312,
+          "y" : 2208
+        },
+        "valueType" : "text"
+      },
+      {
+        "id" : "1C629988-5C08-4FE0-9CD3-575CEF68B659",
+        "inputs" : {
+
+        },
+        "kind" : "equal",
+        "position" : {
+          "x" : 312,
+          "y" : 2316
+        }
+      },
+      {
+        "id" : "6D2CDB36-E6C4-4767-B470-0A3AFE932551",
+        "inputs" : {
+          "else" : {
+            "type" : "color",
+            "value" : {
+              "alpha" : 1,
+              "blue" : 1,
+              "green" : 1,
+              "red" : 1
+            }
           },
-          "min" : {
-            "type" : "number",
-            "value" : 1
-          },
-          "step" : {
-            "type" : "number",
-            "value" : 0.02
-          },
-          "value" : {
-            "type" : "number",
-            "value" : 1.52
+          "then" : {
+            "type" : "color",
+            "value" : {
+              "alpha" : 1,
+              "blue" : 0.9411764705882353,
+              "green" : 0.3607843137254902,
+              "red" : 0.29411764705882354
+            }
           }
         },
-        "kind" : "control.slider",
-        "name" : "Glass IOR",
+        "kind" : "if",
         "position" : {
-          "x" : 912,
-          "y" : 1056
-        }
+          "x" : 576,
+          "y" : 2028
+        },
+        "valueType" : "color"
       }
     ],
     "tools" : [
       {
         "controls" : [
-          "39BB3CE3-B453-4368-84A4-4339AA170132",
-          "15CAAA85-B001-4D91-ABE0-47C6C96CF154",
-          "60FD465C-C77A-440C-AF16-033561BA74B3",
-          "E2342302-D3AD-4057-868B-4A84B7A6B654"
+          "E444C571-7744-456C-95A9-4B92B58CC09E",
+          "145C2E64-E57C-4BA8-82FB-32156008B42A",
+          "FCE578A1-0AAF-4E40-9531-899292A51BAD",
+          "EDBB944B-DB93-4728-B79C-25815AF4490A",
+          "02F88D11-B1DB-4748-AD86-B96BB4607BB6",
+          "01DA1212-EE05-45AF-A2F7-6355934A1A9F"
         ],
-        "id" : "AC991B4A-0036-431E-8ADB-5EA2518A24D6",
-        "name" : "Speaker",
+        "id" : "3754CEDD-3369-4CD7-AB67-8E2CFBF6B1C9",
+        "name" : "Lighting",
         "originals" : {
-          "15CAAA85-B001-4D91-ABE0-47C6C96CF154" : {
+          "01DA1212-EE05-45AF-A2F7-6355934A1A9F" : {
+            "value" : {
+              "type" : "number",
+              "value" : 60
+            }
+          },
+          "02F88D11-B1DB-4748-AD86-B96BB4607BB6" : {
+            "value" : {
+              "type" : "color",
+              "value" : {
+                "alpha" : 1,
+                "blue" : 0.8705882352941177,
+                "green" : 0.9450980392156862,
+                "red" : 1
+              }
+            }
+          },
+          "145C2E64-E57C-4BA8-82FB-32156008B42A" : {
+            "value" : {
+              "type" : "number",
+              "value" : -70
+            }
+          },
+          "E444C571-7744-456C-95A9-4B92B58CC09E" : {
+            "value" : {
+              "type" : "number",
+              "value" : 3.6
+            }
+          },
+          "EDBB944B-DB93-4728-B79C-25815AF4490A" : {
             "value" : {
               "type" : "number",
               "value" : 0.55
             }
           },
-          "39BB3CE3-B453-4368-84A4-4339AA170132" : {
-            "value" : {
-              "type" : "color",
-              "value" : {
-                "alpha" : 1,
-                "blue" : 0.5490196078431373,
-                "green" : 0.22745098039215686,
-                "red" : 0.1803921568627451
-              }
-            }
-          },
-          "60FD465C-C77A-440C-AF16-033561BA74B3" : {
+          "FCE578A1-0AAF-4E40-9531-899292A51BAD" : {
             "value" : {
               "type" : "number",
-              "value" : 0
-            }
-          },
-          "E2342302-D3AD-4057-868B-4A84B7A6B654" : {
-            "value" : {
-              "type" : "number",
-              "value" : 1.52
+              "value" : 32
             }
           }
         }
@@ -747,7 +1249,7 @@
           },
           "text" : {
             "type" : "text",
-            "value" : "Orbit Speaker"
+            "value" : "Horse Statue"
           },
           "textColor" : {
             "type" : "color",
@@ -761,6 +1263,187 @@
           "widthMode" : {
             "type" : "text",
             "value" : "Auto"
+          }
+        }
+      },
+      {
+        "children" : [
+          {
+            "children" : [
+              {
+                "children" : [
+
+                ],
+                "id" : "2FA734F9-3A8E-458A-AD48-85A9CB3F74C0",
+                "kind" : "image",
+                "name" : "Room",
+                "properties" : {
+                  "position" : {
+                    "type" : "point",
+                    "value" : {
+                      "x" : 0,
+                      "y" : 0
+                    }
+                  },
+                  "size" : {
+                    "type" : "size",
+                    "value" : {
+                      "height" : 500,
+                      "width" : 1000
+                    }
+                  }
+                }
+              },
+              {
+                "children" : [
+
+                ],
+                "id" : "45B7FCF3-F643-40E4-AB7C-B78C84EF491B",
+                "kind" : "image",
+                "name" : "Room Wrap",
+                "properties" : {
+                  "position" : {
+                    "type" : "point",
+                    "value" : {
+                      "x" : 1000,
+                      "y" : 0
+                    }
+                  },
+                  "size" : {
+                    "type" : "size",
+                    "value" : {
+                      "height" : 500,
+                      "width" : 1000
+                    }
+                  }
+                }
+              }
+            ],
+            "id" : "42768FA5-5C3D-40D2-A0ED-F571E2508C0B",
+            "kind" : "view",
+            "name" : "Pano",
+            "properties" : {
+              "fill" : {
+                "type" : "color",
+                "value" : {
+                  "alpha" : 0,
+                  "blue" : 0,
+                  "green" : 0,
+                  "red" : 0
+                }
+              },
+              "position" : {
+                "type" : "point",
+                "value" : {
+                  "x" : -320,
+                  "y" : -40
+                }
+              },
+              "size" : {
+                "type" : "size",
+                "value" : {
+                  "height" : 500,
+                  "width" : 2000
+                }
+              }
+            }
+          },
+          {
+            "children" : [
+
+            ],
+            "id" : "B8159EEF-2E48-4419-81B7-C6C506ADC04D",
+            "kind" : "view",
+            "name" : "Frost",
+            "properties" : {
+              "backgroundBlur" : {
+                "type" : "number",
+                "value" : 40
+              },
+              "fill" : {
+                "type" : "color",
+                "value" : {
+                  "alpha" : 0.14901960784313725,
+                  "blue" : 0.08627450980392157,
+                  "green" : 0.10196078431372549,
+                  "red" : 0.10980392156862745
+                }
+              },
+              "position" : {
+                "type" : "point",
+                "value" : {
+                  "x" : -40,
+                  "y" : -40
+                }
+              },
+              "size" : {
+                "type" : "size",
+                "value" : {
+                  "height" : 500,
+                  "width" : 442
+                }
+              }
+            }
+          }
+        ],
+        "id" : "36EABA5E-7AA1-4261-B525-A66FE58896CA",
+        "kind" : "view",
+        "name" : "Room Blur",
+        "properties" : {
+          "clips" : {
+            "type" : "bool",
+            "value" : true
+          },
+          "cornerRadius" : {
+            "type" : "number",
+            "value" : 32
+          },
+          "enabled" : {
+            "type" : "bool",
+            "value" : false
+          },
+          "fill" : {
+            "type" : "color",
+            "value" : {
+              "alpha" : 1,
+              "blue" : 0.19607843137254902,
+              "green" : 0.22745098039215686,
+              "red" : 0.22745098039215686
+            }
+          },
+          "position" : {
+            "type" : "point",
+            "value" : {
+              "x" : 20,
+              "y" : 152
+            }
+          },
+          "shadowColor" : {
+            "type" : "color",
+            "value" : {
+              "alpha" : 0.12156862745098039,
+              "blue" : 0.2,
+              "green" : 0.0784313725490196,
+              "red" : 0.10196078431372549
+            }
+          },
+          "shadowOffset" : {
+            "type" : "point",
+            "value" : {
+              "x" : 0,
+              "y" : 8
+            }
+          },
+          "shadowRadius" : {
+            "type" : "number",
+            "value" : 20
+          },
+          "size" : {
+            "type" : "size",
+            "value" : {
+              "height" : 420,
+              "width" : 362
+            }
           }
         }
       },
@@ -800,10 +1483,10 @@
               "textColor" : {
                 "type" : "color",
                 "value" : {
-                  "alpha" : 1,
-                  "blue" : 0.9411764705882353,
-                  "green" : 0.3607843137254902,
-                  "red" : 0.29411764705882354
+                  "alpha" : 0.8,
+                  "blue" : 1,
+                  "green" : 1,
+                  "red" : 1
                 }
               },
               "widthMode" : {
@@ -836,7 +1519,7 @@
                 "type" : "point",
                 "value" : {
                   "x" : 22,
-                  "y" : 376
+                  "y" : 38
                 }
               },
               "text" : {
@@ -847,9 +1530,9 @@
                 "type" : "color",
                 "value" : {
                   "alpha" : 1,
-                  "blue" : 0.11372549019607843,
-                  "green" : 0.09411764705882353,
-                  "red" : 0.09411764705882353
+                  "blue" : 1,
+                  "green" : 1,
+                  "red" : 1
                 }
               },
               "widthMode" : {
@@ -874,10 +1557,10 @@
           "fill" : {
             "type" : "color",
             "value" : {
-              "alpha" : 1,
-              "blue" : 0.9725490196078431,
-              "green" : 0.9568627450980393,
-              "red" : 0.9490196078431372
+              "alpha" : 0,
+              "blue" : 0,
+              "green" : 0,
+              "red" : 0
             }
           },
           "position" : {
@@ -890,10 +1573,10 @@
           "shadowColor" : {
             "type" : "color",
             "value" : {
-              "alpha" : 0.12,
-              "blue" : 0.2,
-              "green" : 0.08,
-              "red" : 0.1
+              "alpha" : 0,
+              "blue" : 0,
+              "green" : 0,
+              "red" : 0
             }
           },
           "shadowOffset" : {
@@ -918,122 +1601,6 @@
         "scene" : {
           "objects" : [
             {
-              "id" : "body",
-              "name" : "Body",
-              "shape" : "capsule",
-              "values" : {
-                "color" : {
-                  "type" : "color",
-                  "value" : {
-                    "alpha" : 1,
-                    "blue" : 0.5490196078431373,
-                    "green" : 0.22745098039215686,
-                    "red" : 0.1803921568627451
-                  }
-                },
-                "metalness" : {
-                  "type" : "number",
-                  "value" : 0
-                },
-                "roughness" : {
-                  "type" : "number",
-                  "value" : 0.55
-                },
-                "scale" : {
-                  "type" : "number",
-                  "value" : 1.25
-                },
-                "y" : {
-                  "type" : "number",
-                  "value" : 0.125
-                }
-              }
-            },
-            {
-              "id" : "band",
-              "name" : "Band",
-              "shape" : "torus",
-              "values" : {
-                "color" : {
-                  "type" : "color",
-                  "value" : {
-                    "alpha" : 1,
-                    "blue" : 0.5294117647058824,
-                    "green" : 0.788235294117647,
-                    "red" : 0.9450980392156862
-                  }
-                },
-                "metalness" : {
-                  "type" : "number",
-                  "value" : 1
-                },
-                "roughness" : {
-                  "type" : "number",
-                  "value" : 0.18
-                },
-                "scale" : {
-                  "type" : "number",
-                  "value" : 0.86
-                },
-                "y" : {
-                  "type" : "number",
-                  "value" : 0.2
-                }
-              }
-            },
-            {
-              "id" : "dome",
-              "name" : "Glass Lens",
-              "shape" : "sphere",
-              "values" : {
-                "color" : {
-                  "type" : "color",
-                  "value" : {
-                    "alpha" : 1,
-                    "blue" : 1,
-                    "green" : 0.8941176470588236,
-                    "red" : 0.796078431372549
-                  }
-                },
-                "ior" : {
-                  "type" : "number",
-                  "value" : 1.52
-                },
-                "roughness" : {
-                  "type" : "number",
-                  "value" : 0.04
-                },
-                "scaleX" : {
-                  "type" : "number",
-                  "value" : 0.56
-                },
-                "scaleY" : {
-                  "type" : "number",
-                  "value" : 0.56
-                },
-                "scaleZ" : {
-                  "type" : "number",
-                  "value" : 0.32
-                },
-                "transmission" : {
-                  "type" : "number",
-                  "value" : 0.92
-                },
-                "x" : {
-                  "type" : "number",
-                  "value" : 0
-                },
-                "y" : {
-                  "type" : "number",
-                  "value" : 0.46
-                },
-                "z" : {
-                  "type" : "number",
-                  "value" : 0.46
-                }
-              }
-            },
-            {
               "id" : "stand",
               "name" : "Stand",
               "shape" : "cylinder",
@@ -1042,319 +1609,103 @@
                   "type" : "color",
                   "value" : {
                     "alpha" : 1,
-                    "blue" : 0.93,
-                    "green" : 0.93,
-                    "red" : 0.93
+                    "blue" : 0.8117647058823529,
+                    "green" : 0.8431372549019608,
+                    "red" : 0.8627450980392157
                   }
                 },
                 "roughness" : {
                   "type" : "number",
-                  "value" : 0.9
+                  "value" : 0.8
                 },
                 "scale" : {
                   "type" : "number",
-                  "value" : 1.9
+                  "value" : 2.2
                 },
                 "y" : {
                   "type" : "number",
-                  "value" : -1.45
+                  "value" : -1.6
+                }
+              }
+            },
+            {
+              "id" : "622f21c6",
+              "name" : "Horse",
+              "shape" : "model",
+              "values" : {
+                "model" : {
+                  "type" : "text",
+                  "value" : "polyhaven:horse_statue_01@1k"
+                },
+                "rotationX" : {
+                  "type" : "number",
+                  "value" : -90
+                },
+                "rotationY" : {
+                  "type" : "number",
+                  "value" : -30
+                },
+                "scale" : {
+                  "type" : "number",
+                  "value" : 1.8
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : -0.03
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 0.35
                 }
               }
             }
           ],
           "values" : {
+            "backdrop" : {
+              "type" : "bool",
+              "value" : false
+            },
             "cameraDistance" : {
               "type" : "number",
-              "value" : 4.1
+              "value" : 4.4
             },
             "cameraPitch" : {
               "type" : "number",
               "value" : 14
             },
+            "environmentIntensity" : {
+              "type" : "number",
+              "value" : 1.2
+            },
+            "environmentRotation" : {
+              "type" : "number",
+              "value" : 60
+            },
+            "exposure" : {
+              "type" : "number",
+              "value" : 1.1
+            },
+            "lightColor" : {
+              "type" : "color",
+              "value" : {
+                "alpha" : 1,
+                "blue" : 0.8705882352941177,
+                "green" : 0.9450980392156862,
+                "red" : 1
+              }
+            },
+            "lightIntensity" : {
+              "type" : "number",
+              "value" : 2.2
+            },
             "lightPitch" : {
               "type" : "number",
-              "value" : 55
+              "value" : 32
             },
             "lightYaw" : {
               "type" : "number",
-              "value" : -40
+              "value" : -70
             }
-          }
-        }
-      },
-      {
-        "children" : [
-
-        ],
-        "id" : "A392813B-E6AC-4780-B011-619B2B9C278E",
-        "kind" : "text",
-        "name" : "Caption",
-        "properties" : {
-          "fontSize" : {
-            "type" : "number",
-            "value" : 13
-          },
-          "fontWeight" : {
-            "type" : "number",
-            "value" : 600
-          },
-          "heightMode" : {
-            "type" : "text",
-            "value" : "Auto"
-          },
-          "position" : {
-            "type" : "point",
-            "value" : {
-              "x" : 0,
-              "y" : 600
-            }
-          },
-          "size" : {
-            "type" : "size",
-            "value" : {
-              "height" : 16.900000000000002,
-              "width" : 402
-            }
-          },
-          "text" : {
-            "type" : "text",
-            "value" : "Three finishes"
-          },
-          "textAlignment" : {
-            "type" : "text",
-            "value" : "Center"
-          },
-          "textColor" : {
-            "type" : "color",
-            "value" : {
-              "alpha" : 1,
-              "blue" : 0.4588235294117647,
-              "green" : 0.4235294117647059,
-              "red" : 0.43137254901960786
-            }
-          },
-          "widthMode" : {
-            "type" : "text",
-            "value" : "Fixed"
-          }
-        }
-      },
-      {
-        "children" : [
-
-        ],
-        "id" : "E82A52D9-B1F1-459D-A0AB-17FA09E06B31",
-        "kind" : "ellipse",
-        "name" : "Midnight",
-        "properties" : {
-          "anchor" : {
-            "type" : "point",
-            "value" : {
-              "x" : 0.5,
-              "y" : 0
-            }
-          },
-          "fill" : {
-            "type" : "color",
-            "value" : {
-              "alpha" : 1,
-              "blue" : 0.5490196078431373,
-              "green" : 0.22745098039215686,
-              "red" : 0.1803921568627451
-            }
-          },
-          "position" : {
-            "type" : "point",
-            "value" : {
-              "x" : -56,
-              "y" : 632
-            }
-          },
-          "shadowColor" : {
-            "type" : "color",
-            "value" : {
-              "alpha" : 0.12,
-              "blue" : 0.2,
-              "green" : 0.08,
-              "red" : 0.1
-            }
-          },
-          "shadowOffset" : {
-            "type" : "point",
-            "value" : {
-              "x" : 0,
-              "y" : 3
-            }
-          },
-          "shadowRadius" : {
-            "type" : "number",
-            "value" : 8
-          },
-          "size" : {
-            "type" : "size",
-            "value" : {
-              "height" : 40,
-              "width" : 40
-            }
-          },
-          "strokeColor" : {
-            "type" : "color",
-            "value" : {
-              "alpha" : 1,
-              "blue" : 1,
-              "green" : 1,
-              "red" : 1
-            }
-          },
-          "strokeWidth" : {
-            "type" : "number",
-            "value" : 3
-          }
-        }
-      },
-      {
-        "children" : [
-
-        ],
-        "id" : "7B6554A2-2E84-4EF1-A8B9-C4EEF21B525D",
-        "kind" : "ellipse",
-        "name" : "Terracotta",
-        "properties" : {
-          "anchor" : {
-            "type" : "point",
-            "value" : {
-              "x" : 0.5,
-              "y" : 0
-            }
-          },
-          "fill" : {
-            "type" : "color",
-            "value" : {
-              "alpha" : 1,
-              "blue" : 0.2980392156862745,
-              "green" : 0.3803921568627451,
-              "red" : 0.8509803921568627
-            }
-          },
-          "position" : {
-            "type" : "point",
-            "value" : {
-              "x" : 0,
-              "y" : 632
-            }
-          },
-          "shadowColor" : {
-            "type" : "color",
-            "value" : {
-              "alpha" : 0.12,
-              "blue" : 0.2,
-              "green" : 0.08,
-              "red" : 0.1
-            }
-          },
-          "shadowOffset" : {
-            "type" : "point",
-            "value" : {
-              "x" : 0,
-              "y" : 3
-            }
-          },
-          "shadowRadius" : {
-            "type" : "number",
-            "value" : 8
-          },
-          "size" : {
-            "type" : "size",
-            "value" : {
-              "height" : 40,
-              "width" : 40
-            }
-          },
-          "strokeColor" : {
-            "type" : "color",
-            "value" : {
-              "alpha" : 1,
-              "blue" : 1,
-              "green" : 1,
-              "red" : 1
-            }
-          },
-          "strokeWidth" : {
-            "type" : "number",
-            "value" : 3
-          }
-        }
-      },
-      {
-        "children" : [
-
-        ],
-        "id" : "D5450FA6-F4F8-4D1A-8E54-9197F0F1C9D5",
-        "kind" : "ellipse",
-        "name" : "Bone",
-        "properties" : {
-          "anchor" : {
-            "type" : "point",
-            "value" : {
-              "x" : 0.5,
-              "y" : 0
-            }
-          },
-          "fill" : {
-            "type" : "color",
-            "value" : {
-              "alpha" : 1,
-              "blue" : 0.8470588235294118,
-              "green" : 0.8941176470588236,
-              "red" : 0.9137254901960784
-            }
-          },
-          "position" : {
-            "type" : "point",
-            "value" : {
-              "x" : 56,
-              "y" : 632
-            }
-          },
-          "shadowColor" : {
-            "type" : "color",
-            "value" : {
-              "alpha" : 0.12,
-              "blue" : 0.2,
-              "green" : 0.08,
-              "red" : 0.1
-            }
-          },
-          "shadowOffset" : {
-            "type" : "point",
-            "value" : {
-              "x" : 0,
-              "y" : 3
-            }
-          },
-          "shadowRadius" : {
-            "type" : "number",
-            "value" : 8
-          },
-          "size" : {
-            "type" : "size",
-            "value" : {
-              "height" : 40,
-              "width" : 40
-            }
-          },
-          "strokeColor" : {
-            "type" : "color",
-            "value" : {
-              "alpha" : 1,
-              "blue" : 1,
-              "green" : 1,
-              "red" : 1
-            }
-          },
-          "strokeWidth" : {
-            "type" : "number",
-            "value" : 3
           }
         }
       },
@@ -1428,7 +1779,7 @@
                   },
                   "text" : {
                     "type" : "text",
-                    "value" : "Drag to turn · Click a finish"
+                    "value" : "Drag to turn · Tap a finish"
                   },
                   "textColor" : {
                     "type" : "color",
@@ -1573,6 +1924,148 @@
             "value" : {
               "height" : 36,
               "width" : 402
+            }
+          }
+        }
+      },
+      {
+        "children" : [
+          {
+            "children" : [
+
+            ],
+            "id" : "0887D3C9-3516-44B5-9AE6-9713B059C6A3",
+            "kind" : "ellipse",
+            "name" : "Swatch",
+            "properties" : {
+              "shadowColor" : {
+                "type" : "color",
+                "value" : {
+                  "alpha" : 0.14901960784313725,
+                  "blue" : 0.2,
+                  "green" : 0.0784313725490196,
+                  "red" : 0.10196078431372549
+                }
+              },
+              "shadowOffset" : {
+                "type" : "point",
+                "value" : {
+                  "x" : 0,
+                  "y" : 3
+                }
+              },
+              "shadowRadius" : {
+                "type" : "number",
+                "value" : 8
+              },
+              "size" : {
+                "type" : "size",
+                "value" : {
+                  "height" : 40,
+                  "width" : 40
+                }
+              },
+              "strokeColor" : {
+                "type" : "color",
+                "value" : {
+                  "alpha" : 1,
+                  "blue" : 1,
+                  "green" : 1,
+                  "red" : 1
+                }
+              },
+              "strokeWidth" : {
+                "type" : "number",
+                "value" : 3
+              }
+            }
+          }
+        ],
+        "id" : "0601E92A-9901-4B8C-83D8-F77DF2BA1063",
+        "kind" : "view",
+        "name" : "Materials",
+        "properties" : {
+          "alignment" : {
+            "type" : "text",
+            "value" : "Center"
+          },
+          "axis" : {
+            "type" : "text",
+            "value" : "Horizontal"
+          },
+          "distribution" : {
+            "type" : "text",
+            "value" : "Center"
+          },
+          "layout" : {
+            "type" : "text",
+            "value" : "Stack"
+          },
+          "position" : {
+            "type" : "point",
+            "value" : {
+              "x" : 0,
+              "y" : 600
+            }
+          },
+          "size" : {
+            "type" : "size",
+            "value" : {
+              "height" : 52,
+              "width" : 402
+            }
+          },
+          "spacing" : {
+            "type" : "number",
+            "value" : 16
+          }
+        }
+      },
+      {
+        "children" : [
+
+        ],
+        "id" : "3CE5E986-01A0-4B57-9676-0EB899D5FB46",
+        "kind" : "text",
+        "name" : "Material Name",
+        "properties" : {
+          "fontSize" : {
+            "type" : "number",
+            "value" : 13
+          },
+          "fontWeight" : {
+            "type" : "number",
+            "value" : 600
+          },
+          "position" : {
+            "type" : "point",
+            "value" : {
+              "x" : 0,
+              "y" : 662
+            }
+          },
+          "size" : {
+            "type" : "size",
+            "value" : {
+              "height" : 18,
+              "width" : 402
+            }
+          },
+          "text" : {
+            "type" : "text",
+            "value" : "Porcelain"
+          },
+          "textAlignment" : {
+            "type" : "text",
+            "value" : "Center"
+          },
+          "textColor" : {
+            "type" : "color",
+            "value" : {
+              "alpha" : 1,
+              "blue" : 0.4588235294117647,
+              "green" : 0.4235294117647059,
+              "red" : 0.43137254901960786
             }
           }
         }

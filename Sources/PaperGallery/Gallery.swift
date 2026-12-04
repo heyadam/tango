@@ -74,7 +74,7 @@ public enum Gallery {
                     section: .patterns, fileName: "PinchZoom"),
         GalleryItem(id: "video", title: "Video Scrubbing", summary: "A clip that plays on its own and follows a finger along a bar.",
                     section: .patterns, fileName: "VideoScrubbing"),
-        GalleryItem(id: "product", title: "Product in 3D", summary: "A speaker with a glass lens in three dimensions: drag to circle it, pick a finish, or tune materials with its tool.",
+        GalleryItem(id: "product", title: "Product in 3D", summary: "A statue in three dimensions: drag to circle it, pick a finish, or tune the studio lighting with its tool.",
                     section: .patterns, fileName: "ProductScene"),
     ]
 

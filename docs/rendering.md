@@ -222,7 +222,7 @@ The spec's table of later work ("3D: a scene layer, USDZ model support, and imag
 
 ### The examples
 
-- **`product`** (Product in 3D, `ProductScene.tango`): a speaker with a ray-traced glass lens (`transmission`, `ior`) on a stand. A Pan's translation, held by a spring, circles the camera and lets it home; swatches pick the body's color; and a Speaker design tool tunes its finish, roughness, metalness and glass IOR live.
+- **`product`** (Product in 3D, `ProductScene.tango`): a Poly Haven horse statue (`horse_statue_01`, a downloaded USDZ with its maps in `assets/`) on a stand under a studio HDRI. A Pan's translation, held by a spring, circles the camera and lets it home; looped swatches pick the statue's finish (color, metalness, roughness); and a Lighting design tool tunes the key light and the room live.
 - **`forecast`** (Weather in 3D, `WeatherScene.tango`), the gallery's 3D showpiece and the example for all the effects above: a weather app whose weather is three-dimensional, over a sky drawn by a shader view (gradient, sun glow and rays, drifting haze, the distant weather, the flash of lightning), under a glass five-day forecast whose tint follows the weather.
   - The sun glows (`emission`) and blooms (`bloom`) behind a soft halo.
   - The clouds are three cloud volumes (`cloud`), whose density, coverage, fluffiness and box the script eases per state (light fair-weather puffs, a heavy gray mass for rain, a towering dark one for the storm, bright and soft for snow) and whose drift is its clock, so they billow while the weather changes.
