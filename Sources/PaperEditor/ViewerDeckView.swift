@@ -27,6 +27,8 @@ final class ViewerDeckView: NSView {
     private var isActive = false
     /// Off for a row that is only drawn as a picture: its prototypes send nothing.
     var sendsRequests = true
+    /// Off for a row that is only drawn as a picture: no working overlay appears in it.
+    var showsWorkingOverlay = true
     /// Called when a prototype's screen changed shape, so the window is fitted again.
     var onShapeChange: (() -> Void)?
     /// Called when the person closes a slot from its caption.
@@ -140,6 +142,7 @@ final class ViewerDeckView: NSView {
         for (cell, slot) in zip(slotCells, slots) {
             let id = slot.id
             cell.caption = ViewerSlotCaption(title: slot.title, slot: slot) { [weak self] in self?.onClose?(id) }
+            cell.followWorking(showsWorkingOverlay ? slot.isWorking : nil)
         }
         syncCellTools()
         needsLayout = true
@@ -318,6 +321,8 @@ final class ViewerDeckCell: NSView {
     private var toolsView: NSHostingView<DeckCellToolsTray>?
     private var isFollowing = false
     private var onShapeChange: (() -> Void)?
+    private var workingSource: (() -> Bool)?
+    private var workingGeneration = 0
     /// Throttles live viewer rebuilds when a background agent is streaming JSON operations rapidly.
     private var lastUpdateAt: TimeInterval = 0
     private var pendingTrack: Task<Void, Never>?
@@ -425,11 +430,38 @@ final class ViewerDeckCell: NSView {
         }
     }
 
+    /// Follows whether the slot's agent is working, unthrottled, so the working overlay starts
+    /// and ends with the agent.
+    func followWorking(_ source: (() -> Bool)?) {
+        workingGeneration &+= 1
+        workingSource = source
+        guard source != nil else {
+            viewer.isAgentWorking = false
+            return
+        }
+        trackWorking(generation: workingGeneration)
+    }
+
+    private func trackWorking(generation: Int) {
+        guard isFollowing, generation == workingGeneration, let workingSource else {
+            viewer.isAgentWorking = false
+            return
+        }
+        withObservationTracking {
+            viewer.isAgentWorking = workingSource()
+        } onChange: { [weak self] in
+            Task { @MainActor in self?.trackWorking(generation: generation) }
+        }
+    }
+
     /// Stops following: the cell has left the row.
     override func viewDidMoveToSuperview() {
         super.viewDidMoveToSuperview()
         if superview == nil {
             isFollowing = false
+            workingGeneration &+= 1
+            workingSource = nil
+            viewer.isAgentWorking = false
             pendingTrack?.cancel()
             pendingTrack = nil
         }

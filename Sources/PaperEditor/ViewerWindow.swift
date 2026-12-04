@@ -11,6 +11,7 @@ import SwiftUI
 /// is busy drawing; an independent floating panel is moved by the system.
 final class ViewerPanelController: NSObject, NSWindowDelegate {
     private let store: DocumentStore
+    private let isLive: Bool
     private let viewer: ViewerView
     /// The row the window shows: the document's Viewer, and one for each slot of its deck.
     private let deck: ViewerDeckView
@@ -69,6 +70,7 @@ final class ViewerPanelController: NSObject, NSWindowDelegate {
     /// them reaches the network or a Viewer that is open.
     init(store: DocumentStore, keys: ExtensionKeys? = nil, live: Bool = true) {
         self.store = store
+        self.isLive = live
         viewer = ViewerView(store: store, sendsRequests: live)
         // The Viewer the person watches is the one whose requests may carry their keys.
         viewer.keyLookup = keys?.lookup
@@ -79,6 +81,7 @@ final class ViewerPanelController: NSObject, NSWindowDelegate {
         ownMirror = live ? nil : mirror
         deck = ViewerDeckView(documentViewer: viewer, documentStore: store, mirror: mirror)
         deck.sendsRequests = live
+        deck.showsWorkingOverlay = live
         deck.keyLookup = keys?.lookup
         row = ViewerRowView(deck: deck, tools: NSHostingView(rootView: ToolsPanelView(store: store)))
         panel = NSPanel(
@@ -119,7 +122,7 @@ final class ViewerPanelController: NSObject, NSWindowDelegate {
 
     func update(
         document: PaperModel.Document, restartToken: Int, shown: Bool, slots: [ViewerSlot] = [], tools: Bool = false,
-        highlight: Set<LayerID> = [], docked: Bool = false, dockVisible: Bool = false
+        highlight: Set<LayerID> = [], docked: Bool = false, dockVisible: Bool = false, isWorking: Bool = false
     ) {
         let dockChanged = isDocked != docked
         isDocked = docked
@@ -129,6 +132,7 @@ final class ViewerPanelController: NSObject, NSWindowDelegate {
         // can arrive after the next step with a size already passed. The store's document is
         // the latest, so the window never snaps back to an older size mid-drag.
         let document = isResizable ? store.runtimeDocument : document
+        viewer.isAgentWorking = isLive && isWorking
         viewer.update(document: document, restartToken: restartToken)
         viewer.highlightedLayers = highlight
         wantsTools = tools
@@ -993,6 +997,7 @@ final class ViewerRowView: NSView {
             deck.layer?.cornerCurve = .continuous
             deck.layer?.cornerRadius = displayCorner
             deck.layer?.masksToBounds = displayCorner > 0
+            deck.documentViewer.screenCornerRadius = displayCorner
             deckBackdrop.frame = deckFrame.insetBy(dx: -1, dy: -1)
             deckBackdrop.layer?.cornerCurve = .continuous
             deckBackdrop.layer?.cornerRadius = displayCorner > 0 ? displayCorner + 1 : 0
@@ -1005,6 +1010,7 @@ final class ViewerRowView: NSView {
         deck.grid = nil
         deck.layer?.cornerRadius = 0
         deck.layer?.masksToBounds = false
+        deck.documentViewer.screenCornerRadius = 0
         deckBackdrop.layer?.cornerRadius = 0
         deckBackdrop.isHidden = true
         let width = max(bounds.width - activeToolsWidth, 1)
@@ -1483,6 +1489,8 @@ struct ViewerWindowBridge: NSViewRepresentable {
     var docked = false
     /// Whether the docked Viewer container is currently visible (not behind another tab).
     var dockVisible = false
+    /// Whether an agent is actively building or modifying the document itself.
+    var isWorking = false
 
     final class Anchor: NSView {
         var onWindow: ((NSWindow?) -> Void)?
@@ -1506,7 +1514,8 @@ struct ViewerWindowBridge: NSViewRepresentable {
         let controller = session.ensureController(store: store, keys: keys)
         controller.update(
             document: document, restartToken: restartToken, shown: shown, slots: slots,
-            tools: tools, highlight: highlight, docked: docked, dockVisible: dockVisible
+            tools: tools, highlight: highlight, docked: docked, dockVisible: dockVisible,
+            isWorking: isWorking
         )
     }
 

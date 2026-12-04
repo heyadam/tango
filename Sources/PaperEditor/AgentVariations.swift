@@ -78,11 +78,13 @@ public final class AgentVariationStore {
         }
 
         let slotID = "\(Self.deckOwner)-\(id)"
+        copy.noteExternalAgentActivity()
         parent.viewerDeck.add(ViewerSlot(
             id: slotID,
             title: displayTitle,
             store: copy,
             owner: Self.deckOwner,
+            isWorking: { [weak copy] in copy?.isExternallyActive == true },
             action: ViewerSlot.Action(
                 title: "Apply",
                 help: "Put this variation in place of the document and discard the others. One Undo takes it back.",

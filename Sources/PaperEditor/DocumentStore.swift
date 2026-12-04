@@ -512,6 +512,26 @@ public final class DocumentStore {
     public private(set) var assistantFocusRequest = 0
     public func requestAssistantFocus() { assistantFocusRequest += 1 }
 
+    /// Whether an outside agent (through the MCP server) changed this document, or this
+    /// variation, a moment ago: the Viewer shows it working until a while after its last call.
+    public private(set) var isExternallyActive = false
+    @ObservationIgnored private var externalActivityTask: Task<Void, Never>?
+
+    /// Marks the store as worked on by an outside agent for `duration` after this call. The
+    /// window is long enough to span the thinking between one call and the next, so the
+    /// Viewer's working overlay stays on through a run instead of blinking off between calls.
+    public func noteExternalAgentActivity(duration: TimeInterval = 6) {
+        externalActivityTask?.cancel()
+        isExternallyActive = true
+        let seconds = max(duration, 0.05)
+        externalActivityTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(seconds))
+            guard !Task.isCancelled else { return }
+            self?.isExternallyActive = false
+            self?.externalActivityTask = nil
+        }
+    }
+
     /// Plays steps on the prototype for the person to watch, in place of the newest Viewer:
     /// for tests that only count what was handed over.
     @ObservationIgnored var onReplay: (([ViewerSnapshot.Step], LayerID?) -> Void)?

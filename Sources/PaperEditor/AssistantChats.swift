@@ -42,6 +42,9 @@ public final class AssistantChats {
     /// How many chats are answering right now.
     public var working: Int { chats.count { $0.isWorking } }
 
+    /// Whether any chat is actively working on the open document itself.
+    public var isBuildingDocument: Bool { chats.contains { $0.isBuildingDocument } }
+
     /// Starts a chat, unless the one shown has not begun: then that one is the new chat.
     /// It answers with the model and thinking of the one shown.
     @discardableResult

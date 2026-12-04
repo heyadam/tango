@@ -246,6 +246,9 @@ public final class AgentServer {
                     store = try documents.find(arguments["document"] as? String).store
                 }
                 let result = AssistantToolbox(store: store, editName: Self.editName).call(name, input: arguments)
+                if !result.isError, name == "edit_document" || name == "undo" || name == "redo" {
+                    store.noteExternalAgentActivity()
+                }
                 return reply(result.text, images: result.images, isError: result.isError)
             } catch let problem as OpenDocuments.NotFound {
                 return reply(problem.message, isError: true)

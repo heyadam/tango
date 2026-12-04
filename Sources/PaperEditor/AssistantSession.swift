@@ -130,6 +130,15 @@ public final class AssistantSession: Identifiable {
             onIdle?()
         }
     }
+
+    /// Whether this chat is actively building on the main document rather than paused on a
+    /// question for the person or solely waiting on side-by-side variation agents (which
+    /// show their own working state on their Viewer slots).
+    public var isBuildingDocument: Bool {
+        isWorking
+            && waitingQuestion == nil
+            && !teams.contains { $0.mode == .variations && $0.isWorking }
+    }
     /// Called when an answer ends, however it ends, and after each tool call: how an agent's
     /// run follows the conversation it owns.
     @ObservationIgnored var onIdle: (() -> Void)?
