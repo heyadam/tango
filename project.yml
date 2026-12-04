@@ -87,10 +87,10 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.heyadam.tango
-        MARKETING_VERSION: "0.1"
+        MARKETING_VERSION: "0.2"
         CURRENT_PROJECT_VERSION: "1"
         PRODUCT_NAME: Tango
-        SPARKLE_PUBLIC_KEY: ""   # filled in by `generate_keys` (RELEASING.md); empty, the updater stays off
+        SPARKLE_PUBLIC_KEY: "AteFU9Wr+o5+dHEn0qSlD/wymVzxfemfP89ZZcVrphQ="   # from `generate_keys --account tango` (RELEASING.md)
         ASSETCATALOG_COMPILER_APPICON_NAME: Tango
         SWIFT_VERSION: "6.4"   # as Package.swift: tools 6.4, Swift 6 language mode (swiftc -swift-version 6)
         CODE_SIGN_STYLE: Manual
@@ -150,7 +150,7 @@ targets:
         LSSupportsOpeningDocumentsInPlace: false
     settings:
       base:
-        MARKETING_VERSION: "0.1"
+        MARKETING_VERSION: "0.2"
         CURRENT_PROJECT_VERSION: "1"
         PRODUCT_NAME: TangoPlayer
         ASSETCATALOG_COMPILER_APPICON_NAME: Tango
