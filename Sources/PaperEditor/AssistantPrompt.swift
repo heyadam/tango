@@ -32,7 +32,7 @@ public enum AssistantPrompt {
         reproduce: work out what moves, from where to where, how long it takes and whether it \
         springs or eases, then build that with patches and check it with `interact_prototype`, \
         looking at the same moments.
-        \(agents ? "\n" + AgentTools.prompt + "\n" : "")
+        \(agents ? "\n" + AgentTools.prompt(questions: questions) + "\n" : "")
         \(reference(registry: registry, components: components, compact: compact, asking: asking))
         """
     }

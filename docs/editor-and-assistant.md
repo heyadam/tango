@@ -396,7 +396,8 @@ Multi-Agent lets the chat's model hand work to agents (`AssistantSession.agents`
 - An `AgentTeam` is up to `AgentTeam.most` (6) `AgentRun`s, each an `AssistantSession` of its own, set as the lead is (`child(store:)`: model, thinking, fast, the same kind of line), on a private copy of the store (`DocumentStore.privateCopy()`: no window, no undo, the same patches and extensions).
 - **Fast Workers** (`session.fastWorkers`, in the bolt menu) runs the agents on Sonnet when the lead is Opus or Fable, and caps their thinking at medium.
 - Nothing an agent builds reaches the open document until its work is taken.
-- An agent's messages carry no selection note, and it has the six built-in tools only, so agents never start agents.
+- An agent's messages carry no selection note of its own copy, and it has the six built-in tools only, so agents never start agents.
+- **What an agent is sent first** (`AgentTeam.message(for:among:part:context:request:)`): that it works alone among the others; for a part, what it builds and publishes; the app's guidance on craft (`AgentTeam.craft`: finish a few things well, move things with `spring` into `transition` rather than a fixed-duration `easing`, no status bar, check once and finish); the starting document (`AssistantMessage.documentContext`, shared across the team); the person's message word for word with the selection note it went with (`AgentTeam.Request`, kept by the lead as `AssistantSession.request` when each message goes out), its attachments sent along as the agent's own (`AgentRun.send(_:references:)`), so pictures arrive as pictures; and last the lead's brief. Where the brief and the person's words differ, the agent is told their words win. The lead is told all this comes with every brief, so it keeps briefs to the direction.
 
 ### The lead's three tools
 
@@ -433,7 +434,8 @@ In the default mode each agent makes its own version of the whole prototype. The
 - **Live in the Viewer.** Each variation runs live in the Viewer's row from the moment its agent starts (`AgentTeam.showInViewer`: a `ViewerSlot` on the run's own store, owned by the team, with Apply as its action, in place of an earlier team's; the Viewer is shown if it was put away). The person plays them side by side with their own prototype, touches mirrored.
   - Since the slot's Viewer is the newest of the agent's store, the agent's own tries of its prototype (`replayInViewer`) play there.
   - A card's picture brings its slot back if it was closed (`showInViewer(_:)`); `AgentTeam.close` takes the slots away with the chat.
-- **A forced count.** The bolt menu's Variations count is used up by the next message: the app writes a note before it telling the lead to call `run_agents` with that many (`AgentTools.directive`), so a forced fan-out and one the model chose are the same path.
+- **A forced count.** The bolt menu's Variations count is used up by the next message: the app writes a note before it telling the lead to call `run_agents` with that many (`AgentTools.directive`), so a forced fan-out and one the model chose are the same path The note also tells it not to ask first.
+- **Asked before an unrequested fan-out.** When the lead can ask (`ask_user` is offered), its instructions (`AgentTools.prompt(questions:)`, `askFirst`) tell it that a request open enough for variations which the person did not ask variations of and set no count for (a restyle, "make it better", more polish) gets one `ask_user` question first: "N variations" or "Polish this one", the second meaning the lead edits the document itself without `run_agents`. A specific change with one obvious answer is built directly, with no question.
 
 ### Parts
 

@@ -222,6 +222,9 @@ public final class AssistantSession: Identifiable {
     /// Brief summary carried over when branching into a new chat (e.g., switching models),
     /// sent once with the first message and then cleared.
     @ObservationIgnored public var carriedContext: String?
+    /// The person's message being answered, as it went: agents started in answer to it get
+    /// it word for word, with what was attached and selected (`AgentTeam.Request`).
+    @ObservationIgnored public internal(set) var request: AgentTeam.Request?
 
     /// What the line last said about fast answers: whether they are on, and why not.
     public private(set) var fastState: FastState?
@@ -906,6 +909,10 @@ public final class AssistantSession: Identifiable {
         let combinedContext = contextParts.isEmpty ? nil : contextParts.joined(separator: "\n")
         let message = AssistantMessage.make(
             next.text, references: next.references, selection: notesSelection, documentContext: combinedContext, store: store
+        )
+        request = AgentTeam.Request(
+            text: next.text, references: next.references,
+            selection: notesSelection ? AssistantMessage.selectionNote(of: store) : ""
         )
         // Baseline for manual-edit deltas starts from what this turn saw, so if the turn is
         // stopped or steered before `done`, prior designer edits are not reported twice.

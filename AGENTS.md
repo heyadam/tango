@@ -33,13 +33,13 @@ swift run papertool examples                       # open and re-save every gall
 swift run papertool sample-video Sources/PaperGallery/Examples/VideoScrubbing.tango/assets/Sunset.mov   # the clip the Video Scrubbing pattern plays
 swift run papertool viewer <doc> out.png [--tap x,y] [--seconds t]
 swift run papertool record <doc> out.mov [--tap x,y] [--seconds t] [--no-touches] [--replay '<interact_prototype steps as JSON>']
-swift run papertool editor <doc> out.png [--width w] [--height h] [--appearance light|dark] [--canvas] [--agent-mode] [--agent-pane canvas|patches|inspector] [--agent-sidebar viewer|inspector|views] [--viewer-docked|--viewer-floating] [--select-layer name] [--select-patch name] [--shader-code] [--tools tools.png] [--assistant "<request>" [--chat "<earlier chat>"] [--attach file,…] [--queue "<request>"] [--question] [--agents [--apply] [--viewer row.png [--tap x,y] [--seconds t]]]]
+swift run papertool editor <doc> out.png [--width w] [--height h] [--appearance light|dark] [--canvas] [--agent-mode] [--agent-pane canvas|patches|inspector] [--agent-sidebar viewer|inspector|views] [--viewer-docked|--viewer-floating] [--select-layer name] [--select-patch name] [--shader-code] [--tools tools.png] [--assistant "<request>" [--chat "<earlier chat>"] [--attach file,…] [--queue "<request>"] [--question] [--agents [--apply] [--viewer row.png [--viewer-tools|--viewer-tools-open] [--tap x,y] [--seconds t]]]]
 swift run papertool json <doc>
 swift run papertool reference                       # what agents are told: every view property, patch and port id, component, icon set
 swift run papertool link <doc> [--port n] [--edit "<text>"]   # send a document to a player on this Mac (the simulator), as Play on iPhone does
 swift run papertool glassfit build/reference/shots blur=24:3 detail=0.3:0.04 …   # fit the glass shader to iOS 26's (after Reference/run.sh glass-checker glass-stripes glass-circle)
 swift run papertool redline <pictures> <out> [case…] | redline-motion <recordings> <out> [case…] [--dark]   # compare the shelf with real SwiftUI (docs/ios-shelf-and-player.md)
-swift run papertool assistant <doc> "<request>" [--out result.tango] [--model fable|opus|sonnet|haiku|openai:<id>|gemini:<id>|openrouter:<id>|local:<id>] [--account] [--base-url http://localhost:8000/v1] [--no-pictures] [--effort low|medium|high|xhigh|max] [--fast] [--agents] [--variations n] [--attach picture-or-video,…]
+swift run papertool assistant <doc> "<request>" [--out result.tango] [--model fable|opus|sonnet|haiku|openai:<id>|gemini:<id>|openrouter:<id>|local:<id>] [--account] [--base-url http://localhost:8000/v1] [--no-pictures] [--effort low|medium|high|xhigh|max] [--fast] [--agents] [--variations n] [--attach picture-or-video,…] [--log folder]
 swift run papertool extension new <name> [folder] | validate <folder> | install <folder> | list | uninstall <id>
 swift run papertool extension export-component <doc> <component> <folder> | window out.png [--select id] [--review folder]
 ```

@@ -13,7 +13,13 @@ import PaperModel
 /// macOS asks about that. A phone gets nothing without the key the QR code holds.
 @Observable
 public final class DeviceLink {
-    public static let shared = DeviceLink(keys: KeychainLinkKeyStore(), advertises: true, remembers: true)
+    /// The app's link. papertool puts one with its key in memory here before it draws the
+    /// editor, so a picture never reads the keychain (which asks the person each rebuild).
+    public static var shared: DeviceLink { replacement ?? keychainBacked }
+    /// Used in place of the app's link when set, before anything has asked for it: the
+    /// keychain-backed one is made (and the keychain read) only when it is first used.
+    public static var replacement: DeviceLink?
+    private static let keychainBacked = DeviceLink(keys: KeychainLinkKeyStore(), advertises: true, remembers: true)
     static let enabledKey = "deviceLinkEnabled"
 
     /// What a window hands over: its prototype as the Viewer would run it.
