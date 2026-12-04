@@ -215,9 +215,12 @@ enum PatchStyle {
             // A place too narrow even for an ellipsis shows what fits of the text.
             if line.width > target.width + 0.5 { context.clip(to: target.insetBy(dx: 0, dy: -4)) }
             context.setFillColor(color.cgColor)
+            // The text matrix is not part of what the graphics state saves: put it back.
+            let matrix = context.textMatrix
             context.textMatrix = CGAffineTransform(scaleX: 1, y: -1)
             context.textPosition = CGPoint(x: x, y: target.minY + line.baseline)
             CTLineDraw(line.line, context)
+            context.textMatrix = matrix
             context.restoreGState()
             return
         }
