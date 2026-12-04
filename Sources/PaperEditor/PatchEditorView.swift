@@ -75,6 +75,12 @@ public final class PatchEditorView: NSView, NSTextFieldDelegate {
     private static let flowTime: CFTimeInterval = 0.7
     private static let labelTime: CFTimeInterval = 2.4
 
+    /// How live values are drawn without taking the prototype's frames: see `LivePace`.
+    private var livePace = LivePace()
+    /// What live values have changed on screen since the graph last drew them.
+    private var liveDirty = CGRect.null
+    private var liveDrawScheduled = false
+
     private var fieldEditor: NSTextField?
     private var commitEdit: ((String) -> Void)?
     private var colorTarget: (node: NodeID, port: String)?
@@ -392,12 +398,38 @@ public final class PatchEditorView: NSView, NSTextFieldDelegate {
             lastValues[source] = values
         }
         for source in fadingSources { dirty = dirty.union(area(showing: source)) }
-        if !dirty.isNull { setNeedsDisplay(dirty) }
+        redrawLive(dirty)
         for (source, times) in launches {
             let alive = times.filter { now - $0 < Streak.lifetime }
             launches[source] = alive.isEmpty ? nil : alive
         }
     }
+
+    /// Draws live values again in `area`, now or as soon as the graph's share of the main
+    /// thread allows. The graph draws on the thread the prototype runs on, so a graph that is
+    /// slow to draw shows its values less often rather than slowing the Viewer.
+    private func redrawLive(_ area: CGRect) {
+        liveDirty = liveDirty.union(area)
+        guard !liveDirty.isNull else { return }
+        let wait = livePace.wait(at: CACurrentMediaTime())
+        if wait <= 0 {
+            setNeedsDisplay(liveDirty)
+            liveDirty = .null
+        } else if !liveDrawScheduled {
+            // The prototype may stop before then, and what it last sent still has to show.
+            liveDrawScheduled = true
+            DispatchQueue.main.asyncAfter(deadline: .now() + wait) { [weak self] in
+                guard let self else { return }
+                self.liveDrawScheduled = false
+                self.redrawLive(.null)
+            }
+        }
+    }
+
+    /// What is waiting to be drawn of live values: for tests.
+    var waitingLiveArea: CGRect { liveDirty }
+    /// Takes the graph as having just taken this long to draw: for tests.
+    func noteDraw(took cost: CFTimeInterval, endingAt end: CFTimeInterval) { livePace.drew(for: cost, endingAt: end) }
 
     /// Where an output's live value shows, in view coordinates: its patch, its cables with
     /// their labels, and the patches the cables lead to.
@@ -489,6 +521,11 @@ public final class PatchEditorView: NSView, NSTextFieldDelegate {
 
     public override func draw(_ dirtyRect: NSRect) {
         guard let context = NSGraphicsContext.current?.cgContext else { return }
+        let began = CACurrentMediaTime()
+        defer {
+            let ended = CACurrentMediaTime()
+            livePace.drew(for: ended - began, endingAt: ended)
+        }
         PatchStyle.canvasBackground.setFill()
         bounds.fill()
         drawGrid()
@@ -608,6 +645,8 @@ public final class PatchEditorView: NSView, NSTextFieldDelegate {
 
         // A redraw of part of the graph only adds to what is fading.
         if dirtyRect.contains(bounds) { fadingSources = fading } else { fadingSources.formUnion(fading) }
+        // Everything was just drawn, so nothing of the live values is still waiting.
+        if dirtyRect.contains(bounds) { liveDirty = .null }
         if stillFading, !fadeScheduled {
             fadeScheduled = true
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.0 / 60.0) { [weak self] in
@@ -615,7 +654,7 @@ public final class PatchEditorView: NSView, NSTextFieldDelegate {
                 self.fadeScheduled = false
                 let sources = self.fadingSources
                 self.fadingSources = []
-                for source in sources { self.setNeedsDisplay(self.area(showing: source)) }
+                self.redrawLive(sources.reduce(CGRect.null) { $0.union(self.area(showing: $1)) })
             }
         }
     }
@@ -874,6 +913,52 @@ public final class PatchEditorView: NSView, NSTextFieldDelegate {
         }
     }
 
+    /// How often the graph draws live values. Drawing it happens on the main thread, where
+    /// the prototype runs, and a large graph whose values all move takes longer to draw than
+    /// a frame lasts: drawn on every frame it left the Viewer a fraction of its frames. So
+    /// after each drawing the graph waits long enough that drawing takes no more than
+    /// `share` of the time, and a small graph still draws on every frame.
+    struct LivePace {
+        /// The most of the main thread that drawing live values may take.
+        static let share = 0.25
+        /// Drawing that takes longer than this is too slow for streaks to read as movement:
+        /// at the pace it leaves they jump. They come back once drawing is well under it.
+        static let slow: CFTimeInterval = 0.010
+        static let quick: CFTimeInterval = 0.005
+        /// How long streaks stay out once drawing was slow.
+        static let stillness: CFTimeInterval = 3
+        static let longestWait: CFTimeInterval = 1
+
+        /// How long drawing has been taking, smoothed so one slow frame changes little.
+        private(set) var cost: CFTimeInterval = 0
+        private(set) var notBefore: CFTimeInterval = 0
+        private(set) var showsMotion = true
+        private var motionNotBefore: CFTimeInterval = 0
+
+        mutating func drew(for duration: CFTimeInterval, endingAt end: CFTimeInterval) {
+            let duration = max(0, duration)
+            cost = cost == 0 ? duration : cost * 0.8 + duration * 0.2
+            // The wait follows this drawing, not the average: a slow one is paid for at once.
+            // However slow, what changed is shown within `longestWait`.
+            notBefore = end + min(max(cost, duration) * (1 / Self.share - 1), Self.longestWait)
+            // Streaks are part of what drawing costs, so leaving them out can itself make it
+            // quick: they stay out for a while, or they would come and go.
+            if cost > Self.slow {
+                showsMotion = false
+                motionNotBefore = end + Self.stillness
+            } else if cost < Self.quick, end >= motionNotBefore {
+                showsMotion = true
+            }
+        }
+
+        /// How long until live values may be drawn again; none when they may be now.
+        func wait(at now: CFTimeInterval) -> CFTimeInterval {
+            // A frame's worth of waiting is no wait: the next frame is that far off anyway.
+            let wait = notBefore - now
+            return wait < 1.0 / 120 ? 0 : wait
+        }
+    }
+
     /// Light running down a cable from its output to its input: one streak each time the
     /// output sends a value, brightest at its front and trailing off behind.
     enum Streak {
@@ -944,7 +1029,8 @@ public final class PatchEditorView: NSView, NSTextFieldDelegate {
             path.stroke()
         }
 
-        guard !sent.isEmpty, !dimmed, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return }
+        // A graph too slow to show streaks moving smoothly shows the glow alone.
+        guard !sent.isEmpty, !dimmed, livePace.showsMotion, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return }
         let line = cable.polyline()
         let heads = Streak.heads(launches: sent, now: time, length: line.length)
         if !heads.isEmpty { drawStreaks(heads, on: line, color: color) }
