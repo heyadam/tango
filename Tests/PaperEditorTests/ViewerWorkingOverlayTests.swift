@@ -6,6 +6,11 @@ import QuartzCore
 import Testing
 @testable import PaperEditor
 
+/// A working state an agent's slot could report, which observers follow.
+@Observable final class WorkingFlag {
+    var on = false
+}
+
 /// Tests for the working overlay shown on Viewer screens while an agent is
 /// building variations or modifying the open document.
 @Suite struct ViewerWorkingOverlayTests {
@@ -158,17 +163,13 @@ import Testing
         #expect(!second.isShowingWorkingOverlay)
     }
 
-    @Observable private final class Flag {
-        var on = false
-    }
-
     @Test func aStaleWorkingObserverDoesNotClearTheNewOnes() async {
         let store = DocumentStore()
         let cell = ViewerDeckCell(id: "slot", viewer: ViewerView(store: store, sendsRequests: false))
         cell.follow(store) {}
         defer { cell.viewer.isAgentWorking = false }
 
-        let old = Flag()
+        let old = WorkingFlag()
         cell.followWorking { old.on }
         #expect(!cell.viewer.isAgentWorking)
 
