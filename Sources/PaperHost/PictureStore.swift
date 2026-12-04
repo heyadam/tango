@@ -58,13 +58,33 @@ public final class PictureStore {
 
     // MARK: Finding a picture
 
-    /// Photos the Camera patch took (`capture:N`) are kept by the device services.
+    /// Photos the Camera patch took (`capture:N`) that the host's device services keep
+    /// themselves (the Mac's `DeviceServices`). A host can keep them here instead
+    /// (`keepPhoto`), so they last as long as the prototype rather than the view showing it.
     public var captured: ((String) -> CGImage?)?
+
+    /// How many photos are kept; past it the oldest goes.
+    public static let mostPhotos = 5
+    private var photos: [String: CGImage] = [:]
+    private var photoOrder: [String] = []
+    private var photoCount = 0
+
+    /// Keeps a photo the Camera patch took, and gives the name its Photo output carries.
+    public func keepPhoto(_ image: CGImage) -> String {
+        photoCount += 1
+        let name = "capture:\(photoCount)"
+        photos[name] = image
+        photoOrder.append(name)
+        while photoOrder.count > Self.mostPhotos {
+            photos.removeValue(forKey: photoOrder.removeFirst())
+        }
+        return name
+    }
 
     /// The picture `name` stands for, or nil.
     public func picture(named name: String, assets: [String: Data], registry: PatchRegistry?) -> CGImage? {
         // Photos taken by the Camera patch live with the host, not in the document.
-        if name.hasPrefix("capture:") { return captured?(name) }
+        if name.hasPrefix("capture:") { return photos[name] ?? captured?(name) }
         // So do pictures a Network Request fetched or an AI patch made.
         if name.hasPrefix("fetched:") || name.hasPrefix("ai:") { return kept(named: name) }
         // A picture a view of an extension draws is one of the extension's own files.

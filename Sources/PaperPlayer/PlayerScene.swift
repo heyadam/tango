@@ -8,7 +8,6 @@ import PaperLink
 import PaperModel
 import SwiftUI
 import UIKit
-import VisionKit
 
 /// The player app: the Mac it is paired with, a list of prototypes, and one playing.
 /// `Player/` is an `@main` around it.
@@ -95,8 +94,8 @@ struct PlayerRoot: View {
                     Text("Your Mac")
                 } footer: {
                     // Both: a notice from the link does not hide that a prototype could not be kept or read.
-                    let notes = [store.notice, library.problem].compactMap { $0 }
-                    if !notes.isEmpty { Text(notes.joined(separator: "\n\n")) }
+                    let notes = [store.notice, library.problem].compactMap { $0 } + [PlayingScreen.howToClose]
+                    Text(notes.joined(separator: "\n\n"))
                 }
                 if !library.entries.isEmpty {
                     Section("On This iPhone") {
@@ -314,11 +313,12 @@ struct PairingSheet: View {
     /// A code was taken: one seen again before the sheet closes is not paired twice.
     @State private var pairedOnce = false
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.openURL) private var openURL
 
     var body: some View {
         NavigationStack {
             Group {
-                if DataScannerViewController.isSupported, camera == true, DataScannerViewController.isAvailable, scanProblem == nil {
+                if camera == true, scanProblem == nil {
                     CodeScanner(found: { found in
                         guard !pairedOnce, let key = LinkKey(text: found) else { return }
                         pairedOnce = true
@@ -330,130 +330,34 @@ struct PairingSheet: View {
                             .font(.callout).multilineTextAlignment(.center).padding()
                             .background(.regularMaterial, in: .rect(cornerRadius: 16)).padding()
                     }
-                } else if DataScannerViewController.isSupported, camera == nil {
+                } else if camera == nil {
                     ProgressView()
                 } else {
                     Form {
+                        if camera == false {
+                            Section {
+                                Button("Allow the Camera in Settings", systemImage: "camera") {
+                                    if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
+                                }
+                            }
+                        }
                         Section {
                             TextField("tango-link:…", text: $text).textInputAutocapitalization(.never).autocorrectionDisabled()
                             Button("Pair") { if let key = LinkKey(text: text) { paired(key) } }
                                 .disabled(LinkKey(text: text) == nil)
                         } footer: {
-                            Text(scanProblem.map { "\($0) Paste the text of the code here." } ?? (!DataScannerViewController.isSupported
-                                ? "This device cannot scan a code. Paste the text of the code instead."
-                                : camera == true
-                                ? "The camera cannot scan right now. Paste the text of the code here."
-                                : "tango may not use the camera, so it cannot scan the code. Allow the camera in Settings, or paste the text of the code here."))
+                            Text(scanProblem.map { "\($0) Paste the text of the code here." }
+                                ?? "tango may not use the camera, so it cannot scan the code. Allow the camera in Settings, or paste the text of the code here.")
                         }
                     }
                 }
             }
             // The scanner cannot start until the person has been asked about the camera.
-            .task {
-                guard DataScannerViewController.isSupported else { return }
-                camera = await AVCaptureDevice.requestAccess(for: .video)
-            }
+            .task { camera = await CameraAccess.ask() }
             .navigationTitle("Pair with a Mac")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-            }
-        }
-    }
-}
-
-/// The camera, looking for a QR code. Each code is reported once, however many frames it
-/// stays in view; a camera that stops or never starts says why through `failed`.
-struct CodeScanner: UIViewControllerRepresentable {
-    let found: (String) -> Void
-    let failed: (String) -> Void
-
-    func makeUIViewController(context: Context) -> ScannerController {
-        let scanner = DataScannerViewController(recognizedDataTypes: [.barcode(symbologies: [.qr])], isHighlightingEnabled: true)
-        scanner.delegate = context.coordinator
-        return ScannerController(scanner: scanner, failed: failed)
-    }
-
-    func updateUIViewController(_ controller: ScannerController, context: Context) {
-        context.coordinator.found = found
-        context.coordinator.failed = failed
-        controller.failed = failed
-    }
-
-    static func dismantleUIViewController(_ controller: ScannerController, coordinator: Coordinator) {
-        controller.scanner.stopScanning()
-        controller.scanner.delegate = nil
-    }
-
-    func makeCoordinator() -> Coordinator { Coordinator(found: found, failed: failed) }
-
-    /// Holds the scanner and starts it once it is on screen: started while SwiftUI is still
-    /// making it, before it is presented, the camera may not come up.
-    final class ScannerController: UIViewController {
-        let scanner: DataScannerViewController
-        var failed: (String) -> Void
-
-        init(scanner: DataScannerViewController, failed: @escaping (String) -> Void) {
-            self.scanner = scanner
-            self.failed = failed
-            super.init(nibName: nil, bundle: nil)
-        }
-
-        @available(*, unavailable)
-        required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
-
-        override func viewDidLoad() {
-            super.viewDidLoad()
-            addChild(scanner)
-            scanner.view.frame = view.bounds
-            scanner.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-            view.addSubview(scanner.view)
-            scanner.didMove(toParent: self)
-        }
-
-        override func viewDidAppear(_ animated: Bool) {
-            super.viewDidAppear(animated)
-            guard !scanner.isScanning else { return }
-            do {
-                try scanner.startScanning()
-            } catch {
-                failed(Coordinator.words(for: error))
-            }
-        }
-
-        override func viewWillDisappear(_ animated: Bool) {
-            super.viewWillDisappear(animated)
-            scanner.stopScanning()
-        }
-    }
-
-    final class Coordinator: NSObject, DataScannerViewControllerDelegate {
-        var found: (String) -> Void
-        var failed: (String) -> Void
-        /// Codes already reported: the camera sees one again on every frame it moves.
-        private var reported: Set<String> = []
-
-        init(found: @escaping (String) -> Void, failed: @escaping (String) -> Void) {
-            self.found = found
-            self.failed = failed
-        }
-
-        func dataScanner(_ dataScanner: DataScannerViewController, didAdd addedItems: [RecognizedItem], allItems: [RecognizedItem]) {
-            for case let .barcode(code) in addedItems {
-                guard let text = code.payloadStringValue, reported.insert(text).inserted else { continue }
-                found(text)
-            }
-        }
-
-        func dataScanner(_ dataScanner: DataScannerViewController, becameUnavailableWithError error: DataScannerViewController.ScanningUnavailable) {
-            failed(Self.words(for: error))
-        }
-
-        static func words(for error: any Error) -> String {
-            switch error as? DataScannerViewController.ScanningUnavailable {
-            case .cameraRestricted: "tango may not use the camera, so it cannot scan the code."
-            case .unsupported: "This device cannot scan a code."
-            default: "The camera stopped: \(error.localizedDescription)"
             }
         }
     }
@@ -468,11 +372,49 @@ struct PlayingScreen: View {
     let isActive: Bool
     let close: () -> Void
     @State private var showsMenu = false
+    /// Whether the hint that says how to leave is showing.
+    @State private var showsHint = false
+    /// How many times the person has brought up the menu: after a few, they know the way out.
+    @AppStorage("menuGestureUses") private var menuGestureUses = 0
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    /// The way out, said where the hint is not: the list's footer.
+    static let howToClose = "To close a prototype, hold three fingers on the screen."
+    /// Uses of the gesture after which the hint is no longer shown.
+    static let learnedAfter = 2
 
     var body: some View {
-        PlayerSurface(host: host, isActive: isActive) { showsMenu = true }
+        PlayerSurface(host: host, isActive: isActive) {
+            menuGestureUses += 1
+            withAnimation(.smooth) { showsHint = false }
+            showsMenu = true
+        }
             .id(ObjectIdentifier(host))
             .ignoresSafeArea()
+            // In the middle, over a dim: a prototype's own bars are at the top and the
+            // bottom, and the hint is the player speaking, not the design.
+            .overlay {
+                if showsHint {
+                    ZStack {
+                        Color.black.opacity(0.3).ignoresSafeArea()
+                        MenuHint()
+                            .transition(reduceMotion ? .opacity : .scale(scale: 0.92).combined(with: .opacity))
+                    }
+                    .allowsHitTesting(false)
+                    .transition(.opacity)
+                }
+            }
+            // Each prototype that opens says it once, a moment after it appears, and the
+            // hint goes by itself: it never takes a touch from the prototype.
+            .task(id: ObjectIdentifier(host)) {
+                // Not in the pictures `player-shots.sh` takes with `-example`.
+                guard menuGestureUses < Self.learnedAfter, UserDefaults.standard.string(forKey: "example") == nil else { return }
+                try? await Task.sleep(for: .seconds(0.8))
+                guard !Task.isCancelled, !showsMenu else { return }
+                withAnimation(.smooth) { showsHint = true }
+                try? await Task.sleep(for: .seconds(3))
+                withAnimation(.smooth) { showsHint = false }
+            }
             .statusBarHidden()
             .persistentSystemOverlays(.hidden)
             // The prototype's own swipe from an edge comes before the system's.
@@ -482,6 +424,64 @@ struct PlayingScreen: View {
                 Button("Close") { close() }
                 Button("Keep Playing", role: .cancel) {}
             }
+    }
+}
+
+/// A card in the middle of a prototype that says how to leave it. Dark glass, whatever
+/// the prototype is: it has to read over any picture.
+struct MenuHint: View {
+    var body: some View {
+        VStack(spacing: 12) {
+            ThreeFingers()
+            VStack(spacing: 4) {
+                Text("Hold three fingers")
+                    .font(.title3.weight(.semibold))
+                Text("to close, or restart")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .foregroundStyle(.white)
+        .padding(.horizontal, 32)
+        .padding(.vertical, 24)
+        .glassEffect(.regular.tint(.black.opacity(0.45)), in: .rect(cornerRadius: 28))
+        .environment(\.colorScheme, .dark)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(PlayingScreen.howToClose)
+    }
+}
+
+/// Three fingertips held on the glass, as the gesture is: a hand would show five. Each
+/// one's ring swells and fades, slowly, to say hold rather than tap.
+private struct ThreeFingers: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 14) {
+            ForEach(0..<3, id: \.self) { index in
+                fingertip
+                    // A hand's middle finger is the longest.
+                    .offset(y: index == 1 ? -6 : 0)
+            }
+        }
+        .padding(.top, 6)
+        .frame(height: 50)
+    }
+
+    private var fingertip: some View {
+        ZStack {
+            if !reduceMotion {
+                Circle()
+                    .stroke(.white.opacity(0.6), lineWidth: 2)
+                    .frame(width: 22, height: 22)
+                    .phaseAnimator([false, true]) { ring, swollen in
+                        ring.scaleEffect(swollen ? 1.9 : 1).opacity(swollen ? 0 : 1)
+                    } animation: { swollen in
+                        swollen ? .easeOut(duration: 1.2) : .linear(duration: 0)
+                    }
+            }
+            Circle().fill(.white).frame(width: 22, height: 22)
+        }
     }
 }
 #endif

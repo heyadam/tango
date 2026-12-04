@@ -27,6 +27,17 @@ private func picture() -> CGImage {
 }
 
 @Suite struct PictureStoreTests {
+    @Test func photosAreKeptByNameAndTheOldestGoesFirst() {
+        let store = PictureStore()
+        let names = (0..<(PictureStore.mostPhotos + 1)).map { _ in store.keepPhoto(picture()) }
+        #expect(Set(names).count == names.count)
+        #expect(store.picture(named: names[0], assets: [:], registry: nil) == nil)
+        #expect(store.picture(named: names.last!, assets: [:], registry: nil) != nil)
+        // One the store does not keep is asked of the host's own services, as the Mac's are.
+        store.captured = { $0 == "capture:99" ? picture() : nil }
+        #expect(store.picture(named: "capture:99", assets: [:], registry: nil) != nil)
+    }
+
     @Test func aPictureShownAgainIsDecodedOnce() {
         let store = PictureStore()
         let assets = ["photo.png": png()]

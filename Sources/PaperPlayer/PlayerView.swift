@@ -1,4 +1,5 @@
 #if os(iOS)
+import AVFoundation
 import PaperEngine
 import PaperHost
 import PaperModel
@@ -14,8 +15,10 @@ public final class PlayerView: UIView, UIKeyInput {
     private var lastTimestamp: CFTimeInterval?
     /// Each finger on the glass, by the number the runtime knows it by.
     private var fingers: [ObjectIdentifier: Int] = [:]
-    /// Haptics, sound, the clock and the appearance (`PlayerDevice`).
+    /// Haptics, sound, the clock, the appearance and the camera (`PlayerDevice`).
     private var device: PlayerDevice?
+    /// The back camera, for Camera views and the Camera patch. Runs only while one is shown.
+    private var camera: PlayerCamera?
     /// Called when three fingers are held down: the player's own bar, since every other
     /// touch belongs to the prototype.
     public var onMenu: (() -> Void)?
@@ -38,7 +41,19 @@ public final class PlayerView: UIView, UIKeyInput {
         isMultipleTouchEnabled = true
         layer.addSublayer(host.layer)
         host.onWake = { [weak self] in self?.wake() }
-        let device = PlayerDevice(runtime: host.runtime) { [weak self] in
+        let runtime = host.runtime
+        // Photos the Camera patch took are kept by the host's pictures, not the camera: a
+        // live prototype closed and opened again is a new view on the same host.
+        let pictures = host.pictures
+        let camera = PlayerCamera(
+            report: { [weak runtime] key, value in runtime?.setDevice(key, value) },
+            captured: { [weak runtime] in runtime?.deviceEvent("camera.captured") },
+            keep: { pictures.keepPhoto($0) }
+        )
+        camera.onChange = { [weak self] in self?.wake() }
+        self.camera = camera
+        host.renderer.cameraLayerProvider = { [weak self] in self?.camera?.previewLayer }
+        let device = PlayerDevice(runtime: host.runtime, camera: AVCaptureDevice.default(for: .video) == nil ? nil : camera) { [weak self] in
             self?.traitCollection ?? UITraitCollection.current
         }
         device.onChange = { [weak self] in self?.wake() }
@@ -82,7 +97,7 @@ public final class PlayerView: UIView, UIKeyInput {
     }
 
     /// Only a prototype on screen, in an app that is in front, makes sound, runs frames and
-    /// uses the phone: its video, on-device speech, the clock.
+    /// uses the phone: its video, on-device speech, the clock, the camera.
     private func onScreenChanged() {
         host.isOnScreen = isShowing
         if isShowing {

@@ -6,15 +6,24 @@ import AudioToolbox
 import UIKit
 #endif
 
-/// What of the phone a prototype gets: haptics, sound, the clock, and the appearance.
-/// The Mac's Viewer has its own (`DeviceServices`, which also has the camera, the
-/// microphone and location); the player does not yet run those, and their patches say
-/// they are unavailable. The clock and the reporting are here and tested on the Mac;
-/// what is iOS's own (feedback generators, system sounds, the trait collection) is behind
+/// What of the phone a prototype gets: haptics, sound, the clock, the appearance and the
+/// camera. The Mac's Viewer has its own (`DeviceServices`, which also has the microphone
+/// and location); the player does not yet run those, and their patches say they are
+/// unavailable. The clock and the reporting are here and tested on the Mac; what is iOS's
+/// own (feedback generators, system sounds, the trait collection, the camera) is behind
 /// `canImport(UIKit)` and handed in as closures, which tests replace.
 public final class PlayerDevice {
-    /// What the player can supply.
-    public static let supported: Set<DeviceCapability> = [.clock, .appearance]
+    /// The camera, as what starts it, stops it and takes a photo with it.
+    struct Camera {
+        var start: () -> Void
+        var stop: () -> Void
+        var capture: () -> Void
+    }
+
+    /// What the player supplies without a camera.
+    static let always: Set<DeviceCapability> = [.clock, .appearance]
+    /// What the player can supply: the camera too, where there is one.
+    public var supported: Set<DeviceCapability> { camera == nil ? Self.always : Self.always.union([.camera]) }
 
     /// Hands a value to the runtime: `Runtime.setDevice`.
     var report: (String, Value) -> Void
@@ -24,6 +33,7 @@ public final class PlayerDevice {
     var appearance: () -> (name: String, dark: Bool, scale: Double)
     var haptic: (String) -> Void
     var sound: (String, Double) -> Void
+    var camera: Camera?
 
     public private(set) var active: Set<DeviceCapability> = []
     private var clock: Timer?
@@ -33,12 +43,14 @@ public final class PlayerDevice {
         report: @escaping (String, Value) -> Void,
         appearance: @escaping () -> (name: String, dark: Bool, scale: Double),
         haptic: @escaping (String) -> Void,
-        sound: @escaping (String, Double) -> Void
+        sound: @escaping (String, Double) -> Void,
+        camera: Camera? = nil
     ) {
         self.report = report
         self.appearance = appearance
         self.haptic = haptic
         self.sound = sound
+        self.camera = camera
     }
 
     isolated deinit {
@@ -48,16 +60,18 @@ public final class PlayerDevice {
     /// Starts what the prototype needs and the player has, and stops what it no longer
     /// needs. Empty while the prototype is not on screen.
     public func sync(_ wanted: Set<DeviceCapability>) {
-        let wanted = wanted.intersection(Self.supported)
+        let wanted = wanted.intersection(supported)
         guard wanted != active else { return }
         let started = wanted.subtracting(active)
         if active.contains(.clock), !wanted.contains(.clock) {
             clock?.invalidate()
             clock = nil
         }
+        if active.contains(.camera), !wanted.contains(.camera) { camera?.stop() }
         active = wanted
         if started.contains(.clock) { startClock() }
         if started.contains(.appearance) { reportAppearance() }
+        if started.contains(.camera) { camera?.start() }
     }
 
     public func stop() { sync([]) }
@@ -66,8 +80,8 @@ public final class PlayerDevice {
         switch effect {
         case let .haptic(style): haptic(style)
         case let .sound(name, volume): sound(name, volume)
-        // The camera does not run here, so there is nothing to take a photo with.
-        case .capturePhoto: break
+        // Only while the camera runs: off screen it does not.
+        case .capturePhoto: if active.contains(.camera) { camera?.capture() }
         }
     }
 
@@ -113,7 +127,7 @@ public final class PlayerDevice {
 extension PlayerDevice {
     /// The phone's own: its feedback generators, its system sounds, its appearance as
     /// `traits` says.
-    public convenience init(runtime: Runtime, traits: @escaping () -> UITraitCollection) {
+    convenience init(runtime: Runtime, camera: PlayerCamera?, traits: @escaping () -> UITraitCollection) {
         let feedback = Feedback()
         self.init(
             report: { [weak runtime] key, value in runtime?.setDevice(key, value) },
@@ -122,7 +136,10 @@ extension PlayerDevice {
                 return (UIDevice.current.name, traits.userInterfaceStyle == .dark, Double(traits.displayScale))
             },
             haptic: { feedback.play($0) },
-            sound: { name, _ in Self.playSound(name) }
+            sound: { name, _ in Self.playSound(name) },
+            camera: camera.map { camera in
+                Camera(start: { camera.start() }, stop: { camera.stop() }, capture: { camera.capture() })
+            }
         )
     }
 

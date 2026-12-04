@@ -267,7 +267,7 @@ Spec 7.9 (a companion player; device mirroring). An iOS app that runs prototypes
   - lifts fingers that were down and keys held down, and puts the keyboard away,
   - so the live prototype the store keeps after Close is never heard over another.
 - **A host that is done with is stopped** (`PrototypeHost.stop`, `isStopped`): the store's live one when another prototype replaces it, the Mac closes it or the phone unpairs (`PlayerStore.live`'s `didSet`); an example or a kept one when its cover closes or something else comes up (`PlayerRoot.show`).
-- **Every touch is the prototype's.** The status bar is hidden and the system's edge gestures are deferred, so a prototype's own swipe back works. Three fingers held down bring up the player's bar (Restart, Close).
+- **Every touch is the prototype's.** The status bar is hidden and the system's edge gestures are deferred, so a prototype's own swipe back works. Three fingers held down bring up the player's bar (Restart, Close). Since nothing on screen shows the way out, `MenuHint` says it: a card in the middle over a dim, a moment after each prototype opens, gone after three seconds and never taking a touch. It stops once the gesture has been used twice (`menuGestureUses`), and it is not shown with `-example`, so `player-shots.sh` does not catch it. The list's first footer says it too.
 
 ### Device services
 
@@ -276,9 +276,10 @@ Spec 7.9 (a companion player; device mirroring). An iOS app that runs prototypes
 - haptics (`UIImpactFeedbackGenerator`, `UISelectionFeedbackGenerator` for Alignment);
 - sound: the nearest iOS system sound to the Mac's name, at the ringer's volume (the patch's Volume is not heard, and a silenced phone plays none);
 - the clock;
-- the appearance: the phone's name, dark mode (reported again when it changes) and its scale.
+- the appearance: the phone's name, dark mode (reported again when it changes) and its scale;
+- the camera (`PlayerCamera`): the back camera's live picture in Camera views (`LayerRenderer.cameraLayerProvider`), and photos from the Camera patch, upright, kept by the host's `PictureStore` (`keepPhoto`, the last five) so a live prototype closed and opened again, a new view on the same host, still shows them. Available turns on only once the session runs, and off while it is interrupted or failed; Take Photo does nothing until then, since AVFoundation stops the app when asked for a photo with no live picture. The phone asks for the camera the first time a prototype shows one; the purpose string in `project.yml` names both uses. A phone with no camera (the simulator) does not offer it, and Camera views show their glyph.
 
-They run only while the prototype is showing. Not on the phone: the camera, the microphone and location, whose patches say they are unavailable, and so Take Photo does nothing. The Mac's `DeviceServices` has them, and moving it to `PaperHost` is the way to give them to the phone (they need the privacy strings in `project.yml` too). `PlayerDeviceTests` hold the clock, what starts and the effects, with the iOS parts handed in as closures.
+They run only while the prototype is showing. Not on the phone: the microphone and location, whose patches say they are unavailable. The Mac's `DeviceServices` has them. `PlayerDeviceTests` hold the clock, what starts and the effects, with the iOS parts handed in as closures.
 
 ### The keyboard
 
@@ -297,7 +298,7 @@ They run only while the prototype is showing. Not on the phone: the camera, the 
   - The phone does not sleep while something plays (`isIdleTimerDisabled` follows `playing != nil` in `PlayerRoot`, not the cover's content, which is made again when one prototype replaces another).
   - A prototype that arrives while the pairing sheet is up plays from the sheet's `onDismiss`: a cover presented while a sheet is still going is dropped by UIKit.
   - A file that cannot be opened says so in an alert over whatever is up, and the list's footer shows both the link's notice and the library's problem.
-- **Pairing by camera**: `CodeScanner` is shown only when `DataScannerViewController` is supported and available (the camera allowed and not restricted). It holds the scanner in a small container controller that starts it in `viewDidAppear`, not while SwiftUI makes it. Where it cannot scan (no scanner, the camera refused, or the scanner stopped), the pairing sheet takes the code's text pasted instead.
+- **Pairing by camera**: `CodeScanner` (`PlayerCamera.swift`) is an `AVCaptureSession` with a metadata output for QR codes and its own preview layer, shown once `CameraAccess.ask` says the camera may be used (it asks only while the answer is not known). It starts its session once it is in a window, and says what went wrong a turn later, never while SwiftUI is making it; a session that fails to start or stops with an error (`SessionWatch`) says so too. VisionKit's `DataScannerViewController` was here before and showed a black picture on a real iPhone. Where it cannot scan (no camera, the camera refused, or the session could not be made), the pairing sheet takes the code's text pasted instead, and a refused camera gets a button to Settings.
 - **The window's size** goes to the Mac in `hello` from the scene's geometry (`PlayerStore.screen`, set by `onGeometryChange`), not from `UIScreen.main` once at launch.
 - **`project.yml`** has the target `TangoPlayer`. `Player/Signing.xcconfig` is committed and includes `Player/Signing.local.xcconfig` if there is one: put `DEVELOPMENT_TEAM` and a `PRODUCT_BUNDLE_IDENTIFIER` you own there to run on a phone. The simulator needs neither.
 
@@ -320,7 +321,7 @@ Found in the simulator:
 
 - Extensions: `PrototypeHost.registry(for:)` registers what a document carries as unavailable, so its patches keep their ports and run nothing.
 - AI patches other than Apple's on-device ones: a cloud model fails at once with `PrototypeHost.noAI`; Transcribe does not record there.
-- The camera, microphone and location (see [Device services](#device-services)).
+- The microphone and location (see [Device services](#device-services)).
 
 ### Player tests
 

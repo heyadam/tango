@@ -38,6 +38,25 @@ import PaperModel
         #expect(!device.isClockRunning)
     }
 
+    @Test func aPhoneWithACameraRunsItOnlyWhileWantedAndTakesPhotosThen() {
+        var heard: [String] = []
+        let device = PlayerDevice(
+            report: { _, _ in }, appearance: { ("Test iPhone", false, 3) }, haptic: { _ in }, sound: { _, _ in },
+            camera: .init(start: { heard.append("start") }, stop: { heard.append("stop") }, capture: { heard.append("capture") })
+        )
+        #expect(device.supported.contains(.camera))
+        device.perform(.capturePhoto)
+        #expect(heard.isEmpty)
+        device.sync([.camera, .microphone])
+        #expect(device.active == [.camera])
+        device.sync([.camera, .clock])
+        device.perform(.capturePhoto)
+        #expect(heard == ["start", "capture"])
+        device.stop()
+        device.perform(.capturePhoto)
+        #expect(heard == ["start", "capture", "stop"])
+    }
+
     @Test func theClockReportsTheTimeAsTheMacDoes() throws {
         let (device, heard) = device()
         let noon = try #require(Calendar.current.date(from: DateComponents(year: 2026, month: 11, day: 29, hour: 12, minute: 34, second: 56)))
