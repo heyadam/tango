@@ -1,5 +1,12 @@
 # tango
 
+<p align="center">
+  <a href="https://github.com/heyadam/tango/releases/download/v0.2/Tango-0.2.dmg"><img alt="Download Tango 0.2 for Mac" src="https://img.shields.io/badge/Download-Tango%200.2%20for%20Mac-0A84FF?style=for-the-badge&logo=apple&logoColor=white" height="44"></a>
+</p>
+<p align="center">
+  Free · macOS 27 · signed, notarized and updates itself · <a href="#get-started">How to install</a> · <a href="https://github.com/heyadam/tango/releases/latest">Release notes</a>
+</p>
+
 A native macOS app for designing interactive interfaces. Every view is a patch in a graph, next to the patches that give it behavior (gestures, springs, state, network requests, shaders, video), and a live Viewer plays the prototype as you build it.
 
 You lay out a screen, then cable a tap to a state, the state to a spring, and the spring to a card's size, position and corners. Change the motion and try it again at once: the behavior is something you edit, not something you describe to an engineer.
@@ -18,11 +25,18 @@ You lay out a screen, then cable a tap to a state, the state to a spring, and th
 
 The gallery (File > New from Gallery…) opens a dozen worked examples: a music player, a holographic card, weather in 3D, a card that opens, a settings screen from the shelf, pinch to zoom and more.
 
-## Install
+## Get started
 
-Download `Tango-<version>.dmg` from the [latest release](https://github.com/heyadam/tango/releases/latest) (every version is on the [Releases page](https://github.com/heyadam/tango/releases)), open it and drag Tango into Applications. It is signed and notarized, and updates itself (Tango > Check for Updates…).
+No coding needed: you only have to download the app. (Building from source is further down, for developers.)
 
-Requires macOS 27. The assistant's Claude sign-in also needs Node.js 18 or later; an API key does not.
+1. **Check your Mac.** tango needs **macOS 27**. To see yours, choose Apple menu > About This Mac.
+2. **Download.** Click **[Download Tango 0.2](https://github.com/heyadam/tango/releases/download/v0.2/Tango-0.2.dmg)**. A file called `Tango-0.2.dmg` lands in your Downloads folder.
+3. **Install.** Double-click `Tango-0.2.dmg`, then drag the Tango icon onto the Applications folder in the window that opens. You can then eject the disk image (the eject button beside it in Finder) and delete the `.dmg`.
+4. **Open it.** Open Tango from Applications, Launchpad or Spotlight (⌘-Space, type "Tango"). If macOS asks whether you're sure you want to open an app downloaded from the internet, click **Open**: tango is signed and notarized by Apple.
+5. **Try an example.** Choose File > New from Gallery… and pick one, such as the music player or the holographic card. The Viewer plays it straight away: click and drag in it as you would tap and swipe on a phone.
+6. **Turn on the assistant (optional).** To ask for screens and changes in words, open Tango > Settings… > AI and sign in with your Claude, ChatGPT or Google account, or paste an API key. Signing in with a Claude account also needs [Node.js](https://nodejs.org) 18 or later installed; an API key does not.
+
+Updates arrive by themselves (or choose Tango > Check for Updates…). Every past version is on the [Releases page](https://github.com/heyadam/tango/releases).
 
 ## Connect a coding agent
 
