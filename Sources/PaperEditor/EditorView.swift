@@ -264,7 +264,9 @@ public struct EditorView: View {
             // The single live Viewer controller sits outside the mode switch so moving between
             // Design and Agent — or attaching and detaching — never restarts the prototype.
             .background(ViewerPane(
-                store: store, session: viewerSession, extensions: extensions, coveredBySheet: extensionReview != nil
+                store: store, session: viewerSession, extensions: extensions,
+                coveredBySheet: extensionReview != nil,
+                isWorking: assistant.isBuildingDocument || store.isExternallyActive
             ))
             // A paired iPhone gets what the Viewer gets in both modes.
             .background(DeviceLinkBridge(
@@ -567,6 +569,8 @@ private struct ViewerPane: View {
     let extensions: ExtensionStore
     /// A sheet is up that a floating Viewer would cover.
     var coveredBySheet = false
+    /// Whether an agent is actively modifying this document.
+    var isWorking = false
 
     var body: some View {
         let docked = store.isViewerDocked
@@ -584,7 +588,8 @@ private struct ViewerPane: View {
             tools: store.showsTools && ToolsPanelView.hasAnyControls(store),
             highlight: store.toolHighlight?.layers ?? [],
             docked: docked,
-            dockVisible: store.isViewerVisibleInDock
+            dockVisible: store.isViewerVisibleInDock,
+            isWorking: isWorking
         )
     }
 }

@@ -32,6 +32,9 @@ public final class ViewerView: NSView {
     private var scale: CGFloat { host.scale }
     private var origin: CGPoint { host.origin }
     private var restartToken: Int
+    private var lastDocumentRevision: Int
+    /// Liquid Glass edge glow and specular sweep shown while an agent is building here.
+    private let workingOverlay = ViewerWorkingOverlay()
     /// Makes the calls of AI patches with the person's keys. Apple's models are the host's.
     let ai: AIService
 
@@ -55,10 +58,12 @@ public final class ViewerView: NSView {
         )
         ai = AIService(apple: host.apple)
         restartToken = store.restartToken
+        lastDocumentRevision = store.documentRevision
         super.init(frame: .zero)
         wantsLayer = true
         layer?.backgroundColor = Self.backdrop
         layer?.addSublayer(host.layer)
+        layer?.addSublayer(workingOverlay.layer)
         secondFinger.isHidden = true
         secondFinger.borderWidth = 1
         secondFinger.zPosition = 10
@@ -242,6 +247,7 @@ public final class ViewerView: NSView {
             cancelTouches()
             services?.stop()
             ai.quiet()
+            workingOverlay.setActive(false)
             stopDisplayLink()
             removeModifierMonitor()
             if host.playsVideo {
@@ -263,6 +269,7 @@ public final class ViewerView: NSView {
         releasePressedKeys()
         services?.stop()
         ai.stopAll()
+        workingOverlay.stop()
         host.stop()
         stopDisplayLink()
         if let activeRecorder = recorder {
@@ -291,6 +298,35 @@ public final class ViewerView: NSView {
         didSet { needsLayout = true }
     }
 
+    /// Whether an agent is actively building or modifying this prototype, showing the
+    /// Liquid Glass edge glow and specular sweep over the screen.
+    public var isAgentWorking = false {
+        didSet {
+            guard isAgentWorking != oldValue else { return }
+            workingOverlay.setWorking(isAgentWorking)
+            if isAgentWorking { layoutWorkingOverlay() }
+        }
+    }
+
+    /// Display corner radius of the active device screen in view points (e.g. docked solo
+    /// iPhone 18 Pro), so the working edge glow hugs curved corners cleanly.
+    var screenCornerRadius: CGFloat = 0 {
+        didSet {
+            guard abs(screenCornerRadius - oldValue) > 0.25 else { return }
+            layoutWorkingOverlay()
+        }
+    }
+
+    var isShowingWorkingOverlay: Bool { workingOverlay.isVisible }
+    var isAnimatingWorkingOverlay: Bool { workingOverlay.isAnimating }
+    var workingOverlayReduceMotion: () -> Bool {
+        get { workingOverlay.reduceMotionProvider }
+        set {
+            workingOverlay.reduceMotionProvider = newValue
+            workingOverlay.refreshAccessibilityState()
+        }
+    }
+
     public override var acceptsFirstResponder: Bool { true }
     public override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
@@ -308,6 +344,11 @@ public final class ViewerView: NSView {
         // On a new token the host starts over, on the screen the person asked to preview
         // from or the first, and cancels the requests still in flight.
         host.update(document: document, restartToken: restartToken, startScreen: store.previewScreen)
+        let revision = store.documentRevision
+        if revision != lastDocumentRevision {
+            lastDocumentRevision = revision
+            if isAgentWorking { workingOverlay.noteEdit() }
+        }
         syncDevice()
         needsLayout = true
         wake()
@@ -322,7 +363,22 @@ public final class ViewerView: NSView {
         host.layout(
             in: bounds, fills: fillsWindow, backingScale: window?.backingScaleFactor ?? 2, keepsDensity: inLiveResize
         )
+        layoutWorkingOverlay()
         placeAgentBadge()
+    }
+
+    private func layoutWorkingOverlay() {
+        let size = host.screenSize
+        let screenRect: CGRect
+        if size.width > 0, size.height > 0, scale > 0 {
+            let width = size.width * scale
+            let height = size.height * scale
+            let rect = CGRect(x: origin.x, y: bounds.height - (origin.y + height), width: width, height: height)
+            screenRect = rect.isNull || rect.isInfinite ? bounds : rect
+        } else {
+            screenRect = bounds
+        }
+        workingOverlay.layout(in: screenRect, cornerRadius: screenCornerRadius, backingScale: window?.backingScaleFactor ?? 2)
     }
 
     public override func viewDidEndLiveResize() {
@@ -360,6 +416,7 @@ public final class ViewerView: NSView {
             wake()
         } else {
             stopDisplayLink()
+            workingOverlay.setActive(false)
             // Keys go up whatever the move: the key-up may reach another window now.
             releasePressedKeys()
             if !isReparenting {
@@ -399,6 +456,7 @@ public final class ViewerView: NSView {
     private func syncVisibility() {
         let shown = isVisibleOnScreen
         syncDevice()
+        workingOverlay.setActive(shown)
         // Out of sight (covered, or the panel hidden because another app is in front) the
         // prototype goes on running, so the patch graph's live values and what it is
         // waiting for (an answer, a timer) still move: only the hardware, sound, video and
@@ -504,8 +562,9 @@ public final class ViewerView: NSView {
             CATransaction.begin()
             CATransaction.setDisableActions(true)
             secondFinger.isHidden = true
-            // What the Tools panel lights up is the editor's, not the prototype's.
+            // What the Tools panel lights up and the agent working shimmer are the editor's, not the prototype's.
             highlightLayer.isHidden = true
+            workingOverlay.setHiddenForCapture(true)
             // Mirrored fingers are touches too: a movie without touches shows none of them.
             if !recordsTouches {
                 for finger in ghostFingers { finger.isHidden = true }
@@ -525,6 +584,7 @@ public final class ViewerView: NSView {
             recordedTwin.isHidden = true
             secondFinger.isHidden = !twinShown
             highlightLayer.isHidden = false
+            workingOverlay.setHiddenForCapture(false)
             CATransaction.commit()
             if !recordsTouches { drawGhosts() }
         }

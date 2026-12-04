@@ -512,6 +512,24 @@ public final class DocumentStore {
     public private(set) var assistantFocusRequest = 0
     public func requestAssistantFocus() { assistantFocusRequest += 1 }
 
+    /// True briefly while an outside MCP agent is actively modifying this document or variation.
+    public private(set) var isExternallyActive = false
+    @ObservationIgnored private var externalActivityTask: Task<Void, Never>?
+
+    /// Marks this store as actively being modified by an outside agent for a brief window so
+    /// the Viewer can display its Liquid Glass working shimmer across rapid sequential calls.
+    public func noteExternalAgentActivity(duration: TimeInterval = 1.8) {
+        externalActivityTask?.cancel()
+        isExternallyActive = true
+        let seconds = max(duration, 0.05)
+        externalActivityTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(seconds))
+            guard !Task.isCancelled else { return }
+            self?.isExternallyActive = false
+            self?.externalActivityTask = nil
+        }
+    }
+
     /// Plays steps on the prototype for the person to watch, in place of the newest Viewer:
     /// for tests that only count what was handed over.
     @ObservationIgnored var onReplay: (([ViewerSnapshot.Step], LayerID?) -> Void)?
