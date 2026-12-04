@@ -20,7 +20,7 @@ The gallery (File > New from Gallery…) opens a dozen worked examples: a music 
 
 ## Install
 
-Download the latest `Tango-<version>.dmg` from [Releases](https://github.com/heyadam/tango/releases), open it and drag Tango into Applications. It is signed and notarized, and updates itself (Tango > Check for Updates…).
+Download `Tango-<version>.dmg` from the [latest release](https://github.com/heyadam/tango/releases/latest) (every version is on the [Releases page](https://github.com/heyadam/tango/releases)), open it and drag Tango into Applications. It is signed and notarized, and updates itself (Tango > Check for Updates…).
 
 Requires macOS 27. The assistant's Claude sign-in also needs Node.js 18 or later; an API key does not.
 
