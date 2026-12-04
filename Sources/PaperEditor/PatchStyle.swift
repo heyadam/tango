@@ -199,15 +199,93 @@ enum PatchStyle {
         color: NSColor,
         alignment: NSTextAlignment = .left
     ) {
+        let height = ceil(font.ascender - font.descender)
+        let target = CGRect(x: rect.minX, y: rect.midY - height / 2, width: rect.width, height: height)
+        // One line in a flipped view, which is every label on a patch, is laid out once and
+        // kept: laying each out again on every frame a value moved was half of what drawing
+        // the graph cost.
+        if let current = NSGraphicsContext.current, current.isFlipped, target.width > 0, !text.isEmpty,
+           !text.contains(where: \.isNewline) {
+            let line = line(text, font: font, width: target.width)
+            var x = target.minX
+            if alignment == .center { x += (target.width - line.width) / 2 }
+            if alignment == .right { x = target.maxX - line.width }
+            let context = current.cgContext
+            context.saveGState()
+            // A place too narrow even for an ellipsis shows what fits of the text.
+            if line.width > target.width + 0.5 { context.clip(to: target.insetBy(dx: 0, dy: -4)) }
+            context.setFillColor(color.cgColor)
+            // The text matrix is not part of what the graphics state saves: put it back.
+            let matrix = context.textMatrix
+            context.textMatrix = CGAffineTransform(scaleX: 1, y: -1)
+            context.textPosition = CGPoint(x: x, y: target.minY + line.baseline)
+            CTLineDraw(line.line, context)
+            context.textMatrix = matrix
+            context.restoreGState()
+            return
+        }
         let style = NSMutableParagraphStyle()
         style.alignment = alignment
         style.lineBreakMode = .byTruncatingTail
         let attributes: [NSAttributedString.Key: Any] = [
             .font: font, .foregroundColor: color, .paragraphStyle: style,
         ]
-        let height = ceil(font.ascender - font.descender)
-        let target = CGRect(x: rect.minX, y: rect.midY - height / 2, width: rect.width, height: height)
         (text as NSString).draw(with: target, options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine], attributes: attributes)
+    }
+
+    /// A line of text laid out for a width, cut short with an ellipsis where it is longer.
+    /// It takes its color from the context it is drawn in, so one serves every color.
+    struct TextLine {
+        let line: CTLine
+        let width: CGFloat
+        /// How far below the top of its row the baseline is.
+        let baseline: CGFloat
+    }
+
+    private struct TextLineKey: Hashable {
+        let text: String
+        let font: NSFont
+        let width: CGFloat
+    }
+
+    private static var textLines: [TextLineKey: TextLine] = [:]
+    private static var textLinesMade = 0
+    /// How many lines of text have been laid out, not found: for tests.
+    static var textLayouts: Int { textLinesMade }
+
+    private static var baselines: [NSFont: CGFloat] = [:]
+
+    /// A font's baseline is asked for once: a value that keeps moving is new text on every
+    /// frame, and each is laid out, but with nothing else made for it.
+    private static func baseline(of font: NSFont) -> CGFloat {
+        if let kept = baselines[font] { return kept }
+        let offset = NSLayoutManager().defaultBaselineOffset(for: font)
+        baselines[font] = offset
+        return offset
+    }
+
+    static func line(_ text: String, font: NSFont, width: CGFloat) -> TextLine {
+        // Widths a hair apart share a line, which is cut to the narrower of them.
+        let width = (width * 4).rounded(.down) / 4
+        let key = TextLineKey(text: text, font: font, width: width)
+        if let kept = textLines[key] { return kept }
+        // Values that keep moving are new text every frame: start again rather than grow.
+        if textLines.count >= 6000 { textLines.removeAll(keepingCapacity: true) }
+        let attributes: [NSAttributedString.Key: Any] = [
+            .font: font, NSAttributedString.Key(kCTForegroundColorFromContextAttributeName as String): true,
+        ]
+        var line = CTLineCreateWithAttributedString(NSAttributedString(string: text, attributes: attributes))
+        if CTLineGetTypographicBounds(line, nil, nil, nil) > Double(width) {
+            let ellipsis = CTLineCreateWithAttributedString(NSAttributedString(string: "…", attributes: attributes))
+            line = CTLineCreateTruncatedLine(line, Double(width), .end, ellipsis) ?? line
+        }
+        let made = TextLine(
+            line: line, width: CGFloat(CTLineGetTypographicBounds(line, nil, nil, nil)),
+            baseline: baseline(of: font)
+        )
+        textLines[key] = made
+        textLinesMade += 1
+        return made
     }
 }
 

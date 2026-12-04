@@ -1,3 +1,4 @@
+import AppKit
 import CoreGraphics
 import Testing
 import PaperEngine
@@ -94,5 +95,70 @@ import PaperModel
         #expect(Streak.heads(launches: [2], now: 1, length: length).isEmpty)
         #expect(Streak.travelTime(length: 5000) <= 0.85)
         #expect(Streak.travelTime(length: 20) >= 0.35)
+    }
+
+    /// A graph that is quick to draw shows live values on every frame; one that is slow
+    /// waits, so drawing it takes no more than its share of the thread the prototype runs on.
+    @Test func aSlowGraphDrawsLiveValuesLessOften() {
+        typealias LivePace = PatchEditorView.LivePace
+        var quick = LivePace()
+        quick.drew(for: 0.002, endingAt: 10)
+        #expect(quick.wait(at: 10.001) == 0)
+        #expect(quick.showsMotion)
+
+        var slow = LivePace()
+        for frame in 0..<8 { slow.drew(for: 0.040, endingAt: 10 + Double(frame)) }
+        let wait = slow.wait(at: 17)
+        #expect(wait > 0)
+        #expect(0.040 / (0.040 + wait) <= LivePace.share + 0.001)
+        #expect(slow.wait(at: 17 + wait) == 0)
+        // Streaks jump at that pace, so they are left out until drawing is quick again.
+        #expect(!slow.showsMotion)
+        // They do not come straight back: leaving them out is part of why drawing got quick.
+        for frame in 0..<40 { slow.drew(for: 0.002, endingAt: 17 + Double(frame) * 0.01) }
+        #expect(!slow.showsMotion)
+        slow.drew(for: 0.002, endingAt: 17 + LivePace.stillness + 0.1)
+        #expect(slow.showsMotion)
+        // However slow, what changed is shown within a second of the drawing: once that
+        // long has passed there is no more waiting.
+        slow.drew(for: 30, endingAt: 100)
+        #expect(slow.wait(at: 100) <= LivePace.longestWait)
+        #expect(slow.wait(at: 100 + LivePace.longestWait) == 0)
+    }
+
+    @Test func liveValuesWaitWhileTheGraphIsSlowToDraw() {
+        func editor() -> (DocumentStore, PatchEditorView, ViewerView, NSWindow) {
+            let store = DocumentStore()
+            store.addPatch("counter", at: Point2(x: 48, y: 48))
+            let editor = PatchEditorView(store: store)
+            editor.frame = CGRect(x: 0, y: 0, width: 700, height: 500)
+            let window = NSWindow(contentRect: editor.frame, styleMask: [.titled], backing: .buffered, defer: true)
+            window.contentView = editor
+            let viewer = ViewerView(store: store)
+            editor.update(graph: store.levelGraph, selection: [], reveal: nil, layers: store.document.screen)
+            return (store, editor, viewer, window)
+        }
+        let slow = editor()
+        slow.1.noteDraw(took: 5, endingAt: CACurrentMediaTime())
+        slow.0.frameDidTick()
+        #expect(!slow.1.waitingLiveArea.isNull)
+
+        let quick = editor()
+        quick.1.noteDraw(took: 0.001, endingAt: CACurrentMediaTime())
+        quick.0.frameDidTick()
+        #expect(quick.1.waitingLiveArea.isNull)
+    }
+
+    /// A label is laid out once and found after that, whatever color it is drawn in.
+    @Test func aLabelIsLaidOutOnce() {
+        let font = NSFont.systemFont(ofSize: 11)
+        let text = "Lightning Emission \(UInt64.random(in: 0...UInt64.max))"
+        let before = PatchStyle.textLayouts
+        let whole = PatchStyle.line(text, font: font, width: 400)
+        _ = PatchStyle.line(text, font: font, width: 400)
+        #expect(PatchStyle.textLayouts == before + 1)
+        // Too long for its place, it is cut short to fit.
+        let cut = PatchStyle.line(text, font: font, width: 60)
+        #expect(cut.width <= 60 && cut.width < whole.width)
     }
 }

@@ -1430,13 +1430,15 @@ public final class ViewerView: NSView {
     private var isMagnifying = false
     private var isRotating = false
 
-    private func pinch(_ event: NSEvent, active: inout Bool, change: () -> Void) {
+    /// `active` names the flag rather than lending it (`inout`): this reads both flags, and
+    /// reading one that is lent out for the call stops the app.
+    private func pinch(_ event: NSEvent, active: ReferenceWritableKeyPath<ViewerView, Bool>, change: () -> Void) {
         let wasPinching = isMagnifying || isRotating
         if event.phase.contains(.began) {
             cancelReplay()
-            active = true
+            self[keyPath: active] = true
         }
-        guard active else { return }
+        guard self[keyPath: active] else { return }
         if !wasPinching {
             pinchScale = 1
             pinchRotation = 0
@@ -1445,19 +1447,19 @@ public final class ViewerView: NSView {
         change()
         sendInput(.pinchChanged(scale: pinchScale, rotation: pinchRotation))
         if event.phase.contains(.ended) || event.phase.contains(.cancelled) {
-            active = false
+            self[keyPath: active] = false
             if !isMagnifying, !isRotating { sendInput(.pinchEnded) }
         }
         wake()
     }
 
     public override func magnify(with event: NSEvent) {
-        pinch(event, active: &isMagnifying) { pinchScale = max(pinchScale * (1 + event.magnification), 0.05) }
+        pinch(event, active: \.isMagnifying) { pinchScale = max(pinchScale * (1 + event.magnification), 0.05) }
     }
 
     public override func rotate(with event: NSEvent) {
         // AppKit turns counter-clockwise for positive values; layers turn clockwise.
-        pinch(event, active: &isRotating) { pinchRotation -= Double(event.rotation) }
+        pinch(event, active: \.isRotating) { pinchRotation -= Double(event.rotation) }
     }
 
     // MARK: Input
