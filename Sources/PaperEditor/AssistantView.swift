@@ -275,7 +275,14 @@ private struct AssistantTranscript: View {
             .defaultScrollAnchor(.bottom, for: .initialOffset)
             .defaultScrollAnchor(.top, for: .sizeChanges)
             .onScrollPhaseChange { _, phase, context in
-                if phase == .idle { following = Self.distanceFromBottom(context.geometry) <= 72 }
+                switch phase {
+                // The person's own scroll lets go of the end at once, so an answer still being
+                // written does not pull them back mid-gesture; where it comes to rest decides.
+                case .tracking, .interacting, .decelerating: following = false
+                case .idle: following = Self.distanceFromBottom(context.geometry) <= 72
+                case .animating: break
+                @unknown default: break
+                }
             }
             .onScrollGeometryChange(for: CGFloat.self) { $0.contentSize.height } action: { _, _ in
                 if following { proxy.scrollTo(Self.bottomAnchor, anchor: .bottom) }
