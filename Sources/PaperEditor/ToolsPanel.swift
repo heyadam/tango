@@ -15,8 +15,13 @@ struct ToolsPanelView: View {
     @State private var looseCollapsed = false
 
     var body: some View {
+        if compact { tray } else { form }
+    }
+
+    /// The column beside a single prototype: a grouped form, as an inspector is.
+    private var form: some View {
         let loose = store.document.graph.looseControls
-        Form {
+        return Form {
             ForEach(store.tools) { tool in
                 Section(isExpanded: expansion(of: tool.id)) {
                     if tool.controls.isEmpty {
@@ -51,6 +56,58 @@ struct ToolsPanelView: View {
         .scrollContentBackground(.hidden)
         .background(.regularMaterial)
         .background(.background.opacity(0.65))
+    }
+
+
+    /// A tray under one prototype of a row: the same sections and rows, in tight margins that
+    /// fit a phone's width, scrolling inside the tray and fading where they pass its edges.
+    private var tray: some View {
+        let loose = store.document.graph.looseControls
+        return ScrollView {
+            VStack(alignment: .leading, spacing: 10) {
+                ForEach(store.tools) { tool in
+                    DisclosureGroup(isExpanded: expansion(of: tool.id)) {
+                        group(tool.controls, empty: "No controls yet")
+                    } label: {
+                        ToolHeader(store: store, tool: tool)
+                    }
+                }
+                if !loose.isEmpty {
+                    DisclosureGroup(isExpanded: Binding(get: { !looseCollapsed }, set: { looseCollapsed = !$0 })) {
+                        group(loose, empty: nil)
+                    } label: {
+                        Text("Controls").font(PanelStyle.header).foregroundStyle(.secondary)
+                    }
+                }
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 8)
+        }
+        .scrollEdgeEffectStyle(.soft, for: .vertical)
+        .controlSize(.small)
+        .font(PanelStyle.body)
+        .background(.regularMaterial)
+        .background(.background.opacity(0.65))
+    }
+
+    /// One tool's rows in the tray, in a rounded well as a form's section is.
+    private func group(_ controls: [NodeID], empty: String?) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if controls.isEmpty, let empty {
+                Text(empty).foregroundStyle(.secondary).padding(.vertical, 6)
+            }
+            ForEach(Array(controls.enumerated()), id: \.element) { index, id in
+                if let node = store.document.graph.node(id) {
+                    if index > 0 { Divider() }
+                    ControlRow(store: store, node: node, compact: true)
+                        .padding(.vertical, 6)
+                }
+            }
+        }
+        .padding(.horizontal, 8)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(.fill.quaternary, in: RoundedRectangle(cornerRadius: PanelStyle.corner + 1, style: .continuous))
+        .padding(.top, 4)
     }
 
     /// Whether a tool's section is open, as the standard disclosure of a `Section` reads it.

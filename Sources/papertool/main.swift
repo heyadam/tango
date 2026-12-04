@@ -92,6 +92,88 @@ func papertoolTransport(for model: AssistantSession.Model, arguments: [String]) 
     return { AssistantProvider.chatTransport(for: model, base: base, key: key, seesPictures: !arguments.contains("--no-pictures"))! }
 }
 
+/// A line that writes what passes over it to a file, with the seconds since the run began:
+/// every message sent to the model in full (the instructions only by their length, pictures
+/// by their count), and every tool it calls with what it passed. `assistant --log <folder>`
+/// wraps the lead's line and each agent's, one file each in the order they were made.
+final class LoggingTransport: AssistantTransport {
+    nonisolated(unsafe) static var made = 0
+    static let began = Date()
+    private let inner: AssistantTransport
+    private let file: FileHandle
+
+    init(_ inner: AssistantTransport, folder: URL) {
+        self.inner = inner
+        Self.made += 1
+        let url = folder.appendingPathComponent(String(format: "line-%02d.log", Self.made))
+        FileManager.default.createFile(atPath: url.path, contents: nil)
+        file = (try? FileHandle(forWritingTo: url)) ?? .nullDevice
+    }
+
+    private func write(_ text: String) {
+        let stamp = String(format: "%7.1f", Date().timeIntervalSince(Self.began))
+        file.write(Data("\(stamp)  \(text)\n".utf8))
+    }
+
+    private static func json(_ value: Any) -> String {
+        guard JSONSerialization.isValidJSONObject(value),
+              let data = try? JSONSerialization.data(withJSONObject: value, options: [.prettyPrinted, .sortedKeys]) else { return "\(value)" }
+        return String(decoding: data, as: UTF8.self)
+    }
+
+    var onMessage: (([String: Any]) -> Void)? {
+        get { inner.onMessage }
+        set {
+            inner.onMessage = newValue.map { handler in
+                { [weak self] message in
+                    switch message["type"] as? String {
+                    case "tool_call":
+                        self?.write("<- tool_call \(message["name"] as? String ?? "?") \(Self.json(message["input"] ?? [:]))")
+                    case "done": self?.write("<- done")
+                    case "error": self?.write("<- error \(message["message"] as? String ?? "")")
+                    default: break
+                    }
+                    handler(message)
+                }
+            }
+        }
+    }
+
+    var onClose: ((String?) -> Void)? {
+        get { inner.onClose }
+        set { inner.onClose = newValue }
+    }
+
+    func start(progress: @escaping (String) -> Void) async throws {
+        write("started")
+        try await inner.start(progress: progress)
+    }
+
+    func send(_ message: [String: Any]) {
+        let images = (message["images"] as? [Any])?.count ?? 0
+        let pictures = images > 0 ? " [\(images) picture\(images == 1 ? "" : "s")]" : ""
+        switch message["type"] as? String {
+        case "start":
+            let tools = (message["tools"] as? [[String: Any]])?.compactMap { $0["name"] as? String } ?? []
+            write("-> start: model \(message["model"] ?? "default"), effort \(message["effort"] ?? "default"), instructions \((message["systemPrompt"] as? String)?.count ?? 0) characters, tools \(tools.joined(separator: ", "))")
+        case "user":
+            write("-> user\(pictures):\n\(message["text"] as? String ?? "")")
+        case "tool_result":
+            let text = message["text"] as? String ?? ""
+            write("-> tool_result \(message["id"] ?? "")\(pictures): \(text.count > 600 ? String(text.prefix(600)) + " …(\(text.count) characters)" : text)")
+        default:
+            write("-> \(message["type"] ?? "?")")
+        }
+        inner.send(message)
+    }
+
+    func stop() { inner.stop() }
+
+    func warm(systemPrompt: String, agents: Bool, questions: Bool) -> Task<Void, Never>? {
+        inner.warm(systemPrompt: systemPrompt, agents: agents, questions: questions)
+    }
+}
+
 func option(_ name: String, in arguments: [String]) -> String? {
     guard let index = arguments.firstIndex(of: name), index + 1 < arguments.count else { return nil }
     return arguments[index + 1]
@@ -113,7 +195,7 @@ guard let command = arguments.first else {
       papertool record <document> <out.mov> [--tap x,y] [--seconds t] [--no-touches]
       papertool record <document> out.mov --replay '<steps as JSON>'
       papertool editor <document> out.png --assistant "<request>" [--chat "<earlier chat>"] [--attach picture-or-video,…] [--queue "<request>"] [--agents]
-      papertool assistant <document> "<request>" [--out result.tango] [--model fable|opus|sonnet|haiku|openai:<id>|gemini:<id>|openrouter:<id>|local:<id>] [--account] [--effort low|medium|high|xhigh|max] [--fast] [--agents] [--variations n] [--attach picture-or-video,…]
+      papertool assistant <document> "<request>" [--out result.tango] [--model fable|opus|sonnet|haiku|openai:<id>|gemini:<id>|openrouter:<id>|local:<id>] [--account] [--effort low|medium|high|xhigh|max] [--fast] [--agents] [--variations n] [--attach picture-or-video,…] [--log folder]
       papertool editor <document> <out.png> [--width w] [--height h] [--appearance light|dark] [--select-layer name] [--select-patch name] [--canvas] [--agent-mode] [--agent-pane canvas|patches|inspector] [--agent-sidebar viewer|inspector|views] [--viewer-docked|--viewer-floating] [--shader-code] [--tools tools.png]
       papertool extension validate <folder> | install <folder> | list | uninstall <id>
       papertool redline <pictures of the real thing> <out folder> [case…] | redline --cases | redline --motions
@@ -478,6 +560,8 @@ case "editor":
             }
         }
     }
+    // The editor's device link, with its key in memory: a picture never reads the keychain.
+    DeviceLink.replacement = DeviceLink(keys: MemoryLinkKeyStore(), advertises: false)
     let window = NSWindow(
         contentRect: CGRect(x: 0, y: 0, width: width, height: height),
         styleMask: [.titled, .resizable], backing: .buffered, defer: false
@@ -499,7 +583,8 @@ case "editor":
     appearance.performAsCurrentDrawingAppearance { host.cacheDisplay(in: host.bounds, to: bitmap) }
     writePNG(bitmap, to: arguments[2])
     // --viewer is a second picture: the Viewer's row, the document's prototype and each
-    // variation beside it, after --tap on the document's (mirrored to the others).
+    // variation beside it, after --tap on the document's (mirrored to the others);
+    // --viewer-tools adds each prototype's design tools tray below it.
     if let path = option("--viewer", in: arguments) {
         let tap = option("--tap", in: arguments).flatMap { text -> Point2? in
             let parts = text.split(separator: ",").compactMap { Double($0) }
@@ -508,7 +593,7 @@ case "editor":
         let seconds = option("--seconds", in: arguments).flatMap(Double.init) ?? 0.15
         var picture: NSBitmapImageRep?
         appearance.performAsCurrentDrawingAppearance {
-            picture = ViewerDeckPicture.bitmap(of: store, tap: tap, seconds: seconds)
+            picture = ViewerDeckPicture.bitmap(of: store, tap: tap, seconds: seconds, tools: arguments.contains("--viewer-tools"))
         }
         guard let picture else { fail("Could not draw the Viewer") }
         writePNG(picture, to: path)
@@ -534,7 +619,17 @@ case "assistant":
         guard let model = AssistantSession.Model(named: name) else { fail("No model is called \(name)") }
         chosen = model
     }
-    let session = AssistantSession(store: store, model: chosen, makeTransport: papertoolTransport(for: chosen, arguments: arguments))
+    // Printed line by line, so a run piped into a file keeps when each thing happened.
+    setvbuf(stdout, nil, _IOLBF, 0)
+    var makeTransport = papertoolTransport(for: chosen, arguments: arguments)
+    // --log <folder> writes what each line (the lead's, then each agent's) is sent and calls.
+    if let folder = option("--log", in: arguments) {
+        let url = URL(fileURLWithPath: folder)
+        try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        let inner = makeTransport ?? { ProcessTransport() }
+        makeTransport = { LoggingTransport(inner(), folder: url) }
+    }
+    let session = AssistantSession(store: store, model: chosen, makeTransport: makeTransport)
     // Nobody is here to answer a question.
     session.asksQuestions = false
     if let effort = option("--effort", in: arguments).flatMap(AssistantSession.Effort.init(rawValue:)) { session.effort = effort }

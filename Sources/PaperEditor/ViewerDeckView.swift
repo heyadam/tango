@@ -334,6 +334,9 @@ final class ViewerDeckCell: NSView {
             // are collapsed) when the tools are turned off and on.
             if bottomToolsHeight > 0, toolsView == nil, let store {
                 let host = NSHostingView(rootView: DeckCellToolsTray(store: store))
+                // The cell sets its frame: the tray fills that and scrolls inside it, rather
+                // than growing to what its controls would like and running past the cell.
+                host.sizingOptions = []
                 addSubview(host)
                 toolsView = host
             }
@@ -502,10 +505,20 @@ struct DeckCellToolsTray: View {
                 .background(.regularMaterial)
             }
         }
-        .overlay(alignment: .top) {
-            Divider()
+        // A card of its own under the prototype: a gap above it, rounded corners and a
+        // hairline edge, so the tray reads as contained however far its controls scroll.
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .clipShape(RoundedRectangle(cornerRadius: Self.corner, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: Self.corner, style: .continuous)
+                .strokeBorder(.separator, lineWidth: 1)
         }
+        .padding(.top, Self.gap)
     }
+
+    static let corner: CGFloat = 10
+    /// The space between the prototype and its tray.
+    static let gap: CGFloat = 6
 }
 
 /// The bar above a prototype in the row: which it is, what is happening to it, and what

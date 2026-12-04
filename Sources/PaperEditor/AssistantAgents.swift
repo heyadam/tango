@@ -79,11 +79,12 @@ public final class AgentRun: Identifiable {
         state = .working
     }
 
-    func send(_ text: String) async {
+    /// Sends it a message, with what the person attached to theirs when it is its first.
+    func send(_ text: String, references: [AssistantReference] = []) async {
         guard !isClosed else { return }
         wasStopped = false
         state = .working
-        await session.send(text, references: [])
+        await session.send(text, references: references)
         // The line never opened: nothing will say it stopped.
         if !session.isWorking, state == .working { settle() }
     }
@@ -166,6 +167,22 @@ public final class AgentTeam: Identifiable, Equatable {
         }
     }
 
+    /// The person's message the lead was answering when it fanned out: their own words, what
+    /// they attached, and what was selected as it went. Every agent gets it beside its brief,
+    /// so it works from what the person said and showed, not only the lead's retelling.
+    public struct Request: Equatable {
+        public var text: String
+        public var references: [AssistantReference]
+        /// The selection note as the lead's message carried it; empty when nothing was selected.
+        public var selection: String
+
+        public init(text: String, references: [AssistantReference] = [], selection: String = "") {
+            self.text = text
+            self.references = references
+            self.selection = selection
+        }
+    }
+
     /// What the agents are for.
     public enum Mode: String, Equatable {
         /// Each makes its own version of the whole prototype; one is chosen.
@@ -215,6 +232,8 @@ public final class AgentTeam: Identifiable, Equatable {
     var chosenRun: AgentRun? { chosen.flatMap(run) }
     /// The chat that started the team, which is told when one of its variations is applied.
     @ObservationIgnored private weak var lead: AssistantSession?
+    /// The person's message the team was started for, sent to every agent with its brief.
+    @ObservationIgnored let request: Request?
     @ObservationIgnored let parent: DocumentStore
     /// The open document when the team began.
     @ObservationIgnored let base: PaperModel.Document
@@ -230,6 +249,7 @@ public final class AgentTeam: Identifiable, Equatable {
         self.mode = mode
         self.parent = parent
         self.lead = lead
+        request = lead.request
         base = parent.fullDocument
         baseRevision = parent.documentRevision
         // Render the unmodified starting document once and share it across all agents instead
@@ -331,12 +351,18 @@ public final class AgentTeam: Identifiable, Equatable {
         let count = runs.count
         // Each line opens beside the others: none waits for another's setup.
         let mode = self.mode
+        let request = self.request
         // Share the starting document snapshot once so subagents start editing on Turn 1
         // instead of each spending a full LLM round-trip calling get_document.
         let context = AssistantMessage.documentContext(store: parent, previous: nil, isFirstTurn: true)
         // One stopped before it began stays stopped.
         let sends = runs.filter { $0.state == .working }.map { run in
-            Task { await run.send(Self.message(for: run.brief, among: count, part: mode == .parts ? run.name : nil, context: context)) }
+            Task {
+                await run.send(
+                    Self.message(for: run.brief, among: count, part: mode == .parts ? run.name : nil, context: context, request: request),
+                    references: request?.references ?? []
+                )
+            }
         }
         for send in sends { await send.value }
     }
@@ -358,25 +384,22 @@ public final class AgentTeam: Identifiable, Equatable {
         parent.viewerDeck.removeAll(owner: deckOwner)
     }
 
-    /// What an agent is told: its brief, and that it works alone on a copy.
-    static func message(for brief: String, among count: Int, part: String? = nil, context: String? = nil) -> String {
+    /// What an agent is told: its brief, the person's own message, how to make it good, and
+    /// that it works alone on a copy.
+    static func message(
+        for brief: String, among count: Int, part: String? = nil, context: String? = nil, request: Request? = nil
+    ) -> String {
         let contextBlock = context.map { "\n\n\($0)" } ?? ""
         let opening = """
             You are one of \(count) agents working at the same time, each on a private copy of this prototype. \
-            Nobody can answer questions while you work, so decide for yourself and build it whole. \
-            Look at the prototype when you are done and fix what is off.
+            Nobody can answer questions while you work, so decide for yourself and build it whole.
             """
-        guard let part else {
-            return """
-                \(opening) \
-                End with two or three sentences on what you built and how it differs from the starting point.\(contextBlock)
+        let ending = part == nil
+            ? "End with two or three sentences on what you built and how it differs from the starting point."
+            : "End with two or three sentences on what you built and the ports it publishes."
+        let partBlock = part.map { part in
+            """
 
-                Your brief:
-                \(brief)
-                """
-        }
-        return """
-            \(opening)
 
             You build one part of a larger prototype; the other agents build the other parts. \
             Build yours as one view named "\(part)", added directly to the screen, with every \
@@ -384,13 +407,55 @@ public final class AgentTeam: Identifiable, Equatable {
             there as it is. When you finish, that view is lifted out as a component named \
             "\(part)" and handed to the lead, which places it: a cable from your part to \
             anything outside it becomes a port the component publishes, so publish what the \
-            lead will need to drive it or to hear from it. \
-            End with two or three sentences on what you built and the ports it publishes.\(contextBlock)
+            lead will need to drive it or to hear from it.
+            """
+        } ?? ""
+        return """
+            \(opening)\(partBlock)
 
-            Your brief:
+            \(craft)
+
+            \(ending)\(contextBlock)\(asked(request))
+
+            Your brief (your direction among the \(count)):
             \(brief)
             """
     }
+
+    /// The person's message as they sent it, with what was selected then. What they attached
+    /// goes with the agent's message as it went with theirs.
+    static func asked(_ request: Request?) -> String {
+        guard let request else { return "" }
+        let selection = request.selection.isEmpty ? "" : "\n\(request.selection)"
+        let attached = request.references.isEmpty
+            ? ""
+            : "\nWhat they attached comes with this message: \"this\" and \"these\" in their words mean it."
+        return """
+
+
+            What the person asked, in their own words (the brief below is how the lead split it up; \
+            where the two differ, their words win):
+            "\(request.text)"\(selection)\(attached)
+            """
+    }
+
+    /// How an agent makes its work good, and when it stops.
+    static let craft = """
+        How to make it good:
+        - Finish a few things well rather than touching everything. One clear focal point per \
+        screen, a steady spacing rhythm (multiples of 4 or 8), type in a few sizes and weights, \
+        color used with restraint, and real-looking content.
+        - Motion: move things with springs. Drive movement, appearing, pressing and screen \
+        changes from a `spring` (tune its `response` and `damping`) into `transition` patches, \
+        not from a fixed-duration `easing` or a linear ramp: springs settle naturally and \
+        follow a touch that interrupts them. Keep `easing` for what does not move, such as a \
+        color fading.
+        - Do not build a status bar: no clock, signal, Wi-Fi or battery row at the top of the \
+        screen. Leave that space clear.
+        - Check once. When it is built, look at it once (`preview` on your last edit, or one \
+        `interact_prototype` that tries the main interaction), fix what is clearly wrong in one \
+        more edit, and finish. Do not keep polishing after that.
+        """
 
     // MARK: Parts
 
@@ -622,8 +687,29 @@ enum AgentTools {
         ),
     ]
 
-    /// What the lead is told about them, as a section of its instructions.
-    static let prompt = """
+    /// What the lead is told about them, as a section of its instructions. With `questions`
+    /// (someone is there to answer `ask_user`) it asks before fanning out on its own judgment.
+    static func prompt(questions: Bool) -> String {
+        body + (questions ? askFirst : "")
+    }
+
+    /// Variations cost the person more and take longer than one edit, so a fan-out they did not
+    /// ask for is offered first, against polishing the one prototype they have.
+    static let askFirst = """
+
+        - Ask before you fan out on your own judgment. When the person did not ask for \
+        variations, options, takes or directions, and did not set a count (the app's note \
+        says so when they did), but the request is open enough that you would run variations \
+        (a restyle, "make it better", more polish, a new screen), call `ask_user` first \
+        with one question, header "Approach", and two options: "N variations" (with the \
+        number you would run, usually 3, and in its description the directions you have in \
+        mind) and "Polish this one" (you improve the prototype they have, yourself). Put the \
+        one you would pick first. Then do what they chose; on "Polish this one" make the \
+        changes yourself without `run_agents`. Do not ask when they asked for variations or \
+        set a count, nor for a specific change with one obvious answer: build that directly.
+        """
+
+    static let body = """
         # Agents
 
         Multi-Agent is on: you can hand work to agents. An agent is another instance of you \
@@ -640,9 +726,12 @@ enum AgentTools {
         ways of solving something hard and keep the one that works. Not for a specific change \
         with one obvious answer.
         - Briefs differ on purpose. Give each agent a direction of its own (layout, hierarchy, \
-        color and type, motion, how it responds to touch), not the same request reworded. A \
-        brief stands alone: say what to build, what to keep as it is, and what would make it \
-        good. Name each agent by its direction.
+        color and type, motion, how it responds to touch), not the same request reworded. \
+        Every agent already gets the person's message word for word with what they attached \
+        and selected, the document, and the app's guidance on craft (springs for motion, no \
+        status bar, one check), so keep a brief short: the direction, what to keep as it is, \
+        and anything from earlier in this conversation it needs. Name each agent by its \
+        direction.
         - `run_agents` with `mode: "parts"` splits one large build: when what is asked for has \
         several pieces that stand on their own (a player bar, a chart, a card stack, a tab \
         bar), give each to an agent. Each piece comes back as a component in the document, \
@@ -666,6 +755,6 @@ enum AgentTools {
 
     /// What the app writes before a message when the person asked for a number of variations.
     static func directive(variations: Int) -> String {
-        "[The person asked for \(variations) variations of this: call run_agents with \(variations) agents, each taking the request in a different direction.]"
+        "[The person asked for \(variations) variations of this: call run_agents with \(variations) agents, each taking the request in a different direction. Do not ask first.]"
     }
 }

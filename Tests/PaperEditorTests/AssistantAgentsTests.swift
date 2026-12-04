@@ -1,4 +1,8 @@
+import AppKit
 import Foundation
+import PaperFixtures
+import PaperGallery
+import PaperEngine
 import PaperModel
 import Testing
 @testable import PaperEditor
@@ -1058,5 +1062,84 @@ import Testing
         #expect(AssistantProgress.starting("run_agents") == "Briefing agents…")
         #expect(AssistantProgress.line(tool: "run_agents", item: ["name": "Bold", "brief": "x"], count: 2) == "2 agents briefed · Briefing “Bold”…")
         #expect(AssistantProgress.line(tool: "edit_document", item: ["op": "add_view", "kind": "text", "name": "Hi"], count: 1).hasPrefix("1 change planned"))
+    }
+}
+
+/// A fan-out the person did not ask for is offered first, against polishing the one they have.
+@Suite struct AssistantAskBeforeVariationsTests {
+    private func system(agents: Bool, questions: Bool) -> String {
+        AssistantPrompt.system(registry: PatchRegistry.standard, components: [], agents: agents, questions: questions)
+    }
+
+    @Test func aLeadThatCanAskOffersVariationsOrPolishFirst() {
+        let prompt = system(agents: true, questions: true)
+        #expect(prompt.contains("Ask before you fan out on your own judgment"))
+        #expect(prompt.contains("\"Polish this one\""))
+        #expect(prompt.contains("`ask_user`"))
+    }
+
+    @Test func withNobodyToAskOrNoAgentsItIsNotTold() {
+        #expect(!system(agents: true, questions: false).contains("Ask before you fan out"))
+        #expect(!system(agents: false, questions: true).contains("Ask before you fan out"))
+    }
+
+    @Test func aCountThePersonSetSkipsTheQuestion() {
+        #expect(AgentTools.directive(variations: 3).contains("Do not ask first"))
+    }
+}
+
+/// Every agent gets the person's own message, what they attached and selected, and the
+/// app's guidance on craft, beside the lead's brief.
+@Suite struct AssistantAgentBriefTests {
+    private func picture() -> NSImage {
+        let image = NSImage(size: NSSize(width: 40, height: 20))
+        image.lockFocus()
+        NSColor.systemRed.setFill()
+        NSRect(x: 0, y: 0, width: 40, height: 20).fill()
+        image.unlockFocus()
+        return image
+    }
+
+    @Test func anAgentGetsThePersonsWordsPicturesAndSelection() async throws {
+        let store = DocumentStore(package: DocumentPackage(document: SampleDocuments.card().document))
+        let card = try #require(store.document.screen.flattened.first { $0.name == "Card" })
+        store.selectedLayers = [card.id]
+        var made: [FakeTransport] = []
+        let lead = AssistantSession(store: store) {
+            let transport = FakeTransport()
+            made.append(transport)
+            return transport
+        }
+        lead.agents = true
+        lead.attach(picture(), name: "mock.png")
+        await lead.send("Make this card world class")
+        let agents: [[String: Any]] = [["name": "Calm", "brief": "Quiet and spacious."], ["name": "Bold", "brief": "Loud."]]
+        made[0].onMessage?(["type": "tool_call", "id": "call-1", "name": "run_agents", "input": ["agents": agents]])
+        await eventually { made.count == 3 && made[1].sent("user").count == 1 && made[2].sent("user").count == 1 }
+
+        for agent in made.dropFirst() {
+            let sent = try #require(agent.sent("user").first)
+            let text = try #require(sent["text"] as? String)
+            #expect(text.contains("\"Make this card world class\""))
+            #expect(text.contains("their words win"))
+            #expect(text.contains("Card"), "the selection note names what was selected")
+            #expect(text.contains("Picture \"mock.png\": image 1."))
+            #expect((sent["images"] as? [[String: String]])?.count == 1)
+            #expect(text.contains("move things with springs") && text.contains("Do not build a status bar") && text.contains("Check once"))
+        }
+        #expect((made[1].sent("user").first?["text"] as? String)?.contains("Quiet and spacious.") == true)
+        #expect((made[2].sent("user").first?["text"] as? String)?.contains("Loud.") == true)
+    }
+
+    @Test func withNoRequestTheMessageStillCarriesTheCraft() {
+        let message = AgentTeam.message(for: "Make it calm.", among: 2)
+        #expect(!message.contains("in their own words"))
+        #expect(message.contains("Do not build a status bar") && message.hasSuffix("Make it calm."))
+        let part = AgentTeam.message(for: "A player bar.", among: 3, part: "Player")
+        #expect(part.contains("one view named \"Player\"") && part.contains("the ports it publishes") && part.contains("move things with springs"))
+    }
+
+    @Test func theLeadIsToldBriefsCanBeShort() {
+        #expect(AgentTools.body.contains("keep a brief short"))
     }
 }
