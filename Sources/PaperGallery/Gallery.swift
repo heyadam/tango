@@ -60,7 +60,7 @@ public enum Gallery {
                     section: .showcase, fileName: "NowPlaying"),
         GalleryItem(id: "holo", title: "Holographic Card", summary: "Drag the card to tilt it: its foil shader slides a rainbow and moves the glare, and it settles back with a spring.",
                     section: .showcase, fileName: "HoloCard"),
-        GalleryItem(id: "forecast", title: "Weather in 3D", summary: "A forecast whose weather is three-dimensional: tap a day and the sun sinks away, clouds gather and darken, and rain, snow or a storm with lightning sets in.",
+        GalleryItem(id: "forecast", title: "Weather in 3D", summary: "Live 3D weather behind glass cards: switch between sun, storm and snow, drag the sky to orbit it, and pull up the five-day forecast.",
                     section: .showcase, fileName: "WeatherScene"),
         GalleryItem(id: "card", title: "Card That Opens", summary: "One tap opens a story: one spring value moves its place, size, corners and the dimming together.",
                     section: .patterns, fileName: "Card"),

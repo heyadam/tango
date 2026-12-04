@@ -92,8 +92,8 @@ import Testing
         #expect(plain < 50 && traced < 100 && crowded < 150)
     }
 
-    /// The whole Weather in 3D screen in a storm, its heaviest state: soft clouds, a
-    /// thousand raindrops, lightning, bloom, the sky shader and the glass card.
+    /// The whole Weather in 3D screen in a storm, its heaviest state: soft clouds, rain,
+    /// lightning, bloom, the sky shader and the glass cards.
     @Test(.enabled(if: measures, "SCENE_PERF=1 runs the scene benchmarks"))
     func theWeatherInAStormIsDrawnInsideAFrame() throws {
         try #require(LayerRenderer.drawsScenes)
@@ -108,11 +108,11 @@ import Testing
                     return try Self.storm(document, example: example)
                 }
                 print("SCENE_PERF storm without rays", try without { $0.screen.update(example.stage) { $0.scene?.values["rayTracing"] = .bool(false) } })
-                print("SCENE_PERF storm without rain", try without { $0.screen.update(example.stage) { $0.scene?.objects.removeAll { $0.id == "rain" } } })
+                print("SCENE_PERF storm without rain", try without { $0.screen.update(example.stage) { $0.scene?.objects.removeAll { $0.id == SampleDocuments.WeatherScene.rain } } })
                 print("SCENE_PERF storm without clouds", try without { $0.screen.update(example.stage) { $0.scene?.objects.removeAll { $0.shape == .cloud } } })
                 print("SCENE_PERF storm without scene", try without { $0.screen.update(example.stage) { $0.scene?.objects.removeAll() } })
-                print("SCENE_PERF storm without card", try without { doc in doc.screen.children.removeAll { $0.name == "Forecast" } })
-                print("SCENE_PERF storm without sky", try without { doc in doc.screen.children.removeAll { $0.name == "Sky" } })
+                print("SCENE_PERF storm without card", try without { doc in doc.screen.children.removeAll { $0.name.hasSuffix("Glass Card") || $0.name == "Bento Row" } })
+                print("SCENE_PERF storm without sky", try without { doc in doc.screen.children.removeAll { $0.name == "Sky Shader" } })
             }
         }
         #expect(milliseconds < 150)
@@ -132,8 +132,9 @@ import Testing
         for (name, data) in models { try data.write(to: folder.appendingPathComponent(name)) }
         renderer.modelURL = { folder.appendingPathComponent($0) }
         runtime.tick(dt: 1.0 / 60)
-        let sunday = try #require(runtime.resolved.find(example.days[3]))
-        let middle = Point2(x: sunday.position.x + sunday.size.width / 2, y: sunday.position.y + sunday.size.height / 2)
+        let storm = try #require(runtime.resolved.find(example.tabs[1]))
+        let centre = CGPoint(x: storm.size.width / 2, y: storm.size.height / 2).applying(try #require(runtime.resolved.transform(toRootFrom: example.tabs[1])))
+        let middle = Point2(x: centre.x, y: centre.y)
         runtime.send(.touchDown(middle))
         runtime.tick(dt: 1.0 / 60)
         runtime.send(.touchUp(middle))
