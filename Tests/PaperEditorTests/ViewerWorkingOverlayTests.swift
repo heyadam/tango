@@ -78,6 +78,8 @@ import Testing
     @Test func aHostedOverlayIsPacedByItsViewsDisplayLink() {
         let view = NSView(frame: CGRect(x: 0, y: 0, width: 320, height: 696))
         let overlay = ViewerWorkingOverlay()
+        // Not the system's setting: CI's runner may have Reduce Motion on, which draws one still frame.
+        overlay.reduceMotionProvider = { false }
         overlay.hostView = view
         overlay.layout(in: view.bounds, cornerRadius: 48, backingScale: 2)
         overlay.setActive(true)
