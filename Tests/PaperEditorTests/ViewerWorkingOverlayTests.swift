@@ -1,9 +1,15 @@
 import AppKit
 import Foundation
 import PaperModel
+import Observation
 import QuartzCore
 import Testing
 @testable import PaperEditor
+
+/// A working state an agent's slot could report, which observers follow.
+@Observable final class WorkingFlag {
+    var on = false
+}
 
 /// Tests for the working overlay shown on Viewer screens while an agent is
 /// building variations or modifying the open document.
@@ -155,6 +161,27 @@ import Testing
         finish(transports()[1], view: "Beta")
         #expect(await eventually { !second.isAgentWorking })
         #expect(!second.isShowingWorkingOverlay)
+    }
+
+    @Test func aStaleWorkingObserverDoesNotClearTheNewOnes() async {
+        let store = DocumentStore()
+        let cell = ViewerDeckCell(id: "slot", viewer: ViewerView(store: store, sendsRequests: false))
+        cell.follow(store) {}
+        defer { cell.viewer.isAgentWorking = false }
+
+        let old = WorkingFlag()
+        cell.followWorking { old.on }
+        #expect(!cell.viewer.isAgentWorking)
+
+        // The old source changes, queueing its observer's update; before that runs, the slots
+        // are set again with a source that is working.
+        old.on = true
+        cell.followWorking { true }
+        #expect(cell.viewer.isAgentWorking)
+
+        // The old observer's queued update runs and must leave the new state alone.
+        for _ in 0..<20 { await Task.yield() }
+        #expect(cell.viewer.isAgentWorking)
     }
 
     @Test func pictureControllerNeverShowsWorkingOverlay() async throws {

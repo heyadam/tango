@@ -443,7 +443,10 @@ final class ViewerDeckCell: NSView {
     }
 
     private func trackWorking(generation: Int) {
-        guard isFollowing, generation == workingGeneration, let workingSource else {
+        // A newer `followWorking` owns the viewer now: an older observer's queued change must
+        // not turn its overlay off.
+        guard generation == workingGeneration else { return }
+        guard isFollowing, let workingSource else {
             viewer.isAgentWorking = false
             return
         }
