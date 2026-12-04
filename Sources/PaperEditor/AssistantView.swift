@@ -229,6 +229,8 @@ struct AssistantDropOverlay: View {
 private struct AssistantTranscript: View {
     let session: AssistantSession
     @State private var isScrolledUp = false
+    /// Whether the chat keeps to its end as an answer is written.
+    @State private var following = true
 
     private static let bottomAnchor = "assistant-transcript-bottom"
 
@@ -237,24 +239,22 @@ private struct AssistantTranscript: View {
         return entry.kind == .thought && entry.seconds == nil
     }
 
+    /// The person's latest message, whose arrival takes the chat to its end.
+    static func lastMessage(_ entries: [AssistantSession.Entry]) -> UUID? {
+        entries.last { $0.kind == .user }?.id
+    }
+
+    static func distanceFromBottom(_ geometry: ScrollGeometry) -> CGFloat {
+        geometry.contentSize.height - (geometry.contentOffset.y + geometry.containerSize.height)
+    }
+
     var body: some View {
         let blocks = AssistantBlock.blocks(of: session.entries)
         ScrollViewReader { proxy in
             ScrollView {
                 VStack(alignment: .leading, spacing: AssistantStyle.blockSpacing) {
                     ForEach(Array(blocks.enumerated()), id: \.element.id) { index, block in
-                        let isLastBlock = index == blocks.count - 1
-                        switch block {
-                        case let .entry(entry):
-                            AssistantEntryRow(
-                                entry: entry,
-                                session: session,
-                                isStreaming: isLastBlock && session.isWorking
-                                    && (entry.kind == .assistant || entry.kind == .thought && entry.seconds == nil)
-                            )
-                        case let .steps(_, entries):
-                            AssistantSteps(entries: entries, isActive: isLastBlock && session.isWorking)
-                        }
+                        row(block, isLast: index == blocks.count - 1)
                     }
                     // A thought being written says it is thinking itself.
                     if session.isWorking, !Self.isThinking(blocks) {
@@ -269,10 +269,23 @@ private struct AssistantTranscript: View {
                 .padding(.top, 6)
                 .padding(.bottom, 8)
             }
-            .defaultScrollAnchor(.bottom)
+            // A chat opens at its end. After that it follows what is written only while the
+            // person is at the end: scrolling up stops it, coming back down or sending starts it
+            // again, so an answer never drags away what they are reading.
+            .defaultScrollAnchor(.bottom, for: .initialOffset)
+            .defaultScrollAnchor(.top, for: .sizeChanges)
+            .onScrollPhaseChange { _, phase, context in
+                if phase == .idle { following = Self.distanceFromBottom(context.geometry) <= 72 }
+            }
+            .onScrollGeometryChange(for: CGFloat.self) { $0.contentSize.height } action: { _, _ in
+                if following { proxy.scrollTo(Self.bottomAnchor, anchor: .bottom) }
+            }
+            .onChange(of: Self.lastMessage(session.entries)) {
+                following = true
+                withAnimation(.snappy(duration: 0.25)) { proxy.scrollTo(Self.bottomAnchor, anchor: .bottom) }
+            }
             .onScrollGeometryChange(for: Bool.self) { geometry in
-                let distanceFromBottom = geometry.contentSize.height - (geometry.contentOffset.y + geometry.containerSize.height)
-                return distanceFromBottom > 72
+                Self.distanceFromBottom(geometry) > 72
             } action: { _, scrolledUp in
                 if isScrolledUp != scrolledUp {
                     withAnimation(.snappy(duration: 0.2)) { isScrolledUp = scrolledUp }
@@ -281,6 +294,7 @@ private struct AssistantTranscript: View {
             .overlay(alignment: .bottomTrailing) {
                 if isScrolledUp {
                     Button {
+                        following = true
                         withAnimation(.snappy(duration: 0.25)) {
                             proxy.scrollTo(Self.bottomAnchor, anchor: .bottom)
                         }
@@ -302,6 +316,23 @@ private struct AssistantTranscript: View {
                     .transition(.scale(scale: 0.85).combined(with: .opacity))
                 }
             }
+        }
+    }
+}
+
+extension AssistantTranscript {
+    @ViewBuilder
+    fileprivate func row(_ block: AssistantBlock, isLast: Bool) -> some View {
+        switch block {
+        case let .entry(entry):
+            AssistantEntryRow(
+                entry: entry,
+                session: session,
+                isStreaming: isLast && session.isWorking
+                    && (entry.kind == .assistant || entry.kind == .thought && entry.seconds == nil)
+            )
+        case let .steps(_, entries):
+            AssistantSteps(entries: entries, isActive: isLast && session.isWorking)
         }
     }
 }
