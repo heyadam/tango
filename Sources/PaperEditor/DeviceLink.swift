@@ -14,12 +14,17 @@ import PaperModel
 @Observable
 public final class DeviceLink {
     /// The app's link. papertool puts one with its key in memory here before it draws the
-    /// editor, so a picture never reads the keychain (which asks the person each rebuild).
-    public static var shared: DeviceLink { replacement ?? keychainBacked }
+    /// editor, so a picture never touches the person's pairing key.
+    public static var shared: DeviceLink { replacement ?? fileBacked }
     /// Used in place of the app's link when set, before anything has asked for it: the
-    /// keychain-backed one is made (and the keychain read) only when it is first used.
+    /// keychain-backed one is made only when it is first used.
     public static var replacement: DeviceLink?
-    private static let keychainBacked = DeviceLink(keys: KeychainLinkKeyStore(), advertises: true, remembers: true)
+    /// The key is kept in a file; builds before it kept it in the keychain, which is read
+    /// once, only for a person who had turned the link on, so their phones stay paired.
+    private static let fileBacked = DeviceLink(
+        keys: FileLinkKeyStore(url: FileLinkKeyStore.defaultURL, migratingFrom: KeychainLinkKeyStore()),
+        advertises: true, remembers: true
+    )
     static let enabledKey = "deviceLinkEnabled"
 
     /// What a window hands over: its prototype as the Viewer would run it.
@@ -69,7 +74,9 @@ public final class DeviceLink {
     /// other tests hold the main thread for seconds at a time.
     var helloWait = 10.0
     public private(set) var phones: [Phone] = []
-    /// The key phones pair with; made the first time the link is turned on.
+    /// The key phones pair with; read from the store, or made, when the link is turned on.
+    /// Not before: the app makes its link at launch, and a person who never plays on an
+    /// iPhone should never be asked about the keychain.
     public private(set) var key: LinkKey?
 
     private let keys: any LinkKeyStore
@@ -95,7 +102,6 @@ public final class DeviceLink {
         self.advertises = advertises
         self.remembers = remembers
         isEnabled = remembers && UserDefaults.standard.bool(forKey: Self.enabledKey)
-        key = keys.load()
         server.onState = { [weak self] state in
             guard let self else { return }
             self.state = state
@@ -117,6 +123,7 @@ public final class DeviceLink {
 
     private func listen() {
         problem = nil
+        if key == nil { key = keys.load() }
         // A key the keychain would not hand over is not replaced: that would silently
         // unpair every phone. New Code does it on purpose.
         if key == nil, keys.isUnreadable {
