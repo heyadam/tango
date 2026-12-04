@@ -57,21 +57,21 @@ If `xcrun metal --version` fails, also add Xcode's Metal Toolchain (the player's
 xcodebuild -downloadComponent MetalToolchain
 ```
 
-**Tell Xcode who signs the app.** Make `Player/Signing.local.xcconfig` with your Team ID (sign in at [developer.apple.com/account](https://developer.apple.com/account) and look under Membership details, then add the same Apple ID in Xcode > Settings… > Apple Accounts) and any bundle id of your own:
-
-```bash
-printf 'DEVELOPMENT_TEAM = ABCDE12345\nPRODUCT_BUNDLE_IDENTIFIER = com.yourname.tango.player\n' > Player/Signing.local.xcconfig
-```
-
-**Build it onto the phone:**
+**Open it in Xcode:**
 
 ```bash
 xcodegen generate && open Tango.xcodeproj
 ```
 
+**Tell Xcode who signs the app.** In Xcode, add your Apple ID under **Xcode > Settings… > Apple Accounts**. Then click **Tango** at the top of the file list, select the **TangoPlayer** target, open **Signing & Capabilities**, set **Team** to your Apple ID, and change **Bundle Identifier** to one of your own, such as `com.yourname.tango.player`.
+
+**Build it onto the phone:**
+
 1. Plug in your iPhone and tap **Trust** on it. If it asks, turn on **Settings > Privacy & Security > Developer Mode** and let it restart.
 2. In Xcode's toolbar choose the **TangoPlayer** scheme and your iPhone, then press **Run** (⌘R).
 3. With a free Apple ID, the first launch says "Untrusted Developer": on the phone, open **Settings > General > VPN & Device Management**, tap your Apple ID and **Trust**. (A free account's build stops opening after 7 days; press Run again.)
+
+Running `xcodegen generate` again resets the team. To keep it, put it in `Player/Signing.local.xcconfig` instead, as [`Player/Signing.xcconfig`](Player/Signing.xcconfig) shows.
 
 **Pair the two** (Mac and iPhone on the same Wi-Fi):
 
