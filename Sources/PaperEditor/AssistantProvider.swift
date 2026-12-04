@@ -128,6 +128,12 @@ public enum AssistantProvider: String, CaseIterable, Identifiable, Sendable {
         return AssistantSettings.usesAccount(model.provider, defaults) ? "account" : "key"
     }
 
+    /// The line a chat with this model talks over, as Settings chooses it (for Claude, the
+    /// login on this Mac or the API key). For papertool, which wraps it to log a run.
+    public static func configuredTransport(for model: AssistantSession.Model) -> AssistantTransport {
+        transport(for: model)
+    }
+
     /// The line a chat with this model talks over.
     static func transport(
         for model: AssistantSession.Model, keys: AIKeys = .shared, defaults: UserDefaults = .standard

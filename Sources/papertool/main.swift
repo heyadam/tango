@@ -626,7 +626,8 @@ case "assistant":
     if let folder = option("--log", in: arguments) {
         let url = URL(fileURLWithPath: folder)
         try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
-        let inner = makeTransport ?? { ProcessTransport() }
+        // The same line the run would use without --log: for Claude, what Settings chose.
+        let inner = makeTransport ?? { AssistantProvider.configuredTransport(for: chosen) }
         makeTransport = { LoggingTransport(inner(), folder: url) }
     }
     let session = AssistantSession(store: store, model: chosen, makeTransport: makeTransport)
