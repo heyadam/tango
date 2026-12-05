@@ -718,7 +718,7 @@ public struct AssistantToolbox {
             // A new patch is kept in the level of the views it works on, unless it was told where.
             let unhomed = Set(graph.patches.filter { $0.layerID == nil }.map(\.id)).subtracting(existingNodes).subtracting(batch.homed)
             if !unhomed.isEmpty { store.apply("Place Patches") { $0.settleHomes(only: unhomed) } }
-            arrange(added.subtracting(batch.placed))
+            store.arrangePatches(added.subtracting(batch.placed))
             for comment in batch.comments {
                 store.addComment(at: store.freePatchPosition(), text: comment.text, around: comment.nodes)
             }
@@ -2026,75 +2026,5 @@ public struct AssistantToolbox {
             throw Problem("\(store.title(for: patch)) can be: \(definition.genericTypes.map(\.rawValue).joined(separator: ", ")).")
         }
         store.setValueType(type, node: id)
-    }
-
-    // MARK: Arranging
-
-    /// Lays new patches out left to right in the order values flow, below what was there.
-    /// Lays out new patches level by level: each level of the graph is its own space, so
-    /// what was added to one goes below what that level already had.
-    private func arrange(_ added: Set<NodeID>) {
-        guard !added.isEmpty else { return }
-        let document = store.document
-        let containers: [LayerID?] = [nil] + document.screen.flattened
-            .filter { $0.id != document.screen.id && $0.kind.canHaveChildren }.map { Optional($0.id) }
-        for container in containers {
-            let level = document.levelGraph(of: container).nodes
-            let mine = added.intersection(level.map(\.id))
-            guard !mine.isEmpty else { continue }
-            let before = level.filter { !mine.contains($0.id) }
-            var origin = Point2(x: 60, y: 60)
-            if !before.isEmpty {
-                let bottom = before.map { $0.position.y + PatchLayout(node: $0, ports: store.visiblePorts(for: $0)).size.height }.max() ?? 60
-                origin = PatchGrid.snap(Point2(x: before.map(\.position.x).min() ?? 60, y: bottom + 24))
-            }
-            arrange(mine, from: origin)
-        }
-    }
-
-    private func arrange(_ added: Set<NodeID>, from origin: Point2) {
-        guard !added.isEmpty else { return }
-        let graph = store.document.graph
-        // A cable that closes a loop (a counter feeding itself) says nothing about left and
-        // right, and following it would push everything off to the far right.
-        var back: Set<Connection> = []
-        var done: Set<NodeID> = []
-        var onPath: Set<NodeID> = []
-        func walk(_ id: NodeID) {
-            guard !done.contains(id) else { return }
-            onPath.insert(id)
-            for cable in graph.connections where cable.from.node == id && added.contains(cable.to.node) {
-                if onPath.contains(cable.to.node) { back.insert(cable) } else { walk(cable.to.node) }
-            }
-            onPath.remove(id)
-            done.insert(id)
-        }
-        for node in graph.nodes where added.contains(node.id) { walk(node.id) }
-
-        var depth: [NodeID: Int] = [:]
-        for _ in 0..<added.count {
-            var changed = false
-            for cable in graph.connections
-            where added.contains(cable.from.node) && added.contains(cable.to.node) && !back.contains(cable) {
-                let wanted = min((depth[cable.from.node] ?? 0) + 1, added.count)
-                if wanted > (depth[cable.to.node] ?? 0) {
-                    depth[cable.to.node] = wanted
-                    changed = true
-                }
-            }
-            if !changed { break }
-        }
-        var positions: [NodeID: Point2] = [:]
-        var columns: [Int: Double] = [:]
-        // Document order keeps related patches together within a column.
-        for node in graph.nodes where added.contains(node.id) {
-            let column = depth[node.id] ?? 0
-            let top = columns[column] ?? origin.y
-            positions[node.id] = Point2(x: origin.x + Double(column) * 264, y: top)
-            columns[column] = top + PatchLayout(node: node, ports: store.visiblePorts(for: node)).size.height + 24
-        }
-        store.apply("Arrange Patches") { document in
-            for (id, position) in positions { document.graph.update(id) { $0.position = position } }
-        }
     }
 }
