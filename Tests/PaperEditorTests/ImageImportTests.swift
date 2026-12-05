@@ -244,4 +244,53 @@ import PaperModel
         let positions = added.compactMap { store.document.graph.viewNode(layer: $0)?.position }
         #expect(positions.count == 2 && positions[0] != positions[1])
     }
+
+    /// A PDF file beside a picture is taken too, kept as a PNG.
+    @Test func aPDFFileBesideAPictureIsTaken() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let png = folder.appendingPathComponent("a.png"), pdf = folder.appendingPathComponent("Logo.pdf")
+        try Self.png(width: 10, height: 10).write(to: png)
+        let data = NSMutableData()
+        var box = CGRect(x: 0, y: 0, width: 30, height: 20)
+        let consumer = try #require(CGDataConsumer(data: data as CFMutableData))
+        let context = try #require(CGContext(consumer: consumer, mediaBox: &box, nil))
+        context.beginPDFPage(nil)
+        context.fill(box)
+        context.endPDFPage()
+        context.closePDF()
+        try (data as Data).write(to: pdf)
+
+        let pasteboard = Self.pasteboard()
+        defer { pasteboard.releaseGlobally() }
+        pasteboard.clearContents()
+        pasteboard.writeObjects([png as NSURL, pdf as NSURL])
+        #expect(ImportedPicture.read(from: pasteboard).map(\.name) == ["a.png", "Logo.png"])
+    }
+
+    /// Dropped while another edit holds a transaction (an assistant's, streaming), the
+    /// picture's file is undone in the same step as its view.
+    @Test func insideAnOpenTransactionTheFileIsUndoneWithItsView() throws {
+        let store = DocumentStore()
+        let undo = UndoManager()
+        undo.groupsByEvent = false
+        store.undoManager = undo
+        // The transaction spans turns of the event loop, each its own undo group, as an
+        // assistant's streamed edit does.
+        undo.beginUndoGrouping()
+        store.holdTransaction()
+        let added = store.addImageViews([ImportedPicture(data: Self.png(width: 10, height: 10), name: "a.png")], patchAt: nil)
+        let single = try #require(store.addImageView(ImportedPicture(data: Self.png(width: 11, height: 11), name: "b.png")))
+        undo.endUndoGrouping()
+        undo.beginUndoGrouping()
+        store.releaseTransaction("Assistant Edit")
+        undo.endUndoGrouping()
+        #expect(added.count == 1 && store.assets.count == 2)
+        undo.undo()
+        #expect(store.document.layer(single) == nil && store.document.layer(added[0]) == nil)
+        #expect(store.assets.isEmpty)
+        undo.redo()
+        #expect(store.document.layer(single) != nil && store.assets.count == 2)
+    }
 }

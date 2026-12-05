@@ -21,9 +21,11 @@ public struct ImportedPicture: Equatable {
     /// Mac reads. What the patch graph registers for drags.
     static let pasteboardTypes: [NSPasteboard.PasteboardType] = [.fileURL] + NSImage.imageTypes.map { .init($0) }
 
-    /// Whether a file is a picture a view can show.
+    /// Whether a file is a picture a view can show: an image, or a PDF, which is kept as a
+    /// picture of its first page.
     static func isPicture(_ url: URL) -> Bool {
-        UTType(filenameExtension: url.pathExtension)?.conforms(to: .image) == true
+        guard let type = UTType(filenameExtension: url.pathExtension) else { return false }
+        return type.conforms(to: .image) || type.conforms(to: .pdf)
     }
 
     /// A picture's bytes as they are when the player reads them, else as a PNG (the name's
@@ -73,7 +75,7 @@ public struct ImportedPicture: Equatable {
     /// person handed over, so its pointer says at once whether it may be dropped.
     static func isOn(_ pasteboard: NSPasteboard) -> Bool {
         if pasteboard.canReadObject(forClasses: [NSURL.self], options: [
-            .urlReadingFileURLsOnly: true, .urlReadingContentsConformToTypes: [UTType.image.identifier],
+            .urlReadingFileURLsOnly: true, .urlReadingContentsConformToTypes: [UTType.image.identifier, UTType.pdf.identifier],
         ]) { return true }
         return NSImage.canInit(with: pasteboard)
     }
@@ -88,7 +90,7 @@ extension DocumentStore {
     @discardableResult
     public func addImageView(_ given: ImportedPicture, patchAt: Point2? = nil, nudge: Int = 0) -> LayerID? {
         guard let (id, brought) = makeImageView(given, patchAt: patchAt, nudge: nudge) else { return nil }
-        if let brought { registerUndoOfAsset(brought.name, data: brought.data) }
+        if let brought { registerUndoWithStep { self.registerUndoOfAsset(brought.name, data: brought.data) } }
         return id
     }
 
@@ -164,8 +166,9 @@ extension DocumentStore {
                 if let file { brought.append(file) }
             }
         }
-        // After the transaction has registered its step, so both are undone together.
-        for file in brought { registerUndoOfAsset(file.name, data: file.data) }
+        // After the step that adds the views is registered (this transaction's, or one
+        // already open around it, such as an assistant's edit), so both are undone together.
+        for file in brought { registerUndoWithStep { self.registerUndoOfAsset(file.name, data: file.data) } }
         if added.count > 1 { selectedLayers = Set(added) }
         return added
     }
