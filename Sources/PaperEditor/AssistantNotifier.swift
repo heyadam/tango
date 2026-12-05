@@ -4,8 +4,8 @@ import UserNotifications
 
 /// Tells the person, with a system notification, that a chat finished answering, asked them
 /// something or stopped on a problem while its window was not in front, as the Claude app
-/// does. A click brings that window forward with the chat shown. While notes are waiting the
-/// Dock icon counts them, until Tango is in front again.
+/// does. A click brings that window forward with the chat shown. The Dock icon counts the
+/// chats with a note not yet seen; a chat is seen once it is shown in a window in front.
 ///
 /// Each editor window hands over its chats (`watch`) and takes them back when it closes
 /// (`forget`). Nothing is posted from a process that is not the app (`swift test`,
@@ -46,8 +46,8 @@ final class AssistantNotifier: NSObject {
     }
 
     /// Whether a note goes out: notifications on, and the person not looking at the window, as
-    /// when Tango is behind another app, the window is in the Dock, or another window of
-    /// Tango's is in front of it.
+    /// when tango is behind another app, the window is in the Dock, or another window of
+    /// tango's is in front of it.
     static func shouldNotify(enabled: Bool, appIsActive: Bool, windowIsInFront: Bool) -> Bool {
         enabled && !(appIsActive && windowIsInFront)
     }
@@ -71,13 +71,13 @@ final class AssistantNotifier: NSObject {
         return atWord.trimmingCharacters(in: .whitespacesAndNewlines.union(.punctuationCharacters)) + "…"
     }
 
-    /// Whether the person turned Tango's notifications off in System Settings.
+    /// Whether the person turned tango's notifications off in System Settings.
     static func isBlocked() async -> Bool {
         guard let center = shared.center else { return false }
         return await center.notificationSettings().authorizationStatus == .denied
     }
 
-    /// System Settings at Tango's notifications.
+    /// System Settings at tango's notifications.
     static func openSystemSettings() {
         let id = Bundle.main.bundleIdentifier ?? ""
         if let url = URL(string: "x-apple.systempreferences:com.apple.Notifications-Settings.extension?id=\(id)") {
@@ -85,12 +85,27 @@ final class AssistantNotifier: NSObject {
         }
     }
 
+    // MARK: The Dock's count
+
+    /// The chats with a note the person has not seen, which the Dock icon counts. A chat
+    /// counts once however many notes it posted, since each replaces the last; it is seen
+    /// when it is shown in a window in front, or deleted.
+    struct Unseen: Equatable {
+        private(set) var chats: Set<UUID> = []
+
+        mutating func posted(_ chat: UUID) { chats.insert(chat) }
+        mutating func seen(_ seen: some Sequence<UUID>) { chats.subtract(seen) }
+        mutating func clear() { chats = [] }
+
+        var badge: String? { chats.isEmpty ? nil : String(chats.count) }
+    }
+
     // MARK: Windows
 
     private final class Watched {
         weak var chats: AssistantChats?
         weak var store: DocumentStore?
-        let window: WindowFinder.Found
+        var window: WindowFinder.Found
         var name: String
 
         init(chats: AssistantChats, store: DocumentStore, window: WindowFinder.Found, name: String) {
@@ -99,11 +114,17 @@ final class AssistantNotifier: NSObject {
             self.window = window
             self.name = name
         }
+
+        /// Whether the person is looking at this window: it is key, or main under a panel of
+        /// its own (the floating Viewer), on screen, while tango is in front.
+        var isInFront: Bool {
+            guard NSApp.isActive, let window = window.window else { return false }
+            return (window.isKeyWindow || window.isMainWindow) && !window.isMiniaturized && window.isVisible
+        }
     }
 
     private var watched: [ObjectIdentifier: Watched] = [:]
-    /// Notes posted since Tango was last in front: the Dock icon's count.
-    private(set) var unseen = 0
+    private(set) var unseen = Unseen()
     private var observers: [NSObjectProtocol] = []
     private var askedLeave = false
 
@@ -116,35 +137,45 @@ final class AssistantNotifier: NSObject {
         canPost ? UNUserNotificationCenter.current() : nil
     }
 
-    /// Notifies for `chats`, which belong to the window `window` finds, shown as `name`.
+    /// Notifies for `chats`, which belong to the window `window` finds, shown as `name`. Called
+    /// again as the name changes. Hooks are set each time, and an entry left by chats that
+    /// went without their window closing (whose address these may now have) is replaced.
     func watch(_ chats: AssistantChats, store: DocumentStore, window: WindowFinder.Found, name: String) {
+        watched = watched.filter { $0.value.chats != nil }
         let key = ObjectIdentifier(chats)
-        if let known = watched[key] {
+        if let known = watched[key], known.chats === chats {
             known.name = name
-            return
+            known.window = window
+            known.store = store
+        } else {
+            watched[key] = Watched(chats: chats, store: store, window: window, name: name)
         }
         startObserving()
-        watched[key] = Watched(chats: chats, store: store, window: window, name: name)
         chats.onTurnStarted = { [weak self] _ in self?.askLeaveOnce() }
         chats.onTurnEnded = { [weak self, weak chats] session, end in
             guard let self, let chats else { return }
             self.ended(session, end, in: chats)
         }
+        chats.hooks.selected = { [weak self, weak chats] id in
+            guard let self, let chats, self.watched[ObjectIdentifier(chats)]?.isInFront == true else { return }
+            self.seen([id])
+        }
+        chats.hooks.deleted = { [weak self] id in self?.seen([id]) }
     }
 
     /// The window closed: its chats are not notified for, and its notes go.
     func forget(_ chats: AssistantChats) {
-        guard let gone = watched.removeValue(forKey: ObjectIdentifier(chats)) else { return }
+        guard watched.removeValue(forKey: ObjectIdentifier(chats)) != nil else { return }
         chats.onTurnEnded = nil
         chats.onTurnStarted = nil
-        removeNotes(for: gone.chats?.chats.map(\.id) ?? chats.chats.map(\.id))
+        chats.hooks.selected = nil
+        chats.hooks.deleted = nil
+        seen(chats.chats.map(\.id))
     }
 
     private func ended(_ session: AssistantSession, _ end: AssistantSession.TurnEnd, in chats: AssistantChats) {
         guard let entry = watched[ObjectIdentifier(chats)], let center else { return }
-        let window = entry.window.window
-        let inFront = window.map { ($0.isKeyWindow || $0.isMainWindow) && !$0.isMiniaturized && $0.isVisible } ?? false
-        guard Self.shouldNotify(enabled: Self.isEnabled, appIsActive: NSApp.isActive, windowIsInFront: inFront) else { return }
+        guard Self.shouldNotify(enabled: Self.isEnabled, appIsActive: NSApp.isActive, windowIsInFront: entry.isInFront) else { return }
         let note = Self.note(for: end, chat: session.id, title: session.title, document: entry.name)
         let content = UNMutableNotificationContent()
         content.title = note.title
@@ -155,12 +186,27 @@ final class AssistantNotifier: NSObject {
         content.userInfo = ["chat": note.chat.uuidString]
         // One note per chat: a later one replaces the last, as a chat's state does.
         let request = UNNotificationRequest(identifier: note.chat.uuidString, content: content, trigger: nil)
-        center.add(request)
-        unseen += 1
-        NSApp.dockTile.badgeLabel = String(unseen)
+        Task {
+            // Not allowed to notify (turned off in System Settings, or never asked): no note,
+            // and nothing for the Dock to count.
+            let status = await center.notificationSettings().authorizationStatus
+            guard status == .authorized || status == .provisional else { return }
+            do {
+                try await center.add(request)
+            } catch {
+                return
+            }
+            // Seen meanwhile (the person came back and looked): it is not counted.
+            guard !self.isShown(note.chat) else {
+                self.seen([note.chat])
+                return
+            }
+            self.unseen.posted(note.chat)
+            self.showCount()
+        }
     }
 
-    /// Asks the system to let Tango notify, the first time a message goes out with
+    /// Asks the system to let tango notify, the first time a message goes out with
     /// notifications on, while the person is here to answer.
     private func askLeaveOnce() {
         guard !askedLeave, Self.isEnabled, let center else { return }
@@ -176,13 +222,12 @@ final class AssistantNotifier: NSObject {
         guard observers.isEmpty, let center else { return }
         center.delegate = self
         let notifications = NotificationCenter.default
-        // Back in front: the count is seen.
+        // Back in front, or another window brought forward: the chat it shows is seen.
         observers.append(notifications.addObserver(
             forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main
         ) { _ in
-            MainActor.assumeIsolated { AssistantNotifier.shared.clearCount() }
+            MainActor.assumeIsolated { AssistantNotifier.shared.windowCameToFront(NSApp.keyWindow) }
         })
-        // A window brought in front shows its chat: that chat's note is read.
         observers.append(notifications.addObserver(
             forName: NSWindow.didBecomeKeyNotification, object: nil, queue: .main
         ) { note in
@@ -191,47 +236,73 @@ final class AssistantNotifier: NSObject {
         })
     }
 
-    private func clearCount() {
-        unseen = 0
-        NSApp.dockTile.badgeLabel = nil
-    }
-
     private func windowCameToFront(_ window: NSWindow?) {
         guard let window, let entry = watched.values.first(where: { $0.window.window === window }),
               let shown = entry.chats?.current.id else { return }
-        removeNotes(for: [shown])
+        seen([shown])
     }
 
-    private func removeNotes(for chats: [UUID]) {
+    /// Whether `chat` is the chat shown in a window the person is looking at.
+    private func isShown(_ chat: UUID) -> Bool {
+        watched.values.contains { $0.chats?.current.id == chat && $0.isInFront }
+    }
+
+    /// These chats' notes are read: they go from Notification Center and the Dock's count.
+    private func seen(_ chats: [UUID]) {
         guard !chats.isEmpty else { return }
         center?.removeDeliveredNotifications(withIdentifiers: chats.map(\.uuidString))
+        unseen.seen(chats)
+        showCount()
     }
 
-    /// A note was clicked: its window comes forward with its chat shown.
+    /// Notifications turned off in Settings: every note and the count go.
+    func clearAll() {
+        center?.removeAllDeliveredNotifications()
+        unseen.clear()
+        showCount()
+    }
+
+    private func showCount() {
+        guard canPost else { return }
+        NSApp.dockTile.badgeLabel = unseen.badge
+    }
+
+    /// A note was clicked: its window comes forward with its chat shown. The chat is chosen
+    /// first, so the window coming forward reads that chat's note and not the one shown before.
     fileprivate func show(chat id: UUID) {
         guard let entry = watched.values.first(where: { $0.chats?.chats.contains { $0.id == id } == true }),
               let chats = entry.chats else { return }
-        NSApp.activate()
-        if let window = entry.window.window {
-            if window.isMiniaturized { window.deminiaturize(nil) }
-            window.makeKeyAndOrderFront(nil)
-        }
         chats.select(id)
         if let store = entry.store, store.viewMode == .design {
             // IDE mode keeps the chat in the sidebar.
             store.sidebarMode = .assistant
             store.showsSidebar = true
         }
+        NSApp.activate()
+        if let window = entry.window.window {
+            if window.isMiniaturized { window.deminiaturize(nil) }
+            window.makeKeyAndOrderFront(nil)
+        }
+        seen([id])
+    }
+
+    /// Whether a note about `chat` would land on what the person is looking at.
+    fileprivate func isAboutWhatIsInFront(_ chat: UUID?) -> Bool {
+        guard let chat else { return false }
+        return isShown(chat)
     }
 }
 
 extension AssistantNotifier: UNUserNotificationCenterDelegate {
-    /// A note that lands while Tango is in front (the person came back before it showed)
-    /// waits in Notification Center rather than as a banner over what they are doing.
+    /// A note can land while tango is in front: another of its windows is (another document,
+    /// Settings), which is exactly when it was posted, so it shows as a banner. One about the
+    /// chat now in front (the person came back before it showed) only waits in the list.
     nonisolated func userNotificationCenter(
         _ center: UNUserNotificationCenter, willPresent notification: UNNotification
     ) async -> UNNotificationPresentationOptions {
-        [.list]
+        let chat = (notification.request.content.userInfo["chat"] as? String).flatMap(UUID.init)
+        let inFront = await MainActor.run { AssistantNotifier.shared.isAboutWhatIsInFront(chat) }
+        return inFront ? [.list] : [.banner, .sound, .list]
     }
 
     nonisolated func userNotificationCenter(

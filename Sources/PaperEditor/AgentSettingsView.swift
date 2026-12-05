@@ -4,9 +4,9 @@ import PaperHost
 import SwiftUI
 
 /// The Settings window: three panes in its toolbar, as a Mac app's settings are. General
-/// has the app's look, the mode documents open in and what recordings show, AI has who
-/// answers and with which key, and Agents has the MCP server and how to connect a coding
-/// agent to it.
+/// has the app's look, the mode documents open in, notifications of agents' replies and what
+/// recordings show, AI has who answers and with which key, and Agents has the MCP server and
+/// how to connect a coding agent to it.
 struct AgentSettingsView: View {
     @Bindable var service: AgentService
     /// The pane last shown, which the window opens on again.
@@ -79,15 +79,16 @@ struct GeneralSettingsPane: View {
                     LabeledContent {
                         Button("Open Notifications Settings…") { AssistantNotifier.openSystemSettings() }
                     } label: {
-                        Label("Notifications for Tango are off in System Settings.", systemImage: "exclamationmark.triangle")
+                        Label("Notifications for tango are off in System Settings.", systemImage: "exclamationmark.triangle")
                             .foregroundStyle(.secondary)
                     }
                 }
             } header: {
                 Text("Notifications")
             } footer: {
-                Text("While Tango's window is not in front, a notification says when an agent finishes, asks you something or stops on a problem. Click it to go back to that chat.")
+                Text("While a document's window is not in front, a notification says when an agent finishes, asks you something or stops on a problem. Click it to go back to that chat.")
             }
+            .onChange(of: notifiesReplies) { _, on in if !on { AssistantNotifier.shared.clearAll() } }
             Section {
                 Toggle("Show touches in recordings", isOn: $recordsTouches)
             } header: {

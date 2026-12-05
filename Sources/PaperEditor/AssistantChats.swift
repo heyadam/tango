@@ -20,6 +20,9 @@ public final class AssistantChats {
     final class Hooks {
         var turnEnded: ((AssistantSession, AssistantSession.TurnEnd) -> Void)?
         var turnStarted: ((AssistantSession) -> Void)?
+        /// A chat was shown, or deleted: what notified about it may be read.
+        var selected: ((AssistantSession.ID) -> Void)?
+        var deleted: ((AssistantSession.ID) -> Void)?
     }
     @ObservationIgnored let hooks = Hooks()
 
@@ -89,6 +92,7 @@ public final class AssistantChats {
         seenAnswers[currentID] = current.finishedAnswers
         currentID = id
         seenAnswers[id] = current.finishedAnswers
+        hooks.selected?(id)
     }
 
     /// Whether any chat (other than the shown one, or any chat when viewing Views) has an unseen answer.
@@ -112,6 +116,7 @@ public final class AssistantChats {
         closing.newChat()
         chats.remove(at: index)
         seenAnswers[id] = nil
+        hooks.deleted?(id)
         if chats.isEmpty {
             let made = make(closing.model, closing)
             chats = [made]

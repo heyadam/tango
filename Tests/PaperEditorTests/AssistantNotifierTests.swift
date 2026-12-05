@@ -89,6 +89,85 @@ import Testing
         #expect(ends().map(\.1) == [.answered("")])
     }
 
+    /// A tool call that failed is a problem line in the chat, but the model goes on from it:
+    /// the answer that finishes after it is told as finished.
+    @Test func aToolThatFailedAlongTheWayIsNotHowTheAnswerEnded() async throws {
+        let (chats, transports, ends, _) = make()
+        await chats.current.send("Make a card")
+        let line = try #require(transports().first)
+        line.onMessage?(["type": "tool_call", "id": "call-1", "name": "edit_document",
+                         "input": ["operations": [["op": "set_property", "ref": "nothing", "property": "x", "value": 1]]]])
+        #expect(chats.current.entries.contains { $0.kind == .problem })
+        line.onMessage?(["type": "text", "delta": "Fixed it: added the card."])
+        line.onMessage?(["type": "done"])
+        #expect(ends().map(\.1) == [.answered("Fixed it: added the card.")])
+    }
+
+    /// What the chat shows of the problem is what is told, not the provider's raw words, and
+    /// only the first: the line's exit after it adds nothing.
+    @Test func aProblemIsToldAsTheChatShowsIt() async throws {
+        let (chats, transports, ends, _) = make()
+        // Claude on a key, in defaults of the test's own.
+        let defaults = try #require(UserDefaults(suiteName: "AssistantNotifierTests.\(UUID())"))
+        defaults.set(true, forKey: AssistantSettings.claudeUsesKeyKey)
+        chats.current.defaults = defaults
+        await chats.current.send("Make a card")
+        transports()[0].onMessage?(["type": "error", "message": #"{"type":"error","error":{"type":"authentication_error","message":"invalid x-api-key"}}"#])
+        #expect(ends().map(\.1) == [.failed("Claude refused the API key. Check it in Settings (Command-comma).")])
+    }
+
+    /// Messages queued behind an answer: the chat goes on with them, so only the last answer
+    /// is told.
+    @Test func queuedMessagesAreToldOnceTheLastIsAnswered() async throws {
+        let (chats, transports, ends, _) = make()
+        let chat = chats.current
+        await chat.send("One")
+        await chat.send("Two")
+        #expect(chat.queued.count == 1)
+        transports()[0].onMessage?(["type": "text", "delta": "First."])
+        transports()[0].onMessage?(["type": "done"])
+        #expect(ends().isEmpty)
+        await eventually(within: 5) { chat.isWorking }
+        transports()[0].onMessage?(["type": "text", "delta": "Second."])
+        transports()[0].onMessage?(["type": "done"])
+        #expect(ends().map(\.1) == [.answered("Second.")])
+    }
+
+    /// Showing or deleting a chat is passed on, so what notified about it is read.
+    @Test func showingOrDeletingAChatIsPassedOn() async {
+        let (chats, _, _, _) = make()
+        var selected: [AssistantSession.ID] = []
+        var deleted: [AssistantSession.ID] = []
+        chats.hooks.selected = { selected.append($0) }
+        chats.hooks.deleted = { deleted.append($0) }
+        let first = chats.current
+        await first.send("One")
+        let second = chats.newChat()
+        chats.select(first.id)
+        #expect(selected == [second.id, first.id])
+        chats.delete(second.id)
+        #expect(deleted == [second.id])
+    }
+
+    /// The Dock counts chats, not notes: a chat that notified twice is one, and it goes once
+    /// it is seen.
+    @Test func theDockCountsChatsWithANoteNotYetSeen() {
+        var unseen = AssistantNotifier.Unseen()
+        #expect(unseen.badge == nil)
+        let one = UUID(), two = UUID()
+        unseen.posted(one)
+        unseen.posted(one)
+        unseen.posted(two)
+        #expect(unseen.badge == "2")
+        unseen.seen([one])
+        #expect(unseen.badge == "1")
+        unseen.seen([one, two])
+        #expect(unseen.badge == nil)
+        unseen.posted(one)
+        unseen.clear()
+        #expect(unseen.badge == nil)
+    }
+
     @Test func aNoteSaysWhoAnsweredAndWhat() {
         let chat = UUID()
         let answered = AssistantNotifier.note(
