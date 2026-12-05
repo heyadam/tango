@@ -59,7 +59,7 @@ let package = Package(
         ),
         .executableTarget(
             name: "papertool",
-            dependencies: ["PaperModel", "PaperEngine", "PaperGallery", "PaperEditor", "PaperLink"],
+            dependencies: ["PaperModel", "PaperEngine", "PaperGallery", "PaperRender", "PaperEditor", "PaperLink"],
             swiftSettings: [.defaultIsolation(MainActor.self)]
         ),
         // Test fixtures for engine and editor features that no longer ship in the gallery.
@@ -88,7 +88,7 @@ let package = Package(
         ),
         .testTarget(
             name: "PaperEditorTests",
-            dependencies: ["PaperEditor", "PaperPlayer", "PaperLink", "PaperHost", "PaperEngine", "PaperGallery", "PaperFixtures", "PaperModel"],
+            dependencies: ["PaperEditor", "PaperPlayer", "PaperLink", "PaperHost", "PaperRender", "PaperEngine", "PaperGallery", "PaperFixtures", "PaperModel"],
             swiftSettings: [.defaultIsolation(MainActor.self)]
         ),
     ],

@@ -9,6 +9,7 @@ _Part of the guidance for coding agents: [AGENTS.md](../AGENTS.md) has the build
 - [Icons, fonts and photos](#icons-fonts-and-photos)
 - [Video views](#video-views)
 - [Background blur](#background-blur)
+- [3D iPhone 18 Pro frame](#3d-iphone-18-pro-frame)
 - [Gotchas](#gotchas)
 
 ## Shader views
@@ -407,6 +408,16 @@ Spec 8 ("glass and material effects, background effects"). Any plain view can bl
 - **Scale.** The radius, and how far a shader reaches behind its view, are in the prototype's points: both are scaled by the zoom the view is shown at (`LayerRenderer.zoom(of:)`). A view that is not in the tree on screen (one inside a shader view) is given no picture.
 - **Tests.** `BackgroundBlurTests` checks pixels: the right way up, in place off-center and partly off screen, the fill over the blur, and nothing in front of the view in its picture. A view tested must not stand the same distance from the top as from the bottom: the first version read the mirrored place, and every such test passed.
 - Limits: the picture is of what is on the screen, so a view inside a shader view blurs nothing; a view in something turned or scaled blurs the box around itself; the blur of a container that is itself partly clear counts that container's opacity twice.
+
+## 3D iPhone 18 Pro frame
+
+Renders the iPhone 18 Pro hardware chassis (`PhoneFrameGeometry.swift`, `PhoneFrameRenderer.swift`, `Shaders/PhoneFrame.metal`) in true 3D so the Viewer can be tilted or rotated in 3D space (now via interactive orbit and in the future for gyroscope / device-motion simulation).
+
+- **Procedural mesh (`PhoneFrameMesh.iPhone18Pro`):** Watertight, counter-clockwise multi-material mesh built once per process and shared by every Viewer cell: contoured Grade-5 Titanium perimeter rail swept around an Apple `.continuous` squircle perimeter, black Ceramic Shield display bezel, top earpiece micro-slit, five 3D side hardware buttons (Action, Volume Up/Down, Side/Power, recessed sapphire Camera Control), rear frosted matte glass, raised Pro camera plateau with triple sapphire lenses, LiDAR and flash, plus the calibrated Dynamic Island pill (`Redline.dynamicIsland`) and front TrueDepth lens.
+- **Shaders (`Shaders/PhoneFrame.metal`):** Precompiled into `PaperRender`'s `default.metallib`. Shades with Cook-Torrance GGX PBR, brushed titanium micro-grain, procedural antenna bands and bottom USB-C / speaker perforations, studio softbox + grazing rim lighting tuned for **Natural Titanium** (Light mode) and **Black Titanium** (Dark mode), an analytical dynamic drop shadow, and a tilt-reactive cover-glass Fresnel sheen (0 opacity at straight-on `0°`).
+- **Depth-split compositing (`PhoneFrameSurface`):** Draws into two `IOSurface`-backed `CALayer`s (`backLayer` behind `ViewerView` for shadow + full solid chassis; `frontLayer` above `ViewerView` for Dynamic Island + tilt sheen, skipped entirely when straight-on with Dynamic Island off or when flipped past 90°). Because both layers display `IOSurface`s, idle GPU cost is 0 and `CALayer.render(in:)` / `cacheDisplay` capture them automatically.
+- **Shared projection (`PhoneFrameProjection`):** Generates matching Metal `viewProjection` (`simd_float4x4`), Core Animation `CATransform3D` (`m34 = -1 / cameraDistance`), and ray-plane `unprojectToScreen` so tilted touch input and live screen pixels stay locked to sub-pixel precision. Auto-fits rotated 3D bounds inside the stage rect so corners never clip.
+- **Tests:** `PhoneFrameTests` (compiled shaders, mesh soundness/bounds, exact Metal-vs-CoreAnimation projection equivalence, ray-plane unprojection round-trip, deterministic Natural/Black Titanium pixel output).
 
 ## Gotchas
 

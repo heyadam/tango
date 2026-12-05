@@ -49,6 +49,8 @@ struct GeneralSettingsPane: View {
     @AppStorage(ViewerView.recordsTouchesKey) private var recordsTouches = true
     @AppStorage(ViewerView.showsAssistantTouchesKey) private var showsAssistantTouches = true
     @AppStorage(ViewerView.mirrorsTouchesKey) private var mirrorsTouches = true
+    @AppStorage(ViewerFrameSettings.showsDeviceFrameKey) private var showsDeviceFrame = true
+    @AppStorage(ViewerFrameSettings.showsDynamicIslandKey) private var showsDynamicIsland = true
 
     var body: some View {
         Form {
@@ -60,9 +62,16 @@ struct GeneralSettingsPane: View {
                 Text("Each finger is drawn where it touched, so a recording shows what was tapped.")
             }
             Section {
-                Toggle("Show the agent using the prototype", isOn: $showsAssistantTouches)
+                Toggle("Show 3D iPhone frame", isOn: $showsDeviceFrame)
+                Toggle("Show Dynamic Island", isOn: $showsDynamicIsland)
+                    .disabled(!showsDeviceFrame)
             } header: {
                 Text("Viewer")
+            } footer: {
+                Text("Shows iPhone 18 Pro prototypes inside a 3D titanium frame with the Dynamic Island cutout. Right-drag or use the 3D button in the Viewer to tilt.")
+            }
+            Section {
+                Toggle("Show the agent using the prototype", isOn: $showsAssistantTouches)
             } footer: {
                 Text("When the agent tries what it built, the Viewer plays its taps and drags back for you.")
             }

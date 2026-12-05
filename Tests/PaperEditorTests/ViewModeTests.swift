@@ -439,15 +439,30 @@ import Testing
         window.contentView = stage
 
         controller.attachDock(stage)
+        // Default: iPhone 18 Pro renders inside the 3D titanium frame, with scaled continuous corners on the screen layer.
         controller.update(
             document: store.runtimeDocument, restartToken: store.restartToken,
-            shown: true, docked: true, dockVisible: true
+            shown: true, docked: true, dockVisible: true, showsDeviceFrame: true
         )
         stage.layoutSubtreeIfNeeded()
         controller.rowView.layoutSubtreeIfNeeded()
 
+        let framedScale = controller.viewerView.frame.height / CGFloat(DeviceTemplate.iPhone18Pro.size.height)
+        let expectedFramed = CGFloat(DeviceTemplate.iPhone18Pro.cornerRadius) * framedScale
+        #expect(controller.deckView.hasFramedCell)
+        #expect(controller.viewerView.layer?.cornerCurve == .continuous)
+        #expect(controller.viewerView.layer?.masksToBounds == true)
+        #expect(abs((controller.viewerView.layer?.cornerRadius ?? 0) - expectedFramed) < 0.5)
+
+        // With the 3D frame turned off, docked iPhone 18 Pro falls back to rounded corners on deckView.
+        controller.update(
+            document: store.runtimeDocument, restartToken: store.restartToken,
+            shown: true, docked: true, dockVisible: true, showsDeviceFrame: false
+        )
+        controller.rowView.layoutSubtreeIfNeeded()
         let scale = controller.deckView.frame.height / CGFloat(DeviceTemplate.iPhone18Pro.size.height)
         let expected = CGFloat(DeviceTemplate.iPhone18Pro.cornerRadius) * scale
+        #expect(!controller.deckView.hasFramedCell)
         #expect(controller.deckView.layer?.cornerCurve == .continuous)
         #expect(controller.deckView.layer?.masksToBounds == true)
         #expect(abs((controller.deckView.layer?.cornerRadius ?? 0) - expected) < 0.5)
@@ -456,16 +471,17 @@ import Testing
         store.setDevice(.macBookPro)
         controller.update(
             document: store.runtimeDocument, restartToken: store.restartToken,
-            shown: true, docked: true, dockVisible: true
+            shown: true, docked: true, dockVisible: true, showsDeviceFrame: true
         )
         controller.rowView.layoutSubtreeIfNeeded()
         #expect(controller.deckView.layer?.cornerRadius == 0)
+        #expect(controller.viewerView.layer?.cornerRadius == 0)
 
-        // Switching back to iPhone 18 Pro and detaching resets corners to 0 for the floating window.
+        // Switching back to iPhone 18 Pro and detaching resets deck corners when unframed.
         store.setDevice(.iPhone18Pro)
         controller.update(
             document: store.runtimeDocument, restartToken: store.restartToken,
-            shown: false, docked: false, dockVisible: false
+            shown: false, docked: false, dockVisible: false, showsDeviceFrame: false
         )
         #expect(controller.deckView.layer?.cornerRadius == 0)
         #expect(controller.deckView.layer?.masksToBounds == false)

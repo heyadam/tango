@@ -4,6 +4,7 @@ import PaperEngine
 import PaperGallery
 import PaperLink
 import PaperModel
+import PaperRender
 import SwiftUI
 
 // Command-line companion: re-saves the gallery's example files, exports a document as JSON, and
@@ -591,10 +592,22 @@ case "editor":
             let parts = text.split(separator: ",").compactMap { Double($0) }
             return parts.count == 2 ? Point2(x: parts[0], y: parts[1]) : nil
         }
+        let tilt = option("--tilt", in: arguments).flatMap { text -> DeviceOrientation3D? in
+            let parts = text.split(separator: ",").compactMap { Double($0) }
+            guard parts.count >= 2 else { return nil }
+            return DeviceOrientation3D(pitch: parts[1], yaw: parts[0], roll: parts.count > 2 ? parts[2] : 0)
+        } ?? .identity
         let seconds = option("--seconds", in: arguments).flatMap(Double.init) ?? 0.15
         var picture: NSBitmapImageRep?
         appearance.performAsCurrentDrawingAppearance {
-            picture = ViewerDeckPicture.bitmap(of: store, tap: tap, seconds: seconds, tools: arguments.contains("--viewer-tools") || arguments.contains("--viewer-tools-open"), toolsOpen: arguments.contains("--viewer-tools-open"))
+            picture = ViewerDeckPicture.bitmap(
+                of: store, tap: tap, seconds: seconds,
+                tools: arguments.contains("--viewer-tools") || arguments.contains("--viewer-tools-open"),
+                toolsOpen: arguments.contains("--viewer-tools-open"),
+                orientation: tilt,
+                showsDeviceFrame: !arguments.contains("--no-frame"),
+                showsDynamicIsland: !arguments.contains("--no-island")
+            )
         }
         guard let picture else { fail("Could not draw the Viewer") }
         writePNG(picture, to: path)
