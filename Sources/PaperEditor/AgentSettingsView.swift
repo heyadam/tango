@@ -4,8 +4,9 @@ import PaperHost
 import SwiftUI
 
 /// The Settings window: three panes in its toolbar, as a Mac app's settings are. General
-/// has what recordings show, AI has who answers and with which key, and Agents has the MCP
-/// server and how to connect a coding agent to it.
+/// has the app's look, the mode documents open in and what recordings show, AI has who
+/// answers and with which key, and Agents has the MCP server and how to connect a coding
+/// agent to it.
 struct AgentSettingsView: View {
     @Bindable var service: AgentService
     /// The pane last shown, which the window opens on again.
@@ -49,9 +50,26 @@ struct GeneralSettingsPane: View {
     @AppStorage(ViewerView.recordsTouchesKey) private var recordsTouches = true
     @AppStorage(ViewerView.showsAssistantTouchesKey) private var showsAssistantTouches = true
     @AppStorage(ViewerView.mirrorsTouchesKey) private var mirrorsTouches = true
+    @AppStorage(EditorPreferences.openingModeKey) private var openingMode = EditorViewMode.design
+    @AppStorage(EditorPreferences.appearanceKey) private var appearance = AppAppearance.system
 
     var body: some View {
         Form {
+            Section {
+                Picker("Appearance", selection: $appearance) {
+                    ForEach(AppAppearance.allCases) { Text($0.title).tag($0) }
+                }
+                .pickerStyle(.segmented)
+                Picker("Open documents in", selection: $openingMode) {
+                    ForEach(EditorViewMode.allCases) { Text($0.title).tag($0) }
+                }
+                .pickerStyle(.segmented)
+            } header: {
+                Text("Editor")
+            } footer: {
+                Text("A window that was open when tango quit comes back in the mode it had.")
+            }
+            .onChange(of: appearance) { _, look in look.apply() }
             Section {
                 Toggle("Show touches in recordings", isOn: $recordsTouches)
             } header: {
