@@ -190,6 +190,7 @@ guard let command = arguments.first else {
       papertool examples [<directory>]   (opens and re-saves each gallery file in Sources/PaperGallery/Examples)
       papertool sample-video <out.mov>
       papertool json <document>
+      papertool arrange <document> [<out.tango>] [--layout builtin|elk] [--scope level|cabled|free] [--tidy] [--elk key=value]… [--picture out.png [--level view]]   (lays the patches out again and counts crossings; no --layout counts them as they are)
       papertool link <document> [--port n] [--edit "<text>"]
       papertool viewer <document> <out.png> [--tap x,y] [--seconds t]
       papertool record <document> <out.mov> [--tap x,y] [--seconds t] [--no-touches]
@@ -380,6 +381,82 @@ case "link":
             shown = nil
             sent = false
         }
+    }
+
+case "arrange":
+    // Lays a document's patches out again with one of the engines and counts what can be
+    // counted about the result, level by level: how the layouts agents get are compared.
+    // Every patch that is not a view counts as new, as if an agent had just added it, and
+    // `--scope` is how much else moves, through the same code an agent's edit runs:
+    // `level` (the default) lays every level out afresh, `cabled` moves the views' patches
+    // cabled to the new ones too (what ships), `free` leaves every view's patch where it is.
+    // `--tidy` is the Tidy command instead, on every level.
+    guard arguments.count >= 2 else { fail("arrange needs a document") }
+    let store = makeStore(loadDocument(arguments[1]))
+    for (index, argument) in arguments.enumerated() where argument == "--elk" && index + 1 < arguments.count {
+        let pair = arguments[index + 1].split(separator: "=", maxSplits: 1, omittingEmptySubsequences: false).map(String.init)
+        guard pair.count == 2 else { fail("--elk takes key=value") }
+        PatchArranger.elkOptions[pair[0]] = pair[1].isEmpty ? nil : pair[1]
+    }
+    var seconds = 0.0
+    let tidy = arguments.contains("--tidy")
+    if option("--layout", in: arguments) != nil || tidy {
+        let name = option("--layout", in: arguments) ?? PatchArranger.current.rawValue
+        guard let arranger = PatchArranger(rawValue: name) else { fail("--layout is builtin or elk") }
+        let scope: PatchLayoutScope
+        switch option("--scope", in: arguments) ?? "level" {
+        case "level": scope = .wholeLevel
+        case "cabled": scope = .cabledViews
+        case "free": scope = .newPatches
+        default: fail("--scope is level, cabled or free")
+        }
+        let ids = Set(store.document.graph.nodes.filter { scope == .wholeLevel || $0.kind != PatchKind.view }.map(\.id))
+        func arrange() {
+            if tidy {
+                for level in store.patchLevels { store.tidyPatches(inLevel: level, with: arranger) }
+            } else {
+                store.arrangeAdded(ids, scope: scope, with: arranger)
+            }
+        }
+        let start = ContinuousClock.now
+        arrange()
+        seconds = (ContinuousClock.now - start) / .seconds(1)
+        // Again, to time it warm: the first layout pays for ELK's start.
+        for _ in 1..<max(option("--times", in: arguments).flatMap(Int.init) ?? 1, 1) {
+            let again = ContinuousClock.now
+            arrange()
+            seconds = (ContinuousClock.now - again) / .seconds(1)
+        }
+        if arranger == .elk, let error = PatchArranger.elkReport.error { print("ELK failed, builtin used: \(error)") }
+    }
+    var total = PatchLayoutMetrics()
+    func row(_ name: String, _ m: PatchLayoutMetrics) {
+        let cells = [m.patches, m.cables, m.crossings, m.throughPatches, m.overlaps, m.backward, m.cableLength.whole, m.width.whole, m.height.whole, m.offGrid]
+        print(name.padding(toLength: 22, withPad: " ", startingAt: 0) + cells.map { String($0).padding(toLength: 9, withPad: " ", startingAt: 0) }.joined())
+    }
+    print("level".padding(toLength: 22, withPad: " ", startingAt: 0)
+        + ["patches", "cables", "cross", "through", "overlap", "backward", "length", "width", "height", "offgrid"]
+            .map { $0.padding(toLength: 9, withPad: " ", startingAt: 0) }.joined())
+    for level in store.patchLevels {
+        let metrics = store.patchLayoutMetrics(inLevel: level)
+        guard metrics.patches > 0 else { continue }
+        row(level.flatMap { store.document.layer($0)?.name } ?? "(screen)", metrics)
+        total = total + metrics
+    }
+    row("total", total)
+    if option("--layout", in: arguments) != nil || tidy {
+        let report = PatchArranger.elkReport
+        print(String(format: "arranged in %.1f ms (ELK load %.1f ms, last layout %.1f ms)", seconds * 1000, report.load * 1000, report.last * 1000))
+    }
+    // The screen's level drawn plainly, all of it: patches as boxes, cables as they curve.
+    if let picture = option("--picture", in: arguments) {
+        let level = option("--level", in: arguments).flatMap { name in store.document.screen.flattened.first { $0.name == name }?.id }
+        guard let bitmap = store.patchLayoutPicture(inLevel: level) else { fail("Nothing to draw") }
+        writePNG(bitmap, to: picture)
+    }
+    if arguments.count >= 3, !arguments[2].hasPrefix("--") {
+        do { try store.package.write(to: URL(fileURLWithPath: arguments[2])) } catch { fail("Could not write \(arguments[2]): \(error)") }
+        print("Wrote \(arguments[2])")
     }
 
 case "json":
