@@ -617,6 +617,10 @@ public final class DocumentStore {
     /// Where Copy, Cut and Paste go: the system's, or a private one in tests, so running
     /// them never replaces what the person copied.
     @ObservationIgnored public var pasteboard: NSPasteboard = .general
+    /// Set while Agents mode's chat is in this window: attaches the pictures on the
+    /// pasteboard to the chat and says whether there were any. In Agents mode a picture
+    /// pasted anywhere in the window goes to the chat, Edit > Paste in the graph included.
+    @ObservationIgnored public var pastesPicturesIntoChat: (() -> Bool)?
     @ObservationIgnored private var interactiveBase: Document?
     /// Whether the change under way already has its undo step: one that ends "soon" registers
     /// it at its first step, so the document is edited at once (closing it asks to save) and

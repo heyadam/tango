@@ -106,6 +106,7 @@ struct AgentChatSurface: View {
     private var session: AssistantSession { chats.current }
     @State private var isDropTarget = false
     @State private var pasteMonitor: Any?
+    @State private var home = WindowFinder.Found()
     @FocusState private var typing: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -165,6 +166,7 @@ struct AgentChatSurface: View {
             .animation(reduceMotion ? nil : .snappy(duration: 0.2), value: session.queued.map(\.id))
         }
         .background(Color(nsColor: .windowBackgroundColor))
+        .background(WindowFinder(found: home))
         .foregroundStyle(AssistantStyle.text)
         .overlay {
             if isDropTarget {
@@ -185,29 +187,25 @@ struct AgentChatSurface: View {
         .onDisappear {
             if let pasteMonitor { NSEvent.removeMonitor(pasteMonitor) }
             pasteMonitor = nil
+            store.pastesPicturesIntoChat = nil
         }
         .onChange(of: store.assistantFocusRequest) { typing = true }
         .onChange(of: chats.currentID) { typing = true }
     }
 
+    /// In Agents mode the chat is where pictures go: Command-V with a picture on the
+    /// clipboard attaches it whatever has focus in this window, the patch graph included,
+    /// and the graph's Edit > Paste hands pictures here too (`pastesPicturesIntoChat`).
+    /// In the Design mode's sidebar only the focused prompt takes one.
     private func watchForPastedPictures() {
+        store.pastesPicturesIntoChat = { [chats] in AssistantPaste.attach(from: .general, to: chats.current) }
         guard pasteMonitor == nil else { return }
+        let home = self.home
         pasteMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
-            guard typing, event.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command,
-                  event.charactersIgnoringModifiers == "v"
+            guard store.viewMode == .agent, let window = home.window, event.window === window,
+                  AssistantPaste.isPasteKey(event)
             else { return event }
-            let pasteboard = NSPasteboard.general
-            let files = (pasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL] ?? [])
-                .filter(AssistantMediaLoader.canLoad)
-            if !files.isEmpty {
-                Task { await session.attach(files) }
-                return nil
-            }
-            if pasteboard.string(forType: .string) == nil, let image = NSImage(pasteboard: pasteboard) {
-                session.attach(image)
-                return nil
-            }
-            return event
+            return AssistantPaste.attach(from: .general, to: session) ? nil : event
         }
     }
 }
@@ -1321,3 +1319,31 @@ struct AgentRightSidebar: View {
     }
 }
 
+
+/// Finds the window a SwiftUI view is in, for an event monitor that must act only there.
+struct WindowFinder: NSViewRepresentable {
+    final class Found {
+        weak var window: NSWindow?
+    }
+
+    let found: Found
+
+    final class Finder: NSView {
+        var found: Found?
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            found?.window = window
+        }
+    }
+
+    func makeNSView(context: Context) -> Finder {
+        let finder = Finder()
+        finder.found = found
+        return finder
+    }
+
+    func updateNSView(_ finder: Finder, context: Context) {
+        finder.found = found
+        found.window = finder.window
+    }
+}
