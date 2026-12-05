@@ -86,6 +86,8 @@ public final class PatchEditorView: NSView, NSTextFieldDelegate {
     private var colorTarget: (node: NodeID, port: String)?
     private var popover: NSPopover?
     private var lastMouseGraphPoint = CGPoint(x: 60, y: 60)
+    /// Whether the pointer is over the graph, for where a paste goes.
+    var pointerIsOver = false
     private var gridPicture: (key: GridKey, image: NSImage)?
     private var gridPictureCount = 0
     private var shadowPictures: [String: (image: NSImage, pad: CGFloat)] = [:]
@@ -98,6 +100,7 @@ public final class PatchEditorView: NSView, NSTextFieldDelegate {
         opensFitted = store.takeGraphOpensFitted()
         super.init(frame: .zero)
         rebuildLayouts()
+        registerForDraggedTypes(ImportedPicture.pasteboardTypes)
     }
 
     @available(*, unavailable)
@@ -136,7 +139,7 @@ public final class PatchEditorView: NSView, NSTextFieldDelegate {
     public override func updateTrackingAreas() {
         super.updateTrackingAreas()
         trackingAreas.forEach(removeTrackingArea)
-        addTrackingArea(NSTrackingArea(rect: .zero, options: [.cursorUpdate, .mouseMoved, .activeInKeyWindow, .inVisibleRect], owner: self))
+        addTrackingArea(NSTrackingArea(rect: .zero, options: [.cursorUpdate, .mouseMoved, .mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect], owner: self))
     }
 
     public override func cursorUpdate(with event: NSEvent) {
@@ -145,7 +148,12 @@ public final class PatchEditorView: NSView, NSTextFieldDelegate {
 
     public override func mouseMoved(with event: NSEvent) {
         if spaceDown { handCursor.set() }
+        lastMouseGraphPoint = graphPoint(event)
+        pointerIsOver = true
     }
+
+    public override func mouseEntered(with event: NSEvent) { pointerIsOver = true }
+    public override func mouseExited(with event: NSEvent) { pointerIsOver = false }
 
     /// The open hand while the space bar is held, the closed one while it drags.
     private var handCursor: NSCursor {
@@ -2039,8 +2047,22 @@ public final class PatchEditorView: NSView, NSTextFieldDelegate {
         if !store.cutSelectedPatches() { NSSound.beep() }
     }
 
+    /// Patches copied in Tango paste as patches. A picture goes to the chat in Agents mode
+    /// (as Command-V there does), else it pastes as an image view whose patch goes under
+    /// the pointer for Command-V, or in the middle of what is shown when the pointer is
+    /// elsewhere (in the menu bar, for Edit > Paste).
     @objc func paste(_ sender: Any?) {
-        if !store.pasteFromPasteboard() { NSSound.beep() }
+        if store.pasteFromPasteboard() { return }
+        if store.viewMode == .agent, store.pastesPicturesIntoChat?() == true { return }
+        if !store.pastePicturesFromPasteboard(patchAt: pastePoint) { NSSound.beep() }
+    }
+
+    /// Where pasted patches go: under the pointer while it is over the graph, else the
+    /// middle of what the graph shows, so what is pasted is never out of sight.
+    var pastePoint: Point2 {
+        let shown = CGRect(x: -pan.x / zoom, y: -pan.y / zoom, width: bounds.width / zoom, height: bounds.height / zoom)
+        if pointerIsOver, shown.contains(lastMouseGraphPoint) { return Point2(x: lastMouseGraphPoint.x, y: lastMouseGraphPoint.y) }
+        return Point2(x: shown.midX - 60, y: shown.midY - 30)
     }
 
     @objc public override func selectAll(_ sender: Any?) {
@@ -2057,11 +2079,35 @@ public final class PatchEditorView: NSView, NSTextFieldDelegate {
             return !store.selectedNodes.isEmpty
         case #selector(paste(_:)):
             return store.pasteboard.data(forType: DocumentStore.pasteboardType) != nil
+                || ImportedPicture.mayBeOn(store.pasteboard)
         case #selector(selectAll(_:)):
             return !store.levelGraph.nodes.isEmpty
         default:
             return true
         }
+    }
+
+    // MARK: Dropping pictures
+
+    /// A picture dropped on the graph becomes an image view showing it, its patch where it
+    /// was dropped.
+    public override func draggingEntered(_ sender: any NSDraggingInfo) -> NSDragOperation {
+        ImportedPicture.isOn(sender.draggingPasteboard) ? .copy : []
+    }
+
+    public override func draggingUpdated(_ sender: any NSDraggingInfo) -> NSDragOperation {
+        ImportedPicture.isOn(sender.draggingPasteboard) ? .copy : []
+    }
+
+    public override func performDragOperation(_ sender: any NSDraggingInfo) -> Bool {
+        let pictures = ImportedPicture.read(from: sender.draggingPasteboard)
+        guard !pictures.isEmpty else { return false }
+        let point = convert(sender.draggingLocation, from: nil)
+        let at = Point2(x: (point.x - pan.x) / zoom, y: (point.y - pan.y) / zoom)
+        let added = store.addImageViews(pictures, patchAt: at)
+        guard !added.isEmpty else { return false }
+        window?.makeFirstResponder(self)
+        return true
     }
 
     // MARK: Editing values and names
