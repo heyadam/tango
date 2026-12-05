@@ -519,6 +519,9 @@ extension DocumentStore {
             origin = CGPoint(x: 60, y: 60)
         }
         origin = CGPoint(x: PatchGrid.snap(Double(origin.x)), y: PatchGrid.snap(Double(origin.y)))
+        // A patch can be so far out that a number there no longer tells one grid line from
+        // the next, and a block laid out from it would land in one heap. Back to the start.
+        if abs(origin.x) > 1e9 || abs(origin.y) > 1e9 { origin = CGPoint(x: 60, y: 60) }
 
         // Down, past anything that stays and is in the way.
         for _ in 0...obstacles.count {

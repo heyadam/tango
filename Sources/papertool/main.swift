@@ -431,7 +431,7 @@ case "arrange":
     }
     var total = PatchLayoutMetrics()
     func row(_ name: String, _ m: PatchLayoutMetrics) {
-        let cells = [m.patches, m.cables, m.crossings, m.throughPatches, m.overlaps, m.backward, Int(m.cableLength), Int(m.width), Int(m.height), m.offGrid]
+        let cells = [m.patches, m.cables, m.crossings, m.throughPatches, m.overlaps, m.backward, m.cableLength.whole, m.width.whole, m.height.whole, m.offGrid]
         print(name.padding(toLength: 22, withPad: " ", startingAt: 0) + cells.map { String($0).padding(toLength: 9, withPad: " ", startingAt: 0) }.joined())
     }
     print("level".padding(toLength: 22, withPad: " ", startingAt: 0)

@@ -17,8 +17,12 @@ extension DocumentStore {
         }
         guard !bounds.isNull else { return nil }
         bounds = bounds.insetBy(dx: -48, dy: -48)
-        let width = Int((bounds.width * scale).rounded(.up)), height = Int((bounds.height * scale).rounded(.up))
-        guard width > 0, height > 0, width < 16_000, height < 16_000,
+        // A document can put patches anywhere a number reaches: sized as numbers first, so
+        // one too far out is refused, not turned into a whole number that cannot hold it.
+        let wide = Double(bounds.width * scale).rounded(.up), tall = Double(bounds.height * scale).rounded(.up)
+        guard wide > 0, tall > 0, wide < 16_000, tall < 16_000 else { return nil }
+        let width = wide.whole, height = tall.whole
+        guard
               let bitmap = NSBitmapImageRep(
                 bitmapDataPlanes: nil, pixelsWide: width, pixelsHigh: height, bitsPerSample: 8, samplesPerPixel: 4,
                 hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0),

@@ -107,4 +107,21 @@ import PaperModel
             #expect((sum?.position.x ?? 0) - (value?.position.x ?? 0) == 264)
         }
     }
+
+    /// Found in review: a patch far enough out made the picture's size a whole number
+    /// that could not hold it, which stops the app.
+    @Test func aPatchImpossiblyFarAwayIsMeasuredAndNotDrawn() throws {
+        let store = DocumentStore()
+        _ = AssistantToolbox(store: store).call("edit_document", input: ["operations": [
+            ["op": "add_patch", "kind": "add"], ["op": "add_patch", "kind": "not"],
+        ]])
+        let far = try #require(store.document.graph.nodes.first { $0.kind == "not" }).id
+        store.apply("Move") { $0.graph.update(far) { $0.position = Point2(x: 1e20, y: -1e20) } }
+        let metrics = store.patchLayoutMetrics(inLevel: nil)
+        #expect(metrics.width >= 1e20)
+        #expect(metrics.width.whole > 0)
+        #expect(store.patchLayoutPicture(inLevel: nil) == nil)
+        store.tidyPatches(inLevel: nil)
+        #expect(store.patchLayoutMetrics(inLevel: nil).overlaps == 0)
+    }
 }
