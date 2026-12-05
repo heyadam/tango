@@ -617,6 +617,12 @@ public final class DocumentStore {
     /// Where Copy, Cut and Paste go: the system's, or a private one in tests, so running
     /// them never replaces what the person copied.
     @ObservationIgnored public var pasteboard: NSPasteboard = .general
+    /// Set while Agents mode's chat is in this window: attaches the pictures on the
+    /// pasteboard to the chat and says whether there were any. In Agents mode a picture
+    /// pasted anywhere in the window goes to the chat, Edit > Paste in the graph included.
+    @ObservationIgnored public var pastesPicturesIntoChat: (() -> Bool)?
+    /// Undos waiting for the open transaction to register its step (`registerUndoWithStep`).
+    @ObservationIgnored private var afterTransactionUndo: [() -> Void] = []
     @ObservationIgnored private var interactiveBase: Document?
     /// Whether the change under way already has its undo step: one that ends "soon" registers
     /// it at its first step, so the document is edited at once (closing it asks to save) and
@@ -969,8 +975,18 @@ public final class DocumentStore {
             onPackageChange?(package)
             scheduleWebAssets()
         }
+        let waiting = afterTransactionUndo
+        afterTransactionUndo = []
         guard before != fullDocument else { return }
         registerUndo(restoring: before, actionName: actionName)
+        for register in waiting { register() }
+    }
+
+    /// Registers an undo that belongs to the step being made, after that step's own: now
+    /// when no transaction is open, else once the open one has registered its step, so the
+    /// two are undone together. Dropped if the transaction changes nothing in the end.
+    func registerUndoWithStep(_ register: @escaping () -> Void) {
+        if transactionBase == nil { register() } else { afterTransactionUndo.append(register) }
     }
 
     /// Whether a transaction is open.

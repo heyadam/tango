@@ -9,6 +9,7 @@ public struct EditorScene: Scene {
         // Only the app listens for agents; papertool and tests never get here.
         AgentService.shared.startIfEnabled()
         DeviceLink.shared.startIfEnabled()
+        EditorPreferences.appearance().apply()
     }
 
     public var body: some Scene {
@@ -80,7 +81,8 @@ public struct EditorView: View {
     @State private var hasSwitchedMode = false
     /// The window's mode and where each mode puts the Viewer, restored with the window
     /// when the app opens again (window state, never saved in the document).
-    @SceneStorage("viewMode") private var savedViewMode: EditorViewMode = .design
+    /// Nil in a window the app did not restore, which opens in the mode Settings chooses.
+    @SceneStorage("viewMode") private var savedViewMode: EditorViewMode?
     @SceneStorage("designViewerPlacement") private var savedDesignPlacement: ViewerPlacement = .docked
     @SceneStorage("agentViewerPlacement") private var savedAgentPlacement: ViewerPlacement = .docked
 
@@ -456,8 +458,10 @@ public struct EditorView: View {
             store.undoManager = undoManager
             if restoresWindowState {
                 store.restoreWindowState(
-                    viewMode: savedViewMode, designPlacement: savedDesignPlacement, agentPlacement: savedAgentPlacement
+                    viewMode: savedViewMode ?? EditorPreferences.openingMode(), designPlacement: savedDesignPlacement, agentPlacement: savedAgentPlacement
                 )
+                // Kept now, so the window comes back in this mode even if it never switches.
+                if savedViewMode == nil { savedViewMode = store.viewMode }
             }
             OpenDocuments.shared.open(store, name: documentName)
             if appearsActive { OpenDocuments.shared.bringToFront(store) }
@@ -482,7 +486,7 @@ public struct EditorView: View {
         })
         .onChange(of: store.viewMode) { _, mode in
             // Restoring the window's mode as it opens is not a switch to fade.
-            if mode != savedViewMode { hasSwitchedMode = true }
+            if let saved = savedViewMode, mode != saved { hasSwitchedMode = true }
             savedViewMode = mode
         }
         .onChange(of: store.designViewerPlacement) { _, placement in savedDesignPlacement = placement }
