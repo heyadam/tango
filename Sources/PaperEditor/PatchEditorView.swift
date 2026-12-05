@@ -1897,6 +1897,9 @@ public final class PatchEditorView: NSView, NSTextFieldDelegate {
                 }
             }
             menu.addItem(.separator())
+            if store.patchesToTidy.count >= 2, store.patchesToTidy.count < store.levelGraph.nodes.count {
+                menu.addAction("Tidy Selected Patches") { [store] in store.tidyOpenLevel() }
+            }
             menu.addAction(store.selectedNodes.count > 1 ? "Add \(store.selectedNodes.count) to Agent" : "Add to Agent") { [store] in
                 store.addToAssistant()
             }
@@ -1925,6 +1928,10 @@ public final class PatchEditorView: NSView, NSTextFieldDelegate {
             menu.addAction("Add View or Patch…") { [weak self] in self?.showLibrary(at: point) }
             menu.addAction(store.selectedNodes.isEmpty ? "Add Comment" : "Add Comment Around Selection") { [store] in
                 store.addComment(at: Point2(x: point.x, y: point.y))
+            }
+            if store.canTidyOpenLevel {
+                let some = store.patchesToTidy.count < store.levelGraph.nodes.count
+                menu.addAction(some ? "Tidy Selected Patches" : "Tidy Patches") { [store] in store.tidyOpenLevel() }
             }
             menu.addAction("Show All Patches") { [weak self] in self?.frameContent() }
         }

@@ -190,7 +190,7 @@ guard let command = arguments.first else {
       papertool examples [<directory>]   (opens and re-saves each gallery file in Sources/PaperGallery/Examples)
       papertool sample-video <out.mov>
       papertool json <document>
-      papertool arrange <document> [<out.tango>] [--layout builtin|elk] [--scope level|free] [--elk key=value]… [--picture out.png [--level view]]   (lays the patches out again and counts crossings; no --layout counts them as they are)
+      papertool arrange <document> [<out.tango>] [--layout builtin|elk] [--scope level|cabled|free] [--tidy] [--elk key=value]… [--picture out.png [--level view]]   (lays the patches out again and counts crossings; no --layout counts them as they are)
       papertool link <document> [--port n] [--edit "<text>"]
       papertool viewer <document> <out.png> [--tap x,y] [--seconds t]
       papertool record <document> <out.mov> [--tap x,y] [--seconds t] [--no-touches]
@@ -386,7 +386,11 @@ case "link":
 case "arrange":
     // Lays a document's patches out again with one of the engines and counts what can be
     // counted about the result, level by level: how the layouts agents get are compared.
-    // `--scope free` leaves the views' patches where they are, as an agent's edit does.
+    // Every patch that is not a view counts as new, as if an agent had just added it, and
+    // `--scope` is how much else moves, through the same code an agent's edit runs:
+    // `level` (the default) lays every level out afresh, `cabled` moves the views' patches
+    // cabled to the new ones too (what ships), `free` leaves every view's patch where it is.
+    // `--tidy` is the Tidy command instead, on every level.
     guard arguments.count >= 2 else { fail("arrange needs a document") }
     let store = makeStore(loadDocument(arguments[1]))
     for (index, argument) in arguments.enumerated() where argument == "--elk" && index + 1 < arguments.count {
@@ -395,17 +399,32 @@ case "arrange":
         PatchArranger.elkOptions[pair[0]] = pair[1].isEmpty ? nil : pair[1]
     }
     var seconds = 0.0
-    if let name = option("--layout", in: arguments) {
+    let tidy = arguments.contains("--tidy")
+    if option("--layout", in: arguments) != nil || tidy {
+        let name = option("--layout", in: arguments) ?? PatchArranger.current.rawValue
         guard let arranger = PatchArranger(rawValue: name) else { fail("--layout is builtin or elk") }
-        let free = option("--scope", in: arguments) == "free"
-        let ids = Set(store.document.graph.nodes.filter { !free || $0.kind != PatchKind.view }.map(\.id))
+        let scope: PatchLayoutScope
+        switch option("--scope", in: arguments) ?? "level" {
+        case "level": scope = .wholeLevel
+        case "cabled": scope = .cabledViews
+        case "free": scope = .newPatches
+        default: fail("--scope is level, cabled or free")
+        }
+        let ids = Set(store.document.graph.nodes.filter { scope == .wholeLevel || $0.kind != PatchKind.view }.map(\.id))
+        func arrange() {
+            if tidy {
+                for level in store.patchLevels { store.tidyPatches(inLevel: level, with: arranger) }
+            } else {
+                store.arrangeAdded(ids, scope: scope, with: arranger)
+            }
+        }
         let start = ContinuousClock.now
-        store.arrangePatches(ids, with: arranger)
+        arrange()
         seconds = (ContinuousClock.now - start) / .seconds(1)
         // Again, to time it warm: the first layout pays for ELK's start.
-        for _ in 1..<(option("--times", in: arguments).flatMap(Int.init) ?? 1) {
+        for _ in 1..<max(option("--times", in: arguments).flatMap(Int.init) ?? 1, 1) {
             let again = ContinuousClock.now
-            store.arrangePatches(ids, with: arranger)
+            arrange()
             seconds = (ContinuousClock.now - again) / .seconds(1)
         }
         if arranger == .elk, let error = PatchArranger.elkReport.error { print("ELK failed, builtin used: \(error)") }
@@ -425,7 +444,7 @@ case "arrange":
         total = total + metrics
     }
     row("total", total)
-    if option("--layout", in: arguments) != nil {
+    if option("--layout", in: arguments) != nil || tidy {
         let report = PatchArranger.elkReport
         print(String(format: "arranged in %.1f ms (ELK load %.1f ms, last layout %.1f ms)", seconds * 1000, report.load * 1000, report.last * 1000))
     }

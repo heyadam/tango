@@ -49,6 +49,8 @@ struct GeneralSettingsPane: View {
     @AppStorage(ViewerView.recordsTouchesKey) private var recordsTouches = true
     @AppStorage(ViewerView.showsAssistantTouchesKey) private var showsAssistantTouches = true
     @AppStorage(ViewerView.mirrorsTouchesKey) private var mirrorsTouches = true
+    @AppStorage(PatchLayoutScope.preferenceKey, store: PatchLayoutScope.defaults)
+    private var layoutScope: PatchLayoutScope = .cabledViews
 
     var body: some View {
         Form {
@@ -70,6 +72,15 @@ struct GeneralSettingsPane: View {
                 Toggle("Mirror touches across prototypes", isOn: $mirrorsTouches)
             } footer: {
                 Text("When the Viewer shows several prototypes, such as the variations agents made, what you do to one is done to the others, so you can compare them side by side.")
+            }
+            Section {
+                Picker("When an agent adds patches, lay out", selection: $layoutScope) {
+                    ForEach(PatchLayoutScope.menuOrder, id: \.self) { Text($0.title).tag($0) }
+                }
+            } header: {
+                Text("Patch Graph")
+            } footer: {
+                Text(layoutScope.detail + ". Patch > Tidy Patches lays out a level whenever you like.")
             }
             Section("iPhone") {
                 DeviceLinkPanel(link: .shared)

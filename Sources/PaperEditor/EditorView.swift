@@ -1029,6 +1029,11 @@ struct EditorCommands: Commands {
                 .keyboardShortcut("e", modifiers: [.command, .shift])
                 .disabled(selectedShader == nil)
             Divider()
+            // Control-Option-T is Figma's Tidy Up; nothing else here has Control.
+            Button(tidyCommandTitle) { store?.tidyOpenLevel() }
+                .keyboardShortcut("t", modifiers: [.control, .option])
+                .disabled(store?.canTidyOpenLevel != true)
+                .help("Lay out the selected patches, or every patch in the level the graph shows")
             Button("Show All Patches") { store?.showAllPatches() }
                 .disabled(store == nil)
         }
@@ -1056,6 +1061,12 @@ struct EditorCommands: Commands {
             Toggle("Show Agent Using the Prototype", isOn: $showsAssistantTouches)
             Toggle("Mirror Touches Across Prototypes", isOn: $mirrorsTouches)
         }
+    }
+
+    /// Tidy Patches, or Tidy Selected Patches when that is what it will lay out.
+    private var tidyCommandTitle: String {
+        guard let store, store.canTidyOpenLevel, store.patchesToTidy.count < store.levelGraph.nodes.count else { return "Tidy Patches" }
+        return "Tidy Selected Patches"
     }
 
     /// The selected view, when it is a single shader view.

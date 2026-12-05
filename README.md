@@ -123,3 +123,5 @@ Issues and pull requests are welcome. Before opening a PR, read [`AGENTS.md`](AG
 ## License
 
 [MIT](LICENSE) © 2026 Adam Presson
+
+Patches are laid out with [elkjs](https://github.com/kieler/elkjs) (EPL-2.0), bundled in `Sources/PaperEditor/Elk/` with [its license](Sources/PaperEditor/Elk/LICENSE-elkjs.md).

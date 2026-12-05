@@ -401,7 +401,7 @@ struct AgentSession {
         "add_view", "set_properties", "rename_view", "delete_view", "move_view", "group_views", "add_patch",
         "set_inputs", "set_type", "rename_patch", "delete_patch", "connect", "disconnect", "publish_port",
         "unpublish_port", "rename_port", "open_view", "change_view", "set_ports", "add_comment", "insert_component", "add_flow",
-        "add_design_tool", "update_design_tool", "remove_design_tool",
+        "add_design_tool", "update_design_tool", "remove_design_tool", "tidy_patches",
     ]
 
     /// How many operations were applied and how many refused.
@@ -478,6 +478,9 @@ struct AgentSession {
         if chance.bool(0.5) { operation["output"] = chance.pick(["value", "tap", "frameX", "offset", "nope", "Value"])! }
         if chance.bool(0.5) { operation["input"] = chance.pick(["value", "opacity", "x", "position", "text", "nope", "Scale"])! }
         if chance.bool(0.3) { operation["views"] = (0..<chance.int(0..<4)).map { _ in reference(&chance) } }
+        if op == "tidy_patches" || op == "add_comment", chance.bool(0.5) {
+            operation["patches"] = chance.bool(0.1) ? reference(&chance) : (0..<chance.int(0..<4)).map { _ in reference(&chance) }
+        }
         if chance.bool(0.2) { operation["index"] = chance.number() }
         if chance.bool(0.2) { operation["position"] = ["x": chance.number(), "y": chance.number()] }
         if chance.bool(0.2) { operation["type"] = chance.pick(PortType.allCases.map(\.rawValue) + ["nope"])! }

@@ -5,12 +5,13 @@ import PaperGallery
 import PaperModel
 @testable import PaperEditor
 
-/// elkjs as the engine that places patches (`PatchArranger.elk`), which is being tried:
-/// it loads in JavaScriptCore, keeps the rules the builtin layout keeps, and gives way to
-/// the builtin one when it cannot answer.
+/// elkjs as the engine that places patches (`PatchArranger.elk`, the default): it loads in
+/// JavaScriptCore, keeps the rules the builtin layout keeps, and gives way to the builtin
+/// one when it cannot answer.
 @MainActor
 @Suite struct ElkLayoutTests {
-    /// Runs with ELK placing patches, and puts the setting back.
+    /// Runs with ELK placing patches (whatever TANGO_PATCH_LAYOUT says), and puts the
+    /// setting back.
     private func withElk(_ body: () throws -> Void) rethrows {
         let before = PatchArranger.current, options = PatchArranger.elkOptions
         PatchArranger.current = .elk
@@ -78,7 +79,7 @@ import PaperModel
     @Test func aWholeLevelComesOutWithFewerCrossingsThanTheBuiltinLayout() throws {
         func crossings(_ arranger: PatchArranger) throws -> PatchLayoutMetrics {
             let store = DocumentStore(package: try #require(Gallery.item("product")).load())
-            store.arrangePatches(Set(store.document.graph.nodes.map(\.id)), with: arranger)
+            store.tidyPatches(inLevel: nil, with: arranger)
             return store.patchLayoutMetrics(inLevel: nil)
         }
         let builtin = try crossings(.builtin), elk = try crossings(.elk)

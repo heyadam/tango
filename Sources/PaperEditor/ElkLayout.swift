@@ -4,9 +4,8 @@ import PaperModel
 
 /// ELK's layered layout (elkjs, `Elk/elk.bundled.js`), run in a JavaScript context of its
 /// own: a patch's script has a quarter of a second (`Script.Watchdog`), and loading ELK
-/// alone can take a good part of that.
-///
-/// Being tried, not shipped as the default: see `PatchArranger`.
+/// alone can take a good part of that. The default engine (`PatchArranger`); the builtin
+/// layout stands in when this gives no answer.
 final class ElkLayout {
     static let shared = ElkLayout()
 
@@ -59,8 +58,16 @@ final class ElkLayout {
     function __start(json) {
         __out = null;
         __elk.layout(JSON.parse(json)).then(
-            function (graph) { __out = JSON.stringify({ nodes: graph.children.map(function (n) { return { id: n.id, x: n.x, y: n.y }; }) }); },
+            function (graph) { __out = JSON.stringify({ nodes: __flat(graph.children || [], 0, 0, []) }); },
             function (error) { __out = JSON.stringify({ error: String((error && error.message) || error) }); });
+    }
+    // A group's patches come back relative to the group: these are made absolute.
+    function __flat(nodes, dx, dy, into) {
+        nodes.forEach(function (n) {
+            var x = dx + n.x, y = dy + n.y;
+            if (n.children && n.children.length) { __flat(n.children, x, y, into); } else { into.push({ id: n.id, x: x, y: y }); }
+        });
+        return into;
     }
     function __pump() { var run = __timers; __timers = []; run.forEach(function (f) { f(); }); return __out; }
     """
@@ -101,7 +108,7 @@ final class ElkLayout {
 
         var names: [String: NodeID] = [:]
         var inputs: [PortRef: String] = [:], outputs: [PortRef: String] = [:]
-        let children: [[String: Any]] = request.nodes.enumerated().map { index, node in
+        func patch(_ index: Int, _ node: PatchLayoutRequest.Node) -> [String: Any] {
             let name = "n\(index)"
             names[name] = node.id
             var ports: [[String: Any]] = []
@@ -120,11 +127,36 @@ final class ElkLayout {
                 "layoutOptions": ["elk.portConstraints": "FIXED_POS"],
             ]
         }
+        // A group is a node of its own with its patches inside, where its first patch is in
+        // order; its padding is the room a comment keeps round what it holds.
+        var groupOf: [NodeID: Int] = [:]
+        for (index, group) in request.groups.enumerated() {
+            for id in group where groupOf[id] == nil { groupOf[id] = index }
+        }
+        let padding = request.groupPadding
+        let boxOptions = ["elk.padding": "[top=\(padding.top),left=\(padding.left),bottom=\(padding.bottom),right=\(padding.right)]"]
+        var children: [[String: Any]] = []
+        var boxes: [Int: Int] = [:]
+        for (index, node) in request.nodes.enumerated() {
+            let made = patch(index, node)
+            guard let group = groupOf[node.id] else { children.append(made); continue }
+            if let at = boxes[group] {
+                var box = children[at]
+                box["children"] = (box["children"] as? [[String: Any]] ?? []) + [made]
+                children[at] = box
+            } else {
+                boxes[group] = children.count
+                children.append(["id": "g\(group)", "layoutOptions": boxOptions, "children": [made]])
+            }
+        }
         let edges: [[String: Any]] = request.cables.enumerated().compactMap { index, cable in
             guard let from = outputs[cable.from], let to = inputs[cable.to] else { return nil }
             return ["id": "e\(index)", "sources": [from], "targets": [to]]
         }
-        let graph: [String: Any] = ["id": "root", "layoutOptions": ElkLayout.options, "children": children, "edges": edges]
+        var options = ElkLayout.options
+        // Cables between groups are then laid out with the rest, not group by group.
+        if !boxes.isEmpty { options["elk.hierarchyHandling"] = options["elk.hierarchyHandling"] ?? "INCLUDE_CHILDREN" }
+        let graph: [String: Any] = ["id": "root", "layoutOptions": options, "children": children, "edges": edges]
         guard let data = try? JSONSerialization.data(withJSONObject: graph),
               let json = String(data: data, encoding: .utf8) else { return nil }
 
