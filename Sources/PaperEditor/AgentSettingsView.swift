@@ -49,9 +49,27 @@ struct GeneralSettingsPane: View {
     @AppStorage(ViewerView.recordsTouchesKey) private var recordsTouches = true
     @AppStorage(ViewerView.showsAssistantTouchesKey) private var showsAssistantTouches = true
     @AppStorage(ViewerView.mirrorsTouchesKey) private var mirrorsTouches = true
+    @AppStorage(AssistantNotifier.enabledKey) private var notifiesReplies = true
+    /// Whether macOS lets Tango notify: off in System Settings, the toggle here does nothing.
+    @State private var notificationsBlocked = false
 
     var body: some View {
         Form {
+            Section {
+                Toggle("Notify when an agent replies", isOn: $notifiesReplies)
+                if notifiesReplies, notificationsBlocked {
+                    LabeledContent {
+                        Button("Open Notifications Settings…") { AssistantNotifier.openSystemSettings() }
+                    } label: {
+                        Label("Notifications for Tango are off in System Settings.", systemImage: "exclamationmark.triangle")
+                            .foregroundStyle(.secondary)
+                    }
+                }
+            } header: {
+                Text("Notifications")
+            } footer: {
+                Text("While Tango's window is not in front, a notification says when an agent finishes, asks you something or stops on a problem. Click it to go back to that chat.")
+            }
             Section {
                 Toggle("Show touches in recordings", isOn: $recordsTouches)
             } header: {
@@ -74,6 +92,10 @@ struct GeneralSettingsPane: View {
             Section("iPhone") {
                 DeviceLinkPanel(link: .shared)
             }
+        }
+        .task { notificationsBlocked = await AssistantNotifier.isBlocked() }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            Task { notificationsBlocked = await AssistantNotifier.isBlocked() }
         }
     }
 }

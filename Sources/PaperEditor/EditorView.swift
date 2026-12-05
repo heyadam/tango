@@ -66,6 +66,8 @@ public struct EditorView: View {
     @Environment(\.appearsActive) private var appearsActive
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var assistant: AssistantChats
+    /// The window this sits in, for `AssistantNotifier` to bring forward.
+    @State private var window = WindowFinder.Found()
     /// Lazily owns the single live Viewer controller shared between floating and docked surfaces.
     @State private var viewerSession = ViewerSession()
     private let fileURL: URL?
@@ -460,6 +462,7 @@ public struct EditorView: View {
                 )
             }
             OpenDocuments.shared.open(store, name: documentName)
+            AssistantNotifier.shared.watch(assistant, store: store, window: window, name: documentName)
             if appearsActive { OpenDocuments.shared.bringToFront(store) }
             // A prototype of several screens is opened where they can be seen side by side,
             // without changing what other windows open with.
@@ -478,8 +481,11 @@ public struct EditorView: View {
         // disappears too, and stays open for both.
         .background(WindowCloseWatcher { [assistant, store] in
             OpenDocuments.shared.close(store)
+            AssistantNotifier.shared.forget(assistant)
             assistant.closeAll()
         })
+        // Which window a notification about this document's chats brings forward.
+        .background(WindowFinder(found: window))
         .onChange(of: store.viewMode) { _, mode in
             // Restoring the window's mode as it opens is not a switch to fade.
             if mode != savedViewMode { hasSwitchedMode = true }
@@ -487,7 +493,10 @@ public struct EditorView: View {
         }
         .onChange(of: store.designViewerPlacement) { _, placement in savedDesignPlacement = placement }
         .onChange(of: store.agentViewerPlacement) { _, placement in savedAgentPlacement = placement }
-        .onChange(of: documentName) { _, name in OpenDocuments.shared.open(store, name: name) }
+        .onChange(of: documentName) { _, name in
+            OpenDocuments.shared.open(store, name: name)
+            AssistantNotifier.shared.watch(assistant, store: store, window: window, name: name)
+        }
         .onChange(of: appearsActive) { _, active in
             if active { OpenDocuments.shared.bringToFront(store) }
         }

@@ -128,7 +128,40 @@ public final class AssistantSession: Identifiable {
             dismissQuestion()
             for team in teams where team.isWorking { team.stopAll() }
             onIdle?()
+            if let ending = turnEnding() { onTurnEnded?(ending) }
         }
+    }
+
+    /// How an answer the person did not stop ended, for a notification while they are away.
+    public enum TurnEnd: Equatable {
+        /// It finished; the text is the last thing it said, if it said anything.
+        case answered(String)
+        /// It is waiting on the person to answer what it asked.
+        case asking(String)
+        /// It stopped on a problem, or on the provider wanting a sign-in.
+        case failed(String)
+    }
+
+    /// Called when an answer ends on its own or stops on a problem, and when it asks the person
+    /// something: not when the person pressed Stop, started over or closed the window.
+    @ObservationIgnored public var onTurnEnded: ((TurnEnd) -> Void)?
+    /// Called when a message goes out, so whoever notifies can ask leave to while the person
+    /// is here rather than when they have gone.
+    @ObservationIgnored public var onTurnStarted: (() -> Void)?
+    /// Where the answer in progress began in `entries`, and the presses of Stop and
+    /// conversations before it, so its end can tell whether the person ended it.
+    @ObservationIgnored private var turnMark: (entry: Int, stops: Int, chat: Int)?
+
+    /// What the answer that just ended came to, unless the person ended it.
+    private func turnEnding() -> TurnEnd? {
+        guard let mark = turnMark else { return nil }
+        turnMark = nil
+        guard mark.stops == stops, mark.chat == chat, mark.entry <= entries.count else { return nil }
+        let turn = entries[mark.entry...]
+        if let problem = turn.last(where: { $0.kind == .problem || $0.kind == .signIn }) {
+            return .failed(problem.text)
+        }
+        return .answered(turn.last { $0.kind == .assistant }?.text ?? "")
     }
 
     /// Whether this chat is actively building on the main document rather than paused on a
@@ -723,6 +756,7 @@ public final class AssistantSession: Identifiable {
         questionCall = call
         timing.enter(.asking, at: now())
         status = Self.asking
+        onTurnEnded?(.asking(question.items.first?.question ?? ""))
     }
 
     /// The person's answers to the question that is waiting, one for each thing asked, in
@@ -918,8 +952,10 @@ public final class AssistantSession: Identifiable {
         // stopped or steered before `done`, prior designer edits are not reported twice.
         lastAssistantDocument = store.fullDocument
         sentTurns += 1
+        turnMark = (entries.count, stops, chat)
         entries.append(Entry(kind: .user, text: next.text, chips: next.chips))
         isWorking = true
+        onTurnStarted?()
         status = waitingStatus
         timing = AssistantTiming(waitingFor: model.provider.waitName)
         timing.enter(.waiting, at: now())
