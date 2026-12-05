@@ -190,15 +190,17 @@ final class AssistantNotifier: NSObject {
             // Not allowed to notify (turned off in System Settings, or never asked): no note,
             // and nothing for the Dock to count.
             let status = await center.notificationSettings().authorizationStatus
-            guard status == .authorized || status == .provisional else { return }
+            guard status == .authorized || status == .provisional, self.stillWanted(note.chat) else { return }
             do {
                 try await center.add(request)
             } catch {
                 return
             }
-            // Seen meanwhile (the person came back and looked): it is not counted.
-            guard !self.isShown(note.chat) else {
-                self.seen([note.chat])
+            // While it was being posted the chat may have gone (deleted, its window closed),
+            // notifications been turned off, or the person come back and looked at it: then
+            // the note goes again and is not counted.
+            guard self.stillWanted(note.chat), !self.isShown(note.chat) else {
+                center.removeDeliveredNotifications(withIdentifiers: [note.chat.uuidString])
                 return
             }
             self.unseen.posted(note.chat)
@@ -240,6 +242,12 @@ final class AssistantNotifier: NSObject {
         guard let window, let entry = watched.values.first(where: { $0.window.window === window }),
               let shown = entry.chats?.current.id else { return }
         seen([shown])
+    }
+
+    /// Whether a note about `chat` is still worth having: notifications are on and the chat is
+    /// one of a window still watched.
+    private func stillWanted(_ chat: UUID) -> Bool {
+        Self.isEnabled && watched.values.contains { $0.chats?.chats.contains { $0.id == chat } == true }
     }
 
     /// Whether `chat` is the chat shown in a window the person is looking at.
