@@ -128,7 +128,45 @@ public final class AssistantSession: Identifiable {
             dismissQuestion()
             for team in teams where team.isWorking { team.stopAll() }
             onIdle?()
+            if let ending = turnEnding() { onTurnEnded?(ending) }
         }
+    }
+
+    /// How an answer the person did not stop ended, for a notification while they are away.
+    public enum TurnEnd: Equatable {
+        /// It finished; the text is the last thing it said, if it said anything.
+        case answered(String)
+        /// It is waiting on the person to answer what it asked.
+        case asking(String)
+        /// It stopped on a problem, or on the provider wanting a sign-in.
+        case failed(String)
+    }
+
+    /// Called when an answer ends on its own or stops on a problem, and when it asks the person
+    /// something: not when the person pressed Stop, started over or closed the window.
+    @ObservationIgnored public var onTurnEnded: ((TurnEnd) -> Void)?
+    /// Called when a message goes out, so whoever notifies can ask leave to while the person
+    /// is here rather than when they have gone.
+    @ObservationIgnored public var onTurnStarted: (() -> Void)?
+    /// Where the answer in progress began in `entries`, and the presses of Stop and
+    /// conversations before it, so its end can tell whether the person ended it.
+    @ObservationIgnored private var turnMark: (entry: Int, stops: Int, chat: Int)?
+    /// The problem that ended the answer in progress (`report`), if one did. A tool call that
+    /// failed is a `.problem` entry too, but the model goes on from it, so it is not this.
+    @ObservationIgnored private var turnProblem: String?
+
+    /// What the answer that just ended came to, unless the person ended it. An answer that
+    /// ends with more messages queued says nothing yet: the chat goes on with the next, and the
+    /// last of them is what is told.
+    private func turnEnding() -> TurnEnd? {
+        guard let mark = turnMark else { return nil }
+        let problem = turnProblem
+        turnMark = nil
+        turnProblem = nil
+        guard mark.stops == stops, mark.chat == chat, mark.entry <= entries.count else { return nil }
+        if let problem { return .failed(problem) }
+        guard holdsQueue || queued.isEmpty else { return nil }
+        return .answered(entries[mark.entry...].last { $0.kind == .assistant }?.text ?? "")
     }
 
     /// Whether this chat is actively building on the main document rather than paused on a
@@ -723,6 +761,7 @@ public final class AssistantSession: Identifiable {
         questionCall = call
         timing.enter(.asking, at: now())
         status = Self.asking
+        onTurnEnded?(.asking(question.items.first?.question ?? ""))
     }
 
     /// The person's answers to the question that is waiting, one for each thing asked, in
@@ -918,8 +957,11 @@ public final class AssistantSession: Identifiable {
         // stopped or steered before `done`, prior designer edits are not reported twice.
         lastAssistantDocument = store.fullDocument
         sentTurns += 1
+        turnMark = (entries.count, stops, chat)
+        turnProblem = nil
         entries.append(Entry(kind: .user, text: next.text, chips: next.chips))
         isWorking = true
+        onTurnStarted?()
         status = waitingStatus
         timing = AssistantTiming(waitingFor: model.provider.waitName)
         timing.enter(.waiting, at: now())
@@ -1601,8 +1643,18 @@ public final class AssistantSession: Identifiable {
         } else {
             model.provider.hasAccountSignIn && AssistantSettings.usesAccount(model.provider, defaults)
         }
+        let shown: Entry = if signedOut, model.provider == .claude, !onAccount {
+            Entry(kind: .problem, text: "Claude refused the API key. Check it in Settings (Command-comma).")
+        } else if signedOut, onAccount {
+            Entry(kind: .signIn, text: Self.signedOutText(for: model.provider))
+        } else {
+            // OpenAI's and Gemini's keys refused say so already (`AIService.problem`).
+            Entry(kind: .problem, text: problem)
+        }
+        // The first problem is what the answer ended on; the line's exit after it adds nothing.
+        if turnMark != nil, turnProblem == nil { turnProblem = shown.text }
+        entries.append(shown)
         if signedOut, model.provider == .claude, !onAccount {
-            entries.append(Entry(kind: .problem, text: "Claude refused the API key. Check it in Settings (Command-comma)."))
             // The line was opened with that key: the next message opens one with whatever
             // key is saved by then.
             settleLive()
@@ -1612,11 +1664,6 @@ public final class AssistantSession: Identifiable {
             transport = nil
             isWorking = false
             status = ""
-        } else if signedOut, onAccount {
-            entries.append(Entry(kind: .signIn, text: Self.signedOutText(for: model.provider)))
-        } else {
-            // OpenAI's and Gemini's keys refused say so already (`AIService.problem`).
-            entries.append(Entry(kind: .problem, text: problem))
         }
     }
 
