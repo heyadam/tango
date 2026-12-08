@@ -53,8 +53,10 @@ public struct PatchLayoutRequest: Sendable {
     public var nodes: [Node]
     /// Only cables with both ends among `nodes`, on ports that are drawn.
     public var cables: [Connection]
-    /// Patches kept together in a box of their own that nothing else enters. A patch is in
-    /// one group at most; ids that are not among `nodes` are ignored.
+    /// Patches kept together in a box of their own that nothing else enters. Groups nest:
+    /// a group whose patches are all in an earlier one is laid out inside it, as a box of
+    /// its own (give outer groups first). A group that shares some patches with an earlier
+    /// one but not all is ignored. Ids that are not among `nodes` are ignored.
     public var groups: [[NodeID]]
     public var groupPadding: Padding
 
@@ -64,18 +66,84 @@ public struct PatchLayoutRequest: Sendable {
         self.groups = groups
         self.groupPadding = groupPadding
     }
+
+    /// The groups that are laid out, as a tree.
+    struct GroupTree {
+        /// Which of `groups` each one is.
+        var source: [Int] = []
+        var parent: [Int?] = []
+        /// Each patch's innermost group.
+        var innermost: [NodeID: Int] = [:]
+
+        var isEmpty: Bool { source.isEmpty }
+
+        /// A group and those round it, outermost first.
+        func path(to group: Int?) -> [Int] {
+            var path: [Int] = []
+            var at = group
+            while let index = at {
+                path.append(index)
+                at = parent[index]
+            }
+            return path.reversed()
+        }
+
+        /// How many groups are round a patch.
+        func depth(of id: NodeID) -> Int { path(to: innermost[id]).count }
+    }
+
+    func groupTree() -> GroupTree {
+        let present = Set(nodes.map(\.id))
+        var tree = GroupTree()
+        var sets: [Set<NodeID>] = []
+        for (index, group) in groups.enumerated() {
+            let members = Set(group).intersection(present)
+            guard !members.isEmpty,
+                  sets.allSatisfy({ $0.isDisjoint(with: members) || members.isSubset(of: $0) }) else { continue }
+            // The groups that hold all of it are a chain, each inside the one before.
+            tree.parent.append(sets.indices.last { members.isSubset(of: sets[$0]) })
+            tree.source.append(index)
+            for id in members { tree.innermost[id] = sets.count }
+            sets.append(members)
+        }
+        return tree
+    }
 }
 
 /// Which engine places patches: what an agent adds, and Tidy. `elk` is ELK's layered layout
 /// (elkjs), the default; `builtin` is columns by how far along the cables a patch is, and
 /// stands in whenever ELK cannot answer. TANGO_PATCH_LAYOUT=builtin, or papertool's
 /// --layout, picks the other.
+///
+/// Under tests the default is `builtin`: JavaScriptCore has no JIT there, so ELK is about
+/// ten times slower, and every agent edit lays its patches out. The ELK suites opt in.
 public enum PatchArranger: String, CaseIterable, Sendable {
     case builtin
     case elk
 
     public static var current: PatchArranger =
-        ProcessInfo.processInfo.environment["TANGO_PATCH_LAYOUT"].flatMap(PatchArranger.init) ?? .elk
+        ProcessInfo.processInfo.environment["TANGO_PATCH_LAYOUT"].flatMap(PatchArranger.init)
+            ?? (runningTests ? .builtin : .elk)
+
+    /// Whether this process is a test run (an `.xctest` bundle is loaded, as `swift test`
+    /// and Xcode do for both XCTest and Swift Testing).
+    static let runningTests: Bool =
+        Bundle.allBundles.contains { $0.bundlePath.hasSuffix(".xctest") }
+            || ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
+
+    /// Above this many patches ELK is not asked: the layout runs on the main thread, and
+    /// the builtin layout's time grows far more gently with a level's size.
+    public static var elkLimit = 400
+
+    /// Loads ELK soon after the patch graph first appears, at the end of the run loop's
+    /// work, so its 1.6 MB script is not read in the middle of an agent's edit. Does
+    /// nothing when ELK is not the engine, under tests, or once loaded.
+    public static func warmUp() {
+        guard current == .elk, !runningTests, !warming else { return }
+        warming = true
+        RunLoop.main.perform(inModes: [.default]) { MainActor.assumeIsolated { ElkLayout.shared.warm() } }
+    }
+    private static var warming = false
 
     /// ELK's options for the whole graph, to try others.
     public static var elkOptions: [String: String] {
@@ -94,7 +162,10 @@ public enum PatchArranger: String, CaseIterable, Sendable {
         let placed: [NodeID: Point2]
         switch self {
         case .builtin: placed = PatchArranger.blocks(request)
-        case .elk: placed = ElkLayout.shared.layout(request) ?? PatchArranger.blocks(request)
+        case .elk:
+            placed = request.nodes.count > PatchArranger.elkLimit
+                ? PatchArranger.blocks(request)
+                : ElkLayout.shared.layout(request) ?? PatchArranger.blocks(request)
         }
         return PatchArranger.fromZero(placed, request)
     }
@@ -107,80 +178,74 @@ public enum PatchArranger: String, CaseIterable, Sendable {
             top = min(top, point.y)
         }
         let padding = request.groupPadding
-        let grouped = Set(request.groups.joined())
-        for id in placed.keys where grouped.contains(id) {
-            guard let point = placed[id] else { continue }
-            left = min(left, point.x - padding.left)
-            top = min(top, point.y - padding.top)
+        let tree = request.groupTree()
+        for (id, point) in placed {
+            let depth = Double(tree.depth(of: id))
+            guard depth > 0 else { continue }
+            left = min(left, point.x - padding.left * depth)
+            top = min(top, point.y - padding.top * depth)
         }
         guard left.isFinite, top.isFinite else { return placed }
         return placed.mapValues { Point2(x: $0.x - left, y: $0.y - top) }
     }
 
-    /// The builtin layout with groups: each group laid out in columns on its own and boxed,
-    /// then the boxes and the other patches laid out in columns together, a box taking the
-    /// place of its patches and of the cables in and out of them.
+    /// The builtin layout with groups: each group laid out in columns on its own (its inner
+    /// groups first, the same way) and boxed, then the boxes and the other patches laid out
+    /// in columns together, a box taking the place of its patches and of the cables in and
+    /// out of them.
     static func blocks(_ request: PatchLayoutRequest) -> [NodeID: Point2] {
-        let present = Set(request.nodes.map(\.id))
-        var groupOf: [NodeID: Int] = [:]
-        var groups: [[NodeID]] = []
-        for group in request.groups {
-            let members = group.filter { present.contains($0) && groupOf[$0] == nil }
-            guard !members.isEmpty else { continue }
-            for id in members { groupOf[id] = groups.count }
-            groups.append(members)
-        }
-        guard !groups.isEmpty else { return columns(request) }
+        let tree = request.groupTree()
+        guard !tree.isEmpty else { return columns(request) }
         let padding = request.groupPadding
+        let boxIDs = tree.source.map { _ in UUID() }
+        let boxIndex = Dictionary(uniqueKeysWithValues: boxIDs.enumerated().map { ($1, $0) })
 
-        // Each group as a block of its own, its patches inside the padding.
-        var inside: [[NodeID: Point2]] = []
-        var boxes: [PatchLayoutRequest.Node] = []
-        for members in groups {
-            let ids = Set(members)
-            let sub = PatchLayoutRequest(
-                nodes: request.nodes.filter { ids.contains($0.id) },
-                cables: request.cables.filter { ids.contains($0.from.node) && ids.contains($0.to.node) }
-            )
-            let placed = columns(sub)
+        // What stands for a patch among what is laid out inside `container` (nil: the top):
+        // the patch itself, or the box of the group inside `container` that holds it.
+        func stand(_ id: NodeID, in container: Int?) -> NodeID? {
+            let path = tree.path(to: tree.innermost[id])
+            guard let container else { return path.first.map { boxIDs[$0] } ?? id }
+            guard let at = path.firstIndex(of: container) else { return nil }
+            return at + 1 < path.count ? boxIDs[path[at + 1]] : id
+        }
+
+        // Every patch inside `container`, from the top left of what it holds, and its size.
+        func place(_ container: Int?) -> (positions: [NodeID: Point2], width: Double, height: Double) {
+            var items: [PatchLayoutRequest.Node] = []
+            var seen: Set<NodeID> = []
+            var inner: [NodeID: [NodeID: Point2]] = [:]
+            for node in request.nodes {
+                guard let id = stand(node.id, in: container), seen.insert(id).inserted else { continue }
+                guard let group = boxIndex[id] else { items.append(node); continue }
+                let sub = place(group)
+                inner[id] = sub.positions
+                items.append(PatchLayoutRequest.Node(
+                    id: id, width: sub.width + padding.left + padding.right, height: sub.height + padding.top + padding.bottom
+                ))
+            }
+            let cables = request.cables.compactMap { cable -> Connection? in
+                guard let from = stand(cable.from.node, in: container), let to = stand(cable.to.node, in: container),
+                      from != to else { return nil }
+                return Connection(from: PortRef(node: from, port: cable.from.port), to: PortRef(node: to, port: cable.to.port))
+            }
+            let placed = columns(PatchLayoutRequest(nodes: items, cables: cables))
+            var positions: [NodeID: Point2] = [:]
             var right = 0.0, bottom = 0.0
-            for node in sub.nodes {
-                guard let point = placed[node.id] else { continue }
-                right = max(right, point.x + node.width)
-                bottom = max(bottom, point.y + node.height)
+            for item in items {
+                guard let at = placed[item.id] else { continue }
+                right = max(right, at.x + item.width)
+                bottom = max(bottom, at.y + item.height)
+                if let held = inner[item.id] {
+                    for (id, point) in held {
+                        positions[id] = Point2(x: at.x + padding.left + point.x, y: at.y + padding.top + point.y)
+                    }
+                } else {
+                    positions[item.id] = at
+                }
             }
-            inside.append(placed.mapValues { Point2(x: $0.x + padding.left, y: $0.y + padding.top) })
-            boxes.append(PatchLayoutRequest.Node(
-                id: UUID(), width: right + padding.left + padding.right, height: bottom + padding.top + padding.bottom
-            ))
+            return (positions, right, bottom)
         }
-
-        // The boxes among the other patches, each where its first patch was in order.
-        var nodes: [PatchLayoutRequest.Node] = []
-        var added: Set<Int> = []
-        for node in request.nodes {
-            guard let group = groupOf[node.id] else { nodes.append(node); continue }
-            if added.insert(group).inserted { nodes.append(boxes[group]) }
-        }
-        func outer(_ ref: PortRef) -> PortRef {
-            groupOf[ref.node].map { PortRef(node: boxes[$0].id, port: ref.port) } ?? ref
-        }
-        let cables = request.cables.compactMap { cable -> Connection? in
-            let from = outer(cable.from), to = outer(cable.to)
-            return from.node == to.node ? nil : Connection(from: from, to: to)
-        }
-        let placed = columns(PatchLayoutRequest(nodes: nodes, cables: cables))
-
-        var positions: [NodeID: Point2] = [:]
-        for node in request.nodes {
-            if let group = groupOf[node.id] {
-                guard let box = placed[boxes[group].id], let at = inside[group][node.id] else { continue }
-                positions[node.id] = Point2(x: box.x + at.x, y: box.y + at.y)
-            } else if let at = placed[node.id] {
-                positions[node.id] = at
-            }
-        }
-        return positions
+        return place(nil).positions
     }
 
     /// Left to right in the order values flow, each column stacked in document order.
@@ -359,12 +424,16 @@ extension DocumentStore {
     /// left was and clear of the rest). The top left stays where it was, so nothing jumps.
     /// A comment goes with the patches inside it; one that holds a patch that is not moving
     /// stays, and so do its patches.
-    public func tidyPatches(inLevel container: LayerID?, only selection: Set<NodeID>? = nil, with arranger: PatchArranger = .current) {
+    /// Nil when nothing could move: every patch asked for is in a comment that also holds
+    /// patches that stay. Otherwise how many patches were laid out.
+    @discardableResult
+    public func tidyPatches(inLevel container: LayerID?, only selection: Set<NodeID>? = nil, with arranger: PatchArranger = .current) -> Int? {
         let level = document.levelGraph(of: container)
         var moving = Set(level.nodes.map(\.id))
         if let selection, moving.intersection(selection).count >= 2 { moving.formIntersection(selection) }
-        guard let plan = layout(level, moving: moving, new: [], placement: .inPlace, with: arranger) else { return }
+        guard let plan = layout(level, moving: moving, new: [], placement: .inPlace, with: arranger) else { return nil }
         apply("Tidy Patches") { plan.write(into: &$0) }
+        return plan.positions.count
     }
 
     /// The patches Patch > Tidy Patches lays out in the open level: the selected ones when
@@ -382,12 +451,15 @@ extension DocumentStore {
     /// or more of its patches are selected) as one undo step. The graph comes into view (in
     /// Agent mode it is in the summoned pane), and after a whole level it is fitted, as the
     /// level can end up a different shape; a tidied selection stays where it was, in sight.
-    public func tidyOpenLevel(with arranger: PatchArranger = .current) {
-        guard canTidyOpenLevel else { return }
+    /// False when nothing could move (each patch is in a comment that holds others that stay).
+    @discardableResult
+    public func tidyOpenLevel(with arranger: PatchArranger = .current) -> Bool {
+        guard canTidyOpenLevel else { return false }
         let selection = patchesToTidy
         let whole = selection.count == levelGraph.nodes.count
-        tidyPatches(inLevel: openView, only: whole ? nil : selection, with: arranger)
+        guard tidyPatches(inLevel: openView, only: whole ? nil : selection, with: arranger) != nil else { return false }
         if whole { showAllPatches() } else { bringGraphIntoView() }
+        return true
     }
 
     /// Where a laid-out block goes.
@@ -438,19 +510,21 @@ extension DocumentStore {
     /// as groups, and says where everything goes. Nil when nothing moves.
     ///
     /// A comment that holds a patch that stays stays too, with all it holds: moving part of
-    /// it would leave its box round patches that are no longer together. A patch in several
-    /// comments (nested ones) is grouped with the smallest; each comment is then fitted round
-    /// everything it held, so an outer one may come out covering more than before. A comment
-    /// that holds nothing stays where it is; the block keeps clear of it only when it goes
-    /// below what stays.
+    /// it would leave its box round patches that are no longer together. A comment inside
+    /// another is laid out inside it, as a group of its own, and fitted first: the outer one
+    /// is then fitted round its own patches and the inner comments' boxes. A comment that
+    /// holds nothing stays where it is; the block keeps clear of it only when it goes below
+    /// what stays. Patches in `new` never belong to a comment that was there: they were
+    /// dropped at a free spot, which may be inside one, and are laid out with the rest.
     func layout(_ level: Graph, moving wanted: Set<NodeID>, new: Set<NodeID>, placement: Placement, with arranger: PatchArranger) -> LevelLayout? {
         var frames: [(NodeID, CGRect)] = []
         for node in level.nodes { frames.append((node.id, PatchLayout(node: node, ports: visiblePorts(for: node)).frame)) }
         let frame = Dictionary(frames, uniquingKeysWith: { a, _ in a })
         var moving = wanted.intersection(frame.keys)
 
-        // What each comment held before anything moved.
-        let held = commentContents(level.comments, frames: frames)
+        // What each comment held before anything moved; the patches just added are not yet
+        // in any.
+        let held = commentContents(level.comments, frames: frames.filter { !new.contains($0.0) })
         var changed = true
         while changed {
             changed = false
@@ -461,20 +535,17 @@ extension DocumentStore {
             }
         }
         guard !moving.isEmpty else { return nil }
-        let carried = held.filter { !$0.nodes.isEmpty && moving.isSuperset(of: $0.nodes) }
-        // Each patch with the smallest comment round it.
-        var smallest: [NodeID: (area: Double, index: Int)] = [:]
-        for (index, entry) in carried.enumerated() {
-            let area = entry.comment.size.width * entry.comment.size.height
-            for id in entry.nodes where area < smallest[id]?.area ?? .infinity { smallest[id] = (area, index) }
+        // Outer comments first, as the request wants them: more patches, then a bigger box.
+        let carried = held.filter { !$0.nodes.isEmpty && moving.isSuperset(of: $0.nodes) }.sorted {
+            $0.nodes.count != $1.nodes.count
+                ? $0.nodes.count > $1.nodes.count
+                : $0.comment.size.width * $0.comment.size.height > $1.comment.size.width * $1.comment.size.height
         }
-        let groups = carried.indices.map { index in
-            level.nodes.map(\.id).filter { smallest[$0]?.index == index }
-        }.filter { !$0.isEmpty }
 
         let nodes = level.nodes.filter { moving.contains($0.id) }
         var request = layoutRequest(for: nodes)
-        request.groups = groups
+        request.groups = carried.map(\.nodes)
+        let tree = request.groupTree()
         let placed = arranger.positions(for: request)
         var relative: [NodeID: CGRect] = [:]
         for node in nodes {
@@ -482,8 +553,7 @@ extension DocumentStore {
             let at = PatchGrid.snap(placed[node.id] ?? Point2(x: 0, y: 0))
             relative[node.id] = CGRect(x: at.x, y: at.y, width: Double(size.width), height: Double(size.height))
         }
-        func box(round ids: [NodeID], in frames: [NodeID: CGRect]) -> CGRect? {
-            let rects = ids.compactMap { frames[$0] }
+        func box(round rects: [CGRect]) -> CGRect? {
             guard let first = rects.first else { return nil }
             let bounds = rects.dropFirst().reduce(first) { $0.union($1) }
             let margin = PatchLayoutRequest.Padding.comment
@@ -492,7 +562,21 @@ extension DocumentStore {
                 width: bounds.width + margin.left + margin.right, height: bounds.height + margin.top + margin.bottom
             )
         }
-        let boxes = carried.compactMap { entry in box(round: entry.nodes, in: relative).map { (entry.comment.id, $0) } }
+        // Inner comments first (a group's inner ones come after it in the tree), then each
+        // outer one round its patches and the boxes inside it, so no two titles meet.
+        var fitted: [Int: CGRect] = [:]
+        for group in tree.source.indices.reversed() {
+            let inner = tree.parent.indices.filter { tree.parent[$0] == group }.compactMap { fitted[$0] }
+            fitted[group] = box(round: carried[tree.source[group]].nodes.compactMap { relative[$0] } + inner)
+        }
+        var boxes: [(UUID, CGRect)] = []
+        for (index, entry) in carried.enumerated() {
+            // A comment that overlaps another without being inside it was not a group; it
+            // is fitted round its own patches.
+            let rect = tree.source.firstIndex(of: index).flatMap { fitted[$0] }
+                ?? box(round: entry.nodes.compactMap { relative[$0] })
+            if let rect { boxes.append((entry.comment.id, rect)) }
+        }
         let items = Array(relative.values) + boxes.map(\.1)
         guard let firstItem = items.first else { return nil }
         let block = items.dropFirst().reduce(firstItem) { $0.union($1) }
@@ -523,8 +607,11 @@ extension DocumentStore {
         // the next, and a block laid out from it would land in one heap. Back to the start.
         if abs(origin.x) > 1e9 || abs(origin.y) > 1e9 { origin = CGPoint(x: 60, y: 60) }
 
-        // Down, past anything that stays and is in the way.
-        for _ in 0...obstacles.count {
+        // Down, past anything that stays and is in the way. One round moves the block just
+        // far enough for what overlaps now, and that can bring another of its items onto the
+        // same obstacle, so it goes on until nothing does. A pair once cleared cannot meet
+        // again (the block only goes down), so this ends; the cap is only a backstop.
+        for _ in 0...(obstacles.count * items.count) {
             let dx = origin.x - block.minX, dy = origin.y - block.minY
             var down: CGFloat = 0
             for item in items {

@@ -48,7 +48,7 @@ let package = Package(
             name: "PaperEditor",
             dependencies: ["PaperModel", "PaperEngine", "PaperGallery", "PaperRender", "PaperHost", "PaperLink"],
             // The assistant's Node program, installed in Application Support on first use.
-            // And elkjs, a layout engine being tried for the patches agents add (`ElkLayout`).
+            // And elkjs, the engine that lays out patches agents add and Tidy (`ElkLayout`).
             resources: [.copy("Assistant"), .copy("Elk")],
             swiftSettings: [.defaultIsolation(MainActor.self)]
         ),

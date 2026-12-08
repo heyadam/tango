@@ -42,6 +42,7 @@ final class ElkLayout {
 
     private var context: JSContext?
     private var unusable = false
+    private var requests = 0
 
     // ELK's bundle looks for a global object by these names, and its stand-in for a Web
     // Worker answers through setTimeout: JavaScriptCore alone has neither. Timers are kept
@@ -55,11 +56,15 @@ final class ElkLayout {
     private static let driver = """
     var __elk = new ELK();
     var __out = null;
-    function __start(json) {
+    // Each layout carries an id, and only its own answer is kept: one that gave up can
+    // still settle during a later pump, and its patches would be read as the new ones.
+    var __request = 0;
+    function __start(json, id) {
         __out = null;
+        __request = id;
         __elk.layout(JSON.parse(json)).then(
-            function (graph) { __out = JSON.stringify({ nodes: __flat(graph.children || [], 0, 0, []) }); },
-            function (error) { __out = JSON.stringify({ error: String((error && error.message) || error) }); });
+            function (graph) { if (__request === id) { __out = JSON.stringify({ id: id, nodes: __flat(graph.children || [], 0, 0, []) }); } },
+            function (error) { if (__request === id) { __out = JSON.stringify({ id: id, error: String((error && error.message) || error) }); } });
     }
     // A group's patches come back relative to the group: these are made absolute.
     function __flat(nodes, dx, dy, into) {
@@ -99,6 +104,9 @@ final class ElkLayout {
         return made
     }
 
+    /// Loads ELK now if it is not yet.
+    func warm() { _ = loaded() }
+
     /// A place for every patch, or nil when ELK could not be loaded or gave no answer.
     func layout(_ request: PatchLayoutRequest) -> [NodeID: Point2]? {
         guard !request.nodes.isEmpty else { return [:] }
@@ -127,40 +135,49 @@ final class ElkLayout {
                 "layoutOptions": ["elk.portConstraints": "FIXED_POS"],
             ]
         }
-        // A group is a node of its own with its patches inside, where its first patch is in
-        // order; its padding is the room a comment keeps round what it holds.
-        var groupOf: [NodeID: Int] = [:]
-        for (index, group) in request.groups.enumerated() {
-            for id in group where groupOf[id] == nil { groupOf[id] = index }
-        }
+        // A group is a node of its own with its patches (and inner groups) inside, where its
+        // first patch is in order; its padding is the room a comment keeps round what it holds.
+        let tree = request.groupTree()
         let padding = request.groupPadding
         let boxOptions = ["elk.padding": "[top=\(padding.top),left=\(padding.left),bottom=\(padding.bottom),right=\(padding.right)]"]
-        var children: [[String: Any]] = []
-        var boxes: [Int: Int] = [:]
-        for (index, node) in request.nodes.enumerated() {
-            let made = patch(index, node)
-            guard let group = groupOf[node.id] else { children.append(made); continue }
-            if let at = boxes[group] {
-                var box = children[at]
-                box["children"] = (box["children"] as? [[String: Any]] ?? []) + [made]
-                children[at] = box
-            } else {
-                boxes[group] = children.count
-                children.append(["id": "g\(group)", "layoutOptions": boxOptions, "children": [made]])
+        var made: [NodeID: [String: Any]] = [:]
+        for (index, node) in request.nodes.enumerated() { made[node.id] = patch(index, node) }
+        func children(of container: Int?) -> [[String: Any]] {
+            var out: [[String: Any]] = []
+            var seen: Set<Int> = []
+            for node in request.nodes {
+                let path = tree.path(to: tree.innermost[node.id])
+                let next: Int?
+                if let container {
+                    guard let at = path.firstIndex(of: container) else { continue }
+                    next = at + 1 < path.count ? path[at + 1] : nil
+                } else {
+                    next = path.first
+                }
+                if let group = next {
+                    guard seen.insert(group).inserted else { continue }
+                    out.append(["id": "g\(group)", "layoutOptions": boxOptions, "children": children(of: group)])
+                } else if let patch = made[node.id] {
+                    out.append(patch)
+                }
             }
+            return out
         }
+        let children = children(of: nil)
         let edges: [[String: Any]] = request.cables.enumerated().compactMap { index, cable in
             guard let from = outputs[cable.from], let to = inputs[cable.to] else { return nil }
             return ["id": "e\(index)", "sources": [from], "targets": [to]]
         }
         var options = ElkLayout.options
         // Cables between groups are then laid out with the rest, not group by group.
-        if !boxes.isEmpty { options["elk.hierarchyHandling"] = options["elk.hierarchyHandling"] ?? "INCLUDE_CHILDREN" }
+        if !tree.isEmpty { options["elk.hierarchyHandling"] = options["elk.hierarchyHandling"] ?? "INCLUDE_CHILDREN" }
         let graph: [String: Any] = ["id": "root", "layoutOptions": options, "children": children, "edges": edges]
         guard let data = try? JSONSerialization.data(withJSONObject: graph),
               let json = String(data: data, encoding: .utf8) else { return nil }
 
-        context.objectForKeyedSubscript("__start")?.call(withArguments: [json])
+        requests += 1
+        let id = requests
+        context.objectForKeyedSubscript("__start")?.call(withArguments: [json, id])
         // Each return to Swift lets the promises that are ready run; each pump runs the
         // timers they left. A layout takes two or three rounds.
         var answer: String?
@@ -172,6 +189,10 @@ final class ElkLayout {
         lastSeconds = (ContinuousClock.now - start) / .seconds(1)
         guard let answer, let reply = try? JSONSerialization.jsonObject(with: Data(answer.utf8)) as? [String: Any] else {
             lastError = lastError ?? "ELK gave no answer"
+            return nil
+        }
+        guard (reply["id"] as? NSNumber)?.intValue == id else {
+            lastError = "ELK answered another layout"
             return nil
         }
         guard let nodes = reply["nodes"] as? [[String: Any]] else {

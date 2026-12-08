@@ -208,9 +208,10 @@ import PaperRender
         #expect((laidOut.max() ?? 0) - (laidOut.min() ?? 0) < 4 * PatchGrid.nodeWidth)
         // Only the agent's own placing may overlap: it put the value on the screen's patch.
         let frames = nodes.map { PatchLayout(node: $0, ports: store.visiblePorts(for: $0)).frame }
-        let laidOutFrames = zip(nodes, frames).filter { $0.0.kind != "value" && $0.0.kind != PatchKind.view }.map(\.1)
-        for a in laidOutFrames {
-            for b in frames where b != a { #expect(!a.insetBy(dx: 1, dy: 1).intersects(b)) }
+        // By index, not by frame: two patches of one size on one spot have equal frames.
+        let arranged = nodes.indices.filter { nodes[$0].kind != "value" && nodes[$0].kind != PatchKind.view }
+        for i in arranged {
+            for j in frames.indices where j != i { #expect(!frames[i].insetBy(dx: 1, dy: 1).intersects(frames[j])) }
         }
     }
 

@@ -1034,7 +1034,7 @@ struct EditorCommands: Commands {
                 .disabled(selectedShader == nil)
             Divider()
             // Control-Option-T is Figma's Tidy Up; nothing else here has Control.
-            Button(tidyCommandTitle) { store?.tidyOpenLevel() }
+            Button(tidyCommandTitle) { if store?.tidyOpenLevel() == false { NSSound.beep() } }
                 .keyboardShortcut("t", modifiers: [.control, .option])
                 .disabled(store?.canTidyOpenLevel != true)
                 .help("Lay out the selected patches, or every patch in the level the graph shows")

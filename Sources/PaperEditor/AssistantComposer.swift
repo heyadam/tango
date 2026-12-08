@@ -512,7 +512,6 @@ struct AssistantComposer: View {
         session.model == .standard ? (session.answeringModel ?? "Default") : session.model.title
     }
 
-    /// A menu's label in the composer: interactive pill with dim words and a crisp chevron.
     /// Where an agent's new patches go: a choice kept for every chat and window.
     private var layoutMenu: some View {
         Menu {
@@ -536,6 +535,7 @@ struct AssistantComposer: View {
         .help("Where an agent puts the patches it adds: \(layoutScope.title.lowercased())")
     }
 
+    /// A menu's label in the composer: interactive pill with dim words and a crisp chevron.
     private func menuLabel(_ title: String) -> some View {
         AssistantMenuPill {
             HStack(spacing: 3) {

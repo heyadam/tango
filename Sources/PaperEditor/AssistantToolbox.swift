@@ -793,7 +793,9 @@ public struct AssistantToolbox {
         }
         guard let given = request.patches else {
             let level = request.inside ?? nil
-            store.tidyPatches(inLevel: level)
+            guard store.tidyPatches(inLevel: level) != nil else {
+                throw Problem("Nothing \(place(level)) could move: every patch there is in a comment that also holds patches that stay.")
+            }
             return "the patches \(place(level))"
         }
         var levelOf: [NodeID: LayerID?] = [:]
@@ -807,7 +809,9 @@ public struct AssistantToolbox {
             throw Problem("Those patches are in different levels. Tidy each level's patches in a step of its own.")
         }
         if let inside = request.inside, inside != level { throw Problem("Those patches are not \(place(inside)).") }
-        store.tidyPatches(inLevel: level, only: Set(present))
+        guard store.tidyPatches(inLevel: level, only: Set(present)) != nil else {
+            throw Problem("None of those patches could move: each is in a comment that also holds patches that are not being tidied. Tidy the comment's patches together.")
+        }
         return "\(present.count) patches \(place(level))"
     }
 
