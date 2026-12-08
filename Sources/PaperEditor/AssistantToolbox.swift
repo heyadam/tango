@@ -565,7 +565,7 @@ public struct AssistantToolbox {
         let size = document.screen.value(.size).sizeValue
         let onScreen = start.flatMap { store.document.layer($0)?.name }.map { " on the screen \($0)" } ?? ""
         var text = "The prototype, \(Value.format(size.width)) × \(Value.format(size.height)) points, started fresh\(onScreen): "
-            + told.joined(separator: "; ") + ". One pixel is one point. At most 30 s are run. Network requests and AI calls are not sent, so a Network Request or AI patch (Generate Text, Generate Image, Speak, Transcribe) stays loading; they run only in the person's Viewer, with their own API keys."
+            + told.joined(separator: "; ") + ". One pixel is one point. At most 30 s are run. Network requests and AI calls are not sent, so a Network Request or AI patch (Generate Text, Generate Image, Speak, Transcribe) stays loading; they run only in the person's Viewer, with their own API keys. Nor is a WebSocket opened, so it stays connecting."
         if let resolvedFrames { text += "\nFrames: " + Self.json(resolvedFrames) }
         return AssistantToolResult(text: text, images: pictures, summary: "Used the prototype and looked")
     }
