@@ -197,9 +197,22 @@ import PaperRender
         let result = edit(store, operations)
         #expect(result.errors.isEmpty)
         for node in store.document.graph.nodes { #expect(node.position == PatchGrid.snap(node.position)) }
-        let columns = Set(store.document.graph.nodes.filter { $0.kind != "value" }.map(\.position.x))
-        // The counter loop takes two columns, not eleven.
-        #expect(columns.count == 2)
+        // The patch given a place keeps it (on the grid).
+        #expect(store.document.graph.nodes.first { $0.kind == "value" }?.position == Point2(x: 96, y: 60))
+        // The counter loop reads left to right and the patches are not strung out in a row
+        // of eleven, nor on top of each other.
+        let nodes = store.document.graph.nodes
+        func x(_ kind: String) -> Double { nodes.first { $0.kind == kind }?.position.x ?? -1 }
+        #expect(x("add") < x("delay"))
+        let laidOut = nodes.filter { $0.kind != "value" }.map(\.position.x)
+        #expect((laidOut.max() ?? 0) - (laidOut.min() ?? 0) < 4 * PatchGrid.nodeWidth)
+        // Only the agent's own placing may overlap: it put the value on the screen's patch.
+        let frames = nodes.map { PatchLayout(node: $0, ports: store.visiblePorts(for: $0)).frame }
+        // By index, not by frame: two patches of one size on one spot have equal frames.
+        let arranged = nodes.indices.filter { nodes[$0].kind != "value" && nodes[$0].kind != PatchKind.view }
+        for i in arranged {
+            for j in frames.indices where j != i { #expect(!frames[i].insetBy(dx: 1, dy: 1).intersects(frames[j])) }
+        }
     }
 
     @Test func aBroadcastStaysOutsideANewComponentSoItsListenersStillHear() throws {

@@ -605,6 +605,12 @@ public struct AssistantToolbox {
         /// Patches whose level was given with `inside`.
         var homed: Set<NodeID> = []
         var comments: [(text: String, nodes: Set<NodeID>)] = []
+        /// Tidies asked for, done at the end, once the batch's patches are in their levels
+        /// and laid out: the step that asked, the level given with `inside` (nil when none
+        /// was, `.some(nil)` for the screen's), and the patches (nil for the whole level).
+        var tidies: [(index: Int, inside: LayerID??, patches: [NodeID]?)] = []
+        /// The step being performed.
+        var index = 0
         var newLayers: Set<LayerID> = []
         /// The screen this batch last added or put something on through a command that
         /// places it (a screen, a component, a template, a group, a touch patch): where a view
@@ -650,6 +656,7 @@ public struct AssistantToolbox {
         // components, and one from an extension's shelf copies pictures into the assets.
         let before = store.snapshot
         let screen = live.batch.screen
+        live.batch.index = index
         do {
             try perform(operation, live.batch)
             // Code cabled into a shader view declares inputs of its own; settleArrivingShaderCode
@@ -700,7 +707,8 @@ public struct AssistantToolbox {
     /// Lays out what a batch added and says what it did, as the answer to the model.
     public func finishEdit(_ live: LiveEdit) -> AssistantToolResult {
         let batch = live.batch, before = live.before, existingNodes = live.existingNodes
-        let errors = live.errors, operations = live.operations
+        var errors = live.errors
+        let operations = live.operations
         // Refs outlive the batch, so the next one can name what this one made.
         store.agentRefs.layers.merge(batch.layers) { $1 }
         store.agentRefs.nodes.merge(batch.nodes) { $1 }
@@ -718,9 +726,23 @@ public struct AssistantToolbox {
             // A new patch is kept in the level of the views it works on, unless it was told where.
             let unhomed = Set(graph.patches.filter { $0.layerID == nil }.map(\.id)).subtracting(existingNodes).subtracting(batch.homed)
             if !unhomed.isEmpty { store.apply("Place Patches") { $0.settleHomes(only: unhomed) } }
-            arrange(added.subtracting(batch.placed))
+            store.arrangeAdded(added.subtracting(batch.placed), keeping: batch.placed)
             for comment in batch.comments {
                 store.addComment(at: store.freePatchPosition(), text: comment.text, around: comment.nodes)
+            }
+        }
+        // A tidy goes last: after the new patches have their levels and places, so it takes
+        // them in and nothing places them again after it; and after the batch's comments are
+        // drawn, so it keeps each comment's patches together, as it does the older ones', and
+        // fits every box round its patches again.
+        var tidied: [String] = []
+        for request in batch.tidies {
+            do {
+                tidied.append(try tidy(request))
+            } catch let problem as Problem {
+                errors.append(["index": request.index, "op": "tidy_patches", "error": problem.message])
+            } catch {
+                errors.append(["index": request.index, "op": "tidy_patches", "error": "\(error)"])
             }
         }
 
@@ -743,15 +765,54 @@ public struct AssistantToolbox {
         var summary = parts.isEmpty
             ? (after == before ? "Changed nothing" : "Edited the document")
             : "Added " + ListFormatter.localizedString(byJoining: parts)
+        if !tidied.isEmpty {
+            let what = ListFormatter.localizedString(byJoining: tidied)
+            summary = parts.isEmpty ? "Tidied " + what : summary + " and tidied " + what
+        }
         if !errors.isEmpty { summary += " (\(errors.count) of \(operations.count) steps failed)" }
 
         var answer: [String: Any] = ["applied": operations.count - errors.count, "created": batch.created]
         if !errors.isEmpty { answer["errors"] = errors }
+        if !tidied.isEmpty { answer["tidied"] = tidied }
         let warnings = staticWarnings(after: after, addedLayers: Set(addedLayers), addedNodes: Set(addedNodes))
         if !warnings.isEmpty { answer["warnings"] = warnings }
         return AssistantToolResult(
             text: Self.json(answer), isError: errors.count == operations.count, summary: summary
         )
+    }
+
+    /// Does a `tidy_patches` step and says what it tidied. The level and the patches are
+    /// looked at again here: the batch may have homed, moved or deleted them since.
+    private func tidy(_ request: (index: Int, inside: LayerID??, patches: [NodeID]?)) throws -> String {
+        let levels = store.patchLevels
+        if case .some(.some(let id)) = request.inside, !levels.contains(id) {
+            throw Problem("The view to tidy inside was deleted.")
+        }
+        func place(_ level: LayerID?) -> String {
+            level.flatMap { store.document.layer($0)?.name }.map { "inside \($0)" } ?? "in the screen's level"
+        }
+        guard let given = request.patches else {
+            let level = request.inside ?? nil
+            guard store.tidyPatches(inLevel: level) != nil else {
+                throw Problem("Nothing \(place(level)) could move: every patch there is in a comment that also holds patches that stay.")
+            }
+            return "the patches \(place(level))"
+        }
+        var levelOf: [NodeID: LayerID?] = [:]
+        for level in levels {
+            for node in store.document.levelGraph(of: level).nodes { levelOf[node.id] = level }
+        }
+        let present = given.filter { levelOf[$0] != nil }
+        guard present.count >= 2 else { throw Problem("Fewer than two of those patches are left to tidy.") }
+        let found = Set(present.compactMap { levelOf[$0] })
+        guard found.count == 1, let level = found.first else {
+            throw Problem("Those patches are in different levels. Tidy each level's patches in a step of its own.")
+        }
+        if let inside = request.inside, inside != level { throw Problem("Those patches are not \(place(inside)).") }
+        guard store.tidyPatches(inLevel: level, only: Set(present)) != nil else {
+            throw Problem("None of those patches could move: each is in a comment that also holds patches that are not being tidied. Tidy the comment's patches together.")
+        }
+        return "\(present.count) patches \(place(level))"
     }
 
     /// Lightweight, zero-round-trip post-edit checks for common mistakes (unknown Lucide/Material
@@ -1593,6 +1654,27 @@ public struct AssistantToolbox {
             let nodes = try (operation["patches"] as? [Any] ?? []).map { try nodeID($0, batch) }
             batch.comments.append((try text(operation, "text"), Set(nodes)))
 
+        case "tidy_patches":
+            // Checked now so a bad name fails at its own step; done in finishEdit, when the
+            // batch's new patches have their levels and places.
+            var inside: LayerID??
+            if let given = operation["inside"] {
+                let id = try layerID(given, batch)
+                guard store.document.layer(id)?.kind.canHaveChildren == true else {
+                    throw Problem("Only the screen, a view, a stack or a grid has a level of patches to tidy.")
+                }
+                inside = .some(id == store.document.screen.id ? nil : id)
+            }
+            var patches: [NodeID]?
+            if let given = operation["patches"] {
+                guard let list = given as? [Any] else { throw Problem("\"patches\" is a list of patches.") }
+                var ids: [NodeID] = []
+                for item in list { let id = try nodeID(item, batch); if !ids.contains(id) { ids.append(id) } }
+                guard ids.count >= 2 else { throw Problem("Give two or more patches to tidy, or leave out \"patches\" to tidy the whole level.") }
+                patches = ids
+            }
+            batch.tidies.append((batch.index, inside, patches))
+
         case "duplicate_view":
             let id = try layerID(operation["view"], batch)
             guard id != store.document.screen.id else { throw Problem("The root screen cannot be duplicated.") }
@@ -1643,11 +1725,12 @@ public struct AssistantToolbox {
                 let names = store.fullDocument.components.map(\.name).joined(separator: ", ")
                 throw Problem("No component \"\(wanted)\" in this document. Components: \(names.isEmpty ? "none" : names).")
             }
-            store.enterComponent(definition.id)
+            // At the component's top, as the agent was told: not where the person last left it.
+            store.enterComponent(definition.id, restoring: false)
 
         case "exit_component":
             guard store.scope != nil else { throw Problem("Not currently editing inside a component.") }
-            store.exitComponent()
+            store.exitComponent(restoring: false)
 
         case "set_device":
             guard store.scope == nil else { throw Problem("Cannot change device size while editing inside a component.") }
@@ -2026,75 +2109,5 @@ public struct AssistantToolbox {
             throw Problem("\(store.title(for: patch)) can be: \(definition.genericTypes.map(\.rawValue).joined(separator: ", ")).")
         }
         store.setValueType(type, node: id)
-    }
-
-    // MARK: Arranging
-
-    /// Lays new patches out left to right in the order values flow, below what was there.
-    /// Lays out new patches level by level: each level of the graph is its own space, so
-    /// what was added to one goes below what that level already had.
-    private func arrange(_ added: Set<NodeID>) {
-        guard !added.isEmpty else { return }
-        let document = store.document
-        let containers: [LayerID?] = [nil] + document.screen.flattened
-            .filter { $0.id != document.screen.id && $0.kind.canHaveChildren }.map { Optional($0.id) }
-        for container in containers {
-            let level = document.levelGraph(of: container).nodes
-            let mine = added.intersection(level.map(\.id))
-            guard !mine.isEmpty else { continue }
-            let before = level.filter { !mine.contains($0.id) }
-            var origin = Point2(x: 60, y: 60)
-            if !before.isEmpty {
-                let bottom = before.map { $0.position.y + PatchLayout(node: $0, ports: store.visiblePorts(for: $0)).size.height }.max() ?? 60
-                origin = PatchGrid.snap(Point2(x: before.map(\.position.x).min() ?? 60, y: bottom + 24))
-            }
-            arrange(mine, from: origin)
-        }
-    }
-
-    private func arrange(_ added: Set<NodeID>, from origin: Point2) {
-        guard !added.isEmpty else { return }
-        let graph = store.document.graph
-        // A cable that closes a loop (a counter feeding itself) says nothing about left and
-        // right, and following it would push everything off to the far right.
-        var back: Set<Connection> = []
-        var done: Set<NodeID> = []
-        var onPath: Set<NodeID> = []
-        func walk(_ id: NodeID) {
-            guard !done.contains(id) else { return }
-            onPath.insert(id)
-            for cable in graph.connections where cable.from.node == id && added.contains(cable.to.node) {
-                if onPath.contains(cable.to.node) { back.insert(cable) } else { walk(cable.to.node) }
-            }
-            onPath.remove(id)
-            done.insert(id)
-        }
-        for node in graph.nodes where added.contains(node.id) { walk(node.id) }
-
-        var depth: [NodeID: Int] = [:]
-        for _ in 0..<added.count {
-            var changed = false
-            for cable in graph.connections
-            where added.contains(cable.from.node) && added.contains(cable.to.node) && !back.contains(cable) {
-                let wanted = min((depth[cable.from.node] ?? 0) + 1, added.count)
-                if wanted > (depth[cable.to.node] ?? 0) {
-                    depth[cable.to.node] = wanted
-                    changed = true
-                }
-            }
-            if !changed { break }
-        }
-        var positions: [NodeID: Point2] = [:]
-        var columns: [Int: Double] = [:]
-        // Document order keeps related patches together within a column.
-        for node in graph.nodes where added.contains(node.id) {
-            let column = depth[node.id] ?? 0
-            let top = columns[column] ?? origin.y
-            positions[node.id] = Point2(x: origin.x + Double(column) * 264, y: top)
-            columns[column] = top + PatchLayout(node: node, ports: store.visiblePorts(for: node)).size.height + 24
-        }
-        store.apply("Arrange Patches") { document in
-            for (id, position) in positions { document.graph.update(id) { $0.position = position } }
-        }
     }
 }

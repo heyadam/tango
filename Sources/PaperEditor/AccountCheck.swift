@@ -83,7 +83,8 @@ enum AccountCheck: Equatable, Sendable {
     // MARK: Asking
 
     /// Asks a provider's program whether it can answer on its account.
-    static func check(_ provider: AssistantProvider, probes: AccountProbes = .live) async -> AccountCheck {
+    static func check(_ provider: AssistantProvider, probes: AccountProbes? = nil) async -> AccountCheck {
+        let probes = probes ?? AccountProbes.active
         switch provider {
         case .claude:
             // The agent runs Claude Code through Node, signed in or not.
@@ -148,6 +149,11 @@ struct AccountProbes {
     var findProgram: (String) async -> URL?
     var codexStatus: (URL) async -> (output: Data, exitCode: Int32)?
     var antigravity: () async -> AccountCheck
+
+    /// Used in place of `live` when set (e.g. headless previews), so previews never spawn
+    /// `claude`, `codex`, or `agy` subprocesses. Mirrors `DeviceLink.replacement`.
+    static var replacement: AccountProbes?
+    static var active: AccountProbes { replacement ?? live }
 
     static var live: AccountProbes {
         AccountProbes(

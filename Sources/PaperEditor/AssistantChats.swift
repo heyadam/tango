@@ -15,14 +15,43 @@ public final class AssistantChats {
 
     @ObservationIgnored private let make: (AssistantSession.Model, AssistantSession?) -> AssistantSession
 
+    /// What every chat, made now or later, reports to: an answer that ended or a question
+    /// asked (`AssistantSession.onTurnEnded`), and a message going out.
+    final class Hooks {
+        var turnEnded: ((AssistantSession, AssistantSession.TurnEnd) -> Void)?
+        var turnStarted: ((AssistantSession) -> Void)?
+        /// A chat was shown, or deleted: what notified about it may be read.
+        var selected: ((AssistantSession.ID) -> Void)?
+        var deleted: ((AssistantSession.ID) -> Void)?
+    }
+    @ObservationIgnored let hooks = Hooks()
+
+    /// Called when any chat's answer ends without the person stopping it, or asks them
+    /// something. `AssistantNotifier` posts a notification from it while the window is away.
+    public var onTurnEnded: ((AssistantSession, AssistantSession.TurnEnd) -> Void)? {
+        get { hooks.turnEnded }
+        set { hooks.turnEnded = newValue }
+    }
+    public var onTurnStarted: ((AssistantSession) -> Void)? {
+        get { hooks.turnStarted }
+        set { hooks.turnStarted = newValue }
+    }
+
     /// `make` builds a chat with a model, set as another chat is (its thinking level, whether
     /// it answers fast); tests give it a fake transport.
     public init(
         store: DocumentStore, model: AssistantSession.Model = .standard, fast: Bool = false, agents: Bool = false,
         makeTransport: (() -> AssistantTransport)? = nil
     ) {
+        let hooks = hooks
         let make: (AssistantSession.Model, AssistantSession?) -> AssistantSession = { model, like in
             let session = AssistantSession(store: store, model: model, makeTransport: makeTransport)
+            session.onTurnEnded = { [weak session] end in
+                if let session { hooks.turnEnded?(session, end) }
+            }
+            session.onTurnStarted = { [weak session] in
+                if let session { hooks.turnStarted?(session) }
+            }
             session.effort = like?.effort ?? .standard
             session.fast = like?.fast ?? fast
             session.agents = like?.agents ?? agents
@@ -63,6 +92,7 @@ public final class AssistantChats {
         seenAnswers[currentID] = current.finishedAnswers
         currentID = id
         seenAnswers[id] = current.finishedAnswers
+        hooks.selected?(id)
     }
 
     /// Whether any chat (other than the shown one, or any chat when viewing Views) has an unseen answer.
@@ -86,6 +116,7 @@ public final class AssistantChats {
         closing.newChat()
         chats.remove(at: index)
         seenAnswers[id] = nil
+        hooks.deleted?(id)
         if chats.isEmpty {
             let made = make(closing.model, closing)
             chats = [made]

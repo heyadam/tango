@@ -219,14 +219,16 @@ extension DocumentStore {
         setLiteral(.text(style.rawValue), node: id, port: "style")
     }
 
-    /// A free place for a patch in a level of the graph: under everything that is there.
+    /// A free place for a patch in a level of the graph: under everything that is there,
+    /// its comments' boxes included, so a new patch never lands inside a comment.
     func freeSpot(inLevel level: LayerID?) -> Point2 {
-        let nodes = document.levelGraph(of: level).nodes
-        guard !nodes.isEmpty else { return Point2(x: 60, y: 60) }
-        let left = nodes.map(\.position.x).min() ?? 60
-        let bottom = nodes.map { node in
+        let graph = document.levelGraph(of: level)
+        let nodes = graph.nodes
+        guard !nodes.isEmpty || !graph.comments.isEmpty else { return Point2(x: 60, y: 60) }
+        let left = (nodes.map(\.position.x) + graph.comments.map(\.origin.x)).min() ?? 60
+        let bottom = (nodes.map { node in
             node.position.y + PatchLayout(node: node, ports: visiblePorts(for: node)).size.height
-        }.max() ?? 60
+        } + graph.comments.map { $0.origin.y + $0.size.height }).max() ?? 60
         return PatchGrid.snap(Point2(x: left, y: bottom + 24))
     }
 }

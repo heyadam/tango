@@ -185,6 +185,20 @@ public final class DocumentStore {
         didSet { syncRuntimeScope() }
     }
 
+    struct PatchLocation: Hashable {
+        let component: ComponentID?
+        let level: LayerID?
+    }
+
+    struct PatchViewport {
+        let center: CGPoint
+        let zoom: CGFloat
+    }
+
+    var patchLocation: PatchLocation { PatchLocation(component: scope, level: openView) }
+    @ObservationIgnored var patchViewports: [PatchLocation: PatchViewport] = [:]
+    @ObservationIgnored private var componentNavigation: [ComponentID?: (level: LayerID?, selection: Set<NodeID>)] = [:]
+
     /// The component whose inside is being edited, if any.
     public var scope: ComponentID? { scopePath.last }
 
@@ -274,7 +288,7 @@ public final class DocumentStore {
         // What is selected stays selected if it is still in sight.
         let shown = Set(levelGraph.nodes.map(\.id))
         if !selectedNodes.isSubset(of: shown) { selectedNodes.formIntersection(shown) }
-        fitRequest += 1
+        patchFocusIsLatest = false
     }
 
     /// Goes back out to the view the open one is in.
@@ -617,6 +631,12 @@ public final class DocumentStore {
     /// Where Copy, Cut and Paste go: the system's, or a private one in tests, so running
     /// them never replaces what the person copied.
     @ObservationIgnored public var pasteboard: NSPasteboard = .general
+    /// Set while Agents mode's chat is in this window: attaches the pictures on the
+    /// pasteboard to the chat and says whether there were any. In Agents mode a picture
+    /// pasted anywhere in the window goes to the chat, Edit > Paste in the graph included.
+    @ObservationIgnored public var pastesPicturesIntoChat: (() -> Bool)?
+    /// Undos waiting for the open transaction to register its step (`registerUndoWithStep`).
+    @ObservationIgnored private var afterTransactionUndo: [() -> Void] = []
     @ObservationIgnored private var interactiveBase: Document?
     /// Whether the change under way already has its undo step: one that ends "soon" registers
     /// it at its first step, so the document is edited at once (closing it asks to save) and
@@ -793,37 +813,39 @@ public final class DocumentStore {
         runtime.inspectionMap = { $0 == root ? instance : ComponentExpansion.derive(instance, $0) }
     }
 
-    /// Starts editing the inside of a component.
-    public func enterComponent(_ id: ComponentID) {
-        guard fullDocument.component(id) != nil, !scopePath.contains(id) else { return }
-        selectedLayers = []
-        selectedNodes = []
-        openView = nil
-        scopePath.append(id)
-        fitRequest += 1
+    /// Starts editing the inside of a component. `restoring` returns to the level and
+    /// selection it was last left with in this document session; without it (the assistant,
+    /// which adds where the editor is) it opens at the component's top with nothing selected.
+    public func enterComponent(_ id: ComponentID, restoring: Bool = true) {
+        guard !scopePath.contains(id) else { return }
+        showScope(scopePath + [id], restoring: restoring)
     }
 
     /// Edits inside exactly these components, outermost first (empty: the document itself), as
     /// entering and leaving them one at a time would. Ignored when one of them is gone.
-    public func showScope(_ path: [ComponentID]) {
+    ///
+    /// Remembers the level and selection of the definition being left. Different instances
+    /// edit the same definition, so they share its last place in this document session.
+    /// `restoring` goes back to the one being shown's; without it, its top level, unselected,
+    /// and nothing is remembered either, so the assistant's visits leave the person's places.
+    public func showScope(_ path: [ComponentID], restoring: Bool = true) {
         guard path != scopePath, Set(path).count == path.count,
               path.allSatisfy({ fullDocument.component($0) != nil })
         else { return }
-        selectedLayers = []
-        selectedNodes = []
-        openView = nil
+        if restoring { componentNavigation[scope] = (openView, selectedNodes) }
         scopePath = path
-        fitRequest += 1
+        let saved = restoring ? componentNavigation[scope] : nil
+        let container = document.container(saved?.level)
+        openView = container.id == document.screen.id ? nil : container.id
+        selectedNodes = saved?.selection.intersection(levelGraph.nodes.map(\.id)) ?? []
+        revealNode = nil
+        patchFocusIsLatest = false
     }
 
-    /// Goes back out one level.
-    public func exitComponent() {
+    /// Goes back out one level. `restoring` as for `enterComponent`.
+    public func exitComponent(restoring: Bool = true) {
         guard !scopePath.isEmpty else { return }
-        selectedLayers = []
-        selectedNodes = []
-        openView = nil
-        scopePath.removeLast()
-        fitRequest += 1
+        showScope(Array(scopePath.dropLast()), restoring: restoring)
     }
 
     /// Runs `change` on what is being edited and returns the whole document that results.
@@ -969,8 +991,18 @@ public final class DocumentStore {
             onPackageChange?(package)
             scheduleWebAssets()
         }
+        let waiting = afterTransactionUndo
+        afterTransactionUndo = []
         guard before != fullDocument else { return }
         registerUndo(restoring: before, actionName: actionName)
+        for register in waiting { register() }
+    }
+
+    /// Registers an undo that belongs to the step being made, after that step's own: now
+    /// when no transaction is open, else once the open one has registered its step, so the
+    /// two are undone together. Dropped if the transaction changes nothing in the end.
+    func registerUndoWithStep(_ register: @escaping () -> Void) {
+        if transactionBase == nil { register() } else { afterTransactionUndo.append(register) }
     }
 
     /// Whether a transaction is open.
@@ -1162,7 +1194,10 @@ public final class DocumentStore {
             libraryRequest += 1
         }
     }
-    public func requestFitPatches() { fitRequest += 1 }
+    public func requestFitPatches() {
+        patchViewports[patchLocation] = nil
+        fitRequest += 1
+    }
 
     /// Patch > Show All Patches: the whole graph in view. In Agent mode the graph is in the
     /// summoned pane, which this opens on Patches first. A graph made afresh takes a fit asked

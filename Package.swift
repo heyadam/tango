@@ -48,7 +48,8 @@ let package = Package(
             name: "PaperEditor",
             dependencies: ["PaperModel", "PaperEngine", "PaperGallery", "PaperRender", "PaperHost", "PaperLink"],
             // The assistant's Node program, installed in Application Support on first use.
-            resources: [.copy("Assistant")],
+            // And elkjs, the engine that lays out patches agents add and Tidy (`ElkLayout`).
+            resources: [.copy("Assistant"), .copy("Elk")],
             swiftSettings: [.defaultIsolation(MainActor.self)]
         ),
         // The iOS player. Its views are iOS only; the Mac builds what is left, for tests.

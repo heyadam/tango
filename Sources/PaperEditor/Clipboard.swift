@@ -35,6 +35,13 @@ public struct DocumentFragment: Codable, Sendable {
         return found
     }
 
+    static func renamingSound(in node: PatchNode, _ renamed: [String: String]) -> PatchNode {
+        guard node.kind == "playSound", case let .text(name)? = node.inputs["sound"], let new = renamed[name] else { return node }
+        var copy = node
+        copy.inputs["sound"] = .text(new)
+        return copy
+    }
+
     /// Every reference to an asset in `renamed` changed to its new name.
     static func renaming(_ layer: Layer, _ renamed: [String: String]) -> Layer {
         var copy = layer
@@ -99,7 +106,11 @@ extension DocumentStore {
         }
         layers.forEach(collect)
         let components = fullDocument.components.filter { used.contains($0.id) }
-        let named = DocumentFragment.assetNames(in: layers + components.map(\.root), among: Set(assets.keys))
+        var named = DocumentFragment.assetNames(in: layers + components.map(\.root), among: Set(assets.keys))
+        let soundNodes = nodes + components.flatMap { $0.graph.nodes }
+        for node in soundNodes where node.kind == "playSound" {
+            if case let .text(name)? = node.inputs["sound"], assets[name] != nil { named.insert(name) }
+        }
         return DocumentFragment(
             layers: layers, nodes: nodes,
             connections: document.graph.connections.filter { ids.contains($0.to.node) },
@@ -157,7 +168,11 @@ extension DocumentStore {
             }
             if !renamed.isEmpty {
                 fragment.layers = fragment.layers.map { DocumentFragment.renaming($0, renamed) }
+                fragment.nodes = fragment.nodes.map { DocumentFragment.renamingSound(in: $0, renamed) }
                 for index in fragment.components.indices {
+                    fragment.components[index].graph.nodes = fragment.components[index].graph.nodes.map {
+                        DocumentFragment.renamingSound(in: $0, renamed)
+                    }
                     fragment.components[index].root = DocumentFragment.renaming(fragment.components[index].root, renamed)
                 }
             }
@@ -166,6 +181,9 @@ extension DocumentStore {
             // Refused after all: the files brought for it go again.
             for name in added where !before.contains(name) { assets[name] = nil }
             return false
+        }
+        for name in Set(added).subtracting(before) {
+            if let data = assets[name] { registerUndoWithStep { self.registerUndoOfAsset(name, data: data) } }
         }
         // Only what shows at this level is selected: the copied views (not the views
         // inside them) and the patches kept here, never those kept inside a copied view.

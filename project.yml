@@ -98,6 +98,13 @@ targets:
         ENABLE_HARDENED_RUNTIME: NO
         ENABLE_APP_SANDBOX: NO
       configs:
+        Debug:
+          OTHER_LDFLAGS:
+            - "$(inherited)"
+            - "-Xlinker"
+            - "-interposable"
+          EMIT_FRONTEND_COMMAND_LINES: YES
+          DEBUG_INFORMATION_FORMAT: dwarf
         Release:
           ENABLE_HARDENED_RUNTIME: YES   # notarization requires it (scripts/release.sh)
   # The iOS player: an @main around PaperPlayer, as App/ is around PaperEditor.

@@ -9,6 +9,7 @@ public struct EditorScene: Scene {
         // Only the app listens for agents; papertool and tests never get here.
         AgentService.shared.startIfEnabled()
         DeviceLink.shared.startIfEnabled()
+        EditorPreferences.appearance().apply()
     }
 
     public var body: some Scene {
@@ -66,6 +67,8 @@ public struct EditorView: View {
     @Environment(\.appearsActive) private var appearsActive
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var assistant: AssistantChats
+    /// The window this sits in, for `AssistantNotifier` to bring forward.
+    @State private var window = WindowFinder.Found()
     /// Lazily owns the single live Viewer controller shared between floating and docked surfaces.
     @State private var viewerSession = ViewerSession()
     private let fileURL: URL?
@@ -80,7 +83,8 @@ public struct EditorView: View {
     @State private var hasSwitchedMode = false
     /// The window's mode and where each mode puts the Viewer, restored with the window
     /// when the app opens again (window state, never saved in the document).
-    @SceneStorage("viewMode") private var savedViewMode: EditorViewMode = .design
+    /// Nil in a window the app did not restore, which opens in the mode Settings chooses.
+    @SceneStorage("viewMode") private var savedViewMode: EditorViewMode?
     @SceneStorage("designViewerPlacement") private var savedDesignPlacement: ViewerPlacement = .docked
     @SceneStorage("agentViewerPlacement") private var savedAgentPlacement: ViewerPlacement = .docked
 
@@ -456,10 +460,13 @@ public struct EditorView: View {
             store.undoManager = undoManager
             if restoresWindowState {
                 store.restoreWindowState(
-                    viewMode: savedViewMode, designPlacement: savedDesignPlacement, agentPlacement: savedAgentPlacement
+                    viewMode: savedViewMode ?? EditorPreferences.openingMode(), designPlacement: savedDesignPlacement, agentPlacement: savedAgentPlacement
                 )
+                // Kept now, so the window comes back in this mode even if it never switches.
+                if savedViewMode == nil { savedViewMode = store.viewMode }
             }
             OpenDocuments.shared.open(store, name: documentName)
+            AssistantNotifier.shared.watch(assistant, store: store, window: window, name: documentName)
             if appearsActive { OpenDocuments.shared.bringToFront(store) }
             // A prototype of several screens is opened where they can be seen side by side,
             // without changing what other windows open with.
@@ -478,16 +485,22 @@ public struct EditorView: View {
         // disappears too, and stays open for both.
         .background(WindowCloseWatcher { [assistant, store] in
             OpenDocuments.shared.close(store)
+            AssistantNotifier.shared.forget(assistant)
             assistant.closeAll()
         })
+        // Which window a notification about this document's chats brings forward.
+        .background(WindowFinder(found: window))
         .onChange(of: store.viewMode) { _, mode in
             // Restoring the window's mode as it opens is not a switch to fade.
-            if mode != savedViewMode { hasSwitchedMode = true }
+            if let saved = savedViewMode, mode != saved { hasSwitchedMode = true }
             savedViewMode = mode
         }
         .onChange(of: store.designViewerPlacement) { _, placement in savedDesignPlacement = placement }
         .onChange(of: store.agentViewerPlacement) { _, placement in savedAgentPlacement = placement }
-        .onChange(of: documentName) { _, name in OpenDocuments.shared.open(store, name: name) }
+        .onChange(of: documentName) { _, name in
+            OpenDocuments.shared.open(store, name: name)
+            AssistantNotifier.shared.watch(assistant, store: store, window: window, name: name)
+        }
         .onChange(of: appearsActive) { _, active in
             if active { OpenDocuments.shared.bringToFront(store) }
         }
@@ -545,7 +558,7 @@ struct PatchPane: View {
 
     var body: some View {
         PatchEditorRepresentable(
-            store: store,
+            store: store, location: store.patchLocation,
             graph: store.levelGraph,
             selection: store.selectedNodes,
             reveal: store.revealNode,
@@ -1035,6 +1048,11 @@ struct EditorCommands: Commands {
                 .keyboardShortcut("e", modifiers: [.command, .shift])
                 .disabled(selectedShader == nil)
             Divider()
+            // Control-Option-T is Figma's Tidy Up; nothing else here has Control.
+            Button(tidyCommandTitle) { if store?.tidyOpenLevel() == false { NSSound.beep() } }
+                .keyboardShortcut("t", modifiers: [.control, .option])
+                .disabled(store?.canTidyOpenLevel != true)
+                .help("Lay out the selected patches, or every patch in the level the graph shows")
             Button("Show All Patches") { store?.showAllPatches() }
                 .disabled(store == nil)
         }
@@ -1066,6 +1084,12 @@ struct EditorCommands: Commands {
             Toggle("Show Agent Using the Prototype", isOn: $showsAssistantTouches)
             Toggle("Mirror Touches Across Prototypes", isOn: $mirrorsTouches)
         }
+    }
+
+    /// Tidy Patches, or Tidy Selected Patches when that is what it will lay out.
+    private var tidyCommandTitle: String {
+        guard let store, store.canTidyOpenLevel, store.patchesToTidy.count < store.levelGraph.nodes.count else { return "Tidy Patches" }
+        return "Tidy Selected Patches"
     }
 
     /// The selected view, when it is a single shader view.

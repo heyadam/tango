@@ -9,7 +9,9 @@ struct AssistantView: View {
     private var session: AssistantSession { chats.current }
     @State private var isDropTarget = false
     @State private var pasteMonitor: Any?
+    @State private var home = WindowFinder.Found()
     @FocusState private var typing: Bool
+    @ObserveInjection private var inject
 
     var body: some View {
         VStack(spacing: 0) {
@@ -51,6 +53,7 @@ struct AssistantView: View {
             .animation(.snappy(duration: 0.2), value: session.queued.map(\.id))
         }
         .foregroundStyle(AssistantStyle.text)
+        .background(WindowFinder(found: home))
         .overlay {
             if isDropTarget {
                 AssistantDropOverlay()
@@ -73,28 +76,45 @@ struct AssistantView: View {
         }
         .onChange(of: session.store.assistantFocusRequest) { typing = true }
         .onChange(of: chats.currentID) { typing = true }
+        .enableInjection()
     }
 
-    /// Command-V with a picture on the clipboard attaches it; a text field would ignore it.
+    /// Command-V with a picture on the clipboard attaches it while the prompt has focus; a
+    /// text field would ignore it. Elsewhere the paste goes on to what has focus (the patch
+    /// graph makes an image view of it). Only in this window: another window's prompt keeps
+    /// its focus while it is behind.
     private func watchForPastedPictures() {
         guard pasteMonitor == nil else { return }
+        let home = self.home
         pasteMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
-            guard typing, event.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command,
-                  event.charactersIgnoringModifiers == "v"
+            guard typing, let window = home.window, event.window === window, AssistantPaste.isPasteKey(event)
             else { return event }
-            let pasteboard = NSPasteboard.general
-            let files = (pasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL] ?? [])
-                .filter(AssistantMediaLoader.canLoad)
-            if !files.isEmpty {
-                Task { await session.attach(files) }
-                return nil
-            }
-            if pasteboard.string(forType: .string) == nil, let image = NSImage(pasteboard: pasteboard) {
-                session.attach(image)
-                return nil
-            }
-            return event
+            return AssistantPaste.attach(from: .general, to: session) ? nil : event
         }
+    }
+}
+
+/// Pictures and videos pasted into a chat.
+enum AssistantPaste {
+    static func isPasteKey(_ event: NSEvent) -> Bool {
+        event.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command && event.charactersIgnoringModifiers == "v"
+    }
+
+    /// Attaches the picture and video files on the pasteboard, else the picture it holds
+    /// when it holds no text (text pastes into the prompt as text). Whether it took any.
+    @discardableResult
+    static func attach(from pasteboard: NSPasteboard, to session: AssistantSession) -> Bool {
+        let files = (pasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL] ?? [])
+            .filter(AssistantMediaLoader.canLoad)
+        if !files.isEmpty {
+            Task { await session.attach(files) }
+            return true
+        }
+        if pasteboard.string(forType: .string) == nil, let image = NSImage(pasteboard: pasteboard) {
+            session.attach(image)
+            return true
+        }
+        return false
     }
 }
 
@@ -943,3 +963,18 @@ struct AssistantLook: View {
         }
     }
 }
+
+#if DEBUG
+#Preview("Assistant Sidebar") {
+    let _ = PreviewCatalog.installOfflineStubs()
+    let store = DocumentStore()
+    let chats = AssistantChats(store: store) { RehearsedTransport() }
+    AssistantView(chats: chats)
+        .frame(width: 320, height: 680)
+        .task {
+            if chats.current.isEmpty {
+                await chats.current.send("Make the card open a little slower.")
+            }
+        }
+}
+#endif

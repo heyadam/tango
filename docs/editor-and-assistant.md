@@ -36,7 +36,8 @@ _Part of the guidance for coding agents: [AGENTS.md](../AGENTS.md) has the build
   - when at least one AI provider is ready (`WelcomeAIStatus` in `WelcomeAI.swift`), a separate Liquid Glass prompt footer (`WelcomePromptDock`) that creates a new prototype, or remixes a carousel example, straight into a new document's agent session (`WelcomePromptLaunch`).
 
   It closes itself once a document window comes forward; Window > Welcome to tango (Shift-Command-1) brings it back.
-- **Settings is three toolbar panes** (`AgentSettingsView`, a `TabView` in the `Settings` scene, as a Mac app's settings are): General (what recordings and the Viewer show), AI (providers and keys) and Agents (the MCP server, the commands to connect, the sketch requests).
+- **Settings is three toolbar panes** (`AgentSettingsView`, a `TabView` in the `Settings` scene, as a Mac app's settings are): General (the app's look and the mode documents open in, then what recordings and the Viewer show), AI (providers and keys) and Agents (the MCP server, the commands to connect, the sketch requests).
+- **Appearance and opening mode** (`EditorPreferences`, General's Editor section). Appearance is System (the default), Light or Dark (`appAppearance` in the defaults, `AppAppearance`): it sets `NSApp.appearance`, at launch in `EditorScene.init` and as soon as it changes, so every window and the custom-drawn surfaces follow. "Open documents in" is IDE (the default) or Agents (`openingViewMode`): a window the app opens fresh takes it; a window restored at launch keeps the mode its `@SceneStorage` saved, which is nil only in a window never shown before.
   - A pane is one grouped `Form`, as tall as what is in it; AI is the long one and scrolls.
   - Wording follows the Mac's: section titles and buttons in title case, switches and row labels as sentences, a footer under a section for what it means, a status beside a provider's name with a checkmark as well as a color.
   - A new setting goes in the pane it belongs to, not in a new window.
@@ -52,6 +53,7 @@ _Part of the guidance for coding agents: [AGENTS.md](../AGENTS.md) has the build
 - **The Patch Library** (`PatchLibraryView`, Option-Space, Patch > Library…, Return in the graph) is a popover: search, a sidebar of categories, the list, and a pane explaining the selected item.
   - What that pane says beyond the summary is `PatchGuide` (PaperEditor): details, a tip, a note per port and search tags for every built-in patch and view type. A new patch needs an entry there, or `PatchLibraryTests` fails.
   - Search ranks the name, then the tags, then the text (`LibraryItem.search`).
+- **Tidy Patches** (Patch > Tidy Patches, Control-Option-T, and the graph's context menu) lays out the level the graph shows: only the selected patches when two or more of that level's are selected (the item then says Tidy Selected Patches), else all of it. `store.tidyOpenLevel()` calls `tidyPatches(inLevel: openView, only:)`, one undo step; it is disabled below two patches (`canTidyOpenLevel`). It brings the graph into view (the summoned pane in Agent mode), and a whole level is fitted afterwards as Show All Patches does.
 - **Adding views.** Views are added from the Patch Library (its first section), the toolbar's Insert menu (its Add View submenu) or the menu bar's Insert menu (`store.addView`); the new view goes inside the selected container. Deleting a view's patch deletes the view; renaming it renames the view; editing a value on it is `store.setInput`, the same as the Inspector.
 
 ### The store
@@ -61,6 +63,8 @@ _Part of the guidance for coding agents: [AGENTS.md](../AGENTS.md) has the build
 - The Canvas shows stored view values (the document's graph is not run) but does run component internals, so instances show their configured state. Every screen is there at once, each in its own frame.
 
 ### The patch graph
+
+The first visit to a component, or to an opened view's level, centers its patch graph, and it keeps its middle as the pane resizes (the document's own graph keeps its top-left corner). During the document session, each graph level the person panned or zoomed remembers its pan and zoom (`DocumentStore.patchViewports`, saved by `PatchEditorView.rememberViewport`; a level nobody moved is framed afresh), and each component remembers its open level and selected patches. Done returns to the parent where it was left (spec 7.3). The assistant's `enter_component` and `exit_component` do not restore: they land at the top of the component or document, where it was told it would add.
 
 - **The patch graph sits on a 12-point grid** (`PatchGrid` in `PaperModel`, which also holds the patch metrics so `normalize` can find room for a new view's patch).
   - Every `PatchLayout` measure that places a patch, a row or a port (width, title, subtitle, row height, padding) is a whole number of units, so a patch on the grid has its ports on the grid and aligned ports give straight cables.
@@ -74,6 +78,11 @@ _Part of the guidance for coding agents: [AGENTS.md](../AGENTS.md) has the build
   - Labels on patches are one `CTLine` each, laid out once and kept (`PatchStyle.line`, colored by the context so one serves every color): laying them all out on each frame was half of what drawing the graph cost. Text with a line break, or in a view that is not flipped, still goes through `NSString` drawing.
   - A selected patch keeps the labels on everything upstream of it.
   - The view redraws only while something is moving, and streaks are skipped under Reduce Motion.
+- **A picture dropped on or pasted into the graph becomes an image view** (`ImageImport.swift`). `ImportedMedia.read` takes a pasteboard's picture files, else the one picture it carries as data (saved as `Pasted Image.png`); text beside a picture is ignored, since a browser puts the picture's address there. A format the iPhone player cannot decode (SVG, PDF, PSD, raw) is kept as a PNG of itself (`ImportedPicture.portable`). `DocumentStore.addImageView` adds the view in one undo step, as big as the picture in points but no bigger than what it goes in, its patch where it was dropped; for Paste, under the pointer while it is over the graph, else the middle of what the graph shows (`PatchEditorView.pastePoint`). Undoing that step also takes away the picture's file if the step brought it in (`registerUndoOfAsset`), so a mistaken drop is not saved with the document. Several files are one undo step, their views stepped 20 points apart and their patches in a column. Paste takes patches copied in Tango first.
+  - The Paste menu item is enabled from the kinds of data on the clipboard alone (`ImportedMedia.mayBeOn`): reading another app's clipboard outside a paste is what macOS may show a privacy alert for. A drag's pasteboard is read (`isOn`), since the person handed it over.
+  - Where a pasted picture goes: in IDE mode the assistant's prompt takes Command-V only while it has focus in that window (`AssistantView`'s monitor checks its window, since a prompt behind keeps its focus), else the graph's Paste does. In Agents mode the chat takes it whatever has focus in its window (`AgentChatSurface.watchForPastedPictures`), and Edit > Paste in the graph hands pictures to the chat too (`store.pastesPicturesIntoChat`), falling back to an image view only when the chat takes nothing. Both chats share `AssistantPaste`; `WindowFinder` finds a SwiftUI view's window.
+- Copy a movie or audio file in Finder and paste it into the Patch editor, or drop the file on the graph. A movie creates a Video view. Audio creates a Play Sound patch with its Sound input set to the file. Connect a pulse to Trigger to play it. Mixed selections paste together and undo in one step. Copying these patches into another Tango document carries their media with them.
+  - Not handled: file promises (a drag from Photos or Mail).
 
 ## The Viewer
 
@@ -257,7 +266,20 @@ OpenAI and Gemini on an account answer through a program the person installed an
 - **One batch, one undo step.** `edit_document` takes a batch of operations and runs it in `store.transaction`.
   - A failed operation is reported back, anything it had already changed is put back, and the rest still run.
   - A script that does not compile, or runs too long, is an error.
-  - New patches are laid out left to right afterwards, level by level, below what each level already had.
+  - New patches are laid out left to right afterwards, level by level. `DocumentStore.arrangeAdded(_:keeping:scope:)` does it, with the person's `PatchLayoutScope.preferred` (kept in UserDefaults under `patchLayoutScope`, `cabledViews` until they choose):
+    - `newPatches`: only the new patches move, as a block below what the level had.
+    - `cabledViews`: the views' patches that the new patches are cabled to move with them, as a block below everything that stays. A moved view leaves a hole rather than the block being packed around what stays.
+    - `wholeLevel`: every level the edit added patches to is laid out afresh, where its top left was.
+    - A patch the agent gave a `position` stays where it was put in every scope.
+  - The engine is `PatchArranger.current`. `elk` is the default: ELK's layered layout from elkjs (`Elk/elk.bundled.js`, EPL-2.0, its license beside it), run by `ElkLayout` in a JavaScript context of its own. `builtin` (columns by how far along the cables a patch is) is its fallback, and `TANGO_PATCH_LAYOUT=builtin` picks it. Both are given the same `PatchLayoutRequest`: sizes, port rows, cables, and groups.
+  - `DocumentStore.tidyPatches(inLevel:only:)` lays a whole level out again, or only two or more selected patches among themselves. It is one undo step, "Tidy Patches", and the top left of what moved stays put.
+  - Comments go with their patches whenever existing patches move.
+    - A comment holds the patches wholly inside it (the rule dragging uses), and a patch no comment holds that way whose title is inside one.
+    - Those patches are laid out as a group that nothing else enters: an ELK node with the comment's margins as padding and `INCLUDE_CHILDREN`, or a box of its own in the builtin layout. The comment is then fitted round them with `addComment`'s margins.
+    - A comment that holds a patch that is not moving stays, with everything in it. An empty comment stays where it is.
+    - Nested comments group a patch with the smallest one.
+  - `tidy_patches` {inside?, patches?} is the agent's Tidy. With neither it lays out the screen's level, with `inside` a container's level, and with `patches` (two or more, in one level) only those among themselves. The step is checked when it comes, but the tidy itself waits for the end of the batch in `finishEdit`: after the new patches are homed and arranged and the batch's comments are drawn, so it takes in the new patches and keeps each comment, new or old, round its own. A whole-level tidy moves patches the agent gave a `position` too. The answer's `tidied` and the summary say what was tidied, and it is part of the batch's one undo step.
+  - `papertool arrange <doc> [out.tango] [--layout builtin|elk] [--scope level|cabled|free] [--tidy] [--picture out.png]` treats every patch that is not a view as new and runs the same code (`level` is `wholeLevel`, `cabled` is `cabledViews`, `free` is `newPatches`; `--tidy` runs Tidy on every level), then counts crossings, cables over patches and the rest (`patchLayoutMetrics`). Inside `papertool` and the tests JavaScriptCore has no JIT, so ELK is about ten times slower there than in the app, which has the `allow-jit` entitlement.
   - Afterwards only what is in the open level is selected, so Delete never reaches a level that is out of sight.
 - **Preview and warnings.** Passing `preview: true` (or `{seconds, tap, view, screen, scale}`) returns a JPEG of the result in the same round trip. `staticWarnings` flags icon and font names that do not exist (with close suggestions), fixed views that are off screen or have no size, and new patches with no cables.
 - **Finding things.** A view or patch is looked up by ref (this batch's, then one an earlier batch gave while what it named is still there: `store.agentRefs`, not saved), then exact name, then id (the full 8-character short id, so a view called "A" is never mistaken for the start of an id).
@@ -297,7 +319,7 @@ OpenAI and Gemini on an account answer through a program the person installed an
 
 - **References** (`AssistantReference`: a view, a patch, or `AssistantMedia`) are what the person points the assistant at.
   - They wait in `store.assistantReferences` and the composer shows them as chips; `session.send` takes them and empties the list.
-  - They get there by `store.addToAssistant` (Command-L, "Add to Agent" in the graph's and the outline's context menus, a click on the dashed selection chip), by typing "@" and part of a name (`AssistantMention`), and for pictures and videos by the paperclip, a drop on the panel or Command-V (`session.attach`).
+  - They get there by `store.addToAssistant` (Command-L, "Add to Agent" in the graph's and the outline's context menus, a click on the dashed selection chip), by typing "@" and part of a name (`AssistantMention`), and for pictures and videos by the paperclip, a drop on the panel or Command-V (`session.attach`; in IDE mode only while the prompt has focus, in Agents mode from anywhere in the window).
   - What is selected still travels with every message without being held.
 - **`AssistantMessage.make` writes what the model reads,** in this order:
   - an optional document context note (`AssistantMessage.documentContext`). On the first turn: a short line for a blank screen, the compact document JSON when it is 10 KB or less, or else an outline of the top-level views (24 at most). On later turns, when the person edited the document by hand since the last answer: a compact `SketchChanges.diff` (up to 4 KB, or else a note to call `get_document`);
@@ -356,6 +378,10 @@ OpenAI and Gemini on an account answer through a program the person installed an
 - **The queue.** A message sent while an answer is in progress waits in `session.queued` and goes out at `done`. Stop holds the queue until the person sends it (`sendNext`) or removes it.
 - **Undo.** An answer that changed the document ends with a `.changes` entry holding the document before and after. Its Undo is offered only while the document still equals `after` (Redo while it equals `before`), and steps the undo manager until it gets there.
 
+### Patch layout
+
+- **The composer's patch layout menu** (the connected-dots icon after "@", `AssistantComposer.layoutMenu`) picks how much an agent's new patches may move: New patches and their views (the default), Whole level, or New patches only. It is `PatchLayoutScope.preferred`, kept in the defaults under `patchLayoutScope` (`@AppStorage` on `PatchLayoutScope.defaults`, so a test can swap them), for every chat and window; Settings > General has the same choice under Patch Graph.
+
 ### Fast and Multi-Agent
 
 - **Two switches behind the composer's bolt** (`AssistantComposer.controls`), each remembered in the defaults (`AssistantSettings.fastKey`, `agentsKey`) and each costing more, which an alert says once, the first time either is switched on. A new chat is set as the one shown is (`AssistantChats`).
@@ -376,6 +402,10 @@ OpenAI and Gemini on an account answer through a program the person installed an
 - `AssistantEmptyState` (sidebar) and `AgentEmptyState` (Agent mode's 2-column starter grid) adapt their starter prompts when the document already has views.
 - Finished `AgentCard`s have a Refine popover that calls `team.message(run, …)` in one hop.
 - When the sidebar is on Views (Design mode), a dot on the Views | Agent switch (and on the toolbar's `Agent` mode segment) signals working chats or unseen answers.
+- **Notifications while away** (`AssistantNotifier`, as the Claude app does). A chat says how an answer it was not stopped from ended (`AssistantSession.onTurnEnded`): `.failed` with what the chat shows of the problem that ended it (`report`, through `turnProblem`: a tool call that failed is a `.problem` entry too, but the model goes on from it, so it does not count), `.asking` the moment `ask_user` waits, else `.answered` with its last text. Stop, a new conversation and the window closing say nothing, which `turnMark` (the entry, Stop count and conversation the turn began at) tells apart; an answer that ends with messages still queued says nothing either, since the chat goes on with the next. `AssistantChats` passes every chat's to its `onTurnEnded`, and tells when a chat is shown or deleted (`Hooks.selected`, `deleted`). Each editor window hands its chats and its window (`WindowFinder`) to `AssistantNotifier.watch` (again as its name changes; an entry whose chats went without the window closing is replaced), and `forget`s them as it closes.
+  - A note goes out only while the window is not in front (tango behind another app, the window in the Dock, or another of its windows key; the floating Viewer is a panel, so its window stays main), General > Notifications' toggle is on (`notifiesAgentReplies`, default on; turning it off clears every note, `clearAll`) and macOS allows it. Title: the chat's title; subtitle: the document; body: the text as plain words on one line, cut at about 180 characters (`AssistantNotifier.plain`, `note(for:)`), or "Needs your answer: …" or "Stopped: …". One note per chat (identifier and thread are the chat's id), so a later one replaces it. A note landing while tango is in front (another window is) shows as a banner, unless it is about the chat now in front (`willPresent`).
+  - The Dock icon counts the chats with a note not yet seen (`AssistantNotifier.Unseen`). A chat is seen, and its note goes, when it is shown in a window in front: the window coming forward or tango coming to front with it key, choosing it there, a click on its note (which chooses it before bringing the window forward), or deleting it. A click brings the window forward, selects the chat and, in IDE mode, shows the Agent sidebar.
+  - Leave to notify is asked the first time a message goes out (`onTurnStarted`), while the person is there. Settings says so when it is off in System Settings, with a button there. Nothing is posted outside the app bundle (`swift test`, `papertool`).
 - Pictures in the transcript and variation cards are cached in `AssistantImageCache`.
 
 ### How the chat looks
@@ -390,7 +420,7 @@ OpenAI and Gemini on an account answer through a program the person installed an
 
 ### Trying it
 
-- `papertool editor <doc> out.png --assistant "<request>" [--agent-mode] [--agent-pane canvas|patches|inspector]` draws the window with a conversation played by `RehearsedTransport`, for looking at the chat in Design or Agent mode without Claude. `--appearance light|dark` picks the appearance (dark by default), and `--assistant ""` shows the empty chat.
+- `papertool editor <doc> out.png --assistant "<request>" [--agent-mode] [--agent-pane canvas|patches|inspector]` draws the window with a conversation played by `RehearsedTransport` (`PaperEditor`, `#if DEBUG`), for looking at the chat in Design or Agent mode without Claude. `--appearance light|dark` picks the appearance (dark by default), and `--assistant ""` shows the empty chat. For fast multi-scene iteration, `papertool preview` and `DevLaunch` reuse the same rehearsed setup (see `docs/fast-dev-loop.md`).
 - Tests use `FakeTransport`, never the real process. To try a real turn without the app: `swift run papertool assistant empty "Make a card that grows when tapped"`. A shell started by Claude Code carries its own `CLAUDE_CODE_*` login variables, so run that from a normal terminal.
 
 ## Agents inside the assistant (Multi-Agent)

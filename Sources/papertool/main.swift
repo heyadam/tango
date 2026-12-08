@@ -191,13 +191,16 @@ guard let command = arguments.first else {
       papertool examples [<directory>]   (opens and re-saves each gallery file in Sources/PaperGallery/Examples)
       papertool sample-video <out.mov>
       papertool json <document>
+      papertool arrange <document> [<out.tango>] [--layout builtin|elk] [--scope level|cabled|free] [--tidy] [--elk key=value]… [--picture out.png [--level view]]   (lays the patches out again and counts crossings; no --layout counts them as they are)
       papertool link <document> [--port n] [--edit "<text>"]
       papertool viewer <document> <out.png> [--tap x,y] [--seconds t]
       papertool record <document> <out.mov> [--tap x,y] [--seconds t] [--no-touches]
       papertool record <document> out.mov --replay '<steps as JSON>'
       papertool editor <document> out.png --assistant "<request>" [--chat "<earlier chat>"] [--attach picture-or-video,…] [--queue "<request>"] [--agents]
       papertool assistant <document> "<request>" [--out result.tango] [--model fable|opus|sonnet|haiku|openai:<id>|gemini:<id>|openrouter:<id>|local:<id>] [--account] [--effort low|medium|high|xhigh|max] [--fast] [--agents] [--variations n] [--attach picture-or-video,…] [--log folder]
-      papertool editor <document> <out.png> [--width w] [--height h] [--appearance light|dark] [--select-layer name] [--select-patch name] [--canvas] [--agent-mode] [--agent-pane canvas|patches|inspector] [--agent-sidebar viewer|inspector|views] [--viewer-docked|--viewer-floating] [--shader-code] [--tools tools.png]
+      papertool editor <document> <out.png> [--width w] [--height h] [--appearance light|dark] [--select-layer name] [--select-patch name] [--canvas] [--agent-mode] [--agent-pane canvas|patches|inspector] [--agent-sidebar viewer|inspector|views] [--viewer-docked|--viewer-floating] [--shader-code] [--quick-prompt] [--tools tools.png]
+      papertool preview --list
+      papertool preview <out-dir> [scene…] [--appearance dark|light|both] [--scale 1|2] [--files path1,path2,…]
       papertool extension validate <folder> | install <folder> | list | uninstall <id>
       papertool redline <pictures of the real thing> <out folder> [case…] | redline --cases | redline --motions
       papertool redline-motion <recordings of the real thing> <out folder> [case…] [--dark]
@@ -383,6 +386,85 @@ case "link":
         }
     }
 
+case "arrange":
+    // Lays a document's patches out again with one of the engines and counts what can be
+    // counted about the result, level by level: how the layouts agents get are compared.
+    // Every patch that is not a view counts as new, as if an agent had just added it, and
+    // `--scope` is how much else moves, through the same code an agent's edit runs:
+    // `level` (the default) lays every level out afresh, `cabled` moves the views' patches
+    // cabled to the new ones too (what ships), `free` leaves every view's patch where it is.
+    // The document's comments keep their patches, so with `cabled` or `free` a new patch in
+    // a comment that also holds a view's patch stays where it is, as the comment does.
+    // `--tidy` is the Tidy command instead, on every level.
+    guard arguments.count >= 2 else { fail("arrange needs a document") }
+    let store = makeStore(loadDocument(arguments[1]))
+    for (index, argument) in arguments.enumerated() where argument == "--elk" && index + 1 < arguments.count {
+        let pair = arguments[index + 1].split(separator: "=", maxSplits: 1, omittingEmptySubsequences: false).map(String.init)
+        guard pair.count == 2 else { fail("--elk takes key=value") }
+        PatchArranger.elkOptions[pair[0]] = pair[1].isEmpty ? nil : pair[1]
+    }
+    var seconds = 0.0
+    let tidy = arguments.contains("--tidy")
+    if option("--layout", in: arguments) != nil || tidy {
+        let name = option("--layout", in: arguments) ?? PatchArranger.current.rawValue
+        guard let arranger = PatchArranger(rawValue: name) else { fail("--layout is builtin or elk") }
+        let scope: PatchLayoutScope
+        switch option("--scope", in: arguments) ?? "level" {
+        case "level": scope = .wholeLevel
+        case "cabled": scope = .cabledViews
+        case "free": scope = .newPatches
+        default: fail("--scope is level, cabled or free")
+        }
+        let ids = Set(store.document.graph.nodes.filter { scope == .wholeLevel || $0.kind != PatchKind.view }.map(\.id))
+        func arrange() {
+            if tidy {
+                for level in store.patchLevels { store.tidyPatches(inLevel: level, with: arranger) }
+            } else {
+                // The document's comments are its own, so they keep their patches.
+                store.arrangeAdded(ids, scope: scope, with: arranger, commentsHoldAdded: true)
+            }
+        }
+        let start = ContinuousClock.now
+        arrange()
+        seconds = (ContinuousClock.now - start) / .seconds(1)
+        // Again, to time it warm: the first layout pays for ELK's start.
+        for _ in 1..<max(option("--times", in: arguments).flatMap(Int.init) ?? 1, 1) {
+            let again = ContinuousClock.now
+            arrange()
+            seconds = (ContinuousClock.now - again) / .seconds(1)
+        }
+        if arranger == .elk, let error = PatchArranger.elkReport.error { print("ELK failed, builtin used: \(error)") }
+    }
+    var total = PatchLayoutMetrics()
+    func row(_ name: String, _ m: PatchLayoutMetrics) {
+        let cells = [m.patches, m.cables, m.crossings, m.throughPatches, m.overlaps, m.backward, m.cableLength.whole, m.width.whole, m.height.whole, m.offGrid]
+        print(name.padding(toLength: 22, withPad: " ", startingAt: 0) + cells.map { String($0).padding(toLength: 9, withPad: " ", startingAt: 0) }.joined())
+    }
+    print("level".padding(toLength: 22, withPad: " ", startingAt: 0)
+        + ["patches", "cables", "cross", "through", "overlap", "backward", "length", "width", "height", "offgrid"]
+            .map { $0.padding(toLength: 9, withPad: " ", startingAt: 0) }.joined())
+    for level in store.patchLevels {
+        let metrics = store.patchLayoutMetrics(inLevel: level)
+        guard metrics.patches > 0 else { continue }
+        row(level.flatMap { store.document.layer($0)?.name } ?? "(screen)", metrics)
+        total = total + metrics
+    }
+    row("total", total)
+    if option("--layout", in: arguments) != nil || tidy {
+        let report = PatchArranger.elkReport
+        print(String(format: "arranged in %.1f ms (ELK load %.1f ms, last layout %.1f ms)", seconds * 1000, report.load * 1000, report.last * 1000))
+    }
+    // The screen's level drawn plainly, all of it: patches as boxes, cables as they curve.
+    if let picture = option("--picture", in: arguments) {
+        let level = option("--level", in: arguments).flatMap { name in store.document.screen.flattened.first { $0.name == name }?.id }
+        guard let bitmap = store.patchLayoutPicture(inLevel: level) else { fail("Nothing to draw") }
+        writePNG(bitmap, to: picture)
+    }
+    if arguments.count >= 3, !arguments[2].hasPrefix("--") {
+        do { try store.package.write(to: URL(fileURLWithPath: arguments[2])) } catch { fail("Could not write \(arguments[2]): \(error)") }
+        print("Wrote \(arguments[2])")
+    }
+
 case "json":
     guard arguments.count >= 2 else { fail("json needs a document") }
     do {
@@ -468,9 +550,45 @@ case "editor":
     // One appearance for everything drawn, or system colors come out half light, half dark.
     let appearance = NSAppearance(named: option("--appearance", in: arguments) == "light" ? .aqua : .darkAqua)!
     application.appearance = appearance
-    let width = option("--width", in: arguments).flatMap(Double.init) ?? 1440
-    let height = option("--height", in: arguments).flatMap(Double.init) ?? 900
-    let store = makeStore(loadDocument(arguments[1]))
+    let rawWidth = option("--width", in: arguments).flatMap(Double.init) ?? 1440
+    let rawHeight = option("--height", in: arguments).flatMap(Double.init) ?? 900
+    let width = min(max(rawWidth.isFinite ? rawWidth : 1440, 1), 8192)
+    let height = min(max(rawHeight.isFinite ? rawHeight : 900, 1), 8192)
+    let store: DocumentStore
+    let chats: AssistantChats?
+    #if DEBUG
+    let _ = PreviewCatalog.installOfflineStubs()
+    let launch: DevLaunch
+    switch DevLaunch.parseResult(["--doc", arguments[1]] + Array(arguments.dropFirst(3))) {
+    case .launch(let parsed):
+        launch = parsed
+    case .invalid(let message):
+        fail(message)
+    case .none:
+        launch = DevLaunch(surface: .editor, doc: arguments[1])
+    }
+    var preparedEditor: (store: DocumentStore, chats: AssistantChats?)?
+    var prepareError: String?
+    let prepareDone = DispatchSemaphore(value: 0)
+    Task { @MainActor in
+        do {
+            preparedEditor = try await launch.prepareEditor(extensions: installedExtensions)
+        } catch {
+            prepareError = error.localizedDescription
+        }
+        prepareDone.signal()
+    }
+    while prepareDone.wait(timeout: .now()) == .timedOut { spinRunLoop(0.05) }
+    if let prepareError { fail(prepareError) }
+    guard let preparedEditor else { fail("Could not prepare editor") }
+    store = preparedEditor.store
+    chats = preparedEditor.chats
+    #else
+    if option("--assistant", in: arguments) != nil {
+        fail("editor --assistant requires a Debug build of papertool")
+    }
+    store = makeStore(loadDocument(arguments[1]))
+    chats = nil
     if let name = option("--select-layer", in: arguments),
        let layer = store.document.screen.flattened.first(where: { $0.name == name }) {
         store.selectedLayers = [layer.id]
@@ -479,11 +597,8 @@ case "editor":
        let node = store.document.graph.nodes.first(where: { store.title(for: $0) == name }) {
         store.selectedNodes = [node.id]
     }
-    // The Canvas above the graph: every screen side by side, with the flows between them.
-    store.showsCanvas = arguments.contains("--canvas")
-    if arguments.contains("--agent-mode") {
-        store.setViewMode(.agent)
-    }
+    store.setShowsCanvasForThisWindow(arguments.contains("--canvas"))
+    if arguments.contains("--agent-mode") { store.setViewMode(.agent) }
     if arguments.contains("--viewer-docked") {
         store.setViewerPlacement(.docked)
     } else if arguments.contains("--viewer-floating") {
@@ -494,75 +609,20 @@ case "editor":
         store.showsAgentInspector = true
         store.agentSidebarTab = tab
     }
-    // Opens the code of the selected shader view under the graph.
     if arguments.contains("--shader-code"), let layer = store.selectedLayer, layer.shader != nil {
         store.editingShader = layer.id
     }
-    // Shows the Assistant with a conversation played by a stand-in for Claude, what is
-    // selected held as references, and --attach files in the composer.
-    var chats: AssistantChats?
-    if let request = option("--assistant", in: arguments) {
-        let all = AssistantChats(store: store) { RehearsedTransport() }
-        chats = all
-        store.sidebarMode = .assistant
-        let done = DispatchSemaphore(value: 0)
-        Task { @MainActor in
-            // --chat is an earlier chat, finished out of sight, beside the one shown.
-            if let other = option("--chat", in: arguments) {
-                await all.current.send(other)
-                while all.current.isWorking { try? await Task.sleep(for: .milliseconds(20)) }
-                all.newChat()
-            }
-            let made = all.current
-            if !store.selectedNodes.isEmpty { store.addToAssistant() }
-            await made.send(request)
-            while made.isWorking { try? await Task.sleep(for: .milliseconds(20)) }
-            if !store.selectedNodes.isEmpty { store.addToAssistant() }
-            if let attached = option("--attach", in: arguments) {
-                await made.attach(attached.split(separator: ",").map { URL(fileURLWithPath: String($0)) })
-            }
-            // --agents shows a team of three, each played by the same stand-in on its own copy.
-            if arguments.contains("--agents") {
-                made.agents = true
-                made.fast = true
-                let team = await made.startTeam([
-                    AgentTeam.Brief(name: "Bold Editorial", brief: "Set it like a magazine page."),
-                    AgentTeam.Brief(name: "Soft Glass", brief: "A drifting gradient behind glass."),
-                    AgentTeam.Brief(name: "Playful Avatar", brief: "An avatar that reacts to the name."),
-                ])
-                while team.isWorking { try? await Task.sleep(for: .milliseconds(20)) }
-                // --apply settles on the second, as pressing Apply on its card does.
-                if arguments.contains("--apply") { team.apply(team.runs[1]) }
-            }
-            // --question leaves the stand-in asking something, its card waiting for an answer.
-            if arguments.contains("--question") {
-                RehearsedTransport.asks = true
-                await made.send("Add a tab bar")
-                while made.waitingQuestion == nil { try? await Task.sleep(for: .milliseconds(20)) }
-            }
-            if let queued = option("--queue", in: arguments) {
-                await made.send("Now check it once more")
-                await made.send(queued)
-            }
-            done.signal()
-        }
-        while done.wait(timeout: .now()) == .timedOut { spinRunLoop(0.05) }
-    }
+    if arguments.contains("--quick-prompt") { store.showsQuickPrompt = true }
     if let surfaceName = option("--agent-pane", in: arguments) {
         store.setViewMode(.agent)
         if surfaceName == "inspector" {
             store.showAgentInspector()
         } else if let surface = AgentSurface(rawValue: surfaceName) {
-            if let entry = chats?.current.entries.last(where: { $0.changes?.summary != nil }),
-               let summary = entry.changes?.summary {
-                store.summonAgentPane(for: summary, surface: surface, entryID: entry.id)
-            } else {
-                store.setAgentPaneSurface(surface)
-            }
+            store.setAgentPaneSurface(surface)
         }
     }
-    // The editor's device link, with its key in memory: a picture never reads the keychain.
     DeviceLink.replacement = DeviceLink(keys: MemoryLinkKeyStore(), advertises: false)
+    #endif
     let window = NSWindow(
         contentRect: CGRect(x: 0, y: 0, width: width, height: height),
         styleMask: [.titled, .resizable], backing: .buffered, defer: false
@@ -618,6 +678,120 @@ case "editor":
         guard let bitmap = ToolsPicture.bitmap(of: store, appearance: appearance) else { fail("Could not draw the tools") }
         writePNG(bitmap, to: path)
     }
+
+case "preview":
+    #if DEBUG
+    if arguments.contains("--list") {
+        print("Scenes:")
+        for scene in PreviewCatalog.scenes {
+            let size = "\(Int(scene.defaultWidth))x\(Int(scene.defaultHeight))"
+            print("  \(scene.id.padding(toLength: 18, withPad: " ", startingAt: 0)) [\(scene.group.padding(toLength: 8, withPad: " ", startingAt: 0))] \(size.padding(toLength: 10, withPad: " ", startingAt: 0)) \(scene.title)")
+        }
+        print("\nFile-to-scene map:")
+        for file in PreviewCatalog.fileToScenes.keys.sorted() {
+            let mapped = PreviewCatalog.fileToScenes[file] ?? []
+            print("  \(file.padding(toLength: 28, withPad: " ", startingAt: 0)) -> \(mapped.joined(separator: ", "))")
+        }
+        exit(0)
+    }
+    guard arguments.count >= 2, !arguments[1].hasPrefix("--") else {
+        fail("preview needs an output folder (or --list)")
+    }
+    let outputURL = URL(fileURLWithPath: arguments[1])
+    var appearanceChoice = "dark"
+    var scale: Double?
+    var filesCSV: String?
+    var requestedIDs: [String] = []
+    var seenRequestedIDs: Set<String> = []
+    var idx = 2
+    while idx < arguments.count {
+        let token = arguments[idx]
+        switch token {
+        case "--appearance":
+            guard idx + 1 < arguments.count else { fail("--appearance requires dark, light, or both") }
+            appearanceChoice = arguments[idx + 1]
+            idx += 2
+        case "--scale":
+            guard idx + 1 < arguments.count else { fail("--scale requires a positive number") }
+            let rawScale = arguments[idx + 1]
+            guard let parsed = Double(rawScale), parsed.isFinite, parsed >= 0.25, parsed <= 4.0 else {
+                fail("Invalid --scale \(rawScale) (expected 0.25…4)")
+            }
+            scale = parsed
+            idx += 2
+        case "--files":
+            guard idx + 1 < arguments.count else { fail("--files requires a comma-separated list of paths") }
+            filesCSV = arguments[idx + 1]
+            idx += 2
+        case "--extensions":
+            idx += 2
+        default:
+            if token.hasPrefix("--") {
+                fail("Unknown preview option: \(token)")
+            }
+            if seenRequestedIDs.insert(token).inserted {
+                requestedIDs.append(token)
+            }
+            idx += 1
+        }
+    }
+
+    let appearances: [DevLaunch.Appearance]
+    switch appearanceChoice {
+    case "dark": appearances = [.dark]
+    case "light": appearances = [.light]
+    case "both": appearances = [.dark, .light]
+    default: fail("Unknown --appearance \(appearanceChoice) (expected dark, light, or both)")
+    }
+
+    var usedFilesMapping = false
+    if requestedIDs.isEmpty, let filesCSV {
+        let paths = filesCSV.split(separator: ",").map(String.init)
+        requestedIDs = PreviewCatalog.scenes(forChangedFiles: paths)
+        usedFilesMapping = true
+    }
+
+    let scenesToRender: [PreviewScene]
+    if requestedIDs.isEmpty {
+        scenesToRender = PreviewCatalog.scenes
+    } else {
+        scenesToRender = requestedIDs.map { id in
+            guard let scene = PreviewCatalog.scene(id) else {
+                fail("Unknown preview scene: \(id). Run `papertool preview --list` to see available scenes.")
+            }
+            return scene
+        }
+    }
+
+    setvbuf(stdout, nil, _IOLBF, 0)
+    PreviewRenderer.ensureApplication()
+    let previewDone = DispatchSemaphore(value: 0)
+    var previewFailure: String?
+    Task { @MainActor in
+        do {
+            let manifest = try await PreviewRenderer.renderBatch(
+                scenes: scenesToRender,
+                appearances: appearances,
+                scale: scale,
+                outputDirectory: outputURL,
+                extensions: installedExtensions,
+                mergeExistingManifest: usedFilesMapping
+            ) { entry in
+                let path = outputURL.appendingPathComponent(entry.path).path
+                print("Wrote \(path) (\(entry.durationMs) ms)")
+            }
+            print("Wrote \(outputURL.appendingPathComponent("manifest.json").path) (\(manifest.entries.count) captures)")
+            print("Wrote \(outputURL.appendingPathComponent("index.html").path)")
+        } catch {
+            previewFailure = error.localizedDescription
+        }
+        previewDone.signal()
+    }
+    while previewDone.wait(timeout: .now()) == .timedOut { spinRunLoop(0.02) }
+    if let previewFailure { fail(previewFailure) }
+    #else
+    fail("preview requires a Debug build of papertool")
+    #endif
 
 case "assistant":
     // One request to the assistant without the app: prints the conversation and, with
@@ -732,82 +906,3 @@ default:
     fail("Unknown command \(command)")
 }
 
-
-/// Plays Claude's side of a conversation for `editor --assistant`: it reads the document,
-/// nudges the first view, looks at the prototype and answers. Nothing leaves the Mac.
-final class RehearsedTransport: AssistantTransport {
-    var onMessage: (([String: Any]) -> Void)?
-    var onClose: ((String?) -> Void)?
-    private var turns = 0
-    /// Whether the second message is answered with a question (`editor --question`).
-    static var asks = false
-
-    func start(progress: @escaping (String) -> Void) async throws {}
-    func stop() {}
-
-    func send(_ message: [String: Any]) {
-        guard message["type"] as? String == "user" else { return }
-        turns += 1
-        // The second message is left unanswered, so the picture shows an answer in progress:
-        // the model still thinking.
-        guard turns == 1 else {
-            if Self.asks {
-                let questions: [[String: Any]] = [
-                    [
-                        "question": "How many tabs should the bar have?", "header": "Tabs",
-                        "options": [
-                            ["label": "Three", "description": "Home, Search and Profile: room for labels under the icons."],
-                            ["label": "Five", "description": "Adds Saved and Inbox, with icons only."],
-                        ],
-                    ],
-                    [
-                        "question": "Which of these should it do?", "header": "Behavior", "multiSelect": true,
-                        "options": [
-                            ["label": "Hide on scroll", "description": "Slides away as the list scrolls down."],
-                            ["label": "Badge on Inbox", "description": "A count on the tab that has something new."],
-                        ],
-                    ],
-                ]
-                DispatchQueue.main.async { [self] in
-                    onMessage?(["type": "tool_call", "id": "ask", "name": "ask_user", "input": ["questions": questions]])
-                }
-                return
-            }
-            DispatchQueue.main.async { [self] in
-                onMessage?(["type": "thinking"])
-                onMessage?(["type": "thought", "delta": "The person wants another look. I'll view the prototype at rest, then after a tap, and compare the caption's size with the card's title."])
-            }
-            return
-        }
-        let answer = """
-        ## What I changed
-        The card now opens **a little slower** and settles without a bounce.
-
-        - Lowered the spring's `tension`
-        1. Tap the card to try it
-        2. Undo below if it is too slow
-
-        ```
-        spring.tension = 120
-        ```
-        """
-        DispatchQueue.main.async { [self] in
-            onMessage?(["type": "model", "model": "claude-opus-5-5"])
-            onMessage?(["type": "thinking"])
-            onMessage?(["type": "thought", "delta": "The card feels too bouncy. Lowering the spring's tension slows it, and a caption with a design tool lets the person tune its size."])
-            onMessage?(["type": "tool_call", "id": "1", "name": "get_document", "input": [:]])
-            onMessage?(["type": "tool_call", "id": "2", "name": "edit_document", "input": ["operations": [
-                ["op": "add_view", "kind": "text", "name": "Caption", "properties": ["text": "Hello", "x": 40, "y": 80]],
-            ]]])
-            onMessage?(["type": "tool_call", "id": "3", "name": "edit_document", "input": ["operations": [
-                ["op": "add_design_tool", "name": "Caption", "controls": [
-                    ["kind": "slider", "label": "Size", "drives": [["to": "Caption", "input": "fontSize"]]],
-                    ["kind": "toggle", "label": "Shown", "drives": [["to": "Caption", "input": "visible"]]],
-                ]],
-            ]]])
-            onMessage?(["type": "tool_call", "id": "4", "name": "view_prototype", "input": [:]])
-            onMessage?(["type": "text", "delta": answer])
-            onMessage?(["type": "done"])
-        }
-    }
-}
