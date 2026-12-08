@@ -51,6 +51,9 @@ final class ViewerTiltState {
     var hasFramedPhone = false
     /// Whether interactive 3D orbit/tilt mode is toggled on.
     var isTiltMode = false
+    /// Whether a paired iPhone's tilt is turning the Viewer's phone: then its tilt can be
+    /// recentered from the Viewer's controls.
+    var followsPhone = false
 }
 
 /// Non-interactive host view for a `PhoneFrameSurface` layer (`backLayer` or `frontLayer`).

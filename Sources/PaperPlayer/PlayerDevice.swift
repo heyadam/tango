@@ -150,6 +150,14 @@ public final class PlayerDevice {
         }
     }
 
+    /// Counts the tilt from how the phone is held now: the next reading is the rest, and
+    /// until it comes the patch reads 0.
+    public func recenterMotion() {
+        guard active.contains(.motion) else { return }
+        motionReference = nil
+        reportMotion(pitch: 0, roll: 0, yaw: 0)
+    }
+
     /// One reading from the sensors, reported as the Device Motion patch's angles: the
     /// first is the rest the tilt is counted from.
     func receiveMotion(attitude: simd_double3x3, gravity: SIMD3<Double>) {

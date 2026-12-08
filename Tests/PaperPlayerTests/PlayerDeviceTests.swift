@@ -108,10 +108,20 @@ import simd
         #expect(abs(degrees("motion.roll") + 25) < 1e-6)
         #expect(abs(degrees("motion.yaw") - 8) < 1e-6)
 
+        // Recentered while held turned: 0 at once, then counted from how it is held now.
+        device.recenterMotion()
+        #expect(degrees("motion.pitch") == 0 && degrees("motion.roll") == 0 && degrees("motion.yaw") == 0)
+        send(now, now.transpose * down)
+        #expect(degrees("motion.pitch") == 0)
+        let further = now * turn(pitch: 5, roll: 0, yaw: 0)
+        send(further, further.transpose * down)
+        #expect(abs(degrees("motion.pitch") - 5) < 1e-6)
+        #expect(abs(degrees("motion.roll")) < 1e-6)
+
         // Readings after it stopped are dropped.
         device.stop()
         send(rest.transpose, rest.transpose * down)
-        #expect(abs(degrees("motion.pitch") - 15) < 1e-6)
+        #expect(abs(degrees("motion.pitch") - 5) < 1e-6)
     }
 
     @Test func theClockReportsTheTimeAsTheMacDoes() throws {

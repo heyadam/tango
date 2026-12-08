@@ -140,6 +140,12 @@ import PaperModel
         try await wait("the tilt") { mac.phoneMotion != nil }
         #expect(mac.phoneMotion == .init(prototype: "doc", angles: .init(pitch: 10, roll: -20, yaw: 5)))
 
+        // Recentering from the Mac reaches the phone playing it.
+        var recentered = 0
+        host.onRecenterMotion = { recentered += 1 }
+        mac.recenterMotion()
+        try await wait("the recenter") { recentered == 1 }
+
         // Readings closer together than a thirtieth of a second are not all sent.
         let later = ProcessInfo.processInfo.systemUptime + 100
         phone.sendMotion(prototype: "doc", (pitch: 1, roll: 1, yaw: 1), now: later)

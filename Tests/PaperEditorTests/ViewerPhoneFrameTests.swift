@@ -399,6 +399,13 @@ import Testing
         let turned = DeviceOrientation3D(pitch: -10, yaw: 20)
         #expect(!controller.tiltState.isTiltMode)
 
+        // While it follows, the Viewer offers to recenter the phone's tilt.
+        #expect(!controller.tiltState.followsPhone)
+        controller.followPhone(turned)
+        #expect(controller.tiltState.followsPhone)
+        controller.followPhone(nil)
+        #expect(!controller.tiltState.followsPhone)
+
         // The phone turns it on, and off when it stops. The phone here shows exactly the
         // phone's tilt, with no resting angle added: held as it began, it is straight on.
         controller.followPhone(.identity)

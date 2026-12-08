@@ -98,6 +98,13 @@ public final class DeviceLink {
         forgetMotion(of: prototype)
     }
 
+    /// Asks the phone whose tilt is followed to count it from how it is held now: the
+    /// person holds it another way. Its patches, and the Mac's, read 0 from there.
+    public func recenterMotion() {
+        guard let motion = phoneMotion, let phone = motionPhone else { return }
+        peers[phone]?.connection.send(.recenterMotion(prototype: motion.prototype))
+    }
+
     /// Stops following a phone's tilt of `prototype`. The phone's word that it stopped does
     /// not always come: it stops showing a prototype before its sensors stop.
     private func forgetMotion(of prototype: String) {
@@ -274,7 +281,7 @@ public final class DeviceLink {
                   let screen = PhoneInputs.screen(input),
                   let event = phoneInputs.receive(input, from: id) else { break }
             handler(event, screen)
-        case .status, .update, .blob, .close:
+        case .status, .update, .blob, .close, .recenterMotion:
             break
         }
     }

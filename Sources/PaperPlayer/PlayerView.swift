@@ -58,6 +58,7 @@ public final class PlayerView: UIView, UIKeyInput {
         }
         device.onChange = { [weak self] in self?.wake() }
         device.onMotion = { [weak host] in host?.onMotion?($0) }
+        host.onRecenterMotion = { [weak device] in device?.recenterMotion() }
         self.device = device
         host.onEffect = { [weak self] effect in
             guard let self, self.isShowing else { return }

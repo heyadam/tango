@@ -31,6 +31,9 @@ public enum LinkMessage: Codable, Equatable, Sendable {
     /// From the phone: a touch or a key on the Mac's prototype there, for the Mac's Viewer
     /// to play into its own copy, with its fingers shown.
     case input(Input)
+    /// From the Mac: count the tilt of this prototype from how the phone is held now, as
+    /// when it began (the person holds it another way).
+    case recenterMotion(prototype: String)
 
     public struct Hello: Codable, Equatable, Sendable {
         /// The version of this protocol. Sides that differ do not talk.
@@ -188,7 +191,7 @@ public enum LinkMessage: Codable, Equatable, Sendable {
         }
     }
 
-    /// 2 added `motion` and `input`, which a side that knows only 1 cannot read.
+    /// 2 added `motion`, `input` and `recenterMotion`, which a side that knows only 1 cannot read.
     public static let version = 2
 }
 

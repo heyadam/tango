@@ -38,6 +38,9 @@ public final class PrototypeHost {
     /// Told every input event sent to the prototype: the player's link mirrors them to the
     /// Mac this prototype came from.
     public var onInput: ((InputEvent) -> Void)?
+    /// Asked by the Mac this prototype came from: the player counts the phone's tilt from
+    /// how it is held now.
+    public var onRecenterMotion: (() -> Void)?
     /// What the prototype asked the device to do this frame (a haptic, a sound).
     public var onEffect: ((DeviceEffect) -> Void)?
     /// Takes AI patches' requests in place of the host, for one that runs more than Apple's

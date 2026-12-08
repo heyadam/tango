@@ -249,6 +249,8 @@ public final class PlayerStore {
         case let .close(prototype):
             inbox.close(prototype: prototype)
             if live?.id == prototype { live = nil }
+        case let .recenterMotion(prototype):
+            if live?.id == prototype { live?.host.onRecenterMotion?() }
         case .need, .applied, .refused, .status, .motion, .input:
             // Only a phone says these.
             break

@@ -81,6 +81,7 @@ final class ViewerPanelController: NSObject, NSWindowDelegate {
                 setTiltMode(false)
             }
         }
+        if tiltState.followsPhone != (orientation != nil) { tiltState.followsPhone = orientation != nil }
         deck.followPhone(orientation)
     }
 
@@ -1246,6 +1247,11 @@ struct ViewerTitleControls: View {
                         ? "Drag to orbit the 3D iPhone, double-click to center, or click here to return straight-on"
                         : "Inspect the iPhone in 3D (or right-drag / Control-drag anytime to peek)")
             }
+            if tiltState.followsPhone {
+                Button { DeviceLink.shared.recenterMotion() } label: { icon("Recenter iPhone Tilt", "scope") }
+                    .foregroundStyle(.secondary)
+                    .help("Count the iPhone's tilt from how you hold it now")
+            }
             if ToolsPanelView.hasAnyControls(store) {
                 Button { store.showsTools.toggle() } label: {
                     icon(store.showsTools ? "Hide Tools" : "Show Tools", "slider.horizontal.3")
@@ -1443,6 +1449,12 @@ struct DockedViewerControls: View {
                 .help(session.tiltState.isTiltMode
                     ? "Drag to orbit the 3D iPhone, double-click to center, or click here to return straight-on"
                     : "Inspect the iPhone in 3D (or right-drag / Control-drag anytime to peek)")
+            }
+            if session.tiltState.followsPhone {
+                DockedControlButton(label: "Recenter iPhone Tilt", symbol: "scope", isActive: false) {
+                    DeviceLink.shared.recenterMotion()
+                }
+                .help("Count the iPhone's tilt from how you hold it now")
             }
             if ToolsPanelView.hasAnyControls(store) {
                 DockedControlButton(
