@@ -17,12 +17,12 @@ You lay out a screen, then cable a tap to a state, the state to a spring, and th
 ## What's in it
 
 - **Views are patches.** The outline, the canvas, the Inspector and the graph all show the same views; behavior is cables with live data streaks. Tidy Patches (`elkjs`) lays out a level or selection and keeps comments around their patches.
-- **Live 3D Viewer.** Docked or floating, framed in a Metal 3D iPhone 18 Pro (Natural Titanium in Light mode, Black Titanium in Dark mode) you can right-drag to peek or spin 360 degrees. Turning the phone drives the Device Motion patch on the Mac, or mirrors a paired iPhone's tilt.
+- **Live 3D Viewer.** Docked or floating, framed in a Metal 3D iPhone 18 Pro (Natural Titanium in light mode, Black Titanium in dark mode). Right-drag or Control-drag the frame to peek, or turn on 3D mode and drag to spin it 360 degrees. Turning the frame can drive the Device Motion patch on the Mac; when a paired iPhone plays a prototype that uses Device Motion, the frame follows the phone's tilt.
 - **Screens and flows.** Several screens on a Canvas board, with push, modal, fade, morph and swipe-back transitions between them.
 - **An iOS shelf.** iOS 26 controls, bars, rows and presentations, measured against real SwiftUI, with Liquid Glass as a Metal shader.
-- **Rich media and real data.** Metal shader views, 3D scenes (USDZ models, HDRIs, PBR texture maps, with ray tracing where the GPU has it), video views, HTTP requests, WebSockets, JavaScript patches, on-device and cloud AI patches, Lucide and Material icons, Google Fonts, Unsplash photos and Poly Haven assets. Paste or drop images, movies and audio straight into the patch graph.
+- **Rich media and real data.** Metal shader views, 3D scenes (USDZ models, HDRIs, PBR texture maps, with ray tracing where the GPU has it), video views, HTTP requests, WebSockets, JavaScript patches, on-device and cloud AI patches, Lucide and Material icons, Google Fonts, Unsplash photos and Poly Haven assets. Drop images, movies or audio onto the patch graph; in the IDE, you can also paste them.
 - **IDE and Agents modes.** Switch any window between the patch-first IDE (with a sidebar assistant and Cmd-K Quick Prompt) and chat-first Agents mode: pick views straight from the Viewer, answer questions mid-turn, summon scoped Canvas or Patches panes from edit cards, and compare variations side by side with mirrored touches. Answered by Claude, OpenAI, Gemini, OpenRouter or a local model.
-- **Design tools.** Panels of sliders, switches, XY pads, springs, curves and graphs beside or below the Viewer, each control a real patch.
+- **Design tools.** Panels of sliders, switches, XY pads, springs, curves and graphs beside a prototype or below each variation; each control is a real patch.
 - **An MCP server.** Claude Code, Codex or any MCP client can build, play and compare prototypes in the running app, and sketch a screen from your code and carry tuned layout and motion back.
 - **An iPhone player.** The prototype in the front window plays on a paired iPhone and follows every edit.
 - **Extensions.** Your own patches, views, shaders and components in sandboxed JavaScript, Metal and JSON (`.tangoextension`), with declared network hosts and Keychain-bound secrets. Double-click a `.tangoextension` in Finder to review and install it.
@@ -68,9 +68,9 @@ Open any of the 12 bundled `.tango` examples from the Welcome window or File > N
 
 ## Install
 
-Download `Tango-<version>.dmg` from the [latest release](https://github.com/heyadam/tango/releases/latest) (every version is on the [Releases page](https://github.com/heyadam/tango/releases)), open it and drag Tango into Applications. It is signed and notarized, and updates itself (Tango > Check for Updates…).
+Download `Tango-<version>.dmg` from the [latest release](https://github.com/heyadam/tango/releases/latest) (every version is on the [Releases page](https://github.com/heyadam/tango/releases)), open it and drag Tango into Applications. It is signed and notarized, and updates itself (tango > Check for Updates…).
 
-Requires macOS 27. API keys and local models run natively; Claude account sign-in needs Node.js 18 or later, and Codex or Antigravity account sign-ins use their locally installed CLIs.
+Requires macOS 27. API keys and configured local OpenAI-compatible model servers need no extra runtime; Claude account sign-in needs Node.js 18.14 or later, and Codex or Antigravity account sign-ins use their locally installed CLIs.
 
 ## Connect a coding agent
 
@@ -126,15 +126,7 @@ Run the tests (Swift Testing) with:
 swift test
 ```
 
-### Fast UI iteration
-
-When editing Editor or Assistant views, avoid a full rebuild on every tweak (see [`docs/fast-dev-loop.md`](docs/fast-dev-loop.md)):
-
-```bash
-swift run papertool preview /tmp/tango-preview ide agent-chat --appearance both
-./scripts/dev.sh --watch --scene agent-chat   # incremental rebuild + deep-link relaunch (needs Node.js 18+)
-./scripts/dev.sh --hot --scene agent-chat     # opt-in InjectionNext in-place hot reload
-```
+For fast editor and assistant UI iteration without a full rebuild on every edit, see [`docs/fast-dev-loop.md`](docs/fast-dev-loop.md).
 
 ### The iPhone player
 
@@ -183,7 +175,7 @@ flowchart LR
 - [`tango-product-spec.md`](tango-product-spec.md): what the product is for
 - [`docs/spec-status.md`](docs/spec-status.md): what is built against the spec, and what is not
 - [`AGENTS.md`](AGENTS.md): the layout, the conventions and the rules every change follows
-- [`docs/`](docs): how each part works (engine and patches, screens and flows, rendering, the iOS shelf and player, the editor and assistant, design tools, extensions, fast dev loop)
+- [`docs/`](docs): how each part works (engine and patches, screens and flows, rendering, the iOS shelf and player, the editor and assistant, design tools, extensions)
 - [`docs/fast-dev-loop.md`](docs/fast-dev-loop.md): `papertool preview`, `--watch`, and opt-in `InjectionNext` hot reload
 - [`Extensions/README.md`](Extensions/README.md): writing an extension
 - [`docs/authoring-examples.md`](docs/authoring-examples.md): making or changing a gallery example
