@@ -399,20 +399,20 @@ import Testing
         let turned = DeviceOrientation3D(pitch: -10, yaw: 20)
         #expect(!controller.tiltState.isTiltMode)
 
-        // The phone turns it on, and off when it stops. Its tilt is drawn from orbit
-        // mode's resting angle, not from straight on; the prototype feels the phone's own.
+        // The phone turns it on, and off when it stops. The phone here shows exactly the
+        // phone's tilt, with no resting angle added: held as it began, it is straight on.
         controller.followPhone(.identity)
         #expect(controller.tiltState.isTiltMode)
         #expect(controller.deckView.isTiltMode)
-        await until { controller.deckView.documentOrientation == PhoneTiltSpring.heroAngle }
-        #expect(controller.deckView.documentOrientation == PhoneTiltSpring.heroAngle)
+        await until { controller.deckView.documentOrientation == .identity }
+        #expect(controller.deckView.documentOrientation == .identity)
         #expect(controller.viewerView.orbitTilt == .identity)
         controller.followPhone(turned)
-        let drawn = ViewerDeckCell.drawn(turned, from: PhoneTiltSpring.heroAngle)
-        #expect(drawn == DeviceOrientation3D(pitch: -2, yaw: 4))
-        await until { controller.deckView.documentOrientation == drawn }
-        #expect(controller.deckView.documentOrientation == drawn)
+        await until { controller.deckView.documentOrientation == turned }
+        #expect(controller.deckView.documentOrientation == turned)
         #expect(controller.viewerView.orbitTilt == turned)
+        // Past what an orbit drag allows, the top stops tipping.
+        #expect(ViewerDeckCell.drawn(DeviceOrientation3D(pitch: 120)).pitch == 82)
         controller.followPhone(turned)
         #expect(controller.tiltState.isTiltMode)
         controller.followPhone(nil)

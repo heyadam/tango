@@ -656,28 +656,23 @@ final class ViewerDeckCell: NSView {
     private(set) var followsPhone = false
 
     /// Springs to a paired phone's tilt as each reading arrives, so the turn is smooth
-    /// between them; back to where orbit mode left it when the phone stops (nil). In orbit
-    /// mode the tilt is drawn from orbit's own resting angle, since the phone counts from
-    /// how it is held: held still, the phone here rests as orbit mode leaves it. The
-    /// prototype feels the phone's own angles, as the phone's copy does.
+    /// between them; back to where orbit mode left it when the phone stops (nil). The
+    /// phone here turns exactly as the one in the hand, with no resting angle added, so it
+    /// shows the angles the prototype feels.
     func followPhone(_ next: DeviceOrientation3D?) {
         guard next != nil || followsPhone else { return }
         followsPhone = next != nil
         viewer.orbitFollowsPhone = followsPhone
-        let rest = isTiltMode ? PhoneTiltSpring.heroAngle : .identity
-        guard let next else { return animateOrientation(to: rest) }
+        guard let next else {
+            return animateOrientation(to: isTiltMode ? PhoneTiltSpring.heroAngle : .identity)
+        }
         viewer.orbitTilt = next
-        animateOrientation(to: Self.drawn(next, from: rest))
+        animateOrientation(to: Self.drawn(next))
     }
 
-    /// The phone's tilt drawn from `rest`: added to it, the top kept from tipping past
-    /// what an orbit drag allows.
-    static func drawn(_ tilt: DeviceOrientation3D, from rest: DeviceOrientation3D) -> DeviceOrientation3D {
-        DeviceOrientation3D(
-            pitch: min(max(rest.pitch + tilt.pitch, -82), 82),
-            yaw: rest.yaw + tilt.yaw,
-            roll: rest.roll + tilt.roll
-        )
+    /// The phone's tilt as drawn here: the top kept from tipping past what an orbit drag allows.
+    static func drawn(_ tilt: DeviceOrientation3D) -> DeviceOrientation3D {
+        DeviceOrientation3D(pitch: min(max(tilt.pitch, -82), 82), yaw: tilt.yaw, roll: tilt.roll)
     }
 
     /// Smoothly springs to `target` orientation (snaps immediately under Reduce Motion or offscreen).
