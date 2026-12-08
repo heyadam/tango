@@ -87,7 +87,8 @@ struct PhoneInputs {
             guard now.fingers.remove(id) != nil else { return nil }
             return .touchCancelled(id: mac(id))
         case let .keyDown(key):
-            now.keys.insert(key)
+            // Held already (a key repeating): it is not pressed again.
+            guard now.keys.insert(key).inserted else { return nil }
             return event
         case let .keyUp(key):
             guard now.keys.remove(key) != nil else { return nil }

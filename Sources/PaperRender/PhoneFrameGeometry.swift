@@ -7,7 +7,8 @@ import simd
 /// `+Z` toward the viewer). Angles are in degrees so they map directly to UI tilt controls
 /// and future gyroscope / device-motion simulation.
 public struct DeviceOrientation3D: Hashable, Sendable {
-    /// Tilt around X (positive leans the top away / reveals the bottom edge).
+    /// Tilt around X: positive brings the top toward the viewer (the camera is on +Z),
+    /// showing the top edge.
     public var pitch: Double
     /// Turn around Y (positive turns the front face toward the right / reveals the left rail).
     public var yaw: Double

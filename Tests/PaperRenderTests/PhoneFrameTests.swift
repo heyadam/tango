@@ -37,6 +37,25 @@ import simd
         #expect(bounds.low.z < Float(PhoneFrameMetrics.rearGlassZ - 12.0))
     }
 
+    /// Positive pitch brings the top toward the viewer, as a phone's positive pitch does
+    /// (`PlayerDevice.motionAngles`): nearer, the top edge of the screen is drawn wider.
+    @Test func positivePitchBringsTheTopTowardTheViewer() {
+        let stage = CGSize(width: 420, height: 840)
+        let hw = Float(PhoneFrameMetrics.screenWidth * 0.5)
+        let hh = Float(PhoneFrameMetrics.screenHeight * 0.5)
+        func width(at y: Float, pitch: Double) -> Float {
+            let proj = PhoneFrameProjection(stageSize: stage, orientation: DeviceOrientation3D(pitch: pitch))
+            let mvp = proj.metalViewProjection * proj.metalModelMatrix
+            func x(_ corner: Float) -> Float {
+                let clip = mvp * SIMD4(corner, y, 0, 1)
+                return clip.x / clip.w
+            }
+            return x(hw) - x(-hw)
+        }
+        #expect(width(at: hh, pitch: 20) > width(at: -hh, pitch: 20))
+        #expect(width(at: hh, pitch: -20) < width(at: -hh, pitch: -20))
+    }
+
     @Test func metalProjectionMatchesCoreAnimationScreenTransform3DAtAnyAngle() {
         let stage = CGSize(width: 420, height: 840)
         let orientations: [DeviceOrientation3D] = [

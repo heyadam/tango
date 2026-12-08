@@ -289,7 +289,9 @@ public final class PlayerStore {
 
     /// The live prototype's tilt, for the Mac's Viewer; nil, that it stopped, always goes.
     func sendMotion(prototype: String, _ angles: (pitch: Double, roll: Double, yaw: Double)?, now: TimeInterval = ProcessInfo.processInfo.systemUptime) {
-        guard greeted, let connection, live?.id == prototype else { return }
+        // The stop goes even once the prototype is no longer the live one: its sensors stop
+        // after it was closed or replaced.
+        guard greeted, let connection, angles == nil || live?.id == prototype else { return }
         if angles != nil {
             guard now - motionSent >= Self.motionInterval else { return }
             motionSent = now

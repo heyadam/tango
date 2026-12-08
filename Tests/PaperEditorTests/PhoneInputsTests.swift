@@ -27,6 +27,9 @@ import PaperModel
         #expect(inputs.receive(input(.touchChanged, 0), from: 0) == nil)
         #expect(inputs.receive(input(.touchEnded, 5), from: 0) == nil)
         #expect(inputs.receive(input(.keyUp, text: "a"), from: 0) == nil)
+        // A key repeating is pressed once.
+        #expect(inputs.receive(input(.keyDown, text: "b"), from: 0) == .keyDown("b"))
+        #expect(inputs.receive(input(.keyDown, text: "b"), from: 0) == nil)
     }
 
     @Test func eachPhoneLetsGoOfOnlyWhatItHeld() {

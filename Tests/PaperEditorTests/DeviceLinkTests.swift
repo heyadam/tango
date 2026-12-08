@@ -158,8 +158,26 @@ import PaperModel
         try await Task.sleep(for: .milliseconds(200))
         #expect(mac.phoneMotion == nil)
 
+        // The Mac stops sending the prototype while it is tilted: the tilt is let go of,
+        // though the phone's own stop may never come.
+        host.onMotion?((pitch: 6, roll: 0, yaw: 0))
+        try await wait("the tilt before closing") { mac.phoneMotion?.angles?.pitch == 6 }
+        mac.withdraw(prototype: "doc")
+        #expect(mac.phoneMotion == nil)
+        // A late reading for it is not followed.
+        try await wait("it to close") { phone.live == nil }
+        mac.publish(.init(prototype: "doc", name: "Card", package: Gallery.item("card")!.package()))
+        try await wait("the prototype again") { phone.live != nil }
+        let reopened = try #require(phone.live?.host)
+        mac.publish(.init(prototype: "next", name: "Next", package: Gallery.item("kit")!.package()))
+        reopened.onMotion?((pitch: 9, roll: 0, yaw: 0))
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(mac.phoneMotion == nil)
+        try await wait("the next prototype") { phone.live?.id == "next" }
+        let host2 = try #require(phone.live?.host)
+
         // A phone that goes away lets go too.
-        host.onMotion?((pitch: 7, roll: 0, yaw: 0))
+        host2.onMotion?((pitch: 7, roll: 0, yaw: 0))
         try await wait("the tilt again") { mac.phoneMotion != nil }
         phone.unpair()
         try await wait("the phone to go") { mac.phoneMotion == nil }
@@ -209,9 +227,21 @@ import PaperModel
         try await Task.sleep(for: .milliseconds(200))
         #expect(played.count == 7)
 
+        // A touch that crosses the link as the Mac switches windows is not played in the
+        // one left behind.
+        mac.publish(.init(prototype: "doc", name: "Card", package: Gallery.item("card")!.package()))
+        try await wait("the prototype once more") { phone.live != nil }
+        let behind = try #require(phone.live?.host)
+        let before = played.count
+        mac.publish(.init(prototype: "next", name: "Next", package: Gallery.item("kit")!.package()))
+        behind.send(.touchBegan(id: 2, Point2(x: 1, y: 1)))
+        try await wait("the next prototype") { phone.live?.id == "next" }
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(played.count == before)
+
         // A phone that goes away lets go of what it held.
         mac.publish(.init(prototype: "doc", name: "Card", package: Gallery.item("card")!.package()))
-        try await wait("the prototype again") { phone.live != nil }
+        try await wait("the prototype again") { phone.live?.id == "doc" }
         let again = try #require(phone.live?.host)
         again.send(.keyDown("a"))
         try await wait("the key") { played.count == 8 }

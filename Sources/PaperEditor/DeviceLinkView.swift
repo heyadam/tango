@@ -59,12 +59,9 @@ struct DeviceLinkBridge: View {
                     startScreen: trigger.startScreen, keeps: store.scope == nil
                 ))
             }
-            .onChange(of: link.phoneMotion, initial: true) { _, motion in
-                let angles = motion?.prototype == prototype ? motion?.angles : nil
-                session?.controller?.followPhone(angles.map {
-                    DeviceServices.orbit(pitch: $0.pitch, roll: $0.roll, yaw: $0.yaw)
-                })
-            }
+            // In a view of its own: read here, the tilt would rebuild `trigger`, and compare
+            // the document, thirty times a second.
+            .background(PhoneTiltFollower(link: link, session: session, prototype: prototype))
             .onChange(of: prototype, initial: true) { old, new in
                 if old != new {
                     link.releaseInput(for: old)
@@ -79,6 +76,23 @@ struct DeviceLinkBridge: View {
                 link.releaseInput(for: prototype)
                 link.playInput(for: prototype, with: nil)
                 link.withdraw(prototype: prototype)
+            }
+    }
+}
+
+/// Turns the window's Viewer as a paired phone playing its prototype is tilted.
+private struct PhoneTiltFollower: View {
+    let link: DeviceLink
+    let session: ViewerSession?
+    let prototype: String
+
+    var body: some View {
+        Color.clear
+            .onChange(of: link.phoneMotion, initial: true) { _, motion in
+                let angles = motion?.prototype == prototype ? motion?.angles : nil
+                session?.controller?.followPhone(angles.map {
+                    DeviceServices.orbit(pitch: $0.pitch, roll: $0.roll, yaw: $0.yaw)
+                })
             }
     }
 }

@@ -213,7 +213,7 @@ final class ViewerDeckView: NSView {
         default: ends = false
         }
         for viewer in viewers where ends || (viewer.isPlaying && (viewer === documentViewer || TouchMirror.isOn)) {
-            viewer.receiveMirrored(event, onScreenOf: screen)
+            viewer.receivePhone(event, onScreenOf: screen)
         }
     }
 
@@ -525,6 +525,7 @@ final class ViewerDeckCell: NSView {
             }
             needsLayout = true
             window?.invalidateCursorRects(for: self)
+            viewer.isTiltInspecting = isTiltMode && frameKind == .iPhone18Pro
             if frameKind == .iPhone18Pro { onBecameFramed?() }
         }
     }
@@ -541,7 +542,8 @@ final class ViewerDeckCell: NSView {
     var isTiltMode = false {
         didSet {
             guard isTiltMode != oldValue else { return }
-            viewer.isTiltInspecting = isTiltMode
+            // Only a framed phone turns: an unframed cell keeps its hover and cursor.
+            viewer.isTiltInspecting = isTiltMode && frameKind == .iPhone18Pro
             window?.invalidateCursorRects(for: self)
         }
     }

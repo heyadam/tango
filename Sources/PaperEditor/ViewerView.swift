@@ -888,7 +888,33 @@ public final class ViewerView: NSView {
 
     /// Lets go of everything a touch on another prototype holds here: that Viewer left,
     /// or mirroring was switched off.
-    /// A paired phone's fingers are not another Viewer's: `DeviceLink` lets go of them.
+    /// Keys paired phones hold down here, by how many hold each: one is up only when the
+    /// last lets go. Apart from `ghostKeys`, so letting go of another Viewer's leaves them.
+    private var phoneKeys: [String: Int] = [:]
+
+    /// A paired phone's touch or key. Its fingers have ids of their own and go as another
+    /// Viewer's do; its keys are counted by holder (`phoneKeys`).
+    func receivePhone(_ event: InputEvent, onScreenOf screen: CGSize) {
+        switch event {
+        case let .keyDown(key):
+            phoneKeys[key, default: 0] += 1
+            guard phoneKeys[key] == 1 else { return }
+        case let .keyUp(key):
+            guard let holders = phoneKeys[key] else { return }
+            phoneKeys[key] = holders > 1 ? holders - 1 : nil
+            guard holders == 1 else { return }
+        default:
+            return receiveMirrored(event, onScreenOf: screen)
+        }
+        cancelReplay()
+        runtime.send(event)
+        wake()
+    }
+
+    /// Keys paired phones hold here, for tests.
+    var phoneHeldKeys: Set<String> { Set(phoneKeys.keys) }
+
+    /// A paired phone's fingers and keys are not another Viewer's: `DeviceLink` lets go of them.
     func dropMirrored() {
         let others = ghostDown.keys.filter { !PhoneInputs.isPhoneFinger($0) }
         guard !others.isEmpty || ghostHovers || ghostPinches || ghostPointer != nil || !ghostKeys.isEmpty else { return }

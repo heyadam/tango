@@ -156,12 +156,12 @@ final class DeviceServices: NSObject {
 
     /// The orbit as the Device Motion patch reports it: iOS's axes for a phone held
     /// upright facing you (x to the right, y up, z out of the screen), so pitch is the
-    /// orbit's pitch turned round (its positive tips the top away), roll its yaw and yaw
-    /// its roll. With the setting off, nothing reports the tilt.
+    /// orbit's pitch (its positive brings the top toward you, as the phone's does), roll
+    /// its yaw and yaw its roll. With the setting off, nothing reports the tilt.
     static func motion(pitch: Double, yaw: Double, roll: Double, enabled: Bool) -> [(String, Value)] {
         func angle(_ degrees: Double) -> Value { .number(enabled && degrees.isFinite ? degrees + 0 : 0) }
         return [
-            ("motion.pitch", angle(-pitch)),
+            ("motion.pitch", angle(pitch)),
             ("motion.roll", angle(yaw)),
             ("motion.yaw", angle(roll)),
             ("motion.available", .bool(enabled)),
@@ -171,7 +171,7 @@ final class DeviceServices: NSObject {
     /// The other way: the 3D iPhone's angle (`DeviceOrientation3D`'s pitch, yaw and roll)
     /// for a phone that reports these.
     static func orbit(pitch: Double, roll: Double, yaw: Double) -> DeviceOrientation3D {
-        DeviceOrientation3D(pitch: -pitch, yaw: roll, roll: yaw)
+        DeviceOrientation3D(pitch: pitch, yaw: roll, roll: yaw)
     }
 
     private func reportMotion() {

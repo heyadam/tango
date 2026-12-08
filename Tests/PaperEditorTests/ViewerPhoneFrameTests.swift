@@ -371,7 +371,7 @@ import Testing
         )
         // The phone's angles, as the 3D iPhone's: the inverse of what the patch reports.
         let turned = DeviceServices.orbit(pitch: 10, roll: -20, yaw: 5)
-        #expect(turned == DeviceOrientation3D(pitch: -10, yaw: -20, roll: 5))
+        #expect(turned == DeviceOrientation3D(pitch: 10, yaw: -20, roll: 5))
         let back = DeviceServices.motion(pitch: turned.pitch, yaw: turned.yaw, roll: turned.roll, enabled: true)
         #expect(back.map(\.1) == [.number(10), .number(-20), .number(5), .bool(true)])
 
@@ -431,6 +431,17 @@ import Testing
         controller.toggleTiltMode()
         controller.followPhone(nil)
         #expect(controller.tiltState.isTiltMode)
+        controller.toggleTiltMode()
+
+        // Turned off while the phone goes on moving, it stays off.
+        controller.followPhone(turned)
+        #expect(controller.tiltState.isTiltMode)
+        controller.toggleTiltMode()
+        controller.followPhone(DeviceOrientation3D(pitch: 3, yaw: 5))
+        controller.followPhone(turned)
+        #expect(!controller.tiltState.isTiltMode)
+        controller.followPhone(nil)
+        #expect(!controller.tiltState.isTiltMode)
     }
 
     @Test func aPairedPhonesTouchIsPlayedWithItsFingerShown() {
@@ -462,9 +473,17 @@ import Testing
             #expect(abs(fingers[0].x - fingers[1].x) < 0.01 && abs(fingers[0].y - fingers[1].y) < 0.01)
         }
 
-        // Letting go of what another Viewer mirrored leaves the phone's fingers held.
+        // Letting go of what another Viewer mirrored leaves the phone's fingers and keys held.
+        controller.playPhoneInput(.keyDown("a"), onScreenOf: screen)
         viewer.dropMirrored()
         #expect(viewer.mirroredFingers == [1000, 1001])
+        #expect(viewer.phoneHeldKeys == ["a"])
+        // Two phones holding a key: it is up only when both let go.
+        controller.playPhoneInput(.keyDown("a"), onScreenOf: screen)
+        controller.playPhoneInput(.keyUp("a"), onScreenOf: screen)
+        #expect(viewer.phoneHeldKeys == ["a"])
+        controller.playPhoneInput(.keyUp("a"), onScreenOf: screen)
+        #expect(viewer.phoneHeldKeys.isEmpty)
         controller.playPhoneInput(.touchCancelled(id: 1000), onScreenOf: phone)
         controller.playPhoneInput(.touchCancelled(id: 1001), onScreenOf: phone)
         #expect(viewer.mirroredFingers.isEmpty)
@@ -504,11 +523,11 @@ import Testing
         #expect(output("available") == .bool(true))
         #expect(output("pitch") == .number(0))
 
-        // iOS's axes: the top tipping away is negative pitch, turning right is roll,
-        // twisting counter-clockwise is yaw.
+        // iOS's axes: the top coming toward you is positive pitch, as the 3D iPhone's is
+        // (`PhoneFrameTests`); turning right is roll, twisting counter-clockwise is yaw.
         services.orbit = (pitch: 10, yaw: 20, roll: 5)
         runtime.tick(dt: 1 / 60)
-        #expect(output("pitch") == .number(-10))
+        #expect(output("pitch") == .number(10))
         #expect(output("roll") == .number(20))
         #expect(output("yaw") == .number(5))
 
