@@ -41,6 +41,7 @@ jobs:
         with:
           fetch-depth: 1
       - uses: anthropics/claude-code-action@v1
+        id: claude
         with:
           anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
@@ -55,4 +56,18 @@ jobs:
             comments on this pull request are not a reason to stop. If there are
             earlier ones, review the whole pull request at its current head, but
             post only findings that no earlier comment already raised.
-          claude_args: '--allowedTools "mcp__github_inline_comment__create_inline_comment"'
+            If a tool is denied or you cannot read the diff, the review has failed:
+            say so in the comment and never report "No issues found".
+          # Everything the review plugin uses, named here: its own allowed-tools
+          # are not enough in the action, and each denied call ended the review
+          # early with "No issues found".
+          claude_args: >-
+            --allowedTools "Agent,Task,Read,Grep,Glob,Bash(gh pr view:*),Bash(gh pr diff:*),Bash(gh pr list:*),Bash(gh pr comment:*),Bash(gh issue view:*),Bash(gh issue list:*),Bash(gh search:*),mcp__github_inline_comment__create_inline_comment"
+      # The run's transcript stays hidden (it holds the pull request's text);
+      # this prints only the calls that were refused, so a hollow review shows.
+      - name: Denied tool calls
+        if: always() && steps.claude.outputs.execution_file != ''
+        env:
+          EXECUTION_FILE: ${{ steps.claude.outputs.execution_file }}
+        run: |
+          jq -r '.[] | select(.type == "result") | .permission_denials[]? | "\(.tool_name)  \(.tool_input | tostring | .[0:200])"' "$EXECUTION_FILE" || true
