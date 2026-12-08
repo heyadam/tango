@@ -63,7 +63,7 @@ _Part of the guidance for coding agents: [AGENTS.md](../AGENTS.md) has the build
 
 ### The patch graph
 
-The first visit to a component centers its patch graph. During the document session, each graph level remembers its pan and zoom, and each component remembers its open level and selected patches. Done returns to the parent where it was left (spec 7.3).
+The first visit to a component, or to an opened view's level, centers its patch graph, and it keeps its middle as the pane resizes (the document's own graph keeps its top-left corner). During the document session, each graph level the person panned or zoomed remembers its pan and zoom (`DocumentStore.patchViewports`, saved by `PatchEditorView.rememberViewport`; a level nobody moved is framed afresh), and each component remembers its open level and selected patches. Done returns to the parent where it was left (spec 7.3). The assistant's `enter_component` and `exit_component` do not restore: they land at the top of the component or document, where it was told it would add.
 
 - **The patch graph sits on a 12-point grid** (`PatchGrid` in `PaperModel`, which also holds the patch metrics so `normalize` can find room for a new view's patch).
   - Every `PatchLayout` measure that places a patch, a row or a port (width, title, subtitle, row height, padding) is a whole number of units, so a patch on the grid has its ports on the grid and aligned ports give straight cables.

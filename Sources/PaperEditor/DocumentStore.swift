@@ -813,21 +813,28 @@ public final class DocumentStore {
         runtime.inspectionMap = { $0 == root ? instance : ComponentExpansion.derive(instance, $0) }
     }
 
-    /// Starts editing the inside of a component.
-    public func enterComponent(_ id: ComponentID) {
+    /// Starts editing the inside of a component. `restoring` returns to the level and
+    /// selection it was last left with in this document session; without it (the assistant,
+    /// which adds where the editor is) it opens at the component's top with nothing selected.
+    public func enterComponent(_ id: ComponentID, restoring: Bool = true) {
         guard !scopePath.contains(id) else { return }
-        showScope(scopePath + [id])
+        showScope(scopePath + [id], restoring: restoring)
     }
 
+    /// Edits inside exactly these components, outermost first (empty: the document itself), as
+    /// entering and leaving them one at a time would. Ignored when one of them is gone.
+    ///
     /// Remembers the level and selection of the definition being left. Different instances
     /// edit the same definition, so they share its last place in this document session.
-    public func showScope(_ path: [ComponentID]) {
+    /// `restoring` goes back to the one being shown's; without it, its top level, unselected,
+    /// and nothing is remembered either, so the assistant's visits leave the person's places.
+    public func showScope(_ path: [ComponentID], restoring: Bool = true) {
         guard path != scopePath, Set(path).count == path.count,
               path.allSatisfy({ fullDocument.component($0) != nil })
         else { return }
-        componentNavigation[scope] = (openView, selectedNodes)
+        if restoring { componentNavigation[scope] = (openView, selectedNodes) }
         scopePath = path
-        let saved = componentNavigation[scope]
+        let saved = restoring ? componentNavigation[scope] : nil
         let container = document.container(saved?.level)
         openView = container.id == document.screen.id ? nil : container.id
         selectedNodes = saved?.selection.intersection(levelGraph.nodes.map(\.id)) ?? []
@@ -835,10 +842,10 @@ public final class DocumentStore {
         patchFocusIsLatest = false
     }
 
-    /// Goes back out one level.
-    public func exitComponent() {
+    /// Goes back out one level. `restoring` as for `enterComponent`.
+    public func exitComponent(restoring: Bool = true) {
         guard !scopePath.isEmpty else { return }
-        showScope(Array(scopePath.dropLast()))
+        showScope(Array(scopePath.dropLast()), restoring: restoring)
     }
 
     /// Runs `change` on what is being edited and returns the whole document that results.

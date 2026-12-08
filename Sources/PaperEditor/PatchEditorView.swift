@@ -188,9 +188,9 @@ public final class PatchEditorView: NSView, NSTextFieldDelegate {
     func update(
         graph: Graph, selection: Set<NodeID>, reveal: NodeID?,
         layers: Layer? = nil, components: [ComponentDefinition] = [], registryRevision: Int = 0,
-        highlight: ToolHighlight? = nil, location newLocation: DocumentStore.PatchLocation? = nil
+        highlight: ToolHighlight? = nil, location requested: DocumentStore.PatchLocation? = nil
     ) {
-        let destination = newLocation ?? store.patchLocation
+        let destination = requested ?? store.patchLocation
         let navigating = location != destination
         if navigating {
             rememberViewport()
@@ -262,6 +262,9 @@ public final class PatchEditorView: NSView, NSTextFieldDelegate {
         }
     }
 
+    /// How far the graph is zoomed: for tests.
+    var zoomScale: CGFloat { zoom }
+
     /// The middle of an input's value on its patch, in the view's coordinates: for tests.
     func valuePoint(_ ref: PortRef) -> CGPoint? {
         guard let layout = layouts[ref.node], let index = layout.ports.inputs.firstIndex(where: { $0.id == ref.port }) else { return nil }
@@ -299,15 +302,27 @@ public final class PatchEditorView: NSView, NSTextFieldDelegate {
     public override func setFrameSize(_ newSize: NSSize) {
         let previous = bounds.size
         super.setFrameSize(newSize)
-        if hasFramedContent, previous.width > 40, previous.height > 40, newSize.width > 40, newSize.height > 40 {
+        // A component or an opened level is framed about its middle, so it keeps its middle
+        // as the pane resizes; the document's own graph is framed from its top-left corner.
+        if isCentered, hasFramedContent, previous.width > 40, previous.height > 40, newSize.width > 40, newSize.height > 40 {
             pan.x += (newSize.width - previous.width) / 2
             pan.y += (newSize.height - previous.height) / 2
         }
         frameOnLayout()
     }
 
+    /// Whether this level is framed about its middle: inside a component or an opened view.
+    private var isCentered: Bool { location.component != nil || location.level != nil }
+
+    /// Keeps where the person left this level, to come back to it. A framing nobody moved
+    /// (the graph fitted itself, or an Agent pane focused on what changed) is not kept, so
+    /// coming back frames the level as it is then, not as it was.
     func rememberViewport() {
         guard bounds.width > 40, bounds.height > 40, viewportToRestore == nil else { return }
+        guard hasFramedContent else {
+            store.patchViewports[location] = nil
+            return
+        }
         let center = CGPoint(x: (bounds.midX - pan.x) / zoom, y: (bounds.midY - pan.y) / zoom)
         store.patchViewports[location] = .init(center: center, zoom: zoom)
     }
@@ -323,7 +338,7 @@ public final class PatchEditorView: NSView, NSTextFieldDelegate {
         } else if let nodes = scopedFocusNodes {
             frameNodes(nodes)
         } else {
-            frameContent(readable: !opensFitted && location.component == nil && location.level == nil)
+            frameContent(readable: !opensFitted && !isCentered)
         }
     }
 
@@ -365,6 +380,8 @@ public final class PatchEditorView: NSView, NSTextFieldDelegate {
     /// shrinks patches until their labels are too small to read. A graph too big for that
     /// starts at its top-left corner instead.
     public func frameContent(readable: Bool = false) {
+        // A framing asked for now wins over a saved place still waiting for the pane's size.
+        viewportToRestore = nil
         let frames = layouts.values.map(\.frame) + graph.comments.map { frame(of: $0) }
         guard let first = frames.first else { return }
         var content = frames.dropFirst().reduce(first) { $0.union($1) }
@@ -383,7 +400,7 @@ public final class PatchEditorView: NSView, NSTextFieldDelegate {
             if to, !from { tails.left = true }
         }
         let room: CGFloat = 180
-        let centered = location.component != nil || location.level != nil
+        let centered = isCentered
         // A tail on just one side needs room without pulling the patches off center.
         if centered && (tails.left || tails.right) {
             content = content.insetBy(dx: -room, dy: 0)
@@ -2421,9 +2438,9 @@ struct PatchEditorRepresentable: NSViewRepresentable {
         var fitRequest = 0
         var focusRequest = 0
 
-        /// Records both requests and says which to carry out. Opening another level asks for
-        /// a fit in the same step as an Agent pane asks to frame what changed there: the
-        /// focus wins, or the fit would throw it away.
+        /// Records both requests and says which to carry out. A fit asked for in the same step
+        /// as an Agent pane asks to frame what changed there loses to the focus, or the fit
+        /// would throw it away. (Opening another level frames it by itself, in `update`.)
         func take(fit: Int, focus: Int) -> (fit: Bool, focus: Bool) {
             let fitChanged = fit != fitRequest
             let focusChanged = focus != focusRequest
