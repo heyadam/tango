@@ -168,7 +168,7 @@ import PaperModel
 
     @Test func whatIsDoneOnThePhoneIsPlayedOnTheMac() async throws {
         let (mac, phone) = try await pair()
-        var played: [InputEvent?] = []
+        var played: [InputEvent] = []
         var screens: [CGSize] = []
         mac.playInput(for: "doc") { event, screen in
             played.append(event)
@@ -177,8 +177,13 @@ import PaperModel
         mac.publish(.init(prototype: "doc", name: "Card", package: Gallery.item("card")!.package()))
         try await wait("the prototype") { phone.live != nil }
         let host = try #require(phone.live?.host)
+        let finger = { (id: Int) in played.compactMap { event -> Int? in
+            if case let .touchBegan(mac, _) = event, PhoneInputs.isPhoneFinger(mac) { return mac - id }
+            return nil
+        }.first }
 
-        // A finger, two moves, a lift, typing: in order, in the prototype's points.
+        // A finger, a move, a lift, typing: in order, in the prototype's points, the finger
+        // with an id of the phone's own.
         host.send(.touchBegan(id: 3, Point2(x: 10, y: 20)))
         host.send(.touchChanged(id: 3, Point2(x: 15, y: 25)))
         host.send(.touchEnded(id: 3, Point2(x: 15, y: 25)))
@@ -186,18 +191,33 @@ import PaperModel
         host.send(.text("hi"))
         host.send(.deleteBackward)
         try await wait("the input") { played.count == 5 }
+        let base = try #require(finger(3))
         #expect(played == [
-            .touchBegan(id: 3, Point2(x: 10, y: 20)), .touchChanged(id: 3, Point2(x: 15, y: 25)),
-            .touchEnded(id: 3, Point2(x: 15, y: 25)), .text("hi"), .deleteBackward,
+            .touchBegan(id: base + 3, Point2(x: 10, y: 20)), .touchChanged(id: base + 3, Point2(x: 15, y: 25)),
+            .touchEnded(id: base + 3, Point2(x: 15, y: 25)), .text("hi"), .deleteBackward,
         ])
         #expect(screens.allSatisfy { $0 == host.screenSize })
 
-        // A phone that goes away lets go of whatever it held.
+        // The Mac stops sending the prototype with a finger down: it is let go of there,
+        // and the phone's own late release is not played again.
         host.send(.touchBegan(id: 1, Point2(x: 5, y: 5)))
         try await wait("the second finger") { played.count == 6 }
+        mac.withdraw(prototype: "doc")
+        #expect(played.last == .touchCancelled(id: base + 1))
+        try await wait("it to close") { phone.live == nil }
+        host.send(.touchCancelled(id: 1))
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(played.count == 7)
+
+        // A phone that goes away lets go of what it held.
+        mac.publish(.init(prototype: "doc", name: "Card", package: Gallery.item("card")!.package()))
+        try await wait("the prototype again") { phone.live != nil }
+        let again = try #require(phone.live?.host)
+        again.send(.keyDown("a"))
+        try await wait("the key") { played.count == 8 }
         phone.unpair()
-        try await wait("letting go") { played.count == 7 }
-        #expect(played.last == .some(nil))
+        try await wait("letting go") { played.count == 9 }
+        #expect(played.last == .keyUp("a"))
         mac.isEnabled = false
     }
 

@@ -204,6 +204,9 @@ public final class ViewerView: NSView {
     var hasOcclusionObserver: Bool { occlusionObserver != nil }
     var hasArrivalObserver: Bool { host.listensForWebAssets }
     var activeDeviceCapabilities: Set<DeviceCapability> { services?.activeCapabilities ?? [] }
+    /// Whether the prototype is running here: shown, in a window. A paused one plays no
+    /// input from a paired phone.
+    var isPlaying: Bool { isActive && window != nil }
     /// How the 3D iPhone around this Viewer is turned: what its Device Motion patches
     /// report, while the setting lets them (`DeviceServices.orbit`).
     var orbitTilt: DeviceOrientation3D = .identity {
@@ -784,6 +787,9 @@ public final class ViewerView: NSView {
     /// Where the mirrored pointer is drawn now, in view coordinates, for tests.
     var ghostPointerPosition: CGPoint? { ghostPointerRing.isHidden ? nil : ghostPointerRing.position }
 
+    /// The fingers held here by a touch from elsewhere, by id, for tests.
+    var mirroredFingers: Set<Int> { Set(ghostDown.keys) }
+
     /// Where mirrored fingers are drawn now, in view coordinates, for tests.
     var ghostFingerPositions: [CGPoint] {
         ghostFingers.filter { !$0.isHidden }.map(\.position)
@@ -802,9 +808,14 @@ public final class ViewerView: NSView {
             }
         }
         let mine = host.screenSize
+        // Kept finite: the point is drawn as a layer's position, which Core Animation stops
+        // the app over when it is not.
         func here(_ point: Point2) -> Point2 {
-            guard screen.width > 0, screen.height > 0, screen != mine else { return point }
-            return Point2(x: point.x * mine.width / screen.width, y: point.y * mine.height / screen.height)
+            let scaled = screen.width > 0 && screen.height > 0 && screen != mine
+                ? Point2(x: point.x * mine.width / screen.width, y: point.y * mine.height / screen.height)
+                : point
+            let reach = 1e6
+            return Point2(x: scaled.x.clampedFinite(-reach...reach), y: scaled.y.clampedFinite(-reach...reach))
         }
         let mapped: InputEvent
         switch event {
@@ -877,13 +888,15 @@ public final class ViewerView: NSView {
 
     /// Lets go of everything a touch on another prototype holds here: that Viewer left,
     /// or mirroring was switched off.
+    /// A paired phone's fingers are not another Viewer's: `DeviceLink` lets go of them.
     func dropMirrored() {
-        guard !ghostDown.isEmpty || ghostHovers || ghostPinches || ghostPointer != nil || !ghostKeys.isEmpty else { return }
+        let others = ghostDown.keys.filter { !PhoneInputs.isPhoneFinger($0) }
+        guard !others.isEmpty || ghostHovers || ghostPinches || ghostPointer != nil || !ghostKeys.isEmpty else { return }
         ghostPointer = nil
         // A key held there would stay held here for good: its release is never mirrored now.
         for key in ghostKeys.sorted() { runtime.send(.keyUp(key)) }
         ghostKeys = []
-        for id in ghostDown.keys.sorted() {
+        for id in others.sorted() {
             runtime.send(.touchCancelled(id: id))
             liftGhost(id)
         }

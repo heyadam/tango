@@ -304,7 +304,14 @@ public final class PlayerStore {
 
     /// A touch or key on the live prototype, mirrored to the Mac's Viewer.
     func sendInput(prototype: String, _ event: InputEvent, screen: CGSize) {
-        guard greeted, let connection, live?.id == prototype,
+        // What ends goes even once the prototype is no longer the live one: its screen
+        // lets go of its fingers and keys after it was replaced.
+        let ends: Bool
+        switch event {
+        case .touchEnded, .touchUp, .touchCancelled, .keyUp: ends = true
+        default: ends = false
+        }
+        guard greeted, let connection, ends || live?.id == prototype,
               let input = Self.linkInput(event, prototype: prototype, screen: screen) else { return }
         connection.send(.input(input))
     }

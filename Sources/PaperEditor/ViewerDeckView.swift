@@ -200,10 +200,17 @@ final class ViewerDeckView: NSView {
 
     /// Plays a paired phone's touch or key into the document's prototype, as a touch on
     /// another Viewer is mirrored: with its finger drawn, and into the variations too while
-    /// Mirror Touches is on. Nil lets go of all of it.
-    func playPhoneInput(_ event: InputEvent?, onScreenOf screen: CGSize) {
-        for viewer in viewers where viewer === documentViewer || TouchMirror.isOn {
-            if let event { viewer.receiveMirrored(event, onScreenOf: screen) } else { viewer.dropMirrored() }
+    /// Mirror Touches is on. What ends goes to every Viewer, so a finger held in a
+    /// variation lifts there after the setting is switched off. A paused Viewer starts
+    /// nothing: what arrives while it is hidden would be played, stale, when it shows.
+    func playPhoneInput(_ event: InputEvent, onScreenOf screen: CGSize) {
+        let ends: Bool
+        switch event {
+        case .touchEnded, .touchCancelled, .keyUp: ends = true
+        default: ends = false
+        }
+        for viewer in viewers where ends || (viewer.isPlaying && (viewer === documentViewer || TouchMirror.isOn)) {
+            viewer.receiveMirrored(event, onScreenOf: screen)
         }
     }
 

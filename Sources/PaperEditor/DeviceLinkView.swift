@@ -33,6 +33,8 @@ struct DeviceLinkBridge: View {
         var extensions: Set<String> = []
         var name = ""
         var isFront = false
+        /// The id it is sent under, which a file moved or saved elsewhere changes.
+        var prototype = ""
     }
 
     private var trigger: Trigger {
@@ -41,7 +43,8 @@ struct DeviceLinkBridge: View {
         guard link.isEnabled, !link.phones.isEmpty, OpenDocuments.shared.front?.store === store else { return Trigger() }
         return Trigger(
             document: store.runtimeDocument, assets: store.assets, restartToken: store.restartToken,
-            startScreen: store.previewScreen, extensions: Set(store.usedExtensionIDs), name: name, isFront: true
+            startScreen: store.previewScreen, extensions: Set(store.usedExtensionIDs), name: name, isFront: true,
+            prototype: prototype
         )
     }
 
@@ -63,14 +66,17 @@ struct DeviceLinkBridge: View {
                 })
             }
             .onChange(of: prototype, initial: true) { old, new in
-                if old != new { link.playInput(for: old, with: nil) }
+                if old != new {
+                    link.releaseInput(for: old)
+                    link.playInput(for: old, with: nil)
+                }
                 link.playInput(for: new) { [weak session] event, screen in
                     session?.controller?.playPhoneInput(event, onScreenOf: screen)
                 }
             }
             .onDisappear {
                 session?.controller?.followPhone(nil)
-                session?.controller?.playPhoneInput(nil, onScreenOf: .zero)
+                link.releaseInput(for: prototype)
                 link.playInput(for: prototype, with: nil)
                 link.withdraw(prototype: prototype)
             }

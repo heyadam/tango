@@ -69,9 +69,8 @@ final class ViewerPanelController: NSObject, NSWindowDelegate {
         deck.followPhone(orientation)
     }
 
-    /// A touch or key on a paired phone's prototype, played here with its finger shown;
-    /// nil lets go of whatever the phone held.
-    func playPhoneInput(_ event: InputEvent?, onScreenOf screen: CGSize) {
+    /// A touch or key on a paired phone's prototype, played here with its finger shown.
+    func playPhoneInput(_ event: InputEvent, onScreenOf screen: CGSize) {
         deck.playPhoneInput(event, onScreenOf: screen)
     }
     var rowView: ViewerRowView { row }

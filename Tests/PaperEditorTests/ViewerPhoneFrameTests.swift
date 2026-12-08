@@ -398,22 +398,46 @@ import Testing
         )
         let viewer = controller.viewerView
         let screen = viewer.host.screenSize
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 600, height: 900), styleMask: [.borderless], backing: .buffered, defer: true)
+        window.contentView?.addSubview(controller.deckView)
+        defer { controller.deckView.removeFromSuperview() }
+        controller.deckView.setActive(true)
+        #expect(viewer.isPlaying)
+
         // A phone of another size: its point is scaled to this screen, so a finger at
         // twice the place there lands where one at the place here does.
         let phone = CGSize(width: screen.width * 2, height: screen.height * 2)
-        controller.playPhoneInput(.touchBegan(id: 0, Point2(x: 100, y: 200)), onScreenOf: phone)
-        #expect(viewer.ghostFingerPositions.count == 1)
-        controller.playPhoneInput(.touchBegan(id: 1, Point2(x: 50, y: 100)), onScreenOf: screen)
+        controller.playPhoneInput(.touchBegan(id: 1000, Point2(x: 100, y: 200)), onScreenOf: phone)
+        controller.playPhoneInput(.touchBegan(id: 1001, Point2(x: 50, y: 100)), onScreenOf: screen)
         let fingers = viewer.ghostFingerPositions
         #expect(fingers.count == 2)
         if fingers.count == 2 {
             #expect(abs(fingers[0].x - fingers[1].x) < 0.01 && abs(fingers[0].y - fingers[1].y) < 0.01)
         }
-        // Letting go lifts them where they were: they fade out, and are not held.
-        controller.playPhoneInput(nil, onScreenOf: .zero)
-        #expect(viewer.ghostFingerPositions.count <= 2)
-        controller.playPhoneInput(.touchBegan(id: 2, Point2(x: 10, y: 10)), onScreenOf: screen)
-        #expect(viewer.ghostFingerPositions.count == 1)
+
+        // Letting go of what another Viewer mirrored leaves the phone's fingers held.
+        viewer.dropMirrored()
+        #expect(viewer.mirroredFingers == [1000, 1001])
+        controller.playPhoneInput(.touchCancelled(id: 1000), onScreenOf: phone)
+        controller.playPhoneInput(.touchCancelled(id: 1001), onScreenOf: phone)
+        #expect(viewer.mirroredFingers.isEmpty)
+
+        // A point that would scale past any screen is kept finite, not drawn at infinity.
+        controller.playPhoneInput(.touchBegan(id: 1002, Point2(x: 1e300, y: 1e300)), onScreenOf: CGSize(width: 1e-300, height: 1e-300))
+        #expect(viewer.ghostFingerPositions.allSatisfy { $0.x.isFinite && $0.y.isFinite })
+        controller.playPhoneInput(.touchCancelled(id: 1002), onScreenOf: phone)
+
+        // Paused, it starts nothing: a finger that came down meanwhile does not move later.
+        controller.deckView.setActive(false)
+        #expect(!viewer.isPlaying)
+        controller.playPhoneInput(.touchBegan(id: 1003, Point2(x: 10, y: 10)), onScreenOf: screen)
+        #expect(viewer.mirroredFingers.isEmpty)
+        // What ends still goes through: a finger held when it paused lifts.
+        controller.deckView.setActive(true)
+        controller.playPhoneInput(.touchBegan(id: 1004, Point2(x: 10, y: 10)), onScreenOf: screen)
+        controller.deckView.setActive(false)
+        controller.playPhoneInput(.touchEnded(id: 1004, Point2(x: 10, y: 10)), onScreenOf: screen)
+        #expect(viewer.mirroredFingers.isEmpty)
     }
 
     @Test func theTurnedPhoneReachesDeviceMotionUnlessTheSettingIsOff() {
