@@ -70,6 +70,11 @@ final class FakeMac {
         connection.send(frame)
     }
 
+    /// Sends the phone any message, as the Mac would.
+    func send(_ message: LinkMessage) {
+        connections.last?.send(message)
+    }
+
     func stop() {
         for connection in connections { connection.close() }
         server.stop()
@@ -121,6 +126,26 @@ final class FakeMac {
         try await wait("the second try to end") { phone.incompatible == [endpoint] }
         phone.pair(with: LinkKey.random())
         #expect(phone.incompatible.isEmpty)
+    }
+
+    @Test func aRecenterReachesOnlyThePrototypeItNames() async throws {
+        let (mac, phone, endpoint) = try await start()
+        defer { mac.stop(); phone.unpair() }
+        phone.connect(to: endpoint, name: "Mac")
+        try await wait("the hello") { phone.link == .connected("Mac") && mac.heard.contains { if case .hello = $0 { true } else { false } } }
+        try mac.offer(Gallery.item("card")!.package(), prototype: "doc", name: "Card", revision: 1)
+        try await wait("the prototype") { phone.live?.id == "doc" }
+        let host = try #require(phone.live?.host)
+        var recentered = 0
+        host.onRecenterMotion = { recentered += 1 }
+
+        // One for a prototype the phone is not showing does nothing. The link keeps the
+        // order, so by the time the second arrives the first has been dealt with.
+        mac.send(.recenterMotion(prototype: "other"))
+        mac.send(.recenterMotion(prototype: "doc"))
+        try await wait("the recenter for the live one") { recentered == 1 }
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(recentered == 1)
     }
 
     @Test func aDamagedFileIsCalledDamagedAndRefused() async throws {

@@ -1,6 +1,9 @@
 import AppKit
+import CoreImage
 import PaperEngine
 import PaperModel
+import PaperRender
+import QuartzCore
 import SwiftUI
 
 /// What the Viewer's window shows: the document's prototype, and beside it one cell for
@@ -31,6 +34,44 @@ final class ViewerDeckView: NSView {
     var sendsRequests = true
     /// Off for a row that is only drawn as a picture: no working overlay appears in it.
     var showsWorkingOverlay = true
+    /// Whether iPhone 18 Pro cells render inside the 3D titanium hardware frame.
+    var showsDeviceFrame = ViewerFrameSettings.showsDeviceFrame {
+        didSet {
+            guard showsDeviceFrame != oldValue else { return }
+            syncCellFrameSettings()
+            needsLayout = true
+            onShapeChange?()
+        }
+    }
+    /// Whether framed iPhone 18 Pro cells show the Dynamic Island hardware cutout overlay.
+    var showsDynamicIsland = ViewerFrameSettings.showsDynamicIsland {
+        didSet {
+            guard showsDynamicIsland != oldValue else { return }
+            syncCellFrameSettings()
+        }
+    }
+    /// Whether interactive 3D orbit/tilt mode is active on framed iPhone cells.
+    var isTiltMode = false {
+        didSet {
+            guard isTiltMode != oldValue else { return }
+            let target: DeviceOrientation3D = isTiltMode ? PhoneTiltSpring.heroAngle : .identity
+            for cell in cells {
+                cell.isTiltMode = isTiltMode
+                if cell.frameKind == .iPhone18Pro {
+                    cell.animateOrientation(to: target)
+                } else {
+                    cell.setOrientation(.identity)
+                }
+            }
+        }
+    }
+    /// Whether at least one cell in the deck currently displays a 3D hardware phone frame.
+    var hasFramedCell: Bool { cells.contains { $0.frameKind == .iPhone18Pro } }
+    /// The width of the document's cell: what the floating window keeps when the cell's shape
+    /// changes (the frame turned on or off), since its Viewer is only the screen inside it.
+    var documentCellWidth: CGFloat { documentCell.frame.width }
+    /// Called when any cell's framed state changes (e.g. a variation switched device).
+    var onFrameStateChange: (() -> Void)?
     /// Called when a prototype's screen changed shape, so the window is fitted again.
     var onShapeChange: (() -> Void)?
     /// Called when the person closes a slot from its caption.
@@ -88,6 +129,7 @@ final class ViewerDeckView: NSView {
             self.onShapeChange?()
         }
         addSubview(documentCell)
+        wireTilt(on: documentCell)
         bottomDivider.isHidden = true
         bottomDivider.onDrag = { [weak self] delta in
             guard let self else { return }
@@ -97,12 +139,121 @@ final class ViewerDeckView: NSView {
         }
         addSubview(bottomDivider)
         mirror.join(documentViewer)
+        updateStageBackground()
+    }
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        updateStageBackground()
+    }
+
+    private func updateStageBackground() {
+        guard let layer else { return }
+        if hasFramedCell {
+            let isDark = effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+            effectiveAppearance.performAsCurrentDrawingAppearance {
+                layer.backgroundColor = isDark
+                    ? NSColor(white: 0.11, alpha: 1).cgColor
+                    : NSColor.underPageBackgroundColor.cgColor
+            }
+        } else {
+            layer.backgroundColor = ViewerView.backdrop
+        }
+    }
+
+    /// Synchronizes 3D phone frame visibility and Dynamic Island preference across all cells.
+    func syncCellFrameSettings() {
+        for cell in cells {
+            cell.showsDeviceFrame = showsDeviceFrame
+            cell.showsDynamicIsland = showsDynamicIsland
+            cell.isTiltMode = isTiltMode
+            cell.refreshFrameKind()
+        }
+        updateStageBackground()
+        onFrameStateChange?()
+    }
+
+    /// Updates the document cell's frame kind (checking document template, resizable, and component scope).
+    @discardableResult
+    func updateDocumentFrame(document: PaperModel.Document, scope: ComponentID?) -> Bool {
+        let changed = documentCell.setDocumentFrame(document: document, scope: scope, showsDeviceFrame: showsDeviceFrame, showsDynamicIsland: showsDynamicIsland)
+        updateStageBackground()
+        if changed {
+            needsLayout = true
+            onFrameStateChange?()
+        }
+        return changed
+    }
+
+    /// Sets the 3D orientation immediately on every framed cell (for snapshots, tests, and future gyro input).
+    func setOrientation(_ orientation: DeviceOrientation3D) {
+        for cell in cells where cell.frameKind == .iPhone18Pro {
+            cell.setOrientation(orientation)
+        }
+    }
+
+    /// Turns the document's own phone as a paired iPhone is tilted, and back when it stops
+    /// (nil). Framed or not: the prototype feels the tilt either way.
+    func followPhone(_ orientation: DeviceOrientation3D?) {
+        documentCell.followPhone(orientation)
+    }
+
+    /// How the document's own phone is turned, for tests.
+    var documentOrientation: DeviceOrientation3D { documentCell.orientation }
+
+    /// Plays a paired phone's touch or key into the document's prototype, as a touch on
+    /// another Viewer is mirrored: with its finger drawn, and into the variations too while
+    /// Mirror Touches is on. What ends goes to every Viewer, so a finger held in a
+    /// variation lifts there after the setting is switched off. A paused Viewer starts
+    /// nothing: what arrives while it is hidden would be played, stale, when it shows.
+    func playPhoneInput(_ event: InputEvent, onScreenOf screen: CGSize) {
+        let ends: Bool
+        switch event {
+        case .touchEnded, .touchCancelled, .keyUp: ends = true
+        default: ends = false
+        }
+        for viewer in viewers where ends || (viewer.isPlaying && (viewer === documentViewer || TouchMirror.isOn)) {
+            viewer.receivePhone(event, onScreenOf: screen)
+        }
+    }
+
+    /// Smoothly springs every framed cell back to straight-on `(0°, 0°, 0°)`.
+    func resetOrientation(animated: Bool = true) {
+        for cell in cells where cell.frameKind == .iPhone18Pro {
+            if animated { cell.animateOrientation(to: .identity) } else { cell.setOrientation(.identity) }
+        }
+    }
+
+    /// The angle a cell that has just gained the 3D frame turns to: its framed siblings',
+    /// so mirrored variations stay in step, else the hero angle in 3D mode, else straight on.
+    private func adoptOrientation(for cell: ViewerDeckCell) {
+        let sibling = cells.first { $0 !== cell && $0.frameKind == .iPhone18Pro }
+        let next = sibling?.orientation ?? (isTiltMode ? PhoneTiltSpring.heroAngle : .identity)
+        cell.setOrientation(next)
+    }
+
+    private func wireTilt(on cell: ViewerDeckCell) {
+        cell.onBecameFramed = { [weak self, weak cell] in
+            guard let self, let cell else { return }
+            self.adoptOrientation(for: cell)
+        }
+        cell.onOrientationBroadcast = { [weak self, weak cell] orientation, animated in
+            guard let self, let source = cell, TouchMirror.isOn else { return }
+            for other in self.cells where other !== source && other.frameKind == .iPhone18Pro {
+                if animated {
+                    other.animateOrientation(to: orientation)
+                } else {
+                    other.setOrientation(orientation)
+                }
+            }
+        }
     }
 
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
 
     private var cells: [ViewerDeckCell] { [documentCell] + slotCells }
+    var allCells: [ViewerDeckCell] { cells }
 
     /// Every Viewer in the row, the document's first.
     var viewers: [ViewerView] { cells.map(\.viewer) }
@@ -115,11 +266,11 @@ final class ViewerDeckView: NSView {
 
     private var showsCaptions: Bool { !slotCells.isEmpty }
 
-    /// The shape of the document's screen: width over height.
+    /// The shape of the document's cell (framed outer aspect when showing a 3D phone, else screen width/height).
     var documentShape: CGFloat {
         get { documentCell.shape }
         set {
-            documentCell.shape = newValue
+            documentCell.setScreenShape(newValue)
             needsLayout = true
         }
     }
@@ -142,8 +293,16 @@ final class ViewerDeckView: NSView {
                 viewer.usesDevice = false
                 viewer.setActive(isActive)
                 let cell = ViewerDeckCell(id: slot.id, viewer: viewer, documentStore: slot.store)
+                cell.showsDeviceFrame = showsDeviceFrame
+                cell.showsDynamicIsland = showsDynamicIsland
+                cell.isTiltMode = isTiltMode
+                // Wired before it follows the store, so a variation that opens framed turns to
+                // its siblings' angle.
+                wireTilt(on: cell)
                 cell.follow(slot.store) { [weak self] in
+                    self?.updateStageBackground()
                     self?.needsLayout = true
+                    self?.onFrameStateChange?()
                     self?.onShapeChange?()
                 }
                 addSubview(cell, positioned: .below, relativeTo: bottomDivider)
@@ -164,6 +323,8 @@ final class ViewerDeckView: NSView {
             cell.followWorking(showsWorkingOverlay ? slot.isWorking : nil)
         }
         syncCellTools()
+        updateStageBackground()
+        onFrameStateChange?()
         needsLayout = true
         return before != slotCells.map { ObjectIdentifier($0) }
     }
@@ -331,15 +492,83 @@ final class ViewerDeckView: NSView {
     }
 }
 
-/// One prototype of the row: its Viewer, under a caption when the row has several, and
-/// optionally a compact design tools tray along its bottom edge.
+/// One prototype of the row: its Viewer (optionally inside a 3D iPhone 18 Pro hardware frame),
+/// under a caption when the row has several, and optionally a compact design tools tray along its bottom edge.
 final class ViewerDeckCell: NSView {
     /// The slot it shows; nil is the document's own.
     let id: String?
     let viewer: ViewerView
+    /// Holds `viewer`. The 3D transform goes on its layer's `sublayerTransform`, which AppKit
+    /// leaves alone, and not on the viewer's own backing layer, whose `transform` and
+    /// `isHidden` AppKit owns. Its frame is the screen straight on, whatever the angle, so
+    /// tilting never resizes the prototype (nor a recording of it).
+    private let screenMount = ScreenMountView()
     private(set) weak var store: DocumentStore?
-    /// Width over height of its screen.
-    var shape: CGFloat = 390.0 / 844.0
+    /// Raw width over height of its screen (before any 3D phone chassis framing).
+    private var screenShape: CGFloat = 390.0 / 844.0
+    /// Effective width over height of this cell's stage (framed 3D phone aspect when framed, else screen shape).
+    var shape: CGFloat {
+        frameKind == .iPhone18Pro ? CGFloat(PhoneFrameMetrics.stageAspect) : screenShape
+    }
+    /// Active 3D hardware chassis surrounding `viewer`, if any.
+    private(set) var frameKind: ViewerFrameKind = .none {
+        didSet {
+            guard frameKind != oldValue else { return }
+            if frameKind == .none {
+                // Straight on again, so it comes back flat when it is framed again; and the
+                // chassis' surfaces are let go of.
+                tiltSpring.setImmediate(.identity)
+                orientation = .identity
+                releasePhoneFrame()
+                // A slot's Viewer is not placed by the row: its corners go with the frame.
+                if id != nil { viewer.screenCornerRadius = 0 }
+            }
+            needsLayout = true
+            window?.invalidateCursorRects(for: self)
+            viewer.isTiltInspecting = isTiltMode && frameKind == .iPhone18Pro
+            if frameKind == .iPhone18Pro { onBecameFramed?() }
+        }
+    }
+    /// Called when the cell gains the 3D frame, for the row to give it its siblings' angle.
+    var onBecameFramed: (() -> Void)?
+    var showsDeviceFrame: Bool = ViewerFrameSettings.showsDeviceFrame
+    var showsDynamicIsland: Bool = ViewerFrameSettings.showsDynamicIsland {
+        didSet {
+            guard showsDynamicIsland != oldValue, frameKind == .iPhone18Pro else { return }
+            syncPhoneFrame()
+        }
+    }
+    /// Interactive 3D orbit/tilt mode: left-drag anywhere rotates freely and holds angle.
+    var isTiltMode = false {
+        didSet {
+            guard isTiltMode != oldValue else { return }
+            // Only a framed phone turns: an unframed cell keeps its hover and cursor.
+            viewer.isTiltInspecting = isTiltMode && frameKind == .iPhone18Pro
+            window?.invalidateCursorRects(for: self)
+        }
+    }
+    /// Current 3D hardware orientation (`pitch`, `yaw`, `roll` in degrees). The prototype
+    /// feels it as the phone's tilt (`ViewerView.orbitTilt`).
+    private(set) var orientation: DeviceOrientation3D = .identity {
+        // While a paired phone turns it, the prototype feels the phone's angles instead.
+        didSet { if !followsPhone { viewer.orbitTilt = orientation } }
+    }
+    /// Broadcasts interactive orientation updates to sibling cells when touch mirroring is enabled.
+    var onOrientationBroadcast: ((DeviceOrientation3D, Bool) -> Void)?
+
+    private var phoneSurface: PhoneFrameSurface?
+    private var chassisBackView: PhoneFrameLayerView?
+    private var chassisFrontView: PhoneFrameLayerView?
+    private var currentProjection: PhoneFrameProjection?
+    private var currentStageRect: CGRect = .zero
+    private lazy var tiltSpring: PhoneTiltSpring = {
+        let spring = PhoneTiltSpring(hostView: self)
+        spring.onUpdate = { [weak self] next in
+            self?.applyOrientation(next)
+        }
+        return spring
+    }()
+    private var isOrbitDragging = false
     private var captionView: NSHostingView<ViewerSlotCaption>?
     private var toolsView: NSHostingView<DeckCellToolsTray>?
     /// The row's open or closed trays, which this cell's tray shows and toggles.
@@ -375,11 +604,250 @@ final class ViewerDeckCell: NSView {
         self.viewer = viewer
         self.store = documentStore
         super.init(frame: .zero)
-        addSubview(viewer)
+        wantsLayer = true
+        layer?.masksToBounds = false
+        screenMount.addSubview(viewer)
+        addSubview(screenMount)
     }
 
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
+
+    func setScreenShape(_ newShape: CGFloat) {
+        screenShape = newShape
+        needsLayout = true
+    }
+
+    @discardableResult
+    func setDocumentFrame(
+        document: PaperModel.Document,
+        scope: ComponentID?,
+        showsDeviceFrame: Bool,
+        showsDynamicIsland: Bool
+    ) -> Bool {
+        self.showsDeviceFrame = showsDeviceFrame
+        self.showsDynamicIsland = showsDynamicIsland
+        let next = ViewerFrameKind.resolved(for: document, scope: scope, showsDeviceFrame: showsDeviceFrame)
+        let changed = next != frameKind
+        frameKind = next
+        if !changed, frameKind == .iPhone18Pro {
+            syncPhoneFrame()
+        }
+        return changed
+    }
+
+    func refreshFrameKind() {
+        guard let store else { return }
+        _ = setDocumentFrame(
+            document: store.fullDocument,
+            scope: store.scope,
+            showsDeviceFrame: showsDeviceFrame,
+            showsDynamicIsland: showsDynamicIsland
+        )
+    }
+
+    /// Sets the 3D orientation immediately (for tests, snapshots, drag updates, and future gyro feeds).
+    func setOrientation(_ next: DeviceOrientation3D) {
+        tiltSpring.setImmediate(next)
+        applyOrientation(next)
+    }
+
+    /// Whether a paired phone's tilt is turning this cell (`followPhone`).
+    private(set) var followsPhone = false
+
+    /// Springs to a paired phone's tilt as each reading arrives, so the turn is smooth
+    /// between them; back to where orbit mode left it when the phone stops (nil). The
+    /// phone here turns exactly as the one in the hand, with no resting angle added, so it
+    /// shows the angles the prototype feels.
+    func followPhone(_ next: DeviceOrientation3D?) {
+        guard next != nil || followsPhone else { return }
+        followsPhone = next != nil
+        viewer.orbitFollowsPhone = followsPhone
+        guard let next else {
+            return animateOrientation(to: isTiltMode ? PhoneTiltSpring.heroAngle : .identity)
+        }
+        viewer.orbitTilt = next
+        animateOrientation(to: Self.drawn(next))
+    }
+
+    /// The phone's tilt as drawn here: the top kept from tipping past what an orbit drag allows.
+    static func drawn(_ tilt: DeviceOrientation3D) -> DeviceOrientation3D {
+        DeviceOrientation3D(pitch: min(max(tilt.pitch, -82), 82), yaw: tilt.yaw, roll: tilt.roll)
+    }
+
+    /// Smoothly springs to `target` orientation (snaps immediately under Reduce Motion or offscreen).
+    func animateOrientation(to target: DeviceOrientation3D, initialVelocity: (pitch: Double, yaw: Double) = (0, 0)) {
+        tiltSpring.animate(to: target, initialVelocity: initialVelocity)
+    }
+
+    private func applyOrientation(_ next: DeviceOrientation3D) {
+        orientation = next
+        guard frameKind == .iPhone18Pro else { return }
+        syncPhoneFrame()
+    }
+
+    private var currentFinish: PhoneFrameFinish {
+        let isDark = effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+        return isDark ? .blackTitanium : .naturalTitanium
+    }
+
+    private func ensurePhoneFrameViews() {
+        guard phoneSurface == nil, let surface = PhoneFrameSurface() else { return }
+        let back = PhoneFrameLayerView(hosting: surface.backLayer)
+        let front = PhoneFrameLayerView(hosting: surface.frontLayer)
+        addSubview(back, positioned: .below, relativeTo: screenMount)
+        addSubview(front, positioned: .above, relativeTo: screenMount)
+        phoneSurface = surface
+        chassisBackView = back
+        chassisFrontView = front
+    }
+
+    /// Takes the chassis away and lets go of its GPU surfaces: the frame is off.
+    private func releasePhoneFrame() {
+        phoneSurface?.release()
+        phoneSurface = nil
+        chassisBackView?.removeFromSuperview()
+        chassisFrontView?.removeFromSuperview()
+        chassisBackView = nil
+        chassisFrontView = nil
+    }
+
+    /// Whether the cell holds GPU surfaces for the chassis (for tests).
+    var holdsPhoneSurface: Bool { phoneSurface != nil }
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        if frameKind == .iPhone18Pro {
+            syncPhoneFrame()
+        }
+    }
+
+    /// Moved to a display with another scale: the chassis is drawn again at its pixels.
+    override func viewDidChangeBackingProperties() {
+        super.viewDidChangeBackingProperties()
+        if frameKind == .iPhone18Pro {
+            syncPhoneFrame()
+        }
+    }
+
+    /// While the window is resized the chassis' last picture is stretched with it (its aspect
+    /// stays): drawn again once, at the size it ends at.
+    override func viewDidEndLiveResize() {
+        super.viewDidEndLiveResize()
+        if frameKind == .iPhone18Pro {
+            syncPhoneFrame()
+        }
+    }
+
+    override func resetCursorRects() {
+        super.resetCursorRects()
+        if frameKind == .iPhone18Pro, isTiltMode, !currentStageRect.isEmpty {
+            addCursorRect(currentStageRect, cursor: isOrbitDragging ? .closedHand : .openHand)
+        }
+    }
+
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        let local = convert(point, from: superview)
+        guard bounds.contains(local) else { return nil }
+        if let captionView, !captionView.isHidden, captionView.frame.contains(local) {
+            return super.hitTest(point)
+        }
+        if let toolsView, !toolsView.isHidden, toolsView.frame.contains(local) {
+            return super.hitTest(point)
+        }
+        guard frameKind == .iPhone18Pro, currentStageRect.contains(local) else {
+            return super.hitTest(point)
+        }
+        // In 3D mode a drag turns the phone, unless a view is being picked for the assistant.
+        if isTiltMode, !viewer.isPickingView() { return self }
+        if let projection = currentProjection, projection.isFrontFacing {
+            let stagePt = CGPoint(x: local.x - currentStageRect.minX, y: local.y - currentStageRect.minY)
+            if let screenPt = projection.unprojectToScreen(stagePt), projection.isInsideActiveScreen(screenPt) {
+                return viewer
+            }
+        }
+        return self
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        guard frameKind == .iPhone18Pro else {
+            super.mouseDown(with: event)
+            return
+        }
+        if isTiltMode, !viewer.isPickingView(modifiers: event.modifierFlags) {
+            if event.clickCount >= 2 {
+                animateOrientation(to: .identity)
+                onOrientationBroadcast?(.identity, true)
+                return
+            }
+            runOrbitDrag(startingWith: event, springsBackOnRelease: false)
+            return
+        }
+        if event.modifierFlags.contains(.control) {
+            runOrbitDrag(startingWith: event, springsBackOnRelease: true)
+            return
+        }
+        super.mouseDown(with: event)
+    }
+
+    override func rightMouseDown(with event: NSEvent) {
+        guard frameKind == .iPhone18Pro else {
+            super.rightMouseDown(with: event)
+            return
+        }
+        runOrbitDrag(startingWith: event, springsBackOnRelease: !isTiltMode)
+    }
+
+    private func runOrbitDrag(startingWith event: NSEvent, springsBackOnRelease: Bool) {
+        guard let window else { return }
+        tiltSpring.stop()
+        isOrbitDragging = true
+        NSCursor.closedHand.push()
+        defer {
+            NSCursor.pop()
+            isOrbitDragging = false
+            window.invalidateCursorRects(for: self)
+        }
+        var lastPoint = event.locationInWindow
+        var lastTime = event.timestamp
+        var velYaw = 0.0
+        var velPitch = 0.0
+        let mask: NSEvent.EventTypeMask = event.type == .rightMouseDown
+            ? [.rightMouseDragged, .rightMouseUp]
+            : [.leftMouseDragged, .leftMouseUp]
+
+        while let next = window.nextEvent(matching: mask) {
+            if next.type == .leftMouseUp || next.type == .rightMouseUp { break }
+            let now = next.locationInWindow
+            let dx = Double(now.x - lastPoint.x)
+            let dy = Double(now.y - lastPoint.y)
+            let dt = max(next.timestamp - lastTime, 1.0 / 240.0)
+            lastPoint = now
+            lastTime = next.timestamp
+
+            let sensitivity = 0.42
+            let dYaw = dx * sensitivity
+            let dPitch = -dy * sensitivity
+            velYaw = dYaw / dt
+            velPitch = dPitch / dt
+
+            // Yaw is kept within a turn (`DeviceOrientation3D` wraps it).
+            let updated = DeviceOrientation3D(
+                pitch: min(max(orientation.pitch + dPitch, -82), 82),
+                yaw: orientation.yaw + dYaw,
+                roll: orientation.roll
+            )
+            // Through the spring, so the next animation starts from the angle shown.
+            tiltSpring.setImmediate(updated)
+            onOrientationBroadcast?(updated, false)
+        }
+
+        if springsBackOnRelease {
+            // The spring takes the short way round.
+            tiltSpring.animate(to: .identity, initialVelocity: (pitch: velPitch * 0.25, yaw: velYaw * 0.25))
+            onOrientationBroadcast?(.identity, true)
+        }
+    }
 
     var caption: ViewerSlotCaption? {
         didSet {
@@ -405,7 +873,8 @@ final class ViewerDeckCell: NSView {
         self.store = store
         self.onShapeChange = onShapeChange
         isFollowing = true
-        shape = Self.shape(of: store.runtimeDocument)
+        screenShape = Self.shape(of: store.runtimeDocument)
+        frameKind = ViewerFrameKind.resolved(for: store.fullDocument, scope: store.scope, showsDeviceFrame: showsDeviceFrame)
         track()
     }
 
@@ -421,9 +890,13 @@ final class ViewerDeckCell: NSView {
         withObservationTracking {
             viewer.update(document: store.runtimeDocument, restartToken: store.restartToken)
             viewer.highlightedLayers = store.toolHighlight?.layers ?? []
-            let shape = Self.shape(of: store.runtimeDocument)
-            if shape != self.shape {
-                self.shape = shape
+            let nextScreenShape = Self.shape(of: store.runtimeDocument)
+            let nextFrame = ViewerFrameKind.resolved(for: store.fullDocument, scope: store.scope, showsDeviceFrame: showsDeviceFrame)
+            let changed = nextScreenShape != self.screenShape || nextFrame != self.frameKind
+            self.screenShape = nextScreenShape
+            self.frameKind = nextFrame
+            if changed {
+                needsLayout = true
                 onShapeChange?()
             }
         } onChange: { [weak self] in
@@ -495,6 +968,7 @@ final class ViewerDeckCell: NSView {
             viewer.isAgentWorking = false
             pendingTrack?.cancel()
             pendingTrack = nil
+            tiltSpring.stop()
         }
     }
 
@@ -504,7 +978,183 @@ final class ViewerDeckCell: NSView {
         let tools = toolsView == nil ? 0 : max(bottomToolsHeight, 0)
         captionView?.frame = NSRect(x: 0, y: bounds.height - caption, width: bounds.width, height: caption)
         toolsView?.frame = NSRect(x: 0, y: 0, width: bounds.width, height: tools)
-        viewer.frame = NSRect(x: 0, y: tools, width: bounds.width, height: max(bounds.height - caption - tools, 0))
+        let stageRect = NSRect(x: 0, y: tools, width: bounds.width, height: max(bounds.height - caption - tools, 0))
+        currentStageRect = stageRect
+
+        if frameKind == .iPhone18Pro {
+            syncPhoneFrame()
+        } else {
+            currentProjection = nil
+            viewer.screenPointFromWindow = nil
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            screenMount.layer?.sublayerTransform = CATransform3DIdentity
+            viewer.layer?.cornerRadius = 0
+            viewer.layer?.masksToBounds = false
+            viewer.layer?.isDoubleSided = true
+            CATransaction.commit()
+            screenMount.isHidden = false
+            screenMount.frame = stageRect
+            viewer.frame = screenMount.bounds
+        }
+    }
+
+    /// Keeps the chassis behind and in front of the screen whatever Core Animation makes of
+    /// their depths (the mount flattens the turned screen into its own plane).
+    private static let chassisDepthClearance: CGFloat = 10_000
+
+    /// Synchronizes the 3D Metal phone chassis and the screen's projection-matched `CATransform3D`
+    /// atomically inside a single Core Animation transaction.
+    private func syncPhoneFrame() {
+        let stageRect = currentStageRect
+        guard frameKind == .iPhone18Pro, stageRect.width >= 2, stageRect.height >= 2 else { return }
+        ensurePhoneFrameViews()
+        let projection = PhoneFrameProjection(stageSize: stageRect.size, orientation: orientation)
+        currentProjection = projection
+
+        // The screen straight on: the same whatever the angle.
+        let screenFrame = projection.screenFrameInStage.offsetBy(dx: stageRect.minX, dy: stageRect.minY)
+        let backing = window?.backingScaleFactor ?? 2
+
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        chassisBackView?.layer?.zPosition = -Self.chassisDepthClearance
+        chassisFrontView?.layer?.zPosition = Self.chassisDepthClearance
+        chassisBackView?.frame = stageRect
+        chassisFrontView?.frame = stageRect
+        if screenMount.frame != screenFrame {
+            screenMount.frame = screenFrame
+            viewer.frame = screenMount.bounds
+        }
+        screenMount.isHidden = !projection.isFrontFacing
+        viewer.screenCornerRadius = projection.screenCornerRadius
+        viewer.layer?.cornerCurve = .continuous
+        viewer.layer?.cornerRadius = projection.screenCornerRadius
+        viewer.layer?.masksToBounds = true
+        viewer.layer?.isDoubleSided = false
+        screenMount.layer?.sublayerTransform = projection.screenTransform3D
+        CATransaction.commit()
+
+        viewer.screenPointFromWindow = { [weak self] windowPoint in
+            guard let self, let projection = self.currentProjection else { return nil }
+            let local = self.convert(windowPoint, from: nil)
+            let stagePt = CGPoint(x: local.x - self.currentStageRect.minX, y: local.y - self.currentStageRect.minY)
+            return projection.unprojectToScreen(stagePt)
+        }
+
+        // During a live resize the last picture stretches with the cell (`viewDidEndLiveResize`
+        // draws it again), rather than every step making new surfaces and waiting on the GPU.
+        if inLiveResize, phoneSurface?.surfaceCount ?? 0 > 0 { return }
+        phoneSurface?.draw(
+            size: stageRect.size,
+            scale: backing,
+            orientation: orientation,
+            finish: currentFinish,
+            showsDynamicIsland: showsDynamicIsland
+        )
+    }
+
+    /// The phone's stage in the cell's coordinates, once laid out (for tests).
+    var stageRect: CGRect? { currentStageRect.isEmpty ? nil : currentStageRect }
+    /// Whether the screen shows (false while the phone faces away).
+    var showsScreen: Bool { !screenMount.isHidden }
+    /// The 3D transform the screen is drawn with.
+    var screenTransform: CATransform3D { screenMount.layer?.sublayerTransform ?? CATransform3DIdentity }
+
+    /// Renders this cell's composite visual (back 3D chassis -> clipped live screen -> front Dynamic Island/sheen)
+    /// into `context` for `ViewerDeckPicture.bitmap` snapshots.
+    func renderComposite(in context: CGContext, relativeTo surface: NSView) {
+        if frameKind == .iPhone18Pro, let surface3D = phoneSurface {
+            syncPhoneFrame()
+            let stageFrame = convert(currentStageRect, to: surface)
+
+            // 1. Solid 3D phone chassis behind the screen.
+            context.saveGState()
+            context.translateBy(x: stageFrame.minX, y: stageFrame.minY)
+            surface3D.backLayer.render(in: context)
+            context.restoreGState()
+
+            // 2. Live prototype screen (when front-facing, clipped to continuous 62pt corners).
+            if let projection = currentProjection, projection.isFrontFacing, let viewerLayer = viewer.layer {
+                let vFrame = viewer.convert(viewer.bounds, to: surface)
+                context.saveGState()
+                if projection.orientation.isIdentity {
+                    context.translateBy(x: vFrame.minX, y: vFrame.minY)
+                    let clipPath = CGPath(
+                        roundedRect: CGRect(origin: .zero, size: vFrame.size),
+                        cornerWidth: projection.screenCornerRadius,
+                        cornerHeight: projection.screenCornerRadius,
+                        transform: nil
+                    )
+                    context.addPath(clipPath)
+                    context.clip()
+                    viewerLayer.render(in: context)
+                } else {
+                    // Render the screen layer at 2x into a temporary image, then project via Core Image perspective
+                    // so `papertool --viewer --tilt` captures tilted screens accurately offscreen.
+                    let w = max(Int((vFrame.width * 2).rounded()), 2)
+                    let h = max(Int((vFrame.height * 2).rounded()), 2)
+                    if let off = CGContext(
+                        data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0,
+                        space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                        bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+                    ) {
+                        off.scaleBy(x: CGFloat(w) / max(vFrame.width, 1), y: CGFloat(h) / max(vFrame.height, 1))
+                        let clipPath = CGPath(
+                            roundedRect: CGRect(origin: .zero, size: vFrame.size),
+                            cornerWidth: projection.screenCornerRadius,
+                            cornerHeight: projection.screenCornerRadius,
+                            transform: nil
+                        )
+                        off.addPath(clipPath)
+                        off.clip()
+                        viewerLayer.render(in: off)
+                        if let cgScreen = off.makeImage() {
+                            let hw = Float(PhoneFrameMetrics.screenWidth * 0.5)
+                            let hh = Float(PhoneFrameMetrics.screenHeight * 0.5)
+                            let tl = projection.project(SIMD3(-hw, hh, 0))
+                            let tr = projection.project(SIMD3(hw, hh, 0))
+                            let br = projection.project(SIMD3(hw, -hh, 0))
+                            let bl = projection.project(SIMD3(-hw, -hh, 0))
+                            let ci = CIImage(cgImage: cgScreen)
+                            if let filter = CIFilter(name: "CIPerspectiveTransform") {
+                                let sx = CGFloat(2)
+                                filter.setValue(ci, forKey: kCIInputImageKey)
+                                filter.setValue(CIVector(x: tl.x * sx, y: tl.y * sx), forKey: "inputTopLeft")
+                                filter.setValue(CIVector(x: tr.x * sx, y: tr.y * sx), forKey: "inputTopRight")
+                                filter.setValue(CIVector(x: br.x * sx, y: br.y * sx), forKey: "inputBottomRight")
+                                filter.setValue(CIVector(x: bl.x * sx, y: bl.y * sx), forKey: "inputBottomLeft")
+                                if let output = filter.outputImage {
+                                    let ciCtx = CIContext(options: [.useSoftwareRenderer: false])
+                                    let targetRect = CGRect(x: 0, y: 0, width: stageFrame.width * sx, height: stageFrame.height * sx)
+                                    if let warped = ciCtx.createCGImage(output, from: targetRect) {
+                                        context.draw(warped, in: stageFrame)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                context.restoreGState()
+            }
+
+            // 3. Front Dynamic Island pill + tilt-reactive cover-glass Fresnel sheen.
+            if !surface3D.frontLayer.isHidden {
+                context.saveGState()
+                context.translateBy(x: stageFrame.minX, y: stageFrame.minY)
+                surface3D.frontLayer.render(in: context)
+                context.restoreGState()
+            }
+            return
+        }
+
+        guard let layer = viewer.layer else { return }
+        let frame = viewer.convert(viewer.bounds, to: surface)
+        context.saveGState()
+        context.translateBy(x: frame.minX, y: frame.minY)
+        context.clip(to: CGRect(origin: .zero, size: frame.size))
+        layer.render(in: context)
+        context.restoreGState()
     }
 }
 
@@ -661,16 +1311,21 @@ public enum ViewerDeckPicture {
     /// mirroring on the others show it too; `seconds` is how long they run after it.
     public static func bitmap(
         of store: DocumentStore, height: CGFloat = 560, tap: Point2? = nil, seconds: Double = 0.15, tools: Bool = false,
-        toolsOpen: Bool = false
+        toolsOpen: Bool = false, orientation: DeviceOrientation3D = .identity,
+        showsDeviceFrame: Bool = true, showsDynamicIsland: Bool = true
     ) -> NSBitmapImageRep? {
+        // The frame is on unless asked otherwise, never by the person's settings: the same
+        // picture whoever draws it.
         // A row of its own that sends nothing and mirrors with nothing else: the picture
         // must not reach the network, nor touch a Viewer that is open.
         let controller = ViewerPanelController(store: store, live: false)
         defer { controller.close() }
         controller.update(
             document: store.runtimeDocument, restartToken: store.restartToken, shown: false,
-            slots: store.viewerDeck.slots, tools: tools
+            slots: store.viewerDeck.slots, tools: tools,
+            showsDeviceFrame: showsDeviceFrame, showsDynamicIsland: showsDynamicIsland
         )
+        if !orientation.isIdentity { controller.deckView.setOrientation(orientation) }
         if toolsOpen { controller.deckView.toolsState.toggle() }
         let surface: NSView = tools ? controller.rowView : controller.deckView
         let size = tools ? controller.rowView.contentSize(prototypeHeight: height) : controller.deckView.contentSize(prototypeHeight: height)
@@ -689,19 +1344,21 @@ public enum ViewerDeckPicture {
             deck.documentViewer.tap(at: tap)
             run(seconds)
         }
-        // The captions and tools are drawn as views are; each prototype is its Viewer's own layers,
-        // which a window that was never shown has not put under the row's.
-        guard let bitmap = surface.bitmapImageRepForCachingDisplay(in: surface.bounds) else { return nil }
+        // The captions and tools are drawn as views are; each cell then composites its 3D
+        // chassis and Viewer layers in order, since `cacheDisplay` leaves out the chassis'
+        // IOSurface contents and the screen's 3D transform. Framed viewers are hidden during
+        // `cacheDisplay` so a flat copy of the screen never peeks behind a tilted phone.
+        let framedCells = deck.allCells.filter { $0.frameKind == .iPhone18Pro }
+        for cell in framedCells { cell.viewer.isHidden = true }
+        guard let bitmap = surface.bitmapImageRepForCachingDisplay(in: surface.bounds) else {
+            for cell in framedCells { cell.viewer.isHidden = false }
+            return nil
+        }
         surface.cacheDisplay(in: surface.bounds, to: bitmap)
+        for cell in framedCells { cell.viewer.isHidden = false }
         guard let context = NSGraphicsContext(bitmapImageRep: bitmap)?.cgContext else { return nil }
-        for viewer in deck.viewers {
-            guard let layer = viewer.layer else { continue }
-            let frame = viewer.convert(viewer.bounds, to: surface)
-            context.saveGState()
-            context.translateBy(x: frame.minX, y: frame.minY)
-            context.clip(to: CGRect(origin: .zero, size: frame.size))
-            layer.render(in: context)
-            context.restoreGState()
+        for cell in deck.allCells {
+            cell.renderComposite(in: context, relativeTo: surface)
         }
         return bitmap
     }

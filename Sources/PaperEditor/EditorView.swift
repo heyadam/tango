@@ -274,7 +274,7 @@ public struct EditorView: View {
             ))
             // A paired iPhone gets what the Viewer gets in both modes.
             .background(DeviceLinkBridge(
-                store: store, name: documentName, fileURL: fileURL, link: .shared
+                store: store, name: documentName, fileURL: fileURL, link: .shared, session: viewerSession
             ))
             .overlay(alignment: .topTrailing) {
                 AgentActivityBadge(service: AgentService.shared)
@@ -584,6 +584,8 @@ private struct ViewerPane: View {
     var coveredBySheet = false
     /// Whether an agent is actively modifying this document.
     var isWorking = false
+    @AppStorage(ViewerFrameSettings.showsDeviceFrameKey) private var showsDeviceFrame = true
+    @AppStorage(ViewerFrameSettings.showsDynamicIslandKey) private var showsDynamicIsland = true
 
     var body: some View {
         let docked = store.isViewerDocked
@@ -602,7 +604,9 @@ private struct ViewerPane: View {
             highlight: store.toolHighlight?.layers ?? [],
             docked: docked,
             dockVisible: store.isViewerVisibleInDock,
-            isWorking: isWorking
+            isWorking: isWorking,
+            showsDeviceFrame: showsDeviceFrame,
+            showsDynamicIsland: showsDynamicIsland
         )
     }
 }
@@ -834,6 +838,8 @@ struct EditorCommands: Commands {
     @AppStorage(ViewerView.recordsTouchesKey) private var recordsTouches = true
     @AppStorage(ViewerView.showsAssistantTouchesKey) private var showsAssistantTouches = true
     @AppStorage(ViewerView.mirrorsTouchesKey) private var mirrorsTouches = true
+    @AppStorage(ViewerFrameSettings.showsDeviceFrameKey) private var showsDeviceFrame = true
+    @AppStorage(ViewerFrameSettings.showsDynamicIslandKey) private var showsDynamicIsland = true
 
     /// The document the commands act on: the focused one, or while the Viewer has focus,
     /// the one it belongs to.
@@ -1069,6 +1075,10 @@ struct EditorCommands: Commands {
                 if store?.showsTools == true { store?.setViewerVisible(true) }
             }
             .disabled(store.map { !ToolsPanelView.hasAnyControls($0) } ?? true)
+            Divider()
+            Toggle("Show 3D iPhone Frame", isOn: $showsDeviceFrame)
+            Toggle("Show Dynamic Island", isOn: $showsDynamicIsland)
+                .disabled(!showsDeviceFrame)
             Divider()
             Toggle("Show Touches in Recordings", isOn: $recordsTouches)
             Toggle("Show Agent Using the Prototype", isOn: $showsAssistantTouches)

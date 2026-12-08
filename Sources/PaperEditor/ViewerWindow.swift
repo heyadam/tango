@@ -1,6 +1,7 @@
 import AppKit
 import PaperEngine
 import PaperModel
+import PaperRender
 import SwiftUI
 
 /// The Viewer as a window of its own: a small resizable panel that floats above the
@@ -30,6 +31,10 @@ final class ViewerPanelController: NSObject, NSWindowDelegate {
     private var waitingSlots: [ViewerSlot]?
     /// Whether the title bar last measured with its Tools button.
     private var titleShowsTools: Bool?
+    /// Whether the title bar last measured with its 3D Tilt button.
+    private var titleShowsTilt: Bool?
+    /// Shared observable 3D tilt state for the floating title bar and docked controls.
+    let tiltState: ViewerTiltState
     /// Whether the design tools are asked for; a movie keeps its size, so a change waits
     /// for the recording to end.
     private var wantsTools = false
@@ -58,7 +63,35 @@ final class ViewerPanelController: NSObject, NSWindowDelegate {
     var viewerView: ViewerView { viewer }
     var viewerPanel: NSPanel { panel }
     var deckView: ViewerDeckView { deck }
+
+    /// A paired phone's tilt, as the 3D iPhone's angle; nil when it stops. Orbit mode
+    /// comes on while it lasts, so the 3D button shows the phone is turning it, and goes
+    /// off after if it was the phone that turned it on.
+    func followPhone(_ orientation: DeviceOrientation3D?) {
+        if orientation != nil, !followingPhone {
+            followingPhone = true
+            if !tiltState.isTiltMode, deck.hasFramedCell {
+                setTiltMode(true)
+                tiltOnForPhone = tiltState.isTiltMode
+            }
+        } else if orientation == nil, followingPhone {
+            followingPhone = false
+            if tiltOnForPhone {
+                tiltOnForPhone = false
+                setTiltMode(false)
+            }
+        }
+        if tiltState.followsPhone != (orientation != nil) { tiltState.followsPhone = orientation != nil }
+        deck.followPhone(orientation)
+    }
+
+    /// A touch or key on a paired phone's prototype, played here with its finger shown.
+    func playPhoneInput(_ event: InputEvent, onScreenOf screen: CGSize) {
+        deck.playPhoneInput(event, onScreenOf: screen)
+    }
     var rowView: ViewerRowView { row }
+    /// The floating window's frame (for tests).
+    var panelFrame: NSRect { panel.frame }
     var isDockedInWindow: Bool { isDocked }
 
     private static let autosaveName = "TangoViewer"
@@ -68,9 +101,10 @@ final class ViewerPanelController: NSObject, NSWindowDelegate {
     /// `live` off makes a row for a picture (`ViewerDeckPicture`): its prototypes send no
     /// requests, use no hardware, and mirror among themselves only, so nothing done to
     /// them reaches the network or a Viewer that is open.
-    init(store: DocumentStore, keys: ExtensionKeys? = nil, live: Bool = true) {
+    init(store: DocumentStore, keys: ExtensionKeys? = nil, live: Bool = true, tiltState: ViewerTiltState = ViewerTiltState()) {
         self.store = store
         self.isLive = live
+        self.tiltState = tiltState
         viewer = ViewerView(store: store, sendsRequests: live)
         // The Viewer the person watches is the one whose requests may carry their keys.
         viewer.keyLookup = keys?.lookup
@@ -103,14 +137,18 @@ final class ViewerPanelController: NSObject, NSWindowDelegate {
         panel.contentView = row
         panel.delegate = self
         deck.onShapeChange = { [weak self] in self?.fit() }
+        deck.onFrameStateChange = { [weak self] in self?.syncTiltState() }
         deck.onClose = { [weak store] id in store?.viewerDeck.close(id: id) }
         deck.onBottomToolsResize = { [weak self] height in self?.resizeBottomTools(to: height) }
         row.onToolsWidthChange = { [weak self] width in self?.resizeSideTools(to: width) }
 
         // Restart sits in the title bar, as a standard accessory.
-        let restart = NSHostingView(rootView: ViewerTitleControls(store: store) { [weak self] in
-            self?.toggleRecording()
-        })
+        let restart = NSHostingView(rootView: ViewerTitleControls(
+            store: store,
+            tiltState: tiltState,
+            toggleTilt: { [weak self] in self?.toggleTiltMode() },
+            toggleRecording: { [weak self] in self?.toggleRecording() }
+        ))
         restart.frame.size = titleControlsSize(restart)
         let accessory = NSTitlebarAccessoryViewController()
         accessory.view = restart
@@ -120,9 +158,45 @@ final class ViewerPanelController: NSObject, NSWindowDelegate {
         applyAspect(resize: true)
     }
 
+    func toggleTiltMode() {
+        tiltOnForPhone = false
+        setTiltMode(!tiltState.isTiltMode)
+    }
+
+    /// Whether orbit mode is on because a paired phone's tilt turned it on: it goes off
+    /// again when the phone stops, unless the person toggled it meanwhile.
+    private(set) var tiltOnForPhone = false
+    /// Whether a paired phone's tilt is being followed: orbit mode comes on only when it
+    /// starts, so the person can turn it off while the phone goes on moving.
+    private var followingPhone = false
+
+    func setTiltMode(_ enabled: Bool) {
+        let next = enabled && deck.hasFramedCell
+        guard next != tiltState.isTiltMode || next != deck.isTiltMode else { return }
+        tiltState.isTiltMode = next
+        deck.isTiltMode = next
+    }
+
+    private func syncTiltState() {
+        let hasFramed = deck.hasFramedCell
+        if tiltState.hasFramedPhone != hasFramed {
+            tiltState.hasFramedPhone = hasFramed
+        }
+        if !hasFramed, tiltState.isTiltMode || deck.isTiltMode {
+            tiltState.isTiltMode = false
+            deck.isTiltMode = false
+        }
+        if hasFramed != titleShowsTilt {
+            titleShowsTilt = hasFramed
+            refreshTitleControls()
+        }
+    }
+
     func update(
         document: PaperModel.Document, restartToken: Int, shown: Bool, slots: [ViewerSlot] = [], tools: Bool = false,
-        highlight: Set<LayerID> = [], docked: Bool = false, dockVisible: Bool = false, isWorking: Bool = false
+        highlight: Set<LayerID> = [], docked: Bool = false, dockVisible: Bool = false, isWorking: Bool = false,
+        showsDeviceFrame: Bool = ViewerFrameSettings.showsDeviceFrame,
+        showsDynamicIsland: Bool = ViewerFrameSettings.showsDynamicIsland
     ) {
         let dockChanged = isDocked != docked
         isDocked = docked
@@ -136,10 +210,18 @@ final class ViewerPanelController: NSObject, NSWindowDelegate {
         viewer.update(document: document, restartToken: restartToken)
         viewer.highlightedLayers = highlight
         wantsTools = tools
+        // The width before the frame turns on or off: the window keeps it, and its height
+        // follows the new shape (turning the setting re-frames the cells before this looks).
+        let keptWidth = deck.documentCellWidth
+        let shapeBefore = deck.documentShape
+        deck.showsDeviceFrame = showsDeviceFrame
+        deck.showsDynamicIsland = showsDynamicIsland
+        deck.updateDocumentFrame(document: store.fullDocument, scope: store.scope)
+        let frameChanged = deck.documentShape != shapeBefore
         let size = document.screen.value(.size).sizeValue
-        if size != artboardSize, size.width > 0, size.height > 0 {
-            artboardSize = size
-            applyAspect(resize: true)
+        if (size != artboardSize && size.width > 0 && size.height > 0) || frameChanged {
+            if size.width > 0, size.height > 0 { artboardSize = size }
+            applyAspect(resize: true, width: keptWidth)
         }
         let templateCorner = (!store.fullDocument.resizable && store.scope == nil)
             ? CGFloat(DeviceTemplate.matching(artboardSize)?.cornerRadius ?? 0)
@@ -154,6 +236,7 @@ final class ViewerPanelController: NSObject, NSWindowDelegate {
             setSlots(slots)
             applyTools()
         }
+        syncTiltState()
         if dockChanged, !isDocked {
             fit()
         }
@@ -561,8 +644,11 @@ final class ViewerPanelController: NSObject, NSWindowDelegate {
 
     /// The document's screen changed shape. The window keeps the screen's proportions, so
     /// the prototype always fills it: alone it keeps its width, in a row its height.
-    private func applyAspect(resize: Bool) {
-        let width = deck.documentViewer.frame.width > 0 ? deck.documentViewer.frame.width : 300
+    private func applyAspect(resize: Bool, width keptWidth: CGFloat? = nil) {
+        // The cell's width, not its Viewer's: framed, the Viewer is only the screen inside the
+        // phone, and taking its width would shrink the window each time the frame turns on or off.
+        let current = keptWidth ?? deck.documentCellWidth
+        let width = current > 0 ? current : 300
         deck.documentShape = artboardSize.width / artboardSize.height
         if isDocked {
             row.needsLayout = true
@@ -949,14 +1035,15 @@ final class ViewerRowView: NSView {
 
     private func place() {
         let hit = ToolsResizeDivider.hitThickness
+        let hasFramed = deck.hasFramedCell
         if isDocked {
             let maxTools = max(Self.minDockedToolsHeight, (bounds.height * 0.55).rounded())
             let bottomHeight: CGFloat = toolsPlacement == .bottom
                 ? min(max(currentDockedToolsHeight, Self.minDockedToolsHeight), maxTools)
                 : 0
             let stageRect = NSRect(x: 0, y: bottomHeight, width: bounds.width, height: max(bounds.height - bottomHeight, 1))
-            let padX: CGFloat = 18
-            let padY: CGFloat = 16
+            let padX: CGFloat = hasFramed ? 8 : 18
+            let padY: CGFloat = hasFramed ? 8 : 16
             let available = NSRect(
                 x: stageRect.minX + padX,
                 y: stageRect.minY + padY,
@@ -967,7 +1054,9 @@ final class ViewerRowView: NSView {
             if deck.slotIDs.isEmpty {
                 let shape = max(deck.documentShape, 0.01)
                 let screenHeight = deck.documentViewer.host.screenSize.height
-                let maxScaleHeight = screenHeight > 0 ? screenHeight : available.height
+                let maxScaleHeight: CGFloat = hasFramed
+                    ? CGFloat(PhoneFrameMetrics.stageHeight)
+                    : (screenHeight > 0 ? screenHeight : available.height)
                 let height = max(min(available.height, available.width / shape, maxScaleHeight), 1)
                 fittedSize = NSSize(width: max((height * shape).rounded(), 1), height: max(height.rounded(), 1))
             } else {
@@ -982,31 +1071,38 @@ final class ViewerRowView: NSView {
             if deck.documentViewer.isRecording, deck.frame.width > 1, deck.frame.height > 1 {
                 fittedSize = deck.frame.size
             }
-            let displayCorner: CGFloat
-            // Variations with their tools trays: the row is rounded as the trays are, so the
-            // hairline around it follows their corners instead of boxing them in square.
-            let rowCorner: CGFloat = deck.showsBottomTools ? DeckCellToolsTray.corner : 0
-            if deck.slotIDs.isEmpty, screenCornerRadius > 0 {
-                let screenHeight = deck.documentViewer.host.screenSize.height
-                let scale = screenHeight > 0 ? (fittedSize.height / screenHeight) : 1
-                displayCorner = screenCornerRadius * scale
-            } else {
-                displayCorner = 0
-            }
-            let corner = max(displayCorner, rowCorner)
             let x = stageRect.minX + ((stageRect.width - fittedSize.width) / 2).rounded()
             let y = stageRect.minY + ((stageRect.height - fittedSize.height) / 2).rounded()
             let deckFrame = NSRect(x: x, y: y, width: fittedSize.width, height: fittedSize.height)
             deck.frame = deckFrame
-            deck.layer?.cornerCurve = .continuous
-            deck.layer?.cornerRadius = corner
-            deck.layer?.masksToBounds = corner > 0
-            deck.documentViewer.screenCornerRadius = displayCorner
-            deckBackdrop.frame = deckFrame.insetBy(dx: -1, dy: -1)
-            deckBackdrop.layer?.cornerCurve = .continuous
-            deckBackdrop.layer?.cornerRadius = corner > 0 ? corner + 1 : 0
-            deckBackdrop.isHidden = false
-            updateBackdropAppearance()
+            if hasFramed {
+                // Each framed cell renders its own 3D titanium hardware chassis and dynamic shadow.
+                deck.layer?.cornerRadius = 0
+                deck.layer?.masksToBounds = false
+                deckBackdrop.isHidden = true
+            } else {
+                let displayCorner: CGFloat
+                // Variations with their tools trays: the row is rounded as the trays are, so the
+                // hairline around it follows their corners instead of boxing them in square.
+                let rowCorner: CGFloat = deck.showsBottomTools ? DeckCellToolsTray.corner : 0
+                if deck.slotIDs.isEmpty, screenCornerRadius > 0 {
+                    let screenHeight = deck.documentViewer.host.screenSize.height
+                    let scale = screenHeight > 0 ? (fittedSize.height / screenHeight) : 1
+                    displayCorner = screenCornerRadius * scale
+                } else {
+                    displayCorner = 0
+                }
+                let corner = max(displayCorner, rowCorner)
+                deck.layer?.cornerCurve = .continuous
+                deck.layer?.cornerRadius = corner
+                deck.layer?.masksToBounds = corner > 0
+                deck.documentViewer.screenCornerRadius = displayCorner
+                deckBackdrop.frame = deckFrame.insetBy(dx: -1, dy: -1)
+                deckBackdrop.layer?.cornerCurve = .continuous
+                deckBackdrop.layer?.cornerRadius = corner > 0 ? corner + 1 : 0
+                deckBackdrop.isHidden = false
+                updateBackdropAppearance()
+            }
             tools.frame = NSRect(x: 0, y: 0, width: bounds.width, height: bottomHeight)
             bottomDivider.frame = NSRect(x: 0, y: bottomHeight - hit / 2, width: bounds.width, height: hit)
             return
@@ -1014,7 +1110,7 @@ final class ViewerRowView: NSView {
         deck.grid = nil
         deck.layer?.cornerRadius = 0
         deck.layer?.masksToBounds = false
-        deck.documentViewer.screenCornerRadius = 0
+        if !hasFramed { deck.documentViewer.screenCornerRadius = 0 }
         deckBackdrop.layer?.cornerRadius = 0
         deckBackdrop.isHidden = true
         let width = max(bounds.width - activeToolsWidth, 1)
@@ -1123,10 +1219,12 @@ final class ToolsResizeDivider: NSView {
     }
 }
 
-/// The controls in the Viewer's floating title bar: mirror touches, tools toggle, record,
-/// restart, and attach to sidebar.
+/// The controls in the Viewer's floating title bar: mirror touches, 3D tilt, tools toggle,
+/// record, restart, and attach to sidebar.
 struct ViewerTitleControls: View {
     let store: DocumentStore
+    let tiltState: ViewerTiltState
+    let toggleTilt: () -> Void
     let toggleRecording: () -> Void
     @AppStorage(ViewerView.mirrorsTouchesKey) private var mirrorsTouches = true
 
@@ -1141,6 +1239,18 @@ struct ViewerTitleControls: View {
                 .help(mirrorsTouches
                     ? "Your touches on one prototype are mirrored to the others. Click to touch one at a time."
                     : "Mirror your touches on one prototype to the others")
+            }
+            if tiltState.hasFramedPhone {
+                Button { toggleTilt() } label: { icon("Rotate in 3D", "rotate.3d") }
+                    .foregroundStyle(tiltState.isTiltMode ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
+                    .help(tiltState.isTiltMode
+                        ? "Drag to orbit the 3D iPhone, double-click to center, or click here to return straight-on"
+                        : "Inspect the iPhone in 3D (or right-drag / Control-drag anytime to peek)")
+            }
+            if tiltState.followsPhone {
+                Button { DeviceLink.shared.recenterMotion() } label: { icon("Recenter iPhone Tilt", "scope") }
+                    .foregroundStyle(.secondary)
+                    .help("Count the iPhone's tilt from how you hold it now")
             }
             if ToolsPanelView.hasAnyControls(store) {
                 Button { store.showsTools.toggle() } label: {
@@ -1186,10 +1296,11 @@ struct ViewerTitleControls: View {
 @Observable
 final class ViewerSession {
     @ObservationIgnored private(set) var controller: ViewerPanelController?
+    let tiltState = ViewerTiltState()
 
     func ensureController(store: DocumentStore, keys: ExtensionKeys?) -> ViewerPanelController {
         if let controller { return controller }
-        let created = ViewerPanelController(store: store, keys: keys)
+        let created = ViewerPanelController(store: store, keys: keys, tiltState: tiltState)
         controller = created
         return created
     }
@@ -1326,6 +1437,24 @@ struct DockedViewerControls: View {
                 .help(mirrorsTouches
                     ? "Touches are mirrored across prototypes. Click to touch one at a time."
                     : "Mirror touches across prototypes")
+            }
+            if session.tiltState.hasFramedPhone {
+                DockedControlButton(
+                    label: session.tiltState.isTiltMode ? "Exit 3D Inspect" : "Rotate in 3D",
+                    symbol: "rotate.3d",
+                    isActive: session.tiltState.isTiltMode
+                ) {
+                    session.controller?.toggleTiltMode()
+                }
+                .help(session.tiltState.isTiltMode
+                    ? "Drag to orbit the 3D iPhone, double-click to center, or click here to return straight-on"
+                    : "Inspect the iPhone in 3D (or right-drag / Control-drag anytime to peek)")
+            }
+            if session.tiltState.followsPhone {
+                DockedControlButton(label: "Recenter iPhone Tilt", symbol: "scope", isActive: false) {
+                    DeviceLink.shared.recenterMotion()
+                }
+                .help("Count the iPhone's tilt from how you hold it now")
             }
             if ToolsPanelView.hasAnyControls(store) {
                 DockedControlButton(
@@ -1495,6 +1624,10 @@ struct ViewerWindowBridge: NSViewRepresentable {
     var dockVisible = false
     /// Whether an agent is actively building or modifying the document itself.
     var isWorking = false
+    /// Whether iPhone 18 Pro prototypes render inside the 3D hardware chassis.
+    var showsDeviceFrame = ViewerFrameSettings.showsDeviceFrame
+    /// Whether the 3D iPhone 18 Pro chassis overlays the Dynamic Island hardware cutout.
+    var showsDynamicIsland = ViewerFrameSettings.showsDynamicIsland
 
     final class Anchor: NSView {
         var onWindow: ((NSWindow?) -> Void)?
@@ -1519,7 +1652,7 @@ struct ViewerWindowBridge: NSViewRepresentable {
         controller.update(
             document: document, restartToken: restartToken, shown: shown, slots: slots,
             tools: tools, highlight: highlight, docked: docked, dockVisible: dockVisible,
-            isWorking: isWorking
+            isWorking: isWorking, showsDeviceFrame: showsDeviceFrame, showsDynamicIsland: showsDynamicIsland
         )
     }
 

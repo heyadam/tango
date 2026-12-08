@@ -204,6 +204,21 @@ public final class ViewerView: NSView {
     var hasOcclusionObserver: Bool { occlusionObserver != nil }
     var hasArrivalObserver: Bool { host.listensForWebAssets }
     var activeDeviceCapabilities: Set<DeviceCapability> { services?.activeCapabilities ?? [] }
+    /// Whether the prototype is running here: shown, in a window. A paused one plays no
+    /// input from a paired phone.
+    var isPlaying: Bool { isActive && window != nil }
+    /// How the 3D iPhone around this Viewer is turned: what its Device Motion patches
+    /// report, while the setting lets them (`DeviceServices.orbit`).
+    var orbitTilt: DeviceOrientation3D = .identity {
+        didSet {
+            guard orbitTilt != oldValue else { return }
+            services?.orbit = (orbitTilt.pitch, orbitTilt.yaw, orbitTilt.roll)
+        }
+    }
+    /// On while a paired phone's tilt turns the 3D iPhone (`DeviceServices.orbitFollowsPhone`).
+    var orbitFollowsPhone = false {
+        didSet { services?.orbitFollowsPhone = orbitFollowsPhone }
+    }
 
     isolated deinit {
         stop()
@@ -560,8 +575,12 @@ public final class ViewerView: NSView {
             // touch, drawn as layers for this one picture.
             let twinShown = !secondFinger.isHidden
             let touches = recordedTouches(advancing: dt)
+            let savedCornerRadius = layer.cornerRadius
+            let savedMasksToBounds = layer.masksToBounds
             CATransaction.begin()
             CATransaction.setDisableActions(true)
+            layer.cornerRadius = 0
+            layer.masksToBounds = false
             secondFinger.isHidden = true
             // What the Tools panel lights up and the working overlay are the editor's, not the prototype's.
             highlightLayer.isHidden = true
@@ -581,6 +600,8 @@ public final class ViewerView: NSView {
             recorder.append(layer, at: recordingAt ?? recordedTime)
             CATransaction.begin()
             CATransaction.setDisableActions(true)
+            layer.cornerRadius = savedCornerRadius
+            layer.masksToBounds = savedMasksToBounds
             firstFinger.isHidden = true
             recordedTwin.isHidden = true
             secondFinger.isHidden = !twinShown
@@ -766,6 +787,9 @@ public final class ViewerView: NSView {
     /// Where the mirrored pointer is drawn now, in view coordinates, for tests.
     var ghostPointerPosition: CGPoint? { ghostPointerRing.isHidden ? nil : ghostPointerRing.position }
 
+    /// The fingers held here by a touch from elsewhere, by id, for tests.
+    var mirroredFingers: Set<Int> { Set(ghostDown.keys) }
+
     /// Where mirrored fingers are drawn now, in view coordinates, for tests.
     var ghostFingerPositions: [CGPoint] {
         ghostFingers.filter { !$0.isHidden }.map(\.position)
@@ -784,9 +808,14 @@ public final class ViewerView: NSView {
             }
         }
         let mine = host.screenSize
+        // Kept finite: the point is drawn as a layer's position, which Core Animation stops
+        // the app over when it is not.
         func here(_ point: Point2) -> Point2 {
-            guard screen.width > 0, screen.height > 0, screen != mine else { return point }
-            return Point2(x: point.x * mine.width / screen.width, y: point.y * mine.height / screen.height)
+            let scaled = screen.width > 0 && screen.height > 0 && screen != mine
+                ? Point2(x: point.x * mine.width / screen.width, y: point.y * mine.height / screen.height)
+                : point
+            let reach = 1e6
+            return Point2(x: scaled.x.clampedFinite(-reach...reach), y: scaled.y.clampedFinite(-reach...reach))
         }
         let mapped: InputEvent
         switch event {
@@ -859,13 +888,41 @@ public final class ViewerView: NSView {
 
     /// Lets go of everything a touch on another prototype holds here: that Viewer left,
     /// or mirroring was switched off.
+    /// Keys paired phones hold down here, by how many hold each: one is up only when the
+    /// last lets go. Apart from `ghostKeys`, so letting go of another Viewer's leaves them.
+    private var phoneKeys: [String: Int] = [:]
+
+    /// A paired phone's touch or key. Its fingers have ids of their own and go as another
+    /// Viewer's do; its keys are counted by holder (`phoneKeys`).
+    func receivePhone(_ event: InputEvent, onScreenOf screen: CGSize) {
+        switch event {
+        case let .keyDown(key):
+            phoneKeys[key, default: 0] += 1
+            guard phoneKeys[key] == 1 else { return }
+        case let .keyUp(key):
+            guard let holders = phoneKeys[key] else { return }
+            phoneKeys[key] = holders > 1 ? holders - 1 : nil
+            guard holders == 1 else { return }
+        default:
+            return receiveMirrored(event, onScreenOf: screen)
+        }
+        cancelReplay()
+        runtime.send(event)
+        wake()
+    }
+
+    /// Keys paired phones hold here, for tests.
+    var phoneHeldKeys: Set<String> { Set(phoneKeys.keys) }
+
+    /// A paired phone's fingers and keys are not another Viewer's: `DeviceLink` lets go of them.
     func dropMirrored() {
-        guard !ghostDown.isEmpty || ghostHovers || ghostPinches || ghostPointer != nil || !ghostKeys.isEmpty else { return }
+        let others = ghostDown.keys.filter { !PhoneInputs.isPhoneFinger($0) }
+        guard !others.isEmpty || ghostHovers || ghostPinches || ghostPointer != nil || !ghostKeys.isEmpty else { return }
         ghostPointer = nil
         // A key held there would stay held here for good: its release is never mirrored now.
         for key in ghostKeys.sorted() { runtime.send(.keyUp(key)) }
         ghostKeys = []
-        for id in ghostDown.keys.sorted() {
+        for id in others.sorted() {
             runtime.send(.touchCancelled(id: id))
             liftGhost(id)
         }
@@ -1189,6 +1246,28 @@ public final class ViewerView: NSView {
         CATransaction.commit()
     }
 
+    /// Captures one clean rectangular frame into `recorder` without display corner masking
+    /// or editor-only overlays.
+    private func appendCleanFrame(to recorder: PrototypeRecorder, layer: CALayer, at seconds: Double) {
+        let savedCornerRadius = layer.cornerRadius
+        let savedMasksToBounds = layer.masksToBounds
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        layer.cornerRadius = 0
+        layer.masksToBounds = false
+        highlightLayer.isHidden = true
+        workingOverlay.setHiddenForCapture(true)
+        CATransaction.commit()
+        recorder.append(layer, at: seconds)
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        layer.cornerRadius = savedCornerRadius
+        layer.masksToBounds = savedMasksToBounds
+        highlightLayer.isHidden = false
+        workingOverlay.setHiddenForCapture(false)
+        CATransaction.commit()
+    }
+
     /// Starts capturing the Viewer into a movie at `url`. `touches` says whether it shows
     /// where fingers touch; left out, the app's setting decides.
     public func startRecording(to url: URL, wallClock: Bool = true, touches: Bool? = nil) throws {
@@ -1200,7 +1279,7 @@ public final class ViewerView: NSView {
         recordingStart = CACurrentMediaTime()
         recordedTime = 0
         usesWallClock = wallClock
-        created.append(layer, at: 0)
+        appendCleanFrame(to: created, layer: layer, at: 0)
     }
 
     /// Stops capturing and closes the movie. Returns its location, or nil if it failed.
@@ -1208,7 +1287,7 @@ public final class ViewerView: NSView {
         guard let finished = recorder, let layer else { return nil }
         lifted = nil
         // One last picture so the movie lasts until now, even if nothing was moving.
-        finished.append(layer, at: usesWallClock ? CACurrentMediaTime() - recordingStart : recordedTime)
+        appendCleanFrame(to: finished, layer: layer, at: usesWallClock ? CACurrentMediaTime() - recordingStart : recordedTime)
         recorder = nil
         return await finished.finish() ? finished.url : nil
     }
@@ -1251,7 +1330,7 @@ public final class ViewerView: NSView {
     /// Whether a click right now picks a view to reference in the assistant instead of touching
     /// the prototype: pick mode toggled in Agent mode, Command-Click in Agent mode, or
     /// Option-Command-Click in either mode.
-    private func isPickingView(modifiers: NSEvent.ModifierFlags = NSEvent.modifierFlags) -> Bool {
+    func isPickingView(modifiers: NSEvent.ModifierFlags = NSEvent.modifierFlags) -> Bool {
         if store.isPickingViewerView { return true }
         if modifiers.contains([.option, .command]) { return true }
         return store.viewMode == .agent && modifiers.contains(.command)
@@ -1276,6 +1355,8 @@ public final class ViewerView: NSView {
             NSCursor.crosshair.set()
             return
         }
+        // In 3D mode the cell's open hand is the cursor over the phone.
+        if isTiltInspecting, !isTouching { return }
         (isTouching ? Self.pressedTouchCursor : Self.touchCursor).set()
     }
 
@@ -1294,16 +1375,51 @@ public final class ViewerView: NSView {
     }
 
     public override func resetCursorRects() {
+        if isTiltInspecting, !isTouching, !isPickingView() { return }
         let cursor = (!isTouching && isPickingView()) ? NSCursor.crosshair : (isTouching ? Self.pressedTouchCursor : Self.touchCursor)
         addCursorRect(bounds, cursor: cursor)
+    }
+
+    /// Maps a window-space pointer location into this view's local bounds (AppKit Y-up),
+    /// overridden by `ViewerDeckCell` when the screen is tilted in 3D so ray-plane unprojection
+    /// keeps touches and view picking pixel-accurate at any 3D angle.
+    var screenPointFromWindow: ((NSPoint) -> CGPoint?)?
+
+    /// Set by a framed `ViewerDeckCell` in 3D mode, where a drag turns the phone: the Viewer
+    /// shows no touch cursor and sends no hover, unless a view is being picked.
+    var isTiltInspecting = false {
+        didSet {
+            guard isTiltInspecting != oldValue else { return }
+            window?.invalidateCursorRects(for: self)
+        }
+    }
+
+    /// Where `event` is on the screen, or nil where a tilted screen has no point under it (it
+    /// faces away, or the ray runs along it).
+    func screenLocation(for event: NSEvent) -> CGPoint? {
+        if let screenPointFromWindow { return screenPointFromWindow(event.locationInWindow) }
+        return convert(event.locationInWindow, from: nil)
+    }
+
+    /// Where `event` is on the screen; a drag that leaves a tilted screen goes on from where
+    /// the flat screen would have it.
+    func viewLocation(for event: NSEvent) -> CGPoint {
+        screenLocation(for: event) ?? convert(event.locationInWindow, from: nil)
     }
 
     public override func cursorUpdate(with event: NSEvent) { showTouchCursor(modifiers: event.modifierFlags) }
     public override func mouseEntered(with event: NSEvent) { showTouchCursor(modifiers: event.modifierFlags) }
     public override func mouseMoved(with event: NSEvent) {
-        let location = convert(event.locationInWindow, from: nil)
+        let picking = isPickingView(modifiers: event.modifierFlags)
+        // Over a screen that faces away, or in 3D mode, there is nothing to hover.
+        guard let location = screenLocation(for: event), !isTiltInspecting || picking else {
+            hoveredPickLayer = nil
+            pointer = nil
+            hover(nil)
+            return
+        }
         showTouchCursor(modifiers: event.modifierFlags)
-        let point = artboardPoint(event)
+        let point = artboardPoint(view: location)
         if !isTouching, isPickingView(modifiers: event.modifierFlags) {
             pointer = location
             hoveredPickLayer = pickCandidate(at: point)
@@ -1358,7 +1474,7 @@ public final class ViewerView: NSView {
     /// Where the second finger is, in view coordinates, while it is showing.
     var secondFingerPosition: CGPoint? { secondFinger.isHidden ? nil : secondFinger.position }
 
-    private func artboardPoint(view point: CGPoint) -> Point2 {
+    func artboardPoint(view point: CGPoint) -> Point2 {
         Point2(x: (point.x - origin.x) / scale, y: (bounds.height - point.y - origin.y) / scale)
     }
 
@@ -1466,12 +1582,20 @@ public final class ViewerView: NSView {
     // MARK: Input
 
     private func artboardPoint(_ event: NSEvent) -> Point2 {
-        let point = convert(event.locationInWindow, from: nil)
-        let yDown = bounds.height - point.y
-        return Point2(x: (point.x - origin.x) / scale, y: (yDown - origin.y) / scale)
+        artboardPoint(view: viewLocation(for: event))
+    }
+
+    public override func rightMouseDown(with event: NSEvent) {
+        // Let a framed `ViewerDeckCell` handle right-drag-to-orbit even when starting over the screen.
+        superview?.rightMouseDown(with: event)
     }
 
     public override func mouseDown(with event: NSEvent) {
+        // Control-drag tilts a framed 3D phone instead of touching the prototype.
+        if event.modifierFlags.contains(.control), screenPointFromWindow != nil {
+            superview?.mouseDown(with: event)
+            return
+        }
         // Picking a rendered view references it in the assistant without sending a touch:
         // active pick mode, Command-Click in Agent mode, or Option-Command-Click in either mode.
         if isPickingView(modifiers: event.modifierFlags) {
@@ -1495,9 +1619,9 @@ public final class ViewerView: NSView {
         window?.makeFirstResponder(self)
         isTouching = true
         showTouchCursor()
-        let location = convert(event.locationInWindow, from: nil)
+        let location = viewLocation(for: event)
         pointer = location
-        sendInput(.touchBegan(id: 0, artboardPoint(event)))
+        sendInput(.touchBegan(id: 0, artboardPoint(view: location)))
         if event.modifierFlags.contains(.option) {
             // Two fingers come down: the pointer's and its mirror image.
             secondFingerDown = true
@@ -1510,8 +1634,8 @@ public final class ViewerView: NSView {
     public override func mouseDragged(with event: NSEvent) {
         guard !isPressPicking else { return }
         showTouchCursor()
-        let location = convert(event.locationInWindow, from: nil)
-        sendInput(.touchChanged(id: 0, artboardPoint(event)))
+        let location = viewLocation(for: event)
+        sendInput(.touchChanged(id: 0, artboardPoint(view: location)))
         if secondFingerDown {
             // The twin mirrors the pointer; with Shift the pivot comes along instead, and
             // the two fingers pan side by side.
@@ -1529,20 +1653,20 @@ public final class ViewerView: NSView {
             return
         }
         isTouching = false
-        let location = convert(event.locationInWindow, from: nil)
+        let location = viewLocation(for: event)
         if secondFingerDown {
             let twin = TwoFingerGesture.mirror(of: location, through: currentPivot)
             fingersLifted([location, twin])
             secondFingerDown = false
-            sendInput(.touchEnded(id: 0, artboardPoint(event)))
+            sendInput(.touchEnded(id: 0, artboardPoint(view: location)))
             sendInput(.touchEnded(id: 1, artboardPoint(view: twin)))
             window?.invalidateCursorRects(for: self)
-            trackFingers(to: convert(event.locationInWindow, from: nil), modifiers: event.modifierFlags)
+            trackFingers(to: location, modifiers: event.modifierFlags)
             wake()
             return
         }
         // A drag can end outside the Viewer, where the arrow belongs again.
-        if bounds.contains(convert(event.locationInWindow, from: nil)) {
+        if bounds.contains(location) {
             showTouchCursor()
         } else {
             NSCursor.arrow.set()
@@ -1550,7 +1674,7 @@ public final class ViewerView: NSView {
         window?.invalidateCursorRects(for: self)
         pointer = location
         fingersLifted([location])
-        sendInput(.touchEnded(id: 0, artboardPoint(event)))
+        sendInput(.touchEnded(id: 0, artboardPoint(view: location)))
         wake()
     }
 

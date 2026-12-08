@@ -25,6 +25,15 @@ public enum LinkMessage: Codable, Equatable, Sendable {
     case status(Status)
     /// The Mac stopped sending this prototype.
     case close(prototype: String)
+    /// From the phone: how it is tilted while the Mac's prototype reads its motion, for the
+    /// Mac's Viewer to turn its 3D iPhone and feel the same tilt.
+    case motion(Motion)
+    /// From the phone: a touch or a key on the Mac's prototype there, for the Mac's Viewer
+    /// to play into its own copy, with its fingers shown.
+    case input(Input)
+    /// From the Mac: count the tilt of this prototype from how the phone is held now, as
+    /// when it began (the person holds it another way).
+    case recenterMotion(prototype: String)
 
     public struct Hello: Codable, Equatable, Sendable {
         /// The version of this protocol. Sides that differ do not talk.
@@ -125,7 +134,65 @@ public enum LinkMessage: Codable, Equatable, Sendable {
         }
     }
 
-    public static let version = 1
+    public struct Motion: Codable, Equatable, Sendable {
+        public var prototype: String
+        /// The Device Motion patch's angles, in degrees; nil once the phone stops reading
+        /// its motion (the prototype closed, or no longer has the patch).
+        public var angles: Angles?
+
+        public struct Angles: Codable, Equatable, Sendable {
+            public var pitch: Double
+            public var roll: Double
+            public var yaw: Double
+
+            public init(pitch: Double, roll: Double, yaw: Double) {
+                self.pitch = pitch
+                self.roll = roll
+                self.yaw = yaw
+            }
+        }
+
+        public init(prototype: String, angles: Angles?) {
+            self.prototype = prototype
+            self.angles = angles
+        }
+    }
+
+    /// What the person did on the phone's prototype, as the engine's input events are
+    /// (the link knows no engine): fingers by id in the prototype's points, and keys and
+    /// typing for its text fields.
+    public struct Input: Codable, Equatable, Sendable {
+        public enum Kind: String, Codable, Sendable {
+            case touchBegan, touchChanged, touchEnded, touchCancelled, keyDown, keyUp, text, deleteBackward, submit
+        }
+
+        public var prototype: String
+        public var kind: Kind
+        /// The finger, for a touch.
+        public var id: Int?
+        /// Where, for a touch other than a cancelled one.
+        public var x: Double?
+        public var y: Double?
+        /// The key, or what was typed.
+        public var text: String?
+        /// The phone's screen in the prototype's points, which the Mac scales from.
+        public var width: Double
+        public var height: Double
+
+        public init(prototype: String, kind: Kind, id: Int? = nil, x: Double? = nil, y: Double? = nil, text: String? = nil, width: Double, height: Double) {
+            self.prototype = prototype
+            self.kind = kind
+            self.id = id
+            self.x = x
+            self.y = y
+            self.text = text
+            self.width = width
+            self.height = height
+        }
+    }
+
+    /// 2 added `motion`, `input` and `recenterMotion`, which a side that knows only 1 cannot read.
+    public static let version = 2
 }
 
 /// How documents and files are put on the wire.

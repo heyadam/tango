@@ -1,6 +1,7 @@
 import Foundation
 import Network
 import Observation
+import PaperEngine
 import PaperHost
 import PaperLink
 import PaperModel
@@ -74,6 +75,49 @@ public final class DeviceLink {
     /// other tests hold the main thread for seconds at a time.
     var helloWait = 10.0
     public private(set) var phones: [Phone] = []
+    /// The tilt a phone reports while it plays the prototype with a Device Motion patch,
+    /// for that window's Viewer to turn its 3D iPhone to (`DeviceLinkBridge`). Nil when
+    /// none does. The last phone to report is the one followed.
+    public private(set) var phoneMotion: LinkMessage.Motion?
+    private var motionPhone: Int?
+    /// Where touches and keys on a phone's prototype are played, by prototype: each window
+    /// sets its own (`DeviceLinkBridge`).
+    @ObservationIgnored private var inputHandlers: [String: (InputEvent, CGSize) -> Void] = [:]
+    /// What each phone holds down in each prototype, so it is let go of when it should be.
+    @ObservationIgnored private var phoneInputs = PhoneInputs()
+
+    /// Plays the input a phone mirrors for `prototype` with `handler`; nil stops.
+    public func playInput(for prototype: String, with handler: ((InputEvent, CGSize) -> Void)?) {
+        inputHandlers[prototype] = handler
+    }
+
+    /// Lets go of every finger and key phones hold in `prototype`, through its handler:
+    /// its window is going, or the prototype has a new id.
+    public func releaseInput(for prototype: String) {
+        releaseInput(phone: nil, prototype: prototype)
+        forgetMotion(of: prototype)
+    }
+
+    /// Asks the phone whose tilt is followed to count it from how it is held now: the
+    /// person holds it another way. Its patches, and the Mac's, read 0 from there.
+    public func recenterMotion() {
+        guard let motion = phoneMotion, let phone = motionPhone else { return }
+        peers[phone]?.connection.send(.recenterMotion(prototype: motion.prototype))
+    }
+
+    /// Stops following a phone's tilt of `prototype`. The phone's word that it stopped does
+    /// not always come: it stops showing a prototype before its sensors stop.
+    private func forgetMotion(of prototype: String) {
+        guard phoneMotion?.prototype == prototype else { return }
+        phoneMotion = nil
+        motionPhone = nil
+    }
+
+    private func releaseInput(phone: Int?, prototype: String?) {
+        for (prototype, event) in phoneInputs.release(phone: phone, prototype: prototype) {
+            inputHandlers[prototype]?(event, .zero)
+        }
+    }
     /// The key phones pair with; read from the store, or made, when the link is turned on.
     /// Not before: the app makes its link at launch, and a person who never plays on an
     /// iPhone should never be asked about the keychain.
@@ -179,6 +223,8 @@ public final class DeviceLink {
             case .closed:
                 self.peers[id] = nil
                 self.phones.removeAll { $0.id == id }
+                if self.motionPhone == id { self.phoneMotion = nil; self.motionPhone = nil }
+                self.releaseInput(phone: id, prototype: nil)
             }
         }
         connection.onFrame = { [weak self] frame in self?.receive(frame, from: id) }
@@ -212,7 +258,30 @@ public final class DeviceLink {
             peers[id]?.outbox.answered(revision: revision)
             update(id) { $0.notice = reason }
             pump(id)
-        case .status, .update, .blob, .close:
+        case let .motion(motion):
+            // A tilt only for the prototype being sent: one for a prototype the Mac stopped
+            // sending, crossing the link as it did, is not followed. One that stopped lets
+            // go of the Viewer only if it was the phone followed.
+            if motion.angles == nil {
+                guard motion.prototype == phoneMotion?.prototype, motionPhone == id || motionPhone == nil else { break }
+                phoneMotion = nil
+                motionPhone = nil
+            } else if motion.prototype == source?.prototype, phones.contains(where: { $0.id == id }) {
+                phoneMotion = motion
+                motionPhone = id
+            }
+        case let .input(input):
+            // Only from a phone that said hello, for a prototype a window plays, with a
+            // screen a phone could have; what it holds is kept, to be let go of.
+            // Only for the prototype being sent, but for an ending: a touch that crossed the
+            // link as the Mac switched windows is not played in the one left behind.
+            let ends = [.touchEnded, .touchCancelled, .keyUp].contains(input.kind)
+            guard ends || input.prototype == source?.prototype,
+                  phones.contains(where: { $0.id == id }), let handler = inputHandlers[input.prototype],
+                  let screen = PhoneInputs.screen(input),
+                  let event = phoneInputs.receive(input, from: id) else { break }
+            handler(event, screen)
+        case .status, .update, .blob, .close, .recenterMotion:
             break
         }
     }
@@ -252,6 +321,10 @@ public final class DeviceLink {
     /// Tells every phone a prototype is over, and takes back what of it had not gone out:
     /// an update left waiting would bring it back.
     private func close(_ prototype: String) {
+        // What phones held in it is let go of here: the phone's own releases may come
+        // after it has stopped showing it.
+        releaseInput(phone: nil, prototype: prototype)
+        forgetMotion(of: prototype)
         for id in peers.keys {
             peers[id]?.outbox.forget()
             peers[id]?.connection.send(.close(prototype: prototype))

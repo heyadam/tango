@@ -32,6 +32,15 @@ public final class PrototypeHost {
     /// Called when something happened that needs a frame (an answer arrived, a video's
     /// length became known): a display link that rests should run again.
     public var onWake: (() -> Void)?
+    /// Told the phone's tilt as the player reports it to the Device Motion patch, and nil
+    /// once it stops: the player's link sends it to the Mac this prototype came from.
+    public var onMotion: (((pitch: Double, roll: Double, yaw: Double)?) -> Void)?
+    /// Told every input event sent to the prototype: the player's link mirrors them to the
+    /// Mac this prototype came from.
+    public var onInput: ((InputEvent) -> Void)?
+    /// Asked by the Mac this prototype came from: the player counts the phone's tilt from
+    /// how it is held now.
+    public var onRecenterMotion: (() -> Void)?
     /// What the prototype asked the device to do this frame (a haptic, a sound).
     public var onEffect: ((DeviceEffect) -> Void)?
     /// Takes AI patches' requests in place of the host, for one that runs more than Apple's
@@ -366,6 +375,7 @@ public final class PrototypeHost {
 
     public func send(_ event: InputEvent) {
         runtime.send(event)
+        onInput?(event)
         onWake?()
     }
 

@@ -12,6 +12,8 @@ struct DeviceLinkBridge: View {
     let name: String
     let fileURL: URL?
     @Bindable var link: DeviceLink
+    /// The window's Viewer, which turns its 3D iPhone as the phone is tilted.
+    var session: ViewerSession?
     /// For a document not saved yet: one id while its window is open.
     @State private var untitled = UUID().uuidString
 
@@ -31,6 +33,8 @@ struct DeviceLinkBridge: View {
         var extensions: Set<String> = []
         var name = ""
         var isFront = false
+        /// The id it is sent under, which a file moved or saved elsewhere changes.
+        var prototype = ""
     }
 
     private var trigger: Trigger {
@@ -39,7 +43,8 @@ struct DeviceLinkBridge: View {
         guard link.isEnabled, !link.phones.isEmpty, OpenDocuments.shared.front?.store === store else { return Trigger() }
         return Trigger(
             document: store.runtimeDocument, assets: store.assets, restartToken: store.restartToken,
-            startScreen: store.previewScreen, extensions: Set(store.usedExtensionIDs), name: name, isFront: true
+            startScreen: store.previewScreen, extensions: Set(store.usedExtensionIDs), name: name, isFront: true,
+            prototype: prototype
         )
     }
 
@@ -54,7 +59,41 @@ struct DeviceLinkBridge: View {
                     startScreen: trigger.startScreen, keeps: store.scope == nil
                 ))
             }
-            .onDisappear { link.withdraw(prototype: prototype) }
+            // In a view of its own: read here, the tilt would rebuild `trigger`, and compare
+            // the document, thirty times a second.
+            .background(PhoneTiltFollower(link: link, session: session, prototype: prototype))
+            .onChange(of: prototype, initial: true) { old, new in
+                if old != new {
+                    link.releaseInput(for: old)
+                    link.playInput(for: old, with: nil)
+                }
+                link.playInput(for: new) { [weak session] event, screen in
+                    session?.controller?.playPhoneInput(event, onScreenOf: screen)
+                }
+            }
+            .onDisappear {
+                session?.controller?.followPhone(nil)
+                link.releaseInput(for: prototype)
+                link.playInput(for: prototype, with: nil)
+                link.withdraw(prototype: prototype)
+            }
+    }
+}
+
+/// Turns the window's Viewer as a paired phone playing its prototype is tilted.
+private struct PhoneTiltFollower: View {
+    let link: DeviceLink
+    let session: ViewerSession?
+    let prototype: String
+
+    var body: some View {
+        Color.clear
+            .onChange(of: link.phoneMotion, initial: true) { _, motion in
+                let angles = motion?.prototype == prototype ? motion?.angles : nil
+                session?.controller?.followPhone(angles.map {
+                    DeviceServices.orbit(pitch: $0.pitch, roll: $0.roll, yaw: $0.yaw)
+                })
+            }
     }
 }
 

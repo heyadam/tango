@@ -2,13 +2,15 @@ import Foundation
 import PaperEngine
 import PaperHost
 import PaperModel
+import simd
 #if canImport(UIKit)
 import AudioToolbox
+import CoreMotion
 import UIKit
 #endif
 
-/// What of the phone a prototype gets: haptics, sound, the clock, the appearance and the
-/// camera. The Mac's Viewer has its own (`DeviceServices`, which also has the microphone
+/// What of the phone a prototype gets: haptics, sound, the clock, the appearance, the
+/// camera and its motion. The Mac's Viewer has its own (`DeviceServices`, which also has the microphone
 /// and location); the player does not yet run those, and their patches say they are
 /// unavailable. The clock and the reporting are here and tested on the Mac; what is iOS's
 /// own (feedback generators, system sounds, the trait collection, the camera) is behind
@@ -21,22 +23,44 @@ public final class PlayerDevice {
         var capture: () -> Void
     }
 
+    /// The phone's motion sensors: what starts them, handing each reading on (the attitude
+    /// as Core Motion's rotation matrix, row by row, and gravity in the phone's axes), and
+    /// what stops them.
+    struct Motion {
+        var start: (@escaping @MainActor (simd_double3x3, SIMD3<Double>) -> Void) -> Void
+        var stop: () -> Void
+    }
+
     private let assetSounds = AssetSounds()
 
     /// What the player supplies without a camera.
     static let always: Set<DeviceCapability> = [.clock, .appearance]
-    /// What the player can supply: the camera too, where there is one.
-    public var supported: Set<DeviceCapability> { camera == nil ? Self.always : Self.always.union([.camera]) }
+    /// What the player can supply: the camera and motion too, where the phone has them.
+    public var supported: Set<DeviceCapability> {
+        var supported = Self.always
+        if camera != nil { supported.insert(.camera) }
+        if motion != nil { supported.insert(.motion) }
+        return supported
+    }
 
     /// Hands a value to the runtime: `Runtime.setDevice`.
     var report: (String, Value) -> Void
     /// Called after values arrived, so a resting display link runs again.
     public var onChange: (() -> Void)?
+    /// Told each tilt reported to the Device Motion patch, and nil when motion stops.
+    public var onMotion: (((pitch: Double, roll: Double, yaw: Double)?) -> Void)?
     /// The phone's name, whether it is dark, and its pixels per point.
     var appearance: () -> (name: String, dark: Bool, scale: Double)
     var haptic: (String) -> Void
     var sound: (String, Double) -> Void
     var camera: Camera?
+    var motion: Motion?
+    /// The attitude when motion started: the tilt is counted from how the phone was held then.
+    private var motionReference: simd_double3x3?
+    /// Whether Core Motion's matrix takes the reference frame's axes to the phone's (rather
+    /// than the phone's to the reference frame's). Gravity tells the two apart; until it
+    /// can, the first is assumed.
+    private var attitudeMapsWorldToDevice = true
 
     public private(set) var active: Set<DeviceCapability> = []
     private var clock: Timer?
@@ -47,13 +71,15 @@ public final class PlayerDevice {
         appearance: @escaping () -> (name: String, dark: Bool, scale: Double),
         haptic: @escaping (String) -> Void,
         sound: @escaping (String, Double) -> Void,
-        camera: Camera? = nil
+        camera: Camera? = nil,
+        motion: Motion? = nil
     ) {
         self.report = report
         self.appearance = appearance
         self.haptic = haptic
         self.sound = sound
         self.camera = camera
+        self.motion = motion
     }
 
     isolated deinit {
@@ -71,10 +97,15 @@ public final class PlayerDevice {
             clock = nil
         }
         if active.contains(.camera), !wanted.contains(.camera) { camera?.stop() }
+        if active.contains(.motion), !wanted.contains(.motion) {
+            motion?.stop()
+            onMotion?(nil)
+        }
         active = wanted
         if started.contains(.clock) { startClock() }
         if started.contains(.appearance) { reportAppearance() }
         if started.contains(.camera) { camera?.start() }
+        if started.contains(.motion) { startMotion() }
     }
 
     public func stop() {
@@ -107,6 +138,76 @@ public final class PlayerDevice {
         set("device.dark", .bool(now.dark))
         set("device.scale", .number(now.scale))
         onChange?()
+    }
+
+    // MARK: Motion
+
+    private func startMotion() {
+        motionReference = nil
+        reportMotion(pitch: 0, roll: 0, yaw: 0)
+        motion?.start { [weak self] attitude, gravity in
+            self?.receiveMotion(attitude: attitude, gravity: gravity)
+        }
+    }
+
+    /// Counts the tilt from how the phone is held now: the next reading is the rest, and
+    /// until it comes the patch reads 0.
+    public func recenterMotion() {
+        guard active.contains(.motion) else { return }
+        motionReference = nil
+        reportMotion(pitch: 0, roll: 0, yaw: 0)
+    }
+
+    /// One reading from the sensors, reported as the Device Motion patch's angles: the
+    /// first is the rest the tilt is counted from.
+    func receiveMotion(attitude: simd_double3x3, gravity: SIMD3<Double>) {
+        guard active.contains(.motion) else { return }
+        if let worldToDevice = Self.attitudeMapsWorldToDevice(attitude, gravity: gravity) {
+            attitudeMapsWorldToDevice = worldToDevice
+        }
+        guard let reference = motionReference else {
+            motionReference = attitude
+            return
+        }
+        // Both as the phone's axes in the reference frame, whichever way Core Motion has it.
+        let deviceToWorld = { (matrix: simd_double3x3) in self.attitudeMapsWorldToDevice ? matrix.transpose : matrix }
+        let angles = Self.motionAngles(from: deviceToWorld(reference), to: deviceToWorld(attitude))
+        reportMotion(pitch: angles.pitch, roll: angles.roll, yaw: angles.yaw)
+    }
+
+    private func reportMotion(pitch: Double, roll: Double, yaw: Double) {
+        func angle(_ degrees: Double) -> Value { .number(degrees.isFinite ? degrees + 0 : 0) }
+        set("motion.pitch", angle(pitch))
+        set("motion.roll", angle(roll))
+        set("motion.yaw", angle(yaw))
+        set("motion.available", .bool(true))
+        onChange?()
+        if pitch.isFinite, roll.isFinite, yaw.isFinite { onMotion?((pitch + 0, roll + 0, yaw + 0)) }
+    }
+
+    /// Whether `attitude` takes the reference frame's axes to the phone's: then it turns
+    /// the reference frame's down (its z is up) into `gravity`, as the phone feels it. Nil
+    /// when the two readings are too alike to tell, as with the phone lying flat.
+    static func attitudeMapsWorldToDevice(_ attitude: simd_double3x3, gravity: SIMD3<Double>) -> Bool? {
+        let down = SIMD3<Double>(0, 0, -1)
+        let forward = simd_length(attitude * down - gravity)
+        let backward = simd_length(attitude.transpose * down - gravity)
+        guard forward.isFinite, backward.isFinite, abs(forward - backward) > 0.3 else { return nil }
+        return forward < backward
+    }
+
+    /// How the phone turned from `rest` to `now` (each its axes in the reference frame, as
+    /// columns), in its own axes as it was at rest: x to the right, y up, z out of the
+    /// screen. Pitch turns about x (the top coming toward you is positive), roll about y
+    /// (the right edge going away) and yaw about z (counter-clockwise), applied as
+    /// `Rz(yaw) · Rx(pitch) · Ry(roll)`, the order the Mac's 3D iPhone turns in. Degrees.
+    static func motionAngles(from rest: simd_double3x3, to now: simd_double3x3) -> (pitch: Double, roll: Double, yaw: Double) {
+        let turn = rest.transpose * now
+        // simd is column-major: `turn[column][row]`.
+        let pitch = asin(min(max(turn[1][2], -1), 1))
+        let roll = atan2(-turn[0][2], turn[2][2])
+        let yaw = atan2(-turn[1][0], turn[1][1])
+        return (pitch * 180 / .pi, roll * 180 / .pi, yaw * 180 / .pi)
     }
 
     private func startClock() {
@@ -146,7 +247,34 @@ extension PlayerDevice {
             sound: { name, _ in Self.playSound(name) },
             camera: camera.map { camera in
                 Camera(start: { camera.start() }, stop: { camera.stop() }, capture: { camera.capture() })
-            }
+            },
+            motion: Self.phoneMotion()
+        )
+    }
+
+    /// Core Motion's device motion, sixty times a second, where the phone has it (the
+    /// simulator does not). It needs no permission.
+    static func phoneMotion() -> Motion? {
+        let manager = CMMotionManager()
+        guard manager.isDeviceMotionAvailable else { return nil }
+        manager.deviceMotionUpdateInterval = 1 / 60
+        return Motion(
+            start: { receive in
+                // The compass keeps the turn about the vertical from drifting, where there is one.
+                let frame: CMAttitudeReferenceFrame =
+                    CMMotionManager.availableAttitudeReferenceFrames().contains(.xArbitraryCorrectedZVertical)
+                    ? .xArbitraryCorrectedZVertical : .xArbitraryZVertical
+                manager.startDeviceMotionUpdates(using: frame, to: .main) { data, _ in
+                    guard let data else { return }
+                    let m = data.attitude.rotationMatrix
+                    let attitude = simd_double3x3(rows: [
+                        SIMD3(m.m11, m.m12, m.m13), SIMD3(m.m21, m.m22, m.m23), SIMD3(m.m31, m.m32, m.m33),
+                    ])
+                    let gravity = SIMD3(data.gravity.x, data.gravity.y, data.gravity.z)
+                    MainActor.assumeIsolated { receive(attitude, gravity) }
+                }
+            },
+            stop: { manager.stopDeviceMotionUpdates() }
         )
     }
 

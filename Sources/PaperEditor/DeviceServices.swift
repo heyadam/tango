@@ -4,6 +4,7 @@ import CoreLocation
 import PaperEngine
 import PaperHost
 import PaperModel
+import PaperRender
 
 /// Gives a running prototype this Mac's hardware: camera, microphone, location, haptics
 /// and sound. Each service starts only when the prototype has a patch or layer that needs
@@ -39,6 +40,7 @@ final class DeviceServices: NSObject {
             case .location: needed ? startLocation() : stopLocation()
             case .clock: needed ? startClock() : stopClock()
             case .appearance: needed ? startAppearance() : stopAppearance()
+            case .motion: needed ? startMotion() : stopMotion()
             }
         }
         active = wanted
@@ -116,6 +118,68 @@ final class DeviceServices: NSObject {
         set("device.name", .text(Host.current().localizedName ?? "Mac"))
         set("device.dark", .bool(dark))
         set("device.scale", .number(Double(NSScreen.main?.backingScaleFactor ?? 2)))
+    }
+
+    // MARK: Motion
+
+    /// How the Viewer's 3D iPhone is turned, in its own terms (`DeviceOrientation3D`, in
+    /// degrees): the Mac has no gyroscope, so the turned phone stands in for the held one.
+    var orbit: (pitch: Double, yaw: Double, roll: Double) = (0, 0, 0) {
+        didSet { if active.contains(.motion) { reportMotion() } }
+    }
+    /// Whether turning the 3D iPhone tilts the prototype; read when reporting, by default
+    /// the setting (`ViewerFrameSettings.orbitTiltsPrototype`).
+    var orbitTiltsPrototype: () -> Bool = { ViewerFrameSettings.orbitTiltsPrototype }
+    /// On while a paired phone's own tilt turns the 3D iPhone: that is the phone's motion,
+    /// which the prototype feels whatever the setting says.
+    var orbitFollowsPhone = false {
+        didSet { if orbitFollowsPhone != oldValue, active.contains(.motion) { reportMotion() } }
+    }
+    private var motionSettingObserver: NSObjectProtocol?
+
+    private func startMotion() {
+        reportMotion()
+        motionSettingObserver = NotificationCenter.default.addObserver(
+            forName: UserDefaults.didChangeNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self, self.active.contains(.motion) else { return }
+                self.reportMotion()
+            }
+        }
+    }
+
+    private func stopMotion() {
+        if let motionSettingObserver { NotificationCenter.default.removeObserver(motionSettingObserver) }
+        motionSettingObserver = nil
+    }
+
+    /// The orbit as the Device Motion patch reports it: iOS's axes for a phone held
+    /// upright facing you (x to the right, y up, z out of the screen), so pitch is the
+    /// orbit's pitch (its positive brings the top toward you, as the phone's does), roll
+    /// its yaw and yaw its roll. With the setting off, nothing reports the tilt.
+    static func motion(pitch: Double, yaw: Double, roll: Double, enabled: Bool) -> [(String, Value)] {
+        func angle(_ degrees: Double) -> Value { .number(enabled && degrees.isFinite ? degrees + 0 : 0) }
+        return [
+            ("motion.pitch", angle(pitch)),
+            ("motion.roll", angle(yaw)),
+            ("motion.yaw", angle(roll)),
+            ("motion.available", .bool(enabled)),
+        ]
+    }
+
+    /// The other way: the 3D iPhone's angle (`DeviceOrientation3D`'s pitch, yaw and roll)
+    /// for a phone that reports these.
+    static func orbit(pitch: Double, roll: Double, yaw: Double) -> DeviceOrientation3D {
+        DeviceOrientation3D(pitch: pitch, yaw: roll, roll: yaw)
+    }
+
+    private func reportMotion() {
+        let enabled = orbitFollowsPhone || orbitTiltsPrototype()
+        for (key, value) in Self.motion(pitch: orbit.pitch, yaw: orbit.yaw, roll: orbit.roll, enabled: enabled) {
+            runtime?.setDevice(key, value)
+        }
+        onChange?()
     }
 
     private func startClock() {
