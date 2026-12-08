@@ -28,6 +28,9 @@ public enum LinkMessage: Codable, Equatable, Sendable {
     /// From the phone: how it is tilted while the Mac's prototype reads its motion, for the
     /// Mac's Viewer to turn its 3D iPhone and feel the same tilt.
     case motion(Motion)
+    /// From the phone: a touch or a key on the Mac's prototype there, for the Mac's Viewer
+    /// to play into its own copy, with its fingers shown.
+    case input(Input)
 
     public struct Hello: Codable, Equatable, Sendable {
         /// The version of this protocol. Sides that differ do not talk.
@@ -152,7 +155,40 @@ public enum LinkMessage: Codable, Equatable, Sendable {
         }
     }
 
-    /// 2 added `motion`, which a side that knows only 1 cannot read.
+    /// What the person did on the phone's prototype, as the engine's input events are
+    /// (the link knows no engine): fingers by id in the prototype's points, and keys and
+    /// typing for its text fields.
+    public struct Input: Codable, Equatable, Sendable {
+        public enum Kind: String, Codable, Sendable {
+            case touchBegan, touchChanged, touchEnded, touchCancelled, keyDown, keyUp, text, deleteBackward, submit
+        }
+
+        public var prototype: String
+        public var kind: Kind
+        /// The finger, for a touch.
+        public var id: Int?
+        /// Where, for a touch other than a cancelled one.
+        public var x: Double?
+        public var y: Double?
+        /// The key, or what was typed.
+        public var text: String?
+        /// The phone's screen in the prototype's points, which the Mac scales from.
+        public var width: Double
+        public var height: Double
+
+        public init(prototype: String, kind: Kind, id: Int? = nil, x: Double? = nil, y: Double? = nil, text: String? = nil, width: Double, height: Double) {
+            self.prototype = prototype
+            self.kind = kind
+            self.id = id
+            self.x = x
+            self.y = y
+            self.text = text
+            self.width = width
+            self.height = height
+        }
+    }
+
+    /// 2 added `motion` and `input`, which a side that knows only 1 cannot read.
     public static let version = 2
 }
 

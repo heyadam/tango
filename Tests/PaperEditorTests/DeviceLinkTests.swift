@@ -166,6 +166,41 @@ import PaperModel
         mac.isEnabled = false
     }
 
+    @Test func whatIsDoneOnThePhoneIsPlayedOnTheMac() async throws {
+        let (mac, phone) = try await pair()
+        var played: [InputEvent?] = []
+        var screens: [CGSize] = []
+        mac.playInput(for: "doc") { event, screen in
+            played.append(event)
+            screens.append(screen)
+        }
+        mac.publish(.init(prototype: "doc", name: "Card", package: Gallery.item("card")!.package()))
+        try await wait("the prototype") { phone.live != nil }
+        let host = try #require(phone.live?.host)
+
+        // A finger, two moves, a lift, typing: in order, in the prototype's points.
+        host.send(.touchBegan(id: 3, Point2(x: 10, y: 20)))
+        host.send(.touchChanged(id: 3, Point2(x: 15, y: 25)))
+        host.send(.touchEnded(id: 3, Point2(x: 15, y: 25)))
+        host.send(.hover(Point2(x: 1, y: 1)))
+        host.send(.text("hi"))
+        host.send(.deleteBackward)
+        try await wait("the input") { played.count == 5 }
+        #expect(played == [
+            .touchBegan(id: 3, Point2(x: 10, y: 20)), .touchChanged(id: 3, Point2(x: 15, y: 25)),
+            .touchEnded(id: 3, Point2(x: 15, y: 25)), .text("hi"), .deleteBackward,
+        ])
+        #expect(screens.allSatisfy { $0 == host.screenSize })
+
+        // A phone that goes away lets go of whatever it held.
+        host.send(.touchBegan(id: 1, Point2(x: 5, y: 5)))
+        try await wait("the second finger") { played.count == 6 }
+        phone.unpair()
+        try await wait("letting go") { played.count == 7 }
+        #expect(played.last == .some(nil))
+        mac.isEnabled = false
+    }
+
     @Test func aPhoneWithAnotherKeyGetsNothing() async throws {
         let mac = DeviceLink(keys: MemoryLinkKeyStore(), advertises: false)
         mac.isEnabled = true

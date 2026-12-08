@@ -249,7 +249,7 @@ public final class PlayerStore {
         case let .close(prototype):
             inbox.close(prototype: prototype)
             if live?.id == prototype { live = nil }
-        case .need, .applied, .refused, .status, .motion:
+        case .need, .applied, .refused, .status, .motion, .input:
             // Only a phone says these.
             break
         }
@@ -272,6 +272,10 @@ public final class PlayerStore {
             )
             let prototype = update.prototype
             host.onMotion = { [weak self] angles in self?.sendMotion(prototype: prototype, angles) }
+            host.onInput = { [weak self, weak host] event in
+                guard let host else { return }
+                self?.sendInput(prototype: prototype, event, screen: host.screenSize)
+            }
             live = Live(id: update.prototype, name: update.name, revision: update.revision, host: host)
         }
         received?(update, package)
@@ -296,6 +300,36 @@ public final class PlayerStore {
             prototype: prototype,
             angles: angles.map { .init(pitch: $0.pitch, roll: $0.roll, yaw: $0.yaw) }
         )))
+    }
+
+    /// A touch or key on the live prototype, mirrored to the Mac's Viewer.
+    func sendInput(prototype: String, _ event: InputEvent, screen: CGSize) {
+        guard greeted, let connection, live?.id == prototype,
+              let input = Self.linkInput(event, prototype: prototype, screen: screen) else { return }
+        connection.send(.input(input))
+    }
+
+    /// An input event as the link carries it; nil for one a phone does not make (a
+    /// trackpad's pinch, a pointer's hover).
+    static func linkInput(_ event: InputEvent, prototype: String, screen: CGSize) -> LinkMessage.Input? {
+        func input(_ kind: LinkMessage.Input.Kind, id: Int? = nil, _ point: Point2? = nil, text: String? = nil) -> LinkMessage.Input {
+            .init(prototype: prototype, kind: kind, id: id, x: point?.x, y: point?.y, text: text, width: screen.width, height: screen.height)
+        }
+        switch event {
+        case let .touchBegan(id, point): return input(.touchBegan, id: id, point)
+        case let .touchChanged(id, point): return input(.touchChanged, id: id, point)
+        case let .touchEnded(id, point): return input(.touchEnded, id: id, point)
+        case let .touchCancelled(id): return input(.touchCancelled, id: id)
+        case let .touchDown(point): return input(.touchBegan, id: 0, point)
+        case let .touchMoved(point): return input(.touchChanged, id: 0, point)
+        case let .touchUp(point): return input(.touchEnded, id: 0, point)
+        case let .keyDown(key): return input(.keyDown, text: key)
+        case let .keyUp(key): return input(.keyUp, text: key)
+        case let .text(text): return input(.text, text: text)
+        case .deleteBackward: return input(.deleteBackward)
+        case .submit: return input(.submit)
+        case .pinchBegan, .pinchChanged, .pinchEnded, .hover: return nil
+        }
     }
 
     /// Called with every update that was shown; the library keeps those meant to be kept.

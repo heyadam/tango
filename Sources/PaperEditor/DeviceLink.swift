@@ -1,6 +1,7 @@
 import Foundation
 import Network
 import Observation
+import PaperEngine
 import PaperHost
 import PaperLink
 import PaperModel
@@ -79,6 +80,16 @@ public final class DeviceLink {
     /// none does. The last phone to report is the one followed.
     public private(set) var phoneMotion: LinkMessage.Motion?
     private var motionPhone: Int?
+    /// Where touches and keys on a phone's prototype are played, by prototype: each window
+    /// sets its own (`DeviceLinkBridge`). Nil as the event says to let go of everything.
+    @ObservationIgnored private var inputHandlers: [String: (InputEvent?, CGSize) -> Void] = [:]
+    /// The phone whose input was played last: if it goes, what it held is let go.
+    @ObservationIgnored private var inputPhone: Int?
+
+    /// Plays the input a phone mirrors for `prototype` with `handler`; nil stops.
+    public func playInput(for prototype: String, with handler: ((InputEvent?, CGSize) -> Void)?) {
+        inputHandlers[prototype] = handler
+    }
     /// The key phones pair with; read from the store, or made, when the link is turned on.
     /// Not before: the app makes its link at launch, and a person who never plays on an
     /// iPhone should never be asked about the keychain.
@@ -185,6 +196,10 @@ public final class DeviceLink {
                 self.peers[id] = nil
                 self.phones.removeAll { $0.id == id }
                 if self.motionPhone == id { self.phoneMotion = nil; self.motionPhone = nil }
+                if self.inputPhone == id {
+                    self.inputPhone = nil
+                    for handler in self.inputHandlers.values { handler(nil, .zero) }
+                }
             }
         }
         connection.onFrame = { [weak self] frame in self?.receive(frame, from: id) }
@@ -230,8 +245,29 @@ public final class DeviceLink {
                 phoneMotion = motion
                 motionPhone = id
             }
+        case let .input(input):
+            guard phones.contains(where: { $0.id == id }), let handler = inputHandlers[input.prototype],
+                  let event = Self.inputEvent(input) else { break }
+            inputPhone = id
+            handler(event, CGSize(width: input.width, height: input.height))
         case .status, .update, .blob, .close:
             break
+        }
+    }
+
+    /// The engine's event for what a phone sent; nil for one missing what it needs.
+    static func inputEvent(_ input: LinkMessage.Input) -> InputEvent? {
+        let point = input.x.flatMap { x in input.y.map { Point2(x: x, y: $0) } }
+        switch input.kind {
+        case .touchBegan: guard let id = input.id, let point else { return nil }; return .touchBegan(id: id, point)
+        case .touchChanged: guard let id = input.id, let point else { return nil }; return .touchChanged(id: id, point)
+        case .touchEnded: guard let id = input.id, let point else { return nil }; return .touchEnded(id: id, point)
+        case .touchCancelled: return input.id.map { .touchCancelled(id: $0) }
+        case .keyDown: return input.text.map { .keyDown($0) }
+        case .keyUp: return input.text.map { .keyUp($0) }
+        case .text: return input.text.map { .text($0) }
+        case .deleteBackward: return .deleteBackward
+        case .submit: return .submit
         }
     }
 

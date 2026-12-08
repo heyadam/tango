@@ -35,6 +35,9 @@ public final class PrototypeHost {
     /// Told the phone's tilt as the player reports it to the Device Motion patch, and nil
     /// once it stops: the player's link sends it to the Mac this prototype came from.
     public var onMotion: (((pitch: Double, roll: Double, yaw: Double)?) -> Void)?
+    /// Told every input event sent to the prototype: the player's link mirrors them to the
+    /// Mac this prototype came from.
+    public var onInput: ((InputEvent) -> Void)?
     /// What the prototype asked the device to do this frame (a haptic, a sound).
     public var onEffect: ((DeviceEffect) -> Void)?
     /// Takes AI patches' requests in place of the host, for one that runs more than Apple's
@@ -369,6 +372,7 @@ public final class PrototypeHost {
 
     public func send(_ event: InputEvent) {
         runtime.send(event)
+        onInput?(event)
         onWake?()
     }
 

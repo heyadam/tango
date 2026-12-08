@@ -62,8 +62,16 @@ struct DeviceLinkBridge: View {
                     DeviceServices.orbit(pitch: $0.pitch, roll: $0.roll, yaw: $0.yaw)
                 })
             }
+            .onChange(of: prototype, initial: true) { old, new in
+                if old != new { link.playInput(for: old, with: nil) }
+                link.playInput(for: new) { [weak session] event, screen in
+                    session?.controller?.playPhoneInput(event, onScreenOf: screen)
+                }
+            }
             .onDisappear {
                 session?.controller?.followPhone(nil)
+                session?.controller?.playPhoneInput(nil, onScreenOf: .zero)
+                link.playInput(for: prototype, with: nil)
                 link.withdraw(prototype: prototype)
             }
     }

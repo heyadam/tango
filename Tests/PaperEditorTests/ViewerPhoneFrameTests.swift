@@ -386,6 +386,36 @@ import Testing
         #expect(controller.viewerView.orbitTilt == .identity)
     }
 
+    @Test func aPairedPhonesTouchIsPlayedWithItsFingerShown() {
+        let store = DocumentStore(package: DocumentPackage(document: .blank(for: .iPhone18Pro)))
+        let controller = ViewerPanelController(store: store, live: false)
+        defer { controller.close() }
+        controller.viewerView.usesDevice = false
+        controller.update(
+            document: store.runtimeDocument, restartToken: store.restartToken,
+            shown: false, docked: false, dockVisible: false,
+            showsDeviceFrame: true, showsDynamicIsland: true
+        )
+        let viewer = controller.viewerView
+        let screen = viewer.host.screenSize
+        // A phone of another size: its point is scaled to this screen, so a finger at
+        // twice the place there lands where one at the place here does.
+        let phone = CGSize(width: screen.width * 2, height: screen.height * 2)
+        controller.playPhoneInput(.touchBegan(id: 0, Point2(x: 100, y: 200)), onScreenOf: phone)
+        #expect(viewer.ghostFingerPositions.count == 1)
+        controller.playPhoneInput(.touchBegan(id: 1, Point2(x: 50, y: 100)), onScreenOf: screen)
+        let fingers = viewer.ghostFingerPositions
+        #expect(fingers.count == 2)
+        if fingers.count == 2 {
+            #expect(abs(fingers[0].x - fingers[1].x) < 0.01 && abs(fingers[0].y - fingers[1].y) < 0.01)
+        }
+        // Letting go lifts them where they were: they fade out, and are not held.
+        controller.playPhoneInput(nil, onScreenOf: .zero)
+        #expect(viewer.ghostFingerPositions.count <= 2)
+        controller.playPhoneInput(.touchBegan(id: 2, Point2(x: 10, y: 10)), onScreenOf: screen)
+        #expect(viewer.ghostFingerPositions.count == 1)
+    }
+
     @Test func theTurnedPhoneReachesDeviceMotionUnlessTheSettingIsOff() {
         var graph = Graph()
         let motion = graph.add(PatchNode(kind: "deviceMotion"))

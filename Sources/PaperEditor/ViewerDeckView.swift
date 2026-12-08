@@ -198,6 +198,15 @@ final class ViewerDeckView: NSView {
         documentCell.followPhone(orientation)
     }
 
+    /// Plays a paired phone's touch or key into the document's prototype, as a touch on
+    /// another Viewer is mirrored: with its finger drawn, and into the variations too while
+    /// Mirror Touches is on. Nil lets go of all of it.
+    func playPhoneInput(_ event: InputEvent?, onScreenOf screen: CGSize) {
+        for viewer in viewers where viewer === documentViewer || TouchMirror.isOn {
+            if let event { viewer.receiveMirrored(event, onScreenOf: screen) } else { viewer.dropMirrored() }
+        }
+    }
+
     /// Smoothly springs every framed cell back to straight-on `(0°, 0°, 0°)`.
     func resetOrientation(animated: Bool = true) {
         for cell in cells where cell.frameKind == .iPhone18Pro {
