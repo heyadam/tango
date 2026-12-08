@@ -297,7 +297,7 @@ OpenAI and Gemini on an account answer through a program the person installed an
 
 #### Looking at and using the prototype
 
-- **Pictures are offline by default.** `ViewerSnapshot` runs a `PrototypeHost` of its own (`ViewerSnapshot.host`, no view, no `DeviceServices` or `AIService`) with `sendsRequests: false`, so a Network Request patch stays loading and nothing leaves the Mac (the gallery's thumbnails included).
+- **Pictures are offline by default.** `ViewerSnapshot` runs a `PrototypeHost` of its own (`ViewerSnapshot.host`, no view, no `DeviceServices` or `AIService`) with `sendsRequests: false`, so a Network Request patch stays loading, a WebSocket stays connecting, and nothing leaves the Mac (the gallery's thumbnails included).
   - Intermediate frames tick the runtime only (`host.tick`) and render the `CALayer` tree (`host.renderCurrent`) only at `.look` points.
   - Tool screenshots are JPEG (`ViewerSnapshot.jpeg`) for fast transfer; `compare_prototype` and PNG export stay PNG.
   - `view_prototype` also accepts `live: true` to capture the live `ViewerView` (when open) without restarting it.

@@ -19,6 +19,8 @@ public final class PrototypeHost {
     public let pictures = PictureStore()
     /// Apple's models on this device: the only AI patches that run here.
     public let apple = AppleIntelligence()
+    /// WebSocket patches' sockets.
+    public let sockets = PrototypeSockets()
     /// Add this to the view's layer. It holds the renderer's root.
     public let layer = CALayer()
     /// The document's files: what `update(assets:)` set, or what `assetSource` reads.
@@ -60,7 +62,8 @@ public final class PrototypeHost {
     private var arrivalObserver: NSObjectProtocol?
     private var environmentObserver: NSObjectProtocol?
     /// Network Request patches' requests still in flight, by request id: a restart or the
-    /// host going away cancels them, so nothing answers a prototype that started over.
+    /// host going away cancels them, and closes the sockets, so nothing answers a prototype
+    /// that started over.
     private var inFlight: [UUID: URLSessionDataTask] = [:]
 
     isolated deinit {
@@ -72,6 +75,7 @@ public final class PrototypeHost {
     private func cancelRequests() {
         for task in inFlight.values { task.cancel() }
         inFlight.removeAll()
+        sockets.closeAll()
     }
     /// What the screen was last fitted into, and its size then.
     private var fitted: (bounds: CGRect, fills: Bool, backingScale: CGFloat, keepsDensity: Bool, screen: CGSize)?
@@ -103,7 +107,7 @@ public final class PrototypeHost {
     }
 
     /// `sendsRequests` off makes a host whose Network Request patches send nothing and
-    /// stay loading, for pictures and tests. `startScreen` starts it on a screen in the
+    /// stay loading, and whose WebSocket patches stay connecting, for pictures and tests. `startScreen` starts it on a screen in the
     /// middle of a flow, as Preview from Here does. `startsAtOnce` off waits for `start()`
     /// before the first frame, which may already ask for something, so what the owner sets
     /// first (`handlesAI`, `forwardsRequest`) hears it.
@@ -234,6 +238,15 @@ public final class PrototypeHost {
             }
             if let task { self.inFlight[id] = task }
         }
+        sockets.report = { [weak self] id, event in
+            self?.runtime.update(webSocket: id, event)
+            self?.onWake?()
+        }
+        // A host that sends nothing opens nothing either: its WebSocket patches stay connecting.
+        runtime.webSocketHandler = { [weak self] request in
+            guard sendsRequests else { return }
+            self?.sockets.handle(request)
+        }
         if startsAtOnce { start() }
     }
 
@@ -275,7 +288,7 @@ public final class PrototypeHost {
     /// Whether `stop()` was called.
     public private(set) var isStopped = false
 
-    /// Ends what the prototype has going that outlives a frame: requests in flight,
+    /// Ends what the prototype has going that outlives a frame: requests in flight, sockets,
     /// on-device answers and speech, playing video, and listening for fetched fonts and
     /// icons. For a host whose view closed for good.
     public func stop() {

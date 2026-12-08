@@ -7,6 +7,7 @@ Contents:
 - [Views are patches, continued](#views-are-patches-continued)
 - [How the engine works, continued](#how-the-engine-works-continued)
 - [Network Request](#network-request)
+- [WebSocket](#websocket)
 - [AI patches](#ai-patches)
 - [Components and loops](#components-and-loops)
 - [Input, touches and gestures](#input-touches-and-gestures)
@@ -115,6 +116,35 @@ Spec 7.6.
 - **Guarding the app.** `PrototypeNetwork.urlRequest(for:url:)` drops the forbidden headers (`forbiddenHeaders`, which `ExtensionNetwork` goes by too) and any with a control character, and sends `Origin: null` to loopback (`guarded`), so a document cannot drive the app's own agent port.
 - Requests go through `PrototypeNetwork.session`, which applies `guarded` again on every redirect, since any server can answer 307 and send the POST on to 127.0.0.1.
 - Not yet: multipart upload, video or sound answers.
+
+## WebSocket
+
+Spec 7.6. One patch, WebSocket (`webSocket`, category Data, `WebSocketPatch.swift`), keeps the connection, sends and receives. The spec's "patches" are one here because a socket's connection, sending and receiving share one connection: three patches would need a way to name the socket they share.
+
+- **Inputs:** URL (ws or wss), Message, Send, Connect, Connect on Start (on), Close, Headers (as Network Request's). **Outputs:** Connecting, Connected, Last Message (JSON when it parses, else text), Text, Received, Failed, Error.
+- Like Network Request it connects on start, once it has a URL, and again when Connect pulses (closing the socket there was); a changed URL takes effect at the next Connect. Close closes it. A server's normal close (1000, 1001, or none given) turns Connected off with no error; any other code fails with the server's reason, or with the code when it gave none.
+- Message is text, as Network Request's Body is: a JSON object cannot be cabled into it (`Value.canConnect` has no JSON to text), so JSON is sent as JSON text. What comes in is parsed, as a Response is.
+- Messages are handed over one a frame, so a Received cabled to a counter or a script sees every one. At most `WebSocketQueue.mostWaiting` (256) messages or `mostWaitingBytes` (4 MB) wait per socket, the oldest going first; the newest event, a close or failure included, is kept.
+- What the host reported is taken before Send is looked at, so one frame never shows an open socket beside "not open". Send with nothing open fails with "The WebSocket is not open." and asks the host for nothing; an empty Message is never sent.
+- At most `WebSocketBook.mostOpen` (16) sockets are open or opening in a document at once; one more fails with a sentence saying so.
+- Like Network Request, it is not lifted over loops: it reads the first value of each input and has one row.
+
+### The runtime side
+
+Like Network Request the runtime does no I/O.
+
+- The patch hands a `WebSocketRequest` (`connect`, `send`, `close`, each with the socket's id, new for each connect) to `webSocketHandler`; the host reports with `runtime.update(webSocket:_:)` (`connected`, `message`, `closed`, `failed`). Without a handler it fails at once.
+- The host reports after the runtime's call returns, never from inside it.
+- A socket the patch no longer has is forgotten: what comes for it is ignored. `restart()`, and deleting or replacing the patch (`compile`), close what is open.
+
+### The host: `PrototypeSockets`
+
+- One per `PrototypeHost` (`sockets`), so the Mac's Viewer and the iPhone player open them alike, with `URLSessionWebSocketTask` on `PrototypeNetwork.session` (ephemeral, no cookies).
+- `PrototypeSockets.handshake(for:headers:)` (pure, tested) takes ws and wss addresses with a host only, and builds the handshake as the http or https address it stands for through `PrototypeNetwork.urlRequest(for:url:)`: the forbidden headers dropped and `Origin: null` to loopback, so a document cannot reach the app's agent port. No redirect is followed (the task's own delegate refuses it, ahead of the session's `RedirectGuard`), and one fails with a sentence saying so, as does a handshake answered with another status.
+- Use wss for a server on the internet, as a Network Request uses https: plain ws is left to the system's transport policy, as http is.
+- A restart, `stop()` and the host going away close every socket (`closeAll`). A host made with `sendsRequests` off opens none, so its WebSocket patches stay connecting.
+- Binary messages arrive as their bytes read as UTF-8. A message larger than `PrototypeSockets.largestMessage` (1 MB) fails the socket.
+- `PrototypeSockets.ending` (pure, tested) turns how a socket stopped into closed or a failure in words.
 
 ## AI patches
 
