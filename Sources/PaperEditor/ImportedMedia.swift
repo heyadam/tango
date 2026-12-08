@@ -1,4 +1,6 @@
 import AppKit
+import PaperEngine
+import PaperModel
 import UniformTypeIdentifiers
 
 /// Media supplied as Finder files or as encoded bytes by another app.
@@ -71,5 +73,17 @@ enum ImportedMedia {
             return [.picture(ImportedPicture(data: png, name: "Pasted Image.png"))]
         }
         return media
+    }
+}
+
+extension DocumentStore {
+    /// The choices an input offers: a Play Sound patch's Sound lists the document's audio
+    /// files after the system sounds, so an imported sound can be chosen again once changed.
+    func options(for port: PaperEngine.Port, of node: PatchNode) -> [String] {
+        guard node.kind == "playSound", port.id == "sound" else { return port.options }
+        let files = assets.keys.filter { name in
+            UTType(filenameExtension: (name as NSString).pathExtension)?.conforms(to: .audio) == true
+        }
+        return port.options + files.sorted()
     }
 }

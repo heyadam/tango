@@ -111,4 +111,24 @@ struct MediaClipboardTests {
         #expect(store.assets["Pasted Video.mov"] == movie)
         #expect(store.document.screen.children.allSatisfy { $0.kind != .image })
     }
+
+    @Test func pastedSoundAtTheTopLevelIsAChoiceInItsMenu() throws {
+        let board = NSPasteboard.withUniqueName()
+        defer { board.releaseGlobally() }
+        let store = DocumentStore()
+        store.pasteboard = board
+        store.addAsset(ImageImportTests.png(width: 1, height: 1), named: "photo.png")
+        let item = NSPasteboardItem()
+        item.setData(Self.tone, forType: .init(UTType.wav.identifier))
+        #expect(board.writeObjects([item]))
+        PatchEditorView(store: store).paste(nil)
+        let patch = try #require(store.document.graph.nodes.first { $0.kind == "playSound" })
+        #expect(patch.home == nil)
+        #expect(store.levelGraph.nodes.contains { $0.id == patch.id })
+        let port = try #require(store.registry.ports(for: patch).input("sound"))
+        let options = store.options(for: port, of: patch)
+        #expect(options.last == "Pasted Sound.wav")
+        #expect(!options.contains("photo.png"))
+        #expect(options.dropLast() == port.options[...])
+    }
 }

@@ -2279,7 +2279,8 @@ public final class PatchEditorView: NSView, NSTextFieldDelegate {
 
     private func showOptions(node: NodeID, port: PaperEngine.Port, current: String, event: NSEvent) {
         let menu = NSMenu()
-        for option in port.options {
+        let options = graph.node(node).map { store.options(for: port, of: $0) } ?? port.options
+        for option in options {
             menu.addAction(option, checked: option == current) { [store] in
                 store.setLiteral(.text(option), node: node, port: port.id)
             }

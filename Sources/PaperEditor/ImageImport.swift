@@ -172,7 +172,7 @@ extension DocumentStore {
                     let before = Set(assets.keys)
                     let file = addAsset(data, named: name)
                     var node = PatchNode(kind: "playSound", position: PatchGrid.snap(spot), inputs: ["sound": .text(file)])
-                    node.home = openView
+                    node.home = openView == document.screen.id ? nil : openView
                     apply("Add Sound") { $0.graph.add(node) }
                     if !before.contains(file) { registerUndoWithStep { self.registerUndoOfAsset(file, data: data) } }
                     nodes.insert(node.id)
