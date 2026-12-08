@@ -60,7 +60,7 @@ public final class PlayerView: UIView, UIKeyInput {
         self.device = device
         host.onEffect = { [weak self] effect in
             guard let self, self.isShowing else { return }
-            self.device?.perform(effect)
+            self.device?.perform(effect, assets: self.host.assets)
         }
         registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (view: PlayerView, _: UITraitCollection) in
             view.device?.appearanceChanged()

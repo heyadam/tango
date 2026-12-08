@@ -40,7 +40,7 @@ public struct ImportedPicture: Equatable {
         return ImportedPicture(data: png, name: (stem.isEmpty ? "Image" : stem) + ".png")
     }
 
-    private static func pngData(of image: NSImage?) -> Data? {
+    static func pngData(of image: NSImage?) -> Data? {
         guard let image, let tiff = image.tiffRepresentation else { return nil }
         return NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:])
     }
@@ -50,17 +50,10 @@ public struct ImportedPicture: Equatable {
     /// in a browser or in Photos). Text that comes with a picture is ignored: the graph has
     /// nothing to do with text, and a browser puts a picture's address beside it.
     static func read(from pasteboard: NSPasteboard) -> [ImportedPicture] {
-        let files = (pasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL] ?? [])
-            .filter(isPicture)
-        if !files.isEmpty {
-            return files.compactMap { url in
-                (try? Data(contentsOf: url, options: .mappedIfSafe)).flatMap { portable($0, name: url.lastPathComponent) }
-            }
+        ImportedMedia.read(from: pasteboard).compactMap {
+            if case let .picture(picture) = $0 { return picture }
+            return nil
         }
-        if let png = pasteboard.data(forType: .png), NSImage(data: png) != nil {
-            return [ImportedPicture(data: png, name: "Pasted Image.png")]
-        }
-        return pngData(of: NSImage(pasteboard: pasteboard)).map { [ImportedPicture(data: $0, name: "Pasted Image.png")] } ?? []
     }
 
     /// Whether a pasteboard may hold a picture, from the kinds of data on it alone. It never
@@ -69,15 +62,6 @@ public struct ImportedPicture: Equatable {
     /// not to be a picture is found out when pasting.
     static func mayBeOn(_ pasteboard: NSPasteboard) -> Bool {
         pasteboard.availableType(from: pasteboardTypes) != nil
-    }
-
-    /// Whether a pasteboard holds a picture, reading it. For a drag's pasteboard, which the
-    /// person handed over, so its pointer says at once whether it may be dropped.
-    static func isOn(_ pasteboard: NSPasteboard) -> Bool {
-        if pasteboard.canReadObject(forClasses: [NSURL.self], options: [
-            .urlReadingFileURLsOnly: true, .urlReadingContentsConformToTypes: [UTType.image.identifier, UTType.pdf.identifier],
-        ]) { return true }
-        return NSImage.canInit(with: pasteboard)
     }
 }
 
@@ -89,33 +73,27 @@ extension DocumentStore {
     /// Its patch goes at `patchAt`. nil when the data is not a picture.
     @discardableResult
     public func addImageView(_ given: ImportedPicture, patchAt: Point2? = nil, nudge: Int = 0) -> LayerID? {
-        guard let (id, brought) = makeImageView(given, patchAt: patchAt, nudge: nudge) else { return nil }
-        if let brought { registerUndoWithStep { self.registerUndoOfAsset(brought.name, data: brought.data) } }
-        return id
-    }
-
-    /// The view `addImageView` adds, and the file it brought in, whose undo the caller
-    /// registers once the document's own step is registered: an undo registered before it
-    /// could fall in the group before, should finishing a change under way split the groups.
-    private func makeImageView(
-        _ given: ImportedPicture, patchAt: Point2?, nudge: Int
-    ) -> (LayerID, brought: ImportedPicture?)? {
         guard let picture = ImportedPicture.portable(given.data, name: given.name),
               let image = NSImage(data: picture.data), image.size.width > 0, image.size.height > 0
         else { return nil }
+        return makeMediaView(data: picture.data, name: picture.name, type: .image,
+                             size: Size2(width: image.size.width, height: image.size.height), patchAt: patchAt, nudge: nudge)
+    }
+
+    private func makeMediaView(data: Data, name: String, type: ViewType, size: Size2,
+                               patchAt: Point2?, nudge: Int) -> LayerID? {
         let container = containerForNewViews
         let room = container.value(.size).sizeValue
-        var size = Size2(width: image.size.width, height: image.size.height)
         let scale = min(1, room.width > 0 ? room.width / size.width : 1, room.height > 0 ? room.height / size.height : 1)
-        size = Size2(width: max((size.width * scale).rounded(), 1), height: max((size.height * scale).rounded(), 1))
+        let size = Size2(width: max((size.width * scale).rounded(), 1), height: max((size.height * scale).rounded(), 1))
 
-        let stem = URL(fileURLWithPath: picture.name).deletingPathExtension().lastPathComponent
-        var layer = Layer.new(.image, name: uniqueLayerName(stem.isEmpty ? ViewType.image.displayName : stem))
+        let stem = URL(fileURLWithPath: name).deletingPathExtension().lastPathComponent
+        var layer = Layer.new(type, name: uniqueLayerName(stem.isEmpty ? type.displayName : stem))
         layer.set(.size, .size(size))
         let before = Set(assets.keys)
-        let file = addAsset(picture.data, named: picture.name)
+        let file = addAsset(data, named: name)
         let brought = !before.contains(file)
-        layer.set(.image, .text(file))
+        layer.set(type == .video ? .video : .image, .text(file))
         if container.arrangement == .view {
             let step = Double(nudge * 20)
             layer.set(.position, .point(Point2(
@@ -123,7 +101,7 @@ extension DocumentStore {
                 y: max(((room.height - size.height) / 2).rounded() + step, 0)
             )))
         }
-        apply("Add Image") { document in
+        apply("Add " + type.displayName) { document in
             document.screen.insert(layer, into: container.id)
             if let patchAt { document.graph.add(.view(of: layer.id, position: PatchGrid.snap(patchAt))) }
         }
@@ -133,12 +111,13 @@ extension DocumentStore {
             return nil
         }
         selectedLayers = [layer.id]
-        return (layer.id, brought ? ImportedPicture(data: picture.data, name: file) : nil)
+        if brought { registerUndoWithStep { self.registerUndoOfAsset(file, data: data) } }
+        return layer.id
     }
 
     /// Undoing the step that brought a file in takes the file away too, and redoing it puts
     /// it back, so a picture dropped by mistake is not saved with the document once undone.
-    private func registerUndoOfAsset(_ name: String, data: Data) {
+    func registerUndoOfAsset(_ name: String, data: Data) {
         undoManager?.registerUndo(withTarget: self) { store in
             MainActor.assumeIsolated {
                 let kept = store.assets[name]
@@ -157,25 +136,50 @@ extension DocumentStore {
     /// `patchAt`. Returns the views added.
     @discardableResult
     public func addImageViews(_ pictures: [ImportedPicture], patchAt: Point2?) -> [LayerID] {
-        var added: [LayerID] = [], brought: [ImportedPicture] = []
+        var added: [LayerID] = []
         transaction(pictures.count == 1 ? "Add Image" : "Add Images") {
             for picture in pictures {
                 let spot = patchAt.map { Point2(x: $0.x + Double(added.count) * 24, y: $0.y + Double(added.count) * 72) }
-                guard let (id, file) = makeImageView(picture, patchAt: spot, nudge: added.count) else { continue }
+                guard let id = addImageView(picture, patchAt: spot, nudge: added.count) else { continue }
                 added.append(id)
-                if let file { brought.append(file) }
             }
         }
-        // After the step that adds the views is registered (this transaction's, or one
-        // already open around it, such as an assistant's edit), so both are undone together.
-        for file in brought { registerUndoWithStep { self.registerUndoOfAsset(file.name, data: file.data) } }
         if added.count > 1 { selectedLayers = Set(added) }
         return added
     }
 
-    /// Pastes the pictures on the pasteboard as image views. False when it holds none.
-    @discardableResult
-    func pastePicturesFromPasteboard(patchAt: Point2?) -> Bool {
-        !addImageViews(ImportedPicture.read(from: pasteboard), patchAt: patchAt).isEmpty
+    /// Paste and drop share placement, selection and one undo group, including for a mixed batch.
+    func importMedia(from board: NSPasteboard, at point: Point2) -> Bool {
+        let media = ImportedMedia.read(from: board)
+        guard !media.isEmpty else { return false }
+        var nodes: Set<NodeID> = []
+        transaction("Import Media") {
+            for item in media {
+                let index = nodes.count
+                let spot = Point2(x: point.x + Double(index) * 24, y: point.y + Double(index) * 72)
+                switch item {
+                case let .picture(picture):
+                    if let id = addImageView(picture, patchAt: spot, nudge: index), let node = viewNode(for: id) {
+                        nodes.insert(node.id)
+                    }
+                case let .video(name, data):
+                    let size = Layer.new(.video).value(.size).sizeValue
+                    if let id = makeMediaView(data: data, name: name, type: .video, size: size, patchAt: spot, nudge: index),
+                       let node = viewNode(for: id) {
+                        nodes.insert(node.id)
+                    }
+                case let .sound(name, data):
+                    let before = Set(assets.keys)
+                    let file = addAsset(data, named: name)
+                    var node = PatchNode(kind: "playSound", position: PatchGrid.snap(spot), inputs: ["sound": .text(file)])
+                    node.home = openView
+                    apply("Add Sound") { $0.graph.add(node) }
+                    if !before.contains(file) { registerUndoWithStep { self.registerUndoOfAsset(file, data: data) } }
+                    nodes.insert(node.id)
+                }
+            }
+        }
+        if !nodes.isEmpty { selectedNodes = nodes }
+        return !nodes.isEmpty
     }
 }

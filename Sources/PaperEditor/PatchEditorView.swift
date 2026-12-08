@@ -100,7 +100,7 @@ public final class PatchEditorView: NSView, NSTextFieldDelegate {
         opensFitted = store.takeGraphOpensFitted()
         super.init(frame: .zero)
         rebuildLayouts()
-        registerForDraggedTypes(ImportedPicture.pasteboardTypes)
+        registerForDraggedTypes(ImportedMedia.dragTypes)
     }
 
     @available(*, unavailable)
@@ -2054,7 +2054,7 @@ public final class PatchEditorView: NSView, NSTextFieldDelegate {
     @objc func paste(_ sender: Any?) {
         if store.pasteFromPasteboard() { return }
         if store.viewMode == .agent, store.pastesPicturesIntoChat?() == true { return }
-        if !store.pastePicturesFromPasteboard(patchAt: pastePoint) { NSSound.beep() }
+        if !store.importMedia(from: store.pasteboard, at: pastePoint) { NSSound.beep() }
     }
 
     /// Where pasted patches go: under the pointer while it is over the graph, else the
@@ -2078,8 +2078,8 @@ public final class PatchEditorView: NSView, NSTextFieldDelegate {
         case #selector(copy(_:)), #selector(cut(_:)), #selector(delete(_:)):
             return !store.selectedNodes.isEmpty
         case #selector(paste(_:)):
-            return store.pasteboard.data(forType: DocumentStore.pasteboardType) != nil
-                || ImportedPicture.mayBeOn(store.pasteboard)
+            return store.pasteboard.availableType(from: [DocumentStore.pasteboardType]) != nil
+                || ImportedMedia.mayBeOn(store.pasteboard)
         case #selector(selectAll(_:)):
             return !store.levelGraph.nodes.isEmpty
         default:
@@ -2087,25 +2087,20 @@ public final class PatchEditorView: NSView, NSTextFieldDelegate {
         }
     }
 
-    // MARK: Dropping pictures
+    // MARK: Dropping media
 
-    /// A picture dropped on the graph becomes an image view showing it, its patch where it
-    /// was dropped.
     public override func draggingEntered(_ sender: any NSDraggingInfo) -> NSDragOperation {
-        ImportedPicture.isOn(sender.draggingPasteboard) ? .copy : []
+        ImportedMedia.isOn(sender.draggingPasteboard) ? .copy : []
     }
 
     public override func draggingUpdated(_ sender: any NSDraggingInfo) -> NSDragOperation {
-        ImportedPicture.isOn(sender.draggingPasteboard) ? .copy : []
+        ImportedMedia.isOn(sender.draggingPasteboard) ? .copy : []
     }
 
     public override func performDragOperation(_ sender: any NSDraggingInfo) -> Bool {
-        let pictures = ImportedPicture.read(from: sender.draggingPasteboard)
-        guard !pictures.isEmpty else { return false }
         let point = convert(sender.draggingLocation, from: nil)
         let at = Point2(x: (point.x - pan.x) / zoom, y: (point.y - pan.y) / zoom)
-        let added = store.addImageViews(pictures, patchAt: at)
-        guard !added.isEmpty else { return false }
+        guard store.importMedia(from: sender.draggingPasteboard, at: at) else { return false }
         window?.makeFirstResponder(self)
         return true
     }
