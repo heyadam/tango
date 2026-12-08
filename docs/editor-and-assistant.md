@@ -397,7 +397,7 @@ OpenAI and Gemini on an account answer through a program the person installed an
 
 ### Trying it
 
-- `papertool editor <doc> out.png --assistant "<request>" [--agent-mode] [--agent-pane canvas|patches|inspector]` draws the window with a conversation played by `RehearsedTransport`, for looking at the chat in Design or Agent mode without Claude. `--appearance light|dark` picks the appearance (dark by default), and `--assistant ""` shows the empty chat.
+- `papertool editor <doc> out.png --assistant "<request>" [--agent-mode] [--agent-pane canvas|patches|inspector]` draws the window with a conversation played by `RehearsedTransport` (`PaperEditor`, `#if DEBUG`), for looking at the chat in Design or Agent mode without Claude. `--appearance light|dark` picks the appearance (dark by default), and `--assistant ""` shows the empty chat. For fast multi-scene iteration, `papertool preview` and `DevLaunch` reuse the same rehearsed setup (see `docs/fast-dev-loop.md`).
 - Tests use `FakeTransport`, never the real process. To try a real turn without the app: `swift run papertool assistant empty "Make a card that grows when tapped"`. A shell started by Claude Code carries its own `CLAUDE_CODE_*` login variables, so run that from a normal terminal.
 
 ## Agents inside the assistant (Multi-Agent)

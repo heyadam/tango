@@ -11,6 +11,7 @@ struct AssistantView: View {
     @State private var pasteMonitor: Any?
     @State private var home = WindowFinder.Found()
     @FocusState private var typing: Bool
+    @ObserveInjection private var inject
 
     var body: some View {
         VStack(spacing: 0) {
@@ -75,6 +76,7 @@ struct AssistantView: View {
         }
         .onChange(of: session.store.assistantFocusRequest) { typing = true }
         .onChange(of: chats.currentID) { typing = true }
+        .enableInjection()
     }
 
     /// Command-V with a picture on the clipboard attaches it while the prompt has focus; a
@@ -961,3 +963,18 @@ struct AssistantLook: View {
         }
     }
 }
+
+#if DEBUG
+#Preview("Assistant Sidebar") {
+    let _ = PreviewCatalog.installOfflineStubs()
+    let store = DocumentStore()
+    let chats = AssistantChats(store: store) { RehearsedTransport() }
+    AssistantView(chats: chats)
+        .frame(width: 320, height: 680)
+        .task {
+            if chats.current.isEmpty {
+                await chats.current.send("Make the card open a little slower.")
+            }
+        }
+}
+#endif

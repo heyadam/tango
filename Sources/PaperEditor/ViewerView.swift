@@ -1647,6 +1647,13 @@ public final class ViewerView: NSView {
         sendInput(.keyUp(key))
         wake()
     }
+
+    #if DEBUG
+    @objc func injected() {
+        needsLayout = true
+        needsDisplay = true
+    }
+    #endif
 }
 
 extension ViewerView: NSMenuItemValidation {

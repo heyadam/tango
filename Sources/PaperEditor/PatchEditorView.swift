@@ -2410,6 +2410,14 @@ public final class PatchEditorView: NSView, NSTextFieldDelegate {
         }
         window?.makeFirstResponder(self)
     }
+
+    #if DEBUG
+    @objc func injected() {
+        PatchStyle.clearTextCache()
+        needsLayout = true
+        needsDisplay = true
+    }
+    #endif
 }
 
 struct PatchEditorRepresentable: NSViewRepresentable {

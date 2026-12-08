@@ -10,10 +10,32 @@ import SwiftUI
 struct AgentSettingsView: View {
     @Bindable var service: AgentService
     /// The pane last shown, which the window opens on again.
-    @AppStorage("settingsPane") private var pane = SettingsPane.general
+    @AppStorage("settingsPane") private var storedPane = SettingsPane.general
+    /// Non-nil when opened to a specific pane for a dev preview, so previewing a pane never
+    /// mutates the user's remembered `@AppStorage("settingsPane")`.
+    @State private var previewPane: SettingsPane?
+    @ObserveInjection private var inject
+
+    init(service: AgentService, initialPane: SettingsPane? = nil) {
+        self.service = service
+        _previewPane = State(initialValue: initialPane)
+    }
+
+    private var pane: Binding<SettingsPane> {
+        Binding(
+            get: { previewPane ?? storedPane },
+            set: { newValue in
+                if previewPane != nil {
+                    previewPane = newValue
+                } else {
+                    storedPane = newValue
+                }
+            }
+        )
+    }
 
     var body: some View {
-        TabView(selection: $pane) {
+        TabView(selection: pane) {
             Tab("General", systemImage: "gearshape", value: SettingsPane.general) {
                 GeneralSettingsPane().settingsPane()
             }
@@ -28,6 +50,7 @@ struct AgentSettingsView: View {
                 AgentsSettingsPane(service: service).settingsPane()
             }
         }
+        .enableInjection()
     }
 }
 
@@ -842,3 +865,11 @@ struct AgentsSettingsPane: View {
         }
     }
 }
+
+#if DEBUG
+#Preview("Settings — AI") {
+    let _ = PreviewCatalog.installOfflineStubs()
+    let service = AgentService(firstPort: DevLaunch.previewAgentPort, retries: 0)
+    AgentSettingsView(service: service, initialPane: .ai)
+}
+#endif
