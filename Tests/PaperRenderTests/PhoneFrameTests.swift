@@ -158,6 +158,21 @@ import simd
         #expect(surface.frontLayer.isHidden)
     }
 
+    @Test func thePhoneDoesNotJumpInSizeAsItSettlesStraight() {
+        // A spring settling to 0° passes through tiny angles and then lands on 0° exactly: the
+        // drawn size must arrive there smoothly, not snap larger on the last frame.
+        let stage = CGSize(width: 420, height: 840)
+        let straight = PhoneFrameProjection(stageSize: stage, orientation: .identity).scale
+        for angle in [0.05, 0.01, 0.001] {
+            let near = PhoneFrameProjection(stageSize: stage, orientation: DeviceOrientation3D(pitch: angle * 0.5, yaw: -angle)).scale
+            #expect(abs(near - straight) / straight < 0.002, "\(near) at \(angle)° vs \(straight)")
+        }
+        // Turned well away it still shrinks to fit, and never grows past straight on.
+        let turned = PhoneFrameProjection(stageSize: stage, orientation: DeviceOrientation3D(pitch: 30, yaw: 60)).scale
+        #expect(turned < straight)
+        #expect(PhoneFrameProjection(stageSize: stage, orientation: DeviceOrientation3D(pitch: 8, yaw: -16)).scale <= straight)
+    }
+
     @Test func theSurfaceHoldsOnlyWhatItShowsAndLetsGo() throws {
         guard PhoneFrameSurface.isAvailable else { return }
         let surface = try #require(PhoneFrameSurface())

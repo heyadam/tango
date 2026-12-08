@@ -331,34 +331,14 @@ public struct PhoneFrameProjection: Equatable, Sendable {
         let camDist = max(w, h) * 2.6
         self.cameraDistance = camDist
 
-        // At identity, fitScale = 1.0 (full crisp size). When tilted, auto-fit the 3D bounding box
-        // so rotated corners and rear camera plateau never clip outside the stage rect.
+        // Turned, the phone's 3D box can reach past the stage, so it is drawn smaller. The
+        // shrink is measured against the same box straight on, so it is exactly 1 at 0° and
+        // changes smoothly near it: a phone springing back to 0° does not snap larger as it lands.
         var fitScale: CGFloat = 1.0
         if !orientation.isIdentity {
-            let hx = Float(PhoneFrameMetrics.bodyWidth * 0.5 + PhoneFrameMetrics.buttonProtrusion)
-            let hy = Float(PhoneFrameMetrics.bodyHeight * 0.5)
-            let zFront = Float(PhoneFrameMetrics.frontGlassZ + 1.5)
-            let zBack = Float(PhoneFrameMetrics.rearGlassZ - 14.0) // room for rear camera plateau
-            let corners: [SIMD3<Float>] = [
-                SIMD3(-hx, -hy, zFront), SIMD3(hx, -hy, zFront), SIMD3(hx, hy, zFront), SIMD3(-hx, hy, zFront),
-                SIMD3(-hx, -hy, zBack), SIMD3(hx, -hy, zBack), SIMD3(hx, hy, zBack), SIMD3(-hx, hy, zBack),
-            ]
-            let s0 = Float(baseScale)
-            let d = Float(camDist)
-            var maxAbsX: Float = 1e-4
-            var maxAbsY: Float = 1e-4
-            for c in corners {
-                let p = rot * SIMD4(c * s0, 1)
-                let denom = max(d - p.z, d * 0.15)
-                let px = abs((d * p.x) / denom)
-                let py = abs((d * p.y) / denom)
-                maxAbsX = max(maxAbsX, px)
-                maxAbsY = max(maxAbsY, py)
-            }
-            let allowX = Float(w * 0.5) * 0.94
-            let allowY = Float(h * 0.5) * 0.94
-            let needed = min(allowX / maxAbsX, allowY / maxAbsY)
-            fitScale = CGFloat(min(max(needed, 0.35), 1.0))
+            let turned = Self.fitRoom(rotation: rot, scale: Float(baseScale), cameraDistance: Float(camDist), stage: (w, h))
+            let straight = Self.fitRoom(rotation: matrix_identity_float4x4, scale: Float(baseScale), cameraDistance: Float(camDist), stage: (w, h))
+            fitScale = CGFloat(min(max(turned / max(straight, 1e-6), 0.35), 1.0))
         }
 
         let flat = max(baseScale, 1e-4)
@@ -377,6 +357,30 @@ public struct PhoneFrameProjection: Equatable, Sendable {
         self.screenCornerRadius = CGFloat(PhoneFrameMetrics.screenCornerRadius) * flat
         // Front normal in model space is (0, 0, 1); column 2 of rotation is R * (0, 0, 1).
         self.isFrontFacing = rot.columns.2.z > 0.03
+    }
+
+    /// How much the phone's 3D box (body, side buttons and the rear camera plateau), turned by
+    /// `rotation` and seen in perspective, could grow and still fit the stage with a small margin.
+    private static func fitRoom(rotation: simd_float4x4, scale: Float, cameraDistance d: Float, stage: (CGFloat, CGFloat)) -> Float {
+        let hx = Float(PhoneFrameMetrics.bodyWidth * 0.5 + PhoneFrameMetrics.buttonProtrusion)
+        let hy = Float(PhoneFrameMetrics.bodyHeight * 0.5)
+        let zFront = Float(PhoneFrameMetrics.frontGlassZ + 1.5)
+        let zBack = Float(PhoneFrameMetrics.rearGlassZ - 14.0) // room for rear camera plateau
+        var maxAbsX: Float = 1e-4
+        var maxAbsY: Float = 1e-4
+        for x in [-hx, hx] {
+            for y in [-hy, hy] {
+                for z in [zFront, zBack] {
+                    let p = rotation * SIMD4(SIMD3(x, y, z) * scale, 1)
+                    let denom = max(d - p.z, d * 0.15)
+                    maxAbsX = max(maxAbsX, abs((d * p.x) / denom))
+                    maxAbsY = max(maxAbsY, abs((d * p.y) / denom))
+                }
+            }
+        }
+        let allowX = Float(stage.0 * 0.5) * 0.94
+        let allowY = Float(stage.1 * 0.5) * 0.94
+        return min(allowX / maxAbsX, allowY / maxAbsY)
     }
 
     /// Model matrix converting phone model coordinates (screen-point units) into stage-point 3D space.
