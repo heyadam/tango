@@ -109,6 +109,7 @@ struct AgentChatSurface: View {
     @State private var home = WindowFinder.Found()
     @FocusState private var typing: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @ObserveInjection private var inject
 
     var body: some View {
         VStack(spacing: 0) {
@@ -191,6 +192,7 @@ struct AgentChatSurface: View {
         }
         .onChange(of: store.assistantFocusRequest) { typing = true }
         .onChange(of: chats.currentID) { typing = true }
+        .enableInjection()
     }
 
     /// In Agents mode the chat is where pictures go: Command-V with a picture on the

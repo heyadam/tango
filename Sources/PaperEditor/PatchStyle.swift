@@ -255,6 +255,13 @@ enum PatchStyle {
 
     private static var baselines: [NSFont: CGFloat] = [:]
 
+    #if DEBUG
+    static func clearTextCache() {
+        textLines.removeAll(keepingCapacity: true)
+        baselines.removeAll(keepingCapacity: true)
+    }
+    #endif
+
     /// A font's baseline is asked for once: a value that keeps moving is new text on every
     /// frame, and each is laid out, but with nothing else made for it.
     private static func baseline(of font: NSFont) -> CGFloat {

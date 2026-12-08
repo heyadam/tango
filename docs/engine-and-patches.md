@@ -287,6 +287,8 @@ The rules:
 
 ## Copying patches
 
+- Copying a Play Sound patch carries the audio file referenced by its Sound input, including inside copied components. Pasting resolves file name collisions and updates the copied references.
+
 - A copied view takes along the patches kept in it (`home`), not only the ones attached to it (`DocumentStore.fragment(ofLayers:)`): they are what a container publishes from, and a copy without them has lost its ports and what it does.
 - Anything that copies patches under new ids (paste, duplicate, making a component) must also remap `PublishedPort.inner.node`, as `Clipboard.insert` does, and keep each port's `id` (cables and ports published further out name it); a port left pointing at a patch outside its view is dropped by `settlePublished`.
 

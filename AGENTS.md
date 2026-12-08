@@ -7,9 +7,13 @@ This file is the guidance for every coding agent (Claude Code, Codex and others)
 ## Build, test, run
 
 ```bash
-./build-debug.sh [--run]        # one-step Debug build of the Mac app (checks tools, xcodegen, xcodebuild; --run launches it)
-swift test                      # all tests (Swift Testing); run after every change
-xcodegen generate               # regenerate Tango.xcodeproj from project.yml (the project is gitignored)
+./build-debug.sh [--run] [--hot] [--regen] [-- <DevLaunch flags…>]  # Debug build (skips xcodegen when unchanged; --run launches, --hot enables TANGO_HOT_RELOAD=1)
+./scripts/dev.sh --watch [--scene <id>]   # watch Sources/ & App/, incremental rebuild + deep-link relaunch
+./scripts/dev.sh --hot [--scene <id>]     # launch Debug Tango.app with opt-in InjectionNext HMR
+./scripts/dev.sh --preview [scene…]       # watch Sources/ & refresh .build/previews/index.html
+swift test                                # all tests (Swift Testing); run once before finishing
+swift test --filter <SuiteName>           # targeted test run while revving
+xcodegen generate                         # regenerate Tango.xcodeproj from project.yml (the project is gitignored)
 xcodebuild -project Tango.xcodeproj -scheme Tango -configuration Debug -derivedDataPath build build
 open build/Build/Products/Debug/Tango.app
 
@@ -17,6 +21,34 @@ open build/Build/Products/Debug/Tango.app
 xcodebuild -project Tango.xcodeproj -scheme TangoPlayer -destination 'platform=iOS Simulator,name=iPhone 18 Pro,OS=27.2' -derivedDataPath build build
 scripts/player-shots.sh [gallery id…]   # its pictures beside the Mac's, in build/player-shots
 ```
+
+### Fast inner loop (for UI & Assistant iteration)
+
+When iterating on Editor UI or Assistant views, avoid full app rebuilds on every tweak. Render targeted scenes in one process with `papertool preview` (writes PNGs, `.prev/` copies, `manifest.json`, and `index.html` using offline stubs), run targeted `swift test --filter <Suite>` during revving, and run full `swift test` once before finishing:
+
+```bash
+swift run papertool preview /tmp/tango-preview <scene…> [--appearance dark|light|both] [--scale 1|2]
+swift run papertool preview --list
+```
+
+| Edited file (`Sources/PaperEditor/`) | Scenes to preview |
+|---|---|
+| `WelcomeView.swift`, `WelcomeAI.swift` | `welcome` |
+| `EditorView.swift`, `ViewerView.swift` | `ide`, `agent-chat` |
+| `WorkspaceSplitView.swift`, `PatchEditorView.swift`, `InspectorView.swift` | `ide`, `agent-pane` |
+| `CanvasView.swift` | `ide-canvas` |
+| `PatchStyle.swift`, `LayerListView.swift` | `ide` |
+| `AgentModeView.swift` | `agent-empty`, `agent-chat`, `agent-pane` |
+| `AssistantView.swift`, `ToolsPanel.swift` | `ide-assistant`, `agent-chat` |
+| `AssistantComposer.swift` | `agent-empty`, `agent-chat` |
+| `AssistantAgentsView.swift`, `ViewerDeckView.swift` | `agent-variations` |
+| `AssistantQuestionCard.swift` | `agent-question` |
+| `QuickPromptHUD.swift` | `quick-prompt` |
+| `AgentSettingsView.swift` | `settings-ai` |
+| `AccountCheck.swift` | `welcome`, `settings-ai` |
+| `ModelPickerView.swift` | `agent-empty`, `welcome` |
+
+See `docs/fast-dev-loop.md` for deep-link flags, `--watch`, and opt-in `InjectionNext.app` hot reload.
 
 The player runs only on an **iPhone 18 Pro with iOS 27.2** (`OS=27.2`). The older iOS 27.0 simulators (the iPhone 17 Pro among them) carry a beta runtime whose FoundationModels lacks symbols the 27.2 SDK links, so the app builds there and then aborts at launch with "Symbol not found". Never build, install or launch on them.
 
@@ -33,7 +65,8 @@ swift run papertool examples                       # open and re-save every gall
 swift run papertool sample-video Sources/PaperGallery/Examples/VideoScrubbing.tango/assets/Sunset.mov   # the clip the Video Scrubbing pattern plays
 swift run papertool viewer <doc> out.png [--tap x,y] [--seconds t]
 swift run papertool record <doc> out.mov [--tap x,y] [--seconds t] [--no-touches] [--replay '<interact_prototype steps as JSON>']
-swift run papertool editor <doc> out.png [--width w] [--height h] [--appearance light|dark] [--canvas] [--agent-mode] [--agent-pane canvas|patches|inspector] [--agent-sidebar viewer|inspector|views] [--viewer-docked|--viewer-floating] [--select-layer name] [--select-patch name] [--shader-code] [--tools tools.png] [--assistant "<request>" [--chat "<earlier chat>"] [--attach file,…] [--queue "<request>"] [--question] [--agents [--apply] [--viewer row.png [--viewer-tools|--viewer-tools-open] [--tap x,y] [--seconds t]]]]
+swift run papertool editor <doc> out.png [--width w] [--height h] [--appearance light|dark] [--canvas] [--agent-mode] [--agent-pane canvas|patches|inspector] [--agent-sidebar viewer|inspector|views] [--viewer-docked|--viewer-floating] [--select-layer name] [--select-patch name] [--shader-code] [--quick-prompt] [--tools tools.png] [--assistant "<request>" [--chat "<earlier chat>"] [--attach file,…] [--queue "<request>"] [--question] [--agents [--apply] [--viewer row.png [--viewer-tools|--viewer-tools-open] [--tap x,y] [--seconds t]]]]
+swift run papertool preview <out-dir> [scene…] [--appearance dark|light|both] [--scale 1|2] [--files path1,path2,…] | preview --list
 swift run papertool json <doc>
 swift run papertool arrange <doc> [out.tango] [--layout builtin|elk] [--scope level|cabled|free] [--tidy] [--elk key=value]… [--times n] [--picture out.png [--level view]]   # lay the patches out again and count crossings (no --layout: as they are; --times n repeats the layout, to time it)
 swift run papertool reference                       # what agents are told: every view property, patch and port id, component, icon set
@@ -89,6 +122,7 @@ Each subsystem is written up in `docs/`. Read the file before changing what it c
 | [tools](docs/tools.md) | design tools: control patches, `Graph.tools`, the Tools column beside the Viewer, the `*_design_tool` operations, the quick update for stored values |
 | [extensions](docs/extensions.md) | extensions, their scripts, requests, keys and drawn views |
 | [authoring-examples](docs/authoring-examples.md) | making or changing a gallery example in Tango, and the tests that reach it |
+| [fast-dev-loop](docs/fast-dev-loop.md) | fast UI iteration: `papertool preview`, `DevLaunch`, `scripts/dev.sh --watch`/`--hot`, `HotReload` |
 | [spec-status](docs/spec-status.md) | what is built against the spec; update it when a feature lands |
 
 ## Views are patches

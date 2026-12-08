@@ -89,7 +89,8 @@ public final class ViewerView: NSView {
         host.onWake = { [weak self] in self?.wake() }
         host.onEffect = { [weak self] effect in
             guard let self, self.usesDevice else { return }
-            self.services?.perform(effect)
+            if case .sound = effect, !self.isVisibleOnScreen { return }
+            self.services?.perform(effect, assets: self.host.assets)
         }
         for finger in agentFingers + [agentRest] + ghostFingers {
             finger.isHidden = true
@@ -228,7 +229,7 @@ public final class ViewerView: NSView {
     }
 
     private func syncDevice() {
-        services?.sync(usesDevice && isVisibleOnScreen ? runtime.capabilities : [])
+        if usesDevice && isVisibleOnScreen { services?.sync(runtime.capabilities) } else { services?.stop() }
     }
 
     /// An extension was installed, updated or switched off: what patches do changed.
@@ -1647,6 +1648,13 @@ public final class ViewerView: NSView {
         sendInput(.keyUp(key))
         wake()
     }
+
+    #if DEBUG
+    @objc func injected() {
+        needsLayout = true
+        needsDisplay = true
+    }
+    #endif
 }
 
 extension ViewerView: NSMenuItemValidation {

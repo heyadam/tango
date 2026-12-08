@@ -1313,7 +1313,7 @@ struct PatchInputRow: View {
                     }
                 }
             } else {
-                ValueEditor(value: store.literal(for: port, of: node), type: port.type, options: port.options, name: port.name) { new, interactive in
+                ValueEditor(value: store.literal(for: port, of: node), type: port.type, options: store.options(for: port, of: node), name: port.name) { new, interactive in
                     store.setLiteral(new, node: node.id, port: port.id, interactive: interactive)
                     if interactive { store.endInteractiveSoon("Change \(port.name)") }
                 }

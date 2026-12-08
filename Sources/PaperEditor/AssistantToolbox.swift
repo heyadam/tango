@@ -1725,11 +1725,12 @@ public struct AssistantToolbox {
                 let names = store.fullDocument.components.map(\.name).joined(separator: ", ")
                 throw Problem("No component \"\(wanted)\" in this document. Components: \(names.isEmpty ? "none" : names).")
             }
-            store.enterComponent(definition.id)
+            // At the component's top, as the agent was told: not where the person last left it.
+            store.enterComponent(definition.id, restoring: false)
 
         case "exit_component":
             guard store.scope != nil else { throw Problem("Not currently editing inside a component.") }
-            store.exitComponent()
+            store.exitComponent(restoring: false)
 
         case "set_device":
             guard store.scope == nil else { throw Problem("Cannot change device size while editing inside a component.") }

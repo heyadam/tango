@@ -11,6 +11,7 @@ struct AssistantQuestionCard: View {
     @State private var picked: [Int: Set<String>] = [:]
     /// What was typed in place of a choice, or beside the choices of a question that takes several.
     @State private var typed: [Int: String] = [:]
+    @ObserveInjection private var inject
 
     /// One question with one choice to make is answered by the click itself.
     private var answersOnClick: Bool { question.items.count == 1 && !question.items[0].multiSelect }
@@ -58,6 +59,7 @@ struct AssistantQuestionCard: View {
                     lineWidth: 1
                 )
         }
+        .enableInjection()
     }
 
     private func said(_ text: String) -> some View {

@@ -2,6 +2,7 @@ import AVFoundation
 import AppKit
 import CoreLocation
 import PaperEngine
+import PaperHost
 import PaperModel
 
 /// Gives a running prototype this Mac's hardware: camera, microphone, location, haptics
@@ -43,16 +44,19 @@ final class DeviceServices: NSObject {
         active = wanted
     }
 
-    func stop() { sync([]) }
+    func stop() {
+        assetSounds.stop()
+        sync([])
+    }
 
-    func perform(_ effect: DeviceEffect) {
+    func perform(_ effect: DeviceEffect, assets: [String: Data] = [:]) {
         switch effect {
         case let .haptic(style):
             let pattern: NSHapticFeedbackManager.FeedbackPattern =
                 style == "Alignment" ? .alignment : style == "Level Change" ? .levelChange : .generic
             NSHapticFeedbackManager.defaultPerformer.perform(pattern, performanceTime: .now)
         case let .sound(name, volume):
-            play(name, volume: volume)
+            if !assetSounds.play(name, volume: volume, assets: assets) { play(name, volume: volume) }
         case .capturePhoto:
             capturePhoto()
         }
@@ -65,6 +69,7 @@ final class DeviceServices: NSObject {
 
     // MARK: Sound
 
+    private let assetSounds = AssetSounds()
     private var sounds: [String: NSSound] = [:]
 
     private func play(_ name: String, volume: Double) {

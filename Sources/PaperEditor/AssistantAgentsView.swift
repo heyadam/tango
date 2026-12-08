@@ -5,6 +5,7 @@ import SwiftUI
 /// looks like now, what it is doing, and what to do with its work.
 struct AgentTeamView: View {
     let team: AgentTeam
+    @ObserveInjection private var inject
 
     private var rows: [[AgentRun]] {
         stride(from: 0, to: team.runs.count, by: 2).map { index in
@@ -64,6 +65,7 @@ struct AgentTeamView: View {
                 .padding(.top, 2)
             }
         }
+        .enableInjection()
     }
 
     private var title: String {

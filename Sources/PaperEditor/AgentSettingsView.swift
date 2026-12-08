@@ -4,16 +4,38 @@ import PaperHost
 import SwiftUI
 
 /// The Settings window: three panes in its toolbar, as a Mac app's settings are. General
-/// has the app's look, the mode documents open in and what recordings show, AI has who
-/// answers and with which key, and Agents has the MCP server and how to connect a coding
-/// agent to it.
+/// has the app's look, the mode documents open in, notifications of agents' replies and what
+/// recordings show, AI has who answers and with which key, and Agents has the MCP server and
+/// how to connect a coding agent to it.
 struct AgentSettingsView: View {
     @Bindable var service: AgentService
     /// The pane last shown, which the window opens on again.
-    @AppStorage("settingsPane") private var pane = SettingsPane.general
+    @AppStorage("settingsPane") private var storedPane = SettingsPane.general
+    /// Non-nil when opened to a specific pane for a dev preview, so previewing a pane never
+    /// mutates the user's remembered `@AppStorage("settingsPane")`.
+    @State private var previewPane: SettingsPane?
+    @ObserveInjection private var inject
+
+    init(service: AgentService, initialPane: SettingsPane? = nil) {
+        self.service = service
+        _previewPane = State(initialValue: initialPane)
+    }
+
+    private var pane: Binding<SettingsPane> {
+        Binding(
+            get: { previewPane ?? storedPane },
+            set: { newValue in
+                if previewPane != nil {
+                    previewPane = newValue
+                } else {
+                    storedPane = newValue
+                }
+            }
+        )
+    }
 
     var body: some View {
-        TabView(selection: $pane) {
+        TabView(selection: pane) {
             Tab("General", systemImage: "gearshape", value: SettingsPane.general) {
                 GeneralSettingsPane().settingsPane()
             }
@@ -28,6 +50,7 @@ struct AgentSettingsView: View {
                 AgentsSettingsPane(service: service).settingsPane()
             }
         }
+        .enableInjection()
     }
 }
 
@@ -54,6 +77,9 @@ struct GeneralSettingsPane: View {
     private var layoutScope: PatchLayoutScope = .cabledViews
     @AppStorage(EditorPreferences.openingModeKey) private var openingMode = EditorViewMode.design
     @AppStorage(EditorPreferences.appearanceKey) private var appearance = AppAppearance.system
+    @AppStorage(AssistantNotifier.enabledKey) private var notifiesReplies = true
+    /// Whether macOS lets Tango notify: off in System Settings, the toggle here does nothing.
+    @State private var notificationsBlocked = false
 
     var body: some View {
         Form {
@@ -72,6 +98,22 @@ struct GeneralSettingsPane: View {
                 Text("A window that was open when tango quit comes back in the mode it had.")
             }
             .onChange(of: appearance) { _, look in look.apply() }
+            Section {
+                Toggle("Notify when an agent replies", isOn: $notifiesReplies)
+                if notifiesReplies, notificationsBlocked {
+                    LabeledContent {
+                        Button("Open Notifications Settings…") { AssistantNotifier.openSystemSettings() }
+                    } label: {
+                        Label("Notifications for tango are off in System Settings.", systemImage: "exclamationmark.triangle")
+                            .foregroundStyle(.secondary)
+                    }
+                }
+            } header: {
+                Text("Notifications")
+            } footer: {
+                Text("While a document's window is not in front, a notification says when an agent finishes, asks you something or stops on a problem. Click it to go back to that chat.")
+            }
+            .onChange(of: notifiesReplies) { _, on in if !on { AssistantNotifier.shared.clearAll() } }
             Section {
                 Toggle("Show touches in recordings", isOn: $recordsTouches)
             } header: {
@@ -103,6 +145,10 @@ struct GeneralSettingsPane: View {
             Section("iPhone") {
                 DeviceLinkPanel(link: .shared)
             }
+        }
+        .task { notificationsBlocked = await AssistantNotifier.isBlocked() }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            Task { notificationsBlocked = await AssistantNotifier.isBlocked() }
         }
     }
 }
@@ -830,3 +876,11 @@ struct AgentsSettingsPane: View {
         }
     }
 }
+
+#if DEBUG
+#Preview("Settings — AI") {
+    let _ = PreviewCatalog.installOfflineStubs()
+    let service = AgentService(firstPort: DevLaunch.previewAgentPort, retries: 0)
+    AgentSettingsView(service: service, initialPane: .ai)
+}
+#endif
