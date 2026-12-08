@@ -386,6 +386,43 @@ import Testing
         #expect(controller.viewerView.orbitTilt == .identity)
     }
 
+    @Test func aPairedPhonesTiltTurnsOrbitModeOnAndOffAgain() {
+        let store = DocumentStore(package: DocumentPackage(document: .blank(for: .iPhone18Pro)))
+        let controller = ViewerPanelController(store: store, live: false)
+        defer { controller.close() }
+        controller.viewerView.usesDevice = false
+        controller.update(
+            document: store.runtimeDocument, restartToken: store.restartToken,
+            shown: false, docked: false, dockVisible: false,
+            showsDeviceFrame: true, showsDynamicIsland: true
+        )
+        let turned = DeviceOrientation3D(pitch: -10, yaw: 20)
+        #expect(!controller.tiltState.isTiltMode)
+
+        // The phone turns it on, and off when it stops.
+        controller.followPhone(turned)
+        #expect(controller.tiltState.isTiltMode)
+        #expect(controller.deckView.isTiltMode)
+        controller.followPhone(turned)
+        #expect(controller.tiltState.isTiltMode)
+        controller.followPhone(nil)
+        #expect(!controller.tiltState.isTiltMode)
+
+        // Already on when the phone started: it stays on after.
+        controller.toggleTiltMode()
+        controller.followPhone(turned)
+        controller.followPhone(nil)
+        #expect(controller.tiltState.isTiltMode)
+        controller.toggleTiltMode()
+
+        // The person toggling it while the phone turns it: theirs is kept.
+        controller.followPhone(turned)
+        controller.toggleTiltMode()
+        controller.toggleTiltMode()
+        controller.followPhone(nil)
+        #expect(controller.tiltState.isTiltMode)
+    }
+
     @Test func aPairedPhonesTouchIsPlayedWithItsFingerShown() {
         let store = DocumentStore(package: DocumentPackage(document: .blank(for: .iPhone18Pro)))
         let controller = ViewerPanelController(store: store, live: false)

@@ -64,8 +64,17 @@ final class ViewerPanelController: NSObject, NSWindowDelegate {
     var viewerPanel: NSPanel { panel }
     var deckView: ViewerDeckView { deck }
 
-    /// A paired phone's tilt, as the 3D iPhone's angle; nil when it stops.
+    /// A paired phone's tilt, as the 3D iPhone's angle; nil when it stops. Orbit mode
+    /// comes on while it lasts, so the 3D button shows the phone is turning it, and goes
+    /// off after if it was the phone that turned it on.
     func followPhone(_ orientation: DeviceOrientation3D?) {
+        if orientation != nil, !tiltState.isTiltMode, deck.hasFramedCell {
+            setTiltMode(true)
+            tiltOnForPhone = tiltState.isTiltMode
+        } else if orientation == nil, tiltOnForPhone {
+            tiltOnForPhone = false
+            setTiltMode(false)
+        }
         deck.followPhone(orientation)
     }
 
@@ -143,8 +152,13 @@ final class ViewerPanelController: NSObject, NSWindowDelegate {
     }
 
     func toggleTiltMode() {
+        tiltOnForPhone = false
         setTiltMode(!tiltState.isTiltMode)
     }
+
+    /// Whether orbit mode is on because a paired phone's tilt turned it on: it goes off
+    /// again when the phone stops, unless the person toggled it meanwhile.
+    private(set) var tiltOnForPhone = false
 
     func setTiltMode(_ enabled: Bool) {
         let next = enabled && deck.hasFramedCell
