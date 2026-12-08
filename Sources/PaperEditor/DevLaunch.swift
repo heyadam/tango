@@ -389,7 +389,7 @@ public struct DevLaunch: Equatable, Sendable {
            let node = store.document.graph.nodes.first(where: { store.title(for: $0) == name }) {
             store.selectedNodes = [node.id]
         }
-        store.showsCanvas = canvas
+        store.setShowsCanvasForThisWindow(canvas)
         if agentMode {
             store.setViewMode(.agent)
         }

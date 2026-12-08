@@ -147,6 +147,40 @@ import Testing
         #expect(UserDefaults.standard.string(forKey: key) == SettingsPane.general.rawValue)
     }
 
+    @Test func devLaunchCanvasPreviewDoesNotMutateUserWorkspaceDefaults() async throws {
+        let canvasKey = DocumentStore.showsCanvasKey
+        let patchesKey = DocumentStore.showsPatchesKey
+        let priorCanvas = UserDefaults.standard.object(forKey: canvasKey)
+        let priorPatches = UserDefaults.standard.object(forKey: patchesKey)
+        UserDefaults.standard.set(false, forKey: canvasKey)
+        UserDefaults.standard.set(true, forKey: patchesKey)
+        defer {
+            if let priorCanvas { UserDefaults.standard.set(priorCanvas, forKey: canvasKey) }
+            else { UserDefaults.standard.removeObject(forKey: canvasKey) }
+            if let priorPatches { UserDefaults.standard.set(priorPatches, forKey: patchesKey) }
+            else { UserDefaults.standard.removeObject(forKey: patchesKey) }
+        }
+
+        let canvasScene = try #require(PreviewCatalog.scene("ide-canvas"))
+        let canvasPrepared = try await PreviewCatalog.withOfflineStubs {
+            try await canvasScene.launch.prepareEditor()
+        }
+        #expect(canvasPrepared.store.showsCanvas == true)
+        #expect(UserDefaults.standard.bool(forKey: canvasKey) == false)
+        #expect(UserDefaults.standard.bool(forKey: patchesKey) == true)
+
+        UserDefaults.standard.set(true, forKey: canvasKey)
+        UserDefaults.standard.set(false, forKey: patchesKey)
+        let chatScene = try #require(PreviewCatalog.scene("agent-chat"))
+        let chatPrepared = try await PreviewCatalog.withOfflineStubs {
+            try await chatScene.launch.prepareEditor()
+        }
+        #expect(chatPrepared.store.showsCanvas == false)
+        #expect(chatPrepared.store.showsPatches == true)
+        #expect(UserDefaults.standard.bool(forKey: canvasKey) == true)
+        #expect(UserDefaults.standard.bool(forKey: patchesKey) == false)
+    }
+
     @Test func devLaunchFallsBackToEnvironmentVariable() throws {
         let launch = try #require(DevLaunch.fromCommandLine(
             arguments: [],

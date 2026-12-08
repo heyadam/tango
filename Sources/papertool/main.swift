@@ -516,7 +516,7 @@ case "editor":
        let node = store.document.graph.nodes.first(where: { store.title(for: $0) == name }) {
         store.selectedNodes = [node.id]
     }
-    store.showsCanvas = arguments.contains("--canvas")
+    store.setShowsCanvasForThisWindow(arguments.contains("--canvas"))
     if arguments.contains("--agent-mode") { store.setViewMode(.agent) }
     if arguments.contains("--viewer-docked") {
         store.setViewerPlacement(.docked)
