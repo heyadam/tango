@@ -178,4 +178,18 @@ import PaperModel
         #expect(sent.value.count == WebSocketBook.mostOpen)
         #expect(patches.filter { out(runtime, $0.id, "error") == .text(WebSocketBook.tooMany) }.count == 1)
     }
+
+    /// A URL that arrives a frame late, from a cable or an edit, still connects on start.
+    @Test func connectOnStartWaitsForAURL() {
+        var document = Document(graph: Graph(nodes: [PatchNode(kind: "webSocket", inputs: ["url": .text("")])]))
+        let runtime = Runtime(document: document)
+        let sent = Box<[WebSocketRequest]>([])
+        runtime.webSocketHandler = { sent.value.append($0) }
+        runtime.tick(dt: frame)
+        #expect(sent.value.isEmpty)
+        document.graph.nodes[0].inputs["url"] = .text("wss://chat.example/live")
+        runtime.update(document: document)
+        runtime.tick(dt: frame)
+        #expect(sent.value.map(\.action) == [.connect(url: "wss://chat.example/live", headers: [:])])
+    }
 }

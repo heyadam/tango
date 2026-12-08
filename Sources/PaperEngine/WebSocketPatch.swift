@@ -201,7 +201,9 @@ extension Runtime {
                 fail(webSockets.handler == nil ? "This player cannot open WebSockets." : WebSocketBook.tooMany)
             }
         }
-        state.started = true
+        // Connect on Start waits for a URL: one that comes from a cable a frame later still
+        // connects.
+        if !url.isEmpty { state.started = true }
 
         if let socket = state.socket, var waiting = webSockets.events.removeValue(forKey: socket) {
             taking: while let event = waiting.next() {
