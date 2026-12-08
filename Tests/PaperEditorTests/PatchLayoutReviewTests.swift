@@ -185,6 +185,37 @@ import PaperModel
         #expect(tree.depth(of: ids[4]) == 0)
     }
 
+    // MARK: A whole example's comments
+
+    /// What each comment of the screen's level holds, by its text.
+    private func held(_ store: DocumentStore) -> [String: Set<NodeID>] {
+        let level = store.document.levelGraph(of: nil)
+        let frames = level.nodes.map { ($0.id, PatchLayout(node: $0, ports: store.visiblePorts(for: $0)).frame) }
+        var held: [String: Set<NodeID>] = [:]
+        for entry in store.commentContents(level.comments, frames: frames) { held[entry.comment.text] = Set(entry.nodes) }
+        return held
+    }
+
+    /// The Chat example laid out afresh, as Tidy does and as papertool's `arrange` does
+    /// (every patch counted as added): each comment moves with its patches and holds
+    /// exactly what it held before.
+    @Test(arguments: [false, true])
+    func theChatExamplesCommentsKeepTheirPatches(_ asAdded: Bool) throws {
+        let item = try #require(Gallery.items.first { $0.id == "chat" })
+        let store = DocumentStore(package: try item.load())
+        let before = held(store)
+        #expect(before.values.contains { !$0.isEmpty })
+        let origins = store.document.graph.comments.map(\.origin)
+        if asAdded {
+            store.arrangeAdded(Set(store.document.graph.nodes.map(\.id)), scope: .wholeLevel, with: .builtin, commentsHoldAdded: true)
+        } else {
+            store.tidyPatches(inLevel: nil, with: .builtin)
+        }
+        #expect(store.document.graph.comments.map(\.origin) != origins)
+        #expect(held(store) == before)
+        #expect(store.patchLayoutMetrics(inLevel: nil).overlaps == 0)
+    }
+
     // MARK: A tidy that can move nothing
 
     @Test func anAgentIsToldWhenATidyMovesNothing() {

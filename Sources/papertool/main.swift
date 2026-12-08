@@ -417,7 +417,8 @@ case "arrange":
             if tidy {
                 for level in store.patchLevels { store.tidyPatches(inLevel: level, with: arranger) }
             } else {
-                store.arrangeAdded(ids, scope: scope, with: arranger)
+                // The document's comments are its own, so they keep their patches.
+                store.arrangeAdded(ids, scope: scope, with: arranger, commentsHoldAdded: true)
             }
         }
         let start = ContinuousClock.now

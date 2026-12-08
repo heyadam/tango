@@ -379,9 +379,14 @@ extension DocumentStore {
     /// gave a position go in `placed`, not `added`: they stay where they were put. Comments
     /// whose patches move are fitted round them again. Part of the open undo step, or one
     /// of its own ("Arrange Patches").
+    ///
+    /// Comments that were there do not take patches in `added`: an agent's own comments are
+    /// drawn after this, so any comment here is older than the new patches, and one of
+    /// those dropped inside it is not its own. `commentsHoldAdded` lets them, for
+    /// papertool's `arrange`, which counts every patch of a finished document as added.
     public func arrangeAdded(
         _ added: Set<NodeID>, keeping placed: Set<NodeID> = [], scope: PatchLayoutScope = .preferred,
-        with arranger: PatchArranger = .current
+        with arranger: PatchArranger = .current, commentsHoldAdded: Bool = false
     ) {
         guard !added.isEmpty else { return }
         var plans: [LevelLayout] = []
@@ -412,7 +417,9 @@ extension DocumentStore {
                 placement = .inPlace
             }
             moving.subtract(placed)
-            if let plan = layout(level, moving: moving, new: new, placement: placement, with: arranger) { plans.append(plan) }
+            if let plan = layout(
+                level, moving: moving, new: new, placement: placement, with: arranger, commentsHoldNew: commentsHoldAdded
+            ) { plans.append(plan) }
         }
         apply("Arrange Patches") { document in
             for plan in plans { plan.write(into: &document) }
@@ -516,15 +523,18 @@ extension DocumentStore {
     /// holds nothing stays where it is; the block keeps clear of it only when it goes below
     /// what stays. Patches in `new` never belong to a comment that was there: they were
     /// dropped at a free spot, which may be inside one, and are laid out with the rest.
-    func layout(_ level: Graph, moving wanted: Set<NodeID>, new: Set<NodeID>, placement: Placement, with arranger: PatchArranger) -> LevelLayout? {
+    func layout(
+        _ level: Graph, moving wanted: Set<NodeID>, new: Set<NodeID>, placement: Placement, with arranger: PatchArranger,
+        commentsHoldNew: Bool = false
+    ) -> LevelLayout? {
         var frames: [(NodeID, CGRect)] = []
         for node in level.nodes { frames.append((node.id, PatchLayout(node: node, ports: visiblePorts(for: node)).frame)) }
         let frame = Dictionary(frames, uniquingKeysWith: { a, _ in a })
         var moving = wanted.intersection(frame.keys)
 
         // What each comment held before anything moved; the patches just added are not yet
-        // in any.
-        let held = commentContents(level.comments, frames: frames.filter { !new.contains($0.0) })
+        // in any (unless told otherwise).
+        let held = commentContents(level.comments, frames: commentsHoldNew ? frames : frames.filter { !new.contains($0.0) })
         var changed = true
         while changed {
             changed = false
