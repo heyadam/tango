@@ -1071,6 +1071,18 @@ enum StandardPatches {
                 PortSpec("scale", "Screen Scale", .number, .number(2)),
             ]
         ).device(.appearance, outputs: ["device.name", "device.dark", "device.scale"]),
+        PatchDefinition(
+            kind: "deviceMotion",
+            name: "Device Motion",
+            category: .device,
+            summary: "How far the device is tilted from upright, facing you, in degrees.",
+            outputs: [
+                PortSpec("pitch", "Pitch", .number),
+                PortSpec("roll", "Roll", .number),
+                PortSpec("yaw", "Yaw", .number),
+                PortSpec("available", "Available", .bool),
+            ]
+        ).device(.motion, outputs: ["motion.pitch", "motion.roll", "motion.yaw", "motion.available"]),
     ]
 
     // MARK: Data

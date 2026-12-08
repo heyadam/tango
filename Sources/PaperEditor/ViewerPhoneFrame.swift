@@ -10,6 +10,13 @@ public enum ViewerFrameSettings {
     public static let showsDeviceFrameKey = "showsDeviceFrame"
     /// Whether the 3D iPhone 18 Pro frame overlays the Dynamic Island hardware cutout. On by default.
     public static let showsDynamicIslandKey = "showsDynamicIsland"
+    /// Whether turning the 3D iPhone tilts the prototype: its Device Motion patches report
+    /// the angle. On by default.
+    public static let orbitTiltsPrototypeKey = "orbitTiltsPrototype"
+
+    public static var orbitTiltsPrototype: Bool {
+        UserDefaults.standard.object(forKey: orbitTiltsPrototypeKey) as? Bool ?? true
+    }
 
     public static var showsDeviceFrame: Bool {
         UserDefaults.standard.object(forKey: showsDeviceFrameKey) as? Bool ?? true

@@ -39,6 +39,7 @@ final class DeviceServices: NSObject {
             case .location: needed ? startLocation() : stopLocation()
             case .clock: needed ? startClock() : stopClock()
             case .appearance: needed ? startAppearance() : stopAppearance()
+            case .motion: needed ? startMotion() : stopMotion()
             }
         }
         active = wanted
@@ -116,6 +117,56 @@ final class DeviceServices: NSObject {
         set("device.name", .text(Host.current().localizedName ?? "Mac"))
         set("device.dark", .bool(dark))
         set("device.scale", .number(Double(NSScreen.main?.backingScaleFactor ?? 2)))
+    }
+
+    // MARK: Motion
+
+    /// How the Viewer's 3D iPhone is turned, in its own terms (`DeviceOrientation3D`, in
+    /// degrees): the Mac has no gyroscope, so the turned phone stands in for the held one.
+    var orbit: (pitch: Double, yaw: Double, roll: Double) = (0, 0, 0) {
+        didSet { if active.contains(.motion) { reportMotion() } }
+    }
+    /// Whether turning the 3D iPhone tilts the prototype; read when reporting, by default
+    /// the setting (`ViewerFrameSettings.orbitTiltsPrototype`).
+    var orbitTiltsPrototype: () -> Bool = { ViewerFrameSettings.orbitTiltsPrototype }
+    private var motionSettingObserver: NSObjectProtocol?
+
+    private func startMotion() {
+        reportMotion()
+        motionSettingObserver = NotificationCenter.default.addObserver(
+            forName: UserDefaults.didChangeNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self, self.active.contains(.motion) else { return }
+                self.reportMotion()
+            }
+        }
+    }
+
+    private func stopMotion() {
+        if let motionSettingObserver { NotificationCenter.default.removeObserver(motionSettingObserver) }
+        motionSettingObserver = nil
+    }
+
+    /// The orbit as the Device Motion patch reports it: iOS's axes for a phone held
+    /// upright facing you (x to the right, y up, z out of the screen), so pitch is the
+    /// orbit's pitch turned round (its positive tips the top away), roll its yaw and yaw
+    /// its roll. With the setting off, nothing reports the tilt.
+    static func motion(pitch: Double, yaw: Double, roll: Double, enabled: Bool) -> [(String, Value)] {
+        func angle(_ degrees: Double) -> Value { .number(enabled && degrees.isFinite ? degrees + 0 : 0) }
+        return [
+            ("motion.pitch", angle(-pitch)),
+            ("motion.roll", angle(yaw)),
+            ("motion.yaw", angle(roll)),
+            ("motion.available", .bool(enabled)),
+        ]
+    }
+
+    private func reportMotion() {
+        for (key, value) in Self.motion(pitch: orbit.pitch, yaw: orbit.yaw, roll: orbit.roll, enabled: orbitTiltsPrototype()) {
+            runtime?.setDevice(key, value)
+        }
+        onChange?()
     }
 
     private func startClock() {

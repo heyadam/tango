@@ -75,6 +75,7 @@ struct GeneralSettingsPane: View {
     @AppStorage(ViewerView.mirrorsTouchesKey) private var mirrorsTouches = true
     @AppStorage(ViewerFrameSettings.showsDeviceFrameKey) private var showsDeviceFrame = true
     @AppStorage(ViewerFrameSettings.showsDynamicIslandKey) private var showsDynamicIsland = true
+    @AppStorage(ViewerFrameSettings.orbitTiltsPrototypeKey) private var orbitTiltsPrototype = true
     @AppStorage(PatchLayoutScope.preferenceKey, store: PatchLayoutScope.defaults)
     private var layoutScope: PatchLayoutScope = .cabledViews
     @AppStorage(EditorPreferences.openingModeKey) private var openingMode = EditorViewMode.design
@@ -127,10 +128,12 @@ struct GeneralSettingsPane: View {
                 Toggle("Show 3D iPhone frame", isOn: $showsDeviceFrame)
                 Toggle("Show Dynamic Island", isOn: $showsDynamicIsland)
                     .disabled(!showsDeviceFrame)
+                Toggle("Turning the iPhone tilts the prototype", isOn: $orbitTiltsPrototype)
+                    .disabled(!showsDeviceFrame)
             } header: {
                 Text("Viewer")
             } footer: {
-                Text("Shows iPhone 18 Pro prototypes inside a 3D titanium frame with the Dynamic Island cutout. Right-drag or use the 3D button in the Viewer to tilt.")
+                Text("Shows iPhone 18 Pro prototypes inside a 3D titanium frame with the Dynamic Island cutout. Right-drag or use the 3D button in the Viewer to tilt. While the iPhone is turned, Device Motion patches report the tilt, as if you were holding the phone.")
             }
             Section {
                 Toggle("Show the agent using the prototype", isOn: $showsAssistantTouches)

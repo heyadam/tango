@@ -23,7 +23,7 @@ public enum PatchCategory: String, Sendable, CaseIterable {
 /// Hardware or system services a prototype can ask its player for. A player that lacks
 /// one simply never supplies its values, and the patches report that it is unavailable.
 public enum DeviceCapability: String, Sendable, CaseIterable {
-    case camera, microphone, location, clock, appearance
+    case camera, microphone, location, clock, appearance, motion
 }
 
 /// Something a patch asks the player to do in the physical world.

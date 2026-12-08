@@ -520,8 +520,11 @@ final class ViewerDeckCell: NSView {
             window?.invalidateCursorRects(for: self)
         }
     }
-    /// Current 3D hardware orientation (`pitch`, `yaw`, `roll` in degrees).
-    private(set) var orientation: DeviceOrientation3D = .identity
+    /// Current 3D hardware orientation (`pitch`, `yaw`, `roll` in degrees). The prototype
+    /// feels it as the phone's tilt (`ViewerView.orbitTilt`).
+    private(set) var orientation: DeviceOrientation3D = .identity {
+        didSet { viewer.orbitTilt = orientation }
+    }
     /// Broadcasts interactive orientation updates to sibling cells when touch mirroring is enabled.
     var onOrientationBroadcast: ((DeviceOrientation3D, Bool) -> Void)?
 

@@ -204,6 +204,14 @@ public final class ViewerView: NSView {
     var hasOcclusionObserver: Bool { occlusionObserver != nil }
     var hasArrivalObserver: Bool { host.listensForWebAssets }
     var activeDeviceCapabilities: Set<DeviceCapability> { services?.activeCapabilities ?? [] }
+    /// How the 3D iPhone around this Viewer is turned: what its Device Motion patches
+    /// report, while the setting lets them (`DeviceServices.orbit`).
+    var orbitTilt: DeviceOrientation3D = .identity {
+        didSet {
+            guard orbitTilt != oldValue else { return }
+            services?.orbit = (orbitTilt.pitch, orbitTilt.yaw, orbitTilt.roll)
+        }
+    }
 
     isolated deinit {
         stop()

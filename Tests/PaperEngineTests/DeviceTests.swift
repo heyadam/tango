@@ -84,6 +84,29 @@ import PaperFixtures
         #expect(!runtime.needsAnotherFrame)
     }
 
+    @Test func deviceMotionReportsTheTiltItIsGiven() {
+        var graph = Graph()
+        let motion = graph.add(PatchNode(kind: "deviceMotion"))
+        let runtime = Runtime(document: Document(graph: graph))
+        runtime.tick(dt: 1 / 60)
+        func output(_ port: String) -> Value? { runtime.outputValue(PortRef(node: motion, port: port)) }
+        // It asks for the motion service, and until something reports, it is unavailable and flat.
+        #expect(runtime.capabilities == [.motion])
+        #expect(output("available") == .bool(false))
+        #expect(output("roll") == .number(0))
+
+        runtime.setDevice("motion.pitch", .number(-12))
+        runtime.setDevice("motion.roll", .number(30))
+        runtime.setDevice("motion.yaw", .number(5))
+        runtime.setDevice("motion.available", .bool(true))
+        #expect(runtime.needsAnotherFrame)
+        runtime.tick(dt: 1 / 60)
+        #expect(output("pitch") == .number(-12))
+        #expect(output("roll") == .number(30))
+        #expect(output("yaw") == .number(5))
+        #expect(output("available") == .bool(true))
+    }
+
     @Test func anImpulseJumpsAndEasesBack() {
         var graph = Graph()
         let key = graph.add(PatchNode(kind: "keyboard", inputs: ["key": .text("a")]))

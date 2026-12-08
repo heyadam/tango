@@ -341,6 +341,59 @@ import Testing
         #expect(variation.viewer.screenCornerRadius == 0)
     }
 
+    @Test func turningTheFramedPhoneTiltsThePrototype() {
+        let store = DocumentStore(package: DocumentPackage(document: .blank(for: .iPhone18Pro)))
+        let controller = ViewerPanelController(store: store, live: false)
+        defer { controller.close() }
+        controller.viewerView.usesDevice = false
+        controller.update(
+            document: store.runtimeDocument, restartToken: store.restartToken,
+            shown: false, docked: false, dockVisible: false,
+            showsDeviceFrame: true, showsDynamicIsland: true
+        )
+        // The Viewer holds the angle the frame is turned to, for its Device Motion patches.
+        let turned = DeviceOrientation3D(pitch: 10, yaw: 20, roll: 5)
+        controller.deckView.setOrientation(turned)
+        #expect(controller.viewerView.orbitTilt == turned)
+        controller.deckView.setOrientation(.identity)
+        #expect(controller.viewerView.orbitTilt == .identity)
+    }
+
+    @Test func theTurnedPhoneReachesDeviceMotionUnlessTheSettingIsOff() {
+        var graph = Graph()
+        let motion = graph.add(PatchNode(kind: "deviceMotion"))
+        let runtime = Runtime(document: PaperModel.Document(graph: graph))
+        runtime.tick(dt: 1 / 60)
+        func output(_ port: String) -> Value? { runtime.outputValue(PortRef(node: motion, port: port)) }
+        let services = DeviceServices(runtime: runtime)
+        var enabled = true
+        services.orbitTiltsPrototype = { enabled }
+        services.sync(runtime.capabilities)
+        #expect(services.activeCapabilities == [.motion])
+
+        // Straight on, it is there and flat.
+        runtime.tick(dt: 1 / 60)
+        #expect(output("available") == .bool(true))
+        #expect(output("pitch") == .number(0))
+
+        // iOS's axes: the top tipping away is negative pitch, turning right is roll,
+        // twisting counter-clockwise is yaw.
+        services.orbit = (pitch: 10, yaw: 20, roll: 5)
+        runtime.tick(dt: 1 / 60)
+        #expect(output("pitch") == .number(-10))
+        #expect(output("roll") == .number(20))
+        #expect(output("yaw") == .number(5))
+
+        // With the setting off, nothing reports the tilt.
+        enabled = false
+        services.orbit = (pitch: 10, yaw: 20, roll: 5)
+        runtime.tick(dt: 1 / 60)
+        #expect(output("available") == .bool(false))
+        #expect(output("roll") == .number(0))
+        services.stop()
+        #expect(services.activeCapabilities.isEmpty)
+    }
+
     @Test func anglesStayWithinATurnAndSpringTheShortWay() {
         // Huge angles wrap instead of becoming infinite Floats and NaN geometry.
         let huge = DeviceOrientation3D(pitch: 0, yaw: 1e300)

@@ -1285,6 +1285,17 @@ public struct PatchGuide: Sendable {
             ],
             tags: ["dark mode", "appearance", "theme", "color scheme", "light mode", "environment", "screen scale", "device", "system"]
         ),
+        "deviceMotion": PatchGuide(
+            "How the phone is tilted away from upright and facing you, in degrees, around the same axes iOS uses. On the Mac, turning the Viewer's 3D iPhone with the 3D button tilts it (Settings can turn that off); held straight on, all three are 0.",
+            tip: "Roll times 0.5 into a background's X gives a parallax shift as the phone turns.",
+            outputs: [
+                "pitch": "Tipping around the side-to-side axis: positive when the top edge comes toward you.",
+                "roll": "Turning around the up-and-down axis: positive when the right edge goes away from you.",
+                "yaw": "Twisting in the plane of the screen: positive counter-clockwise.",
+                "available": "On when something reports the tilt: the 3D iPhone on the Mac, with the setting on.",
+            ],
+            tags: ["motion", "tilt", "gyro", "gyroscope", "accelerometer", "attitude", "orientation", "parallax", "core motion", "rotation", "level"]
+        ),
     ]
 
     static let utility: [String: PatchGuide] = [
