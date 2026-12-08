@@ -16,10 +16,30 @@ public struct DeviceOrientation3D: Hashable, Sendable {
 
     public static let identity = DeviceOrientation3D(pitch: 0, yaw: 0, roll: 0)
 
+    /// Angles are kept in (-180, 180]: a huge but finite angle (`papertool --tilt 1e300,0`)
+    /// would otherwise turn into an infinite `Float` and NaN geometry, and a yaw that grows
+    /// over several turns would spring back the long way. A non-finite angle is 0.
     public init(pitch: Double = 0, yaw: Double = 0, roll: Double = 0) {
-        self.pitch = pitch.isFinite ? pitch : 0
-        self.yaw = yaw.isFinite ? yaw : 0
-        self.roll = roll.isFinite ? roll : 0
+        self.pitch = Self.wrapped(pitch)
+        self.yaw = Self.wrapped(yaw)
+        self.roll = Self.wrapped(roll)
+    }
+
+    /// `degrees` brought into (-180, 180].
+    public static func wrapped(_ degrees: Double) -> Double {
+        guard degrees.isFinite else { return 0 }
+        var angle = degrees.truncatingRemainder(dividingBy: 360)
+        if angle > 180 { angle -= 360 }
+        if angle <= -180 { angle += 360 }
+        return angle
+    }
+
+    /// `degrees` moved by whole turns to within half a turn of `reference`, so an animation
+    /// from it to `reference` takes the short way round.
+    public static func nearest(_ degrees: Double, to reference: Double) -> Double {
+        guard degrees.isFinite, reference.isFinite else { return degrees }
+        let delta = wrapped(degrees - reference)
+        return reference + delta
     }
 
     public var isIdentity: Bool {
@@ -279,13 +299,19 @@ public enum PhoneFrameMetrics {
 public struct PhoneFrameProjection: Equatable, Sendable {
     public let stageSize: CGSize
     public let orientation: DeviceOrientation3D
-    /// Stage points per phone model unit (screen = 402 × 874 units).
+    /// Stage points per phone model unit (screen = 402 × 874 units), as drawn: smaller than
+    /// `flatScale` while tilted, so the turned phone still fits the stage.
     public let scale: CGFloat
+    /// Stage points per model unit straight on. The live screen is laid out at this size
+    /// whatever the angle (`screenFrameInStage`), and `screenTransform3D` shrinks it to `scale`,
+    /// so tilting never resizes the prototype.
+    public let flatScale: CGFloat
     /// Perspective camera distance along `+Z` in stage points (`CATransform3D.m34 = -1 / cameraDistance`).
     public let cameraDistance: CGFloat
-    /// Unrotated 2D screen rect centered in `stageSize` (AppKit Y-up).
+    /// The screen's rect straight on, centred in `stageSize` (AppKit Y-up), at `flatScale`.
+    /// It does not change with the angle.
     public let screenFrameInStage: CGRect
-    /// Scaled display continuous corner radius in stage points.
+    /// The screen's continuous corner radius in its own (flat) points.
     public let screenCornerRadius: CGFloat
     /// Whether the front OLED screen faces the camera (false when orbited past ~88°).
     public let isFrontFacing: Bool
@@ -335,18 +361,20 @@ public struct PhoneFrameProjection: Equatable, Sendable {
             fitScale = CGFloat(min(max(needed, 0.35), 1.0))
         }
 
+        let flat = max(baseScale, 1e-4)
         let finalScale = max(baseScale * fitScale, 1e-4)
         self.scale = finalScale
+        self.flatScale = flat
 
-        let screenW = CGFloat(PhoneFrameMetrics.screenWidth) * finalScale
-        let screenH = CGFloat(PhoneFrameMetrics.screenHeight) * finalScale
+        let screenW = CGFloat(PhoneFrameMetrics.screenWidth) * flat
+        let screenH = CGFloat(PhoneFrameMetrics.screenHeight) * flat
         self.screenFrameInStage = CGRect(
             x: (w - screenW) * 0.5,
             y: (h - screenH) * 0.5,
             width: screenW,
             height: screenH
         )
-        self.screenCornerRadius = CGFloat(PhoneFrameMetrics.screenCornerRadius) * finalScale
+        self.screenCornerRadius = CGFloat(PhoneFrameMetrics.screenCornerRadius) * flat
         // Front normal in model space is (0, 0, 1); column 2 of rotation is R * (0, 0, 1).
         self.isFrontFacing = rot.columns.2.z > 0.03
     }
@@ -388,14 +416,20 @@ public struct PhoneFrameProjection: Equatable, Sendable {
         return proj * view
     }
 
-    /// Exact matching Core Animation `CATransform3D` for `viewer.layer` (preserving AppKit's
-    /// default `(0, 0)` `anchorPoint` by centering around `screenFrameInStage.size / 2`).
+    /// The Core Animation transform that puts a layer of `screenFrameInStage`'s size where
+    /// the Metal chassis draws the screen: about its centre (for AppKit's `(0, 0)` anchor
+    /// point), shrunk from `flatScale` to `scale`, turned, then seen in perspective. Applied as
+    /// the `sublayerTransform` of a layer whose bounds are the screen's.
     public var screenTransform3D: CATransform3D {
         guard !orientation.isIdentity else { return CATransform3DIdentity }
         let cx = screenFrameInStage.width * 0.5
         let cy = screenFrameInStage.height * 0.5
+        let fit = scale / flatScale
 
-        let toOrigin = CATransform3DMakeTranslation(-cx, -cy, 0)
+        let toOrigin = CATransform3DConcat(
+            CATransform3DMakeTranslation(-cx, -cy, 0),
+            CATransform3DMakeScale(fit, fit, fit)
+        )
 
         // Core Animation uses row-vector multiplication (`v_row * M`), so the column-vector
         // rotation `rotation` becomes its transpose in `CATransform3D`.
@@ -428,7 +462,8 @@ public struct PhoneFrameProjection: Equatable, Sendable {
     }
 
     /// Intersects the camera ray through `stagePoint` (AppKit Y-up) with the tilted `z = 0`
-    /// screen plane and returns the corresponding point in `viewer.bounds` (AppKit Y-up).
+    /// screen plane and returns the corresponding point in the flat screen's bounds
+    /// (`screenFrameInStage.size`, AppKit Y-up).
     /// Returns `nil` if the phone is facing away from the camera or the ray is parallel.
     public func unprojectToScreen(_ stagePoint: CGPoint) -> CGPoint? {
         guard isFrontFacing else { return nil }
@@ -451,9 +486,11 @@ public struct PhoneFrameProjection: Equatable, Sendable {
         // Inverse of orthonormal rotation is its transpose.
         let rT = rotation.transpose
         let local4 = rT * SIMD4(hitWorld, 1)
+        // `local4` is in drawn stage points; the screen is laid out at its flat size.
+        let unfit = flatScale / scale
         return CGPoint(
-            x: CGFloat(local4.x) + screenFrameInStage.width * 0.5,
-            y: CGFloat(local4.y) + screenFrameInStage.height * 0.5
+            x: CGFloat(local4.x) * unfit + screenFrameInStage.width * 0.5,
+            y: CGFloat(local4.y) * unfit + screenFrameInStage.height * 0.5
         )
     }
 
@@ -489,7 +526,7 @@ public enum PhoneMaterialID: UInt32, Sendable {
     case lidarScanner = 13
 }
 
-/// Vertex layout matching `PhoneVertexIn` in `Shaders/PhoneFrame.metal` (36 bytes, tightly packed).
+/// Vertex layout matching `PhoneVertexIn` in `Shaders/PhoneFrame.metal` (48 bytes a vertex: SIMD alignment pads it; the vertex descriptor reads `MemoryLayout`).
 public struct PhoneVertex: Sendable, Hashable {
     public var position: SIMD3<Float>
     public var normal: SIMD3<Float>
@@ -553,8 +590,6 @@ public struct PhoneSubMesh: Sendable {
 public struct PhoneFrameMesh: Sendable {
     /// Solid 3D phone body: titanium rail, black bezel, OLED backing, side buttons, earpiece, rear glass & camera plateau.
     public let chassis: PhoneSubMesh
-    /// Active OLED screen cutout plane at `z = 0` used for Pass 2 depth pre-pass.
-    public let screenDepthMask: PhoneSubMesh
     /// Dynamic Island pill + front TrueDepth camera lens at `z = +1.0`.
     public let dynamicIsland: PhoneSubMesh
     /// Front Ceramic Shield glass quad at `z = +1.08` for subtle tilt-reactive Fresnel sheen.
@@ -684,10 +719,6 @@ public struct PhoneFrameMesh: Sendable {
             addSideButton(&chassis, button: button, bodyHalfWidth: Float(bw * 0.5), screenHalfHeight: Float(sh * 0.5), centerZ: (zFront + zRear) * 0.5)
         }
 
-        // 8. Pass 2 Depth-Only Active Screen Aperture Quad (exact 402×874 continuous rounded rect at z = 0).
-        var screenDepthMask = PhoneSubMesh()
-        addFlatLoopCap(&screenDepthMask, loop: screenLoop, z: 0.0, normalZ: 1.0, material: .oledBacking)
-
         // 9. Dynamic Island Pill + Front TrueDepth Camera Lens at z = frontGlassZ + 0.08.
         var dynamicIsland = PhoneSubMesh()
         let diCenterY = Float(sh * 0.5 - PhoneFrameMetrics.dynamicIslandTopInset - PhoneFrameMetrics.dynamicIslandHeight * 0.5)
@@ -716,7 +747,6 @@ public struct PhoneFrameMesh: Sendable {
 
         return PhoneFrameMesh(
             chassis: chassis,
-            screenDepthMask: screenDepthMask,
             dynamicIsland: dynamicIsland,
             glassSheen: glassSheen
         )

@@ -486,6 +486,18 @@ import Testing
         #expect(controller.deckView.layer?.cornerRadius == 0)
         #expect(controller.deckView.layer?.masksToBounds == false)
 
+        // Floating with the frame on, as people get it by default: the phone draws its own
+        // corners, so the row is square and the screen keeps its rounded ones.
+        controller.update(
+            document: store.runtimeDocument, restartToken: store.restartToken,
+            shown: false, docked: false, dockVisible: false, showsDeviceFrame: true
+        )
+        controller.rowView.layoutSubtreeIfNeeded()
+        #expect(controller.deckView.hasFramedCell)
+        #expect(controller.deckView.layer?.cornerRadius == 0)
+        #expect(controller.viewerView.screenCornerRadius > 0)
+        #expect(controller.viewerView.layer?.masksToBounds == true)
+
         controller.detachDock(stage)
         window.contentView = nil
     }
@@ -539,7 +551,7 @@ import Testing
         controller.deckView.layoutSubtreeIfNeeded()
 
         #expect(controller.deckView.columns == 2)
-        let frames = controller.deckView.viewers.compactMap { $0.superview?.frame }
+        let frames = controller.deckView.allCells.map(\.frame)
         #expect(frames.count == 4)
         // Two rows of two, and every phone the same size.
         #expect(Set(frames.map { $0.minY.rounded() }).count == 2)

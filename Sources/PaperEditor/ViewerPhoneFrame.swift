@@ -72,6 +72,25 @@ final class PhoneFrameLayerView: NSView {
     }
 }
 
+/// What holds a framed cell's Viewer. The cell turns the screen through this view's
+/// `sublayerTransform`, which AppKit never sets, so the Viewer's own backing layer keeps its
+/// identity transform. Clicks reach the Viewer through the cell's `hitTest`, which unprojects
+/// them; a click the Viewer passes up goes on to the cell.
+final class ScreenMountView: NSView {
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        wantsLayer = true
+        layer?.masksToBounds = false
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
+
+    // The Viewer passes a Control-drag and a right-drag up to turn the phone: on to the cell.
+    override func mouseDown(with event: NSEvent) { superview?.mouseDown(with: event) }
+    override func rightMouseDown(with event: NSEvent) { superview?.rightMouseDown(with: event) }
+}
+
 /// Damped spring animator for 3D phone orientation (`pitch`, `yaw`, `roll`).
 /// Uses a `CADisplayLink` only while moving and invalidates itself once settled (0% idle CPU).
 @MainActor
@@ -113,6 +132,11 @@ final class PhoneTiltSpring {
     /// Smoothly springs from the current orientation toward `target` (snapping immediately under Reduce Motion
     /// or when the view is not attached to a window).
     func animate(to destination: DeviceOrientation3D, initialVelocity: (pitch: Double, yaw: Double) = (0, 0)) {
+        // The short way round: each angle starts within half a turn of where it goes, so
+        // every caller, and mirrored variations, turn the same little way.
+        current.pitch = DeviceOrientation3D.nearest(current.pitch, to: destination.pitch)
+        current.yaw = DeviceOrientation3D.nearest(current.yaw, to: destination.yaw)
+        current.roll = DeviceOrientation3D.nearest(current.roll, to: destination.roll)
         target = destination
         velocity = (initialVelocity.pitch, initialVelocity.yaw, 0)
         guard !reduceMotionProvider(), let hostView, let window = hostView.window, window.isVisible else {

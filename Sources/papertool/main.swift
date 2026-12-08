@@ -544,6 +544,11 @@ case "record":
     done.wait()
 
 case "editor":
+    // The 3D frame's options only change the --viewer picture.
+    if option("--viewer", in: arguments) == nil,
+       let stray = ["--tilt", "--no-frame", "--no-island"].first(where: arguments.contains) {
+        fail("\(stray) only changes the --viewer picture: add --viewer out.png")
+    }
     guard arguments.count >= 3 else { fail("editor needs a document and an output path") }
     let application = NSApplication.shared
     application.setActivationPolicy(.accessory)
@@ -652,11 +657,16 @@ case "editor":
             let parts = text.split(separator: ",").compactMap { Double($0) }
             return parts.count == 2 ? Point2(x: parts[0], y: parts[1]) : nil
         }
-        let tilt = option("--tilt", in: arguments).flatMap { text -> DeviceOrientation3D? in
-            let parts = text.split(separator: ",").compactMap { Double($0) }
-            guard parts.count >= 2 else { return nil }
-            return DeviceOrientation3D(pitch: parts[1], yaw: parts[0], roll: parts.count > 2 ? parts[2] : 0)
-        } ?? .identity
+        // --tilt yaw,pitch[,roll] in degrees; every part must be a number.
+        var tilt = DeviceOrientation3D.identity
+        if let text = option("--tilt", in: arguments) {
+            let parts = text.split(separator: ",", omittingEmptySubsequences: false).map { Double($0.trimmingCharacters(in: .whitespaces)) }
+            guard (2...3).contains(parts.count), parts.allSatisfy({ $0?.isFinite == true }) else {
+                fail("--tilt takes yaw,pitch[,roll] in degrees, such as --tilt -16,8")
+            }
+            let angles = parts.compactMap { $0 }
+            tilt = DeviceOrientation3D(pitch: angles[1], yaw: angles[0], roll: angles.count > 2 ? angles[2] : 0)
+        }
         let seconds = option("--seconds", in: arguments).flatMap(Double.init) ?? 0.15
         var picture: NSBitmapImageRep?
         appearance.performAsCurrentDrawingAppearance {

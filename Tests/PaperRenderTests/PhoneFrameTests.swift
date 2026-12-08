@@ -22,7 +22,6 @@ import simd
     @Test func iPhone18ProMeshIsSoundAndMatchesPhysicalDimensions() throws {
         let mesh = PhoneFrameMesh.iPhone18Pro
         #expect(mesh.chassis.isSound)
-        #expect(mesh.screenDepthMask.isSound)
         #expect(mesh.dynamicIsland.isSound)
         #expect(mesh.glassSheen.isSound)
 
@@ -104,8 +103,9 @@ import simd
         for pt in testPoints {
             let projected = proj.project(SIMD3(pt.x, pt.y, 0))
             let recovered = try #require(proj.unprojectToScreen(projected))
-            let expectedX = CGFloat(pt.x) * proj.scale + proj.screenFrameInStage.width * 0.5
-            let expectedY = CGFloat(pt.y) * proj.scale + proj.screenFrameInStage.height * 0.5
+            // In the flat screen's points: the screen is laid out at its size straight on.
+            let expectedX = CGFloat(pt.x) * proj.flatScale + proj.screenFrameInStage.width * 0.5
+            let expectedY = CGFloat(pt.y) * proj.flatScale + proj.screenFrameInStage.height * 0.5
             #expect(abs(recovered.x - expectedX) < 1e-2)
             #expect(abs(recovered.y - expectedY) < 1e-2)
             #expect(proj.isInsideActiveScreen(recovered))
@@ -147,7 +147,7 @@ import simd
         #expect(lightLum > darkLum + 80)
 
         // Front overlay hides when Dynamic Island is off at straight-on 0° (skipping Pass 2 completely).
-        surface.draw(size: size, scale: 2, orientation: .identity, finish: .blackTitanium, showsDynamicIsland: false, synchronous: true)
+        surface.draw(size: size, scale: 2, orientation: .identity, finish: .blackTitanium, showsDynamicIsland: false)
         #expect(surface.frontLayer.isHidden)
 
         // Tilted 3/4 view and rear Pro camera plateau view both render cleanly.
@@ -155,6 +155,25 @@ import simd
         let backImg = try #require(surface.snapshotImage(size: size, scale: 2, orientation: DeviceOrientation3D(pitch: 10, yaw: 165), finish: .naturalTitanium, showsDynamicIsland: true))
         #expect(pixel(in: tiltedImg, x: tiltedImg.width / 2, y: tiltedImg.height / 2).a == 255)
         #expect(pixel(in: backImg, x: backImg.width / 2, y: backImg.height / 2).a == 255)
+        #expect(surface.frontLayer.isHidden)
+    }
+
+    @Test func theSurfaceHoldsOnlyWhatItShowsAndLetsGo() throws {
+        guard PhoneFrameSurface.isAvailable else { return }
+        let surface = try #require(PhoneFrameSurface())
+        let size = CGSize(width: 240, height: 480)
+        // Straight on with no Dynamic Island nothing is drawn in front: no front surfaces.
+        surface.draw(size: size, scale: 2, orientation: .identity, finish: .blackTitanium, showsDynamicIsland: false)
+        #expect(surface.surfaceCount == PhoneFrameSurface.surfaceCount)
+        #expect(surface.frontLayer.isHidden)
+        // The island needs them.
+        surface.draw(size: size, scale: 2, orientation: .identity, finish: .blackTitanium, showsDynamicIsland: true)
+        #expect(surface.surfaceCount == PhoneFrameSurface.surfaceCount * 2)
+        #expect(!surface.frontLayer.isHidden)
+        // Turned off: everything goes.
+        surface.release()
+        #expect(surface.surfaceCount == 0)
+        #expect(surface.backLayer.contents == nil)
         #expect(surface.frontLayer.isHidden)
     }
 

@@ -163,13 +163,6 @@ vertex PhoneVertexOut phone_vertex(PhoneVertexIn in [[stage_in]],
     return out;
 }
 
-// Minimal depth-only vertex shader for Pass 2's screen aperture mask.
-vertex float4 phone_depth_vertex(PhoneVertexIn in [[stage_in]],
-                                 constant PhoneUniforms &u [[buffer(1)]]) {
-    float4 world = u.model * float4(in.position, 1.0);
-    return u.viewProjection * world;
-}
-
 // MARK: - Fragment Shaders
 
 fragment float4 phone_fragment(PhoneVertexOut in [[stage_in]],

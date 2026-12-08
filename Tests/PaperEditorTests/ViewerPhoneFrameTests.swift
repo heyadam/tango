@@ -60,8 +60,8 @@ import Testing
         )
         #expect(controller.deckView.allCells.count == 3)
         #expect(controller.deckView.allCells.allSatisfy { $0.frameKind == .iPhone18Pro })
-        // ViewerView stays a direct subview of its ViewerDeckCell.
-        #expect(controller.deckView.allCells.allSatisfy { $0.viewer.superview === $0 })
+        // Each Viewer sits in its cell's screen mount, which carries the 3D transform.
+        #expect(controller.deckView.allCells.allSatisfy { $0.viewer.superview?.superview === $0 })
 
         // Toggling showsDeviceFrame off unframes every cell immediately.
         controller.update(
@@ -88,29 +88,35 @@ import Testing
         controller.rowView.layoutSubtreeIfNeeded()
 
         let cell = controller.deckView.allCells[0]
-        #expect(CATransform3DIsIdentity(controller.viewerView.layer?.transform ?? CATransform3DIdentity))
-        #expect(controller.viewerView.layer?.isHidden == false)
+        let flatSize = controller.viewerView.bounds.size
+        #expect(CATransform3DIsIdentity(cell.screenTransform))
+        #expect(cell.showsScreen)
 
-        // Toggling 3D Tilt mode tilts into the hero angle and transforms the live screen layer.
+        // Toggling 3D Tilt mode tilts into the hero angle and transforms the live screen.
         controller.toggleTiltMode()
         #expect(controller.tiltState.isTiltMode)
         #expect(!cell.orientation.isIdentity)
-        #expect(!CATransform3DIsIdentity(controller.viewerView.layer?.transform ?? CATransform3DIdentity))
-        #expect(controller.viewerView.layer?.isHidden == false)
+        #expect(!CATransform3DIsIdentity(cell.screenTransform))
+        #expect(cell.showsScreen)
+        // AppKit's own transform on the Viewer's layer is never touched.
+        #expect(CATransform3DIsIdentity(controller.viewerView.layer?.transform ?? CATransform3DIdentity))
+        // Tilting does not resize the prototype (nor a recording of it).
+        #expect(controller.viewerView.bounds.size == flatSize)
 
         // Flipping past 90° hides the front OLED screen so the 3D rear camera plateau shows cleanly.
         controller.deckView.setOrientation(DeviceOrientation3D(pitch: 10, yaw: 160))
-        #expect(controller.viewerView.layer?.isHidden == true)
+        #expect(!cell.showsScreen)
+        #expect(controller.viewerView.bounds.size == flatSize)
 
         // Toggling Tilt mode off returns to straight-on identity and restores front screen visibility.
         controller.toggleTiltMode()
         #expect(!controller.tiltState.isTiltMode)
         #expect(cell.orientation.isIdentity)
-        #expect(controller.viewerView.layer?.isHidden == false)
-        #expect(CATransform3DIsIdentity(controller.viewerView.layer?.transform ?? CATransform3DIdentity))
+        #expect(cell.showsScreen)
+        #expect(CATransform3DIsIdentity(cell.screenTransform))
     }
 
-    @Test func dynamicIslandTogglePreservesViewerLayoutAndUnprojectsTiltedPoint() throws {
+    @Test func dynamicIslandTogglePreservesViewerLayout() {
         let store = DocumentStore(package: DocumentPackage(document: .blank(for: .iPhone18Pro)))
         let controller = ViewerPanelController(store: store, live: false)
         defer { controller.close() }
@@ -132,17 +138,219 @@ import Testing
         )
         controller.rowView.layoutSubtreeIfNeeded()
         #expect(controller.viewerView.frame == frameWithIsland)
+    }
 
-        // Verify tilted screen point unprojection wired onto ViewerView.
-        let tilt = DeviceOrientation3D(pitch: -12, yaw: 24)
-        controller.deckView.setOrientation(tilt)
+    // MARK: Clicks
+
+    private func mouse(_ type: NSEvent.EventType, at point: NSPoint, _ flags: NSEvent.ModifierFlags = []) -> NSEvent {
+        NSEvent.mouseEvent(
+            with: type, location: point, modifierFlags: flags, timestamp: 0, windowNumber: 0,
+            context: nil, eventNumber: 0, clickCount: 1, pressure: 1
+        )!
+    }
+
+    /// Where `artboard` (an iPhone 18 Pro point, y down) is drawn, in `root`'s coordinates:
+    /// the chassis' own projection, not the Viewer's.
+    private func drawnPoint(of artboard: CGPoint, in cell: ViewerDeckCell, root: NSView) throws -> NSPoint {
+        let stage = try #require(cell.stageRect)
+        let projection = PhoneFrameProjection(stageSize: stage.size, orientation: cell.orientation)
+        let model = SIMD3<Float>(
+            Float(artboard.x - PhoneFrameMetrics.screenWidth / 2),
+            Float(PhoneFrameMetrics.screenHeight / 2 - artboard.y),
+            0
+        )
+        let inStage = projection.project(model)
+        return cell.convert(NSPoint(x: inStage.x + stage.minX, y: inStage.y + stage.minY), to: root)
+    }
+
+    /// A click where the chassis draws `artboard` reaches the Viewer and touches that point of
+    /// the prototype: through the row's `hitTest`, the cell's unprojection and the Viewer's own
+    /// mapping, as a real click goes.
+    private func expectClick(at artboard: CGPoint, on cell: ViewerDeckCell, root: NSView) throws {
+        let point = try drawnPoint(of: artboard, in: cell, root: root)
+        let hit = root.hitTest(point)
+        #expect(hit === cell.viewer)
+        let event = mouse(.leftMouseDown, at: point)
+        let touched = cell.viewer.artboardPoint(view: cell.viewer.viewLocation(for: event))
+        #expect(abs(touched.x - artboard.x) < 0.75, "x: \(touched.x) for \(artboard.x)")
+        #expect(abs(touched.y - artboard.y) < 0.75, "y: \(touched.y) for \(artboard.y)")
+    }
+
+    @Test func clicksLandWhereTheFramedScreenIsDrawnStraightAndTilted() throws {
+        let store = DocumentStore(package: DocumentPackage(document: .blank(for: .iPhone18Pro)))
+        let controller = ViewerPanelController(store: store, live: false)
+        defer { controller.close() }
+        controller.viewerView.usesDevice = false
+        controller.update(
+            document: store.runtimeDocument, restartToken: store.restartToken,
+            shown: false, docked: false, dockVisible: false,
+            showsDeviceFrame: true, showsDynamicIsland: true
+        )
+        let root = controller.rowView
+        root.frame = NSRect(x: 0, y: 0, width: 360, height: 720)
+        root.layoutSubtreeIfNeeded()
         let cell = controller.deckView.allCells[0]
-        let stageSize = cell.bounds.size
-        let proj = PhoneFrameProjection(stageSize: stageSize, orientation: tilt)
-        // Project model-space center (0, 0, 0) into stage coordinates and check unprojection lands at viewer center.
-        let centerInStage = proj.project(SIMD3(0, 0, 0))
-        let unproj = try #require(proj.unprojectToScreen(centerInStage))
-        #expect(abs(unproj.x - controller.viewerView.bounds.midX) < 0.5)
-        #expect(abs(unproj.y - controller.viewerView.bounds.midY) < 0.5)
+        let points = [CGPoint(x: 201, y: 437), CGPoint(x: 60, y: 120), CGPoint(x: 340, y: 780)]
+
+        for point in points { try expectClick(at: point, on: cell, root: root) }
+        for tilt in [DeviceOrientation3D(pitch: -12, yaw: 24), DeviceOrientation3D(pitch: 20, yaw: -35, roll: 6)] {
+            controller.deckView.setOrientation(tilt)
+            for point in points { try expectClick(at: point, on: cell, root: root) }
+        }
+
+        // A screen corner's square tip is outside the rounded screen: the click turns the phone
+        // (the cell takes it), it does not touch the prototype.
+        controller.deckView.setOrientation(.identity)
+        let corner = try drawnPoint(of: CGPoint(x: 2, y: 2), in: cell, root: root)
+        #expect(root.hitTest(corner) === cell)
+
+        // Facing away there is no screen to hover: the Viewer is told nothing is under the pointer.
+        controller.deckView.setOrientation(DeviceOrientation3D(pitch: 0, yaw: 170))
+        let middle = cell.convert(NSPoint(x: cell.bounds.midX, y: cell.bounds.midY), to: root)
+        #expect(cell.viewer.screenLocation(for: mouse(.mouseMoved, at: middle)) == nil)
+    }
+
+    @Test func clicksLandOnADockedVariationUnderItsCaption() throws {
+        let store = DocumentStore(package: DocumentPackage(document: .blank(for: .iPhone18Pro)))
+        store.viewerDeck.add(ViewerSlot(
+            id: "v1", title: "v1",
+            store: DocumentStore(package: DocumentPackage(document: .blank(for: .iPhone18Pro)))
+        ))
+        let controller = ViewerPanelController(store: store, live: false)
+        defer { controller.close() }
+        controller.viewerView.usesDevice = false
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 760, height: 720),
+            styleMask: [.titled], backing: .buffered, defer: false
+        )
+        window.isReleasedWhenClosed = false
+        let stage = DockedViewerStageView(frame: NSRect(x: 0, y: 0, width: 760, height: 720))
+        window.contentView = stage
+        controller.attachDock(stage)
+        defer {
+            controller.detachDock(stage)
+            window.contentView = nil
+        }
+        controller.update(
+            document: store.runtimeDocument, restartToken: store.restartToken,
+            shown: true, slots: store.viewerDeck.slots, docked: true, dockVisible: true,
+            showsDeviceFrame: true, showsDynamicIsland: true
+        )
+        stage.layoutSubtreeIfNeeded()
+        let variation = try #require(controller.deckView.allCells.last)
+        #expect(variation.id == "v1")
+        #expect(variation.frameKind == .iPhone18Pro)
+
+        try expectClick(at: CGPoint(x: 120, y: 300), on: variation, root: stage)
+        controller.deckView.setOrientation(DeviceOrientation3D(pitch: 10, yaw: -20))
+        try expectClick(at: CGPoint(x: 120, y: 300), on: variation, root: stage)
+    }
+
+    @Test func tiltModePicksAViewWhenTheAssistantAsksForOne() throws {
+        let store = DocumentStore(package: DocumentPackage(document: .blank(for: .iPhone18Pro)))
+        let controller = ViewerPanelController(store: store, live: false)
+        defer { controller.close() }
+        controller.viewerView.usesDevice = false
+        controller.update(
+            document: store.runtimeDocument, restartToken: store.restartToken,
+            shown: false, docked: false, dockVisible: false,
+            showsDeviceFrame: true, showsDynamicIsland: true
+        )
+        let root = controller.rowView
+        root.frame = NSRect(x: 0, y: 0, width: 360, height: 720)
+        root.layoutSubtreeIfNeeded()
+        let cell = controller.deckView.allCells[0]
+        controller.setTiltMode(true)
+        #expect(controller.viewerView.isTiltInspecting)
+
+        // In 3D mode a drag turns the phone...
+        let middle = try drawnPoint(of: CGPoint(x: 201, y: 437), in: cell, root: root)
+        #expect(root.hitTest(middle) === cell)
+        // ...unless a view is being picked: then the click goes to the screen.
+        store.isPickingViewerView = true
+        #expect(root.hitTest(middle) === controller.viewerView)
+        store.isPickingViewerView = false
+    }
+
+    // MARK: Window and variations
+
+    @Test func theFloatingWindowKeepsItsWidthAsTheFrameTurnsOnAndOff() {
+        let store = DocumentStore(package: DocumentPackage(document: .blank(for: .iPhone18Pro)))
+        let controller = ViewerPanelController(store: store, live: false)
+        defer { controller.close() }
+        controller.viewerView.usesDevice = false
+        func update(frame: Bool) {
+            controller.update(
+                document: store.runtimeDocument, restartToken: store.restartToken,
+                shown: false, docked: false, dockVisible: false,
+                showsDeviceFrame: frame, showsDynamicIsland: true
+            )
+            controller.rowView.layoutSubtreeIfNeeded()
+        }
+        update(frame: true)
+        let width = controller.panelFrame.width
+        #expect(width > 0)
+        for frame in [false, true, false, true] {
+            update(frame: frame)
+            #expect(abs(controller.panelFrame.width - width) <= 1, "\(controller.panelFrame.width) after frame \(frame)")
+        }
+        // Tilted too: the Viewer inside is drawn smaller, the window is not.
+        controller.deckView.setOrientation(DeviceOrientation3D(pitch: 30, yaw: 50))
+        update(frame: false)
+        update(frame: true)
+        #expect(abs(controller.panelFrame.width - width) <= 1)
+    }
+
+    /// A variation follows its store a turn of the main actor after a change.
+    private func until(_ condition: () -> Bool) async {
+        for _ in 0..<200 where !condition() { try? await Task.sleep(for: .milliseconds(5)) }
+    }
+
+    @Test func aVariationThatGainsTheFrameTurnsWithItsSiblings() async {
+        let store = DocumentStore(package: DocumentPackage(document: .blank(for: .iPhone18Pro)))
+        let controller = ViewerPanelController(store: store, live: false)
+        defer { controller.close() }
+        controller.viewerView.usesDevice = false
+        let variationStore = DocumentStore(package: DocumentPackage(document: .blank(for: .macBookPro)))
+        store.viewerDeck.add(ViewerSlot(id: "v1", title: "v1", store: variationStore))
+        controller.update(
+            document: store.runtimeDocument, restartToken: store.restartToken,
+            shown: false, slots: store.viewerDeck.slots, docked: false, dockVisible: false,
+            showsDeviceFrame: true, showsDynamicIsland: true
+        )
+        controller.rowView.frame = NSRect(x: 0, y: 0, width: 760, height: 720)
+        controller.rowView.layoutSubtreeIfNeeded()
+        controller.setTiltMode(true)
+        let documentCell = controller.deckView.allCells[0]
+        let variation = controller.deckView.allCells[1]
+        #expect(variation.frameKind == .none)
+        // Centred by a double-click: still the angle the siblings share.
+        controller.deckView.setOrientation(DeviceOrientation3D(pitch: 4, yaw: 12))
+
+        variationStore.setDevice(.iPhone18Pro)
+        await until { variation.frameKind == .iPhone18Pro }
+        #expect(variation.frameKind == .iPhone18Pro)
+        #expect(variation.orientation == documentCell.orientation)
+
+        // Losing the frame puts it straight, lets its chassis go and squares its screen.
+        variationStore.setDevice(.macBookPro)
+        await until { variation.frameKind == .none }
+        #expect(variation.frameKind == .none)
+        #expect(variation.orientation.isIdentity)
+        #expect(!variation.holdsPhoneSurface)
+        #expect(variation.viewer.screenCornerRadius == 0)
+    }
+
+    @Test func anglesStayWithinATurnAndSpringTheShortWay() {
+        // Huge angles wrap instead of becoming infinite Floats and NaN geometry.
+        let huge = DeviceOrientation3D(pitch: 0, yaw: 1e300)
+        #expect(huge.yaw.isFinite && abs(huge.yaw) <= 180)
+        let projection = PhoneFrameProjection(stageSize: CGSize(width: 400, height: 800), orientation: huge)
+        #expect(projection.scale.isFinite && projection.scale > 0)
+        #expect(DeviceOrientation3D(yaw: 300).yaw == -60)
+        #expect(DeviceOrientation3D(yaw: -540).yaw == 180)
+        // From 170° to -170° is 20°, not 340°.
+        #expect(DeviceOrientation3D.nearest(170, to: -170) == -190)
+        #expect(DeviceOrientation3D.nearest(-60, to: 0) == -60)
     }
 }

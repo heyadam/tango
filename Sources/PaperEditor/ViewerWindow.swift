@@ -64,6 +64,8 @@ final class ViewerPanelController: NSObject, NSWindowDelegate {
     var viewerPanel: NSPanel { panel }
     var deckView: ViewerDeckView { deck }
     var rowView: ViewerRowView { row }
+    /// The floating window's frame (for tests).
+    var panelFrame: NSRect { panel.frame }
     var isDockedInWindow: Bool { isDocked }
 
     private static let autosaveName = "TangoViewer"
@@ -174,13 +176,18 @@ final class ViewerPanelController: NSObject, NSWindowDelegate {
         viewer.update(document: document, restartToken: restartToken)
         viewer.highlightedLayers = highlight
         wantsTools = tools
+        // The width before the frame turns on or off: the window keeps it, and its height
+        // follows the new shape (turning the setting re-frames the cells before this looks).
+        let keptWidth = deck.documentCellWidth
+        let shapeBefore = deck.documentShape
         deck.showsDeviceFrame = showsDeviceFrame
         deck.showsDynamicIsland = showsDynamicIsland
-        let frameChanged = deck.updateDocumentFrame(document: store.fullDocument, scope: store.scope)
+        deck.updateDocumentFrame(document: store.fullDocument, scope: store.scope)
+        let frameChanged = deck.documentShape != shapeBefore
         let size = document.screen.value(.size).sizeValue
         if (size != artboardSize && size.width > 0 && size.height > 0) || frameChanged {
             if size.width > 0, size.height > 0 { artboardSize = size }
-            applyAspect(resize: true)
+            applyAspect(resize: true, width: keptWidth)
         }
         let templateCorner = (!store.fullDocument.resizable && store.scope == nil)
             ? CGFloat(DeviceTemplate.matching(artboardSize)?.cornerRadius ?? 0)
@@ -603,8 +610,11 @@ final class ViewerPanelController: NSObject, NSWindowDelegate {
 
     /// The document's screen changed shape. The window keeps the screen's proportions, so
     /// the prototype always fills it: alone it keeps its width, in a row its height.
-    private func applyAspect(resize: Bool) {
-        let width = deck.documentViewer.frame.width > 0 ? deck.documentViewer.frame.width : 300
+    private func applyAspect(resize: Bool, width keptWidth: CGFloat? = nil) {
+        // The cell's width, not its Viewer's: framed, the Viewer is only the screen inside the
+        // phone, and taking its width would shrink the window each time the frame turns on or off.
+        let current = keptWidth ?? deck.documentCellWidth
+        let width = current > 0 ? current : 300
         deck.documentShape = artboardSize.width / artboardSize.height
         if isDocked {
             row.needsLayout = true

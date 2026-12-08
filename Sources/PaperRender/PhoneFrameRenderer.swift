@@ -16,7 +16,6 @@ final class PhoneFrameRendering {
     static let functions = [
         "phone_vertex",
         "phone_fragment",
-        "phone_depth_vertex",
         "phone_glass_sheen_fragment",
     ]
 
@@ -50,14 +49,12 @@ final class PhoneFrameRendering {
 
     let compiler: ShaderCompiler
     let chassisPipeline: MTLRenderPipelineState
-    let depthOnlyPipeline: MTLRenderPipelineState
     let glassSheenPipeline: MTLRenderPipelineState
 
     let depthWrite: MTLDepthStencilState
     let depthTestOnly: MTLDepthStencilState
 
     let chassis: MeshBuffers
-    let screenDepthMask: MeshBuffers
     let dynamicIsland: MeshBuffers
     let glassSheen: MeshBuffers
 
@@ -84,15 +81,12 @@ final class PhoneFrameRendering {
         vertexDesc.attributes[3].offset = MemoryLayout<PhoneVertex>.offset(of: \.material) ?? 40
         vertexDesc.layouts[0].stride = MemoryLayout<PhoneVertex>.stride
 
-        func makePipeline(vertex: String, fragment: String?, blending: Bool, writeColor: Bool = true) throws -> MTLRenderPipelineState {
+        func makePipeline(vertex: String, fragment: String, blending: Bool) throws -> MTLRenderPipelineState {
             let desc = MTLRenderPipelineDescriptor()
             desc.vertexFunction = try SceneRendering.function(vertex, in: library)
-            if let fragment {
-                desc.fragmentFunction = try SceneRendering.function(fragment, in: library)
-            }
+            desc.fragmentFunction = try SceneRendering.function(fragment, in: library)
             let att = desc.colorAttachments[0]!
             att.pixelFormat = .bgra8Unorm
-            att.writeMask = writeColor ? .all : []
             if blending {
                 att.isBlendingEnabled = true
                 att.sourceRGBBlendFactor = .one
@@ -108,7 +102,6 @@ final class PhoneFrameRendering {
 
         do {
             chassisPipeline = try makePipeline(vertex: "phone_vertex", fragment: "phone_fragment", blending: false)
-            depthOnlyPipeline = try makePipeline(vertex: "phone_depth_vertex", fragment: nil, blending: false, writeColor: false)
             glassSheenPipeline = try makePipeline(vertex: "phone_vertex", fragment: "phone_glass_sheen_fragment", blending: true)
         } catch {
             assertionFailure("The phone frame pipelines could not be made: \(error)")
@@ -127,7 +120,6 @@ final class PhoneFrameRendering {
         guard let depthWrite = device.makeDepthStencilState(descriptor: writeDesc),
               let depthTestOnly = device.makeDepthStencilState(descriptor: testDesc),
               let chassis = MeshBuffers(mesh.chassis, device: device),
-              let screenDepthMask = MeshBuffers(mesh.screenDepthMask, device: device),
               let dynamicIsland = MeshBuffers(mesh.dynamicIsland, device: device),
               let glassSheen = MeshBuffers(mesh.glassSheen, device: device) else {
             return nil
@@ -136,7 +128,6 @@ final class PhoneFrameRendering {
         self.depthWrite = depthWrite
         self.depthTestOnly = depthTestOnly
         self.chassis = chassis
-        self.screenDepthMask = screenDepthMask
         self.dynamicIsland = dynamicIsland
         self.glassSheen = glassSheen
     }
@@ -147,23 +138,28 @@ final class PhoneFrameRendering {
 /// Renders into two `IOSurface`-backed `CALayer`s:
 /// - `backLayer` (mounted behind `ViewerView`): the full 3D PBR chassis (including
 ///   brushed titanium rails, side buttons, black bezel, bottom ports, and rear Pro camera plateau).
-/// - `frontLayer` (mounted above `ViewerView`, non-interactive): depth-tested front rim overhangs +
-///   Dynamic Island pill + front TrueDepth optics + tilt-reactive cover-glass Fresnel sheen.
+/// - `frontLayer` (mounted above `ViewerView`, non-interactive): the Dynamic Island pill with the
+///   front TrueDepth optics, and the tilt-reactive cover-glass Fresnel sheen.
 ///
-/// Because both layers display `IOSurface`s, Core Animation composites them at 0% idle GPU cost and
-/// `CALayer.render(in:)` / `NSView.cacheDisplay` capture them automatically without special cases.
+/// Every draw is synchronous, so it lands in the same `CATransaction` as the screen's
+/// `CATransform3D`, and two surfaces a layer are enough: one shown, one drawn into. The front
+/// surfaces are made only once something is drawn in front. The 4× MSAA targets are memoryless on
+/// Apple GPUs: they are resolved into the surfaces and never stored. Core Animation composites
+/// the surfaces at no idle GPU cost; a picture of the cell (`ViewerDeckPicture`) draws the two
+/// layers itself, since `cacheDisplay` leaves IOSurface contents out.
 public final class PhoneFrameSurface {
     /// Mounted behind `ViewerView`.
     public let backLayer = CALayer()
     /// Mounted above `ViewerView` (mouse pass-through).
     public let frontLayer = CALayer()
 
+    /// Surfaces a layer: the one shown and the one drawn into.
+    static let surfaceCount = 2
+
     private let rendering: PhoneFrameRendering
     private var backOutputs: [SurfaceRing.Output] = []
     private var frontOutputs: [SurfaceRing.Output] = []
     private var ringTurn = 0
-    private var inFlight: (buffer: MTLCommandBuffer, index: Int, showsFront: Bool)?
-    private var submissions = 0
     private var msaaColor: MTLTexture?
     private var msaaDepth: MTLTexture?
     private var pixels = (width: 0, height: 0)
@@ -180,6 +176,9 @@ public final class PhoneFrameSurface {
 
     public static var isAvailable: Bool { PhoneFrameRendering.shared != nil }
 
+    /// How many IOSurfaces it holds now (for tests: the front ones come only when needed).
+    public var surfaceCount: Int { backOutputs.count + frontOutputs.count }
+
     public init?() {
         guard let rendering = PhoneFrameRendering.shared else { return nil }
         self.rendering = rendering
@@ -190,27 +189,22 @@ public final class PhoneFrameSurface {
         }
     }
 
-    /// Draws the 3D iPhone 18 Pro chassis into `backLayer` and `frontLayer` when anything changed.
-    /// Pass `synchronous: true` during interactive 3D rotation or snapshots so the IOSurface updates
-    /// atomically in the same `CATransaction` as `ViewerView`'s `CATransform3D` (zero frame slip).
+    /// Draws the 3D iPhone 18 Pro chassis into `backLayer` and `frontLayer` when anything changed,
+    /// waiting for the GPU so the new pictures show in the caller's `CATransaction`, with the
+    /// screen's transform.
     public func draw(
         size: CGSize,
         scale: CGFloat,
         orientation: DeviceOrientation3D,
         finish: PhoneFrameFinish,
-        showsDynamicIsland: Bool,
-        synchronous: Bool = true
+        showsDynamicIsland: Bool
     ) {
         let clampedScale = min(max(scale.isFinite ? scale : 2, 0.5), 4)
         let rawW = size.width.isFinite ? min(max((size.width * clampedScale).rounded(.up), 0), 4096) : 0
         let rawH = size.height.isFinite ? min(max((size.height * clampedScale).rounded(.up), 0), 4096) : 0
-        let w = Int(rawW), h = Int(rawH)
+        let w = Int(rawW), h = Int(rawH)  // finite and clamped above
         guard w >= 2, h >= 2 else {
-            settle()
-            backLayer.contents = nil
-            frontLayer.contents = nil
-            frontLayer.isHidden = true
-            lastDrawn = nil
+            release()
             return
         }
 
@@ -222,44 +216,44 @@ public final class PhoneFrameSurface {
             finish: finish,
             showsDynamicIsland: showsDynamicIsland
         )
-        if stamp == lastDrawn {
-            if synchronous { settle() }
-            return
-        }
+        if stamp == lastDrawn { return }
 
-        guard resize(width: w, height: h),
+        let projection = PhoneFrameProjection(stageSize: size, orientation: orientation)
+        // Pass 2 only when front-facing AND the Dynamic Island or the tilt sheen shows.
+        let showsFront = projection.isFrontFacing && (showsDynamicIsland || orientation.tiltAmount > 0.001)
+
+        guard resize(width: w, height: h, front: showsFront),
               let msaaColor, let msaaDepth,
-              backOutputs.count == SurfaceRing.count, frontOutputs.count == SurfaceRing.count,
+              backOutputs.count == Self.surfaceCount,
+              !showsFront || frontOutputs.count == Self.surfaceCount,
               let buffer = rendering.compiler.queue.makeCommandBuffer() else {
             return
         }
 
-        settle()
-        ringTurn = (ringTurn + 1) % SurfaceRing.count
+        ringTurn = (ringTurn + 1) % Self.surfaceCount
         let slotIndex = ringTurn
         let backOut = backOutputs[slotIndex]
-
-        let projection = PhoneFrameProjection(stageSize: size, orientation: orientation)
         var uniforms = makeUniforms(projection: projection, finish: finish)
 
-        // Pass 1: Back layer (full 3D PBR phone chassis).
-        let backPass = MTLRenderPassDescriptor()
-        backPass.colorAttachments[0].texture = msaaColor
-        backPass.colorAttachments[0].resolveTexture = backOut.texture
-        backPass.colorAttachments[0].loadAction = .clear
-        backPass.colorAttachments[0].storeAction = .multisampleResolve
-        backPass.colorAttachments[0].clearColor = MTLClearColor(red: 0, green: 0, blue: 0, alpha: 0)
-        backPass.depthAttachment.texture = msaaDepth
-        backPass.depthAttachment.loadAction = .clear
-        backPass.depthAttachment.storeAction = .dontCare
-        backPass.depthAttachment.clearDepth = 1.0
+        func pass(into output: MTLTexture) -> MTLRenderPassDescriptor {
+            let pass = MTLRenderPassDescriptor()
+            pass.colorAttachments[0].texture = msaaColor
+            pass.colorAttachments[0].resolveTexture = output
+            pass.colorAttachments[0].loadAction = .clear
+            pass.colorAttachments[0].storeAction = .multisampleResolve
+            pass.colorAttachments[0].clearColor = MTLClearColor(red: 0, green: 0, blue: 0, alpha: 0)
+            pass.depthAttachment.texture = msaaDepth
+            pass.depthAttachment.loadAction = .clear
+            pass.depthAttachment.storeAction = .dontCare
+            pass.depthAttachment.clearDepth = 1.0
+            return pass
+        }
 
-        if let enc = buffer.makeRenderCommandEncoder(descriptor: backPass) {
+        // Pass 1: Back layer (full 3D PBR phone chassis).
+        if let enc = buffer.makeRenderCommandEncoder(descriptor: pass(into: backOut.texture)) {
             enc.setFrontFacing(.counterClockwise)
             enc.setVertexBytes(&uniforms, length: MemoryLayout<PhoneFrameRendering.Uniforms>.stride, index: 1)
             enc.setFragmentBytes(&uniforms, length: MemoryLayout<PhoneFrameRendering.Uniforms>.stride, index: 1)
-
-            // Complete watertight 3D iPhone 18 Pro chassis.
             enc.setRenderPipelineState(rendering.chassisPipeline)
             enc.setDepthStencilState(rendering.depthWrite)
             enc.setCullMode(.back)
@@ -267,88 +261,60 @@ public final class PhoneFrameSurface {
             enc.endEncoding()
         }
 
-        // Pass 2: Front overlay (only when front-facing AND Dynamic Island or tilt sheen is active).
-        // Never redraws the outer chassis silhouette so there is zero MSAA double-coverage halo.
-        let showsFront = projection.isFrontFacing && (showsDynamicIsland || orientation.tiltAmount > 0.001)
-        if showsFront {
-            let frontOut = frontOutputs[slotIndex]
-            let frontPass = MTLRenderPassDescriptor()
-            frontPass.colorAttachments[0].texture = msaaColor
-            frontPass.colorAttachments[0].resolveTexture = frontOut.texture
-            frontPass.colorAttachments[0].loadAction = .clear
-            frontPass.colorAttachments[0].storeAction = .multisampleResolve
-            frontPass.colorAttachments[0].clearColor = MTLClearColor(red: 0, green: 0, blue: 0, alpha: 0)
-            frontPass.depthAttachment.texture = msaaDepth
-            frontPass.depthAttachment.loadAction = .clear
-            frontPass.depthAttachment.storeAction = .dontCare
-            frontPass.depthAttachment.clearDepth = 1.0
+        // Pass 2: Front overlay. It never redraws the chassis silhouette, so there is no MSAA
+        // double-coverage halo; both parts lie in front of the screen (z ≥ 1.05), so nothing
+        // there needs the screen's depth.
+        if showsFront, let enc = buffer.makeRenderCommandEncoder(descriptor: pass(into: frontOutputs[slotIndex].texture)) {
+            enc.setFrontFacing(.counterClockwise)
+            enc.setVertexBytes(&uniforms, length: MemoryLayout<PhoneFrameRendering.Uniforms>.stride, index: 1)
+            enc.setFragmentBytes(&uniforms, length: MemoryLayout<PhoneFrameRendering.Uniforms>.stride, index: 1)
 
-            if let enc = buffer.makeRenderCommandEncoder(descriptor: frontPass) {
-                enc.setFrontFacing(.counterClockwise)
-                enc.setVertexBytes(&uniforms, length: MemoryLayout<PhoneFrameRendering.Uniforms>.stride, index: 1)
-                enc.setFragmentBytes(&uniforms, length: MemoryLayout<PhoneFrameRendering.Uniforms>.stride, index: 1)
-
-                // 2a. Seed depth buffer with the active OLED screen plane at z = 0 (color write off).
-                enc.setRenderPipelineState(rendering.depthOnlyPipeline)
+            // 2a. Dynamic Island pill + front TrueDepth lens at z = +1.05.
+            if showsDynamicIsland {
+                enc.setRenderPipelineState(rendering.chassisPipeline)
                 enc.setDepthStencilState(rendering.depthWrite)
-                enc.setCullMode(.none)
-                draw(rendering.screenDepthMask, with: enc)
-
-                // 2b. Dynamic Island pill + front TrueDepth lens at z = +1.05.
-                if showsDynamicIsland {
-                    enc.setRenderPipelineState(rendering.chassisPipeline)
-                    enc.setDepthStencilState(rendering.depthWrite)
-                    enc.setCullMode(.back)
-                    draw(rendering.dynamicIsland, with: enc)
-                }
-
-                // 2c. Subtle tilt-reactive cover-glass Fresnel sheen (0 at straight-on 0°).
-                if orientation.tiltAmount > 0.001 {
-                    enc.setRenderPipelineState(rendering.glassSheenPipeline)
-                    enc.setDepthStencilState(rendering.depthTestOnly)
-                    enc.setCullMode(.back)
-                    draw(rendering.glassSheen, with: enc)
-                }
-                enc.endEncoding()
+                enc.setCullMode(.back)
+                draw(rendering.dynamicIsland, with: enc)
             }
+
+            // 2b. Subtle tilt-reactive cover-glass Fresnel sheen (0 at straight-on 0°).
+            if orientation.tiltAmount > 0.001 {
+                enc.setRenderPipelineState(rendering.glassSheenPipeline)
+                enc.setDepthStencilState(rendering.depthTestOnly)
+                enc.setCullMode(.back)
+                draw(rendering.glassSheen, with: enc)
+            }
+            enc.endEncoding()
         }
 
-        submissions &+= 1
-        let submission = submissions
-        if synchronous {
-            ShaderCompiler.submit(buffer, synchronous: true)
-            present(index: slotIndex, showsFront: showsFront)
-        } else {
-            inFlight = (buffer, slotIndex, showsFront)
-            buffer.addCompletedHandler { [weak self] _ in
-                DispatchQueue.main.async {
-                    MainActor.assumeIsolated {
-                        guard let self, self.submissions == submission, let pending = self.inFlight,
-                              pending.index == slotIndex else { return }
-                        self.inFlight = nil
-                        self.present(index: slotIndex, showsFront: pending.showsFront)
-                    }
-                }
-            }
-            ShaderCompiler.submit(buffer, synchronous: false)
-        }
+        ShaderCompiler.submit(buffer, synchronous: true)
+        present(index: slotIndex, showsFront: showsFront)
         lastDrawn = stamp
     }
 
-    /// Waits for any in-flight GPU work to finish before a snapshot or `cacheDisplay`.
-    public func settle() {
-        guard let pending = inFlight else { return }
-        inFlight = nil
-        pending.buffer.waitUntilCompleted()
-        present(index: pending.index, showsFront: pending.showsFront)
+    /// Lets go of every surface and texture, and shows nothing: the frame is off.
+    public func release() {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        backLayer.contents = nil
+        frontLayer.contents = nil
+        frontLayer.isHidden = true
+        CATransaction.commit()
+        backOutputs = []
+        frontOutputs = []
+        msaaColor = nil
+        msaaDepth = nil
+        pixels = (0, 0)
+        ringTurn = 0
+        lastDrawn = nil
     }
 
     private func present(index: Int, showsFront: Bool) {
-        guard backOutputs.indices.contains(index), frontOutputs.indices.contains(index) else { return }
+        guard backOutputs.indices.contains(index) else { return }
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         backLayer.contents = backOutputs[index].surface
-        if showsFront {
+        if showsFront, frontOutputs.indices.contains(index) {
             frontLayer.contents = frontOutputs[index].surface
             frontLayer.isHidden = false
         } else {
@@ -365,7 +331,7 @@ public final class PhoneFrameSurface {
         finish: PhoneFrameFinish = .blackTitanium,
         showsDynamicIsland: Bool = true
     ) -> CGImage? {
-        draw(size: size, scale: scale, orientation: orientation, finish: finish, showsDynamicIsland: showsDynamicIsland, synchronous: true)
+        draw(size: size, scale: scale, orientation: orientation, finish: finish, showsDynamicIsland: showsDynamicIsland)
         let w = pixels.width, h = pixels.height
         guard w >= 2, h >= 2,
               let ctx = CGContext(
@@ -413,43 +379,52 @@ public final class PhoneFrameSurface {
         )
     }
 
-    private func resize(width: Int, height: Int) -> Bool {
-        if pixels == (width, height), backOutputs.count == SurfaceRing.count, frontOutputs.count == SurfaceRing.count { return true }
+    /// Makes the surfaces and targets for `width` × `height` pixels when they are not that size,
+    /// and the front surfaces the first time `front` asks for them.
+    private func resize(width: Int, height: Int, front: Bool) -> Bool {
         let device = rendering.compiler.device
-        var newBack: [SurfaceRing.Output] = []
-        var newFront: [SurfaceRing.Output] = []
-        for _ in 0..<SurfaceRing.count {
-            guard let b = ShaderCompiler.makeOutput(width: width, height: height, device: device),
-                  let f = ShaderCompiler.makeOutput(width: width, height: height, device: device) else {
+        func outputs() -> [SurfaceRing.Output]? {
+            var made: [SurfaceRing.Output] = []
+            for _ in 0..<Self.surfaceCount {
+                guard let output = ShaderCompiler.makeOutput(width: width, height: height, device: device) else { return nil }
+                made.append(output)
+            }
+            return made
+        }
+        if pixels != (width, height) || backOutputs.count != Self.surfaceCount || msaaColor == nil {
+            // Apple GPUs keep a memoryless target on chip: the samples are resolved into the
+            // surface and never stored, so the 4× targets cost no memory.
+            let storage: MTLStorageMode = device.supportsFamily(.apple1) ? .memoryless : .private
+            let colorDesc = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm, width: width, height: height, mipmapped: false)
+            colorDesc.textureType = .type2DMultisample
+            colorDesc.sampleCount = PhoneFrameRendering.samples
+            colorDesc.usage = .renderTarget
+            colorDesc.storageMode = storage
+
+            let depthDesc = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .depth32Float, width: width, height: height, mipmapped: false)
+            depthDesc.textureType = .type2DMultisample
+            depthDesc.sampleCount = PhoneFrameRendering.samples
+            depthDesc.usage = .renderTarget
+            depthDesc.storageMode = storage
+
+            guard let back = outputs(),
+                  let colorTex = device.makeTexture(descriptor: colorDesc),
+                  let depthTex = device.makeTexture(descriptor: depthDesc) else {
                 return false
             }
-            newBack.append(b)
-            newFront.append(f)
+            backOutputs = back
+            // The front surfaces were the old size: made again when next needed.
+            frontOutputs = []
+            ringTurn = 0
+            msaaColor = colorTex
+            msaaDepth = depthTex
+            pixels = (width, height)
+            lastDrawn = nil
         }
-        let colorDesc = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm, width: width, height: height, mipmapped: false)
-        colorDesc.textureType = .type2DMultisample
-        colorDesc.sampleCount = PhoneFrameRendering.samples
-        colorDesc.usage = .renderTarget
-        colorDesc.storageMode = .private
-
-        let depthDesc = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .depth32Float, width: width, height: height, mipmapped: false)
-        depthDesc.textureType = .type2DMultisample
-        depthDesc.sampleCount = PhoneFrameRendering.samples
-        depthDesc.usage = .renderTarget
-        depthDesc.storageMode = .private
-
-        guard let colorTex = device.makeTexture(descriptor: colorDesc),
-              let depthTex = device.makeTexture(descriptor: depthDesc) else {
-            return false
+        if front, frontOutputs.count != Self.surfaceCount {
+            guard let made = outputs() else { return false }
+            frontOutputs = made
         }
-        settle()
-        backOutputs = newBack
-        frontOutputs = newFront
-        ringTurn = 0
-        msaaColor = colorTex
-        msaaDepth = depthTex
-        pixels = (width, height)
-        lastDrawn = nil
         return true
     }
 }

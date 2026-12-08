@@ -1279,7 +1279,7 @@ public final class ViewerView: NSView {
     /// Whether a click right now picks a view to reference in the assistant instead of touching
     /// the prototype: pick mode toggled in Agent mode, Command-Click in Agent mode, or
     /// Option-Command-Click in either mode.
-    private func isPickingView(modifiers: NSEvent.ModifierFlags = NSEvent.modifierFlags) -> Bool {
+    func isPickingView(modifiers: NSEvent.ModifierFlags = NSEvent.modifierFlags) -> Bool {
         if store.isPickingViewerView { return true }
         if modifiers.contains([.option, .command]) { return true }
         return store.viewMode == .agent && modifiers.contains(.command)
@@ -1304,6 +1304,8 @@ public final class ViewerView: NSView {
             NSCursor.crosshair.set()
             return
         }
+        // In 3D mode the cell's open hand is the cursor over the phone.
+        if isTiltInspecting, !isTouching { return }
         (isTouching ? Self.pressedTouchCursor : Self.touchCursor).set()
     }
 
@@ -1322,6 +1324,7 @@ public final class ViewerView: NSView {
     }
 
     public override func resetCursorRects() {
+        if isTiltInspecting, !isTouching, !isPickingView() { return }
         let cursor = (!isTouching && isPickingView()) ? NSCursor.crosshair : (isTouching ? Self.pressedTouchCursor : Self.touchCursor)
         addCursorRect(bounds, cursor: cursor)
     }
@@ -1331,15 +1334,39 @@ public final class ViewerView: NSView {
     /// keeps touches and view picking pixel-accurate at any 3D angle.
     var screenPointFromWindow: ((NSPoint) -> CGPoint?)?
 
-    private func viewLocation(for event: NSEvent) -> CGPoint {
-        if let mapped = screenPointFromWindow?(event.locationInWindow) { return mapped }
+    /// Set by a framed `ViewerDeckCell` in 3D mode, where a drag turns the phone: the Viewer
+    /// shows no touch cursor and sends no hover, unless a view is being picked.
+    var isTiltInspecting = false {
+        didSet {
+            guard isTiltInspecting != oldValue else { return }
+            window?.invalidateCursorRects(for: self)
+        }
+    }
+
+    /// Where `event` is on the screen, or nil where a tilted screen has no point under it (it
+    /// faces away, or the ray runs along it).
+    func screenLocation(for event: NSEvent) -> CGPoint? {
+        if let screenPointFromWindow { return screenPointFromWindow(event.locationInWindow) }
         return convert(event.locationInWindow, from: nil)
+    }
+
+    /// Where `event` is on the screen; a drag that leaves a tilted screen goes on from where
+    /// the flat screen would have it.
+    func viewLocation(for event: NSEvent) -> CGPoint {
+        screenLocation(for: event) ?? convert(event.locationInWindow, from: nil)
     }
 
     public override func cursorUpdate(with event: NSEvent) { showTouchCursor(modifiers: event.modifierFlags) }
     public override func mouseEntered(with event: NSEvent) { showTouchCursor(modifiers: event.modifierFlags) }
     public override func mouseMoved(with event: NSEvent) {
-        let location = viewLocation(for: event)
+        let picking = isPickingView(modifiers: event.modifierFlags)
+        // Over a screen that faces away, or in 3D mode, there is nothing to hover.
+        guard let location = screenLocation(for: event), !isTiltInspecting || picking else {
+            hoveredPickLayer = nil
+            pointer = nil
+            hover(nil)
+            return
+        }
         showTouchCursor(modifiers: event.modifierFlags)
         let point = artboardPoint(view: location)
         if !isTouching, isPickingView(modifiers: event.modifierFlags) {
@@ -1396,7 +1423,7 @@ public final class ViewerView: NSView {
     /// Where the second finger is, in view coordinates, while it is showing.
     var secondFingerPosition: CGPoint? { secondFinger.isHidden ? nil : secondFinger.position }
 
-    private func artboardPoint(view point: CGPoint) -> Point2 {
+    func artboardPoint(view point: CGPoint) -> Point2 {
         Point2(x: (point.x - origin.x) / scale, y: (bounds.height - point.y - origin.y) / scale)
     }
 
