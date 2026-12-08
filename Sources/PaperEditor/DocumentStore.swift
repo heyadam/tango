@@ -185,6 +185,20 @@ public final class DocumentStore {
         didSet { syncRuntimeScope() }
     }
 
+    struct PatchLocation: Hashable {
+        let component: ComponentID?
+        let level: LayerID?
+    }
+
+    struct PatchViewport {
+        let center: CGPoint
+        let zoom: CGFloat
+    }
+
+    var patchLocation: PatchLocation { PatchLocation(component: scope, level: openView) }
+    @ObservationIgnored var patchViewports: [PatchLocation: PatchViewport] = [:]
+    @ObservationIgnored private var componentNavigation: [ComponentID?: (level: LayerID?, selection: Set<NodeID>)] = [:]
+
     /// The component whose inside is being edited, if any.
     public var scope: ComponentID? { scopePath.last }
 
@@ -274,7 +288,7 @@ public final class DocumentStore {
         // What is selected stays selected if it is still in sight.
         let shown = Set(levelGraph.nodes.map(\.id))
         if !selectedNodes.isSubset(of: shown) { selectedNodes.formIntersection(shown) }
-        fitRequest += 1
+        patchFocusIsLatest = false
     }
 
     /// Goes back out to the view the open one is in.
@@ -801,35 +815,30 @@ public final class DocumentStore {
 
     /// Starts editing the inside of a component.
     public func enterComponent(_ id: ComponentID) {
-        guard fullDocument.component(id) != nil, !scopePath.contains(id) else { return }
-        selectedLayers = []
-        selectedNodes = []
-        openView = nil
-        scopePath.append(id)
-        fitRequest += 1
+        guard !scopePath.contains(id) else { return }
+        showScope(scopePath + [id])
     }
 
-    /// Edits inside exactly these components, outermost first (empty: the document itself), as
-    /// entering and leaving them one at a time would. Ignored when one of them is gone.
+    /// Remembers the level and selection of the definition being left. Different instances
+    /// edit the same definition, so they share its last place in this document session.
     public func showScope(_ path: [ComponentID]) {
         guard path != scopePath, Set(path).count == path.count,
               path.allSatisfy({ fullDocument.component($0) != nil })
         else { return }
-        selectedLayers = []
-        selectedNodes = []
-        openView = nil
+        componentNavigation[scope] = (openView, selectedNodes)
         scopePath = path
-        fitRequest += 1
+        let saved = componentNavigation[scope]
+        let container = document.container(saved?.level)
+        openView = container.id == document.screen.id ? nil : container.id
+        selectedNodes = saved?.selection.intersection(levelGraph.nodes.map(\.id)) ?? []
+        revealNode = nil
+        patchFocusIsLatest = false
     }
 
     /// Goes back out one level.
     public func exitComponent() {
         guard !scopePath.isEmpty else { return }
-        selectedLayers = []
-        selectedNodes = []
-        openView = nil
-        scopePath.removeLast()
-        fitRequest += 1
+        showScope(Array(scopePath.dropLast()))
     }
 
     /// Runs `change` on what is being edited and returns the whole document that results.
@@ -1178,7 +1187,10 @@ public final class DocumentStore {
             libraryRequest += 1
         }
     }
-    public func requestFitPatches() { fitRequest += 1 }
+    public func requestFitPatches() {
+        patchViewports[patchLocation] = nil
+        fitRequest += 1
+    }
 
     /// Patch > Show All Patches: the whole graph in view. In Agent mode the graph is in the
     /// summoned pane, which this opens on Patches first. A graph made afresh takes a fit asked

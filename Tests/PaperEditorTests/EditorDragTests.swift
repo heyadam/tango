@@ -11,6 +11,60 @@ import PaperModel
 /// they hold on to is let go of. Each of these must leave the document, and what is drawn,
 /// exactly as doing all the work every time did.
 @Suite struct EditorDragTests {
+    @Test func componentNavigationCentersOnceAndRestoresBothGraphs() throws {
+        let store = DocumentStore()
+        let parent = store.addView(.view)
+        store.open(parent)
+        let button = ComponentLibrary.iOS("Button")
+        store.insertComponent(button)
+        let rootSelection = store.selectedNodes
+        let editor = PatchEditorView(store: store)
+        editor.frame = CGRect(x: 0, y: 0, width: 640, height: 480)
+        func update() {
+            editor.update(graph: store.levelGraph, selection: store.selectedNodes, reveal: store.revealNode)
+        }
+        let parentPan = CGPoint(x: 183, y: -71)
+        editor.panOffset = parentPan
+        store.enterComponent(button.id)
+        update()
+        editor.rememberViewport()
+        let first = try #require(store.patchViewports[store.patchLocation])
+        let frames = store.levelGraph.nodes.compactMap { editor.layoutFrame(of: $0.id) }
+        let content = frames.reduce(CGRect.null) { $0.union($1) }
+        #expect(abs(first.center.x - content.midX) < 1)
+        #expect(abs(first.center.y - content.midY) < 1)
+
+        let node = try #require(store.levelGraph.nodes.first)
+        store.selectedNodes = [node.id]
+        let wheel = try #require(CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1,
+            wheel1: 30, wheel2: 0, wheel3: 0))
+        wheel.flags = .maskCommand
+        editor.scrollWheel(with: try #require(NSEvent(cgEvent: wheel)))
+        let componentPan = CGPoint(x: -73, y: 219)
+        editor.panOffset = componentPan
+        editor.rememberViewport()
+        let savedZoom = store.patchViewports[store.patchLocation]?.zoom
+        #expect(savedZoom != first.zoom)
+        store.exitComponent()
+        update()
+        #expect(store.openView == parent)
+        #expect(store.selectedNodes == rootSelection)
+        #expect(abs(editor.panOffset.x - parentPan.x) < 0.001)
+        #expect(abs(editor.panOffset.y - parentPan.y) < 0.001)
+
+        store.enterComponent(button.id)
+        update()
+        editor.layout()
+        #expect(store.selectedNodes == [node.id])
+        #expect(abs(editor.panOffset.x - componentPan.x) < 0.001)
+        #expect(abs(editor.panOffset.y - componentPan.y) < 0.001)
+        editor.rememberViewport()
+        #expect(store.patchViewports[store.patchLocation]?.zoom == savedZoom)
+        let reopened = PatchEditorView(store: store)
+        reopened.frame = editor.frame
+        #expect(reopened.panOffset == editor.panOffset)
+    }
+
     /// A small random number source, so a failure names its seed.
     struct Dice {
         var state: UInt64

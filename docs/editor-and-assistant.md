@@ -63,6 +63,8 @@ _Part of the guidance for coding agents: [AGENTS.md](../AGENTS.md) has the build
 
 ### The patch graph
 
+The first visit to a component centers its patch graph. During the document session, each graph level remembers its pan and zoom, and each component remembers its open level and selected patches. Done returns to the parent where it was left (spec 7.3).
+
 - **The patch graph sits on a 12-point grid** (`PatchGrid` in `PaperModel`, which also holds the patch metrics so `normalize` can find room for a new view's patch).
   - Every `PatchLayout` measure that places a patch, a row or a port (width, title, subtitle, row height, padding) is a whole number of units, so a patch on the grid has its ports on the grid and aligned ports give straight cables.
   - Inputs run down the left edge and outputs down the right, sharing rows, so a patch is as tall as its longer side. Measures inside a row (value columns, corner and port radii) are free.
