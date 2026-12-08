@@ -18,8 +18,6 @@ final class PhoneFrameRendering {
         "phone_fragment",
         "phone_depth_vertex",
         "phone_glass_sheen_fragment",
-        "phone_shadow_vertex",
-        "phone_shadow_fragment",
     ]
 
     /// Must match `PhoneUniforms` in `Shaders/PhoneFrame.metal`.
@@ -29,8 +27,6 @@ final class PhoneFrameRendering {
         var viewProjection = matrix_identity_float4x4
         var camera = SIMD4<Float>(repeating: 0)
         var finish = SIMD4<Float>(repeating: 0)
-        var stage = SIMD4<Float>(repeating: 0)
-        var shadowParams = SIMD4<Float>(repeating: 0)
     }
 
     struct MeshBuffers {
@@ -56,17 +52,14 @@ final class PhoneFrameRendering {
     let chassisPipeline: MTLRenderPipelineState
     let depthOnlyPipeline: MTLRenderPipelineState
     let glassSheenPipeline: MTLRenderPipelineState
-    let shadowPipeline: MTLRenderPipelineState
 
     let depthWrite: MTLDepthStencilState
     let depthTestOnly: MTLDepthStencilState
-    let depthIgnored: MTLDepthStencilState
 
     let chassis: MeshBuffers
     let screenDepthMask: MeshBuffers
     let dynamicIsland: MeshBuffers
     let glassSheen: MeshBuffers
-    let shadowQuad: MeshBuffers
 
     init?(compiler: ShaderCompiler) {
         self.compiler = compiler
@@ -117,7 +110,6 @@ final class PhoneFrameRendering {
             chassisPipeline = try makePipeline(vertex: "phone_vertex", fragment: "phone_fragment", blending: false)
             depthOnlyPipeline = try makePipeline(vertex: "phone_depth_vertex", fragment: nil, blending: false, writeColor: false)
             glassSheenPipeline = try makePipeline(vertex: "phone_vertex", fragment: "phone_glass_sheen_fragment", blending: true)
-            shadowPipeline = try makePipeline(vertex: "phone_shadow_vertex", fragment: "phone_shadow_fragment", blending: true)
         } catch {
             assertionFailure("The phone frame pipelines could not be made: \(error)")
             return nil
@@ -131,37 +123,29 @@ final class PhoneFrameRendering {
         testDesc.depthCompareFunction = .lessEqual
         testDesc.isDepthWriteEnabled = false
 
-        let ignoreDesc = MTLDepthStencilDescriptor()
-        ignoreDesc.depthCompareFunction = .always
-        ignoreDesc.isDepthWriteEnabled = false
-
         let mesh = PhoneFrameMesh.iPhone18Pro
         guard let depthWrite = device.makeDepthStencilState(descriptor: writeDesc),
               let depthTestOnly = device.makeDepthStencilState(descriptor: testDesc),
-              let depthIgnored = device.makeDepthStencilState(descriptor: ignoreDesc),
               let chassis = MeshBuffers(mesh.chassis, device: device),
               let screenDepthMask = MeshBuffers(mesh.screenDepthMask, device: device),
               let dynamicIsland = MeshBuffers(mesh.dynamicIsland, device: device),
-              let glassSheen = MeshBuffers(mesh.glassSheen, device: device),
-              let shadowQuad = MeshBuffers(mesh.shadowQuad, device: device) else {
+              let glassSheen = MeshBuffers(mesh.glassSheen, device: device) else {
             return nil
         }
 
         self.depthWrite = depthWrite
         self.depthTestOnly = depthTestOnly
-        self.depthIgnored = depthIgnored
         self.chassis = chassis
         self.screenDepthMask = screenDepthMask
         self.dynamicIsland = dynamicIsland
         self.glassSheen = glassSheen
-        self.shadowQuad = shadowQuad
     }
 }
 
 /// Depth-split 3D Metal surface for one iPhone 18 Pro Viewer cell.
 ///
 /// Renders into two `IOSurface`-backed `CALayer`s:
-/// - `backLayer` (mounted behind `ViewerView`): soft dynamic shadow + full 3D PBR chassis (including
+/// - `backLayer` (mounted behind `ViewerView`): the full 3D PBR chassis (including
 ///   brushed titanium rails, side buttons, black bezel, bottom ports, and rear Pro camera plateau).
 /// - `frontLayer` (mounted above `ViewerView`, non-interactive): depth-tested front rim overhangs +
 ///   Dynamic Island pill + front TrueDepth optics + tilt-reactive cover-glass Fresnel sheen.
@@ -258,7 +242,7 @@ public final class PhoneFrameSurface {
         let projection = PhoneFrameProjection(stageSize: size, orientation: orientation)
         var uniforms = makeUniforms(projection: projection, finish: finish)
 
-        // Pass 1: Back layer (dynamic grounded shadow + full 3D PBR phone chassis).
+        // Pass 1: Back layer (full 3D PBR phone chassis).
         let backPass = MTLRenderPassDescriptor()
         backPass.colorAttachments[0].texture = msaaColor
         backPass.colorAttachments[0].resolveTexture = backOut.texture
@@ -275,13 +259,7 @@ public final class PhoneFrameSurface {
             enc.setVertexBytes(&uniforms, length: MemoryLayout<PhoneFrameRendering.Uniforms>.stride, index: 1)
             enc.setFragmentBytes(&uniforms, length: MemoryLayout<PhoneFrameRendering.Uniforms>.stride, index: 1)
 
-            // 1a. Soft grounded drop shadow behind the phone.
-            enc.setRenderPipelineState(rendering.shadowPipeline)
-            enc.setDepthStencilState(rendering.depthIgnored)
-            enc.setCullMode(.none)
-            draw(rendering.shadowQuad, with: enc)
-
-            // 1b. Complete watertight 3D iPhone 18 Pro chassis.
+            // Complete watertight 3D iPhone 18 Pro chassis.
             enc.setRenderPipelineState(rendering.chassisPipeline)
             enc.setDepthStencilState(rendering.depthWrite)
             enc.setCullMode(.back)
@@ -425,25 +403,13 @@ public final class PhoneFrameSurface {
     private func makeUniforms(projection: PhoneFrameProjection, finish: PhoneFrameFinish) -> PhoneFrameRendering.Uniforms {
         let s = Float(projection.scale)
         let isDark = finish == .blackTitanium
-        let yawRad = Float(projection.orientation.yaw * .pi / 180.0)
-        let pitchRad = Float(projection.orientation.pitch * .pi / 180.0)
-
-        // Subtle shadow shift & spread responding to 3D tilt angle.
-        let bodyHalfW = Float(PhoneFrameMetrics.bodyWidth * 0.5) * s * max(abs(cos(yawRad)), 0.28)
-        let bodyHalfH = Float(PhoneFrameMetrics.bodyHeight * 0.5) * s * max(abs(cos(pitchRad)), 0.28)
-        let shadowOffsetX = -sin(yawRad) * 14.0 * s
-        let shadowOffsetY = (-6.5 + sin(pitchRad) * 10.0) * s
-        let shadowBlur = (isDark ? 24.0 : 18.0) * s + Float(projection.orientation.tiltAmount) * 8.0 * s
-        let shadowOpacity: Float = isDark ? 0.44 : 0.19
 
         return PhoneFrameRendering.Uniforms(
             model: projection.metalModelMatrix,
             normalMatrix: projection.metalNormalMatrix,
             viewProjection: projection.metalViewProjection,
             camera: SIMD4(projection.metalCameraPosition, s),
-            finish: SIMD4(isDark ? 1.0 : 0.0, projection.orientation.tiltAmount, shadowOpacity, 0.0),
-            stage: SIMD4(Float(projection.stageSize.width), Float(projection.stageSize.height), bodyHalfW, bodyHalfH),
-            shadowParams: SIMD4(shadowOffsetX, shadowOffsetY, Float(PhoneFrameMetrics.bodyCornerRadius) * s, shadowBlur)
+            finish: SIMD4(isDark ? 1.0 : 0.0, projection.orientation.tiltAmount, 0.0, 0.0)
         )
     }
 

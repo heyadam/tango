@@ -888,6 +888,9 @@ final class ViewerDeckCell: NSView {
 
     /// Synchronizes the 3D Metal phone chassis and `viewer`'s projection-matched `CATransform3D`
     /// atomically inside a single Core Animation transaction.
+    /// Farther than any point of the tilted screen can reach from z = 0 (half its diagonal).
+    private static let chassisDepthClearance: CGFloat = 10_000
+
     private func syncPhoneFrame(synchronous: Bool) {
         let stageRect = currentStageRect
         guard frameKind == .iPhone18Pro, stageRect.width >= 2, stageRect.height >= 2 else { return }
@@ -902,6 +905,13 @@ final class ViewerDeckCell: NSView {
         CATransaction.setDisableActions(true)
         chassisBackView?.isHidden = false
         chassisFrontView?.isHidden = false
+        // The screen's 3D transform tilts half of it behind z = 0, and Core Animation sorts it by
+        // depth against its flat siblings: left at z = 0, the chassis behind would hide that half
+        // under a diagonal wedge (and the overlay in front would sink into the other half). The cell
+        // has no perspective of its own, so a zPosition only moves them out of the screen's depth
+        // range: it does not change where they draw.
+        chassisBackView?.layer?.zPosition = -Self.chassisDepthClearance
+        chassisFrontView?.layer?.zPosition = Self.chassisDepthClearance
         chassisBackView?.frame = stageRect
         chassisFrontView?.frame = stageRect
         if viewer.frame != screenFrame {
@@ -941,7 +951,7 @@ final class ViewerDeckCell: NSView {
             surface3D.settle()
             let stageFrame = convert(currentStageRect, to: surface)
 
-            // 1. 3D shadow + solid phone chassis behind the screen.
+            // 1. Solid 3D phone chassis behind the screen.
             context.saveGState()
             context.translateBy(x: stageFrame.minX, y: stageFrame.minY)
             surface3D.backLayer.render(in: context)

@@ -1,4 +1,4 @@
-// 3D iPhone 18 Pro hardware chassis, studio PBR shading, dynamic shadow, and cover-glass
+// 3D iPhone 18 Pro hardware chassis, studio PBR shading, and cover-glass
 // reflections. Compiled at build time into PaperRender's default.metallib.
 
 #include <metal_stdlib>
@@ -9,9 +9,7 @@ struct PhoneUniforms {
     float4x4 normalMatrix;
     float4x4 viewProjection;
     float4 camera;          // xyz = camera in stage space, w = scale
-    float4 finish;          // x: 0 = Natural Titanium (light), 1 = Black Titanium (dark), y: tiltAmount (0..1), z: shadowOpacity, w: unused
-    float4 stage;           // xy = stageSize (pt), zw = bodyHalfSize (pt, scaled)
-    float4 shadowParams;    // xy = shadowOffset (stage pt), z = cornerRadius (stage pt), w = blurRadius (stage pt)
+    float4 finish;          // x: 0 = Natural Titanium (light), 1 = Black Titanium (dark), y: tiltAmount (0..1), z, w: unused
 };
 
 struct PhoneVertexIn {
@@ -170,21 +168,6 @@ vertex float4 phone_depth_vertex(PhoneVertexIn in [[stage_in]],
                                  constant PhoneUniforms &u [[buffer(1)]]) {
     float4 world = u.model * float4(in.position, 1.0);
     return u.viewProjection * world;
-}
-
-// Fullscreen stage quad vertex shader for the analytical soft drop shadow.
-struct ShadowVertexOut {
-    float4 position [[position]];
-    float2 stagePos;
-};
-
-vertex ShadowVertexOut phone_shadow_vertex(PhoneVertexIn in [[stage_in]],
-                                           constant PhoneUniforms &u [[buffer(1)]]) {
-    ShadowVertexOut out;
-    out.position = float4(in.position.xy, 0.999, 1.0);
-    // Map NDC [-1, 1] -> centered stage points [-W/2, +W/2] x [-H/2, +H/2]
-    out.stagePos = in.position.xy * (u.stage.xy * 0.5);
-    return out;
 }
 
 // MARK: - Fragment Shaders
@@ -462,19 +445,3 @@ fragment float4 phone_glass_sheen_fragment(PhoneVertexOut in [[stage_in]],
     return float4(rgb * alpha, alpha);
 }
 
-// Analytical smooth grounded drop shadow behind the 3D phone chassis.
-fragment float4 phone_shadow_fragment(ShadowVertexOut in [[stage_in]],
-                                      constant PhoneUniforms &u [[buffer(1)]]) {
-    float2 p = in.stagePos - u.shadowParams.xy;
-    float2 halfBody = max(u.stage.zw, float2(1.0));
-    float corner = min(u.shadowParams.z, min(halfBody.x, halfBody.y));
-    float blur = max(u.shadowParams.w, 1.0);
-
-    float sd = phone_sd_rounded_box(p, halfBody, corner);
-    // Smooth two-lobe shadow: tight ambient contact + soft wide drop shadow.
-    float tight = 1.0 - smoothstep(-blur * 0.20, blur * 0.55, sd);
-    float wide  = 1.0 - smoothstep(-blur * 0.35, blur * 1.45, sd);
-    float alpha = saturate((tight * 0.48 + wide * 0.52) * u.finish.z);
-    // Premultiplied pure black shadow
-    return float4(0.0, 0.0, 0.0, alpha);
-}

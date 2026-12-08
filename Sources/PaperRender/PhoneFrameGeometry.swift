@@ -85,7 +85,7 @@ public enum PhoneFrameMetrics {
     /// Protrusion of side hardware buttons beyond `±bodyWidth / 2`.
     public static let buttonProtrusion: Double = 3.2
 
-    /// Stage framing box (body + buttons + subtle shadow breathing room) used for cell aspect ratio.
+    /// Stage framing box (body + buttons + breathing room) used for cell aspect ratio.
     public static let stageMarginX: Double = 15
     public static let stageMarginY: Double = 15
     public static let stageWidth: Double = bodyWidth + stageMarginX * 2
@@ -559,8 +559,6 @@ public struct PhoneFrameMesh: Sendable {
     public let dynamicIsland: PhoneSubMesh
     /// Front Ceramic Shield glass quad at `z = +1.08` for subtle tilt-reactive Fresnel sheen.
     public let glassSheen: PhoneSubMesh
-    /// Stage shadow plane behind the phone for dynamic soft contact/drop shadow.
-    public let shadowQuad: PhoneSubMesh
 
     /// Builds the full iPhone 18 Pro 3D model once; shared across every Viewer cell.
     public static let iPhone18Pro: PhoneFrameMesh = buildIPhone18Pro()
@@ -716,20 +714,11 @@ public struct PhoneFrameMesh: Sendable {
         var glassSheen = PhoneSubMesh()
         addFlatLoopCap(&glassSheen, loop: glassLoop, z: zFront + 0.14, normalZ: 1.0, material: .blackGlassBezel)
 
-        // 11. Full-stage shadow receiver quad (NDC fullscreen quad, shaded analytically in `phone_shadow_fragment`).
-        var shadowQuad = PhoneSubMesh()
-        let q0 = shadowQuad.add(SIMD3(-1, -1, 0), SIMD3(0, 0, 1), SIMD2(0, 0), .oledBacking)
-        let q1 = shadowQuad.add(SIMD3(1, -1, 0), SIMD3(0, 0, 1), SIMD2(1, 0), .oledBacking)
-        let q2 = shadowQuad.add(SIMD3(1, 1, 0), SIMD3(0, 0, 1), SIMD2(1, 1), .oledBacking)
-        let q3 = shadowQuad.add(SIMD3(-1, 1, 0), SIMD3(0, 0, 1), SIMD2(0, 1), .oledBacking)
-        shadowQuad.quad(q0, q1, q2, q3)
-
         return PhoneFrameMesh(
             chassis: chassis,
             screenDepthMask: screenDepthMask,
             dynamicIsland: dynamicIsland,
-            glassSheen: glassSheen,
-            shadowQuad: shadowQuad
+            glassSheen: glassSheen
         )
     }
 

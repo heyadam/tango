@@ -25,7 +25,6 @@ import simd
         #expect(mesh.screenDepthMask.isSound)
         #expect(mesh.dynamicIsland.isSound)
         #expect(mesh.glassSheen.isSound)
-        #expect(mesh.shadowQuad.isSound)
 
         let bounds = try #require(mesh.chassis.bounds)
         let expectedHalfX = Float(PhoneFrameMetrics.bodyWidth * 0.5 + PhoneFrameMetrics.buttonProtrusion)
