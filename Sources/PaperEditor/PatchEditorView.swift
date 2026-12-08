@@ -13,6 +13,8 @@ public final class PatchEditorView: NSView, NSTextFieldDelegate {
     private var trace: (nodes: Set<NodeID>, connections: Set<Connection>)?
     private var highlight: ToolHighlight?
 
+    private var location: DocumentStore.PatchLocation
+    private var viewportToRestore: DocumentStore.PatchViewport?
     private var pan = CGPoint(x: 24, y: 24)
     private var zoom: CGFloat = 1
     private var hasFramedContent = false
@@ -96,8 +98,10 @@ public final class PatchEditorView: NSView, NSTextFieldDelegate {
 
     public init(store: DocumentStore) {
         self.store = store
+        location = store.patchLocation
         graph = store.levelGraph
         opensFitted = store.takeGraphOpensFitted()
+        viewportToRestore = opensFitted ? nil : store.patchViewports[location]
         super.init(frame: .zero)
         rebuildLayouts()
         registerForDraggedTypes(ImportedMedia.dragTypes)
@@ -184,14 +188,25 @@ public final class PatchEditorView: NSView, NSTextFieldDelegate {
     func update(
         graph: Graph, selection: Set<NodeID>, reveal: NodeID?,
         layers: Layer? = nil, components: [ComponentDefinition] = [], registryRevision: Int = 0,
-        highlight: ToolHighlight? = nil
+        highlight: ToolHighlight? = nil, location requested: DocumentStore.PatchLocation? = nil
     ) {
+        let destination = requested ?? store.patchLocation
+        let navigating = location != destination
+        if navigating {
+            rememberViewport()
+            location = destination
+            viewportToRestore = store.patchViewports[location]
+            scopedFocusNodes = nil
+            hasFramedContent = false
+            pan = CGPoint(x: 24, y: 24)
+            zoom = 1
+        }
         let graphChanged = graph != self.graph
         let selectionChanged = selection != self.selection
         let highlightChanged = highlight != self.highlight
         self.highlight = highlight
         let source = (graph: graph, layers: layers, components: components, registry: registryRevision)
-        let relayout = layers == nil || laidOutFrom.map {
+        let relayout = navigating || layers == nil || laidOutFrom.map {
             $0.graph != source.graph || $0.layers != source.layers || $0.components != source.components || $0.registry != source.registry
         } ?? true
         // A color being picked for a patch that was let go of, or that is gone, is let go of too.
@@ -204,6 +219,7 @@ public final class PatchEditorView: NSView, NSTextFieldDelegate {
             rebuildLayouts()
             laidOutFrom = layers == nil ? nil : source
         }
+        if navigating { frameOnLayout() }
         if graphChanged { forgetValuesOfGoneOutputs() }
         if relayout || selectionChanged || highlightChanged {
             // A control under the pointer in the Tools panel shows what it reaches, as a
@@ -246,6 +262,9 @@ public final class PatchEditorView: NSView, NSTextFieldDelegate {
         }
     }
 
+    /// How far the graph is zoomed: for tests.
+    var zoomScale: CGFloat { zoom }
+
     /// The middle of an input's value on its patch, in the view's coordinates: for tests.
     func valuePoint(_ ref: PortRef) -> CGPoint? {
         guard let layout = layouts[ref.node], let index = layout.ports.inputs.firstIndex(where: { $0.id == ref.port }) else { return nil }
@@ -277,31 +296,56 @@ public final class PatchEditorView: NSView, NSTextFieldDelegate {
 
     public override func layout() {
         super.layout()
-        // Keep the graph (or scoped nodes) framed while panes settle and resize, until the
-        // person pans, zooms, or starts editing.
-        if !hasFramedContent, bounds.width > 40, bounds.height > 40 {
-            if let nodes = scopedFocusNodes {
-                frameNodes(nodes, keepReframingOnResize: true)
-            } else {
-                frameContent(readable: !opensFitted)
-            }
-        }
+        frameOnLayout()
     }
 
     public override func setFrameSize(_ newSize: NSSize) {
+        let previous = bounds.size
         super.setFrameSize(newSize)
-        if !hasFramedContent, newSize.width > 40, newSize.height > 40 {
-            if let nodes = scopedFocusNodes {
-                frameNodes(nodes, keepReframingOnResize: true)
-            } else {
-                frameContent(readable: !opensFitted)
-            }
+        // A component or an opened level is framed about its middle, so it keeps its middle
+        // as the pane resizes; the document's own graph is framed from its top-left corner.
+        if isCentered, hasFramedContent, previous.width > 40, previous.height > 40, newSize.width > 40, newSize.height > 40 {
+            pan.x += (newSize.width - previous.width) / 2
+            pan.y += (newSize.height - previous.height) / 2
+        }
+        frameOnLayout()
+    }
+
+    /// Whether this level is framed about its middle: inside a component or an opened view.
+    private var isCentered: Bool { location.component != nil || location.level != nil }
+
+    /// Keeps where the person left this level, to come back to it. A framing nobody moved
+    /// (the graph fitted itself, or an Agent pane focused on what changed) is not kept, so
+    /// coming back frames the level as it is then, not as it was.
+    func rememberViewport() {
+        guard bounds.width > 40, bounds.height > 40, viewportToRestore == nil else { return }
+        guard hasFramedContent else {
+            store.patchViewports[location] = nil
+            return
+        }
+        let center = CGPoint(x: (bounds.midX - pan.x) / zoom, y: (bounds.midY - pan.y) / zoom)
+        store.patchViewports[location] = .init(center: center, zoom: zoom)
+    }
+
+    private func frameOnLayout() {
+        guard !hasFramedContent, bounds.width > 40, bounds.height > 40 else { return }
+        if let saved = viewportToRestore {
+            viewportToRestore = nil
+            zoom = saved.zoom
+            pan = CGPoint(x: bounds.midX - saved.center.x * zoom, y: bounds.midY - saved.center.y * zoom)
+            hasFramedContent = true
+            needsDisplay = true
+        } else if let nodes = scopedFocusNodes {
+            frameNodes(nodes)
+        } else {
+            frameContent(readable: !opensFitted && !isCentered)
         }
     }
 
     /// Positions the view to frame a specific subset of nodes (used when summoning Patches
     /// from an inline edit card in Agent mode). Falls back to `frameContent(readable: true)`.
     public func frameNodes(_ ids: Set<NodeID>, keepReframingOnResize: Bool = true) {
+        viewportToRestore = nil
         scopedFocusNodes = ids
         if keepReframingOnResize { hasFramedContent = false }
         guard bounds.width > 40, bounds.height > 40 else { return }
@@ -336,6 +380,8 @@ public final class PatchEditorView: NSView, NSTextFieldDelegate {
     /// shrinks patches until their labels are too small to read. A graph too big for that
     /// starts at its top-left corner instead.
     public func frameContent(readable: Bool = false) {
+        // A framing asked for now wins over a saved place still waiting for the pane's size.
+        viewportToRestore = nil
         let frames = layouts.values.map(\.frame) + graph.comments.map { frame(of: $0) }
         guard let first = frames.first else { return }
         var content = frames.dropFirst().reduce(first) { $0.union($1) }
@@ -354,12 +400,22 @@ public final class PatchEditorView: NSView, NSTextFieldDelegate {
             if to, !from { tails.left = true }
         }
         let room: CGFloat = 180
-        if tails.left { content.origin.x -= room; content.size.width += room }
-        if tails.right { content.size.width += room }
+        let centered = isCentered
+        // A tail on just one side needs room without pulling the patches off center.
+        if centered && (tails.left || tails.right) {
+            content = content.insetBy(dx: -room, dy: 0)
+        } else {
+            if tails.left { content.origin.x -= room; content.size.width += room }
+            if tails.right { content.size.width += room }
+        }
         let available = bounds.insetBy(dx: 28, dy: 28)
         guard available.width > 0, available.height > 0 else { return }
         zoom = min(1, max(readable ? 0.8 : 0.25, min(available.width / content.width, available.height / content.height)))
-        pan = CGPoint(x: 28 - content.minX * zoom, y: 28 - content.minY * zoom)
+        if centered {
+            pan = CGPoint(x: bounds.midX - content.midX * zoom, y: bounds.midY - content.midY * zoom)
+        } else {
+            pan = CGPoint(x: 28 - content.minX * zoom, y: 28 - content.minY * zoom)
+        }
         needsDisplay = true
     }
 
@@ -2353,6 +2409,7 @@ public final class PatchEditorView: NSView, NSTextFieldDelegate {
 
 struct PatchEditorRepresentable: NSViewRepresentable {
     let store: DocumentStore
+    let location: DocumentStore.PatchLocation
     let graph: Graph
     let selection: Set<NodeID>
     let reveal: NodeID?
@@ -2376,9 +2433,9 @@ struct PatchEditorRepresentable: NSViewRepresentable {
         var fitRequest = 0
         var focusRequest = 0
 
-        /// Records both requests and says which to carry out. Opening another level asks for
-        /// a fit in the same step as an Agent pane asks to frame what changed there: the
-        /// focus wins, or the fit would throw it away.
+        /// Records both requests and says which to carry out. A fit asked for in the same step
+        /// as an Agent pane asks to frame what changed there loses to the focus, or the fit
+        /// would throw it away. (Opening another level frames it by itself, in `update`.)
         func take(fit: Int, focus: Int) -> (fit: Bool, focus: Bool) {
             let fitChanged = fit != fitRequest
             let focusChanged = focus != focusRequest
@@ -2404,10 +2461,14 @@ struct PatchEditorRepresentable: NSViewRepresentable {
         PatchEditorView(store: store)
     }
 
+    static func dismantleNSView(_ view: PatchEditorView, coordinator: Coordinator) {
+        view.rememberViewport()
+    }
+
     func updateNSView(_ view: PatchEditorView, context: Context) {
         view.update(
             graph: graph, selection: selection, reveal: reveal,
-            layers: layers, components: components, registryRevision: registryRevision, highlight: highlight
+            layers: layers, components: components, registryRevision: registryRevision, highlight: highlight, location: location
         )
         if context.coordinator.libraryRequest != libraryRequest {
             context.coordinator.libraryRequest = libraryRequest

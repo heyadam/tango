@@ -558,7 +558,7 @@ struct PatchPane: View {
 
     var body: some View {
         PatchEditorRepresentable(
-            store: store,
+            store: store, location: store.patchLocation,
             graph: store.levelGraph,
             selection: store.selectedNodes,
             reveal: store.revealNode,
