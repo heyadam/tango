@@ -27,7 +27,7 @@ swift run papertool preview /tmp/tango-preview --files Sources/PaperEditor/Assis
 open /tmp/tango-preview/index.html
 ```
 
-Every run boots `NSApplication.shared` once, installs offline stubs (`DeviceLink.replacement`, `AccountProbes.replacement`, `AIKeys.replacement` backed by `MemoryVault`) so nothing touches macOS Keychain or spawns `claude`/`codex`/`agy`, rotates existing PNGs into `<out>/.prev/`, and writes `manifest.json` and `index.html`.
+Every run boots `NSApplication.shared` once, installs offline stubs (`DeviceLink.replacement`, `AccountProbes.replacement`, `AIKeys.replacement` backed by `MemoryVault`) so nothing touches macOS Keychain or spawns `claude`/`codex`/`agy`, rotates existing PNGs into `<out>/.prev/`, and writes `manifest.json` and `index.html`. The `welcome` and `editor` preview surfaces and `papertool editor` set `.environment(\.isStillCapture, true)` (with `.background(.windowBackground)` on editor roots) because offscreen `NSHostingView.cacheDisplay` omits window-server vibrancy and 3D transforms: `LayerSidebar` and `AgentWorkspacePane` render explicit dynamic text/pill tokens and `WelcomeCarouselCard` flattens 3D perspective and blur so captures stay crisp without changing live windows.
 
 ### Catalog Scenes
 
@@ -72,7 +72,7 @@ Every run boots `NSApplication.shared` once, installs offline stubs (`DeviceLink
 - `--surface <editor|welcome|gallery|settings-general|settings-ai|settings-agents|extensions>`
 - `--doc <gallery-id|empty|path.tango>`
 - `--agent-mode`, `--canvas`, `--agent-pane <canvas|patches|inspector>`, `--agent-sidebar <viewer|inspector|views>`
-- `--viewer-docked`, `--viewer-floating`, `--select-layer <name>`, `--select-patch <name>`, `--shader-code`, `--quick-prompt`
+- `--viewer-docked`, `--viewer-floating`, `--select-layer <name>`, `--select-patch <name>`, `--shader-code`, `--quick-prompt`, `--fit-graph`
 - `--assistant <text>`, `--chat <text>`, `--attach <csv>`, `--agents`, `--apply`, `--question`, `--queue <text>`
 - `--appearance <dark|light>`, `--width <w>`, `--height <h>`
 

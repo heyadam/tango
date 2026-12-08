@@ -101,6 +101,53 @@ import PaperModel
         #expect(with.red < 225 && with.red > 100)
     }
 
+    @Test func aRecordingDuringAgentReplayLeavesOutTheAgentBadge() async throws {
+        func sampleReplayFrame(touches: Bool) async throws -> NSBitmapImageRep {
+            let view = viewer()
+            let url = movie()
+            defer { try? FileManager.default.removeItem(at: url) }
+            try view.startRecording(to: url, wallClock: false, touches: touches)
+            view.advance(by: 1.0 / 60.0)
+            let center = Point2(x: view.bounds.width / 2, y: view.bounds.height / 2)
+            view.replay([.tap(center), .wait(0.5)])
+            var t = 1.0 / 60.0
+            var tapSampleTime: Double?
+            while view.isReplaying {
+                view.advance(by: 1.0 / 60.0)
+                t += 1.0 / 60.0
+                if tapSampleTime == nil, !view.agentFingerPositions.isEmpty {
+                    #expect(view.showsAgentBadge)
+                    tapSampleTime = t
+                }
+            }
+            let sampleSeconds = try #require(tapSampleTime)
+            #expect(await view.stopRecording() != nil)
+
+            let generator = AVAssetImageGenerator(asset: AVURLAsset(url: url))
+            generator.requestedTimeToleranceBefore = .zero
+            generator.requestedTimeToleranceAfter = .zero
+            let image = try await generator.image(at: CMTime(seconds: sampleSeconds, preferredTimescale: 600)).image
+            return NSBitmapImageRep(cgImage: image)
+        }
+
+        for touches in [true, false] {
+            let bitmap = try await sampleReplayFrame(touches: touches)
+            let midX = bitmap.pixelsWide / 2
+            // Top-center pill area must stay plain white background (never showing the blue Agent pill).
+            for y in 12..<min(bitmap.pixelsHigh, 48) {
+                let pixel = try #require(bitmap.colorAt(x: midX, y: y)?.usingColorSpace(.sRGB))
+                #expect(pixel.redComponent > 0.96 && pixel.greenComponent > 0.96 && pixel.blueComponent > 0.96)
+            }
+            let tapPixel = try #require(bitmap.colorAt(x: midX, y: bitmap.pixelsHigh / 2)?.usingColorSpace(.sRGB))
+            if touches {
+                // Accent-tinted agent finger stays visible when recording touches.
+                #expect(tapPixel.redComponent < 0.92 || tapPixel.greenComponent < 0.92 || tapPixel.blueComponent < 0.92)
+            } else {
+                #expect(tapPixel.redComponent > 0.96 && tapPixel.greenComponent > 0.96 && tapPixel.blueComponent > 0.96)
+            }
+        }
+    }
+
     @Test func touchesAreShownUnlessTheSettingSaysOtherwise() {
         let defaults = UserDefaults.standard
         let before = defaults.object(forKey: ViewerView.recordsTouchesKey)

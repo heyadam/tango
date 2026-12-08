@@ -362,3 +362,59 @@ extension NSColor {
     /// SwiftUI view color backed by this dynamic macOS system color token.
     var swiftUI: Color { Color(nsColor: self) }
 }
+
+extension EnvironmentValues {
+    /// True while rendering offscreen still captures via `papertool preview` or `papertool editor`,
+    /// where `NSHostingView.cacheDisplay` drops window-server vibrancy and 3D layer transforms.
+    @Entry public var isStillCapture = false
+}
+
+/// Opaque circular button chrome for floating pane controls during offscreen still captures.
+struct CaptureGlassButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.system(size: 12, weight: .medium))
+            .foregroundStyle(EditorColors.Text.primary.swiftUI)
+            .frame(width: 26, height: 26)
+            .background(EditorColors.Assistant.popoverFill, in: .circle)
+            .overlay {
+                Circle().strokeBorder(EditorColors.Assistant.composerBorder, lineWidth: 1)
+            }
+    }
+}
+
+extension View {
+    /// Applies explicit primary text styling only during offscreen still capture.
+    @ViewBuilder
+    func capturePrimaryText(_ active: Bool) -> some View {
+        if active {
+            foregroundStyle(EditorColors.Text.primary.swiftUI)
+        } else {
+            self
+        }
+    }
+
+    /// Uses an opaque dynamic capsule in offscreen captures where `.glassEffect` drops vibrancy.
+    @ViewBuilder
+    func captureGlassPill(_ active: Bool) -> some View {
+        if active {
+            foregroundStyle(EditorColors.Text.primary.swiftUI)
+                .background(EditorColors.Assistant.popoverFill, in: .capsule)
+                .overlay {
+                    Capsule().strokeBorder(EditorColors.Assistant.composerBorder, lineWidth: 1)
+                }
+        } else {
+            glassEffect(.regular, in: .capsule)
+        }
+    }
+
+    /// Uses an opaque circular control chrome in offscreen captures where `.buttonStyle(.glass)` washes out.
+    @ViewBuilder
+    func captureGlassButton(_ active: Bool) -> some View {
+        if active {
+            buttonStyle(CaptureGlassButtonStyle())
+        } else {
+            buttonStyle(.glass)
+        }
+    }
+}

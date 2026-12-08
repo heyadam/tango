@@ -570,45 +570,7 @@ public final class ViewerView: NSView {
         if !highlightedLayers.isEmpty { drawHighlight() }
         if let recorder, let layer {
             recordedTime += dt
-            // On screen the pointer's finger is a cursor, which no movie contains, and its
-            // twin shows whenever Option is held. A movie shows fingers only while they
-            // touch, drawn as layers for this one picture.
-            let twinShown = !secondFinger.isHidden
-            let touches = recordedTouches(advancing: dt)
-            let savedCornerRadius = layer.cornerRadius
-            let savedMasksToBounds = layer.masksToBounds
-            CATransaction.begin()
-            CATransaction.setDisableActions(true)
-            layer.cornerRadius = 0
-            layer.masksToBounds = false
-            secondFinger.isHidden = true
-            // What the Tools panel lights up and the working overlay are the editor's, not the prototype's.
-            highlightLayer.isHidden = true
-            workingOverlay.setHiddenForCapture(true)
-            // Mirrored fingers are touches too: a movie without touches shows none of them.
-            if !recordsTouches {
-                for finger in ghostFingers { finger.isHidden = true }
-                ghostPointerRing.isHidden = true
-            }
-            for (finger, touch) in zip([firstFinger, recordedTwin], touches) {
-                style(finger, pressed: true)
-                finger.position = touch.position
-                finger.opacity = Float(touch.opacity)
-                finger.isHidden = false
-            }
-            CATransaction.commit()
-            recorder.append(layer, at: recordingAt ?? recordedTime)
-            CATransaction.begin()
-            CATransaction.setDisableActions(true)
-            layer.cornerRadius = savedCornerRadius
-            layer.masksToBounds = savedMasksToBounds
-            firstFinger.isHidden = true
-            recordedTwin.isHidden = true
-            secondFinger.isHidden = !twinShown
-            highlightLayer.isHidden = false
-            workingOverlay.setHiddenForCapture(false)
-            CATransaction.commit()
-            if !recordsTouches { drawGhosts() }
+            appendCleanFrame(to: recorder, layer: layer, at: recordingAt ?? recordedTime, touches: recordedTouches(advancing: dt))
         }
     }
 
@@ -1246,26 +1208,46 @@ public final class ViewerView: NSView {
         CATransaction.commit()
     }
 
-    /// Captures one clean rectangular frame into `recorder` without display corner masking
-    /// or editor-only overlays.
-    private func appendCleanFrame(to recorder: PrototypeRecorder, layer: CALayer, at seconds: Double) {
+    /// Captures one clean rectangular frame into `recorder` without display corner masking,
+    /// hover cursors, or editor-only overlays.
+    private func appendCleanFrame(to recorder: PrototypeRecorder, layer: CALayer, at seconds: Double, touches: [RecordedTouch] = []) {
+        let twinShown = !secondFinger.isHidden
         let savedCornerRadius = layer.cornerRadius
         let savedMasksToBounds = layer.masksToBounds
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         layer.cornerRadius = 0
         layer.masksToBounds = false
+        secondFinger.isHidden = true
         highlightLayer.isHidden = true
+        agentBadge.isHidden = true
         workingOverlay.setHiddenForCapture(true)
+        if !recordsTouches {
+            for finger in ghostFingers { finger.isHidden = true }
+            ghostPointerRing.isHidden = true
+            for finger in agentFingers { finger.isHidden = true }
+            agentRest.isHidden = true
+        }
+        for (finger, touch) in zip([firstFinger, recordedTwin], touches) {
+            style(finger, pressed: true)
+            finger.position = touch.position
+            finger.opacity = Float(touch.opacity)
+            finger.isHidden = false
+        }
         CATransaction.commit()
         recorder.append(layer, at: seconds)
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         layer.cornerRadius = savedCornerRadius
         layer.masksToBounds = savedMasksToBounds
+        firstFinger.isHidden = true
+        recordedTwin.isHidden = true
+        secondFinger.isHidden = !twinShown
         highlightLayer.isHidden = false
         workingOverlay.setHiddenForCapture(false)
         CATransaction.commit()
+        if !recordsTouches { drawGhosts() }
+        drawAgent()
     }
 
     /// Starts capturing the Viewer into a movie at `url`. `touches` says whether it shows

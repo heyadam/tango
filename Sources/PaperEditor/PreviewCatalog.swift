@@ -467,6 +467,8 @@ public enum PreviewRenderer {
                     extensions: extensions,
                     restoresWindowState: false
                 )
+                .background(.windowBackground)
+                .environment(\.isStillCapture, true)
                 .preferredColorScheme(resolvedAppearance.colorScheme)
             )
         case .welcome:
@@ -474,6 +476,7 @@ public enum PreviewRenderer {
             rootView = AnyView(
                 WelcomeView()
                     .background(.windowBackground)
+                    .environment(\.isStillCapture, true)
                     .preferredColorScheme(resolvedAppearance.colorScheme)
             )
         case .gallery:
