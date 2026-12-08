@@ -274,7 +274,7 @@ public struct EditorView: View {
             ))
             // A paired iPhone gets what the Viewer gets in both modes.
             .background(DeviceLinkBridge(
-                store: store, name: documentName, fileURL: fileURL, link: .shared
+                store: store, name: documentName, fileURL: fileURL, link: .shared, session: viewerSession
             ))
             .overlay(alignment: .topTrailing) {
                 AgentActivityBadge(service: AgentService.shared)

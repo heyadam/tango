@@ -249,7 +249,7 @@ public final class PlayerStore {
         case let .close(prototype):
             inbox.close(prototype: prototype)
             if live?.id == prototype { live = nil }
-        case .need, .applied, .refused, .status:
+        case .need, .applied, .refused, .status, .motion:
             // Only a phone says these.
             break
         }
@@ -267,15 +267,35 @@ public final class PlayerStore {
             self.live?.name = update.name
             self.live?.revision = update.revision
         } else {
-            live = Live(
-                id: update.prototype, name: update.name, revision: update.revision,
-                host: PrototypeHost(
-                    package: package, sendsRequests: sendsRequests, startScreen: start, restartToken: update.restartToken
-                )
+            let host = PrototypeHost(
+                package: package, sendsRequests: sendsRequests, startScreen: start, restartToken: update.restartToken
             )
+            let prototype = update.prototype
+            host.onMotion = { [weak self] angles in self?.sendMotion(prototype: prototype, angles) }
+            live = Live(id: update.prototype, name: update.name, revision: update.revision, host: host)
         }
         received?(update, package)
         connection.send(.applied(prototype: update.prototype, revision: update.revision))
+    }
+
+    /// When the tilt was last sent, so the Mac gets it at most thirty times a second.
+    private var motionSent: TimeInterval = -.infinity
+    /// How often the tilt goes to the Mac: the 3D iPhone there springs between readings.
+    static let motionInterval: TimeInterval = 1 / 30
+
+    /// The live prototype's tilt, for the Mac's Viewer; nil, that it stopped, always goes.
+    func sendMotion(prototype: String, _ angles: (pitch: Double, roll: Double, yaw: Double)?, now: TimeInterval = ProcessInfo.processInfo.systemUptime) {
+        guard greeted, let connection, live?.id == prototype else { return }
+        if angles != nil {
+            guard now - motionSent >= Self.motionInterval else { return }
+            motionSent = now
+        } else {
+            motionSent = -.infinity
+        }
+        connection.send(.motion(.init(
+            prototype: prototype,
+            angles: angles.map { .init(pitch: $0.pitch, roll: $0.roll, yaw: $0.yaw) }
+        )))
     }
 
     /// Called with every update that was shown; the library keeps those meant to be kept.

@@ -192,6 +192,12 @@ final class ViewerDeckView: NSView {
         }
     }
 
+    /// Turns the document's own phone as a paired iPhone is tilted, and back when it stops
+    /// (nil). Framed or not: the prototype feels the tilt either way.
+    func followPhone(_ orientation: DeviceOrientation3D?) {
+        documentCell.followPhone(orientation)
+    }
+
     /// Smoothly springs every framed cell back to straight-on `(0°, 0°, 0°)`.
     func resetOrientation(animated: Bool = true) {
         for cell in cells where cell.frameKind == .iPhone18Pro {
@@ -622,6 +628,18 @@ final class ViewerDeckCell: NSView {
     func setOrientation(_ next: DeviceOrientation3D) {
         tiltSpring.setImmediate(next)
         applyOrientation(next)
+    }
+
+    /// Whether a paired phone's tilt is turning this cell (`followPhone`).
+    private(set) var followsPhone = false
+
+    /// Springs to a paired phone's tilt as each reading arrives, so the turn is smooth
+    /// between them; back to where orbit mode left it when the phone stops (nil).
+    func followPhone(_ next: DeviceOrientation3D?) {
+        guard next != nil || followsPhone else { return }
+        followsPhone = next != nil
+        viewer.orbitFollowsPhone = followsPhone
+        animateOrientation(to: next ?? (isTiltMode ? PhoneTiltSpring.heroAngle : .identity))
     }
 
     /// Smoothly springs to `target` orientation (snaps immediately under Reduce Motion or offscreen).

@@ -212,6 +212,10 @@ public final class ViewerView: NSView {
             services?.orbit = (orbitTilt.pitch, orbitTilt.yaw, orbitTilt.roll)
         }
     }
+    /// On while a paired phone's tilt turns the 3D iPhone (`DeviceServices.orbitFollowsPhone`).
+    var orbitFollowsPhone = false {
+        didSet { services?.orbitFollowsPhone = orbitFollowsPhone }
+    }
 
     isolated deinit {
         stop()

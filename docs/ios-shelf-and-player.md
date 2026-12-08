@@ -348,6 +348,7 @@ EditorView  ->  DeviceLinkBridge  ->  DeviceLink  ->  LinkServer  == TLS with th
   
   The payload is the document, compact JSON, zlib (`LinkCoding`). The phone asks for the files it lacks (`need`, `blob`), so a video crosses once.
 - **Latest wins, one in flight** (`LinkOutbox`, a pure value): the Mac sends a phone its next update only when the phone has said `applied` or `refused` for the last, and what waits meanwhile is only the newest.
+- **The phone's tilt comes back** (`LinkMessage.motion`, link version 2): while the Mac's prototype reads Device Motion on the phone, `PlayerDevice.onMotion` hands each reading through `PrototypeHost.onMotion` to `PlayerStore.sendMotion`, which sends at most thirty a second and always the stop (nil angles). `DeviceLink.phoneMotion` holds the last phone's, for the prototype being sent, and lets go when that phone stops or leaves. `DeviceLinkBridge` hands it to its window's Viewer (`ViewerPanelController.followPhone`), whose own phone springs to each reading, framed or not, so its patches feel the same tilt whatever the orbit setting says (`DeviceServices.orbitFollowsPhone`); then back to where orbit mode left it. Touches are not sent back: the phone and the Mac each run their own copy.
   - `DeviceLink.build` encodes, compresses and hashes off the main actor, one at a time, and only while a phone is connected.
   - `LinkHashes` remembers a file by its bytes' storage, as `VideoFiles` does.
   - Whole documents, not diffs: `Runtime.update(document:)` keeps state, and skipping documents is safe.

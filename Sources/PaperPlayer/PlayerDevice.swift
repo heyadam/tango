@@ -47,6 +47,8 @@ public final class PlayerDevice {
     var report: (String, Value) -> Void
     /// Called after values arrived, so a resting display link runs again.
     public var onChange: (() -> Void)?
+    /// Told each tilt reported to the Device Motion patch, and nil when motion stops.
+    public var onMotion: (((pitch: Double, roll: Double, yaw: Double)?) -> Void)?
     /// The phone's name, whether it is dark, and its pixels per point.
     var appearance: () -> (name: String, dark: Bool, scale: Double)
     var haptic: (String) -> Void
@@ -95,7 +97,10 @@ public final class PlayerDevice {
             clock = nil
         }
         if active.contains(.camera), !wanted.contains(.camera) { camera?.stop() }
-        if active.contains(.motion), !wanted.contains(.motion) { motion?.stop() }
+        if active.contains(.motion), !wanted.contains(.motion) {
+            motion?.stop()
+            onMotion?(nil)
+        }
         active = wanted
         if started.contains(.clock) { startClock() }
         if started.contains(.appearance) { reportAppearance() }
@@ -169,6 +174,7 @@ public final class PlayerDevice {
         set("motion.yaw", angle(yaw))
         set("motion.available", .bool(true))
         onChange?()
+        if pitch.isFinite, roll.isFinite, yaw.isFinite { onMotion?((pitch + 0, roll + 0, yaw + 0)) }
     }
 
     /// Whether `attitude` takes the reference frame's axes to the phone's: then it turns

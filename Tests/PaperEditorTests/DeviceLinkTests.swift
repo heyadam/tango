@@ -7,7 +7,7 @@ import PaperGallery
 import PaperHost
 import PaperLink
 import PaperModel
-import PaperPlayer
+@testable import PaperPlayer
 @testable import PaperEditor
 
 /// The whole path with real sockets on this Mac: the editor's `DeviceLink`, TLS with the
@@ -126,6 +126,43 @@ import PaperPlayer
         // It does not come back: nothing of it was left waiting to be sent.
         try await Task.sleep(for: .milliseconds(300))
         #expect(phone.live == nil)
+        mac.isEnabled = false
+    }
+
+    @Test func thePhonesTiltReachesTheMacAndLetsGoWhenItStops() async throws {
+        let (mac, phone) = try await pair()
+        mac.publish(.init(prototype: "doc", name: "Card", package: Gallery.item("card")!.package()))
+        try await wait("the prototype") { phone.live != nil }
+        let host = try #require(phone.live?.host)
+
+        // The player reports a tilt to the patch: the Mac hears it.
+        host.onMotion?((pitch: 10, roll: -20, yaw: 5))
+        try await wait("the tilt") { mac.phoneMotion != nil }
+        #expect(mac.phoneMotion == .init(prototype: "doc", angles: .init(pitch: 10, roll: -20, yaw: 5)))
+
+        // Readings closer together than a thirtieth of a second are not all sent.
+        let later = ProcessInfo.processInfo.systemUptime + 100
+        phone.sendMotion(prototype: "doc", (pitch: 1, roll: 1, yaw: 1), now: later)
+        phone.sendMotion(prototype: "doc", (pitch: 2, roll: 2, yaw: 2), now: later + 0.01)
+        phone.sendMotion(prototype: "doc", (pitch: 3, roll: 3, yaw: 3), now: later + 0.05)
+        try await wait("the third reading") { mac.phoneMotion?.angles?.pitch == 3 }
+        // The last reading arrives.
+        #expect(mac.phoneMotion?.angles?.roll == 3)
+
+        // Stopping always goes, and the Mac lets go of the Viewer.
+        host.onMotion?(nil)
+        try await wait("the stop") { mac.phoneMotion == nil }
+
+        // A tilt for a prototype the Mac is not sending is not followed.
+        phone.sendMotion(prototype: "other", (pitch: 4, roll: 4, yaw: 4), now: later + 10)
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(mac.phoneMotion == nil)
+
+        // A phone that goes away lets go too.
+        host.onMotion?((pitch: 7, roll: 0, yaw: 0))
+        try await wait("the tilt again") { mac.phoneMotion != nil }
+        phone.unpair()
+        try await wait("the phone to go") { mac.phoneMotion == nil }
         mac.isEnabled = false
     }
 

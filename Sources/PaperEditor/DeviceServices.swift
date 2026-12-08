@@ -4,6 +4,7 @@ import CoreLocation
 import PaperEngine
 import PaperHost
 import PaperModel
+import PaperRender
 
 /// Gives a running prototype this Mac's hardware: camera, microphone, location, haptics
 /// and sound. Each service starts only when the prototype has a patch or layer that needs
@@ -129,6 +130,11 @@ final class DeviceServices: NSObject {
     /// Whether turning the 3D iPhone tilts the prototype; read when reporting, by default
     /// the setting (`ViewerFrameSettings.orbitTiltsPrototype`).
     var orbitTiltsPrototype: () -> Bool = { ViewerFrameSettings.orbitTiltsPrototype }
+    /// On while a paired phone's own tilt turns the 3D iPhone: that is the phone's motion,
+    /// which the prototype feels whatever the setting says.
+    var orbitFollowsPhone = false {
+        didSet { if orbitFollowsPhone != oldValue, active.contains(.motion) { reportMotion() } }
+    }
     private var motionSettingObserver: NSObjectProtocol?
 
     private func startMotion() {
@@ -162,8 +168,15 @@ final class DeviceServices: NSObject {
         ]
     }
 
+    /// The other way: the 3D iPhone's angle (`DeviceOrientation3D`'s pitch, yaw and roll)
+    /// for a phone that reports these.
+    static func orbit(pitch: Double, roll: Double, yaw: Double) -> DeviceOrientation3D {
+        DeviceOrientation3D(pitch: -pitch, yaw: roll, roll: yaw)
+    }
+
     private func reportMotion() {
-        for (key, value) in Self.motion(pitch: orbit.pitch, yaw: orbit.yaw, roll: orbit.roll, enabled: orbitTiltsPrototype()) {
+        let enabled = orbitFollowsPhone || orbitTiltsPrototype()
+        for (key, value) in Self.motion(pitch: orbit.pitch, yaw: orbit.yaw, roll: orbit.roll, enabled: enabled) {
             runtime?.setDevice(key, value)
         }
         onChange?()

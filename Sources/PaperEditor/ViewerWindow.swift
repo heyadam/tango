@@ -63,6 +63,11 @@ final class ViewerPanelController: NSObject, NSWindowDelegate {
     var viewerView: ViewerView { viewer }
     var viewerPanel: NSPanel { panel }
     var deckView: ViewerDeckView { deck }
+
+    /// A paired phone's tilt, as the 3D iPhone's angle; nil when it stops.
+    func followPhone(_ orientation: DeviceOrientation3D?) {
+        deck.followPhone(orientation)
+    }
     var rowView: ViewerRowView { row }
     /// The floating window's frame (for tests).
     var panelFrame: NSRect { panel.frame }

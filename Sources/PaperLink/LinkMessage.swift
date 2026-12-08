@@ -25,6 +25,9 @@ public enum LinkMessage: Codable, Equatable, Sendable {
     case status(Status)
     /// The Mac stopped sending this prototype.
     case close(prototype: String)
+    /// From the phone: how it is tilted while the Mac's prototype reads its motion, for the
+    /// Mac's Viewer to turn its 3D iPhone and feel the same tilt.
+    case motion(Motion)
 
     public struct Hello: Codable, Equatable, Sendable {
         /// The version of this protocol. Sides that differ do not talk.
@@ -125,7 +128,32 @@ public enum LinkMessage: Codable, Equatable, Sendable {
         }
     }
 
-    public static let version = 1
+    public struct Motion: Codable, Equatable, Sendable {
+        public var prototype: String
+        /// The Device Motion patch's angles, in degrees; nil once the phone stops reading
+        /// its motion (the prototype closed, or no longer has the patch).
+        public var angles: Angles?
+
+        public struct Angles: Codable, Equatable, Sendable {
+            public var pitch: Double
+            public var roll: Double
+            public var yaw: Double
+
+            public init(pitch: Double, roll: Double, yaw: Double) {
+                self.pitch = pitch
+                self.roll = roll
+                self.yaw = yaw
+            }
+        }
+
+        public init(prototype: String, angles: Angles?) {
+            self.prototype = prototype
+            self.angles = angles
+        }
+    }
+
+    /// 2 added `motion`, which a side that knows only 1 cannot read.
+    public static let version = 2
 }
 
 /// How documents and files are put on the wire.

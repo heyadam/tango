@@ -57,6 +57,7 @@ public final class PlayerView: UIView, UIKeyInput {
             self?.traitCollection ?? UITraitCollection.current
         }
         device.onChange = { [weak self] in self?.wake() }
+        device.onMotion = { [weak host] in host?.onMotion?($0) }
         self.device = device
         host.onEffect = { [weak self] effect in
             guard let self, self.isShowing else { return }

@@ -12,6 +12,8 @@ struct DeviceLinkBridge: View {
     let name: String
     let fileURL: URL?
     @Bindable var link: DeviceLink
+    /// The window's Viewer, which turns its 3D iPhone as the phone is tilted.
+    var session: ViewerSession?
     /// For a document not saved yet: one id while its window is open.
     @State private var untitled = UUID().uuidString
 
@@ -54,7 +56,16 @@ struct DeviceLinkBridge: View {
                     startScreen: trigger.startScreen, keeps: store.scope == nil
                 ))
             }
-            .onDisappear { link.withdraw(prototype: prototype) }
+            .onChange(of: link.phoneMotion, initial: true) { _, motion in
+                let angles = motion?.prototype == prototype ? motion?.angles : nil
+                session?.controller?.followPhone(angles.map {
+                    DeviceServices.orbit(pitch: $0.pitch, roll: $0.roll, yaw: $0.yaw)
+                })
+            }
+            .onDisappear {
+                session?.controller?.followPhone(nil)
+                link.withdraw(prototype: prototype)
+            }
     }
 }
 

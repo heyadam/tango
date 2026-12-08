@@ -74,6 +74,11 @@ public final class DeviceLink {
     /// other tests hold the main thread for seconds at a time.
     var helloWait = 10.0
     public private(set) var phones: [Phone] = []
+    /// The tilt a phone reports while it plays the prototype with a Device Motion patch,
+    /// for that window's Viewer to turn its 3D iPhone to (`DeviceLinkBridge`). Nil when
+    /// none does. The last phone to report is the one followed.
+    public private(set) var phoneMotion: LinkMessage.Motion?
+    private var motionPhone: Int?
     /// The key phones pair with; read from the store, or made, when the link is turned on.
     /// Not before: the app makes its link at launch, and a person who never plays on an
     /// iPhone should never be asked about the keychain.
@@ -179,6 +184,7 @@ public final class DeviceLink {
             case .closed:
                 self.peers[id] = nil
                 self.phones.removeAll { $0.id == id }
+                if self.motionPhone == id { self.phoneMotion = nil; self.motionPhone = nil }
             }
         }
         connection.onFrame = { [weak self] frame in self?.receive(frame, from: id) }
@@ -212,6 +218,18 @@ public final class DeviceLink {
             peers[id]?.outbox.answered(revision: revision)
             update(id) { $0.notice = reason }
             pump(id)
+        case let .motion(motion):
+            // Only for the prototype being sent; one that stopped lets go of the Viewer
+            // only if it was the phone followed.
+            guard motion.prototype == source?.prototype || motion.prototype == phoneMotion?.prototype else { break }
+            if motion.angles == nil {
+                guard motionPhone == id || motionPhone == nil else { break }
+                phoneMotion = nil
+                motionPhone = nil
+            } else if phones.contains(where: { $0.id == id }) {
+                phoneMotion = motion
+                motionPhone = id
+            }
         case .status, .update, .blob, .close:
             break
         }

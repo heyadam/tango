@@ -359,6 +359,33 @@ import Testing
         #expect(controller.viewerView.orbitTilt == .identity)
     }
 
+    @Test func aPairedPhonesTiltTurnsTheViewersPhoneAndBack() async {
+        let store = DocumentStore(package: DocumentPackage(document: .blank(for: .iPhone18Pro)))
+        let controller = ViewerPanelController(store: store, live: false)
+        defer { controller.close() }
+        controller.viewerView.usesDevice = false
+        controller.update(
+            document: store.runtimeDocument, restartToken: store.restartToken,
+            shown: false, docked: false, dockVisible: false,
+            showsDeviceFrame: true, showsDynamicIsland: true
+        )
+        // The phone's angles, as the 3D iPhone's: the inverse of what the patch reports.
+        let turned = DeviceServices.orbit(pitch: 10, roll: -20, yaw: 5)
+        #expect(turned == DeviceOrientation3D(pitch: -10, yaw: -20, roll: 5))
+        let back = DeviceServices.motion(pitch: turned.pitch, yaw: turned.yaw, roll: turned.roll, enabled: true)
+        #expect(back.map(\.1) == [.number(10), .number(-20), .number(5), .bool(true)])
+
+        controller.followPhone(turned)
+        #expect(controller.viewerView.orbitFollowsPhone)
+        await until { controller.viewerView.orbitTilt == turned }
+        #expect(controller.viewerView.orbitTilt == turned)
+
+        controller.followPhone(nil)
+        #expect(!controller.viewerView.orbitFollowsPhone)
+        await until { controller.viewerView.orbitTilt == .identity }
+        #expect(controller.viewerView.orbitTilt == .identity)
+    }
+
     @Test func theTurnedPhoneReachesDeviceMotionUnlessTheSettingIsOff() {
         var graph = Graph()
         let motion = graph.add(PatchNode(kind: "deviceMotion"))
@@ -390,6 +417,11 @@ import Testing
         runtime.tick(dt: 1 / 60)
         #expect(output("available") == .bool(false))
         #expect(output("roll") == .number(0))
+        // A paired phone's own tilt is felt whatever the setting says.
+        services.orbitFollowsPhone = true
+        runtime.tick(dt: 1 / 60)
+        #expect(output("available") == .bool(true))
+        #expect(output("roll") == .number(20))
         services.stop()
         #expect(services.activeCapabilities.isEmpty)
     }
