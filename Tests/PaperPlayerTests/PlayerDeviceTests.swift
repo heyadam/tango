@@ -2,6 +2,7 @@ import Foundation
 import Testing
 import PaperEngine
 import PaperModel
+import simd
 @testable import PaperPlayer
 
 @Suite struct PlayerDeviceTests {
@@ -55,6 +56,62 @@ import PaperModel
         device.stop()
         device.perform(.capturePhoto)
         #expect(heard == ["start", "capture", "stop"])
+    }
+
+    /// A turn as the patch counts it: `Rz(yaw) · Rx(pitch) · Ry(roll)`, right-handed, degrees.
+    private func turn(pitch: Double, roll: Double, yaw: Double) -> simd_double3x3 {
+        let (a, b, c) = (pitch * .pi / 180, roll * .pi / 180, yaw * .pi / 180)
+        let x = simd_double3x3(rows: [SIMD3(1, 0, 0), SIMD3(0, cos(a), -sin(a)), SIMD3(0, sin(a), cos(a))])
+        let y = simd_double3x3(rows: [SIMD3(cos(b), 0, sin(b)), SIMD3(0, 1, 0), SIMD3(-sin(b), 0, cos(b))])
+        let z = simd_double3x3(rows: [SIMD3(cos(c), -sin(c), 0), SIMD3(sin(c), cos(c), 0), SIMD3(0, 0, 1)])
+        return z * x * y
+    }
+
+    @Test func thePhonesTiltIsCountedFromHowItWasHeldWhenItStarted() throws {
+        var heard: [String: Value] = [:]
+        var receive: (@MainActor (simd_double3x3, SIMD3<Double>) -> Void)?
+        var stopped = false
+        let device = PlayerDevice(
+            report: { heard[$0] = $1 }, appearance: { ("Test iPhone", false, 3) }, haptic: { _ in }, sound: { _, _ in },
+            motion: .init(start: { receive = $0 }, stop: { stopped = true })
+        )
+        #expect(device.supported.contains(.motion))
+        device.sync([.motion])
+        #expect(heard["motion.available"] == .bool(true))
+        #expect(heard["motion.roll"] == .number(0))
+        let send = try #require(receive)
+        let down = SIMD3<Double>(0, 0, -1)
+        func degrees(_ key: String) -> Double { heard[key]?.numberValue ?? .nan }
+
+        // Held tipped back, as one holds a phone; then turned from there. Core Motion's
+        // matrix takes the reference frame's axes to the phone's, and gravity says so.
+        let rest = turn(pitch: 70, roll: 0, yaw: 0)
+        for (pitch, roll, yaw) in [(0.0, 0.0, 0.0), (10.0, 20.0, 5.0), (-30.0, -45.0, 12.0)] {
+            let now = rest * turn(pitch: pitch, roll: roll, yaw: yaw)
+            if pitch == 0, roll == 0, yaw == 0 { send(rest.transpose, rest.transpose * down); continue }
+            send(now.transpose, now.transpose * down)
+            #expect(abs(degrees("motion.pitch") - pitch) < 1e-6)
+            #expect(abs(degrees("motion.roll") - roll) < 1e-6)
+            #expect(abs(degrees("motion.yaw") - yaw) < 1e-6)
+        }
+
+        // Read the other way round (the phone's axes to the reference frame's), gravity
+        // tells it apart and the angles are the same.
+        device.stop()
+        #expect(stopped)
+        device.sync([.motion])
+        let flipped = turn(pitch: 70, roll: 0, yaw: 30)
+        let now = flipped * turn(pitch: 15, roll: -25, yaw: 8)
+        send(flipped, flipped.transpose * down)
+        send(now, now.transpose * down)
+        #expect(abs(degrees("motion.pitch") - 15) < 1e-6)
+        #expect(abs(degrees("motion.roll") + 25) < 1e-6)
+        #expect(abs(degrees("motion.yaw") - 8) < 1e-6)
+
+        // Readings after it stopped are dropped.
+        device.stop()
+        send(rest.transpose, rest.transpose * down)
+        #expect(abs(degrees("motion.pitch") - 15) < 1e-6)
     }
 
     @Test func theClockReportsTheTimeAsTheMacDoes() throws {
