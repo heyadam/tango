@@ -521,8 +521,9 @@ extension DocumentStore {
     /// another is laid out inside it, as a group of its own, and fitted first: the outer one
     /// is then fitted round its own patches and the inner comments' boxes. A comment that
     /// holds nothing stays where it is; the block keeps clear of it only when it goes below
-    /// what stays. Patches in `new` never belong to a comment that was there: they were
-    /// dropped at a free spot, which may be inside one, and are laid out with the rest.
+    /// what stays. Patches in `new` do not belong to a comment that was there (they were
+    /// dropped at a free spot, which may be inside one) and say nothing of where the block
+    /// was, unless `commentsHoldNew`: then they are the document's own, as in papertool.
     func layout(
         _ level: Graph, moving wanted: Set<NodeID>, new: Set<NodeID>, placement: Placement, with arranger: PatchArranger,
         commentsHoldNew: Bool = false
@@ -600,7 +601,7 @@ extension DocumentStore {
         }
         var obstacles = staying + fixedComments.filter { !$0.nodes.isEmpty }.map { rect($0.comment) }
         var origin: CGPoint
-        let wereThere = frames.filter { moving.contains($0.0) && !new.contains($0.0) }.map(\.1)
+        let wereThere = frames.filter { moving.contains($0.0) && (commentsHoldNew || !new.contains($0.0)) }.map(\.1)
             + held.filter { carriedIDs.contains($0.comment.id) }.map { rect($0.comment) }
         if placement == .below, let first = staying.first {
             let bottom = staying.dropFirst().reduce(first) { $0.union($1) }

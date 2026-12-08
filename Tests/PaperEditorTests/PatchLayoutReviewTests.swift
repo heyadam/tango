@@ -216,6 +216,25 @@ import PaperModel
         #expect(store.patchLayoutMetrics(inLevel: nil).overlaps == 0)
     }
 
+    /// papertool's `arrange` of a whole level and Tidy lay a document out the same way, from
+    /// the same top left, even when a patch in no comment is further up and left than any
+    /// comment.
+    @Test func arrangingEveryPatchAsAddedMatchesTidy() {
+        var builder = SampleDocuments.Builder(screen: Layer(name: "Screen", kind: .screen))
+        _ = builder.add("not", at: Point2(x: 1200, y: 1200))
+        let one = builder.add("value", at: Point2(x: 2400, y: 2400), type: .number)
+        let two = builder.add("add", at: Point2(x: 2640, y: 2400))
+        builder.connect(one, "value", to: two, "a")
+        builder.note("Held", around: [one, two])
+        let document = builder.document
+        let tidied = DocumentStore(package: DocumentPackage(document: document))
+        tidied.tidyPatches(inLevel: nil, with: .builtin)
+        let arranged = DocumentStore(package: DocumentPackage(document: document))
+        arranged.arrangeAdded(Set(document.graph.nodes.map(\.id)), scope: .wholeLevel, with: .builtin, commentsHoldAdded: true)
+        #expect(arranged.document.graph.nodes.map(\.position) == tidied.document.graph.nodes.map(\.position))
+        #expect(arranged.document.graph.comments.map(\.origin) == tidied.document.graph.comments.map(\.origin))
+    }
+
     // MARK: A tidy that can move nothing
 
     @Test func anAgentIsToldWhenATidyMovesNothing() {

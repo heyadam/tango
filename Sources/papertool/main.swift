@@ -392,6 +392,8 @@ case "arrange":
     // `--scope` is how much else moves, through the same code an agent's edit runs:
     // `level` (the default) lays every level out afresh, `cabled` moves the views' patches
     // cabled to the new ones too (what ships), `free` leaves every view's patch where it is.
+    // The document's comments keep their patches, so with `cabled` or `free` a new patch in
+    // a comment that also holds a view's patch stays where it is, as the comment does.
     // `--tidy` is the Tidy command instead, on every level.
     guard arguments.count >= 2 else { fail("arrange needs a document") }
     let store = makeStore(loadDocument(arguments[1]))
