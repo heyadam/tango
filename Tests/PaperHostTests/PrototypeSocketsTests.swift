@@ -58,6 +58,11 @@ import Testing
         try await waitFor { log.texts(id).count == 4 }
         #expect(log.texts(id).last == "echo: hi")
 
+        // A real empty text frame still delivers an empty message.
+        sockets.handle(WebSocketRequest(id: id, action: .send("empty")))
+        try await waitFor { log.texts(id).count == 5 }
+        #expect(log.texts(id).last == "")
+
         // A message over 1 MB fails the socket and says why.
         sockets.handle(WebSocketRequest(id: id, action: .send("big")))
         let tooBig = WebSocketEvent.failed("A message came that is larger than 1 MB.")
@@ -132,7 +137,12 @@ private nonisolated final class EchoServer: @unchecked Sendable {
         connection.receiveMessage { [self] data, _, _, error in
             guard error == nil, let data else { return }
             let text = String(decoding: data, as: UTF8.self)
-            send(text == "big" ? String(repeating: "x", count: 1_100_000) : "echo: \(text)", on: connection)
+            let reply = switch text {
+            case "big": String(repeating: "x", count: 1_100_000)
+            case "empty": ""
+            default: "echo: \(text)"
+            }
+            send(reply, on: connection)
             receive(on: connection)
         }
     }

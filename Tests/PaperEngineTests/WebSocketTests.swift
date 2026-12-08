@@ -192,4 +192,46 @@ import PaperModel
         runtime.tick(dt: frame)
         #expect(sent.value.map(\.action) == [.connect(url: "wss://chat.example/live", headers: [:])])
     }
+
+    /// Connect on Start waits for its toggle too, leaves a manual socket alone, and keeps empty text messages.
+    @Test func connectOnStartWaitsForToggleAndDeliversEmptyMessage() throws {
+        let (runtime, socket, sent) = setUp(tapping: "close", inputs: ["auto": .bool(false)])
+        #expect(sent.value.isEmpty)
+
+        // Turning Connect on Start on later connects once, and an empty text message still arrives.
+        var document = runtime.document
+        let index = try #require(document.graph.nodes.firstIndex(where: { $0.id == socket }))
+        document.graph.nodes[index].inputs["auto"] = .bool(true)
+        runtime.update(document: document)
+        runtime.tick(dt: frame)
+        #expect(sent.value.map(\.action) == [.connect(url: "wss://chat.example/live", headers: [:])])
+        let first = try #require(sent.value.first?.id)
+        runtime.update(webSocket: first, .connected)
+        runtime.tick(dt: frame)
+        runtime.update(webSocket: first, .message("hi"))
+        runtime.tick(dt: frame)
+        runtime.update(webSocket: first, .message(""))
+        runtime.tick(dt: frame)
+        #expect(out(runtime, socket, "received").pulseValue)
+        #expect(out(runtime, socket, "text") == .text(""))
+        #expect(out(runtime, socket, "lastMessage") == .text(""))
+
+        // Closing does not trigger Connect on Start again.
+        tap(runtime)
+        #expect(sent.value.last == WebSocketRequest(id: first, action: .close))
+        runtime.tick(dt: frame)
+        #expect(sent.value.count == 2)
+
+        // Turning Connect on Start on after a manual Connect does not replace the open socket.
+        let (manualRuntime, manualSocket, manualSent) = setUp(tapping: "connect", inputs: ["auto": .bool(false)])
+        #expect(manualSent.value.isEmpty)
+        tap(manualRuntime)
+        #expect(manualSent.value.count == 1)
+        var manualDoc = manualRuntime.document
+        let manualIndex = try #require(manualDoc.graph.nodes.firstIndex(where: { $0.id == manualSocket }))
+        manualDoc.graph.nodes[manualIndex].inputs["auto"] = .bool(true)
+        manualRuntime.update(document: manualDoc)
+        manualRuntime.tick(dt: frame)
+        #expect(manualSent.value.count == 1)
+    }
 }

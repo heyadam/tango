@@ -181,7 +181,10 @@ extension Runtime {
             changed = true
         }
         let url = inputs[0].textValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        // Connect on Start waits until it is on and has a URL; a manual Connect counts as
+        // started too so toggling Connect on Start on later does not replace an open socket.
         if inputs[3].pulseValue || (!state.started && inputs[4].boolValue), !url.isEmpty {
+            state.started = true
             if let socket = state.socket { closeWebSocket(socket) }
             let id = UUID()
             state.socket = id
@@ -201,9 +204,6 @@ extension Runtime {
                 fail(webSockets.handler == nil ? "This player cannot open WebSockets." : WebSocketBook.tooMany)
             }
         }
-        // Connect on Start waits for a URL: one that comes from a cable a frame later still
-        // connects.
-        if !url.isEmpty { state.started = true }
 
         if let socket = state.socket, var waiting = webSockets.events.removeValue(forKey: socket) {
             taking: while let event = waiting.next() {

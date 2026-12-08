@@ -81,6 +81,10 @@ public final class PrototypeSockets {
     private func listen(_ id: UUID, _ task: URLSessionWebSocketTask) {
         Self.receive(on: task) { [weak self] event in
             guard let self, let task = self.open[id] else { return }
+            guard let event else {
+                self.listen(id, task)
+                return
+            }
             if case .message = event {
                 self.listen(id, task)
                 self.report?(id, event)
@@ -96,13 +100,13 @@ public final class PrototypeSockets {
         report?(id, event)
     }
 
-    private nonisolated static func receive(on task: URLSessionWebSocketTask, then deliver: @escaping @MainActor @Sendable (WebSocketEvent) -> Void) {
+    private nonisolated static func receive(on task: URLSessionWebSocketTask, then deliver: @escaping @MainActor @Sendable (WebSocketEvent?) -> Void) {
         task.receive { result in
-            let event: WebSocketEvent
+            let event: WebSocketEvent?
             switch result {
             case let .success(.string(text)): event = .message(text)
             case let .success(.data(data)): event = .message(String(decoding: data, as: UTF8.self))
-            case .success: event = .message("")
+            case .success: event = nil
             case let .failure(error):
                 event = ending(code: task.closeCode, reason: task.closeReason, status: (task.response as? HTTPURLResponse)?.statusCode, error: error)
             }
