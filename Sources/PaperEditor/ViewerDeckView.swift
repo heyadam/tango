@@ -198,6 +198,9 @@ final class ViewerDeckView: NSView {
         documentCell.followPhone(orientation)
     }
 
+    /// How the document's own phone is turned, for tests.
+    var documentOrientation: DeviceOrientation3D { documentCell.orientation }
+
     /// Plays a paired phone's touch or key into the document's prototype, as a touch on
     /// another Viewer is mirrored: with its finger drawn, and into the variations too while
     /// Mirror Touches is on. What ends goes to every Viewer, so a finger held in a
@@ -545,7 +548,8 @@ final class ViewerDeckCell: NSView {
     /// Current 3D hardware orientation (`pitch`, `yaw`, `roll` in degrees). The prototype
     /// feels it as the phone's tilt (`ViewerView.orbitTilt`).
     private(set) var orientation: DeviceOrientation3D = .identity {
-        didSet { viewer.orbitTilt = orientation }
+        // While a paired phone turns it, the prototype feels the phone's angles instead.
+        didSet { if !followsPhone { viewer.orbitTilt = orientation } }
     }
     /// Broadcasts interactive orientation updates to sibling cells when touch mirroring is enabled.
     var onOrientationBroadcast: ((DeviceOrientation3D, Bool) -> Void)?
@@ -650,12 +654,28 @@ final class ViewerDeckCell: NSView {
     private(set) var followsPhone = false
 
     /// Springs to a paired phone's tilt as each reading arrives, so the turn is smooth
-    /// between them; back to where orbit mode left it when the phone stops (nil).
+    /// between them; back to where orbit mode left it when the phone stops (nil). In orbit
+    /// mode the tilt is drawn from orbit's own resting angle, since the phone counts from
+    /// how it is held: held still, the phone here rests as orbit mode leaves it. The
+    /// prototype feels the phone's own angles, as the phone's copy does.
     func followPhone(_ next: DeviceOrientation3D?) {
         guard next != nil || followsPhone else { return }
         followsPhone = next != nil
         viewer.orbitFollowsPhone = followsPhone
-        animateOrientation(to: next ?? (isTiltMode ? PhoneTiltSpring.heroAngle : .identity))
+        let rest = isTiltMode ? PhoneTiltSpring.heroAngle : .identity
+        guard let next else { return animateOrientation(to: rest) }
+        viewer.orbitTilt = next
+        animateOrientation(to: Self.drawn(next, from: rest))
+    }
+
+    /// The phone's tilt drawn from `rest`: added to it, the top kept from tipping past
+    /// what an orbit drag allows.
+    static func drawn(_ tilt: DeviceOrientation3D, from rest: DeviceOrientation3D) -> DeviceOrientation3D {
+        DeviceOrientation3D(
+            pitch: min(max(rest.pitch + tilt.pitch, -82), 82),
+            yaw: rest.yaw + tilt.yaw,
+            roll: rest.roll + tilt.roll
+        )
     }
 
     /// Smoothly springs to `target` orientation (snaps immediately under Reduce Motion or offscreen).

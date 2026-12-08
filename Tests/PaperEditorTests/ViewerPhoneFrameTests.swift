@@ -386,7 +386,7 @@ import Testing
         #expect(controller.viewerView.orbitTilt == .identity)
     }
 
-    @Test func aPairedPhonesTiltTurnsOrbitModeOnAndOffAgain() {
+    @Test func aPairedPhonesTiltTurnsOrbitModeOnAndOffAgain() async {
         let store = DocumentStore(package: DocumentPackage(document: .blank(for: .iPhone18Pro)))
         let controller = ViewerPanelController(store: store, live: false)
         defer { controller.close() }
@@ -399,10 +399,20 @@ import Testing
         let turned = DeviceOrientation3D(pitch: -10, yaw: 20)
         #expect(!controller.tiltState.isTiltMode)
 
-        // The phone turns it on, and off when it stops.
-        controller.followPhone(turned)
+        // The phone turns it on, and off when it stops. Its tilt is drawn from orbit
+        // mode's resting angle, not from straight on; the prototype feels the phone's own.
+        controller.followPhone(.identity)
         #expect(controller.tiltState.isTiltMode)
         #expect(controller.deckView.isTiltMode)
+        await until { controller.deckView.documentOrientation == PhoneTiltSpring.heroAngle }
+        #expect(controller.deckView.documentOrientation == PhoneTiltSpring.heroAngle)
+        #expect(controller.viewerView.orbitTilt == .identity)
+        controller.followPhone(turned)
+        let drawn = ViewerDeckCell.drawn(turned, from: PhoneTiltSpring.heroAngle)
+        #expect(drawn == DeviceOrientation3D(pitch: -2, yaw: 4))
+        await until { controller.deckView.documentOrientation == drawn }
+        #expect(controller.deckView.documentOrientation == drawn)
+        #expect(controller.viewerView.orbitTilt == turned)
         controller.followPhone(turned)
         #expect(controller.tiltState.isTiltMode)
         controller.followPhone(nil)
