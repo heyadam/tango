@@ -1235,11 +1235,11 @@ public struct PatchGuide: Sendable {
             tags: ["haptics", "vibrate", "vibration", "taptic", "feedback", "buzz", "uifeedbackgenerator", "sensory feedback"]
         ),
         "playSound": PatchGuide(
-            "Plays one of the system's short sounds on a pulse.",
+            "Plays a system sound or an imported audio file on a pulse.",
             tip: "Play Pop when a message is sent.",
             inputs: [
                 "trigger": "A pulse plays the sound.",
-                "sound": "Which sound.",
+                "sound": "A system sound or the name of an audio file in the document.",
                 "volume": "How loud, from 0 to 1.",
             ],
             tags: ["audio", "sound effect", "sfx", "beep", "chime", "play", "noise", "alert", "click"]

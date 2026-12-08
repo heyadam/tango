@@ -274,7 +274,7 @@ Spec 7.9 (a companion player; device mirroring). An iOS app that runs prototypes
 `PlayerDevice` gives the prototype:
 
 - haptics (`UIImpactFeedbackGenerator`, `UISelectionFeedbackGenerator` for Alignment);
-- sound: the nearest iOS system sound to the Mac's name, at the ringer's volume (the patch's Volume is not heard, and a silenced phone plays none);
+- sound: an imported audio file plays at the patch's volume. Built-in sounds use the nearest iOS system sound to the Mac's name, at the ringer's volume (the patch's Volume is not heard, and a silenced phone plays none);
 - the clock;
 - the appearance: the phone's name, dark mode (reported again when it changes) and its scale;
 - the camera (`PlayerCamera`): the back camera's live picture in Camera views (`LayerRenderer.cameraLayerProvider`), and photos from the Camera patch, upright, kept by the host's `PictureStore` (`keepPhoto`, the last five) so a live prototype closed and opened again, a new view on the same host, still shows them. Available turns on only once the session runs, and off while it is interrupted or failed; Take Photo does nothing until then, since AVFoundation stops the app when asked for a photo with no live picture. The phone asks for the camera the first time a prototype shows one; the purpose string in `project.yml` names both uses. A phone with no camera (the simulator) does not offer it, and Camera views show their glyph.

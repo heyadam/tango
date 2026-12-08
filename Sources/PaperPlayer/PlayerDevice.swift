@@ -1,5 +1,6 @@
 import Foundation
 import PaperEngine
+import PaperHost
 import PaperModel
 #if canImport(UIKit)
 import AudioToolbox
@@ -19,6 +20,8 @@ public final class PlayerDevice {
         var stop: () -> Void
         var capture: () -> Void
     }
+
+    private let assetSounds = AssetSounds()
 
     /// What the player supplies without a camera.
     static let always: Set<DeviceCapability> = [.clock, .appearance]
@@ -74,12 +77,16 @@ public final class PlayerDevice {
         if started.contains(.camera) { camera?.start() }
     }
 
-    public func stop() { sync([]) }
+    public func stop() {
+        assetSounds.stop()
+        sync([])
+    }
 
-    public func perform(_ effect: DeviceEffect) {
+    public func perform(_ effect: DeviceEffect, assets: [String: Data] = [:]) {
         switch effect {
         case let .haptic(style): haptic(style)
-        case let .sound(name, volume): sound(name, volume)
+        case let .sound(name, volume):
+            if !assetSounds.play(name, volume: volume, assets: assets) { sound(name, volume) }
         // Only while the camera runs: off screen it does not.
         case .capturePhoto: if active.contains(.camera) { camera?.capture() }
         }
