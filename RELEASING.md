@@ -6,7 +6,9 @@ A release is a signed, notarized `Tango-<version>.dmg` on a GitHub release. Peop
 git tag v0.2 && git push origin v0.2     # CI builds it and makes a draft release
 ```
 
-Review the draft on GitHub (notes are generated from the commits), then Publish. Publishing is also what offers the update to everyone running Tango: the draft carries `appcast.xml`, and the app reads the appcast of the newest published release (see "Updates" below). The Actions tab can also run **Release** by hand with a version, for a build from any branch.
+Before tagging, write the notes people see in the update window to `release-notes/<version>.md` (plain English about what changed for them, in Markdown; `release-notes/0.4.md` is an example) and merge it, so the tagged commit has it. Without one the notes are generated from the pull requests.
+
+Review the draft on GitHub, then Publish. Publishing is also what offers the update to everyone running Tango: the draft carries `appcast.xml`, and the app reads the appcast of the newest published release (see "Updates" below). The Actions tab can also run **Release** by hand with a version, for a build from any branch.
 
 `scripts/release.sh <version>` is what CI runs, and runs the same on this Mac. In order, it:
 
@@ -79,6 +81,7 @@ Keep `sparkle-key.txt` in a password manager and delete it. **Never lose it and 
 
 ```bash
 NOTARY_PROFILE=tango scripts/release.sh 0.2
+cp release-notes/0.2.md build/release/notes.md   # or, with none written:
 gh api repos/heyadam/tango/releases/generate-notes -f tag_name=v0.2 -f target_commitish="$(git rev-parse HEAD)" --jq .body > build/release/notes.md
 SPARKLE_KEYCHAIN=1 scripts/appcast.sh 0.2 build/release/notes.md
 gh release create v0.2 build/release/Tango-0.2.dmg build/release/Tango-0.2.dmg.sha256 build/release/appcast.xml --title "Tango 0.2" --notes-file build/release/notes.md --draft --target "$(git rev-parse HEAD)"
@@ -92,7 +95,7 @@ gh release create v0.2 build/release/Tango-0.2.dmg build/release/Tango-0.2.dmg.s
 
 The app has Sparkle's "Check for Updates…" in the tango menu, and checks by itself once a day (`App/Updates.swift`). Its feed (`SUFeedURL` in `project.yml`) is `https://github.com/heyadam/tango/releases/latest/download/appcast.xml`: GitHub sends that address to the `appcast.xml` of the newest release that is published and not a pre-release. So a draft offers nothing until it is published, and a release marked pre-release is never offered.
 
-`scripts/appcast.sh` writes that appcast after `scripts/release.sh`, before the draft is made: one item, the DMG, with its EdDSA signature, the build number (the commit count, which is what Sparkle compares), the version, the minimum macOS, and the generated notes in Markdown. It refuses to write one that installed copies would not take: a signature that does not verify against the app's `SUPublicEDKey` (checked with CryptoKit, `scripts/verify-update.swift`), or a build number not above the one in the live appcast (a release from a branch with fewer commits than the last one's). The app also checks the signature before it mounts the DMG (`SUVerifyUpdateBeforeExtraction`); with that on, the key can only ever be changed through a Developer ID-signed DMG, which ours are. Edit the notes on the draft after CI made it and the appcast keeps the first ones; its "full release notes" link goes to the release page, which has the edited ones.
+`scripts/appcast.sh` writes that appcast after `scripts/release.sh`, before the draft is made: one item, the DMG, with its EdDSA signature, the build number (the commit count, which is what Sparkle compares), the version, the minimum macOS, and the notes in Markdown (`release-notes/<version>.md`, or generated ones). It refuses to write one that installed copies would not take: a signature that does not verify against the app's `SUPublicEDKey` (checked with CryptoKit, `scripts/verify-update.swift`), or a build number not above the one in the live appcast (a release from a branch with fewer commits than the last one's). The app also checks the signature before it mounts the DMG (`SUVerifyUpdateBeforeExtraction`); with that on, the key can only ever be changed through a Developer ID-signed DMG, which ours are. Edit the notes on the draft after CI made it and the appcast keeps the first ones (the update window shows those); its "full release notes" link goes to the release page, which has the edited ones. To change what the update window shows on a draft, replace the `<description>` in its `appcast.xml` and upload it again (`gh release upload v<version> appcast.xml --clobber`): the signature covers only the DMG.
 
 The updater is off in Debug builds (they are all build 1, so every release would look newer) and in a build without `SPARKLE_PUBLIC_KEY`; `scripts/release.sh` refuses to make a release without the key. Updating works only from the first release that has Sparkle in it: anyone on an earlier one downloads the DMG once more by hand.
 

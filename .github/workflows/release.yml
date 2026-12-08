@@ -92,15 +92,21 @@ jobs:
       # (signature against the app's key, build above the live one) before the draft exists,
       # so no draft can be published without one. Its notes are the generated ones; edit the
       # draft's notes before publishing and the appcast keeps these (its full notes link goes
-      # to the release page either way).
+      # to the release page either way). Written notes in release-notes/<version>.md, at the
+      # commit built, take the place of the generated ones in both.
       - name: Sign the update and write the appcast
         env:
           GH_TOKEN: ${{ github.token }}
           SPARKLE_ED_PRIVATE_KEY: ${{ secrets.SPARKLE_ED_PRIVATE_KEY }}
         run: |
           V="${VERSION#v}"
-          gh api "repos/$GITHUB_REPOSITORY/releases/generate-notes" \
-            -f tag_name="v$V" -f target_commitish="$GITHUB_SHA" --jq .body > build/release/notes.md
+          if [[ -s "release-notes/$V.md" ]]; then
+            echo "Using the written notes in release-notes/$V.md"
+            cp "release-notes/$V.md" build/release/notes.md
+          else
+            gh api "repos/$GITHUB_REPOSITORY/releases/generate-notes" \
+              -f tag_name="v$V" -f target_commitish="$GITHUB_SHA" --jq .body > build/release/notes.md
+          fi
           printf '%s' "$SPARKLE_ED_PRIVATE_KEY" | scripts/appcast.sh "$V" build/release/notes.md
 
       - name: Draft the GitHub release
