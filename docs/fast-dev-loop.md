@@ -49,7 +49,7 @@ Every run boots `NSApplication.shared` once, installs offline stubs (`DeviceLink
 
 ## 2. Deep-Link Launches & File Watcher
 
-`build-debug.sh` caches `xcodegen generate` behind a SHA-256 stamp (`build/.xcodegen.sha` over `project.yml`, `Package.swift`, `App/`, `Player/`), passes `COMPILER_INDEX_STORE_ENABLE=NO`, skips redundant package resolution when unchanged, and forwards app flags after `--`:
+`build-debug.sh` caches `xcodegen generate` behind a SHA-256 stamp (`build/.xcodegen.sha` over `project.yml`, `Package.swift`, any `Package.resolved`, and the file lists of `App/` and `Player/`), passes `COMPILER_INDEX_STORE_ENABLE=NO`, skips redundant package resolution when unchanged, and forwards app flags after `--`:
 
 ```bash
 # Deep-link straight into a scene (no clicking through Welcome/document open)
