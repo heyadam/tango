@@ -1,6 +1,8 @@
+<!-- Contributor guidance: CONTRIBUTING.md#pull-requests -->
+
 ## What changed
 
-<!-- What a person or an agent can now do and how to try it, the spec section it comes from, and the docs you updated. For a visible change, attach a screenshot; for motion or timing, a short recording (`papertool record` can make one). If you used a coding agent, say which one and for what. -->
+<!-- What a person or an agent can now do and how to try it, the spec section it comes from, and the docs you updated. For a visible change, attach a screenshot; for motion or timing, a short recording (`papertool record` can make one). -->
 
 ## Testing
 
