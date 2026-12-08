@@ -52,6 +52,7 @@ struct WelcomeView: View {
     @Environment(\.appearsActive) private var appearsActive
     @Environment(\.colorScheme) private var colorScheme
     @Namespace private var navNamespace
+    @ObserveInjection private var inject
 
     @AppStorage(AssistantSettings.claudeUsesKeyKey) private var claudeUsesKey = false
     @AppStorage(AssistantSettings.openAIUsesAccountKey) private var openAIUsesAccount = false
@@ -196,6 +197,7 @@ struct WelcomeView: View {
                 reload()
             }
         }
+        .enableInjection()
     }
 
     // MARK: Top Bar
@@ -722,6 +724,23 @@ struct WelcomeMark: View {
     func picture(for entry: WelcomeEntry) async -> NSImage? {
         await rendered(for: entry)?.image
     }
+
+    #if DEBUG
+    /// Pre-renders the visible cards of the default Welcome carousel so offscreen previews
+    /// capture real thumbnails and ambient accent bleed deterministically on the first pass.
+    func prewarmWelcomeCarousel() async {
+        let items = WelcomeView.BrowseMode.all.items
+        guard !items.isEmpty else { return }
+        let center = InfiniteCarouselMath.wrappedIndex(Int(WelcomeView.BrowseMode.all.initialPosition.rounded()), count: items.count)
+        var seen: Set<String> = []
+        for offset in [0, 1, -1, 2, -2, 3, -3] {
+            let item = items[InfiniteCarouselMath.wrappedIndex(center + offset, count: items.count)]
+            if seen.insert(item.id).inserted {
+                _ = await rendered(for: .example(item))
+            }
+        }
+    }
+    #endif
 
     func rendered(for entry: WelcomeEntry) async -> Entry? {
         let key: String

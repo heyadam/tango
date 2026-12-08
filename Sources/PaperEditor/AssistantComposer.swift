@@ -80,6 +80,7 @@ struct AssistantComposer: View {
     @Environment(\.sceneOpenSettings) private var sceneOpenSettings
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @ObserveInjection private var inject
 
     /// Opens Settings on the pane that has the keys and the local server.
     private func showAISettings() {
@@ -209,6 +210,7 @@ struct AssistantComposer: View {
         .animation(reduceMotion ? nil : .snappy(duration: 0.18), value: mentionQuery != nil)
         .animation(reduceMotion ? nil : .snappy(duration: 0.18), value: canSend)
         .animation(reduceMotion ? nil : .snappy(duration: 0.18), value: session.isWorking)
+        .enableInjection()
     }
 
     // MARK: Chips
@@ -937,3 +939,32 @@ struct FlowLayout: Layout {
         return (CGSize(width: widest, height: y + rowHeight), frames)
     }
 }
+
+#if DEBUG
+#Preview("Assistant Composer") {
+    struct PreviewHost: View {
+        @State private var draft = "Make the hero card springier"
+        @FocusState private var typing: Bool
+        let session: AssistantSession
+
+        init() {
+            _ = PreviewCatalog.installOfflineStubs()
+            let store = DocumentStore()
+            session = AssistantSession(store: store) { RehearsedTransport() }
+        }
+
+        var body: some View {
+            AssistantComposer(
+                session: session,
+                draft: $draft,
+                typing: $typing,
+                isDropTarget: false,
+                prominent: true
+            )
+            .padding(20)
+            .frame(width: 540)
+        }
+    }
+    return PreviewHost()
+}
+#endif

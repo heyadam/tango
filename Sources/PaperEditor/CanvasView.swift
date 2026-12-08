@@ -2195,6 +2195,14 @@ public final class CanvasView: NSView, NSTextFieldDelegate {
             }
         }
     }
+
+    #if DEBUG
+    @objc func injected() {
+        arrowCache = nil
+        needsLayout = true
+        needsDisplay = true
+    }
+    #endif
 }
 
 struct CanvasRepresentable: NSViewRepresentable {

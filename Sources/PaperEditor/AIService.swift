@@ -17,7 +17,11 @@ import PaperModel
 /// in the defaults, so Settings can say so without opening the keychain.
 @Observable
 final class AIKeys {
-    static let shared = AIKeys(vault: KeychainVault(service: KeychainVault.aiService, label: "tango AI key"))
+    /// The app's keys. Headless previews put an in-memory store in `replacement` so they
+    /// never touch macOS Keychain. Mirrors `DeviceLink.replacement`.
+    static var shared: AIKeys { replacement ?? keychainBacked }
+    static var replacement: AIKeys?
+    private static let keychainBacked = AIKeys(vault: KeychainVault(service: KeychainVault.aiService, label: "tango AI key"))
 
     /// Every account a key can be saved for: the AI patches' providers, which the assistant
     /// shares, and the ones only the assistant uses.
