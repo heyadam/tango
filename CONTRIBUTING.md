@@ -46,7 +46,7 @@ Read [`AGENTS.md`](AGENTS.md) first. These points, from it, `docs/` and past rev
 - **Keep docs true.** Update the matching file in [`docs/`](docs). When a feature lands, update [`docs/spec-status.md`](docs/spec-status.md). Add any new `papertool` command or flag to the list in [`AGENTS.md`](AGENTS.md).
 - **Stay in scope.** Do not change behavior the pull request does not describe. Check the assistant's tools (`AssistantToolbox`) and the MCP server too: they call the same store commands people use.
 - **Pin extension fixes.** A way an extension went wrong, or something a hostile one might try, gets a test in `ExtensionQATests` with the fix ([`docs/extensions.md`](docs/extensions.md)).
-- **Gallery examples** follow [`docs/authoring-examples.md`](docs/authoring-examples.md): a `.tango` file made in tango, with a test that plays its hint.
+- **Gallery examples** follow [`docs/authoring-examples.md`](docs/authoring-examples.md): a `.tango` file made in tango, with a test that plays its hint and checks the result.
 
 ## Pull requests
 
@@ -69,7 +69,7 @@ What you ran and what you saw: swift test, more RandomizedTests seeds,
 the player build, the Debug app. Then what you did not check, and why.
 ```
 
-For a visible change, attach a screenshot. For editor UI changes, `papertool preview` saves the previous run under `<out>/.prev/` so `index.html` gives a before-and-after sheet. For motion or timing, attach a short recording (`papertool record` can make one). Attach screenshots and recordings to the pull request; do not commit them.
+For a visible change, attach a screenshot. For editor UI changes, `papertool preview` saves the previous run under `<out>/.prev/` so `index.html` gives a before-and-after sheet. For motion or timing, attach a short recording (`papertool record` can make one). Attach review screenshots and recordings to the pull request; do not commit them.
 
 **Before you ask for review:**
 
@@ -85,13 +85,13 @@ CI runs on pull requests, and by hand ([`.github/workflows/ci.yml`](.github/work
 
 For a pull request from an outside contributor, GitHub can wait for a maintainer to approve the CI run. Run the tests yourself before you open the pull request, so that run confirms what you already checked.
 
-[`.github/workflows/claude-review.yml`](.github/workflows/claude-review.yml) runs Claude to review a pull request when it opens, reopens, is marked ready, or gets new commits. It skips drafts, and it runs only for branches in this repository and named contributors, so other fork pull requests get no automated review. Its comments are advisory. Keep a pull request in draft while you are still pushing so each push does not start a new review.
+[`.github/workflows/claude-review.yml`](.github/workflows/claude-review.yml) runs Claude to review a pull request when it opens, reopens, is marked ready, or gets new commits. It skips drafts, and it runs only for branches in this repository or pull requests from a short allowlist of contributors in the workflow, so other fork pull requests get no automated review. Its comments are advisory. Keep a pull request in draft while you are still pushing so each push does not start a new review.
 
 ## Using coding agents
 
 This project is built with coding agents, and you are welcome to use them. [`AGENTS.md`](AGENTS.md) is written for them; `CLAUDE.md` only imports it.
 
-Before you open a pull request, read the whole diff and make sure you can explain it. Note in the pull request description which agent you used, and for what. Report only the checks you ran, and say what you did not verify.
+Before you open a pull request, read the whole diff and make sure you can explain it. Report only the checks you ran, and say what you did not verify.
 
 ## Reporting a bug
 
