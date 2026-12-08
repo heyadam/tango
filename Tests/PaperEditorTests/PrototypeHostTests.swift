@@ -52,4 +52,13 @@ import PaperModel
         let host = PrototypeHost(package: Gallery.item("card")!.package(), sendsRequests: false)
         #expect(host.registry.extensions.members.allSatisfy { !$0.isAvailable })
     }
+
+    /// Pictures and the assistant's runs never connect: the patch stays connecting.
+    @Test func aHostThatSendsNothingOpensNoSocket() {
+        let socket = PatchNode(kind: "webSocket", inputs: ["url": .text("ws://127.0.0.1:9/never")])
+        let host = PrototypeHost(package: DocumentPackage(document: PaperModel.Document(graph: Graph(nodes: [socket]))), sendsRequests: false)
+        host.step(dt: 1.0 / 60)
+        #expect(host.sockets.count == 0)
+        #expect(host.runtime.outputValue(PortRef(node: socket.id, port: "connecting")) == .bool(true))
+    }
 }

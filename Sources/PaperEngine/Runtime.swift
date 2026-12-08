@@ -201,6 +201,7 @@ public final class Runtime {
     var aiUpdates: [UUID: [AIUpdate]] = [:]
     /// AI requests a patch still waits on. Reports about any other are ignored.
     var openAIRequests: [UUID: AIRequest.Task] = [:]
+    var webSockets = WebSocketBook()
 
     /// Reports progress or the outcome of a request passed to `aiHandler`. The host
     /// should then tick the runtime again.
@@ -331,6 +332,7 @@ public final class Runtime {
         /// Outputs come from the player's hardware; the definition may also ask for effects.
         case device(PatchDefinition, keys: [String])
         case network
+        case webSocket
         /// An AI patch: the host makes the call (`aiHandler`) and reports back.
         case ai(AIRequest.Task)
         /// Reads the input of the Broadcast patch with the same name (nil when there is none).
@@ -639,6 +641,7 @@ public final class Runtime {
         for (id, task) in openAIRequests { aiHandler?(AIRequest(id: id, task: task, phase: .cancel, model: "")) }
         openAIRequests = [:]
         aiUpdates = [:]
+        closeWebSockets()
         effects = []
         pendingDeviceEvents = []
         videos = [:]
@@ -737,6 +740,8 @@ public final class Runtime {
                 role = .hover(layer)
             } else if node.kind == "networkRequest" {
                 role = .network
+            } else if node.kind == StandardPatches.webSocket.kind {
+                role = .webSocket
             } else if let task = StandardPatches.aiTasks[node.kind] {
                 role = .ai(task)
             } else if let definition = registry.definition(node.kind), let keys = definition.deviceOutputs {
@@ -875,6 +880,8 @@ public final class Runtime {
                 } else if let network = state as? NetworkState, let pending = network.pending {
                     openRequests.remove(pending)
                     responses[pending] = nil
+                } else if let socket = (state as? WebSocketState)?.socket {
+                    closeWebSocket(socket)
                 }
             }
         }
@@ -1416,6 +1423,8 @@ public final class Runtime {
             case .network:
                 let single = zip(inputs, node.ports.inputs).map { $0.first ?? $1.defaultValue }
                 if evaluateNetwork(at: index, inputs: single) { stillActive = true }
+            case .webSocket:
+                if evaluateWebSocket(inputs, node.ports.inputs, rows: &outputs[index], states: &states[index]) { stillActive = true }
             case let .ai(task):
                 // Lifted over loops like any patch: one request, state and row of outputs per
                 // index, so each card of a repeated list asks for its own. The longest loop

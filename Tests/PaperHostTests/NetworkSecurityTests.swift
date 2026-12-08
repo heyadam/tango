@@ -99,6 +99,40 @@ private nonisolated final class MockURLProtocol: URLProtocol, @unchecked Sendabl
         #expect(PrototypeNetwork.guarded(URLRequest(url: remote)).value(forHTTPHeaderField: "Origin") == nil)
     }
 
+    /// A WebSocket's handshake goes by a Network Request's rules: only ws and wss with a
+    /// host, no headers that belong to the connection, and `Origin: null` to the agent port.
+    @Test func aWebSocketHandshakeGoesByTheNetworkRules() throws {
+        for address in ["http://example.com/live", "file:///etc/passwd", "ws:///no-host", "wss://", "not-a-url"] {
+            #expect(PrototypeSockets.handshake(for: address, headers: [:]) == nil, "Expected no handshake for \(address)")
+        }
+        let headers = ["Authorization": "Bearer t", "Origin": "https://evil.example", "Cookie": "a=b", "Sec-WebSocket-Protocol": "x"]
+        let remote = try #require(PrototypeSockets.handshake(for: "wss://chat.example/live", headers: headers))
+        #expect(remote.url?.absoluteString == "wss://chat.example/live")
+        #expect(remote.value(forHTTPHeaderField: "Authorization") == "Bearer t")
+        #expect(remote.value(forHTTPHeaderField: "Origin") == nil)
+        #expect(remote.value(forHTTPHeaderField: "Cookie") == nil && remote.value(forHTTPHeaderField: "Sec-WebSocket-Protocol") == nil)
+        let agent = try #require(PrototypeSockets.handshake(for: "ws://127.0.0.1:47821/mcp", headers: headers))
+        #expect(agent.url?.absoluteString == "ws://127.0.0.1:47821/mcp")
+        #expect(agent.value(forHTTPHeaderField: "Origin") == "null")
+    }
+
+    /// Only a normal close is no error. A server's refusal says why, and a redirect, which
+    /// is never followed, says so.
+    @Test func aWebSocketThatStopsSaysWhy() throws {
+        let refused = try #require(URLSessionWebSocketTask.CloseCode(rawValue: 4001))
+        let cases: [(URLSessionWebSocketTask.CloseCode, Data?, Int?, WebSocketEvent)] = [
+            (.normalClosure, Data(), 101, .closed),
+            (.noStatusReceived, Data(), 101, .closed),
+            (.policyViolation, Data("bad token".utf8), 101, .failed("bad token")),
+            (refused, Data(), 101, .failed("The server closed the connection (4001).")),
+            (.invalid, nil, 302, .failed("The server redirected the connection, and redirects are not followed.")),
+            (.invalid, nil, 403, .failed("The server answered 403 instead of opening a WebSocket.")),
+        ]
+        for (code, reason, status, expected) in cases {
+            #expect(PrototypeSockets.ending(code: code, reason: reason, status: status, error: URLError(.badServerResponse)) == expected)
+        }
+    }
+
     @Test func prototypeNetworkAbortsOnExpectedContentLengthAndStreamingSizeCap() async throws {
         // 1. Expected content length larger than cap aborts before buffering any body.
         let token1 = "proto-ecl-" + UUID().uuidString

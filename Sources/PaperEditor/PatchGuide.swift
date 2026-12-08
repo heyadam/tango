@@ -159,7 +159,7 @@ public struct PatchGuide: Sendable {
 
     static let patches: [String: PatchGuide] = {
         var all: [String: PatchGuide] = [:]
-        for group in [input, state, logic, math, animation, loops, data, media, device, utility] {
+        for group in [input, state, logic, math, animation, loops, data, sockets, media, device, utility] {
             all.merge(group) { first, _ in first }
         }
         return all
