@@ -83,6 +83,20 @@ import Testing
     /// Green round the left (-x), red round the right (+x).
     static let greenLeftRedRight = hdr(width: 64, height: 32) { x, _ in x < 32 ? SIMD3<Float>(0, 2, 0) : SIMD3<Float>(2, 0, 0) }
 
+    @Test func anOversizedHDRIIsRejectedBeforeDecoding() throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("tango-sky-\(UUID().uuidString).hdr")
+        defer { try? FileManager.default.removeItem(at: file) }
+        try Self.redOverBlue.write(to: file)
+        let handle = try FileHandle(forWritingTo: file)
+        defer { try? handle.close() }
+        try handle.truncate(atOffset: 128 * 1024 * 1024 + 1)
+
+        switch SceneEnvironments.prepare(file) {
+        case .success: Issue.record("The oversized HDRI was decoded.")
+        case .failure(let problem): #expect(problem.message == "The HDRI file is too large.")
+        }
+    }
+
     @Test func aMirrorShowsTheHDRIAndTurningItTurnsWhatItShows() throws {
         try #require(LayerRenderer.drawsScenes)
         let document = Self.scene([Self.mirror], ["rayTracing": .bool(false)])

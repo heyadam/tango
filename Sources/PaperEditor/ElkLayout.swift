@@ -109,6 +109,15 @@ final class ElkLayout {
 
     /// A place for every patch, or nil when ELK could not be loaded or gave no answer.
     func layout(_ request: PatchLayoutRequest) -> [NodeID: Point2]? {
+        let padding = request.groupPadding
+        guard padding.top.isFinite, padding.left.isFinite, padding.bottom.isFinite, padding.right.isFinite,
+              request.nodes.allSatisfy({ node in
+                  node.width.isFinite && node.height.isFinite &&
+                  node.inputs.allSatisfy { $0.y.isFinite } && node.outputs.allSatisfy { $0.y.isFinite }
+              }) else {
+            lastError = "ELK needs finite patch sizes, port positions, and group padding"
+            return nil
+        }
         guard !request.nodes.isEmpty else { return [:] }
         guard let context = loaded() else { return nil }
         let start = ContinuousClock.now
@@ -138,7 +147,6 @@ final class ElkLayout {
         // A group is a node of its own with its patches (and inner groups) inside, where its
         // first patch is in order; its padding is the room a comment keeps round what it holds.
         let tree = request.groupTree()
-        let padding = request.groupPadding
         let boxOptions = ["elk.padding": "[top=\(padding.top),left=\(padding.left),bottom=\(padding.bottom),right=\(padding.right)]"]
         var made: [NodeID: [String: Any]] = [:]
         for (index, node) in request.nodes.enumerated() { made[node.id] = patch(index, node) }
@@ -172,8 +180,12 @@ final class ElkLayout {
         // Cables between groups are then laid out with the rest, not group by group.
         if !tree.isEmpty { options["elk.hierarchyHandling"] = options["elk.hierarchyHandling"] ?? "INCLUDE_CHILDREN" }
         let graph: [String: Any] = ["id": "root", "layoutOptions": options, "children": children, "edges": edges]
-        guard let data = try? JSONSerialization.data(withJSONObject: graph),
-              let json = String(data: data, encoding: .utf8) else { return nil }
+        guard JSONSerialization.isValidJSONObject(graph),
+              let data = try? JSONSerialization.data(withJSONObject: graph),
+              let json = String(data: data, encoding: .utf8) else {
+            lastError = "The ELK graph could not be encoded as JSON"
+            return nil
+        }
 
         requests += 1
         let id = requests

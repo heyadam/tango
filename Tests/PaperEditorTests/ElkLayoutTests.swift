@@ -108,6 +108,26 @@ import PaperModel
         }
     }
 
+    @Test(arguments: [Double.nan, Double.infinity, -Double.infinity])
+    func elkDeclinesNonFiniteGeometry(value: Double) {
+        let layout = ElkLayout()
+        let node = PatchLayoutRequest.Node(
+            id: UUID(), width: 192, height: 72,
+            inputs: [.init(id: "in", y: 24)], outputs: [.init(id: "out", y: 24)]
+        )
+        let request = PatchLayoutRequest(nodes: [node], cables: [], groups: [[node.id]])
+        let fields: [WritableKeyPath<PatchLayoutRequest, Double>] = [
+            \.nodes[0].width, \.nodes[0].height, \.nodes[0].inputs[0].y, \.nodes[0].outputs[0].y,
+            \.groupPadding.top, \.groupPadding.left, \.groupPadding.bottom, \.groupPadding.right,
+        ]
+        for field in fields {
+            var invalid = request
+            invalid[keyPath: field] = value
+            #expect(layout.layout(invalid) == nil, "\(field) must be finite")
+            #expect(layout.lastError != nil)
+        }
+    }
+
     /// Found in review: a patch far enough out made the picture's size a whole number
     /// that could not hold it, which stops the app.
     @Test func aPatchImpossiblyFarAwayIsMeasuredAndNotDrawn() throws {

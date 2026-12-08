@@ -113,7 +113,7 @@ Spec 7.6.
 - Methods: GET, POST, PUT, PATCH, DELETE. Headers and Query are text, one field per line (`Name: value`, `name=value`) or a JSON object. `NetworkRequest.forPatch` (pure, tested) builds the request.
 - Query fields are appended to the address's own query as written, each strictly encoded.
 - **Pictures.** An answer whose `content-type` is `image/…` gives no JSON or text but an Image output, `NetworkRequest.pictureName(for:)` (`fetched:<id>`). The Viewer keeps it (`PictureStore`: the `mostKept` shown most recently, within `mostKeptBytes`) and its `imageProvider` resolves it, like the Camera's `capture:` photos. An answer labelled a picture that does not decode reaches the patch as text.
-- **Guarding the app.** `PrototypeNetwork.urlRequest(for:url:)` drops the forbidden headers (`forbiddenHeaders`, which `ExtensionNetwork` goes by too) and any with a control character, and sends `Origin: null` to loopback (`guarded`), so a document cannot drive the app's own agent port.
+- **Guarding the app.** `PrototypeNetwork.urlRequest(for:url:)` drops forbidden headers (`forbiddenHeaders`, shared with `ExtensionNetwork`), invalid header names, and header values with control characters. It sends `Origin: null` to loopback (`guarded`), so a document cannot drive the app's own agent port. It uses GET for an invalid method and sends GET and HEAD without a body.
 - Requests go through `PrototypeNetwork.session`, which applies `guarded` again on every redirect, since any server can answer 307 and send the POST on to 127.0.0.1.
 - Not yet: multipart upload, video or sound answers.
 

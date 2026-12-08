@@ -151,6 +151,7 @@ final class SceneEnvironments {
     private var kept: [URL: (environment: SceneEnvironment?, problem: String?)] = [:]
     private var order: [URL] = []
     static let mostKept = 4
+    nonisolated static let mostBytes = 128 * 1024 * 1024
 
     /// The widest HDRI kept on the GPU: a 4K one is 64 MB with its mips at 16 bits a channel.
     #if os(iOS)
@@ -210,7 +211,10 @@ final class SceneEnvironments {
 
     /// Reads, decodes, shrinks and halves an HDRI: everything but the GPU's part.
     nonisolated static func prepare(_ url: URL) -> Result<Prepared, Problem> {
+        let size = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
+        guard size <= mostBytes else { return .failure(Problem("The HDRI file is too large.")) }
         guard let data = try? Data(contentsOf: url, options: .mappedIfSafe) else { return .failure(Problem("The file could not be read.")) }
+        guard data.count <= mostBytes else { return .failure(Problem("The HDRI file is too large.")) }
         guard let decoded = RadianceHDR.decode(data) else { return .failure(Problem("The file is not a Radiance HDR picture.")) }
         let picture = RadianceHDR.shrunk(decoded, to: mostWidth)
         var halves = [Float16](repeating: 0, count: picture.width * picture.height * 4)
@@ -239,6 +243,7 @@ final class SceneEnvironments {
             entry = (nil, problem.message)
         }
         kept[url] = entry
+        order.removeAll { $0 == url }
         order.append(url)
         while order.count > Self.mostKept { kept[order.removeFirst()] = nil }
     }
