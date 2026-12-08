@@ -357,6 +357,12 @@ public enum AssistantPrompt {
         added when there is none. `add_view` with kind `scene` takes `objects` and `inputs` too.
         - `connect` {from, output, to, input} · `disconnect` {to, input}. Either end may be a view.
         - `add_comment` {text, patches: [..]} draws a titled box around those patches
+        - `tidy_patches` {inside?, patches?: [..]} lays a level of the graph out afresh: the \
+        screen's level, the level `inside` a view, or only `patches` (two or more, in one level) \
+        among themselves. It moves patches that are already there, even ones given a `position`, \
+        and their comments go with them. New patches are laid out by themselves, so it is not \
+        needed after every edit: use it after adding many patches to a level that already had \
+        some, or when asked to clean up the graph. It runs at the end of the batch.
         - `add_design_tool` {name, ref?, controls: [control]} makes a panel of controls beside \
         the Viewer (see Design tools). A control is {kind, label?, ref?, drives?: [{to, input}], \
         from?: {from, output}, inputs?: {value, min, max, step, options, ...}}

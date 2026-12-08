@@ -127,6 +127,8 @@ public final class PatchEditorView: NSView, NSTextFieldDelegate {
             windowObserver = NotificationCenter.default.addObserver(forName: NSWindow.didResignKeyNotification, object: window, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated { self?.letGoOfSpace() }
             }
+            // ELK loads once the graph is up, so the first agent edit or Tidy does not wait.
+            PatchArranger.warmUp()
         } else {
             store.removeFrameObserver(self)
             releaseColorPanel()
@@ -1961,6 +1963,9 @@ public final class PatchEditorView: NSView, NSTextFieldDelegate {
                 }
             }
             menu.addItem(.separator())
+            if store.patchesToTidy.count >= 2, store.patchesToTidy.count < store.levelGraph.nodes.count {
+                menu.addAction("Tidy Selected Patches") { [store] in if !store.tidyOpenLevel() { NSSound.beep() } }
+            }
             menu.addAction(store.selectedNodes.count > 1 ? "Add \(store.selectedNodes.count) to Agent" : "Add to Agent") { [store] in
                 store.addToAssistant()
             }
@@ -1989,6 +1994,10 @@ public final class PatchEditorView: NSView, NSTextFieldDelegate {
             menu.addAction("Add View or Patch…") { [weak self] in self?.showLibrary(at: point) }
             menu.addAction(store.selectedNodes.isEmpty ? "Add Comment" : "Add Comment Around Selection") { [store] in
                 store.addComment(at: Point2(x: point.x, y: point.y))
+            }
+            if store.canTidyOpenLevel {
+                let some = store.patchesToTidy.count < store.levelGraph.nodes.count
+                menu.addAction(some ? "Tidy Selected Patches" : "Tidy Patches") { [store] in if !store.tidyOpenLevel() { NSSound.beep() } }
             }
             menu.addAction("Show All Patches") { [weak self] in self?.frameContent() }
         }

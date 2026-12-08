@@ -53,6 +53,7 @@ _Part of the guidance for coding agents: [AGENTS.md](../AGENTS.md) has the build
 - **The Patch Library** (`PatchLibraryView`, Option-Space, Patch > Library…, Return in the graph) is a popover: search, a sidebar of categories, the list, and a pane explaining the selected item.
   - What that pane says beyond the summary is `PatchGuide` (PaperEditor): details, a tip, a note per port and search tags for every built-in patch and view type. A new patch needs an entry there, or `PatchLibraryTests` fails.
   - Search ranks the name, then the tags, then the text (`LibraryItem.search`).
+- **Tidy Patches** (Patch > Tidy Patches, Control-Option-T, and the graph's context menu) lays out the level the graph shows: only the selected patches when two or more of that level's are selected (the item then says Tidy Selected Patches), else all of it. `store.tidyOpenLevel()` calls `tidyPatches(inLevel: openView, only:)`, one undo step; it is disabled below two patches (`canTidyOpenLevel`). It brings the graph into view (the summoned pane in Agent mode), and a whole level is fitted afterwards as Show All Patches does.
 - **Adding views.** Views are added from the Patch Library (its first section), the toolbar's Insert menu (its Add View submenu) or the menu bar's Insert menu (`store.addView`); the new view goes inside the selected container. Deleting a view's patch deletes the view; renaming it renames the view; editing a value on it is `store.setInput`, the same as the Inspector.
 
 ### The store
@@ -261,7 +262,20 @@ OpenAI and Gemini on an account answer through a program the person installed an
 - **One batch, one undo step.** `edit_document` takes a batch of operations and runs it in `store.transaction`.
   - A failed operation is reported back, anything it had already changed is put back, and the rest still run.
   - A script that does not compile, or runs too long, is an error.
-  - New patches are laid out left to right afterwards, level by level, below what each level already had.
+  - New patches are laid out left to right afterwards, level by level. `DocumentStore.arrangeAdded(_:keeping:scope:)` does it, with the person's `PatchLayoutScope.preferred` (kept in UserDefaults under `patchLayoutScope`, `cabledViews` until they choose):
+    - `newPatches`: only the new patches move, as a block below what the level had.
+    - `cabledViews`: the views' patches that the new patches are cabled to move with them, as a block below everything that stays. A moved view leaves a hole rather than the block being packed around what stays.
+    - `wholeLevel`: every level the edit added patches to is laid out afresh, where its top left was.
+    - A patch the agent gave a `position` stays where it was put in every scope.
+  - The engine is `PatchArranger.current`. `elk` is the default: ELK's layered layout from elkjs (`Elk/elk.bundled.js`, EPL-2.0, its license beside it), run by `ElkLayout` in a JavaScript context of its own. `builtin` (columns by how far along the cables a patch is) is its fallback, and `TANGO_PATCH_LAYOUT=builtin` picks it. Both are given the same `PatchLayoutRequest`: sizes, port rows, cables, and groups.
+  - `DocumentStore.tidyPatches(inLevel:only:)` lays a whole level out again, or only two or more selected patches among themselves. It is one undo step, "Tidy Patches", and the top left of what moved stays put.
+  - Comments go with their patches whenever existing patches move.
+    - A comment holds the patches wholly inside it (the rule dragging uses), and a patch no comment holds that way whose title is inside one.
+    - Those patches are laid out as a group that nothing else enters: an ELK node with the comment's margins as padding and `INCLUDE_CHILDREN`, or a box of its own in the builtin layout. The comment is then fitted round them with `addComment`'s margins.
+    - A comment that holds a patch that is not moving stays, with everything in it. An empty comment stays where it is.
+    - Nested comments group a patch with the smallest one.
+  - `tidy_patches` {inside?, patches?} is the agent's Tidy. With neither it lays out the screen's level, with `inside` a container's level, and with `patches` (two or more, in one level) only those among themselves. The step is checked when it comes, but the tidy itself waits for the end of the batch in `finishEdit`: after the new patches are homed and arranged and the batch's comments are drawn, so it takes in the new patches and keeps each comment, new or old, round its own. A whole-level tidy moves patches the agent gave a `position` too. The answer's `tidied` and the summary say what was tidied, and it is part of the batch's one undo step.
+  - `papertool arrange <doc> [out.tango] [--layout builtin|elk] [--scope level|cabled|free] [--tidy] [--picture out.png]` treats every patch that is not a view as new and runs the same code (`level` is `wholeLevel`, `cabled` is `cabledViews`, `free` is `newPatches`; `--tidy` runs Tidy on every level), then counts crossings, cables over patches and the rest (`patchLayoutMetrics`). Inside `papertool` and the tests JavaScriptCore has no JIT, so ELK is about ten times slower there than in the app, which has the `allow-jit` entitlement.
   - Afterwards only what is in the open level is selected, so Delete never reaches a level that is out of sight.
 - **Preview and warnings.** Passing `preview: true` (or `{seconds, tap, view, screen, scale}`) returns a JPEG of the result in the same round trip. `staticWarnings` flags icon and font names that do not exist (with close suggestions), fixed views that are off screen or have no size, and new patches with no cables.
 - **Finding things.** A view or patch is looked up by ref (this batch's, then one an earlier batch gave while what it named is still there: `store.agentRefs`, not saved), then exact name, then id (the full 8-character short id, so a view called "A" is never mistaken for the start of an id).
@@ -359,6 +373,10 @@ OpenAI and Gemini on an account answer through a program the person installed an
   `AssistantChatsTests` holds all of it.
 - **The queue.** A message sent while an answer is in progress waits in `session.queued` and goes out at `done`. Stop holds the queue until the person sends it (`sendNext`) or removes it.
 - **Undo.** An answer that changed the document ends with a `.changes` entry holding the document before and after. Its Undo is offered only while the document still equals `after` (Redo while it equals `before`), and steps the undo manager until it gets there.
+
+### Patch layout
+
+- **The composer's patch layout menu** (the connected-dots icon after "@", `AssistantComposer.layoutMenu`) picks how much an agent's new patches may move: New patches and their views (the default), Whole level, or New patches only. It is `PatchLayoutScope.preferred`, kept in the defaults under `patchLayoutScope` (`@AppStorage` on `PatchLayoutScope.defaults`, so a test can swap them), for every chat and window; Settings > General has the same choice under Patch Graph.
 
 ### Fast and Multi-Agent
 

@@ -99,6 +99,10 @@ struct AssistantComposer: View {
     @AppStorage(AssistantSettings.geminiUsesAccountKey) private var geminiUsesAccount = false
     @AppStorage(AssistantSettings.codexModelsKey) private var codexModels = ""
     @AppStorage(AssistantSettings.antigravityModelsKey) private var antigravityModels = ""
+    /// How much of the graph an agent's new patches may move (`PatchLayoutScope.preferred`),
+    /// read from the same defaults so the checkmark follows a change made anywhere.
+    @AppStorage(PatchLayoutScope.preferenceKey, store: PatchLayoutScope.defaults)
+    private var layoutScope: PatchLayoutScope = .cabledViews
     @State private var highlighted = 0
     /// Shown the first time something that costs more is switched on.
     @State private var saysCost = false
@@ -271,6 +275,7 @@ struct AssistantComposer: View {
             }
             .buttonStyle(AssistantIconButtonStyle())
             .help("Point at a view or a patch by name")
+            layoutMenu
             if prominent, store.isViewerVisible {
                 Rectangle()
                     .fill(AssistantStyle.subtleLine)
@@ -507,6 +512,29 @@ struct AssistantComposer: View {
     /// The model that answers, by name once Claude has said which one Default is.
     private var modelTitle: String {
         session.model == .standard ? (session.answeringModel ?? "Default") : session.model.title
+    }
+
+    /// Where an agent's new patches go: a choice kept for every chat and window.
+    private var layoutMenu: some View {
+        Menu {
+            Section("When an agent adds patches, lay out") {
+                // Toggles rather than a Picker, so each choice can carry the subtitle macOS
+                // draws under a menu item, as the bolt's menu does.
+                ForEach(PatchLayoutScope.menuOrder, id: \.self) { scope in
+                    Toggle(isOn: Binding(get: { layoutScope == scope }, set: { if $0 { layoutScope = scope } })) {
+                        Text(scope.title)
+                        Text(scope.detail)
+                    }
+                }
+            }
+        } label: {
+            Label("Patch Layout", systemImage: "point.3.connected.trianglepath.dotted")
+        }
+        .menuStyle(.button)
+        .buttonStyle(AssistantIconButtonStyle())
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .help("Where an agent puts the patches it adds: \(layoutScope.title.lowercased())")
     }
 
     /// A menu's label in the composer: interactive pill with dim words and a crisp chevron.

@@ -79,6 +79,7 @@ public enum AssistantProgress {
         case "set_preview_screen": return "Previewing" + named("screen")
         case "publish_port": return "Publishing a port"
         case "add_comment": return "Adding a comment"
+        case "tidy_patches": return "Tidying patches"
         case "set_ports": return "Choosing ports"
         default: return "Editing"
         }
