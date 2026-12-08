@@ -159,6 +159,11 @@ import PaperModel
         host.onMotion?(nil)
         try await wait("the stop") { mac.phoneMotion == nil }
 
+        // Once the phone stopped, recentering sends nothing: there is no tilt to recenter.
+        mac.recenterMotion()
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(recentered == 1)
+
         // A tilt for a prototype the Mac is not sending is not followed.
         phone.sendMotion(prototype: "other", (pitch: 4, roll: 4, yaw: 4), now: later + 10)
         try await Task.sleep(for: .milliseconds(200))
