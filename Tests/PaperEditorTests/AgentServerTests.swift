@@ -285,6 +285,28 @@ import PaperModel
         #expect(AssistantPrompt.system(registry: .standard, components: []).hasSuffix(shared))
     }
 
+    @Test func sketchReferenceCoversSwiftUIReactNativeAndWeb() throws {
+        let sketch = try call(server(), "get_reference", ["topics": ["sketch"]])
+        #expect(!sketch.isError)
+        for phrase in [
+            "The app never reads the code: you are the bridge.",
+            "SwiftUI to tango:",
+            "React Native to tango:",
+            "Web (HTML/CSS/React) to tango:",
+            "display: flex",
+            "display: grid",
+            "scrollView",
+            "backgroundBlur",
+            "optionSwitch",
+            "hover",
+            "macbook-pro",
+            "2π/√stiffness",
+        ] {
+            #expect(sketch.text.contains(phrase), "\(phrase)")
+        }
+        #expect(!sketch.text.contains("—"))
+    }
+
     @Test func touchesInARowGiveAPictureAtEachLook() throws {
         let store = DocumentStore(package: DocumentPackage(document: Fixtures.scrollingList().document))
         let server = server(("List", store))

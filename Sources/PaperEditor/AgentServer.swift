@@ -473,7 +473,7 @@ public final class AgentServer {
     - `shaders`: Metal Shading Language guide and recipes (Liquid Glass, blur, grain, glow)
     - `scenes`: 3D Metal scenes, ray tracing, clouds, particles, and USDZ models
     - `assets`: SF Symbols, Lucide icons, Material Symbols, Google Fonts, and Unsplash photos
-    - `sketch`: Sketching a screen from SwiftUI/React Native code (`mark_baseline`, `get_changes`, `compare_prototype`)
+    - `sketch`: Sketching a screen from SwiftUI, React Native, or Web code (`mark_baseline`, `get_changes`, `compare_prototype`)
     - `all`: the entire reference at once
     """
 
@@ -522,7 +522,7 @@ public final class AgentServer {
     # Sketching from code
 
     tango can be a scratch pad for a screen that already exists in code (SwiftUI, React Native, \
-    anything). The code stays the truth. You bring the screen in, the person plays with it, and you \
+    Web, anything). The code stays the truth. You bring the screen in, the person plays with it, and you \
     carry what they changed back into the code. The app never reads the code: you are the bridge.
 
     ## Bringing a screen in
@@ -596,6 +596,24 @@ public final class AgentServer {
     `translation`, `activeOffsetX` alone is `direction` Horizontal), `Pinch()` and `Rotation()` \
     (radians there, degrees here) are the patches of those names; `Gesture.Simultaneous` of the last \
     three is what they do on one view.
+    - Web (HTML/CSS/React) to tango: `display: flex` is a `stack` (`flex-direction` is `axis`, `gap` \
+    is `spacing`, `align-items` is `alignment`, `justify-content` is `distribution`, `flex: 1` is \
+    `widthMode`/`heightMode` Grow, `padding-*` is `paddingTop`/`paddingBottom`/`paddingLeft`/`paddingRight`); \
+    `display: grid` with equal columns is a `grid` (`columns`); `overflow: auto`/`scroll` is a \
+    `scrollView` (or `scrolls` on a `stack`); `position: absolute` is `absolute`; conditional render \
+    (`flag && <El />`) is that view's `visible`; `<p>`/`<span>` is `text`, `<img>` is `image`, \
+    `<input>`/`<textarea>` is `textField`, `<video>` is `video`, and Three.js / React Three Fiber \
+    (`Canvas`) is `scene` (each mesh an object with `color`, `metalness` and `roughness`). Visuals: \
+    `border-radius` is `cornerRadius`, `border` is `strokeWidth` and `strokeColor`, `box-shadow` is \
+    `shadowColor`, `shadowRadius` and `shadowOffset`, `backdrop-filter: blur(...)` is `backgroundBlur`, \
+    `opacity` is `opacity`, and `transform` scale/rotate is `scale` and `rotation`. Tokens, state, \
+    events and motion: CSS custom properties and Tailwind theme tokens are `value` patches; \
+    `useState` / reactive state is `switch` or `optionSwitch`; `onClick` is `tap`, `onPointerDown` is \
+    `interaction` and `onPointerEnter` is `hover`; CSS `transition` / `@keyframes` is `easing` \
+    (`cubic-bezier(...)` matches `get_changes` CSS output), and CSS `linear(...)` or Framer Motion / \
+    Motion `{stiffness, damping, mass}` springs are `spring` (`response` is `2π/√stiffness`, `damping` \
+    is `damping/(2·√stiffness)` for mass 1). For desktop screens, call `set_device` with \
+    `"macbook-pro"` (`1440 × 900`) or custom `width` and `height`.
     - Icons, fonts and images in code keep their source. SwiftUI's `Image(systemName:)` is an SF \
     Symbol; `lucide-react-native` / `lucide-react` (`<Heart />`, `<ShoppingCart />`) is `lucide:` \
     with the name in kebab case (`lucide:shopping-cart`), its `strokeWidth` times 200 the view's \
@@ -646,7 +664,7 @@ public final class AgentServer {
         ["uri": "tango://reference/shaders", "name": "Shaders Reference", "description": "Metal Shading Language guide and recipes.", "mimeType": "text/markdown"],
         ["uri": "tango://reference/scenes", "name": "3D Scenes Reference", "description": "3D Metal scenes, lighting, clouds, and particles.", "mimeType": "text/markdown"],
         ["uri": "tango://reference/assets", "name": "Icons, Fonts & Photos", "description": "SF Symbols, Lucide, Material Symbols, Google Fonts, and Unsplash.", "mimeType": "text/markdown"],
-        ["uri": "tango://reference/sketch", "name": "Sketching from Code", "description": "How to map SwiftUI and React Native screens to tango and carry edits back.", "mimeType": "text/markdown"],
+        ["uri": "tango://reference/sketch", "name": "Sketching from Code", "description": "How to map SwiftUI, React Native, and Web (HTML/CSS/React) screens to tango and carry edits back.", "mimeType": "text/markdown"],
     ]
 
     private func readResource(_ uri: String) -> [String: Any]? {
@@ -670,7 +688,7 @@ public final class AgentServer {
     static let prompts: [[String: Any]] = [
         [
             "name": "sketch_from_code",
-            "description": "Build a faithful interactive prototype of a SwiftUI or React Native screen in tango and mark a baseline.",
+            "description": "Build a faithful interactive prototype of a SwiftUI, React Native, or Web screen in tango and mark a baseline.",
             "arguments": [["name": "target", "description": "File path or view name to sketch.", "required": true]],
         ],
         [
