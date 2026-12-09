@@ -28,8 +28,6 @@ public final class PhoneDesignRelay {
     /// Counted up each time the chat is watched: only the latest watch is listened to, so
     /// stopping, starting again or going under another id leaves no second one answering.
     private var watch = 0
-    /// Messages on their way into the chat, not yet in its queue.
-    private var arriving = 0
     /// How many messages a phone may have waiting behind an answer.
     static let mostQueued = 8
 
@@ -191,17 +189,13 @@ public final class PhoneDesignRelay {
             // message there. While an answer is in progress it waits its turn, as theirs would.
             let text = request.text ?? ""
             // A few may wait behind an answer, as the person's own do; not any number.
-            // Counted with those on their way in, working or not: several read from one
-            // packet arrive before the first has started an answer. An idle chat takes
-            // one more, the one that is answered at once.
-            guard session.queued.count + arriving < Self.mostQueued + (session.isWorking ? 0 : 1) else {
+            // Put in the queue here, not later: several read from one packet are each
+            // counted before the next is looked at. An idle chat takes one more, the one
+            // that leaves the queue to be answered at once.
+            guard session.openQuestion != nil || session.queued.count < Self.mostQueued + (session.isWorking ? 0 : 1) else {
                 return "Too many messages are waiting. Wait for an answer, or stop it."
             }
-            arriving += 1
-            Task {
-                await session.send(text, references: references)
-                self.arriving -= 1
-            }
+            if session.enqueue(text, references: references) { Task { await session.sendNext() } }
             return nil
         case .stop:
             session.stop()

@@ -522,7 +522,9 @@ import PaperModel
         #expect(answers.suffix(3).allSatisfy { $0?.contains("Too many") == true })
         while transport.sent("user").isEmpty { try await Task.sleep(for: .milliseconds(5)) }
         try await Task.sleep(for: .milliseconds(100))
-        #expect(session.queued.count <= PhoneDesignRelay.mostQueued)
+        // Exactly: one answered, the full few waiting behind it.
+        #expect(session.queued.count == PhoneDesignRelay.mostQueued)
+        #expect(session.entries.filter { $0.kind == .user }.map(\.text) == ["Burst 0"])
     }
 
     @Test func onlyAFewMessagesWaitBehindAnAnswer() async throws {
@@ -538,8 +540,7 @@ import PaperModel
         }
         #expect(answers.prefix(PhoneDesignRelay.mostQueued).allSatisfy { $0 == nil })
         #expect(answers.suffix(2).allSatisfy { $0?.contains("Too many") == true })
-        while session.queued.count < PhoneDesignRelay.mostQueued { try await Task.sleep(for: .milliseconds(5)) }
-        try await Task.sleep(for: .milliseconds(50))
+        // In the queue as each was taken, with no wait.
         #expect(session.queued.count == PhoneDesignRelay.mostQueued)
         #expect(relay.handle(.init(id: 99, kind: .send, prototype: "doc", text: "One more"), picture: nil, from: "iPhone")?.contains("Too many") == true)
     }
