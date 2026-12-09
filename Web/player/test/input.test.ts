@@ -4,10 +4,14 @@ import { MOST_PASTED, SENTINEL, consumesKey, pastedText, textEdit } from "../src
 
 test("Backspace is always kept from the page; other keys only when the prototype has a Keyboard patch", () => {
   assert.equal(consumesKey("\u{7f}", false), true);
-  assert.equal(consumesKey("\t", false), false);
   assert.equal(consumesKey("space", false), false);
-  assert.equal(consumesKey("\t", true), true);
   assert.equal(consumesKey("up", true), true);
+  assert.equal(consumesKey("escape", true), true);
+});
+
+test("Tab is never kept from the page, so a keyboard can always leave the player", () => {
+  assert.equal(consumesKey("\t", false), false);
+  assert.equal(consumesKey("\t", true), false);
 });
 
 test("a paste is one line of printable text, at most 5,000 characters, as the Mac types it", () => {

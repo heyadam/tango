@@ -82,8 +82,8 @@ and the Mac's pictures as `<id>.png` (`swift run papertool viewer <id> <id>.png`
 in Chromium and WebKit for what the unit tests cannot reach: on a phone (390 × 844, touch) a
 swipe beside the screen scrolls the page and one on it drives the prototype (Chromium through
 real CDP touches; WebKit by what each point hits and its `touch-action`); Backspace and Delete
-reach Keyboard patches as `\u{7f}` and `\u{f728}` and the page does not go back; Tab is the
-page's without a Keyboard patch; held keys go up when focus leaves; focus given to another field
+reach Keyboard patches as `\u{7f}` and `\u{f728}` and the page does not go back; Tab moves
+focus on; held keys go up when focus leaves; focus given to another field
 on the page stays there; typing, autocorrect, compositions (synthetic, and Chrome's IME) send the
 right deletes and text; a trap shows the poster and "This prototype stopped." and nothing calls
 the engine again; idle is 0 ticks and 0 draws; a lost context comes back; every pixel-ratio
@@ -234,8 +234,11 @@ host decodes at once. What the native hosts do around a runtime, it does as a ph
   escape and the arrows by name, Backspace `\u{7f}`, Tab `\t`, Forward Delete, Home, End, Page
   Up/Down and F1–F35 by AppKit's characters, any other key by its character, lowercased. Keys
   with Command or Control (and Option) are the browser's. Backspace's default is always stopped
-  (WebKit goes back a page for it); other keys' only when the document has a Keyboard patch,
-  so Tab, Space and the arrows otherwise work as on any page. Keys down are let go of when the
+  (WebKit goes back a page for it); Tab's never (it is sent, and still moves focus on, so a
+  keyboard alone always leaves the player and reaches Open in Tango: `Web/tools/check-share.mjs`
+  checks it on a page with a Keyboard patch, made by `Web/tools/with-keyboard.mjs`); other
+  keys' only when the document has a Keyboard patch, so Space and the arrows otherwise work as
+  on any page. Keys down are let go of when the
   screen loses focus, the window does, or the page is hidden (`releasePressedKeys`).
 - **Typing** goes through a hidden field, so a phone shows its keyboard. It is focused when the
   prototype starts editing and on a tap on the screen while it edits, and given up when editing

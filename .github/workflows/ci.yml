@@ -217,7 +217,11 @@ jobs:
           else
             npx --prefix Web/player playwright-core install chromium
           fi
-          node Web/tools/check-share.mjs "$RUNNER_TEMP/flow.html" --shots "$RUNNER_TEMP/share-shots"
+          # The same prototype with a Keyboard patch, which is sent every key: Tab must
+          # still leave it (no gallery example has one).
+          node Web/tools/with-keyboard.mjs Sources/PaperGallery/Examples/ScreenFlow.tango "$RUNNER_TEMP/keys.tango"
+          "$(swift build --show-bin-path)/papertool" share "$RUNNER_TEMP/keys.tango" "$RUNNER_TEMP/keys.html"
+          node Web/tools/check-share.mjs "$RUNNER_TEMP/flow.html" "$RUNNER_TEMP/keys.html" --shots "$RUNNER_TEMP/share-shots"
 
       - name: Keep the page's pictures
         if: failure()

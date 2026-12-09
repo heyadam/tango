@@ -216,6 +216,35 @@ try {
       else console.log(`ok   ${name}: Open in Tango saves ${download.suggestedFilename()} (${saved.length} bytes)`);
     }
 
+    // With only a keyboard: from the prototype's screen, Tab leaves it and reaches what is
+    // after it on the page, even when a Keyboard patch is sent every key.
+    const hasKeyboardPatch = await page.evaluate(() => {
+      const bundle = JSON.parse(document.getElementById("tango-bundle").textContent);
+      return JSON.parse(bundle.document).graph.nodes.some((node) => node.kind === "keyboard");
+    });
+    const screenFocused = await page.evaluate(() => {
+      const screen = document.querySelector("[data-tango-screen]");
+      screen?.focus();
+      return document.activeElement === screen && screen !== null;
+    });
+    if (!screenFocused) {
+      problems.push("the prototype's screen cannot be focused");
+    } else {
+      const wanted = (await page.locator("#open-in-tango").count()) ? "open-in-tango" : null;
+      let reached = false;
+      for (let presses = 0; presses < 12 && !reached; presses++) {
+        await page.keyboard.press("Tab");
+        reached = await page.evaluate((id) => {
+          const active = document.activeElement;
+          if (active?.hasAttribute("data-tango-screen")) return false;
+          return id === null ? true : active?.id === id;
+        }, wanted);
+      }
+      const withPatch = hasKeyboardPatch ? " (it has a Keyboard patch)" : "";
+      if (!reached) problems.push(`Tab does not leave the prototype${wanted ? " for Open in Tango" : ""}${withPatch}`);
+      else console.log(`ok   ${name}: Tab leaves the prototype${wanted ? " and reaches Open in Tango" : ""}${withPatch}`);
+    }
+
     const notes = await page.evaluate(() => {
       const bundle = JSON.parse(document.getElementById("tango-bundle").textContent);
       return bundle.unsupported ?? [];

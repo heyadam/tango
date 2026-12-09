@@ -68,12 +68,16 @@ export function keyName(key: string): string | null {
 
 /**
  * Whether the page's own use of a key the prototype was sent is stopped (`preventDefault`).
- * Backspace always: WebKit goes back a page for it. Every other key only when the prototype
- * has a Keyboard patch to use it; otherwise Tab moves focus on and Space and the arrows
- * scroll, as on any page. Keys with Command or Control are never sent (`keyHandler`).
+ * Backspace always: WebKit goes back a page for it. Tab never: it is sent to the prototype
+ * and still moves focus on, so someone with only a keyboard is never held in the player and
+ * reaches what is after it on the page (Open in Tango). Every other key only when the
+ * prototype has a Keyboard patch to use it; otherwise Space and the arrows scroll, as on any
+ * page. Keys with Command or Control are never sent (`keyHandler`).
  */
 export function consumesKey(name: string, usesKeys: boolean): boolean {
-  return name === "\u{7f}" || usesKeys;
+  if (name === "\u{7f}") return true;
+  if (name === "\t") return false;
+  return usesKeys;
 }
 
 /** The most characters one paste types (`ViewerView.paste`). */
