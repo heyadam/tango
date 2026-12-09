@@ -45,6 +45,13 @@ targets:
             LSTypeIsPackage: true
             LSItemContentTypes:
               - com.tango.document
+          # A shared prototype as one file (a stored zip of the package): opened as a new,
+          # untitled document, which is saved as a .tango.
+          - CFBundleTypeName: tango Shared Prototype
+            CFBundleTypeRole: Viewer
+            LSHandlerRank: Owner
+            LSItemContentTypes:
+              - com.tango.prototype
           - CFBundleTypeName: tango Extension
             CFBundleTypeRole: Viewer
             LSHandlerRank: Owner
@@ -67,6 +74,13 @@ targets:
             UTTypeTagSpecification:
               public.filename-extension:
                 - tango
+          - UTTypeIdentifier: com.tango.prototype
+            UTTypeDescription: Tango Prototype
+            UTTypeConformsTo:
+              - public.data
+            UTTypeTagSpecification:
+              public.filename-extension:
+                - tangoz
         NSLocalNetworkUsageDescription: tango sends the prototype you are making to the tango app on a paired iPhone nearby.
         NSBonjourServices: [_tango._tcp]
         # Sparkle: the feed is an asset of the newest published (not draft) GitHub release, and
@@ -148,12 +162,27 @@ targets:
             LSHandlerRank: Default
             LSTypeIsPackage: true
             LSItemContentTypes: [com.tango.document]
+          # A shared prototype as one file, which travels as a download or over AirDrop.
+          - CFBundleTypeName: tango Shared Prototype
+            CFBundleTypeRole: Viewer
+            LSHandlerRank: Default
+            LSItemContentTypes: [com.tango.prototype]
         UTImportedTypeDeclarations:
           - UTTypeIdentifier: com.tango.document
             UTTypeDescription: tango Prototype
             UTTypeConformsTo: [com.apple.package]
             UTTypeTagSpecification:
               public.filename-extension: [tango]
+          - UTTypeIdentifier: com.tango.prototype
+            UTTypeDescription: Tango Prototype
+            UTTypeConformsTo: [public.data]
+            UTTypeTagSpecification:
+              public.filename-extension: [tangoz]
+        # tango://open?url=<https link to a .tangoz>: a shared page's "Open in tango". The
+        # player asks before downloading it (PlayerScene).
+        CFBundleURLTypes:
+          - CFBundleURLName: com.tango.player.open
+            CFBundleURLSchemes: [tango]
         LSSupportsOpeningDocumentsInPlace: false
     settings:
       base:

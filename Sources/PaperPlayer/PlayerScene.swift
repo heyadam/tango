@@ -48,6 +48,11 @@ struct PlayerRoot: View {
     @State private var playsAfterPairing = false
     /// Why a file opened from another app could not be played, shown over whatever is up.
     @State private var openProblem: String?
+    /// A shared prototype a `tango://open?url=…` link asks to download, waiting for the
+    /// person to say yes: it comes from a web page, and a prototype can make requests.
+    @State private var askedLink: URL?
+    /// A shared prototype being downloaded.
+    @State private var downloading: URL?
     @Environment(\.scenePhase) private var scenePhase
 
     /// What plays now. An example or a kept prototype that is replaced or closed is
@@ -150,6 +155,7 @@ struct PlayerRoot: View {
                 .alert("Could Not Open", isPresented: problemShown(overCover: true), presenting: openProblem) { _ in
                     Button("OK") {}
                 } message: { Text($0) }
+                .modifier(AsksToOpen(link: askedLink, isPresented: linkAsked(overCover: true)) { link in Task { await download(link) } })
         }
         .alert("Could Not Open", isPresented: problemShown(overCover: false), presenting: openProblem) { _ in
             Button("OK") {}
@@ -176,8 +182,25 @@ struct PlayerRoot: View {
                 show(nil)
             }
         }
-        // A .tango file from Files or AirDrop is kept, and played.
+        .modifier(AsksToOpen(link: askedLink, isPresented: linkAsked(overCover: false)) { link in Task { await download(link) } })
+        .overlay {
+            if downloading != nil {
+                ProgressView("Downloading…")
+                    .padding(24)
+                    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16))
+            }
+        }
+        // A .tango or .tangoz file from Files or AirDrop is kept, and played; a shared page's
+        // tango://open link is asked about first.
         .onOpenURL { url in
+            if url.scheme?.lowercased() == "tango" {
+                if let link = SharedPrototype.link(from: url) {
+                    if downloading == nil { askedLink = link }
+                } else {
+                    openProblem = "This link does not lead to a prototype tango can open. Shared prototypes open from https links only."
+                }
+                return
+            }
             if let entry = library.add(fileAt: url) {
                 play(entry)
             } else {
@@ -202,6 +225,30 @@ struct PlayerRoot: View {
             } else if UserDefaults.standard.string(forKey: "linkhost") == nil {
                 store.startSearching()
             }
+        }
+    }
+
+    /// Whether the question about a shared link shows here: over the cover while one is up,
+    /// else over the list.
+    private func linkAsked(overCover: Bool) -> Binding<Bool> {
+        Binding(
+            get: { askedLink != nil && downloading == nil && (playing != nil) == overCover },
+            set: { if !$0 { askedLink = nil } }
+        )
+    }
+
+    /// Downloads the shared prototype the person agreed to open, keeps it and plays it. What
+    /// was playing closes, so the download shows, and the new one comes up when it is kept.
+    private func download(_ link: URL) async {
+        askedLink = nil
+        show(nil)
+        downloading = link
+        let entry = await library.add(downloadingFrom: link)
+        downloading = nil
+        if let entry {
+            play(entry)
+        } else if let problem = library.problem {
+            openProblem = problem
         }
     }
 
@@ -233,6 +280,27 @@ struct PlayerRoot: View {
         playing.host.send(.touchBegan(id: 0, point))
         try? await Task.sleep(for: .milliseconds(60))
         playing.host.send(.touchEnded(id: 0, point))
+    }
+}
+
+/// Asks before a shared prototype is downloaded from the web: the person sees where it
+/// comes from, and that it can make requests, before anything is fetched or run.
+struct AsksToOpen: ViewModifier {
+    let link: URL?
+    let isPresented: Binding<Bool>
+    let open: (URL) -> Void
+
+    func body(content: Content) -> some View {
+        content.alert(
+            "Open a prototype from \(link?.host(percentEncoded: false) ?? "the web")?",
+            isPresented: isPresented,
+            presenting: link
+        ) { link in
+            Button("Open") { open(link) }
+            Button("Cancel", role: .cancel) {}
+        } message: { _ in
+            Text("Prototypes can make network requests.")
+        }
     }
 }
 

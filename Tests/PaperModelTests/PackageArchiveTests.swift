@@ -1,0 +1,291 @@
+import Foundation
+import Testing
+@testable import PaperModel
+
+/// A `.tangoz` is a package as one stored zip, read from untrusted bytes.
+@Suite struct PackageArchiveTests {
+    private func package() -> DocumentPackage {
+        var document = Document()
+        document.resizable = true
+        return DocumentPackage(
+            document: document,
+            assets: ["photo.png": Data((0..<5000).map { UInt8($0 % 251) }), "Clip – été.mov": Data("movie".utf8), "empty.txt": Data()],
+            extensions: ["com.example.weather": [
+                "extension.json": Data(#"{"id":"com.example.weather"}"#.utf8),
+                "scripts/main.js": Data("export default {}".utf8),
+            ]]
+        )
+    }
+
+    // MARK: Byte surgery on a written archive
+
+    private func u16(_ data: Data, _ at: Int) -> Int { Int(data[at]) | Int(data[at + 1]) << 8 }
+    private func u32(_ data: Data, _ at: Int) -> Int { u16(data, at) | u16(data, at + 2) << 16 }
+
+    private func put16(_ data: inout Data, _ at: Int, _ value: Int) {
+        data[at] = UInt8(value & 0xFF)
+        data[at + 1] = UInt8(value >> 8 & 0xFF)
+    }
+
+    private func put32(_ data: inout Data, _ at: Int, _ value: Int) {
+        put16(&data, at, value & 0xFFFF)
+        put16(&data, at + 2, value >> 16 & 0xFFFF)
+    }
+
+    private func end(_ data: Data) -> Int { data.count - 22 }
+
+    /// Where each entry's central record and local header are.
+    private func records(_ data: Data) -> [(central: Int, local: Int)] {
+        let end = data.count - 22
+        var cursor = u32(data, end + 16)
+        var found: [(Int, Int)] = []
+        for _ in 0..<u16(data, end + 10) {
+            found.append((cursor, u32(data, cursor + 42)))
+            cursor += 46 + u16(data, cursor + 28) + u16(data, cursor + 30) + u16(data, cursor + 32)
+        }
+        return found
+    }
+
+    /// Every occurrence of `old` (a name, in both headers) becomes `new`, of the same length.
+    private func rename(_ data: Data, _ old: String, _ new: String) -> Data {
+        let old = Array(old.utf8), new = Array(new.utf8)
+        precondition(old.count == new.count)
+        var bytes = Array(data)
+        var index = 0
+        while index + old.count <= bytes.count {
+            if Array(bytes[index..<index + old.count]) == old {
+                bytes.replaceSubrange(index..<index + old.count, with: new)
+                index += old.count
+            } else {
+                index += 1
+            }
+        }
+        return Data(bytes)
+    }
+
+    private func archive(_ entries: [(String, String)]) throws -> Data {
+        try StoredZip.write(entries.map { .init(name: $0.0, data: Data($0.1.utf8)) })
+    }
+
+    private func documentJSON() throws -> String {
+        String(decoding: try Document().encoded(), as: UTF8.self)
+    }
+
+    private func refuses(_ data: Data, _ expected: DocumentPackage.ArchiveError, sourceLocation: SourceLocation = #_sourceLocation) {
+        #expect(throws: expected, sourceLocation: sourceLocation) { try DocumentPackage(archive: data) }
+    }
+
+    // MARK: Round trips
+
+    @Test func aPackageRoundTripsWithItsAssetsAndExtensions() throws {
+        let package = package()
+        let data = try package.archived()
+        #expect(DocumentPackage.looksLikeArchive(data))
+        let read = try DocumentPackage(archive: data)
+        #expect(read.document == package.document)
+        #expect(read.assets == package.assets)
+        #expect(read.extensions == package.extensions)
+        // The same package is the same bytes.
+        #expect(try package.archived() == data)
+        // The document comes first, as a reader streaming it would want.
+        #expect(records(data).first.map { String(decoding: data[($0.local + 30)..<($0.local + 30 + 13)], as: UTF8.self) } == "document.json")
+    }
+
+    @Test func anEmptyPackageRoundTrips() throws {
+        let empty = DocumentPackage()
+        let read = try DocumentPackage(archive: empty.archived())
+        #expect(read.assets.isEmpty && read.extensions.isEmpty)
+        #expect(read.document == empty.document)
+    }
+
+    @Test func aFileOnDiskRoundTrips() throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("archive-\(UUID().uuidString).tangoz")
+        defer { try? FileManager.default.removeItem(at: url) }
+        try package().writeArchive(to: url)
+        #expect(try DocumentPackage(archiveContentsOf: url).assets == package().assets)
+    }
+
+    #if os(macOS)
+    /// Any unzip reads one: the format is a plain zip, not tango's own.
+    @Test func unzipAcceptsAWrittenArchive() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("archive-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let url = folder.appendingPathComponent("Shared.tangoz")
+        try package().writeArchive(to: url)
+        for arguments in [["-t", url.path], ["-q", url.path, "-d", folder.appendingPathComponent("out").path]] {
+            let unzip = Process()
+            unzip.executableURL = URL(fileURLWithPath: "/usr/bin/unzip")
+            unzip.arguments = arguments
+            unzip.standardOutput = FileHandle.nullDevice
+            try unzip.run()
+            unzip.waitUntilExit()
+            #expect(unzip.terminationStatus == 0)
+        }
+        // What unzip makes is a package tango opens.
+        let unpacked = try DocumentPackage(contentsOf: folder.appendingPathComponent("out"))
+        #expect(unpacked.assets == package().assets)
+        #expect(unpacked.extensions == package().extensions)
+    }
+    #endif
+
+    @Test func foldersAndStrayEntriesArePassedOver() throws {
+        let data = try archive([
+            ("assets/", ""), ("document.json", try documentJSON()), ("assets/a.png", "a"),
+            ("__MACOSX/._a.png", "junk"), ("assets/deeper/b.png", "b"), ("extensions/Not An ID/x.js", "x"),
+            ("extensions/com.example.ok/.hidden", "h"), ("extensions/com.example.ok/main.js", "m"),
+        ])
+        let read = try DocumentPackage(archive: data)
+        #expect(read.assets == ["a.png": Data("a".utf8)])
+        #expect(read.extensions == ["com.example.ok": ["main.js": Data("m".utf8)]])
+    }
+
+    // MARK: Refusals
+
+    @Test func aDocumentIsRequiredAndANewerOneSaysSo() throws {
+        #expect(throws: DocumentPackage.PackageError.self) { try DocumentPackage(archive: try archive([("assets/a.png", "a")])) }
+        #expect(throws: Document.LoadError.unsupportedVersion(99)) {
+            try DocumentPackage(archive: try archive([("document.json", #"{"version": 99}"#)]))
+        }
+    }
+
+    @Test func compressedEntriesAreRefused() throws {
+        var data = try package().archived()
+        let second = records(data)[1]
+        put16(&data, second.central + 10, 8) // deflate
+        put16(&data, second.local + 8, 8)
+        refuses(data, .compressed("assets/Clip – été.mov"))
+    }
+
+    private func catchArchiveError(_ data: Data) -> DocumentPackage.ArchiveError? {
+        do {
+            _ = try DocumentPackage(archive: data)
+            return nil
+        } catch {
+            return error as? DocumentPackage.ArchiveError
+        }
+    }
+
+    @Test func encryptedEntriesAreRefused() throws {
+        var data = try package().archived()
+        let first = records(data)[0]
+        put16(&data, first.central + 8, 0x0801)
+        refuses(data, .encrypted("document.json"))
+    }
+
+    @Test func zip64IsRefused() throws {
+        var data = try package().archived()
+        put16(&data, end(data) + 8, 0xFFFF)
+        put16(&data, end(data) + 10, 0xFFFF)
+        refuses(data, .zip64)
+
+        var offset = try package().archived()
+        put32(&offset, end(offset) + 16, 0xFFFF_FFFF)
+        refuses(offset, .zip64)
+
+        var entry = try package().archived()
+        put32(&entry, records(entry)[1].central + 24, 0xFFFF_FFFF)
+        refuses(entry, .zip64)
+    }
+
+    @Test func namesThatEscapeAreRefused() throws {
+        let json = try documentJSON()
+        let base = try archive([("document.json", json), ("assets/xx/evil", "e")])
+        for unsafe in ["assets/../evil", "/ssets/xx/evil", "assets\\xx\\evil", "assets/x\0/evil", "assets//x/evil", "assets/./ evil"] {
+            let data = rename(base, "assets/xx/evil", unsafe)
+            #expect(catchArchiveError(data) == .unsafeName(unsafe), "\(unsafe.debugDescription)")
+        }
+        // A name that is not UTF-8.
+        var bytes = base
+        let name = records(base)[1]
+        bytes[name.central + 46] = 0xFF
+        bytes[name.local + 30] = 0xFF
+        #expect(catchArchiveError(bytes) == .unsafeName("?"))
+        // A symbolic link, as a Unix zip writes one.
+        var link = base
+        put32(&link, records(base)[1].central + 38, 0o120777 << 16)
+        refuses(link, .unsafeName("assets/xx/evil"))
+        // The writer will not make one either.
+        #expect(throws: DocumentPackage.ArchiveError.unsafeName("../x")) {
+            try StoredZip.write([.init(name: "../x", data: Data())])
+        }
+        #expect(throws: DocumentPackage.ArchiveError.unsafeName("a/b")) {
+            try DocumentPackage(assets: ["a/b": Data()]).archived()
+        }
+    }
+
+    @Test func duplicateNamesAreRefused() throws {
+        let base = try archive([("document.json", try documentJSON()), ("assets/a.png", "1"), ("assets/b.png", "2")])
+        refuses(rename(base, "assets/b.png", "assets/a.png"), .duplicateName("assets/a.png"))
+        // Two names one folder on a Mac would hold as one file.
+        refuses(rename(base, "assets/b.png", "assets/A.png"), .duplicateName("assets/A.png"))
+    }
+
+    @Test func sizesThatDoNotFitAreRefused() throws {
+        let base = try archive([("document.json", try documentJSON()), ("assets/a.png", "abc")])
+        let second = records(base)[1]
+        // Longer than the file.
+        var longer = base
+        put32(&longer, second.central + 20, 1_000_000)
+        put32(&longer, second.central + 24, 1_000_000)
+        refuses(longer, .damaged("assets/a.png"))
+        // So large the total is over the limit.
+        var huge = base
+        put32(&huge, second.central + 20, 0x7FFF_FFFF)
+        put32(&huge, second.central + 24, 0x7FFF_FFFF)
+        refuses(huge, .tooLarge)
+        // Stored, yet the two sizes disagree.
+        var unequal = base
+        put32(&unequal, second.central + 20, 2)
+        refuses(unequal, .damaged("assets/a.png"))
+        // A local header that is somewhere else.
+        var moved = base
+        put32(&moved, second.central + 42, 5)
+        refuses(moved, .damaged("assets/a.png"))
+        // The limit on the total, made small.
+        #expect(throws: DocumentPackage.ArchiveError.tooLarge) {
+            try StoredZip.read(base, mostFiles: 10, mostBytes: 10)
+        }
+    }
+
+    @Test func tooManyFilesAreRefused() throws {
+        var entries = [StoredZip.Entry(name: "document.json", data: try Document().encoded())]
+        for index in 0...DocumentPackage.archiveMostFiles {
+            entries.append(.init(name: "assets/\(index)", data: Data()))
+        }
+        let data = try StoredZip.write(entries)
+        refuses(data, .tooManyFiles)
+        // Nor is one written.
+        var package = DocumentPackage()
+        for index in 0...DocumentPackage.archiveMostFiles { package.assets["\(index)"] = Data() }
+        #expect(throws: DocumentPackage.ArchiveError.tooManyFiles) { try package.archived() }
+    }
+
+    @Test func aChangedByteIsCaughtByItsChecksum() throws {
+        var data = try archive([("document.json", try documentJSON()), ("assets/a.png", "abc")])
+        let second = records(data)[1]
+        data[second.local + 30 + 12] ^= 0x01
+        refuses(data, .checksumMismatch("assets/a.png"))
+    }
+
+    @Test func aTruncatedOrForeignFileIsNotAnArchive() throws {
+        let data = try package().archived()
+        for cut in [0, 3, 21, data.count / 2, data.count - 1] {
+            refuses(data.prefix(cut), .notAnArchive)
+        }
+        refuses(Data("{\"version\": 5}".utf8), .notAnArchive)
+        refuses(Data(count: 4096), .notAnArchive)
+        // Cut before the directory, with an end record that points past it.
+        var short = data
+        put32(&short, end(short) + 16, data.count)
+        refuses(short, .notAnArchive)
+        // A slice whose bytes do not start at zero reads the same.
+        let padded = Data([0, 0, 0]) + data
+        #expect(try DocumentPackage(archive: padded[3...]).assets == package().assets)
+    }
+
+    @Test func crcMatchesTheStandard() {
+        #expect(StoredZip.crc32(Data("123456789".utf8)) == 0xCBF4_3926)
+        #expect(StoredZip.crc32(Data()) == 0)
+    }
+}

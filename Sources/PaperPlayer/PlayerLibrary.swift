@@ -218,10 +218,11 @@ public final class PlayerLibrary {
         }, then: { _ in })
     }
 
-    /// A `.tango` file opened from Files or AirDrop: a copy is kept, under an id made from
-    /// what is in it, so the same file opened again is the same entry. A copy iOS left in the
-    /// inbox is deleted after the kept one is written (the package reads its files lazily),
-    /// or at once when it could not be read: either way nothing else will open it.
+    /// A `.tango` package or a shared `.tangoz` opened from Files or AirDrop: a copy is
+    /// kept, as a package, under an id made from what is in it, so the same file opened again
+    /// is the same entry. A copy iOS left in the inbox is deleted after the kept one is
+    /// written (the package reads its files lazily), or at once when it could not be read:
+    /// either way nothing else will open it.
     public func add(fileAt url: URL) -> Entry? {
         let scoped = url.startAccessingSecurityScopedResource()
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
@@ -231,14 +232,51 @@ public final class PlayerLibrary {
             if !lastReadWasNewer { discardIfInboxCopy(url) }
             return nil
         }
-        let id = "file-" + String(LinkCoding.hash((try? package.document.encoded()) ?? Data(UUID().uuidString.utf8)).prefix(24))
         // The inbox copy goes only once the kept one is written: if keeping it fails (the
         // phone is full), the file that came in is still there to try again.
-        let saved = save(package, id: id, name: url.deletingPathExtension().lastPathComponent) { [weak self] written in
+        return keep(package, name: url.deletingPathExtension().lastPathComponent) { [weak self] written in
             if written { self?.discardIfInboxCopy(url) }
         }
-        guard saved else { return nil }
+    }
+
+    /// Keeps a package that came from outside under an id made from its document.
+    private func keep(_ package: DocumentPackage, name: String, afterWrite: (@MainActor (_ written: Bool) -> Void)? = nil) -> Entry? {
+        let id = "file-" + String(LinkCoding.hash((try? package.document.encoded()) ?? Data(UUID().uuidString.utf8)).prefix(24))
+        guard save(package, id: id, name: name, afterWrite: afterWrite) else { return nil }
         return entries.first
+    }
+
+    /// A shared prototype's bytes (a `.tangoz`), as a page's link downloaded them: kept, as
+    /// a file opened from Files is. Nil, with the reason in `problem`, when they are not one.
+    public func add(archive data: Data, name: String) -> Entry? {
+        lastReadWasNewer = false
+        do {
+            let package = try DocumentPackage(archive: data)
+            problem = nil
+            return keep(package, name: name)
+        } catch {
+            report(error, name: name)
+            return nil
+        }
+    }
+
+    /// Downloads a shared prototype from an https link (`SharedPrototype.link(from:)`) and
+    /// keeps it. Nil, with the reason in `problem`, when it could not be downloaded or read.
+    /// `configuration` is replaced in tests.
+    public func add(
+        downloadingFrom url: URL, configuration: URLSessionConfiguration = SharedPrototype.configuration()
+    ) async -> Entry? {
+        let name = SharedPrototype.name(for: url)
+        let data: Data
+        do {
+            data = try await SharedPrototype.download(url, configuration: configuration)
+        } catch is CancellationError {
+            return nil
+        } catch {
+            problem = "“\(name)” could not be opened. " + error.localizedDescription
+            return nil
+        }
+        return add(archive: data, name: name)
     }
 
     /// Whether `url` is inside the inbox; a file opened anywhere else is not this app's to delete.
@@ -272,16 +310,35 @@ public final class PlayerLibrary {
         let name = name ?? url.deletingPathExtension().lastPathComponent
         lastReadWasNewer = false
         do {
-            let package = try DocumentPackage(contentsOf: url)
+            let package = try Self.isArchive(url) ? DocumentPackage(archiveContentsOf: url) : DocumentPackage(contentsOf: url)
             problem = nil
             return package
-        } catch Document.LoadError.unsupportedVersion {
-            lastReadWasNewer = true
-            problem = "“\(name)” was made with a newer tango. Update this app to play it."
         } catch {
-            problem = "“\(name)” could not be read."
+            report(error, name: name)
         }
         return nil
+    }
+
+    private func report(_ error: Error, name: String) {
+        if case Document.LoadError.unsupportedVersion = error {
+            lastReadWasNewer = true
+            problem = "“\(name)” was made with a newer tango. Update this app to play it."
+        } else if let error = error as? DocumentPackage.ArchiveError, let reason = error.errorDescription {
+            problem = "“\(name)” could not be read. " + reason
+        } else {
+            problem = "“\(name)” could not be read."
+        }
+    }
+
+    /// Whether a file is a shared prototype's one file rather than a package folder: by its
+    /// extension, or by starting as a zip does.
+    nonisolated static func isArchive(_ url: URL) -> Bool {
+        var isFolder: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: url.path, isDirectory: &isFolder), !isFolder.boolValue else { return false }
+        if url.pathExtension.lowercased() == DocumentPackage.archiveFileExtension { return true }
+        guard let handle = try? FileHandle(forReadingFrom: url) else { return false }
+        defer { try? handle.close() }
+        return DocumentPackage.looksLikeArchive((try? handle.read(upToCount: 4)) ?? Data())
     }
 
     public func delete(_ entry: Entry) {

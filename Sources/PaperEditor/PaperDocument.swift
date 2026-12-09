@@ -6,11 +6,16 @@ import UniformTypeIdentifiers
 extension UTType {
     /// A tango prototype: a package directory with `document.json` and assets.
     public nonisolated static let tango = UTType(exportedAs: "com.tango.document", conformingTo: .package)
+    /// A shared prototype as one file: a stored zip of the package (`DocumentPackage(archive:)`).
+    public nonisolated static let tangoPrototype = UTType(exportedAs: "com.tango.prototype", conformingTo: .data)
 }
 
 /// Bridges a `DocumentStore` to SwiftUI's document system.
 public nonisolated final class PaperDocument: ReferenceFileDocument {
-    public static let readableContentTypes: [UTType] = [.tango]
+    /// A shared `.tangoz` opens too, as a document of its own that is saved as a `.tango`:
+    /// only the package is written.
+    public static let readableContentTypes: [UTType] = [.tango, .tangoPrototype]
+    public static let writableContentTypes: [UTType] = [.tango]
 
     /// The latest contents, readable from any thread: SwiftUI takes save snapshots off the
     /// main thread.
@@ -51,12 +56,21 @@ public nonisolated final class PaperDocument: ReferenceFileDocument {
     }
 
     public init(configuration: ReadConfiguration) throws {
-        latest = Mutex(try DocumentPackage(fileWrapper: configuration.file))
+        latest = Mutex(try Self.package(from: configuration.file, contentType: configuration.contentType))
         Self.captureSlot.withLock { slot in
             if slot.active {
                 slot = (false, self)
             }
         }
+    }
+
+    /// What a file holds: a package folder, or a shared prototype's one file.
+    static func package(from file: FileWrapper, contentType: UTType) throws -> DocumentPackage {
+        if contentType.conforms(to: .tangoPrototype) || file.isRegularFile {
+            guard let data = file.regularFileContents else { throw DocumentPackage.PackageError.missingDocument }
+            return try DocumentPackage(archive: data)
+        }
+        return try DocumentPackage(fileWrapper: file)
     }
 
     public func snapshot(contentType: UTType) throws -> DocumentPackage {
