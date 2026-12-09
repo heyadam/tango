@@ -7,13 +7,18 @@ import Foundation
 /// that line). It starts a private server of its own, not the person's background service,
 /// and uses their data folder, so their login. Left to itself it would also bring their whole
 /// setup: their other providers' models, plugins, MCP servers, skills, rules and default agent.
-/// So it is confined by its environment alone (`environment(folder:prompt:)`): no `OPENCODE*`
-/// variable of the person's shell, an empty config folder of the chat's own, the project's
-/// config and Claude Code's files not read, and a config given inline (`config(prompt:)`) that
-/// makes the chat's agent, `tango`, the only one, with the system prompt as its own, Go's models the
-/// only ones, the chat's tool server the only MCP server, and the chat's tools the only tools.
+/// So it is confined by its environment alone (`environment(folder:)`): no `OPENCODE*`
+/// variable of the person's shell, a config folder of the chat's own holding only the chat's
+/// agent (`writeAgent`), the project's config and Claude Code's files not read, and a config
+/// given inline (`config`) that makes that agent, `tango`, the only one, Go's models the only
+/// ones, the chat's tool server the only MCP server, and the chat's tools the only tools.
 /// opencode 2.4.3 hides from the model the tools that config refuses. `verifySession` checks
 /// the session it made is that one before anything is sent.
+///
+/// The system prompt is the body of the agent's file, never part of the inline config:
+/// opencode 2.4.3 replaces `{env:NAME}` and `{file:path}` in a config's text with a variable's
+/// value or a file's contents before reading it, and the prompt holds text from the document.
+/// An agent file is read as it is.
 ///
 /// A session is deleted when the line ends (`session/delete`), so Tango's chats do not pile up
 /// in the person's opencode history.
@@ -26,7 +31,7 @@ public final class OpenCodeTransport: ACPTransport {
     }
     override class var signedOut: String { "OpenCode is not signed in on this Mac." }
     override class var silent: String { "OpenCode did not answer. Try again, or run `opencode` in Terminal to check it works." }
-    static let noSubscription = "This Mac's OpenCode account has no OpenCode Go subscription."
+    static let noSubscription = "This Mac's OpenCode account has no OpenCode Go subscription. Subscribe at opencode.ai/go, then try again."
     /// A login Go refused at a prompt: signed out since, or a subscription that lapsed.
     static let refused = "OpenCode Go refused this Mac's OpenCode login: it is not signed in on this Mac any more, or its Go subscription has lapsed."
     /// The Go models this Mac's `opencode` last listed, one per line, without their
@@ -44,7 +49,7 @@ public final class OpenCodeTransport: ACPTransport {
     static var prefix: String { "\(provider)/" }
     /// The chat's agent, the only one the session may run as.
     static let agentName = "tango"
-    /// The config folder, empty, inside the chat's folder.
+    /// The config folder, inside the chat's folder: the agent's file alone.
     static let configFolder = "opencode-config"
     /// The prompt a session that only lists the models is made with: never sent to a model,
     /// but never empty, as an empty one brings back opencode's own.
@@ -52,12 +57,18 @@ public final class OpenCodeTransport: ACPTransport {
 
     override func launchArguments(_ launch: Launch) -> [String] { ["acp"] }
 
+    /// A session that only lists the models gets an agent with `listingPrompt`; a chat's was
+    /// written with its own prompt (`writeFiles`).
     override func launchEnvironment(_ launch: Launch) -> [String: String] {
-        Self.environment(folder: launch.folder, prompt: launch.systemPrompt ?? Self.listingPrompt)
+        if launch.systemPrompt == nil {
+            // Unwritten, the agent is missing and the session fails rather than open as another.
+            try? Self.writeAgent(in: launch.folder, prompt: Self.listingPrompt)
+        }
+        return Self.environment(folder: launch.folder)
     }
 
     /// What confines opencode, added to an environment with no `OPENCODE*` variable left.
-    static func environment(folder: URL, prompt: String) -> [String: String] {
+    static func environment(folder: URL) -> [String: String] {
         let config = folder.appendingPathComponent(configFolder, isDirectory: true)
         try? FileManager.default.createDirectory(at: config, withIntermediateDirectories: true)
         return [
@@ -67,22 +78,27 @@ public final class OpenCodeTransport: ACPTransport {
             "OPENCODE_DISABLE_AUTOUPDATE": "1",
             // opencode 2.4.3 ignores a config it cannot read without saying so: the session is
             // checked for the agent it makes (`verifySession`).
-            "OPENCODE_CONFIG_CONTENT": self.config(prompt: prompt),
+            "OPENCODE_CONFIG_CONTENT": self.config,
         ]
     }
 
-    /// The config the chat runs under, as JSON: the `tango` agent with the system prompt as its
-    /// own and the only primary one (opencode's `build` and `plan` off, so a broken agent
-    /// fails rather than falling back to them), everything refused but the chat's tools, and
-    /// only Go's models and the chat's MCP server in use; no skills, plugins, web search,
-    /// instructions files, sharing, snapshots or titles.
-    static func config(prompt: String) -> String {
-        let tools = "\(ChatToolServer.name)_*"
-        let permissions: [[String: String]] = [
+    /// What every agent may do: nothing but call the chat's tools.
+    static var permissions: [[String: String]] {
+        [
             ["action": "*", "resource": "*", "effect": "deny"],
             ["action": "execute", "resource": "*", "effect": "deny"],
-            ["action": tools, "resource": "*", "effect": "allow"],
+            ["action": "\(ChatToolServer.name)_*", "resource": "*", "effect": "allow"],
         ]
+    }
+
+    /// The config the chat runs under, as JSON, the same for every chat and holding nothing
+    /// of the document: `tango`, the agent in the config folder (`writeAgent`), the only
+    /// primary one (opencode's `build` and `plan` off, so a missing agent fails rather than
+    /// falling back to them), everything refused but the chat's tools, and only Go's models
+    /// and the chat's MCP server in use; no skills, plugins, web search, instructions files,
+    /// sharing, snapshots or titles.
+    static var config: String {
+        let tools = "\(ChatToolServer.name)_*"
         let config: [String: Any] = [
             "$schema": "https://opencode.ai/config.json",
             "default_agent": agentName,
@@ -94,12 +110,6 @@ public final class OpenCodeTransport: ACPTransport {
             "skills": [String](),
             "permissions": permissions,
             "agents": [
-                agentName: [
-                    "mode": "primary",
-                    "description": "Tango's design assistant",
-                    "system": prompt,
-                    "permissions": permissions,
-                ] as [String: Any],
                 "build": ["disabled": true],
                 "plan": ["disabled": true],
                 "title": ["disabled": true],
@@ -120,12 +130,50 @@ public final class OpenCodeTransport: ACPTransport {
         return String(decoding: data, as: UTF8.self)
     }
 
-    /// Nothing is written: the prompt goes in the config. An empty one is refused, as opencode
-    /// 2.4.3 then gives the agent its own coding prompt without saying so.
+    /// The agent's file, with the system prompt, before opencode is launched.
     override func writeFiles(in folder: URL, systemPrompt prompt: String) throws {
+        try Self.writeAgent(in: folder, prompt: prompt)
+    }
+
+    /// The agent's file in the config folder: `agents/tango.md`.
+    static func agentFile(in folder: URL) -> URL {
+        folder.appendingPathComponent(configFolder, isDirectory: true)
+            .appendingPathComponent("agents", isDirectory: true)
+            .appendingPathComponent("\(agentName).md")
+    }
+
+    /// The agent's frontmatter, the same for every chat: the prompt is never in it.
+    static var agentFrontmatter: String {
+        func quoted(_ text: String) -> String {
+            let data = (try? JSONSerialization.data(withJSONObject: text, options: [.fragmentsAllowed, .withoutEscapingSlashes])) ?? Data()
+            return String(decoding: data, as: UTF8.self)
+        }
+        var lines = ["---", "description: \(quoted("Tango's design assistant"))", "mode: primary", "permissions:"]
+        for rule in permissions {
+            lines.append("  - action: \(quoted(rule["action"] ?? ""))")
+            lines.append("    resource: \(quoted(rule["resource"] ?? ""))")
+            lines.append("    effect: \(quoted(rule["effect"] ?? ""))")
+        }
+        lines.append("---")
+        return lines.joined(separator: "\n") + "\n"
+    }
+
+    /// The agent's file's text: the frontmatter, then the prompt as its body, as it is.
+    /// opencode 2.4.3 reads only the first frontmatter, so a line of `---` in the prompt is
+    /// the prompt's.
+    static func agentText(prompt: String) -> String {
+        agentFrontmatter + prompt + "\n"
+    }
+
+    /// Writes the agent's file. An empty prompt is refused, as opencode 2.4.3 then gives the
+    /// agent its own coding prompt without saying so.
+    static func writeAgent(in folder: URL, prompt: String) throws {
         guard !prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             throw AssistantSetupError(message: "OpenCode was not started: Tango's instructions for it were empty. Try again.")
         }
+        let file = agentFile(in: folder)
+        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data(agentText(prompt: prompt).utf8).write(to: file, options: .atomic)
     }
 
     // MARK: The session
@@ -235,8 +283,24 @@ public final class OpenCodeTransport: ACPTransport {
     /// `auth_required` too.
     override class func isSignedOut(_ text: String) -> Bool {
         let lowered = text.lowercased()
+        return isCatalogNotReady(text) || lowered.contains("authentication required") || lowered.contains("auth_required")
+    }
+
+    /// opencode 2.4.3's "No models are available" (`CatalogNotReady`), which signed out and
+    /// signed in without Go share.
+    static func isCatalogNotReady(_ text: String) -> Bool {
+        let lowered = text.lowercased()
         return lowered.contains("no models are available") || lowered.contains("catalognotready")
-            || lowered.contains("authentication required") || lowered.contains("auth_required")
+    }
+
+    /// A session refused for want of models is told apart by asking for the account: signed
+    /// in, it is the subscription that is missing. A probe that cannot tell keeps the signed-out
+    /// words, which offer to sign in: the step that helps a person who is not.
+    override func words(forSession error: Error) async -> String {
+        let said = words(for: error)
+        let text = (error as? JSONRPCError)?.message ?? error.localizedDescription
+        guard Self.isCatalogNotReady(text), let program, await accountProbe(program) == true else { return said }
+        return Self.noSubscription
     }
 
     override func words(forPrompt error: Error) -> String {
@@ -296,7 +360,8 @@ public final class OpenCodeTransport: ACPTransport {
             }
             return .ready
         case .signedOut:
-            guard let program, let signedIn = await accountProbe(program) else { return .signedOut }
+            // A probe that could not tell says nothing of the sign-in.
+            guard let program, let signedIn = await accountProbe(program) else { return .failed }
             return signedIn ? .noSubscription : .signedOut
         }
     }
@@ -310,7 +375,8 @@ public final class OpenCodeTransport: ACPTransport {
         guard (try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)) != nil else { return nil }
         defer { try? FileManager.default.removeItem(at: folder) }
         var environment = ProcessTransport.programEnvironment(program, node: nil).filter { !$0.key.hasPrefix("OPENCODE") }
-        environment.merge(self.environment(folder: folder, prompt: listingPrompt)) { $1 }
+        guard (try? writeAgent(in: folder, prompt: listingPrompt)) != nil else { return nil }
+        environment.merge(self.environment(folder: folder)) { $1 }
         guard let status = await WelcomeAIStatus.statusOutput(
             of: program, ["auth", "list", "--standalone", "--format", "json"], environment: environment
         ), status.exitCode == 0 else { return nil }

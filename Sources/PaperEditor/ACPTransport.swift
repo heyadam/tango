@@ -254,6 +254,9 @@ public class ACPTransport: AssistantTransport {
     /// Words for a prompt the program failed.
     func words(forPrompt error: Error) -> String { words(for: error) }
 
+    /// Words for a session that could not be made, which may ask the program more first.
+    func words(forSession error: Error) async -> String { words(for: error) }
+
     /// The text of a prompt as the program is sent it: the person's, by default.
     func promptText(_ text: String) -> String { text }
 
@@ -400,23 +403,31 @@ public class ACPTransport: AssistantTransport {
     }
 
     /// Stops the program once it has answered the request `id`, or after `grace`, whichever
-    /// comes first, whatever becomes of the transport meanwhile.
+    /// comes first, whatever becomes of the transport meanwhile. Then the line's reader is put
+    /// back and the wait ended, so nothing holds the line any more.
     private static func stop(_ line: ACPLine, whenAnswered id: String, within grace: TimeInterval) {
-        final class Once { var done = false }
+        final class Once {
+            var done = false
+            var timer: Task<Void, Never>?
+        }
         let once = Once()
-        let finish = {
+        let reader = line.onLine
+        let finish = { [weak line] in
             guard !once.done else { return }
             once.done = true
-            line.stop()
+            once.timer?.cancel()
+            once.timer = nil
+            line?.onLine = reader
+            line?.stop()
         }
-        let reader = line.onLine
         line.onLine = { message in
             reader?(message)
             if message["method"] == nil, message["id"] as? String == id { finish() }
         }
-        Task {
+        // The line is held until the program is stopped, however long the transport lasts.
+        once.timer = Task {
             try? await Task.sleep(for: .seconds(grace))
-            finish()
+            withExtendedLifetime(line) { finish() }
         }
     }
 
@@ -511,7 +522,7 @@ public class ACPTransport: AssistantTransport {
             await applyEffort()
             if gaveUp { throw JSONRPCError(code: 0, message: Self.silent) }
         } catch {
-            sessionFailed(words(for: error))
+            sessionFailed(await words(forSession: error))
         }
     }
 
