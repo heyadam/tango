@@ -24,7 +24,7 @@ public final class AntigravityTransport: ACPTransport {
     }
     override class var signedOut: String { "Antigravity is not signed in on this Mac." }
     override class var silent: String { "Antigravity did not answer. Try again, or run `agy` in Terminal to check it works." }
-    override class var modelsKey: String? { AssistantSettings.antigravityModelsKey }
+    override class var menuModelsKey: String? { AssistantSettings.antigravityModelsKey }
     /// When the models were last listed by a session that opened (a `Date`'s seconds).
     override class var refreshedKey: String { "assistantAntigravityModelsRefreshed" }
 

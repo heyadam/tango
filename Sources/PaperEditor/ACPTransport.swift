@@ -48,8 +48,9 @@ public class ACPTransport: AssistantTransport {
     let toolServer: ChatToolServer
 
     private(set) var folder: URL?
-    /// The program found by `start`, launched there or with the session (`launchesWithSession`).
-    private var program: URL?
+    /// The program found by `start` (launched there or with the session, `launchesWithSession`)
+    /// or by `checkSession`.
+    private(set) var program: URL?
     private var initialized = false
     private(set) var sessionID: String?
     private var creatingSession = false
@@ -63,6 +64,11 @@ public class ACPTransport: AssistantTransport {
     private var programEnded = false
     /// `sessionEnding` has been called.
     private var sessionEndSaid = false
+    /// A request `askBeforeStopping` wrote as the line ended, which the program is stopped
+    /// once it has answered, and how long it is given.
+    private var lastRequest: (id: String, grace: TimeInterval)?
+    /// The program is to be stopped when it has answered `lastRequest`, not before.
+    private var stoppingLater = false
     /// A setup request went unanswered past its deadline: the program is given up.
     private(set) var gaveUp = false
     /// Whether the program takes pictures in a prompt, whatever the model
@@ -117,7 +123,7 @@ public class ACPTransport: AssistantTransport {
 
     isolated deinit {
         release(Self.stopped)
-        line.stop()
+        if !stoppingLater { line.stop() }
         toolServer.stop()
         if let folder { try? FileManager.default.removeItem(at: folder) }
     }
@@ -155,7 +161,7 @@ public class ACPTransport: AssistantTransport {
     class var silent: String { "\(programName) did not answer. Try again." }
 
     /// The defaults key the menu reads this program's models from (`keepModels`); nil keeps none.
-    class var modelsKey: String? { nil }
+    class var menuModelsKey: String? { nil }
 
     /// When the models were last listed by a session that opened (a `Date`'s seconds): what
     /// Welcome's probe reads to skip asking again within the hour.
@@ -188,6 +194,20 @@ public class ACPTransport: AssistantTransport {
     /// Environment variables added to the program's own (`ProcessTransport.programEnvironment`),
     /// replacing any of the same name.
     func launchEnvironment(_ launch: Launch) -> [String: String] { [:] }
+
+    /// The beginnings of names of variables left out of the environment the program inherits,
+    /// before `launchEnvironment` is added: settings of its own that the person's shell may
+    /// carry. None by default.
+    class var clearedEnvironment: [String] { [] }
+
+    /// The environment the program is launched with: this app's (`ProcessTransport.programEnvironment`),
+    /// less what `clearedEnvironment` names, with `launchEnvironment` added.
+    final func environment(inherited: [String: String], _ launch: Launch) -> [String: String] {
+        let cleared = Self.clearedEnvironment
+        var environment = inherited.filter { name, _ in !cleared.contains { name.hasPrefix($0) } }
+        environment.merge(launchEnvironment(launch)) { $1 }
+        return environment
+    }
 
     /// Writes what the program reads from the chat's folder, before `session/new`.
     func writeFiles(in folder: URL, systemPrompt: String) throws {}
@@ -234,11 +254,24 @@ public class ACPTransport: AssistantTransport {
     /// Words for a prompt the program failed.
     func words(forPrompt error: Error) -> String { words(for: error) }
 
+    /// The text of a prompt as the program is sent it: the person's, by default.
+    func promptText(_ text: String) -> String { text }
+
     /// Called once, while the program is still running, when this side ends the line on a
     /// session it made (stopped, failed, or listed): a request or notification sent here is
-    /// written before the program is stopped, and its answer is not waited for. Not called when
-    /// the transport is let go without `stop()`, as nothing can be written then.
+    /// written before the program is stopped, and its answer is not waited for, unless it is
+    /// sent with `askBeforeStopping`. Not called when the transport is let go without `stop()`,
+    /// as nothing can be written then.
     func sessionEnding(_ sessionID: String) {}
+
+    /// Asks the program something as the line ends (from `sessionEnding`), and stops it once it
+    /// has answered, or after `grace`, rather than at once: a program stopped at once may not
+    /// have done what it was asked. The answer is not read.
+    final func askBeforeStopping(_ method: String, _ params: [String: Any], grace: TimeInterval = 2) {
+        let id = "tango-ending-\(UUID().uuidString)"
+        line.send(["jsonrpc": "2.0", "id": id, "method": method, "params": params])
+        lastRequest = (id, grace)
+    }
 
     /// Whether the program refused for want of a sign-in: ACP's `auth_required`. agy 1.5.23
     /// answers `session/new` signed out with it: code -32000, "Authentication required".
@@ -313,8 +346,7 @@ public class ACPTransport: AssistantTransport {
     /// it takes pictures.
     private func launch(_ program: URL, _ launch: Launch) async throws {
         let node = Self.needsNode ? try await ProcessTransport.findNode() : nil
-        var environment = ProcessTransport.programEnvironment(program, node: node)
-        environment.merge(launchEnvironment(launch)) { $1 }
+        let environment = environment(inherited: ProcessTransport.programEnvironment(program, node: node), launch)
         try line.launch(program, arguments: launchArguments(launch), in: launch.folder, environment: environment)
         let answer = try await setupRequest("initialize", Self.initializeParams)
         let capabilities = answer["agentCapabilities"] as? [String: Any] ?? [:]
@@ -355,10 +387,37 @@ public class ACPTransport: AssistantTransport {
     private func close() {
         endSession()
         release(Self.stopped)
-        line.stop()
+        if let last = lastRequest {
+            lastRequest = nil
+            stoppingLater = true
+            Self.stop(line, whenAnswered: last.id, within: last.grace)
+        } else if !stoppingLater {
+            line.stop()
+        }
         toolServer.stop()
         if let folder { try? FileManager.default.removeItem(at: folder) }
         folder = nil
+    }
+
+    /// Stops the program once it has answered the request `id`, or after `grace`, whichever
+    /// comes first, whatever becomes of the transport meanwhile.
+    private static func stop(_ line: ACPLine, whenAnswered id: String, within grace: TimeInterval) {
+        final class Once { var done = false }
+        let once = Once()
+        let finish = {
+            guard !once.done else { return }
+            once.done = true
+            line.stop()
+        }
+        let reader = line.onLine
+        line.onLine = { message in
+            reader?(message)
+            if message["method"] == nil, message["id"] as? String == id { finish() }
+        }
+        Task {
+            try? await Task.sleep(for: .seconds(grace))
+            finish()
+        }
     }
 
     /// Gives the program its last word on the session (`sessionEnding`), once, while it runs.
@@ -484,7 +543,7 @@ public class ACPTransport: AssistantTransport {
             emit(["type": "done"])
             return
         }
-        var blocks: [[String: Any]] = [["type": "text", "text": message["text"] as? String ?? ""]]
+        var blocks: [[String: Any]] = [["type": "text", "text": promptText(message["text"] as? String ?? "")]]
         for picture in message["images"] as? [[String: Any]] ?? [] {
             guard let data = picture["data"] as? String else { continue }
             if sendsPictures {
@@ -553,9 +612,9 @@ public class ACPTransport: AssistantTransport {
         }
     }
 
-    /// Keeps the models a session offers, for the menu (`menuModels(from:)`, under `modelsKey`).
+    /// Keeps the models a session offers, for the menu (`menuModels(from:)`, under `menuModelsKey`).
     class func keepModels(of configOptions: [[String: Any]], in defaults: UserDefaults) {
-        guard let key = modelsKey, let models = option(.model, in: configOptions) else { return }
+        guard let key = menuModelsKey, let models = option(.model, in: configOptions) else { return }
         let values = menuModels(from: values(of: models).map(\.value))
         guard !values.isEmpty else { return }
         defaults.set(values.joined(separator: "\n"), forKey: key)
@@ -782,6 +841,7 @@ public class ACPTransport: AssistantTransport {
             Self.forgetReady(in: defaults)
             return .missing
         }
+        self.program = program
         defer { stop() }
         do {
             let folder = try makeFolder()
@@ -793,7 +853,8 @@ public class ACPTransport: AssistantTransport {
                 return .failed
             }
             sessionID = id
-            Self.keepModels(of: answer["configOptions"] as? [[String: Any]] ?? [], in: defaults)
+            configOptions = answer["configOptions"] as? [[String: Any]] ?? []
+            Self.keepModels(of: configOptions, in: defaults)
             defaults.set(Date().timeIntervalSince1970, forKey: Self.refreshedKey)
             return .opened
         } catch {
@@ -804,7 +865,7 @@ public class ACPTransport: AssistantTransport {
     }
 
     /// Asks this Mac's program which models its account offers, and keeps them for the menu
-    /// (`modelsKey`): it starts, opens a session in an empty folder of its own and ends,
+    /// (`menuModelsKey`): it starts, opens a session in an empty folder of its own and ends,
     /// sending no prompt, within `setupTimeout` a request. True when a session opened, so the
     /// program is installed and signed in.
     @discardableResult

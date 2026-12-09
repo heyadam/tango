@@ -106,6 +106,50 @@ import Testing
         }
     }
 
+    /// Go's catalog as `GoCatalog.refresh` keeps it.
+    private let catalog = [
+        CatalogModel(id: "kimi-k3", name: "Kimi K3", vision: true, api: GoCatalog.API.completions),
+        CatalogModel(id: "claude-haiku-5-5", name: "Claude Haiku 5.5", vision: true, api: GoCatalog.API.messages),
+        CatalogModel(id: "gemini-4-argon", name: "Gemini 4 Argon", api: "generate-content"),
+    ]
+
+    @Test func onAKeyTheMenuIsTheModelsAKeyReaches() throws {
+        let defaults = try defaults()
+        defaults.set(AssistantSettings.text(of: catalog), forKey: GoCatalog.catalogKey)
+        defaults.set("hy4-flash", forKey: OpenCodeTransport.modelsKey)
+        defaults.set(true, forKey: AssistantSettings.openCodeUsesKeyKey)
+        let keyModels = GoCatalog.keyModels(defaults).map(\.id)
+        #expect(!keyModels.isEmpty)
+        #expect(Model.models(for: .openCode, defaults: defaults).map(\.rawValue) == keyModels)
+        // What the login listed is not offered on a key; a model the key cannot reach gives way.
+        #expect(!keyModels.contains("hy4-flash"))
+        #expect(AssistantSettings.offered(Model(.openCode, "hy4-flash"), defaults) == Model(.openCode, keyModels[0]))
+    }
+
+    @Test func aModelIsTitledByGosCatalog() throws {
+        // `title` reads the catalog the app keeps; it is put back as it was in the same turn.
+        let standard = UserDefaults.standard
+        let kept = standard.string(forKey: GoCatalog.catalogKey)
+        standard.set(AssistantSettings.text(of: catalog), forKey: GoCatalog.catalogKey)
+        let kimi = Model(.openCode, "kimi-k3").title
+        let haiku = Model(.openCode, "claude-haiku-5-5").title
+        let unknown = Model(.openCode, "not-in-the-catalog").title
+        if let kept { standard.set(kept, forKey: GoCatalog.catalogKey) } else { standard.removeObject(forKey: GoCatalog.catalogKey) }
+        #expect(kimi == "Kimi K3")
+        #expect(haiku == "Claude Haiku 5.5")
+        #expect(unknown == "not-in-the-catalog")
+    }
+
+    @Test func theLoginsMenuIsTheCatalogUntilOpenCodeHasListedItsOwn() throws {
+        let defaults = try defaults()
+        defaults.set(AssistantSettings.text(of: catalog), forKey: GoCatalog.catalogKey)
+        // Not yet asked: the catalog, so the menu is not empty before the first check.
+        #expect(Model.models(for: .openCode, defaults: defaults).map(\.rawValue) == GoCatalog.keyModels(defaults).map(\.id))
+        // Once `opencode` has listed what this account's Go offers, that.
+        defaults.set("hy4-flash\nkimi-k3", forKey: OpenCodeTransport.modelsKey)
+        #expect(Model.models(for: .openCode, defaults: defaults).map(\.rawValue) == ["hy4-flash", "kimi-k3"])
+    }
+
     @Test func aModelIsNamedOnTheCommandLineWithItsPrefix() {
         #expect(Model(named: "opencode:kimi-k3") == Model(.openCode, "kimi-k3"))
         #expect(Model(named: "opencode-go:gpt-6-luna") == Model(.openCode, "gpt-6-luna"))

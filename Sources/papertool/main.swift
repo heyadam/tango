@@ -912,6 +912,11 @@ case "assistant":
                 fail("Could not write \(out): \(error)")
             }
         }
+        // The line ends as the app ends it when a chat closes (OpenCode's session is deleted),
+        // and its program is given a moment to finish.
+        session.close()
+        let deadline = Date().addingTimeInterval(4)
+        while ProcessTransport.programsRunning, Date() < deadline { try? await Task.sleep(for: .milliseconds(50)) }
         exit(session.entries.contains { $0.kind == .signIn } ? 2 : 0)
     }
     RunLoop.main.run()
