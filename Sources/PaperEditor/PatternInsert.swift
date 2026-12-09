@@ -27,7 +27,17 @@ extension DocumentStore {
         while scope != nil { exitComponent() }
         var made: [LayerID: LayerID] = [:]
         transaction("Insert \(title)") {
-            let renamed = bringAssets(package.assets)
+            let (renamed, relocatedExisting) = bringAssets(package.assets)
+            if !relocatedExisting.isEmpty {
+                apply("Insert \(title)") { doc in
+                    doc.screen = Self.renamingAllAssets(doc.screen, relocatedExisting)
+                    doc.graph.nodes = doc.graph.nodes.map { DocumentFragment.renamingSound(in: $0, relocatedExisting) }
+                    for index in doc.components.indices {
+                        doc.components[index].root = Self.renamingAllAssets(doc.components[index].root, relocatedExisting)
+                        doc.components[index].graph.nodes = doc.components[index].graph.nodes.map { DocumentFragment.renamingSound(in: $0, relocatedExisting) }
+                    }
+                }
+            }
             // Adopt the pattern's device size when inserting into an unsized blank document.
             if document.screen.children.isEmpty,
                document.screen.properties[.size] == nil,
@@ -51,33 +61,86 @@ extension DocumentStore {
         return screens
     }
 
-    /// Adds the pattern's files. One whose name is taken here by other bytes comes under a new
-    /// name (returned, old to new); a file fetched from the web is kept under its existing key
-    /// when identical (ignoring case for APFS safety) or renamed if bytes differ.
-    private func bringAssets(_ carried: [String: Data]) -> [String: String] {
-        var renamed: [String: String] = [:]
+    /// Adds the pattern's files. Returns `(incoming, relocatedExisting)` where `incoming` maps
+    /// pattern asset names moved to avoid collisions and `relocatedExisting` maps case-colliding
+    /// destination keys moved off canonical `web.` names so runtime lookups keep exact keys.
+    private func bringAssets(_ carried: [String: Data]) -> (incoming: [String: String], relocatedExisting: [String: String]) {
+        var incoming: [String: String] = [:]
+        var relocatedExisting: [String: String] = [:]
+        let carriedKeys = Set(carried.keys)
         for (name, data) in carried.sorted(by: { $0.key < $1.key }) {
-            let before = Set(assets.keys)
-            let given: String
             if WebAssetNames.isWebAsset(name) {
-                if let existing = assets.keys.first(where: { $0.caseInsensitiveCompare(name) == .orderedSame }) {
-                    if assets[existing] == data {
-                        if existing != name { renamed[name] = existing }
-                        continue
-                    }
-                    given = addAsset(data, named: name)
-                    if given != name { renamed[name] = given }
-                } else {
+                let existing = assets[name] != nil
+                    ? name
+                    : assets.keys.first { $0.caseInsensitiveCompare(name) == .orderedSame }
+                if existing == nil {
                     assets[name] = data
-                    given = name
+                    registerUndoWithStep { self.registerUndoOfAsset(name, data: data) }
+                } else if existing == name {
+                    continue
+                } else if let existing, let existingData = assets[existing] {
+                    if existingData == data {
+                        assets.removeValue(forKey: existing)
+                        assets[name] = data
+                        relocatedExisting[existing] = name
+                        registerUndoWithStep {
+                            self.registerUndoOfRelocatedAsset(existing: existing, existingData: existingData, moved: nil, canonical: name, data: data)
+                        }
+                    } else {
+                        let moved = uniqueAssetName(for: existing, avoiding: carriedKeys)
+                        assets.removeValue(forKey: existing)
+                        assets[moved] = existingData
+                        assets[name] = data
+                        relocatedExisting[existing] = moved
+                        registerUndoWithStep {
+                            self.registerUndoOfRelocatedAsset(existing: existing, existingData: existingData, moved: moved, canonical: name, data: data)
+                        }
+                    }
                 }
             } else {
-                given = addAsset(data, named: name)
-                if given != name { renamed[name] = given }
+                let before = Set(assets.keys)
+                let given = addAsset(data, named: name)
+                if given != name { incoming[name] = given }
+                if !before.contains(given) { registerUndoWithStep { self.registerUndoOfAsset(given, data: data) } }
             }
-            if !before.contains(given) { registerUndoWithStep { self.registerUndoOfAsset(given, data: data) } }
         }
-        return renamed
+        return (incoming, relocatedExisting)
+    }
+
+    private func uniqueAssetName(for file: String, avoiding extra: Set<String> = []) -> String {
+        let url = URL(fileURLWithPath: file)
+        let stem = url.deletingPathExtension().lastPathComponent
+        let ext = url.pathExtension.isEmpty ? "" : ".\(url.pathExtension)"
+        var count = 2
+        while true {
+            let candidate = "\(stem) \(count)\(ext)"
+            let conflictsWithAssets = assets.keys.contains { $0.caseInsensitiveCompare(candidate) == .orderedSame }
+            let conflictsWithExtra = extra.contains { $0.caseInsensitiveCompare(candidate) == .orderedSame }
+            if !conflictsWithAssets, !conflictsWithExtra { return candidate }
+            count += 1
+        }
+    }
+
+    private func registerUndoOfRelocatedAsset(
+        existing: String, existingData: Data, moved: String?, canonical: String, data: Data
+    ) {
+        undoManager?.registerUndo(withTarget: self) { store in
+            MainActor.assumeIsolated {
+                store.assets[canonical] = nil
+                if let moved { store.assets[moved] = nil }
+                store.assets[existing] = existingData
+                store.undoManager?.registerUndo(withTarget: store) { store in
+                    MainActor.assumeIsolated {
+                        store.assets.removeValue(forKey: existing)
+                        if let moved { store.assets[moved] = existingData }
+                        store.assets[canonical] = data
+                        store.registerUndoOfRelocatedAsset(
+                            existing: existing, existingData: existingData, moved: moved, canonical: canonical, data: data
+                        )
+                    }
+                }
+            }
+        }
     }
 
     /// The one change that fills the screens `made` (pattern screen to new screen here) with
@@ -101,7 +164,7 @@ extension DocumentStore {
         var contents: [LayerID: Layer] = [:]
         for source in sources {
             guard let page = made[source.id], var screen = target.layer(page) else { continue }
-            let renamedSource = Self.renamingSceneAssets(DocumentFragment.renaming(source, renamed), renamed)
+            let renamedSource = Self.renamingAllAssets(source, renamed)
             if paged {
                 // A screen keeps all it is (fill, arrangement, a shader) under its new name.
                 let name = screen.name
@@ -118,7 +181,7 @@ extension DocumentStore {
         }
         // What floats over a pattern's screens floats over these too.
         let floating = paged ? root.children.filter { !$0.isPage }.map {
-            copy(Self.renamingSceneAssets(DocumentFragment.renaming($0, renamed), renamed))
+            copy(Self.renamingAllAssets($0, renamed))
         } : []
 
         // Patches kept at the pattern's top level are kept in its screen, or at the top here.
@@ -204,7 +267,7 @@ extension DocumentStore {
         }
         let components = pattern.components.map { component -> ComponentDefinition in
             var copy = component
-            copy.root = Self.renamingSceneAssets(DocumentFragment.renaming(copy.root, renamed), renamed)
+            copy.root = Self.renamingAllAssets(copy.root, renamed)
             copy.graph.nodes = copy.graph.nodes.map { DocumentFragment.renamingSound(in: $0, renamed) }
             return copy
         }
@@ -261,6 +324,11 @@ extension DocumentStore {
             node.position.y + PatchLayout(node: node, ports: visiblePorts(for: node)).size.height
         } + graph.comments.map { $0.origin.y + $0.size.height }).max() ?? 60
         return PatchGrid.snap(Point2(x: left, y: bottom + 48))
+    }
+
+    private static func renamingAllAssets(_ layer: Layer, _ renamed: [String: String]) -> Layer {
+        guard !renamed.isEmpty else { return layer }
+        return Self.renamingSceneAssets(DocumentFragment.renaming(layer, renamed), renamed)
     }
 
     /// Renames scene environment, object texture, and object model-value asset references.

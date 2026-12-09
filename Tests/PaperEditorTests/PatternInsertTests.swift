@@ -2,6 +2,7 @@ import Foundation
 import Testing
 import PaperEngine
 import PaperGallery
+import PaperHost
 import PaperModel
 @testable import PaperEditor
 
@@ -321,17 +322,25 @@ import PaperModel
         #expect(store.agentPane?.layerIDs == Set(screens))
     }
 
-    /// Case-colliding `web.` assets (e.g. `Web.polyhaven...` vs `web.polyhaven...`) never leave
-    /// duplicate case-only keys that break saving and reopening on case-insensitive APFS.
+    /// Case-colliding `web.` assets (e.g. `Web.polyhaven...` vs canonical `web.polyhaven...`)
+    /// relocate existing colliding keys so inserted scenes resolve bundled models offline and undo
+    /// restores original keys and layer references cleanly.
     @Test func handlesCaseCollidingWebAssetsSafelyOnSaveAndReopen() throws {
         let item = try #require(Gallery.item("product"))
+        let sourcePackage = try item.load()
+        let sourceModelKey = "web.polyhaven.horse_statue_01.1k.usdz"
+        let sourceModelBytes = try #require(sourcePackage.assets[sourceModelKey])
         let (store, undo) = makeStore()
         let existingKey = "Web.polyhaven.horse_statue_01.1k.usdz"
         let collidingData = Data("different-bytes".utf8)
+        var existingImageID = LayerID()
         step(undo) {
             _ = store.addAsset(collidingData, named: existingKey)
+            existingImageID = store.addLayer(.image, frame: CGRect(x: 0, y: 0, width: 100, height: 100), name: "Existing")
+            store.setProperty(.image, of: existingImageID, to: .text(existingKey))
         }
-        try step(undo) { try store.insertPattern(item) }
+        var screens: [LayerID] = []
+        try step(undo) { screens = try store.insertPattern(item) }
         let keys = Array(store.assets.keys)
         #expect(Set(keys.map { $0.lowercased() }).count == keys.count)
 
@@ -341,8 +350,38 @@ import PaperModel
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         try store.package.write(to: fileURL)
         let reopened = try DocumentPackage(contentsOf: fileURL)
-        #expect(reopened.assets[existingKey] == collidingData)
         #expect(reopened.assets.count == store.assets.count)
+
+        let reopenedImage = try #require(reopened.document.layer(existingImageID))
+        let relocatedKey = try #require(reopenedImage.properties[.image]?.textValue)
+        #expect(relocatedKey != existingKey)
+        #expect(reopened.assets[relocatedKey] == collidingData)
+
+        let insertedScreen = try #require(reopened.document.layer(screens[0]))
+        let modelValue = try #require(
+            insertedScreen.flattened
+                .compactMap(\.scene)
+                .flatMap(\.objects)
+                .compactMap(\.modelName)
+                .first
+        )
+        let poly = try #require(PolyHaven.Name(modelValue))
+        let offlinePoly = PolyHavenFiles(folder: nil)
+        let modelURL = try #require(offlinePoly.model(poly, assets: reopened.assets, fetches: false))
+        #expect(try Data(contentsOf: modelURL) == sourceModelBytes)
+        let modelMaps = offlinePoly.texture(poly, as: .model, assets: reopened.assets, fetches: false)
+        #expect(modelMaps.normal != nil)
+        #expect(modelMaps.arm != nil)
+
+        undo.undo()
+        #expect(store.assets[existingKey] == collidingData)
+        #expect(store.assets[sourceModelKey] == nil)
+        #expect(store.assets.count == 1)
+        #expect(store.document.layer(existingImageID)?.properties[.image] == .text(existingKey))
+
+        undo.redo()
+        #expect(store.assets[sourceModelKey] == sourceModelBytes)
+        #expect(store.assets[relocatedKey] == collidingData)
     }
 
     /// Inserting ScreenFlow brings working Navigate flows that switch screens in Runtime.
