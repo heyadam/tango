@@ -101,29 +101,31 @@ import PaperModel
         #expect(with.red < 225 && with.red > 100)
     }
 
+    private func renderLayer2x(_ layer: CALayer, size: CGSize) -> NSBitmapImageRep? {
+        let scale: CGFloat = 2
+        let width = max(Int(size.width * scale), 2)
+        let height = max(Int(size.height * scale), 2)
+        guard let space = CGColorSpace(name: CGColorSpace.sRGB),
+              let context = CGContext(
+                  data: nil, width: width, height: height,
+                  bitsPerComponent: 8, bytesPerRow: 0, space: space,
+                  bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue
+              ) else { return nil }
+        context.setFillColor(CGColor(gray: 0, alpha: 1))
+        context.fill(CGRect(x: 0, y: 0, width: width, height: height))
+        context.scaleBy(x: scale, y: scale)
+        layer.render(in: context)
+        return context.makeImage().map { NSBitmapImageRep(cgImage: $0) }
+    }
+
+    private func pixelsMatch(_ lhs: NSColor, _ rhs: NSColor, tolerance: CGFloat = 0.02) -> Bool {
+        abs(lhs.redComponent - rhs.redComponent) <= tolerance
+            && abs(lhs.greenComponent - rhs.greenComponent) <= tolerance
+            && abs(lhs.blueComponent - rhs.blueComponent) <= tolerance
+    }
+
     @Test func aRecordingDuringAgentReplayLeavesOutTheAgentBadge() async throws {
-        func renderLayer2x(_ layer: CALayer, size: CGSize) -> NSBitmapImageRep? {
-            let scale: CGFloat = 2
-            let width = max(Int(size.width * scale), 2)
-            let height = max(Int(size.height * scale), 2)
-            guard let space = CGColorSpace(name: CGColorSpace.sRGB),
-                  let context = CGContext(
-                      data: nil, width: width, height: height,
-                      bitsPerComponent: 8, bytesPerRow: 0, space: space,
-                      bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue
-                  ) else { return nil }
-            context.setFillColor(CGColor(gray: 0, alpha: 1))
-            context.fill(CGRect(x: 0, y: 0, width: width, height: height))
-            context.scaleBy(x: scale, y: scale)
-            layer.render(in: context)
-            return context.makeImage().map { NSBitmapImageRep(cgImage: $0) }
-        }
-
-        func pixelWhite(_ pixel: NSColor) -> Bool {
-            pixel.redComponent > 0.96 && pixel.greenComponent > 0.96 && pixel.blueComponent > 0.96
-        }
-
-        func verifyCleanCapture(on view: ViewerView, isTapFrame: Bool, touches: Bool) throws {
+        func verifyCleanCapture(on view: ViewerView, baseline: NSBitmapImageRep, isTapFrame: Bool, touches: Bool) throws {
             #expect(view.showsAgentBadge)
             if isTapFrame { #expect(!view.agentFingerPositions.isEmpty) }
             let badgeFrame = view.agentBadgeFrame
@@ -142,6 +144,8 @@ import PaperModel
             if isTapFrame { #expect(!view.agentFingerPositions.isEmpty) }
 
             let bitmap = try #require(renderedBitmap)
+            #expect(bitmap.pixelsWide == baseline.pixelsWide)
+            #expect(bitmap.pixelsHigh == baseline.pixelsHigh)
             let viewBounds = view.bounds
             let scaleX = CGFloat(bitmap.pixelsWide) / viewBounds.width
             let scaleY = CGFloat(bitmap.pixelsHigh) / viewBounds.height
@@ -151,20 +155,24 @@ import PaperModel
             let maxY = min(bitmap.pixelsHigh - 1, Int(ceil((viewBounds.height - badgeFrame.minY) * scaleY)))
             let columns = [minX + 4, (minX + maxX) / 2, maxX - 4].map { min(max($0, minX), maxX) }
             let rows = Array(stride(from: minY, through: maxY, by: 2)) + [maxY]
-            // Top-center badge rectangle must stay plain white background during clean capture.
+            // Top-center badge rectangle must match the pre-replay clean capture during recording.
             for x in columns {
                 for y in rows {
                     let pixel = try #require(bitmap.colorAt(x: x, y: y)?.usingColorSpace(.sRGB))
-                    #expect(pixelWhite(pixel))
+                    let basePixel = try #require(baseline.colorAt(x: x, y: y)?.usingColorSpace(.sRGB))
+                    #expect(pixelsMatch(pixel, basePixel))
                 }
             }
             if isTapFrame {
-                let tapPixel = try #require(bitmap.colorAt(x: bitmap.pixelsWide / 2, y: bitmap.pixelsHigh / 2)?.usingColorSpace(.sRGB))
+                let cx = bitmap.pixelsWide / 2
+                let cy = bitmap.pixelsHigh / 2
+                let tapPixel = try #require(bitmap.colorAt(x: cx, y: cy)?.usingColorSpace(.sRGB))
+                let baseCenter = try #require(baseline.colorAt(x: cx, y: cy)?.usingColorSpace(.sRGB))
                 if touches {
-                    // Accent-tinted agent finger stays visible when recording touches.
-                    #expect(tapPixel.redComponent < 0.92 || tapPixel.greenComponent < 0.92 || tapPixel.blueComponent < 0.92)
+                    // Accent-tinted agent finger stays visible over the baseline when recording touches.
+                    #expect(!pixelsMatch(tapPixel, baseCenter, tolerance: 0.05))
                 } else {
-                    #expect(pixelWhite(tapPixel))
+                    #expect(pixelsMatch(tapPixel, baseCenter))
                 }
             }
         }
@@ -175,27 +183,48 @@ import PaperModel
             defer { try? FileManager.default.removeItem(at: url) }
             try view.startRecording(to: url, wallClock: false, touches: touches)
             view.advance(by: 1.0 / 60.0)
+            var baselineBitmap: NSBitmapImageRep?
+            view.withCleanCaptureLayer { layer in
+                baselineBitmap = renderLayer2x(layer, size: view.bounds.size)
+            }
+            let baseline = try #require(baselineBitmap)
             let center = Point2(x: view.bounds.width / 2, y: view.bounds.height / 2)
             view.replay([.tap(center), .wait(0.5)])
             var t = 1.0 / 60.0
             var tapSampleTime: Double?
             var checkedTap = false
             var checkedWait = false
-            while view.isReplaying {
+            var frames = 0
+            while view.isReplaying, frames < 600 {
+                frames += 1
                 view.advance(by: 1.0 / 60.0)
                 t += 1.0 / 60.0
                 if !checkedTap, !view.agentFingerPositions.isEmpty {
-                    try verifyCleanCapture(on: view, isTapFrame: true, touches: touches)
+                    try verifyCleanCapture(on: view, baseline: baseline, isTapFrame: true, touches: touches)
                     tapSampleTime = t
                     checkedTap = true
                 } else if !checkedWait, let firstTime = tapSampleTime, t - firstTime >= 0.25 {
-                    try verifyCleanCapture(on: view, isTapFrame: false, touches: touches)
+                    try verifyCleanCapture(on: view, baseline: baseline, isTapFrame: false, touches: touches)
                     checkedWait = true
                 }
             }
+            #expect(!view.isReplaying)
             #expect(checkedTap && checkedWait)
             #expect(await view.stopRecording() != nil)
         }
+    }
+
+    @Test func cleanCaptureRestoresBadgeVisibilityAfterEarlyReturn() {
+        let view = viewer()
+        let center = Point2(x: view.bounds.width / 2, y: view.bounds.height / 2)
+        view.replay([.tap(center), .wait(0.2)])
+        view.advance(by: 1.0 / 60.0)
+        #expect(view.showsAgentBadge)
+        view.withCleanCaptureLayer { _ in
+            #expect(!view.showsAgentBadge)
+            return
+        }
+        #expect(view.showsAgentBadge)
     }
 
     @Test func touchesAreShownUnlessTheSettingSaysOtherwise() {
