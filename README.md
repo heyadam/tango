@@ -199,7 +199,7 @@ A document is a `.tango` path, `empty` or a gallery id (`chat`, `recipe`, `playe
 
 ## Project layout
 
-One Swift package, `TangoKit`, wrapped by two thin app targets (each arrow points to a target that builds on it; `papertool` and test-only `PaperFixtures` are omitted below):
+One Swift package, `TangoKit`, wrapped by two thin app targets (each arrow points to a target that builds on it; the diagram shows the main dependency edges only, with `papertool` and test-only `PaperFixtures` omitted):
 
 ```mermaid
 flowchart LR
