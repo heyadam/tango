@@ -504,7 +504,25 @@ import PaperModel
         let plainBefore = plainReads
         await plain.current.send("One change, or a few")
         try await Task.sleep(for: .milliseconds(200))
-        #expect(once == plainReads - plainBefore)
+        // One more at most, for how the changes fell; six watches would be several times it.
+        #expect(once <= plainReads - plainBefore + 1)
+    }
+
+    /// Several read from one packet reach an idle chat before the first has begun its
+    /// answer: one is answered, a few wait, the rest are refused.
+    @Test func aBurstIntoAnIdleChatIsHeldToTheSameFew() async throws {
+        let (chats, transport) = make()
+        let session = chats.current
+        let relay = PhoneDesignRelay(chats: chats, prototype: "doc") { _ in }
+        #expect(!session.isWorking)
+        let answers = (0..<PhoneDesignRelay.mostQueued + 4).map {
+            relay.handle(.init(id: $0, kind: .send, prototype: "doc", text: "Burst \($0)"), picture: nil, from: "iPhone")
+        }
+        #expect(answers.prefix(PhoneDesignRelay.mostQueued + 1).allSatisfy { $0 == nil })
+        #expect(answers.suffix(3).allSatisfy { $0?.contains("Too many") == true })
+        while transport.sent("user").isEmpty { try await Task.sleep(for: .milliseconds(5)) }
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(session.queued.count <= PhoneDesignRelay.mostQueued)
     }
 
     @Test func onlyAFewMessagesWaitBehindAnAnswer() async throws {

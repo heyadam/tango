@@ -191,7 +191,10 @@ public final class PhoneDesignRelay {
             // message there. While an answer is in progress it waits its turn, as theirs would.
             let text = request.text ?? ""
             // A few may wait behind an answer, as the person's own do; not any number.
-            guard !session.isWorking || session.queued.count + arriving < Self.mostQueued else {
+            // Counted with those on their way in, working or not: several read from one
+            // packet arrive before the first has started an answer. An idle chat takes
+            // one more, the one that is answered at once.
+            guard session.queued.count + arriving < Self.mostQueued + (session.isWorking ? 0 : 1) else {
                 return "Too many messages are waiting. Wait for an answer, or stop it."
             }
             arriving += 1

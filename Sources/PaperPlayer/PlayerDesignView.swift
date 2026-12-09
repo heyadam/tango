@@ -433,7 +433,8 @@ struct NewPrototypeSheet: View {
                     send: { text, photo in
                         // Gone before the prototype arrives: a cover asked for while a sheet
                         // is still up is dropped.
-                        guard design.newPrototype(text, picture: photo, model: model) else { return false }
+                        // The one shown, chosen or not: what the title says answers is what answers.
+                        guard design.newPrototype(text, picture: photo, model: answering) else { return false }
                         dismiss()
                         return true
                     },
