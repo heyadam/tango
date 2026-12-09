@@ -25,19 +25,31 @@ public final class PlayerLibrary {
         public var name: String
         public var saved: Date
         /// The host of the web link it was opened from (`SharedPrototype`), or nil for one
-        /// from the Mac, Files or AirDrop. One from a link may not reach this device's
-        /// network (`PrototypeHost.reachesLocalNetwork`). Absent from older libraries.
+        /// from the Mac, Files or AirDrop. Absent from older libraries.
         public var link: String?
+        /// Whether what it plays may reach this device and others on its network
+        /// (`PrototypeHost.reachesLocalNetwork`): off for a shared `.tangoz`, however it came,
+        /// and once off for an id, off until the entry is deleted. Kept apart from `link`,
+        /// which a file has none of. Absent from older libraries, where it was on for all but
+        /// a link's.
+        public var reachesLocalNetwork: Bool
 
-        public init(id: String, name: String, saved: Date, link: String? = nil) {
+        public init(id: String, name: String, saved: Date, link: String? = nil, reachesLocalNetwork: Bool? = nil) {
             self.id = id
             self.name = name
             self.saved = saved
             self.link = link
+            self.reachesLocalNetwork = reachesLocalNetwork ?? (link == nil)
         }
 
-        /// Whether what it plays may reach this device and others on its network.
-        public var reachesLocalNetwork: Bool { link == nil }
+        public init(from decoder: Decoder) throws {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            id = try container.decode(String.self, forKey: .id)
+            name = try container.decode(String.self, forKey: .name)
+            saved = try container.decode(Date.self, forKey: .saved)
+            link = try container.decodeIfPresent(String.self, forKey: .link)
+            reachesLocalNetwork = try container.decodeIfPresent(Bool.self, forKey: .reachesLocalNetwork) ?? (link == nil)
+        }
     }
 
     public private(set) var entries: [Entry] = []
@@ -180,14 +192,17 @@ public final class PlayerLibrary {
     /// Keeps a prototype, replacing the one with the same id. The entry is listed at once
     /// and the files follow (`written()`); false only for an id that names no file. A
     /// write that fails takes the entry out again and says so in `problem`.
+    /// `reachesLocalNetwork` off for a shared prototype; an id kept with it off stays off,
+    /// whatever arrives under that id later, until the entry is deleted.
     @discardableResult
     public func save(
         _ package: DocumentPackage, id: String, name: String, at date: Date = Date(), link: String? = nil,
-        afterWrite: (@MainActor (_ written: Bool) -> Void)? = nil
+        reachesLocalNetwork: Bool = true, afterWrite: (@MainActor (_ written: Bool) -> Void)? = nil
     ) -> Bool {
         guard !safe(id).isEmpty else { return false }
+        let wasShared = entries.contains { $0.id == id && !$0.reachesLocalNetwork }
         entries.removeAll { $0.id == id }
-        entries.insert(Entry(id: id, name: name, saved: date, link: link), at: 0)
+        entries.insert(Entry(id: id, name: name, saved: date, link: link, reachesLocalNetwork: reachesLocalNetwork && !wasShared), at: 0)
         problem = nil
         let save = (saves[id] ?? 0) + 1
         saves[id] = save
@@ -237,22 +252,28 @@ public final class PlayerLibrary {
 
     /// A `.tango` package or a shared `.tangoz` opened from Files or AirDrop: a copy is
     /// kept, as a package, under an id made from what is in it, so the same file opened again
-    /// is the same entry. It is read and checked off the main thread. A copy iOS left in the
-    /// inbox is deleted after the kept one is written (the package reads its files lazily),
-    /// or at once when it could not be read: either way nothing else will open it.
+    /// is the same entry. A `.tangoz` is what a shared page's Open in tango saves, so it
+    /// plays as one from a link does, kept from this device's network; a `.tango` package
+    /// is a person's own, as on the Mac. It is read and checked off the main thread. A copy
+    /// iOS left in the inbox is deleted after the kept one is written (the package reads its
+    /// files lazily), or at once when it could not be read: either way nothing else will open it.
     public func add(fileAt url: URL) async -> Entry? {
         let scoped = url.startAccessingSecurityScopedResource()
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
         let name = url.deletingPathExtension().lastPathComponent
         let read = await Task.detached(priority: .userInitiated) {
-            Result { try Self.identified(Self.isArchive(url) ? DocumentPackage(archiveContentsOf: url) : DocumentPackage(contentsOf: url)) }
+            Result {
+                let shared = Self.isArchive(url)
+                let (package, id) = try Self.identified(shared ? DocumentPackage(archiveContentsOf: url) : DocumentPackage(contentsOf: url))
+                return (package, id, shared)
+            }
         }.value
         switch read {
-        case let .success((package, id)):
+        case let .success((package, id, shared)):
             problem = nil
             // The inbox copy goes only once the kept one is written: if keeping it fails (the
             // phone is full), the file that came in is still there to try again.
-            return keep(package, id: id, name: name) { [weak self] written in
+            return keep(package, id: id, name: name, reachesLocalNetwork: !shared) { [weak self] written in
                 if written { self?.discardIfInboxCopy(url) }
             }
         case let .failure(error):
@@ -265,10 +286,10 @@ public final class PlayerLibrary {
 
     /// Keeps a package that came from outside under the id made from what it holds.
     private func keep(
-        _ package: DocumentPackage, id: String, name: String, link: String? = nil,
+        _ package: DocumentPackage, id: String, name: String, link: String? = nil, reachesLocalNetwork: Bool,
         afterWrite: (@MainActor (_ written: Bool) -> Void)? = nil
     ) -> Entry? {
-        guard save(package, id: id, name: name, link: link, afterWrite: afterWrite) else { return nil }
+        guard save(package, id: id, name: name, link: link, reachesLocalNetwork: reachesLocalNetwork, afterWrite: afterWrite) else { return nil }
         return entries.first
     }
 
@@ -295,7 +316,8 @@ public final class PlayerLibrary {
 
     /// A shared prototype's bytes (a `.tangoz`), as a page's link downloaded them: read and
     /// checked off the main thread, up to what a download may be (`SharedPrototype.mostBytes`),
-    /// and kept as a file opened from Files is, remembering the `link` host it came from.
+    /// and kept as a `.tangoz` opened from Files is, kept from this device's network,
+    /// remembering the `link` host it came from.
     /// Nil, with the reason in `problem`, when they are not one.
     public func add(archive data: Data, name: String, link: String? = nil) async -> Entry? {
         let read = await Task.detached(priority: .userInitiated) {
@@ -304,7 +326,7 @@ public final class PlayerLibrary {
         switch read {
         case let .success((package, id)):
             problem = nil
-            return keep(package, id: id, name: name, link: link)
+            return keep(package, id: id, name: name, link: link, reachesLocalNetwork: false)
         case let .failure(error):
             report(error, name: name)
             return nil

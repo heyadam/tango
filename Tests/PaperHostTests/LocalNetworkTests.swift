@@ -46,10 +46,24 @@ private nonisolated final class LocalStub: URLProtocol, @unchecked Sendable {
     override func stopLoading() {}
 }
 
-/// A plain HTTP server on this Mac's loopback that answers every request with "hello".
+/// A plain HTTP server on this Mac's loopback that answers every request with "hello",
+/// and keeps the first bytes each connection sent, to tell an HTTP request from a TLS hello.
 private final class HelloServer: @unchecked Sendable {
     private let listener: NWListener
     private let queue = DispatchQueue(label: "hello-server")
+    private final class Heard: Sendable { let first = Mutex<[Data]>([]) }
+    private let heard = Heard()
+
+    /// The first bytes of each connection made to it.
+    var connections: [Data] { heard.first.withLock { $0 } }
+
+    /// The connections that began an HTTP request (`GET /x HTTP/1.1`…) rather than a TLS
+    /// hello (a handshake record, `0x16`).
+    var httpRequests: Int {
+        connections.filter { first in
+            ["GET ", "POST ", "PUT ", "PATCH ", "DELETE ", "HEAD ", "OPTIONS "].contains { first.starts(with: Data($0.utf8)) }
+        }.count
+    }
 
     init() throws {
         let parameters = NWParameters.tcp
@@ -58,9 +72,10 @@ private final class HelloServer: @unchecked Sendable {
     }
 
     func start() async throws -> UInt16 {
-        listener.newConnectionHandler = { [queue] connection in
+        listener.newConnectionHandler = { [queue, heard] connection in
             connection.start(queue: queue)
-            connection.receive(minimumIncompleteLength: 1, maximumLength: 65536) { _, _, _, _ in
+            connection.receive(minimumIncompleteLength: 1, maximumLength: 65536) { data, _, _, _ in
+                heard.first.withLock { $0.append(data ?? Data()) }
                 let reply = "HTTP/1.1 200 OK\r\nContent-Length: 5\r\nConnection: close\r\n\r\nhello"
                 connection.send(content: Data(reply.utf8), completion: .contentProcessed { _ in connection.cancel() })
             }
@@ -85,9 +100,9 @@ private final class HelloServer: @unchecked Sendable {
     func stop() { listener.cancel() }
 }
 
-/// A prototype opened from a link may not reach this device or its network: the
-/// classifier, the request, its redirects, the address the connection reached, and the
-/// host's sockets and videos.
+/// A shared prototype may not reach this device or its network: the classifier, https and
+/// wss on port 443 only, the request, its redirects, a real local server that must hear no
+/// request, and the host's sockets and videos.
 @Suite struct LocalNetworkTests {
     @Test func localDestinationsAreKnownInEveryForm() {
         let local = [
@@ -118,14 +133,37 @@ private final class HelloServer: @unchecked Sendable {
     }
 
     private func send(
-        _ url: String, session: URLSession, reachesLocalNetwork: Bool, checksNames: Bool = true
+        _ url: String, method: String = "GET", session: URLSession, reachesLocalNetwork: Bool, checksDestination: Bool = true
     ) async -> NetworkResponse {
         await withCheckedContinuation { continuation in
             _ = PrototypeNetwork.send(
-                NetworkRequest(url: url), session: session, maxBytes: 1024,
-                reachesLocalNetwork: reachesLocalNetwork, checksNames: checksNames
+                NetworkRequest(url: url, method: method, body: method == "GET" ? "" : #"{"reboot":true}"#), session: session, maxBytes: 1024,
+                reachesLocalNetwork: reachesLocalNetwork, checksDestination: checksDestination
             ) { continuation.resume(returning: $0) }
         }
+    }
+
+    @Test func aSharedPrototypeReachesOnlyHttpsAndWssOnTheUsualPort() {
+        let allowed = [
+            "https://api.example.com/x", "https://api.example.com:443/x", "wss://chat.example.com/socket", "HTTPS://Example.com/",
+        ]
+        for url in allowed {
+            #expect(PrototypeNetwork.restrictedRefusal(for: URL(string: url)) == nil, "\(url)")
+        }
+        let insecure = [
+            "http://api.example.com/x", "ws://chat.example.com/", "https://api.example.com:8443/x", "https://api.example.com:80/",
+            "wss://chat.example.com:11211/", "ftp://example.com/",
+        ]
+        for url in insecure {
+            #expect(PrototypeNetwork.restrictedRefusal(for: URL(string: url)) == PrototypeNetwork.secureOnly, "\(url)")
+        }
+        for url in ["https://192.168.1.1/", "https://localhost/", "wss://nas.local/", "http://10.0.0.1/", "https://[::1]:443/"] {
+            #expect(PrototypeNetwork.restrictedRefusal(for: URL(string: url)) == PrototypeNetwork.localRefusal, "\(url)")
+        }
+        #expect(PrototypeNetwork.restrictedRefusal(for: nil) == PrototypeNetwork.localRefusal)
+        // Standing for a public name that resolved locally: only the scheme is left to check.
+        #expect(PrototypeNetwork.restrictedRefusal(for: URL(string: "https://127.0.0.1:8080/"), checksDestination: false) == nil)
+        #expect(PrototypeNetwork.restrictedRefusal(for: URL(string: "http://127.0.0.1:8080/"), checksDestination: false) == PrototypeNetwork.secureOnly)
     }
 
     @Test func aLinkedPrototypesRequestToTheLocalNetworkIsRefused() async throws {
@@ -145,6 +183,17 @@ private final class HelloServer: @unchecked Sendable {
         let fine = await send("https://api.example.com/\(token)/x", session: session, reachesLocalNetwork: false)
         #expect(fine.error == nil)
         #expect(String(decoding: fine.body, as: UTF8.self) == "fine")
+
+        // Plain http, or another port, even on the internet: refused, nothing sent.
+        for url in ["http://api.example.com/\(token)/plain", "https://api.example.com:8443/\(token)/port"] {
+            let insecure = await send(url, session: session, reachesLocalNetwork: false)
+            #expect(insecure.error == PrototypeNetwork.secureOnly)
+            #expect(insecure.status == 0 && insecure.body.isEmpty)
+            #expect(!LocalStub.reached.withLock { $0.contains(url) })
+        }
+        // Unless the prototype is the person's own.
+        let plain = await send("http://api.example.com/\(token)/plain", session: session, reachesLocalNetwork: true)
+        #expect(plain.error == nil && String(decoding: plain.body, as: UTF8.self) == "fine")
 
         // A prototype from the Mac, Files or AirDrop still reaches its own network.
         let mine = await send("http://192.168.1.1/\(token)/admin", session: session, reachesLocalNetwork: true)
@@ -166,21 +215,64 @@ private final class HelloServer: @unchecked Sendable {
         #expect(!LocalStub.reached.withLock { $0.contains(target) })
     }
 
-    /// A name that looks public but resolves to this network is caught by the address the
-    /// connection reached: here a real server on this Mac, with the name check left out so
-    /// only the connection's can catch it.
-    @Test(.timeLimit(.minutes(2))) func theAddressTheConnectionReachedIsChecked() async throws {
+    /// A redirect from an https place to plain http, or to another port, is not followed
+    /// either: a public name there could lead anywhere by the time it is reached.
+    @Test func aRedirectToPlainHttpOrAnotherPortIsNotFollowed() async throws {
+        let session = LocalStub.session()
+        defer { session.finishTasksAndInvalidate() }
+        for target in ["http://rebound.example.com/", "https://rebound.example.com:11211/"] {
+            let token = "downgrade-" + UUID().uuidString
+            let to = target + token + "-target/x"
+            LocalStub.answers.withLock {
+                $0[token] = .redirect(to)
+                $0[token + "-target"] = .body("service")
+            }
+            let answer = await send("https://bounce.example.com/\(token)/x", session: session, reachesLocalNetwork: false)
+            #expect(answer.error == PrototypeNetwork.secureOnly, "\(target)")
+            #expect(answer.status == 0 && answer.body.isEmpty)
+            #expect(!LocalStub.reached.withLock { $0.contains(to) }, "\(target)")
+            // The person's own prototype follows it as before.
+            let own = await send("https://bounce.example.com/\(token)/x", session: session, reachesLocalNetwork: true)
+            #expect(String(decoding: own.body, as: UTF8.self) == "service", "\(target)")
+        }
+    }
+
+    /// A name that looks public but resolves to this network (DNS rebinding, between the
+    /// name's check and the connection) gets no request: here a real server on this Mac,
+    /// with the name and port checks left out to stand for such a name, sent through the
+    /// app's own session. Plain http is never sent; https reaches it only as a TLS hello,
+    /// which it cannot answer for the name, and the connection's address withholds the rest.
+    @Test(.timeLimit(.minutes(2))) func aServiceOnThisNetworkReceivesNoRequestFromASharedPrototype() async throws {
         let server = try HelloServer()
         let port = try await server.start()
         defer { server.stop() }
-        let session = URLSession(configuration: .ephemeral)
-        defer { session.finishTasksAndInvalidate() }
-        let url = "http://127.0.0.1:\(port)/x"
-        let open = await send(url, session: session, reachesLocalNetwork: true)
+        let session = PrototypeNetwork.session
+
+        // Plain http, a POST that would change something: no connection is made at all.
+        for method in ["GET", "POST"] {
+            let refused = await send(
+                "http://127.0.0.1:\(port)/reboot", method: method, session: session, reachesLocalNetwork: false, checksDestination: false
+            )
+            #expect(refused.error == PrototypeNetwork.secureOnly)
+            #expect(refused.status == 0 && refused.body.isEmpty)
+        }
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(server.connections.isEmpty)
+
+        // https: the server hears a TLS hello and no HTTP request.
+        let secure = await send(
+            "https://127.0.0.1:\(port)/reboot", method: "POST", session: session, reachesLocalNetwork: false, checksDestination: false
+        )
+        #expect(secure.error != nil)
+        #expect(secure.status == 0 && secure.body.isEmpty)
+        #expect(!server.connections.isEmpty)
+        #expect(server.connections.allSatisfy { $0.first == 0x16 })
+        #expect(server.httpRequests == 0)
+
+        // The person's own prototype reaches it as before, and it is heard as a request.
+        let open = await send("http://127.0.0.1:\(port)/x", session: session, reachesLocalNetwork: true)
         #expect(String(decoding: open.body, as: UTF8.self) == "hello")
-        let refused = await send(url, session: session, reachesLocalNetwork: false, checksNames: false)
-        #expect(refused.error == PrototypeNetwork.localRefusal)
-        #expect(refused.body.isEmpty)
+        #expect(server.httpRequests == 1)
     }
 
     /// The host passes the rule on: a linked prototype's request and socket to this
@@ -195,7 +287,14 @@ private final class HelloServer: @unchecked Sendable {
         linked.runtime.webSocketHandler?(WebSocketRequest(id: UUID(), action: .connect(url: "ws://127.0.0.1:9/", headers: [:])))
         #expect(linked.sockets.count == 0)
         #expect(linked.renderer.videoURL?("http://192.168.1.20/movie.mp4") == nil)
+        #expect(linked.renderer.videoURL?("http://example.com/movie.mp4") == nil)
         #expect(linked.renderer.videoURL?("https://example.com/movie.mp4") != nil)
+        // Plain http and ws to the internet are refused too, with nothing sent or opened.
+        linked.runtime.requestHandler?(NetworkRequest(url: "http://example.com/x"))
+        #expect(linked.requestsInFlight == 0)
+        linked.runtime.webSocketHandler?(WebSocketRequest(id: UUID(), action: .connect(url: "ws://example.com/", headers: [:])))
+        linked.runtime.webSocketHandler?(WebSocketRequest(id: UUID(), action: .connect(url: "wss://example.com:8443/", headers: [:])))
+        #expect(linked.sockets.count == 0)
 
         let own = PrototypeHost(package: package)
         defer { own.stop() }

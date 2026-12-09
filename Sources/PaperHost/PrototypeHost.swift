@@ -107,9 +107,10 @@ public final class PrototypeHost {
     }
 
     /// Whether the prototype's requests, sockets and videos may reach this device or another
-    /// on its network. Off for one opened from a link on the web, whose requests a person
-    /// did not write and which, being native, no same-origin rule stops from reaching a
-    /// router or a NAS (`PrototypeNetwork.send(reachesLocalNetwork:)`).
+    /// on its network. Off for a shared one (a `.tangoz`, from a link or a file), whose
+    /// requests a person did not write and which, being native, no same-origin rule stops
+    /// from reaching a router or a NAS: it reaches only https and wss on port 443
+    /// (`PrototypeNetwork.restrictedRefusal(for:)`).
     public let reachesLocalNetwork: Bool
 
     /// `sendsRequests` off makes a host whose Network Request patches send nothing and
@@ -141,8 +142,9 @@ public final class PrototypeHost {
         }
         renderer.videoURL = { [weak self] source in
             let url = VideoFiles.url(for: source, assets: self?.assets ?? [:])
-            // A video from this device's network is not played for a prototype that may not reach it.
-            if !reachesLocalNetwork, let url, !url.isFileURL, PrototypeNetwork.isLocalDestination(url) { return nil }
+            // A shared prototype's video from the web is played only by its own rules: https on
+            // port 443, not on this device's network.
+            if !reachesLocalNetwork, let url, !url.isFileURL, PrototypeNetwork.restrictedRefusal(for: url) != nil { return nil }
             return url
         }
         SceneAssetClient(assets: { [weak self] in self?.assets ?? [:] }, fetches: sendsRequests).attach(to: renderer)
@@ -260,15 +262,15 @@ public final class PrototypeHost {
         // A host that sends nothing opens nothing either: its WebSocket patches stay connecting.
         runtime.webSocketHandler = { [weak self] request in
             guard sendsRequests, let self else { return }
-            // Only the address a socket names can be checked: a public name that resolves to
-            // a local address is not caught, as a socket's connection cannot be looked at
-            // before it opens. (Its redirects are never followed.)
+            // A shared prototype's socket goes by a request's rules: wss on port 443, not to a
+            // local address or name. A public name that resolves to a local address gets a
+            // TLS hello and no handshake, as a request does. (Its redirects are never followed.)
             if !reachesLocalNetwork, case let .connect(address, _) = request.action,
                let handshake = PrototypeSockets.handshake(for: address, headers: [:]),
-               PrototypeNetwork.isLocalDestination(handshake.url) {
+               let refusal = PrototypeNetwork.restrictedRefusal(for: handshake.url) {
                 // Told after the runtime's own call has returned, as the sockets' reports are.
                 Task { [weak self] in
-                    self?.runtime.update(webSocket: request.id, .failed(PrototypeNetwork.localRefusal))
+                    self?.runtime.update(webSocket: request.id, .failed(refusal))
                     self?.onWake?()
                 }
                 return

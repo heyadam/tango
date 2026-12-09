@@ -18,9 +18,35 @@ public nonisolated enum PrototypeNetwork {
     private static let methods: Set<String> = ["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"]
     private static let headerNameCharacters = CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789!#$%&'*+.^_`|~-")
 
-    /// What a request from a prototype opened from a link is answered with when it would
-    /// reach this device or another on its network.
-    public static let localRefusal = "Prototypes opened from a link cannot reach devices on this network."
+    /// What a request from a shared prototype is answered with when it would reach this
+    /// device or another on its network.
+    public static let localRefusal = "A shared prototype cannot reach devices on this network."
+
+    /// What a request or socket from a shared prototype is answered with when it is not
+    /// https or wss on the usual port (`restrictedRefusal(for:)`).
+    public static let secureOnly = "A shared prototype can only reach https and wss addresses on port 443."
+
+    /// Why a prototype that may not reach this device's network (`reachesLocalNetwork` off)
+    /// may not send to `url`, or nil when it may: a local address or name
+    /// (`localRefusal`), or anything but https or wss on port 443 (`secureOnly`).
+    ///
+    /// The name is checked before the connection, but what it resolves to can change by the
+    /// time the connection is made (DNS rebinding), and URLSession cannot be held to the
+    /// address that was checked. TLS is what holds: a name that now leads to a service on
+    /// this network gets a TLS hello and nothing more, since that service cannot show a
+    /// certificate for the name, and the request is only written once one is shown. Port 443
+    /// keeps even the hello (whose session ticket a server can choose) away from services
+    /// that read it as commands. The session trusts only the system's certificates, and
+    /// neither app has an App Transport Security exception.
+    ///
+    /// `checksDestination` off leaves out the name and port, for tests that stand for a name
+    /// that resolved locally; the scheme is always checked.
+    public static func restrictedRefusal(for url: URL?, checksDestination: Bool = true) -> String? {
+        if checksDestination, isLocalDestination(url) { return localRefusal }
+        guard let scheme = url?.scheme?.lowercased(), scheme == "https" || scheme == "wss" else { return secureOnly }
+        if checksDestination, let port = url?.port, port != 443 { return secureOnly }
+        return nil
+    }
 
     // MARK: Local destinations
 
@@ -235,8 +261,9 @@ public nonisolated enum PrototypeNetwork {
             var answer: HTTPURLResponse?
             var rejectedRedirect = false
             var tooLarge = false
-            /// The request, or a redirect, went to this device's network, which it may not.
-            var reachedLocal = false
+            /// Why the request, a redirect or its connection went where a shared prototype may
+            /// not (`restrictedRefusal(for:)`, or this device's network by address).
+            var refusal: String?
             /// Whether the connection's addresses have been seen (they arrive just before
             /// the end).
             var sawMetrics = false
@@ -269,8 +296,9 @@ public nonisolated enum PrototypeNetwork {
                 task.cancel()
                 return
             }
-            if refusesLocal, PrototypeNetwork.isLocalDestination(request.url) {
-                state.withLock { $0.reachedLocal = true }
+            // A redirect is checked as the first request is, scheme and port included.
+            if refusesLocal, let refusal = PrototypeNetwork.restrictedRefusal(for: request.url) {
+                state.withLock { $0.refusal = refusal }
                 completionHandler(nil)
                 task.cancel()
                 return
@@ -279,12 +307,14 @@ public nonisolated enum PrototypeNetwork {
         }
 
         /// The addresses the request's connections reached, which URLSession hands over just
-        /// before the request ends, and so before its answer goes to the prototype.
+        /// before the request ends, and so before its answer goes to the prototype. This only
+        /// withholds an answer: what keeps the request itself from a local service is TLS
+        /// (`restrictedRefusal(for:)`).
         func urlSession(_ session: URLSession, task: URLSessionTask, didFinishCollecting metrics: URLSessionTaskMetrics) {
             let local = refusesLocal && PrototypeNetwork.reachedLocalAddress(metrics)
             state.withLock { state in
                 state.sawMetrics = true
-                if local { state.reachedLocal = true }
+                if local, state.refusal == nil { state.refusal = PrototypeNetwork.localRefusal }
             }
         }
 
@@ -295,7 +325,7 @@ public nonisolated enum PrototypeNetwork {
             let http = response as? HTTPURLResponse
             let reject = state.withLock { state -> Bool in
                 state.answer = http
-                if state.rejectedRedirect || state.reachedLocal {
+                if state.rejectedRedirect || state.refusal != nil {
                     return true
                 }
                 if response.expectedContentLength > Int64(maxBytes) {
@@ -310,7 +340,7 @@ public nonisolated enum PrototypeNetwork {
 
         func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
             let cancel = state.withLock { state -> Bool in
-                guard !state.tooLarge, !state.rejectedRedirect, !state.reachedLocal else { return false }
+                guard !state.tooLarge, !state.rejectedRedirect, state.refusal == nil else { return false }
                 if data.count > maxBytes - state.body.count {
                     state.tooLarge = true
                     state.body.removeAll(keepingCapacity: false)
@@ -332,10 +362,11 @@ public nonisolated enum PrototypeNetwork {
                 }
                 // Where the connection went is known before the end; should it ever not be,
                 // the answer is withheld rather than handed over unchecked.
-                let local = refusesLocal && (state.reachedLocal || !state.sawMetrics)
+                let refusal = refusesLocal ? state.refusal ?? (state.sawMetrics ? nil : PrototypeNetwork.localRefusal) : nil
+                let local = refusal != nil
                 var failure = error?.localizedDescription
-                if local {
-                    failure = PrototypeNetwork.localRefusal
+                if let refusal {
+                    failure = refusal
                 } else if state.rejectedRedirect {
                     failure = "That is not a web address."
                 } else if state.tooLarge {
@@ -359,12 +390,13 @@ public nonisolated enum PrototypeNetwork {
     /// http(s) web address is answered at once, with nothing sent. Returns the in-flight
     /// task so callers can cancel it when restarting or closing a prototype.
     ///
-    /// `reachesLocalNetwork` off (a prototype opened from a link) refuses this device and
-    /// others on its network, which a native request reaches with no same-origin rule to
-    /// stop it: an address or name that is local is answered at once with `localRefusal`,
-    /// a redirect to one is not followed, and a name that resolved to a local address gets
-    /// no answer but the refusal. That last check comes after the connection: the request
-    /// has been sent by then, only its answer is withheld.
+    /// `reachesLocalNetwork` off (a shared prototype) refuses this device and others on its
+    /// network, which a native request reaches with no same-origin rule to stop it: an
+    /// address or name that is local is answered at once with `localRefusal`, and anything
+    /// but https on port 443 with `secureOnly`, with nothing sent; a redirect to either is
+    /// not followed. A public name that resolves to a local address reaches no further than
+    /// a TLS hello (`restrictedRefusal(for:)`), and the answer, if any, is withheld once the
+    /// address the connection reached is seen.
     @discardableResult
     @MainActor
     public static func send(
@@ -389,17 +421,17 @@ public nonisolated enum PrototypeNetwork {
     static func send(
         _ request: NetworkRequest, session: URLSession, maxBytes: Int, userAgent: String? = nil,
         redirectsTo allows: @escaping @Sendable (URL?) -> Bool = { _ in true },
-        reachesLocalNetwork: Bool = true, checksNames: Bool = true,
+        reachesLocalNetwork: Bool = true, checksDestination: Bool = true,
         report: @escaping @MainActor @Sendable (NetworkResponse) -> Void
     ) -> URLSessionDataTask? {
         guard let url = URL(string: request.url), isAllowedURL(url) else {
             report(NetworkResponse(status: 0, error: "That is not a web address."))
             return nil
         }
-        // `checksNames` off is for tests only: it leaves the connection's own check to catch
-        // a local address, as it does a public name that resolves to one.
-        if !reachesLocalNetwork, checksNames, isLocalDestination(url) {
-            report(NetworkResponse(status: 0, error: localRefusal))
+        // `checksDestination` off is for tests only: it stands for a public name that
+        // resolves to a local address, which only TLS and the connection's check catch.
+        if !reachesLocalNetwork, let refusal = restrictedRefusal(for: url, checksDestination: checksDestination) {
+            report(NetworkResponse(status: 0, error: refusal))
             return nil
         }
         let task = session.dataTask(with: urlRequest(for: request, url: url, userAgent: userAgent))

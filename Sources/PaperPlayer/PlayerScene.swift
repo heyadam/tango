@@ -90,7 +90,7 @@ struct PlayerRoot: View {
 
     private func play(_ entry: PlayerLibrary.Entry) {
         guard let package = library.package(for: entry) else { return }
-        // One opened from a link may not reach this device's network.
+        // A shared one (a `.tangoz`, from a link or a file) may not reach this device's network.
         let host = PrototypeHost(package: package, reachesLocalNetwork: entry.reachesLocalNetwork)
         show(Playing(id: "kept:\(entry.id)", title: entry.name, host: host, source: .kept))
     }

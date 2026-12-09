@@ -197,6 +197,7 @@ nonisolated final class StubProtocol: URLProtocol, @unchecked Sendable {
     }
 
     /// A `.tangoz` from Files or AirDrop is kept as a `.tango` is, and its inbox copy goes.
+    /// It is what a shared page's Open in tango saves, so it may not reach this device's network.
     @Test func aSharedFileIsKeptAndItsInboxCopyDeleted() async throws {
         let root = folder()
         defer { try? FileManager.default.removeItem(at: root) }
@@ -208,17 +209,18 @@ nonisolated final class StubProtocol: URLProtocol, @unchecked Sendable {
         try package.writeArchive(to: copy)
         let entry = try #require(await library.add(fileAt: copy))
         #expect(entry.name == "Sunset Scrubber")
-        // From Files or AirDrop: as one from the Mac, it reaches the local network.
-        #expect(entry.link == nil && entry.reachesLocalNetwork)
+        // A shared file from Files or AirDrop, with no link: kept from the local network all the same.
+        #expect(entry.link == nil && !entry.reachesLocalNetwork)
         await library.written()
         #expect(!FileManager.default.fileExists(atPath: copy.path))
         let kept = try #require(library.package(for: entry))
         #expect(kept.document == package.document)
         #expect(kept.assets == package.assets)
-        // The same prototype as a package is the same entry.
+        // The same prototype as a package is the same entry, and stays kept from the network.
         let folderCopy = root.appendingPathComponent("Card.tango")
         try package.write(to: folderCopy)
-        #expect(await library.add(fileAt: folderCopy)?.id == entry.id)
+        let again = try #require(await library.add(fileAt: folderCopy))
+        #expect(again.id == entry.id && !again.reachesLocalNetwork)
 
         // Known by its first bytes, whatever its name.
         let renamed = inbox.appendingPathComponent("download.bin")
@@ -267,10 +269,63 @@ nonisolated final class StubProtocol: URLProtocol, @unchecked Sendable {
         let again = PlayerLibrary(folder: folder) { _, _ in }
         #expect(again.entries.first(where: { $0.id == entry.id })?.link == "kept.test")
 
-        let old = Data(#"[{"id":"abc","name":"Old","saved":0}]"#.utf8)
+        #expect(again.entries.first(where: { $0.id == entry.id })?.reachesLocalNetwork == false)
+
+        // Libraries written before the trust was kept on its own: a link's entry is kept from
+        // the network, others are not, as they were.
+        let old = Data(#"[{"id":"abc","name":"Old","saved":0},{"id":"def","name":"Linked","saved":0,"link":"share.test"}]"#.utf8)
         let read = try JSONDecoder().decode([PlayerLibrary.Entry].self, from: old)
         #expect(read.first?.link == nil)
         #expect(read.first?.reachesLocalNetwork == true)
+        #expect(read.last?.reachesLocalNetwork == false)
+        // And one written now reads back as it was, link or not.
+        let shared = PlayerLibrary.Entry(id: "ghi", name: "File", saved: Date(timeIntervalSince1970: 0), reachesLocalNetwork: false)
+        let written = try JSONDecoder().decode(PlayerLibrary.Entry.self, from: JSONEncoder().encode(shared))
+        #expect(written == shared && written.link == nil && !written.reachesLocalNetwork)
+    }
+
+    /// The iPhone's own share flow: a page's Open in tango saves the `.tangoz` to Files and the
+    /// person opens it from there. It plays kept from this device's network, after a relaunch
+    /// too, and opening the same prototype again, as a `.tangoz` or a `.tango`, or a save from
+    /// the library's own `save`, never gives it the network back. Deleted and opened again
+    /// as a `.tango`, it is a person's own.
+    @Test func aSharedFileFromFilesStaysKeptFromTheNetwork() async throws {
+        let root = folder()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let prototypes = root.appendingPathComponent("Prototypes")
+        let downloads = root.appendingPathComponent("Downloads", isDirectory: true)
+        try FileManager.default.createDirectory(at: downloads, withIntermediateDirectories: true)
+        let package = Gallery.item("card")!.package()
+        let downloaded = downloads.appendingPathComponent("Card Deck.tangoz")
+        try package.writeArchive(to: downloaded)
+
+        let library = PlayerLibrary(folder: prototypes, inbox: nil) { _, _ in }
+        let entry = try #require(await library.add(fileAt: downloaded))
+        #expect(!entry.reachesLocalNetwork && entry.link == nil)
+        await library.written()
+
+        // After a relaunch, the saved library still says so.
+        let relaunched = PlayerLibrary(folder: prototypes, inbox: nil) { _, _ in }
+        let reopened = try #require(relaunched.entries.first { $0.id == entry.id })
+        #expect(!reopened.reachesLocalNetwork)
+        #expect(relaunched.package(for: reopened)?.document == package.document)
+
+        // Opened again from Files, as a `.tangoz` or as a `.tango` package: still kept from it.
+        #expect(await relaunched.add(fileAt: downloaded)?.reachesLocalNetwork == false)
+        let folderCopy = downloads.appendingPathComponent("Card Deck.tango")
+        try package.write(to: folderCopy)
+        #expect(await relaunched.add(fileAt: folderCopy)?.reachesLocalNetwork == false)
+        #expect(relaunched.save(package, id: entry.id, name: "Card Deck"))
+        #expect(relaunched.entries.first?.reachesLocalNetwork == false)
+        #expect(relaunched.entries.count == 1)
+        await relaunched.written()
+        #expect(PlayerLibrary(folder: prototypes, inbox: nil) { _, _ in }.entries.first?.reachesLocalNetwork == false)
+
+        // A `.tango` package from Files is a person's own, as on the Mac, once the shared one is gone.
+        relaunched.delete(reopened)
+        let own = try #require(await relaunched.add(fileAt: folderCopy))
+        #expect(own.id == entry.id && own.reachesLocalNetwork)
+        await relaunched.written()
     }
 
     /// Two prototypes with the same document and other assets are two entries: the second
@@ -285,6 +340,8 @@ nonisolated final class StubProtocol: URLProtocol, @unchecked Sendable {
         second.assets["extra.png"] = Data([4, 5, 6])
         let one = try #require(await library.add(archive: try first.archived(), name: "One"))
         let two = try #require(await library.add(archive: try second.archived(), name: "Two"))
+        // Bytes of a `.tangoz` with no link named are a shared prototype still.
+        #expect(!one.reachesLocalNetwork && !two.reachesLocalNetwork)
         #expect(one.id != two.id)
         #expect(library.entries.count == 2)
         // The same bytes again are the same entry.

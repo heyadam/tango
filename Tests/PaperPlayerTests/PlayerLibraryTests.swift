@@ -146,6 +146,8 @@ import PaperModel
         try Gallery.item("video")!.package().write(to: file)
         let entry = try #require(await library.add(fileAt: file))
         #expect(entry.name == "Sunset Scrubber")
+        // A `.tango` package is the person's own: it reaches the local network, as on the Mac.
+        #expect(entry.reachesLocalNetwork)
         // Opened again, the same file is the same entry.
         #expect(await library.add(fileAt: file)?.id == entry.id)
         #expect(library.entries.count == 1)
