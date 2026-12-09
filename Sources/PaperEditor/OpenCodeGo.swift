@@ -6,7 +6,7 @@ import PaperModel
 /// each at the address and in the dialect it is spoken to in. Go is several APIs behind one
 /// key, so which one a model answers over comes from the catalog, not from the provider.
 /// The ids are Go's own (`kimi-k3`, `gpt-6-luna`, `claude-haiku-5-5`), never `opencode-go/…`.
-enum GoCatalog {
+public enum GoCatalog {
     /// The catalog last fetched, as JSON (`[CatalogModel]`), in the defaults.
     static let catalogKey = "assistantOpenCodeGoCatalog"
     /// The name a chat's errors give.
@@ -67,6 +67,17 @@ enum GoCatalog {
               let models = parse(data), !models.isEmpty else { return nil }
         defaults.set(AssistantSettings.text(of: models), forKey: catalogKey)
         return models
+    }
+
+    /// `refresh` for a run with no window (papertool), giving up on the list after `timeout`
+    /// seconds. Whether there is a catalog to route by afterwards, fetched now or kept from before.
+    public static func refresh(timeout: TimeInterval, defaults: UserDefaults = .standard) async -> Bool {
+        await refresh(defaults: defaults) { request in
+            var request = request
+            request.timeoutInterval = timeout
+            return try await AIService.load(request)
+        }
+        return !models(defaults).isEmpty
     }
 
     /// The chat models in Go's models list, with what it says of each. Decision and embedding
@@ -160,30 +171,128 @@ enum GoCatalog {
     // MARK: Errors
 
     /// Go's failures in the person's words: a key it does not take, a key whose account has no
-    /// Go, and an allowance used up (with when it comes back, when the answer says). Nil for
-    /// anything else, which `AIService.problem` words.
+    /// Go, and a limit reached (with when it comes back, when the answer says). Nil for
+    /// anything else, which `AIService.problem` words and `ChatTransport` asks again when it is
+    /// a 429 or a 5xx: a plain rate limit or a busy upstream passes.
     static func problem(status: Int, body: String, now: Date = Date(), locale: Locale = .current, timeZone: TimeZone = .current) -> String? {
         let object = errorObject(in: body)
         let error = object?["error"] as? [String: Any]
-        let type = (error?["type"] as? String ?? "").lowercased()
-        let message = error?["message"] as? String ?? (object?["error"] as? String) ?? ""
-        let said = "\(type) \(message)".lowercased()
+        let message = (error?["message"] as? String ?? (object?["error"] as? String) ?? "")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let codes = codes(in: object)
         switch status {
         case 401:
             return "The OpenCode Go API key was not accepted. Check it in Settings (Command-comma), or make a new one at opencode.ai."
         case 403:
-            if type == "entitlementerror" || said.contains("subscription") || message.isEmpty {
+            if codes.contains("entitlementerror") || refusesStanding(object) || message.lowercased().contains("subscription") {
                 return "This API key's account has no OpenCode Go subscription. Subscribe at opencode.ai/go, then send your message again."
             }
-            return "OpenCode Go did not take this key: \(message) A key needs an active Go subscription (opencode.ai/go)."
-        default:
-            let words = ["allowance", "quota", "usage limit", "limit reached", "limit exceeded", "rate-limited", "monthly limit", "weekly limit", "insufficient"]
-            guard status == 402 || (status >= 400 && words.contains(where: said.contains)) else { return nil }
+            // A proxy's or a firewall's 403 says nothing of Go: it is not called a missing subscription.
+            return "OpenCode Go refused the request (403)." + (message.isEmpty ? "" : " " + sentence(message))
+        case 400..<500:
+            guard let limit = limit(status: status, codes: codes, message: message, object: object) else { return nil }
             let reset = resetTime(in: object, now: now).map {
                 " It comes back \($0.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened, locale: locale, timeZone: timeZone)))."
             } ?? ""
-            return "Your OpenCode Go allowance is used up.\(reset) Until then, pick a free model, or turn on Extra Usage at opencode.ai."
+            switch limit {
+            case .allowance:
+                return "Your OpenCode Go allowance is used up.\(reset) Until then, pick a free model, or turn on Extra Usage at opencode.ai."
+            case .workspaceBudget:
+                return "Your OpenCode workspace has reached its usage limit, so model use is paused.\(reset) A workspace admin can change the limit at opencode.ai."
+            case .modelBudget:
+                return "You have reached the spend limit for this model.\(reset) Pick another model to keep going."
+            case .free:
+                return "The free models' allowance is used up.\(reset) Pick a model your Go subscription covers."
+            case .account:
+                let said = message.isEmpty ? "." : ": " + sentence(message)
+                return "OpenCode Go stopped this request at a limit on your account\(said)\(reset) See your usage and billing at opencode.ai."
+            }
+        default:
+            return nil
         }
+    }
+
+    /// The limits Go's gateway (OpenCode Console) stops a request at, as opencode's own client
+    /// tells them apart (`classifyProviderFailure` in `packages/ai/src/provider-error.ts`, and
+    /// `toSessionError` in `packages/core/src/session/to-session-error.ts`).
+    enum Limit: Equatable {
+        /// The Go subscription's 5-hour, weekly or monthly limit: `GoUsageLimitError`
+        /// (`provider.go-limit`), or a 402.
+        case allowance
+        /// A Console budget pausing all paid models: `BudgetLimitError` (`provider.budget-limit`).
+        case workspaceBudget
+        /// A Console budget on the model asked for: `BudgetLimitError` with `"coverage": "models"`
+        /// (`provider.model-budget-limit`).
+        case modelBudget
+        /// The free models' allowance: `FreeUsageLimitError` (`provider.free-limit`), whose
+        /// message reads "Rate limit exceeded" though it is no throttle.
+        case free
+        /// Another cap on the account (`provider.quota`): an account code opencode counts as a
+        /// quota, or a 429 whose words name one.
+        case account
+    }
+
+    /// Codes opencode reads as a quota on the account, whatever the status, lowercased.
+    static let quotaCodes: Set<String> = ["insufficient_quota", "usage_not_included", "billing_error", "creditlimitexceeded"]
+
+    /// Words that make a 429 a quota rather than a throttle, opencode's `QUOTA_TEXT`.
+    private static let quotaWords = try! NSRegularExpression(
+        pattern: #"insufficient[-_\s]?(?:quota|balance)|(?<!token_)quota[-_\s]?exceeded|budget exceeded|usage limit|(?<!rate[-_\s]?)limit exhausted|package has expired|plan does not yet include"#,
+        options: [.caseInsensitive]
+    )
+
+    /// Which limit a 4xx names, if any. A plain rate limit ("Rate limit exceeded", "Too many
+    /// requests") names none: it is a throttle and is asked again.
+    static func limit(status: Int, codes: Set<String>, message: String, object: [String: Any]?) -> Limit? {
+        if codes.contains("gousagelimiterror") { return .allowance }
+        if codes.contains("budgetlimiterror") {
+            return (firstValue(named: "coverage", in: object) as? String) == "models" ? .modelBudget : .workspaceBudget
+        }
+        if codes.contains("freeusagelimiterror") { return .free }
+        if !codes.isDisjoint(with: quotaCodes) { return .account }
+        if status == 402 { return .allowance }
+        let range = NSRange(message.startIndex..., in: message)
+        if status == 429, quotaWords.firstMatch(in: message, range: range) != nil { return .account }
+        return nil
+    }
+
+    /// The error codes a body carries, lowercased, from where opencode's `providerCodes` looks:
+    /// the body's `code` and `error_type`, the error's `code`, `type`, `status` and
+    /// `error_type`, its metadata's `error_type`, and the reasons of Google's `details`.
+    static func codes(in object: [String: Any]?) -> Set<String> {
+        guard let object else { return [] }
+        let error = object["error"] as? [String: Any]
+        let details = (error?["details"] as? [Any])?.compactMap { ($0 as? [String: Any])?["reason"] } ?? []
+        let values: [Any?] = [
+            object["code"], object["error_type"], error?["code"], error?["type"], error?["status"], error?["error_type"],
+            (error?["metadata"] as? [String: Any])?["error_type"],
+        ] + details
+        return Set(values.compactMap { ($0 as? String)?.lowercased() })
+    }
+
+    /// Whether a 403 is Console's refusal for the subscription's standing: its top-level
+    /// metadata names a standing (none, upcoming, lapsed, paused, ended) and a Console
+    /// workspace, as opencode's `GoRefusal` reads it.
+    private static func refusesStanding(_ object: [String: Any]?) -> Bool {
+        guard let metadata = object?["metadata"] as? [String: Any],
+              let reason = metadata["reason"] as? String, ["none", "upcoming", "lapsed", "paused", "ended"].contains(reason),
+              let workspace = metadata["workspace"] as? String else { return false }
+        return workspace.range(of: #"^(?:org|wrk)_[\w-]+$"#, options: .regularExpression) != nil
+    }
+
+    /// A message ending as a sentence does.
+    private static func sentence(_ message: String) -> String {
+        [".", "!", "?"].contains(where: message.hasSuffix) ? message : message + "."
+    }
+
+    /// The first value under a name, in the object or anything inside it.
+    private static func firstValue(named name: String, in value: Any?) -> Any? {
+        if let object = value as? [String: Any] {
+            if let found = object[name] { return found }
+            return object.values.lazy.compactMap { firstValue(named: name, in: $0) }.first
+        }
+        if let list = value as? [Any] { return list.lazy.compactMap { firstValue(named: name, in: $0) }.first }
+        return nil
     }
 
     /// The JSON of an error, whole or as a stream's last event.
@@ -206,6 +315,10 @@ enum GoCatalog {
         }
         for value in object.values {
             if let inner = value as? [String: Any], let date = resetTime(in: inner, now: now) { return date }
+            // Google's envelope keeps it in a detail's metadata.
+            for item in value as? [Any] ?? [] {
+                if let inner = item as? [String: Any], let date = resetTime(in: inner, now: now) { return date }
+            }
         }
         return nil
     }

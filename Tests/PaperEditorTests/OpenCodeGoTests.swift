@@ -191,6 +191,20 @@ import PaperModel
         #expect(named.sendsPictures && named.sendsEffort && named.sendsTools && named.efforts == nil)
     }
 
+    @Test func aRefreshedCatalogRoutesTheLineFromTheDefaults() async throws {
+        // What papertool does on a key: refresh into the defaults, then build the line from them.
+        let defaults = try Self.defaults("routes")
+        await GoCatalog.refresh(defaults: defaults) { _ in (Data(Self.list.utf8), 200) }
+        func address(_ model: String) -> String? {
+            Self.request(GoCatalog.config(model: model, key: "sk-go", defaults: defaults)).url?.absoluteString
+        }
+        #expect(address("claude-haiku-5-5") == "https://opencode.ai/inference/go/anthropic/v1/messages")
+        #expect(address("gpt-6-luna") == "https://opencode.ai/inference/go/openai/v1/responses")
+        #expect(address("kimi-k3") == "https://opencode.ai/inference/go/openai/v1/chat/completions")
+        #expect(!GoCatalog.config(model: "qwen3.8-max", key: "sk-go", defaults: defaults).sendsPictures)
+        defaults.removePersistentDomain(forName: "OpenCodeGoTests.routes")
+    }
+
     @Test func claudeAndTheOtherProvidersSendWhatTheySentBefore() throws {
         let claude = ChatTransport.Config(
             name: "Claude", base: URL(string: "https://api.anthropic.com/v1")!, key: "sk-ant", model: "claude-opus-5", dialect: .anthropic
@@ -256,34 +270,102 @@ import PaperModel
     // MARK: Errors
 
     @Test func gosFailuresAreSaidInThePersonsWords() {
-        // The bodies Go answered with in December 2026, the quota one as its usage endpoint words it.
+        // The bodies Go answered with in December 2026.
         let refused = #"{"error":{"type":"authentication_error","message":"Invalid credential"}}"#
         #expect(GoCatalog.problem(status: 401, body: refused)?.hasPrefix("The OpenCode Go API key was not accepted.") == true)
-
-        let entitlement = #"{"type":"error","error":{"type":"EntitlementError","message":"OpenCode Go subscription required."}}"#
-        let noGo = GoCatalog.problem(status: 403, body: entitlement)
-        #expect(noGo?.contains("no OpenCode Go subscription") == true && noGo?.contains("opencode.ai/go") == true)
-        let other = GoCatalog.problem(status: 403, body: #"{"error":{"type":"forbidden","message":"Region not served."}}"#)
-        #expect(other?.contains("Region not served.") == true && other?.contains("opencode.ai/go") == true)
-
-        let now = Date(timeIntervalSince1970: 1_796_450_000)
-        let utc = TimeZone(identifier: "UTC")!
-        let us = Locale(identifier: "en_US")
-        let limited = #"{"type":"error","error":{"type":"RateLimitError","message":"Weekly limit reached.","resetsAt":"2026-12-07T00:00:00.000Z"}}"#
-        let spent = GoCatalog.problem(status: 429, body: limited, now: now, locale: us, timeZone: utc)
-        #expect(spent?.hasPrefix("Your OpenCode Go allowance is used up. It comes back Dec 7, 2026") == true)
-        // As a stream's last event, with a wait in seconds.
-        let streamed = "event: error\ndata: {\"error\":{\"type\":\"usage_limit\",\"message\":\"Usage limit reached\",\"retry_after\":3600}}\n"
-        #expect(GoCatalog.problem(status: 429, body: streamed, now: now, locale: us, timeZone: utc)?.contains("It comes back") == true)
-        // No time said: none is made up.
-        #expect(GoCatalog.problem(status: 429, body: #"{"error":{"message":"Monthly limit reached"}}"#) == "Your OpenCode Go allowance is used up. Until then, pick a free model, or turn on Extra Usage at opencode.ai.")
-        // A busy upstream is not the allowance: those words are the usual ones.
-        #expect(GoCatalog.problem(status: 429, body: #"{"error":{"message":"Too many requests"}}"#) == nil)
         #expect(GoCatalog.problem(status: 500, body: "oops") == nil)
     }
 
+    @Test func onlyGosOwnRefusalIsCalledAMissingSubscription() {
+        let none = "This API key's account has no OpenCode Go subscription. Subscribe at opencode.ai/go, then send your message again."
+        // The refusal Go's docs show, and the one opencode's client reads by its metadata.
+        let entitlement = #"{"type":"error","error":{"type":"EntitlementError","message":"OpenCode Go subscription required."}}"#
+        #expect(GoCatalog.problem(status: 403, body: entitlement) == none)
+        let standing = #"{"error":{"type":"permission_error","message":"Not allowed."},"metadata":{"workspace":"wrk_go","reason":"ended"}}"#
+        #expect(GoCatalog.problem(status: 403, body: standing) == none)
+        let required = #"{"error":{"type":"permission_error","message":"An active OpenCode Go subscription is required to use OpenCode Go models."}}"#
+        #expect(GoCatalog.problem(status: 403, body: required) == none)
+
+        // A proxy's or a firewall's 403 says nothing of a subscription.
+        #expect(GoCatalog.problem(status: 403, body: "") == "OpenCode Go refused the request (403).")
+        let page = "<html><head><title>Attention Required! | Cloudflare</title></head><body>Sorry, you have been blocked</body></html>"
+        #expect(GoCatalog.problem(status: 403, body: page) == "OpenCode Go refused the request (403).")
+        let region = GoCatalog.problem(status: 403, body: #"{"error":{"type":"forbidden","message":"Region not served."}}"#)
+        #expect(region == "OpenCode Go refused the request (403). Region not served.")
+        // A standing with no Console workspace is not Go's.
+        let foreign = #"{"error":{"type":"permission_error","message":"Denied"},"metadata":{"reason":"ended"}}"#
+        #expect(GoCatalog.problem(status: 403, body: foreign) == "OpenCode Go refused the request (403). Denied.")
+    }
+
+    @Test func gosLimitsAreSaidWithWhenTheyComeBack() {
+        let now = Date(timeIntervalSince1970: 1_796_450_000)
+        let utc = TimeZone(identifier: "UTC")!
+        let us = Locale(identifier: "en_US")
+        func said(_ status: Int, _ body: String) -> String? {
+            GoCatalog.problem(status: status, body: body, now: now, locale: us, timeZone: utc)
+        }
+        // Go's limit as opencode's own tests give it (`provider.go-limit`), here with a time.
+        let limited = #"{"type":"error","error":{"type":"GoUsageLimitError","message":"Go usage limit exceeded","resetsAt":"2026-12-07T00:00:00.000Z"},"metadata":{"workspace":"wrk_go_limit","limitName":"weekly"}}"#
+        #expect(said(429, limited)?.hasPrefix("Your OpenCode Go allowance is used up. It comes back Dec 7, 2026") == true)
+        // As a stream's last event, with a wait in seconds.
+        let streamed = "event: error\ndata: {\"type\":\"error\",\"error\":{\"type\":\"GoUsageLimitError\",\"message\":\"Go usage limit exceeded\",\"retry_after\":3600}}\n"
+        #expect(said(429, streamed)?.hasPrefix("Your OpenCode Go allowance is used up. It comes back") == true)
+        // No time said: none is made up.
+        let bare = #"{"type":"error","error":{"type":"GoUsageLimitError","message":"Go usage limit exceeded"},"metadata":{"limitName":"5 hour"}}"#
+        #expect(said(429, bare) == "Your OpenCode Go allowance is used up. Until then, pick a free model, or turn on Extra Usage at opencode.ai.")
+        // A 402 is the allowance, whatever it says.
+        #expect(said(402, "") == "Your OpenCode Go allowance is used up. Until then, pick a free model, or turn on Extra Usage at opencode.ai.")
+
+        // Console's budgets: one on the model asked for, and one on all of them (Google's envelope).
+        let model = #"{"type":"error","error":{"type":"BudgetLimitError","message":"A budget policy for this model has been reached."},"metadata":{"coverage":"models","resetsAt":"2026-12-31T00:00:00.000Z"}}"#
+        let spend = said(429, model)
+        #expect(spend?.hasPrefix("You have reached the spend limit for this model. It comes back Dec 31, 2026") == true)
+        #expect(spend?.hasSuffix(" Pick another model to keep going.") == true)
+        let all = #"{"error":{"code":429,"status":"RESOURCE_EXHAUSTED","message":"Policy budget exceeded","details":[{"@type":"type.googleapis.com/google.rpc.ErrorInfo","reason":"BudgetLimitError","domain":"opencode.ai","metadata":{"coverage":"all","resetsAt":"2026-12-07T00:00:00.000Z"}}]}}"#
+        #expect(said(429, all)?.hasPrefix("Your OpenCode workspace has reached its usage limit, so model use is paused. It comes back Dec 7, 2026") == true)
+        // The free models' limit, though its message reads as a throttle.
+        let free = #"{"type":"error","error":{"type":"FreeUsageLimitError","message":"Rate limit exceeded. Please try again later."}}"#
+        #expect(said(429, free) == "The free models' allowance is used up. Pick a model your Go subscription covers.")
+        // Other caps on the account, by code or by a 429's words.
+        let credit = #"{"type":"error","error":{"type":"CreditLimitExceeded","message":"Credit limit exceeded."}}"#
+        #expect(said(402, credit) == "OpenCode Go stopped this request at a limit on your account: Credit limit exceeded. See your usage and billing at opencode.ai.")
+        #expect(said(429, #"{"error":{"message":"Account budget exceeded"}}"#)?.hasPrefix("OpenCode Go stopped this request at a limit on your account: Account budget exceeded.") == true)
+        #expect(said(400, #"{"error":{"code":"insufficient_quota","message":"Request failed"}}"#)?.hasPrefix("OpenCode Go stopped") == true)
+    }
+
+    @Test func aThrottleOrABusyUpstreamIsNoLimit() {
+        // These are asked again, and worded as for any provider.
+        #expect(GoCatalog.problem(status: 429, body: #"{"error":{"type":"rate_limit_error","message":"Rate limit exceeded"}}"#) == nil)
+        #expect(GoCatalog.problem(status: 429, body: #"{"error":{"message":"Too many requests"}}"#) == nil)
+        #expect(GoCatalog.problem(status: 429, body: #"{"error":{"message":"User 10s request rate limit exhausted (3 of 3)."}}"#) == nil)
+        #expect(GoCatalog.problem(status: 429, body: #"{"error":{"message":"Weekly limit reached"}}"#) == nil)
+        #expect(GoCatalog.problem(status: 429, body: "") == nil)
+        #expect(GoCatalog.problem(status: 503, body: #"{"error":{"type":"server_error","message":"insufficient capacity"}}"#) == nil)
+        // Not even a 5xx that names a limit: only a 4xx is one.
+        #expect(GoCatalog.problem(status: 503, body: #"{"error":{"type":"GoUsageLimitError","message":"Go usage limit exceeded"}}"#) == nil)
+    }
+
+    @Test(arguments: [
+        (429, #"{"error":{"type":"rate_limit_error","message":"Rate limit exceeded"}}"#),
+        (503, #"{"error":{"type":"server_error","message":"insufficient capacity"}}"#),
+    ])
+    func aThrottleIsAskedAgain(status: Int, body: String) async throws {
+        let server = Server([(status, [body]), (200, [ChatTransportTests.words("Made it.")])])
+        let session = AssistantSession(store: DocumentStore(), model: .init(.openAI, "kimi-k3")) {
+            let transport = ChatTransport(GoCatalog.config(model: "kimi-k3", key: "sk-go", catalog: Self.model("kimi-k3")))
+            transport.lines = server.lines
+            transport.sleep = { _ in }
+            return transport
+        }
+        await session.send("Hello")
+        #expect(await eventually { !session.isWorking })
+        #expect(server.requests.count == 2)
+        #expect(session.entries.last?.kind != .problem)
+        #expect(!session.entries.contains { $0.text.contains("allowance") })
+    }
+
     @Test func aSpentAllowanceIsSaidOnceAndNotAskedAgain() async throws {
-        let body = #"{"type":"error","error":{"type":"RateLimitError","message":"Your weekly limit is reached."}}"#
+        let body = #"{"type":"error","error":{"type":"GoUsageLimitError","message":"Go usage limit exceeded"},"metadata":{"workspace":"wrk_go_limit","limitName":"weekly"}}"#
         let server = Server([(429, [body]), (200, [ChatTransportTests.words("Too late.")])])
         let session = AssistantSession(store: DocumentStore(), model: .init(.openAI, "kimi-k3")) {
             let transport = ChatTransport(GoCatalog.config(model: "kimi-k3", key: "sk-go", catalog: Self.model("kimi-k3")))

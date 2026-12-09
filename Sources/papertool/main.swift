@@ -90,6 +90,21 @@ func papertoolTransport(for model: AssistantSession.Model, arguments: [String]) 
         guard let url = URL(string: address), url.host != nil else { fail("--base-url is not an address: \(address)") }
         base = url
     }
+    // Go's catalog says which API each model is spoken to in and whether it sees pictures, so
+    // it is fetched first, as the app's Welcome and Settings do. Offline, the one kept from an
+    // earlier run is used; with none, the model is asked over Chat Completions.
+    if model.provider == .openCode {
+        var loaded = false
+        let done = DispatchSemaphore(value: 0)
+        Task { @MainActor in
+            loaded = await GoCatalog.refresh(timeout: 8)
+            done.signal()
+        }
+        while done.wait(timeout: .now()) == .timedOut { spinRunLoop(0.02) }
+        if !loaded {
+            FileHandle.standardError.write(Data("OpenCode Go's model list could not be loaded and none is kept: \(model.rawValue) is asked over Chat Completions.\n".utf8))
+        }
+    }
     guard AssistantProvider.chatTransport(for: model, base: base, key: key) != nil else {
         fail("A local model needs --base-url, such as http://localhost:8000/v1")
     }
