@@ -195,6 +195,99 @@ final class LoggingTransport: AssistantTransport {
     }
 }
 
+/// The Mac's side of Design from iPhone for `papertool link --design`, in place of a
+/// window: a document, its chats and the relay that shows a player the chat and does what
+/// it asks. A new prototype the player asks for takes the document's place.
+final class LinkDesignSide {
+    let link: DeviceLink
+    private(set) var model: AssistantSession.Model
+    let makeTransport: (() -> AssistantTransport)?
+    private var store = DocumentStore()
+    private var chats: AssistantChats?
+    private var relay: PhoneDesignRelay?
+    private var prototype = ""
+    private var name = ""
+    private var opened = 0
+    /// What was last sent: the document's revision, and whether a player was there for it.
+    private var sent: (revision: Int, hadPhone: Bool)?
+    private var printed = 0
+
+    init(link: DeviceLink, model: AssistantSession.Model, makeTransport: (() -> AssistantTransport)?) {
+        self.link = link
+        self.model = model
+        self.makeTransport = makeTransport
+        let rehearsed = makeTransport != nil
+        let offered: [AssistantSession.Model] = rehearsed ? [.standard, .opus, .sonnet] : PhoneDesignRelay.offeredModels()
+        link.offersModels = { PhoneDesignRelay.offered(offered, starting: model) }
+        link.makesPrototype = { [weak self] prompt, picture, named, answer in
+            guard let self else { return answer("papertool is gone.", nil) }
+            if let named {
+                guard let chosen = offered.first(where: { $0.id == named }) else { return answer("That model is not offered on the Mac now.", nil) }
+                self.model = chosen
+            }
+            var references: [AssistantReference] = []
+            if let picture {
+                guard let media = AssistantMediaLoader.picture(data: picture, name: "Photo from iPhone") else {
+                    return answer("The picture could not be read on the Mac.", nil)
+                }
+                references = [AssistantReference(.media(media))]
+            }
+            self.open(DocumentPackage(document: .blank()), name: "Untitled")
+            print("A new prototype was asked for: \(prompt)\(picture == nil ? "" : " (with a photo)")\(named.map { " [\($0)]" } ?? "")")
+            if let session = self.chats?.current { Task { await session.send(prompt, references: references) } }
+            answer(nil, self.prototype)
+        }
+    }
+
+    /// Makes `package` the document that is sent and designed, under an id of its own.
+    func open(_ package: DocumentPackage, name: String) {
+        relay?.stop()
+        if !prototype.isEmpty { link.design(for: prototype, with: nil) }
+        opened += 1
+        prototype = opened == 1 ? "papertool" : "papertool-\(opened)"
+        self.name = name
+        store = makeStore(package)
+        store.undoManager = UndoManager()
+        let chats = AssistantChats(store: store, model: model, makeTransport: makeTransport)
+        self.chats = chats
+        // Rehearsed, the menu is the same on every Mac and asks no keychain for keys.
+        let rehearsed = makeTransport != nil
+        let relay = PhoneDesignRelay(
+            chats: chats, prototype: prototype,
+            models: { rehearsed ? [.standard, .opus, .sonnet] : PhoneDesignRelay.offeredModels() }
+        ) { [weak link] in link?.publish(chat: $0) }
+        self.relay = relay
+        link.design(for: prototype) { [weak relay] request, picture, phone in
+            guard let relay else { return "That prototype is no longer open." }
+            print("\(phone) asks: \(request.kind.rawValue)\(request.text.map { " “\($0)”" } ?? "")\(picture == nil ? "" : " (with a photo)")")
+            return relay.handle(request, picture: picture, from: phone)
+        }
+        relay.start()
+        sent = nil
+        printed = 0
+    }
+
+    /// Sends the document if it changed, or a player just connected, and prints what was
+    /// said since the last time.
+    func tick() {
+        let hasPhone = !link.phones.isEmpty
+        if hasPhone, sent?.revision != store.documentRevision || sent?.hadPhone != true {
+            var package = store.package
+            package.document = store.runtimeDocument
+            link.publish(.init(prototype: prototype, name: name, package: package))
+        }
+        sent = (store.documentRevision, hasPhone)
+        guard let session = chats?.current else { return }
+        // The last entry is held back while it may still be growing.
+        let settled = session.isWorking ? max(session.entries.count - 1, 0) : session.entries.count
+        while printed < settled {
+            let entry = session.entries[printed]
+            print("[\(entry.kind)] \(entry.text)")
+            printed += 1
+        }
+    }
+}
+
 func option(_ name: String, in arguments: [String]) -> String? {
     guard let index = arguments.firstIndex(of: name), index + 1 < arguments.count else { return nil }
     return arguments[index + 1]
@@ -212,7 +305,7 @@ guard let command = arguments.first else {
       papertool sample-video <out.mov>
       papertool json <document>
       papertool arrange <document> [<out.tango>] [--layout builtin|elk] [--scope level|cabled|free] [--tidy] [--elk key=value]… [--picture out.png [--level view]]   (lays the patches out again and counts crossings; no --layout counts them as they are)
-      papertool link <document> [--port n] [--edit "<text>"]
+      papertool link <document> [--port n] [--edit "<text>"] [--design [--rehearse [ask] | --model <model>]]
       papertool viewer <document> <out.png> [--tap x,y] [--seconds t]
       papertool record <document> <out.mov> [--tap x,y] [--seconds t] [--no-touches]
       papertool record <document> out.mov --replay '<steps as JSON>'
@@ -368,6 +461,31 @@ case "link":
     }
     var package = loadDocument(arguments[1])
     let link = DeviceLink(keys: MemoryLinkKeyStore(), advertises: false, port: port)
+    // `--design` also takes what the player asks of the assistant (Design from iPhone), as
+    // a window of the app would: the document is edited here and sent as it changes.
+    var design: LinkDesignSide?
+    if arguments.contains("--design") {
+        _ = NSApplication.shared
+        var chosen = AssistantSession.Model.standard
+        if let name = option("--model", in: arguments) {
+            guard let model = AssistantSession.Model(named: name) else { fail("No model is called \(name)") }
+            chosen = model
+        }
+        var makeTransport = papertoolTransport(for: chosen, arguments: arguments)
+        // `--rehearse` answers with no model: each request adds a line of text that says
+        // what was asked. `--rehearse ask` asks a question first.
+        if arguments.contains("--rehearse") {
+            #if DEBUG
+            let config = RehearsedTransport.Config(asksOnNextTurn: option("--rehearse", in: arguments) == "ask", answersEveryTurn: true)
+            makeTransport = { RehearsedTransport(config: config) }
+            #else
+            fail("--rehearse needs a debug build of papertool")
+            #endif
+        }
+        link.allowsDesign = true
+        design = LinkDesignSide(link: link, model: chosen, makeTransport: makeTransport)
+        design?.open(package, name: arguments[1])
+    }
     link.isEnabled = true
     spinRunLoop(0.3)
     guard case .listening = link.state, let key = link.key else { fail("Could not listen on port \(port): \(link.state)") }
@@ -377,6 +495,16 @@ case "link":
     var sent = false
     while true {
         spinRunLoop(0.1)
+        if let design {
+            // The document is the assistant's to change: sent whenever it has.
+            design.tick()
+            if let phone = link.phones.first, phone.shows != shown {
+                shown = phone.shows
+                print("\(phone.name) shows revision \(shown ?? 0)\(phone.notice.map { " (\($0))" } ?? "")")
+            }
+            if link.phones.isEmpty { shown = nil }
+            continue
+        }
         // A phone that connects gets the document; `publish` does nothing until one has.
         if !link.phones.isEmpty, !sent {
             sent = true

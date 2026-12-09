@@ -293,6 +293,11 @@ final class WelcomePromptLaunch {
         let prompt: String
         let model: AssistantSession.Model
         let createdAt: TimeInterval
+        /// What goes with the prompt: a photo a paired phone sent with it.
+        var references: [AssistantReference] = []
+        /// A paired phone asked for it (`PhoneDesignRelay.openNewPrototype`): its window is
+        /// the one sent to phones even while tango is not the app in front.
+        var fromPhone = false
     }
 
     static let maxAge: TimeInterval = 15
@@ -309,27 +314,41 @@ final class WelcomePromptLaunch {
     func enqueue(
         prompt: String,
         model: AssistantSession.Model,
+        references: [AssistantReference] = [],
+        fromPhone: Bool = false,
         now: TimeInterval = ProcessInfo.processInfo.systemUptime
     ) {
         let trimmed = prompt.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
         appeared.removeAll { $0.window == nil }
         openBefore = appeared
-        pending = Request(prompt: trimmed, model: model, createdAt: now)
+        // The person's own prompt takes the place of one a phone still waits on: the phone
+        // is told now, not left to wait for a window that will answer someone else.
+        if pending?.fromPhone == true, !fromPhone { PhoneDesignRelay.newPrototypes.replaced() }
+        pending = Request(prompt: trimmed, model: model, createdAt: now, references: references, fromPhone: fromPhone)
     }
 
     /// Called by every editor as it appears, with something that stands for it (its store).
     /// Returns the pending request only to an editor that was not open when it was made.
-    func consume(for window: AnyObject, now: TimeInterval = ProcessInfo.processInfo.systemUptime) -> Request? {
+    /// A phone's goes only to a window with no file (`hasFile`): a document the person
+    /// opened from disk at that moment is not the phone's to change, and is sent to phones
+    /// under another id than a new one's.
+    func consume(for window: AnyObject, hasFile: Bool = false, now: TimeInterval = ProcessInfo.processInfo.systemUptime) -> Request? {
         defer {
             if !appeared.contains(where: { $0.window === window }) { appeared.append(Held(window: window)) }
         }
         guard let request = pending else { return nil }
         guard !openBefore.contains(where: { $0.window === window }) else { return nil }
+        guard !(request.fromPhone && hasFile) else { return nil }
         pending = nil
         openBefore = []
         guard now - request.createdAt <= Self.maxAge else { return nil }
         return request
+    }
+
+    /// Whether a request still waits for its window: another made now would replace it.
+    func isPending(now: TimeInterval = ProcessInfo.processInfo.systemUptime) -> Bool {
+        pending.map { now - $0.createdAt <= Self.maxAge } ?? false
     }
 
     func clear() {

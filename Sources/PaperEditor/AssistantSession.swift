@@ -889,9 +889,16 @@ public final class AssistantSession: Identifiable {
     /// `store.assistantReferences`, which is then emptied). While an answer is in progress
     /// the message waits its turn. Returns once it is on its way; the answer arrives later.
     public func send(_ text: String, references: [AssistantReference]? = nil) async {
+        if enqueue(text, references: references) { await sendNext() }
+    }
+
+    /// The part of `send` that waits for nothing: the message is in `queued` (or has
+    /// answered the open question) when this returns. True when `sendNext` is to follow.
+    /// For a caller that counts what waits, which `send` would only tell once it had begun.
+    func enqueue(_ text: String, references: [AssistantReference]? = nil) -> Bool {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         let attached = references ?? store.assistantReferences
-        guard !trimmed.isEmpty else { return }
+        guard !trimmed.isEmpty else { return false }
         // A question is waiting: what is typed is the answer to it, not a new message. What
         // was attached goes with the answer, and is used up by it as by a message.
         if let question = openQuestion {
@@ -904,7 +911,7 @@ public final class AssistantSession: Identifiable {
             } else {
                 reply(question.id, trimmed, attached: with)
             }
-            return
+            return false
         }
         if references == nil { store.assistantReferences = [] }
         composerNotice = nil
@@ -914,7 +921,7 @@ public final class AssistantSession: Identifiable {
         ))
         variations = 0
         holdsQueue = false
-        await sendNext()
+        return true
     }
 
     /// Mid-flight steering: interrupts the current answer (keeping live edits built so far)
