@@ -304,4 +304,29 @@ import PaperModel
         #expect(PlayerDesign.picture(from: Data("not a picture".utf8)) == nil)
         #expect(PlayerDesign.picture(from: Data()) == nil)
     }
+
+    @Test func draftsAndPhotosPersistPerPrototypeAndClearOnSendOrDisconnect() async throws {
+        let (mac, phone) = try await connected()
+        defer { mac.stop(); phone.unpair() }
+        let photo = try #require(PlayerDesign.jpeg(Self.image(width: 40, height: 30)))
+
+        phone.design.setDraft("Make the hero brighter", for: "docA")
+        phone.design.setDraftPhoto(photo, for: "docA")
+        phone.design.setDraft("Tighten the list", for: "docB")
+
+        #expect(phone.design.draft(for: "docA") == "Make the hero brighter")
+        #expect(phone.design.draftPhoto(for: "docA") == photo)
+        #expect(phone.design.draft(for: "docB") == "Tighten the list")
+
+        // Sending clears only that prototype's draft and attached photo.
+        #expect(phone.design.send("Make the hero brighter", picture: photo, to: "docA"))
+        #expect(phone.design.draft(for: "docA").isEmpty)
+        #expect(phone.design.draftPhoto(for: "docA") == nil)
+        #expect(phone.design.draft(for: "docB") == "Tighten the list")
+
+        // Disconnecting clears remaining drafts.
+        mac.stop()
+        try await wait("disconnect") { phone.design.availability == .noMac }
+        #expect(phone.design.draft(for: "docB").isEmpty)
+    }
 }

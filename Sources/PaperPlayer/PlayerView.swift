@@ -82,7 +82,10 @@ public final class PlayerView: UIView, UIKeyInput {
     }
 
     @objc private func menuPressed(_ recognizer: UILongPressGestureRecognizer) {
-        if recognizer.state == .began { onMenu?() }
+        if recognizer.state == .began {
+            UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+            onMenu?()
+        }
     }
 
     // MARK: Layout
