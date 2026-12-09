@@ -2,15 +2,28 @@ import Testing
 @testable import PaperHost
 
 @Suite struct AudioLevelMeterTests {
-    @Test func aPermissionReplyAndSamplesBelongToTheStartThatRequestedThem() async throws {
+    @MainActor
+    private final class DeliveryQueue {
+        var pending: [@MainActor () -> Void] = []
+        func enqueue(_ work: @escaping @MainActor () -> Void) { pending.append(work) }
+        func flushAll() { while !pending.isEmpty { pending.removeFirst()() } }
+        func flushNext() { pending.removeFirst()() }
+    }
+
+    @Test func aPermissionReplyAndSamplesBelongToTheStartThatRequestedThem() throws {
         var permissions: [@MainActor @Sendable (Bool) -> Void] = []
         var samples: [@Sendable (Double) -> Void] = []
+        let deliveries = DeliveryQueue()
         var levels: [Double?] = []
         var stops = 0
-        let meter = AudioLevelMeter(permission: { permissions.append($0) }, capture: { report, _ in
-            samples.append(report)
-            return { stops += 1 }
-        })
+        let meter = AudioLevelMeter(
+            permission: { permissions.append($0) },
+            capture: { report, _ in
+                samples.append(report)
+                return { stops += 1 }
+            },
+            deliver: { work in MainActor.assumeIsolated { deliveries.enqueue(work) } }
+        )
         meter.start { levels.append($0) }
         meter.stop()
         meter.start { levels.append($0) }
@@ -25,38 +38,46 @@ import Testing
 
         old(0.5)
         current(0.7)
-        for _ in 0..<100 where levels.last != 0.7 { await Task.yield() }
+        #expect(deliveries.pending.count == 2)
+        deliveries.flushAll()
         #expect(levels == [nil, nil, 0, nil, 0, 0.7])
         meter.stop()
         #expect(stops == 2)
     }
 
-    @Test func interruptionsAndRouteChangesDropToUnavailableAndRecoverWhenCaptureRestarts() async throws {
+    @Test func interruptionsAndRouteChangesDropToUnavailableAndRecoverWhenCaptureRestarts() throws {
         var samples: [@Sendable (Double) -> Void] = []
         var events: [@MainActor @Sendable (AudioLevelMeter.CaptureEvent) -> Void] = []
+        let deliveries = DeliveryQueue()
         var levels: [Double?] = []
         var stops = 0
         var shouldFailNextCapture = false
 
-        let meter = AudioLevelMeter(permission: { $0(true) }, capture: { report, onEvent in
-            guard !shouldFailNextCapture else { return nil }
-            samples.append(report)
-            events.append(onEvent)
-            return { stops += 1 }
-        })
+        let meter = AudioLevelMeter(
+            permission: { $0(true) },
+            capture: { report, onEvent in
+                guard !shouldFailNextCapture else { return nil }
+                samples.append(report)
+                events.append(onEvent)
+                return { stops += 1 }
+            },
+            deliver: { work in MainActor.assumeIsolated { deliveries.enqueue(work) } }
+        )
 
         meter.start { levels.append($0) }
         let firstSample = try #require(samples.first)
         let firstEvent = try #require(events.first)
         firstSample(0.6)
-        for _ in 0..<100 where levels.last != 0.6 { await Task.yield() }
+        #expect(deliveries.pending.count == 1)
+        deliveries.flushNext()
         #expect(levels == [nil, 0, 0.6])
 
-        // Interruption drops availability without tearing down the observer until restart,
-        // and a sample queued before interruption is ignored before recovery.
+        // Queue a sample before interruption, then deliver it explicitly while interrupted (before .restart).
         firstSample(0.8)
+        #expect(deliveries.pending.count == 1)
         firstEvent(.interrupted)
-        for _ in 0..<100 { await Task.yield() }
+        #expect(levels == [nil, 0, 0.6, nil])
+        deliveries.flushNext()
         #expect(levels == [nil, 0, 0.6, nil])
         #expect(stops == 0)
 
@@ -68,7 +89,8 @@ import Testing
         let secondEvent = try #require(events.last)
         firstSample(0.9)
         secondSample(0.4)
-        for _ in 0..<100 where levels.last != 0.4 { await Task.yield() }
+        #expect(deliveries.pending.count == 2)
+        deliveries.flushAll()
         #expect(levels == [nil, 0, 0.6, nil, 0, 0.4])
 
         // Route or format change drops to nil and recovers on restart.

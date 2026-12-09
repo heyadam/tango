@@ -7,32 +7,53 @@ final class HostAudioSession {
 
     private var counts: [Mode: Int] = [:]
     private var mode: Mode?
-    private var isActive = false
+    private(set) var isActive = false
     private let configure: (Mode) throws -> Void
     private let setActive: (Bool) throws -> Void
+    private var deactivationObserver: (any NSObjectProtocol)?
 
     init(configure: @escaping (Mode) throws -> Void, setActive: @escaping (Bool) throws -> Void) {
         self.configure = configure
         self.setActive = setActive
     }
 
-    #if os(iOS)
-    static let shared = HostAudioSession(
-        configure: { mode in
-            let session = AVAudioSession.sharedInstance()
-            switch mode {
-            case .input:
-                try session.setCategory(.playAndRecord, mode: .default, options: [.defaultToSpeaker, .duckOthers, .allowBluetoothA2DP])
-                // The SDK default mutes haptics and system sounds during recording; opt in so prototype haptics keep working while the mic is active.
-                try? session.setAllowHapticsAndSystemSoundsDuringRecording(true)
-            case .playback:
-                try session.setCategory(.playback, mode: .spokenAudio, options: [.duckOthers])
-            }
-        },
-        setActive: { active in
-            try AVAudioSession.sharedInstance().setActive(active, options: active ? [] : .notifyOthersOnDeactivation)
+    isolated deinit {
+        if let deactivationObserver {
+            NotificationCenter.default.removeObserver(deactivationObserver)
         }
-    )
+    }
+
+    #if os(iOS)
+    static let shared: HostAudioSession = {
+        let shared = HostAudioSession(
+            configure: { mode in
+                let session = AVAudioSession.sharedInstance()
+                switch mode {
+                case .input:
+                    try session.setCategory(.playAndRecord, mode: .default, options: [.defaultToSpeaker, .duckOthers, .allowBluetoothA2DP])
+                    // The SDK default mutes haptics and system sounds during recording; opt in so prototype haptics keep working while the mic is active.
+                    try? session.setAllowHapticsAndSystemSoundsDuringRecording(true)
+                case .playback:
+                    try session.setCategory(.playback, mode: .spokenAudio, options: [.duckOthers])
+                }
+            },
+            setActive: { active in
+                try AVAudioSession.sharedInstance().setActive(active, options: active ? [] : .notifyOthersOnDeactivation)
+            }
+        )
+        shared.deactivationObserver = NotificationCenter.default.addObserver(
+            forName: AVAudioSession.didBecomeInactiveNotification,
+            object: AVAudioSession.sharedInstance(),
+            queue: nil
+        ) { [weak shared] note in
+            let byApp = (note.userInfo?[AVAudioSession.deactivationContextKey] as? AVAudioSession.DeactivationContext)?.source == .app
+            Task { @MainActor [weak shared] in
+                guard let shared, !byApp else { return }
+                shared.noteDeactivated()
+            }
+        }
+        return shared
+    }()
     #endif
 
     func noteDeactivated() {

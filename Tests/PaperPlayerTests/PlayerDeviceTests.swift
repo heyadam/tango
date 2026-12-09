@@ -192,7 +192,7 @@ import simd
     }
 
     #if os(iOS)
-    @Test func liveSharedSessionSwitchesBetweenPlaybackAndPlayAndRecordOnIOS() throws {
+    @Test func liveSharedSessionSwitchesBetweenPlaybackAndPlayAndRecordOnIOS() async throws {
         let hostSession = HostAudioSession.shared
         let avSession = AVAudioSession.sharedInstance()
         var playbackHeld = false
@@ -207,6 +207,7 @@ import simd
 
         try hostSession.acquire(.playback)
         playbackHeld = true
+        #expect(hostSession.isActive)
         #expect(avSession.category == .playback)
         #expect(avSession.mode == .spokenAudio)
 
@@ -214,8 +215,15 @@ import simd
         inputCount += 1
         #expect(avSession.category == .playAndRecord)
 
+        // System deactivation resets HostAudioSession.shared.isActive even without an active meter,
+        // and the next acquire reactivates it while already in .input.
+        NotificationCenter.default.post(name: AVAudioSession.didBecomeInactiveNotification, object: avSession)
+        for _ in 0..<100 where hostSession.isActive { await Task.yield() }
+        #expect(!hostSession.isActive)
+
         try hostSession.acquire(.input)
         inputCount += 1
+        #expect(hostSession.isActive)
         #expect(avSession.category == .playAndRecord)
 
         hostSession.release(.input)
@@ -228,6 +236,7 @@ import simd
 
         hostSession.release(.playback)
         playbackHeld = false
+        #expect(!hostSession.isActive)
     }
 
     @Test func liveHostOnIOSStartsHiddenAndDefersFirstFrameUntilStarted() {

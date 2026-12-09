@@ -96,9 +96,11 @@ public final class AudioLevelMeter {
 
     private let permission: MicrophonePermission
     private let capture: (@escaping @Sendable (Double) -> Void, @escaping @MainActor @Sendable (CaptureEvent) -> Void) -> (() -> Void)?
+    private let deliver: @Sendable (@escaping @MainActor @Sendable () -> Void) -> Void
     private var generation: UUID?
     private var captureGeneration: UUID?
     private var stopCapture: (() -> Void)?
+    private var report: (@MainActor (Double?) -> Void)?
     private var isAvailable = false
 
     public convenience init() {
@@ -107,21 +109,24 @@ public final class AudioLevelMeter {
 
     init(
         permission: @escaping MicrophonePermission,
-        capture: @escaping (@escaping @Sendable (Double) -> Void, @escaping @MainActor @Sendable (CaptureEvent) -> Void) -> (() -> Void)?
+        capture: @escaping (@escaping @Sendable (Double) -> Void, @escaping @MainActor @Sendable (CaptureEvent) -> Void) -> (() -> Void)?,
+        deliver: @escaping @Sendable (@escaping @MainActor @Sendable () -> Void) -> Void = { work in Task { @MainActor in work() } }
     ) {
         self.permission = permission
         self.capture = capture
+        self.deliver = deliver
     }
 
     public func start(report: @escaping @MainActor (Double?) -> Void) {
         guard generation == nil else { return }
         let token = UUID()
         generation = token
+        self.report = report
         isAvailable = false
         report(nil)
         permission { [weak self] granted in
             guard let self, granted, self.generation == token else { return }
-            self.beginCapture(token: token, report: report)
+            self.beginCapture(token: token)
         }
     }
 
@@ -129,20 +134,22 @@ public final class AudioLevelMeter {
         generation = nil
         captureGeneration = nil
         isAvailable = false
+        report = nil
         stopCapture?()
         stopCapture = nil
     }
 
     isolated deinit { stop() }
 
-    private func beginCapture(token: UUID, report: @escaping @MainActor (Double?) -> Void) {
+    private func beginCapture(token: UUID) {
         let captureToken = UUID()
+        let deliver = self.deliver
         let nextStop = capture(
             { [weak self] level in
-                Task { @MainActor in
+                deliver {
                     guard let self, self.generation == token, self.captureGeneration == captureToken,
                           self.isAvailable, self.stopCapture != nil else { return }
-                    report(level)
+                    self.report?(level)
                 }
             },
             { [weak self] event in
@@ -151,14 +158,14 @@ public final class AudioLevelMeter {
                 case .interrupted:
                     if self.isAvailable {
                         self.isAvailable = false
-                        report(nil)
+                        self.report?(nil)
                     }
                 case .restart:
                     if self.isAvailable {
                         self.isAvailable = false
-                        report(nil)
+                        self.report?(nil)
                     }
-                    self.beginCapture(token: token, report: report)
+                    self.beginCapture(token: token)
                 }
             }
         )
@@ -168,7 +175,7 @@ public final class AudioLevelMeter {
             stopCapture = nextStop
             previousStop?()
             isAvailable = true
-            report(0)
+            report?(0)
         }
     }
 
