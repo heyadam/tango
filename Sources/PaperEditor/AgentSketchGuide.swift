@@ -79,34 +79,40 @@ extension AgentServer {
     `translation`, `activeOffsetX` alone is `direction` Horizontal), `Pinch()` and `Rotation()` \
     (radians there, degrees here) are the patches of those names; `Gesture.Simultaneous` of the last \
     three is what they do on one view.
-    - Web (HTML/CSS/React) to tango: `display: flex` is a `stack` (CSS defaults to `row`, so set \
-    `axis` to Horizontal unless `flex-direction: column` since tango stacks default to Vertical; `gap` \
-    is `spacing`, `align-items` is `alignment`, `justify-content` is `distribution`, `flex: 1` is \
-    `widthMode`/`heightMode` Grow, `padding-*` is `paddingTop`/`paddingBottom`/`paddingLeft`/`paddingRight`); \
-    `display: grid` with equal columns is a `grid` (`columns`); `overflow: auto`/`scroll` is a \
-    `scrollView` (or `scrolls` on a `stack`); `position: absolute` is `absolute`; conditional render \
-    (`flag && <El />`) is that view's `visible`; `<p>`/`<span>` is `text`, `<img>` is `image`, \
-    `<input>` is `textField` (map `<textarea>` only as a single-line `textField` approximation because \
-    tango submits on Return and flattens pasted line breaks; note the lost multiline behavior), `<video>` \
-    is `video`, and Three.js / React Three Fiber (`Canvas`) is `scene` (each mesh an object with \
-    `color`, `metalness` and `roughness`). Visuals: \
-    `border-radius` is `cornerRadius`, `border` is `strokeWidth` and `strokeColor`, `box-shadow` is \
-    `shadowColor`, `shadowRadius` and `shadowOffset`, `backdrop-filter: blur(...)` is `backgroundBlur`, \
-    `opacity` is `opacity`, and `transform` scale/rotate is `scale` and `rotation`. Tokens, state, \
-    events and motion: CSS custom properties and Tailwind theme tokens are `value` patches; a boolean \
-    `useState` is a `switch`, and up to three mutually exclusive modes are an `optionSwitch`; \
+    - Web (HTML/CSS/React) to tango:
+      - Layout and views: `display: flex` is a `stack` (CSS defaults to `row`, so set `axis` to \
+    Horizontal unless `flex-direction: column` since tango stacks default to Vertical; `gap` is \
+    `spacing`, `align-items` is `alignment`, `justify-content` is `distribution`, `flex: 1` is \
+    `widthMode`/`heightMode` Grow, `padding-*` is \
+    `paddingTop`/`paddingBottom`/`paddingLeft`/`paddingRight`); `display: grid` with equal columns \
+    is a `grid` (`columns`); `overflow: auto`/`scroll` is a `scrollView` (or `scrolls` on a \
+    `stack`); `position: absolute` is `absolute`; conditional render (`flag && <El />`) is that \
+    view's `visible`; `<p>`/`<span>` is `text`, `<img>` is `image`, `<input>` is `textField` (map \
+    `<textarea>` only as a single-line `textField` approximation because tango submits on Return and \
+    flattens pasted line breaks; note the lost multiline behavior), `<video>` is `video`, and \
+    Three.js / React Three Fiber (`Canvas`) is `scene` (each mesh an object with `color`, `metalness` \
+    and `roughness`).
+      - Visuals: `border-radius` is `cornerRadius`, `border` is `strokeWidth` and `strokeColor`, \
+    `box-shadow` is `shadowColor`, `shadowRadius` and `shadowOffset`, `backdrop-filter: blur(...)` is \
+    `backgroundBlur`, `opacity` is `opacity`, and `transform` scale/rotate is `scale` and `rotation`.
+      - Tokens, state and events: CSS custom properties and Tailwind theme tokens are `value` patches; \
+    a boolean `useState` is a `switch`, and up to three mutually exclusive modes are an `optionSwitch`; \
     `onClick` is `tap`, pressed state uses `interaction` (`down` is boolean) and `:hover` uses `hover` \
-    (`hovering` is boolean), cabling either through a `pulse` patch (`turnedOn`) when a one-shot \
-    `onPointerDown` or `onPointerEnter` handler needs a pulse; a single-segment CSS `transition` is \
-    an `easing` patch with `cubic-bezier(...)` control points (expand CSS keywords so they do not fall \
-    back to Tango's curves: `ease` is `cubic-bezier(0.25, 0.1, 0.25, 1)`, `ease-in` is \
-    `cubic-bezier(0.42, 0, 1, 1)`, `ease-out` is `cubic-bezier(0, 0, 0.58, 1)`, `ease-in-out` is \
-    `cubic-bezier(0.42, 0, 0.58, 1)`, and `linear` is `"Linear"`; `steps(...)` timing, multi-step \
-    `@keyframes`, and arbitrary `linear(...)` curves are not represented by a single `easing` or \
-    `spring` patch, though `get_changes` exports springs as `linear(...)`), and Framer Motion / Motion \
-    `{stiffness, damping, mass}` springs are `spring` (`response` is `2π·√(mass/stiffness)`, `damping` \
-    is `damping/(2·√(mass·stiffness))`). \
-    For desktop screens, call `set_device` with `"macbook-pro"` (`1440 × 900`) or custom `width` and `height`.
+    (`hovering` is boolean). When a one-shot handler needs a pulse, `onPointerDown` is \
+    `interaction.down` through `pulse.turnedOn` (`onPointerUp` through `pulse.turnedOff`) and \
+    `onPointerEnter` is `hover.hovering` through `pulse.turnedOn` (`onPointerLeave` through \
+    `pulse.turnedOff`).
+      - Transitions and springs: a single-segment CSS `transition` is an `easing` patch with \
+    `cubic-bezier(...)` control points (expand CSS keywords so they do not fall back to Tango's \
+    curves: `ease` is `cubic-bezier(0.25, 0.1, 0.25, 1)`, `ease-in` is `cubic-bezier(0.42, 0, 1, 1)`, \
+    `ease-out` is `cubic-bezier(0, 0, 0.58, 1)`, `ease-in-out` is `cubic-bezier(0.42, 0, 0.58, 1)`, and \
+    `linear` is `"Linear"`; `steps(...)` timing, multi-step `@keyframes`, and arbitrary `linear(...)` \
+    curves are not represented by a single `easing` or `spring` patch, though `get_changes` exports \
+    springs as `linear(...)`), and Framer Motion / Motion `{stiffness, damping, mass}` springs are \
+    `spring` (`response` is `2π·√(mass/stiffness)`, `damping` is `damping/(2·√(mass·stiffness))`).
+      - Desktop screens: for sizing the prototype screen (in place of phone presets with \
+    `set_properties`), call `set_device` with `"macbook-pro"` (`1440 × 900`, matched by template id \
+    or name) or custom `width` and `height`.
     - Icons, fonts and images in code keep their source. SwiftUI's `Image(systemName:)` is an SF \
     Symbol; `lucide-react-native` / `lucide-react` (`<Heart />`, `<ShoppingCart />`) is `lucide:` \
     with the name in kebab case (`lucide:shopping-cart`), its `strokeWidth` times 200 the view's \

@@ -292,6 +292,9 @@ import PaperModel
             "The app never reads the code: you are the bridge.",
             "SwiftUI to tango:",
             "React Native to tango:",
+            "Pressable",
+            "borderRadius",
+            "flexDirection",
             "Web (HTML/CSS/React) to tango:",
             "display: flex",
             "Horizontal",
@@ -303,6 +306,7 @@ import PaperModel
             "hover",
             "pulse",
             "turnedOn",
+            "turnedOff",
             "@keyframes",
             "cubic-bezier(0.25, 0.1, 0.25, 1)",
             "steps(...)",
@@ -312,6 +316,24 @@ import PaperModel
             #expect(sketch.text.contains(phrase), "\(phrase)")
         }
         #expect(!sketch.text.contains("—"))
+
+        // Verify the engine patches, layer properties, and device template named in the guide exist.
+        let registry = PatchRegistry.standard
+        let pulse = try #require(registry.definition("pulse"))
+        #expect(pulse.outputs.map(\.id).contains("turnedOn"))
+        #expect(pulse.outputs.map(\.id).contains("turnedOff"))
+        let hover = try #require(registry.definition("hover"))
+        #expect(hover.outputs.map(\.id).contains("hovering"))
+        let interaction = try #require(registry.definition("interaction"))
+        #expect(interaction.outputs.map(\.id).contains("down"))
+        #expect(registry.definition("optionSwitch") != nil)
+        #expect(registry.definition("easing") != nil)
+        #expect(registry.definition("spring") != nil)
+
+        let citedProperties: [LayerProperty] = [.backgroundBlur, .strokeWidth, .strokeColor, .scrolls, .columns]
+        #expect(citedProperties.count == 5)
+        let macbook = try #require(DeviceTemplate.named("macbook-pro"))
+        #expect(DeviceTemplate.named("MacBook Pro")?.id == macbook.id)
     }
 
     @Test func touchesInARowGiveAPictureAtEachLook() throws {
