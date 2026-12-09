@@ -618,6 +618,20 @@ import Testing
         #expect(usage["cached"] as? Int == 20_000)
         #expect(usage["output"] as? Int == 1_200)
         #expect(usage["limit"] as? Int == 400_000)
+
+        // Cumulative `total` without per-request `last` must not overwrite context occupancy.
+        let countBefore = messages.count { $0["type"] as? String == "usage" }
+        line.onLine?([
+            "method": "thread/tokenUsage/updated",
+            "params": [
+                "threadId": "t1",
+                "tokenUsage": [
+                    "modelContextWindow": 400_000,
+                    "total": ["inputTokens": 900_000, "outputTokens": 50_000, "totalTokens": 950_000],
+                ],
+            ],
+        ])
+        #expect(messages.count { $0["type"] as? String == "usage" } == countBefore)
         transport.stop()
     }
 }

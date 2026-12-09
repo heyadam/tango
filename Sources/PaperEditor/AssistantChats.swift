@@ -82,6 +82,7 @@ public final class AssistantChats {
         let shown = current
         if shown.isEmpty { return shown }
         let made = make(shown.model, shown)
+        shown.variations = 0
         chats.insert(made, at: 0)
         select(made.id)
         return made

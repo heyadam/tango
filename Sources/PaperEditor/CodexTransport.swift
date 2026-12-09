@@ -639,7 +639,15 @@ public final class CodexTransport: AssistantTransport {
 
     private func emitTokenUsage(_ params: [String: Any]) {
         let info = params["tokenUsage"] as? [String: Any] ?? params
-        let latest = info["last"] as? [String: Any] ?? info["last_token_usage"] as? [String: Any] ?? info["total"] as? [String: Any] ?? info
+        let latest: [String: Any]
+        if let last = info["last"] as? [String: Any] ?? info["last_token_usage"] as? [String: Any] {
+            latest = last
+        } else if info["total"] != nil || info["total_token_usage"] != nil {
+            // Never fall back to a cumulative thread total; it overstates context occupancy.
+            return
+        } else {
+            latest = info
+        }
         let input = AssistantContextWindow.nonNegativeInt(latest["inputTokens"])
             ?? AssistantContextWindow.nonNegativeInt(latest["input_tokens"])
         let output = AssistantContextWindow.nonNegativeInt(latest["outputTokens"])

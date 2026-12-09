@@ -263,6 +263,7 @@ async function run(start) {
 
   conversation = query({ prompt: prompts(), options });
   let wroteText = false;
+  let primaryModel = start.model || null;
   let lastInputTokens = 0;
   let lastCachedTokens = 0;
   let lastOutputTokens = 0;
@@ -273,12 +274,14 @@ async function run(start) {
     if (message.type === "system" && message.subtype === "init") sayFast(message);
     if (message.type === "result") sayFast(message);
     if (message.type === "system" && message.subtype === "init" && message.model) {
+      primaryModel = message.model;
       send({ type: "model", model: message.model });
     } else if (message.type === "stream_event") {
       const event = message.event;
+      const isTopLevel = !message.parent_tool_use_id;
       if (event.type === "message_start") {
         writing.clear();
-        const u = event.message?.usage;
+        const u = isTopLevel ? event.message?.usage : null;
         if (u && typeof u === "object") {
           const base = Number(u.input_tokens) || 0;
           const write = Number(u.cache_creation_input_tokens) || 0;
@@ -297,7 +300,7 @@ async function run(start) {
         }
       }
       if (event.type === "message_delta") {
-        const u = event.usage;
+        const u = isTopLevel ? event.usage : null;
         if (u && typeof u === "object" && Number.isFinite(Number(u.output_tokens))) {
           lastOutputTokens = Number(u.output_tokens) || 0;
           const used = lastInputTokens + lastOutputTokens;
@@ -355,13 +358,20 @@ async function run(start) {
       wroteText = false;
       written.length = 0;
       if (message.modelUsage && typeof message.modelUsage === "object") {
-        for (const stats of Object.values(message.modelUsage)) {
+        let matched = null;
+        let largest = 0;
+        for (const [modelName, stats] of Object.entries(message.modelUsage)) {
           const cw = Number(stats?.contextWindow);
-          if (Number.isFinite(cw) && cw > 0) {
-            knownContextWindow = Math.round(cw);
+          if (!Number.isFinite(cw) || cw <= 0) continue;
+          const rounded = Math.round(cw);
+          if (primaryModel && (modelName === primaryModel || modelName.startsWith(primaryModel))) {
+            matched = rounded;
             break;
           }
+          if (rounded > largest) largest = rounded;
         }
+        const resolved = matched ?? (largest > 0 ? largest : null);
+        if (resolved) knownContextWindow = resolved;
         const used = lastInputTokens + lastOutputTokens;
         if (used > 0 && knownContextWindow > 0) {
           const payload = { type: "usage", used, input: lastInputTokens, output: lastOutputTokens, limit: knownContextWindow };

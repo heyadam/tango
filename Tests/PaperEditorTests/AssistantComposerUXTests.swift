@@ -241,4 +241,37 @@ import Testing
         #expect(chats.current.variations == 3)
         #expect(original.variations == 0)
     }
+
+    @Test func cloudNonReasoningModelsStillRequestStreamUsageWhileLocalOmitsIt() throws {
+        var openRouter = ChatTransport.Config(
+            name: "OpenRouter",
+            base: ModelCatalog.openRouterURL,
+            key: "sk-or-test",
+            model: "openai/gpt-4o-mini",
+            sendsPictures: true,
+            sendsEffort: true,
+            dialect: .completions,
+            sendsUsage: true
+        )
+        // Non-reasoning model turns off `sendsEffort`, but must still request usage.
+        openRouter.follow(CatalogModel(id: "openai/gpt-4o-mini", reasoning: false))
+        #expect(!openRouter.sendsEffort)
+        let cloudRequest = ChatRequest.build(openRouter, effort: "high", system: "", messages: [["role": "user", "content": "Hi"]])
+        let cloudBody = try #require(try JSONSerialization.jsonObject(with: cloudRequest.httpBody ?? Data()) as? [String: Any])
+        #expect((cloudBody["stream_options"] as? [String: Any])?["include_usage"] as? Bool == true)
+
+        let local = ChatTransport.Config(
+            name: "Local",
+            base: URL(string: "http://localhost:8000/v1")!,
+            key: nil,
+            model: "qwen3-32b",
+            sendsPictures: false,
+            sendsEffort: false,
+            dialect: .completions,
+            sendsUsage: false
+        )
+        let localRequest = ChatRequest.build(local, effort: nil, system: "", messages: [["role": "user", "content": "Hi"]])
+        let localBody = try #require(try JSONSerialization.jsonObject(with: localRequest.httpBody ?? Data()) as? [String: Any])
+        #expect(localBody["stream_options"] == nil)
+    }
 }

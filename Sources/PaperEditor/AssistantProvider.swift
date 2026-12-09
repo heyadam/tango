@@ -112,7 +112,8 @@ public enum AssistantProvider: String, CaseIterable, Identifiable, Sendable {
         var config = ChatTransport.Config(
             name: model.provider == .local ? "The local model" : model.provider.name, base: base, key: key,
             model: modelID, sendsPictures: seesPictures, sendsEffort: model.provider != .local,
-            sendsFast: model.provider == .openAI || model.provider == .claude, dialect: model.provider.dialect
+            sendsFast: model.provider == .openAI || model.provider == .claude, dialect: model.provider.dialect,
+            sendsUsage: model.provider != .local
         )
         if model.provider == .openRouter { config.follow(AssistantSettings.openRouterModel(model.rawValue)) }
         return ChatTransport(config)
@@ -175,7 +176,8 @@ public enum AssistantProvider: String, CaseIterable, Identifiable, Sendable {
                 name: provider == .local ? "The local model" : provider.name,
                 base: base ?? URL(string: "http://localhost")!, key: keyFor(), model: model.rawValue,
                 sendsPictures: provider != .local || AssistantSettings.localSeesPictures(defaults),
-                sendsEffort: provider != .local, sendsFast: provider == .openAI, dialect: provider.dialect
+                sendsEffort: provider != .local, sendsFast: provider == .openAI, dialect: provider.dialect,
+                sendsUsage: provider != .local
             )
             if provider == .openRouter { config.follow(AssistantSettings.openRouterModel(model.rawValue, defaults)) }
             let transport = ChatTransport(config, problem: problem)

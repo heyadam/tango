@@ -273,7 +273,7 @@ struct AssistantComposer: View {
                         tint: .accentColor,
                         help: "Multi-Agent is on: the assistant can delegate work to parallel subagents. Click × to turn off."
                     ) {
-                        setAgents(false)
+                        agentsBinding.wrappedValue = false
                     }
                 }
                 if let title = selectionTitle {
@@ -378,7 +378,7 @@ struct AssistantComposer: View {
                 showsPickFromViewer: store.isViewerVisible,
                 isPickingViewerView: store.isPickingViewerView,
                 variations: session.variations,
-                agents: boost(AssistantSettings.agentsKey, get: { session.agents }) { setAgents($0) },
+                agents: agentsBinding,
                 fastWorkers: $session.fastWorkers,
                 layoutScope: $layoutScope,
                 onAttachMedia: {
@@ -477,10 +477,13 @@ struct AssistantComposer: View {
         return parts.joined(separator: " · ") + ". Click to switch model, thinking level, or Fast Mode."
     }
 
-    private func setAgents(_ on: Bool) {
-        if !on { session.variations = 0 }
-        UserDefaults.standard.set(on, forKey: AssistantSettings.agentsKey)
-        if let changeAgents { changeAgents(on) } else { session.agents = on }
+    /// Single source of truth for toggling Multi-Agent (persists `agentsKey`, shows the one-time
+    /// cost alert when turning on, clears pending variations when turning off).
+    private var agentsBinding: Binding<Bool> {
+        boost(AssistantSettings.agentsKey, get: { session.agents }) { on in
+            if !on { session.variations = 0 }
+            if let changeAgents { changeAgents(on) } else { session.agents = on }
+        }
     }
 
     /// Selecting a variation count automatically enables Multi-Agent so designers don't need
@@ -490,10 +493,7 @@ struct AssistantComposer: View {
     private func chooseVariations(_ count: Int) {
         session.variations = count
         if count > 1, !session.agents {
-            let binding = boost(AssistantSettings.agentsKey, get: { session.agents }) { on in
-                if let changeAgents { changeAgents(on) } else { session.agents = on }
-            }
-            binding.wrappedValue = true
+            agentsBinding.wrappedValue = true
         }
     }
 

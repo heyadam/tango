@@ -80,6 +80,7 @@ public final class AntigravityTransport: AssistantTransport {
     /// The thinking level the session started at: what Default goes back to.
     private var startingThought: String?
     private var thoughtThisTurn = false
+    private var sawUsageUpdateThisTurn = false
     /// Turns made but not yet sent, and those of them stopped before they could be.
     private var unsent: Set<Int> = []
     private var stoppedUnsent: Set<Int> = []
@@ -391,6 +392,7 @@ public final class AntigravityTransport: AssistantTransport {
             }
         }
         thoughtThisTurn = false
+        sawUsageUpdateThisTurn = false
         let turn = nextTurn
         nextTurn += 1
         unsent.insert(turn)
@@ -415,7 +417,9 @@ public final class AntigravityTransport: AssistantTransport {
             }
             do {
                 let answer = try await self.peer.request("session/prompt", ["sessionId": sessionID, "prompt": blocks])
-                if let usage = answer["usage"] as? [String: Any] {
+                // Prefer live `usage_update` notifications (true context occupancy); `session/prompt`'s
+                // `usage` sums tokens across the whole tool loop, so only use it as a fallback.
+                if !self.sawUsageUpdateThisTurn, let usage = answer["usage"] as? [String: Any] {
                     self.emitUsage(usage)
                 }
                 if let problem = Self.problem(stopReason: answer["stopReason"] as? String) {
@@ -547,6 +551,7 @@ public final class AntigravityTransport: AssistantTransport {
         case "tool_call", "tool_call_update":
             noteToolCall(update)
         case "usage_update":
+            sawUsageUpdateThisTurn = true
             emitUsage(update)
         default:
             break

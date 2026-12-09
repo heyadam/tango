@@ -30,6 +30,9 @@ public final class ChatTransport: AssistantTransport {
         public var sendsPictures = true
         /// Whether a thinking level is passed on.
         public var sendsEffort = true
+        /// Whether Chat Completions requests `stream_options.include_usage` (cloud endpoints
+        /// support it regardless of reasoning support; omitted for unknown local servers).
+        public var sendsUsage = true
         /// Whether it has a faster, dearer way of answering to ask for: OpenAI's Fast tier.
         public var sendsFast = false
         public var dialect = Dialect.completions
@@ -42,7 +45,7 @@ public final class ChatTransport: AssistantTransport {
 
         public init(
             name: String, base: URL, key: String?, model: String, sendsPictures: Bool = true, sendsEffort: Bool = true,
-            sendsFast: Bool = false, dialect: Dialect = .completions
+            sendsFast: Bool = false, dialect: Dialect = .completions, sendsUsage: Bool = true
         ) {
             self.dialect = dialect
             self.sendsFast = sendsFast
@@ -52,6 +55,7 @@ public final class ChatTransport: AssistantTransport {
             self.model = model
             self.sendsPictures = sendsPictures
             self.sendsEffort = sendsEffort
+            self.sendsUsage = sendsUsage
         }
     }
 
@@ -547,7 +551,7 @@ enum ChatRequest {
             if let level { body["reasoning_effort"] = level }
             // Cloud OpenAI-compatible endpoints (Gemini, OpenRouter) report token usage on the
             // final chunk when requested; omit on local servers that may reject unknown fields.
-            if !warming, config.sendsEffort { body["stream_options"] = ["include_usage": true] }
+            if !warming, config.sendsUsage { body["stream_options"] = ["include_usage": true] }
         case .responses:
             path = "responses"
             body["input"] = outgoingMessages

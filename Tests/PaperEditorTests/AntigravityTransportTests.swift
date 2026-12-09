@@ -780,4 +780,33 @@ struct AntigravityTransportTests {
         #expect(usage["used"] as? Int == 62_000)
         #expect(usage["limit"] as? Int == 1_000_000)
     }
+
+    @Test func usageUpdateIsNotOverwrittenByCumulativePromptUsage() async throws {
+        let harness = Harness()
+        defer { harness.finish() }
+        try await harness.open()
+        harness.transport.send(["type": "user", "text": "Build a card"])
+        _ = await harness.line.request("session/prompt")
+        harness.line.onLine?([
+            "jsonrpc": "2.0",
+            "method": "session/update",
+            "params": [
+                "sessionId": "s1",
+                "update": [
+                    "sessionUpdate": "usage_update",
+                    "used": 62_000,
+                    "size": 1_000_000,
+                ],
+            ],
+        ])
+        await harness.line.answer("session/prompt", [
+            "stopReason": "end_turn",
+            "usage": ["inputTokens": 420_000, "outputTokens": 12_000, "totalTokens": 432_000],
+        ])
+        #expect(await eventually(within: 30) { harness.types().contains("done") })
+        let usages = harness.messages.filter { $0["type"] as? String == "usage" }
+        #expect(usages.count == 1)
+        #expect(usages.last?["used"] as? Int == 62_000)
+        #expect(usages.last?["limit"] as? Int == 1_000_000)
+    }
 }

@@ -188,79 +188,75 @@ struct AssistantModelPopover: View {
     @FocusState private var searchFocused: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    private var catalog: [CatalogModel] {
-        AssistantSettings.catalog(in: openRouterModels)
+    /// Precomputed render snapshot so `body` decodes OpenRouter JSON and reads saved keys once
+    /// per render instead of once per subview/computed property.
+    private struct Snapshot {
+        let catalog: [CatalogModel]
+        let allGroups: [AssistantModelIndex.ProviderGroup]
+        let readyGroups: [AssistantModelIndex.ProviderGroup]
+        let unconfiguredGroups: [AssistantModelIndex.ProviderGroup]
+        let recentEntries: [AssistantModelIndex.Entry]
+        let navigableRows: [(rowID: String, entry: AssistantModelIndex.Entry)]
+        let showsThinking: Bool
+        let showsFast: Bool
     }
 
-    private var allGroups: [AssistantModelIndex.ProviderGroup] {
+    private func makeSnapshot() -> Snapshot {
         // Touch account model lists so SwiftUI refreshes when Codex / Antigravity update them.
         _ = codexModels
         _ = antigravityModels
-        return AssistantModelIndex.groups(
+        let catalog = AssistantSettings.catalog(in: openRouterModels)
+        let allGroups = AssistantModelIndex.groups(
             localModels: localModels,
             hiddenLocalModels: hiddenLocalModels,
             openRouterModels: catalog,
             usesAccount: usesAccount,
             hasKey: { AIKeys.shared.hasKey(account: $0) }
         )
-    }
-
-    private var visibleGroups: [AssistantModelIndex.ProviderGroup] {
-        AssistantModelIndex.filtered(groups: allGroups, selectedProvider: selectedProvider, query: query)
-    }
-
-    private var readyGroups: [AssistantModelIndex.ProviderGroup] {
-        visibleGroups.filter(\.isReady)
-    }
-
-    private var unconfiguredGroups: [AssistantModelIndex.ProviderGroup] {
-        visibleGroups.filter { !$0.isReady }
-    }
-
-    private var totalReadyCount: Int {
-        allGroups.filter(\.isReady).reduce(0) { $0 + $1.entries.count }
-    }
-
-    private var recentEntries: [AssistantModelIndex.Entry] {
-        guard selectedProvider == nil,
-              query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-              totalReadyCount > 6
-        else { return [] }
-        let entries = AssistantModelIndex.recentEntries(from: snapshotRecents, in: allGroups)
-        return entries.count >= 2 ? entries : []
-    }
-
-    /// Flat navigation list for keyboard arrow selection, preserving distinct row IDs for Recent vs provider rows.
-    private var navigableRows: [(rowID: String, entry: AssistantModelIndex.Entry)] {
-        var result: [(String, AssistantModelIndex.Entry)] = []
+        let visibleGroups = AssistantModelIndex.filtered(groups: allGroups, selectedProvider: selectedProvider, query: query)
+        let readyGroups = visibleGroups.filter(\.isReady)
+        let unconfiguredGroups = visibleGroups.filter { !$0.isReady }
+        let totalReadyCount = allGroups.filter(\.isReady).reduce(0) { $0 + $1.entries.count }
+        let recentEntries: [AssistantModelIndex.Entry]
+        if selectedProvider == nil,
+           query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+           totalReadyCount > 6 {
+            let resolved = AssistantModelIndex.recentEntries(from: snapshotRecents, in: allGroups)
+            recentEntries = resolved.count >= 2 ? resolved : []
+        } else {
+            recentEntries = []
+        }
+        var navigableRows: [(String, AssistantModelIndex.Entry)] = []
         for entry in recentEntries {
-            result.append(("recent:\(entry.id)", entry))
+            navigableRows.append(("recent:\(entry.id)", entry))
         }
         for group in readyGroups {
             for entry in group.entries {
-                result.append((entry.id, entry))
+                navigableRows.append((entry.id, entry))
             }
         }
-        return result
-    }
-
-    private var showsThinking: Bool {
-        AssistantSettings.thinks(session.model, openRouterModels: catalog)
-    }
-
-    private var showsFast: Bool {
-        AssistantSettings.supportsFast(session.model.provider) || session.fast
+        return Snapshot(
+            catalog: catalog,
+            allGroups: allGroups,
+            readyGroups: readyGroups,
+            unconfiguredGroups: unconfiguredGroups,
+            recentEntries: recentEntries,
+            navigableRows: navigableRows,
+            showsThinking: AssistantSettings.thinks(session.model, openRouterModels: catalog),
+            showsFast: AssistantSettings.supportsFast(session.model.provider) || session.fast
+        )
     }
 
     var body: some View {
+        let snapshot = makeSnapshot()
         VStack(alignment: .leading, spacing: 0) {
-            searchHeader
-            providerStrip
+            searchHeader(rows: snapshot.navigableRows)
+            providerStrip(allGroups: snapshot.allGroups)
             Divider().opacity(0.6)
-            modelList
-            if showsThinking || showsFast {
+            modelList(snapshot)
+            if snapshot.showsThinking || snapshot.showsFast {
                 Divider().opacity(0.6)
-                executionControls
+                executionControls(showsThinking: snapshot.showsThinking, showsFast: snapshot.showsFast)
             }
             Divider().opacity(0.6)
             footer
@@ -272,16 +268,16 @@ struct AssistantModelPopover: View {
             DispatchQueue.main.async { searchFocused = true }
         }
         .onChange(of: query) {
-            highlightedRowID = navigableRows.first?.rowID
+            highlightedRowID = makeSnapshot().navigableRows.first?.rowID
         }
         .onChange(of: selectedProvider) {
-            highlightedRowID = navigableRows.first?.rowID
+            highlightedRowID = makeSnapshot().navigableRows.first?.rowID
         }
     }
 
     // MARK: Search & Provider Filter
 
-    private var searchHeader: some View {
+    private func searchHeader(rows: [(rowID: String, entry: AssistantModelIndex.Entry)]) -> some View {
         HStack(spacing: 7) {
             Image(systemName: "magnifyingglass")
                 .font(.system(size: 11.5, weight: .medium))
@@ -290,9 +286,9 @@ struct AssistantModelPopover: View {
                 .textFieldStyle(.plain)
                 .font(AssistantStyle.small)
                 .focused($searchFocused)
-                .onSubmit(selectHighlighted)
-                .onKeyPress(.downArrow) { moveHighlight(1) }
-                .onKeyPress(.upArrow) { moveHighlight(-1) }
+                .onSubmit { selectHighlighted(in: rows) }
+                .onKeyPress(.downArrow) { moveHighlight(1, in: rows) }
+                .onKeyPress(.upArrow) { moveHighlight(-1, in: rows) }
                 .onKeyPress(.escape) {
                     if !query.isEmpty {
                         query = ""
@@ -321,7 +317,7 @@ struct AssistantModelPopover: View {
         .padding(.bottom, 8)
     }
 
-    private var providerStrip: some View {
+    private func providerStrip(allGroups: [AssistantModelIndex.ProviderGroup]) -> some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 4) {
                 providerPill(title: "All", isSelected: selectedProvider == nil, isReady: true) {
@@ -370,27 +366,27 @@ struct AssistantModelPopover: View {
 
     // MARK: Model List
 
-    private var modelList: some View {
+    private func modelList(_ snapshot: Snapshot) -> some View {
         let isSearching = !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         return ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 2) {
                     if let selectedProvider,
                        !isSearching,
-                       let only = unconfiguredGroups.first(where: { $0.provider == selectedProvider }),
-                       readyGroups.isEmpty {
+                       let only = snapshot.unconfiguredGroups.first(where: { $0.provider == selectedProvider }),
+                       snapshot.readyGroups.isEmpty {
                         unconfiguredCard(for: only)
-                    } else if readyGroups.isEmpty {
+                    } else if snapshot.readyGroups.isEmpty {
                         emptySearchState
                     } else {
-                        if !recentEntries.isEmpty {
+                        if !snapshot.recentEntries.isEmpty {
                             sectionHeader("Recent", badge: nil, actionTitle: nil, action: nil)
-                            ForEach(recentEntries) { entry in
+                            ForEach(snapshot.recentEntries) { entry in
                                 modelRow(entry, rowID: "recent:\(entry.id)")
                             }
                         }
 
-                        ForEach(readyGroups) { group in
+                        ForEach(snapshot.readyGroups) { group in
                             let manageTitle: String? = (group.provider == .openRouter || group.provider == .local) ? "Manage…" : nil
                             sectionHeader(
                                 group.provider.name,
@@ -406,9 +402,9 @@ struct AssistantModelPopover: View {
                             }
                         }
 
-                        if !isSearching, selectedProvider == nil, !unconfiguredGroups.isEmpty {
+                        if !isSearching, selectedProvider == nil, !snapshot.unconfiguredGroups.isEmpty {
                             sectionHeader("More Providers", badge: nil, actionTitle: nil, action: nil)
-                            ForEach(unconfiguredGroups) { group in
+                            ForEach(snapshot.unconfiguredGroups) { group in
                                 Button {
                                     dismiss()
                                     openSettings()
@@ -583,7 +579,7 @@ struct AssistantModelPopover: View {
 
     // MARK: Thinking & Fast Controls
 
-    private var executionControls: some View {
+    private func executionControls(showsThinking: Bool, showsFast: Bool) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             if showsThinking {
                 VStack(alignment: .leading, spacing: 6) {
@@ -691,8 +687,7 @@ struct AssistantModelPopover: View {
         }
     }
 
-    private func moveHighlight(_ step: Int) -> KeyPress.Result {
-        let rows = navigableRows
+    private func moveHighlight(_ step: Int, in rows: [(rowID: String, entry: AssistantModelIndex.Entry)]) -> KeyPress.Result {
         guard !rows.isEmpty else { return .ignored }
         if let current = highlightedRowID, let index = rows.firstIndex(where: { $0.rowID == current }) {
             highlightedRowID = rows[(index + step + rows.count) % rows.count].rowID
@@ -703,8 +698,7 @@ struct AssistantModelPopover: View {
         return .handled
     }
 
-    private func selectHighlighted() {
-        let rows = navigableRows
+    private func selectHighlighted(in rows: [(rowID: String, entry: AssistantModelIndex.Entry)]) {
         guard let target = rows.first(where: { $0.rowID == highlightedRowID }) ?? rows.first else { return }
         pick(target.entry.model, rowID: target.rowID)
     }
