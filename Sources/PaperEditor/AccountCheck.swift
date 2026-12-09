@@ -1,20 +1,24 @@
 import Foundation
 
 /// What a provider on an account was found to be on this Mac, asked of its own program:
-/// Claude Code (`claude auth status`), Codex (`codex login status`) or Antigravity (a session
-/// opened). Welcome reads only whether it is ready; Settings shows the rest, with the step
+/// Claude Code (`claude auth status`), Codex (`codex login status`), Antigravity (a session
+/// opened) or OpenCode (`OpenCodeTransport.check`). Welcome reads only whether it is ready; Settings shows the rest, with the step
 /// that fixes it (`fix`).
 enum AccountCheck: Equatable, Sendable {
     case signedIn
-    /// agy opened a session within the last hour and can still be found. It is not asked
-    /// again, since agy keeps every session it opens, so it may have signed out since:
-    /// Settings says "Ready", not "Signed in". The chat forgets the hour when agy refuses.
+    /// agy opened a session (or opencode was found ready) within the last hour and can still
+    /// be found. It is not asked again, since agy keeps every session it opens, so it may have
+    /// signed out since: Settings says "Ready", not "Signed in". The chat forgets the hour
+    /// when agy refuses.
     case readyRecently
     /// Its program is there and says it is signed out.
     case signedOut(AssistantProvider)
     /// Codex is signed in, but not with ChatGPT (an API key, an access token), which the
     /// agent does not answer on.
     case otherLogin(AssistantProvider)
+    /// OpenCode is signed in, but its account has no OpenCode Go subscription, which is what
+    /// the agent answers on.
+    case noSubscription(AssistantProvider)
     /// Its program is not on this Mac: Claude Code, Codex or Antigravity's `agy`.
     case missing(AssistantProvider)
     /// Node.js is not on this Mac, which the Claude agent runs on.
@@ -44,6 +48,7 @@ enum AccountCheck: Equatable, Sendable {
             let account = switch provider {
             case .openAI: "ChatGPT account"
             case .gemini: "Google account"
+            case .openCode: "OpenCode account"
             default: "Claude account"
             }
             return AccountFix(
@@ -56,6 +61,18 @@ enum AccountCheck: Equatable, Sendable {
                 title: "\(Self.program(provider)) isn't signed in with ChatGPT",
                 detail: "The agent answers on your ChatGPT account. Sign in with it, or choose API Key above.",
                 signIn: provider
+            )
+        case let .noSubscription(provider):
+            return AccountFix(
+                title: "\(Self.program(provider)) has no Go subscription",
+                detail: "The agent answers on OpenCode Go. Subscribe with the account OpenCode is signed in to, or choose API Key above.",
+                link: ("Subscribe to OpenCode Go", URL(string: "https://opencode.ai/go")!)
+            )
+        case .missing(.openCode):
+            return AccountFix(
+                title: "OpenCode not found",
+                detail: "Install it in Terminal (or with npm install -g @opencode/cli), then sign in.",
+                command: "curl -fsSL https://opencode.ai/v2/install | bash"
             )
         case .missing(.claude):
             return AccountFix(title: "Claude Code not found", detail: "Install it in Terminal, then sign in.", command: "curl -fsSL https://claude.ai/install.sh | bash")
@@ -99,8 +116,22 @@ enum AccountCheck: Equatable, Sendable {
             return reading(codexStatus: String(decoding: status.output, as: UTF8.self), exitCode: status.exitCode)
         case .gemini:
             return await probes.antigravity()
+        case .openCode:
+            return await probes.openCode()
         case .openRouter, .local:
             return .unknown(provider, timedOut: false)
+        }
+    }
+
+    /// What asking this Mac's `opencode` found, as Settings and Welcome show it. A failure
+    /// says nothing of the sign-in.
+    static func reading(openCode check: OpenCodeTransport.Check) -> AccountCheck {
+        switch check {
+        case .ready: .signedIn
+        case .signedOut: .signedOut(.openCode)
+        case .noSubscription: .noSubscription(.openCode)
+        case .missing: .missing(.openCode)
+        case .failed: .unknown(.openCode, timedOut: false)
         }
     }
 
@@ -149,9 +180,10 @@ struct AccountProbes {
     var findProgram: (String) async -> URL?
     var codexStatus: (URL) async -> (output: Data, exitCode: Int32)?
     var antigravity: () async -> AccountCheck
+    var openCode: () async -> AccountCheck = { .unknown(.openCode, timedOut: false) }
 
     /// Used in place of `live` when set (e.g. headless previews), so previews never spawn
-    /// `claude`, `codex`, or `agy` subprocesses. Mirrors `DeviceLink.replacement`.
+    /// `claude`, `codex`, `agy` or `opencode` subprocesses. Mirrors `DeviceLink.replacement`.
     static var replacement: AccountProbes?
     static var active: AccountProbes { replacement ?? live }
 
@@ -171,7 +203,8 @@ struct AccountProbes {
                 let environment = ProcessTransport.programEnvironment(codex, node: try? await ProcessTransport.findNode())
                 return await WelcomeAIStatus.statusOutput(of: codex, ["login", "status"], environment: environment, withErrors: true)
             },
-            antigravity: { await WelcomeAIStatus.checkAntigravity() }
+            antigravity: { await WelcomeAIStatus.checkAntigravity() },
+            openCode: { await WelcomeAIStatus.checkOpenCode() }
         )
     }
 }

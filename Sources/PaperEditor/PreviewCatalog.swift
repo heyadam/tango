@@ -349,7 +349,8 @@ public enum PreviewCatalog {
             claudeAuthStatus: { _ in Data("{\"loggedIn\":true}".utf8) },
             findProgram: { URL(fileURLWithPath: "/usr/local/bin/\($0)") },
             codexStatus: { _ in (Data("Logged in using ChatGPT\n".utf8), 0) },
-            antigravity: { .signedIn }
+            antigravity: { .signedIn },
+            openCode: { .signedIn }
         )
     }
 
