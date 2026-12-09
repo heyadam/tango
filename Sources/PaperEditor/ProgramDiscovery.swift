@@ -7,8 +7,6 @@ import Foundation
 extension ProcessTransport {
     private static var cachedPrograms: [String: (url: URL, checkedAt: TimeInterval)] = [:]
 
-    static func clearProgramCache() { cachedPrograms = [:] }
-
     /// The program called `name`, or nil when it is not installed.
     static func findProgram(_ name: String) async -> URL? {
         let now = ProcessInfo.processInfo.systemUptime
