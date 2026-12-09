@@ -72,6 +72,7 @@ func papertoolTransport(for model: AssistantSession.Model, arguments: [String]) 
     let key: String? = switch model.provider {
     case .openAI: environment["OPENAI_API_KEY"]
     case .gemini: environment["GEMINI_API_KEY"]
+    case .xai: environment["XAI_API_KEY"]
     case .openRouter: environment["OPENROUTER_API_KEY"]
     case .openCode: environment["OPENCODE_API_KEY"]
     default: environment["LOCAL_API_KEY"]
@@ -79,6 +80,7 @@ func papertoolTransport(for model: AssistantSession.Model, arguments: [String]) 
     if model.provider != .local, key == nil {
         let variable = switch model.provider {
         case .openAI: "OPENAI_API_KEY"
+        case .xai: "XAI_API_KEY"
         case .openRouter: "OPENROUTER_API_KEY"
         case .openCode: "OPENCODE_API_KEY"
         default: "GEMINI_API_KEY"
@@ -215,7 +217,7 @@ guard let command = arguments.first else {
       papertool record <document> <out.mov> [--tap x,y] [--seconds t] [--no-touches]
       papertool record <document> out.mov --replay '<steps as JSON>'
       papertool editor <document> out.png --assistant "<request>" [--chat "<earlier chat>"] [--attach picture-or-video,…] [--queue "<request>"] [--agents]
-      papertool assistant <document> "<request>" [--out result.tango] [--model fable|opus|sonnet|haiku|openai:<id>|gemini:<id>|openrouter:<id>|opencode:<id>|local:<id>] [--account] [--effort low|medium|high|xhigh|max] [--fast] [--agents] [--variations n] [--attach picture-or-video,…] [--log folder]
+      papertool assistant <document> "<request>" [--out result.tango] [--model fable|opus|sonnet|haiku|openai:<id>|gemini:<id>|xai:<id>|openrouter:<id>|opencode:<id>|local:<id>] [--account] [--effort low|medium|high|xhigh|max] [--fast] [--agents] [--variations n] [--attach picture-or-video,…] [--log folder]
       papertool editor <document> <out.png> [--width w] [--height h] [--appearance light|dark] [--select-layer name] [--select-patch name] [--canvas] [--agent-mode] [--agent-pane canvas|patches|inspector] [--agent-sidebar viewer|inspector|views] [--viewer-docked|--viewer-floating] [--shader-code] [--quick-prompt] [--tools tools.png]
       papertool preview --list
       papertool preview <out-dir> [scene…] [--appearance dark|light|both] [--scale 1|2] [--files path1,path2,…]
@@ -824,10 +826,10 @@ case "preview":
 case "assistant":
     // One request to the assistant without the app: prints the conversation and, with
     // --out, saves what it built. Claude uses the login on this Mac; --model openai:<id>,
-    // gemini:<id>, openrouter:<id>, opencode:<id> or local:<id> asks someone else, with the
-    // key in OPENAI_API_KEY, GEMINI_API_KEY, OPENROUTER_API_KEY or OPENCODE_API_KEY (or, with
-    // --account, the program signed in on this Mac) and, for a local server, its address in
-    // --base-url.
+    // gemini:<id>, xai:<id>, openrouter:<id>, opencode:<id> or local:<id> asks someone else,
+    // with the key in OPENAI_API_KEY, GEMINI_API_KEY, XAI_API_KEY, OPENROUTER_API_KEY or
+    // OPENCODE_API_KEY (or, with --account, the program signed in on this Mac) and, for a
+    // local server, its address in --base-url.
     guard arguments.count >= 3 else { fail("assistant needs a document and a request") }
     _ = NSApplication.shared
     let store = makeStore(loadDocument(arguments[1]))
@@ -861,6 +863,7 @@ case "assistant":
     var printed = 0
     var lastStatus = ""
     var saidFast: AssistantSession.FastState?
+    var saidFastNotice = false
     func printNew() {
         // The last entry may still be growing, so hold it back until the turn is over.
         let ready = session.isWorking ? max(session.entries.count - 1, printed) : session.entries.count
@@ -886,6 +889,9 @@ case "assistant":
         if session.fast, let state = session.fastState, state != saidFast {
             saidFast = state
             print("  ⚡ \(state.isOn ? "Fast mode is on" : session.fastNotice ?? "Fast mode is off")")
+        } else if session.fast, session.fastState == nil, !saidFastNotice, let notice = session.fastNotice {
+            saidFastNotice = true
+            print("  ⚡ \(notice)")
         }
         // What the status line says, with what the document holds at that moment, so a run
         // shows the prototype being built while the model writes.

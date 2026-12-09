@@ -12,6 +12,7 @@ public enum AssistantProvider: String, CaseIterable, Identifiable, Sendable {
     case claude
     case openAI
     case gemini
+    case xai
     /// OpenCode Go, a subscription at opencode.ai: one allowance across models from many
     /// makers. Through the `opencode` signed in on this Mac, or on a Go key (`GoCatalog`).
     case openCode
@@ -28,6 +29,7 @@ public enum AssistantProvider: String, CaseIterable, Identifiable, Sendable {
         case .claude: "Claude"
         case .openAI: "OpenAI"
         case .gemini: "Gemini"
+        case .xai: "xAI"
         case .openRouter: "OpenRouter"
         case .local: "Local"
         case .openCode: "OpenCode Go"
@@ -41,6 +43,7 @@ public enum AssistantProvider: String, CaseIterable, Identifiable, Sendable {
         case .claude: AIProvider.anthropic.rawValue
         case .openAI: AIProvider.openAI.rawValue
         case .gemini: AIKeys.gemini
+        case .xai: AIKeys.xai
         case .openRouter: AIKeys.openRouter
         case .local: AIKeys.local
         case .openCode: AIKeys.openCode
@@ -59,7 +62,7 @@ public enum AssistantProvider: String, CaseIterable, Identifiable, Sendable {
         case .openAI: "Codex"
         case .gemini: "Antigravity"
         case .openCode: "OpenCode"
-        case .openRouter, .local: nil
+        case .xai, .openRouter, .local: nil
         }
     }
 
@@ -70,7 +73,7 @@ public enum AssistantProvider: String, CaseIterable, Identifiable, Sendable {
         case .openAI: "ChatGPT Account"
         case .gemini: "Google Account"
         case .openCode: "OpenCode Account"
-        case .openRouter, .local: nil
+        case .xai, .openRouter, .local: nil
         }
     }
 
@@ -80,6 +83,7 @@ public enum AssistantProvider: String, CaseIterable, Identifiable, Sendable {
         case .claude: AIKeys.consoleURL(for: .anthropic)
         case .openAI: AIKeys.consoleURL(for: .openAI)
         case .gemini: URL(string: "https://aistudio.google.com/apikey")
+        case .xai: URL(string: "https://console.x.ai")
         case .openRouter: URL(string: "https://openrouter.ai/settings/keys")
         // Go's page in the OpenCode console, where it is subscribed to and its keys made.
         case .openCode: URL(string: "https://opencode.ai/console/go")
@@ -94,7 +98,7 @@ public enum AssistantProvider: String, CaseIterable, Identifiable, Sendable {
     var dialect: ChatTransport.Dialect {
         switch self {
         case .claude: .anthropic
-        case .openAI: .responses
+        case .openAI, .xai: .responses
         case .gemini, .openRouter, .local, .openCode: .completions
         }
     }
@@ -109,6 +113,7 @@ public enum AssistantProvider: String, CaseIterable, Identifiable, Sendable {
         case .claude: URL(string: "https://api.anthropic.com/v1")
         case .openAI: URL(string: "https://api.openai.com/v1")
         case .gemini: URL(string: "https://generativelanguage.googleapis.com/v1beta/openai")
+        case .xai: URL(string: "https://api.x.ai/v1")
         case .openRouter: ModelCatalog.openRouterURL
         case .local: AssistantSettings.localURL(defaults)
         case .openCode: URL(string: "https://opencode.ai/inference/go/openai/v1")
@@ -136,6 +141,7 @@ public enum AssistantProvider: String, CaseIterable, Identifiable, Sendable {
             sendsUsage: model.provider != .local
         )
         if model.provider == .openRouter { config.follow(AssistantSettings.openRouterModel(model.rawValue)) }
+        if model.provider == .xai { config.efforts = Self.xaiEfforts(for: model.rawValue) }
         return ChatTransport(config)
     }
 
@@ -192,10 +198,11 @@ public enum AssistantProvider: String, CaseIterable, Identifiable, Sendable {
             let transport = ChatTransport(GoCatalog.config(model: model.rawValue, key: keyFor(), defaults: defaults), problem: problem)
             transport.currentKey = keyFor
             return transport
-        case .openAI, .gemini, .openRouter, .local:
+        case .openAI, .gemini, .xai, .openRouter, .local:
             var problem: String?
             if provider != .local, key == nil {
-                problem = "Add \(provider == .openAI ? "an" : "a") \(provider.name) API key in Settings (Command-comma), then send your message again."
+                let article = provider == .openAI || provider == .xai ? "an" : "a"
+                problem = "Add \(article) \(provider.name) API key in Settings (Command-comma), then send your message again."
             }
             let base = provider.baseURL(defaults: defaults)
             if base == nil { problem = "The local server's address in Settings (Command-comma) is not one that can be reached." }
@@ -209,10 +216,20 @@ public enum AssistantProvider: String, CaseIterable, Identifiable, Sendable {
                 sendsUsage: provider != .local
             )
             if provider == .openRouter { config.follow(AssistantSettings.openRouterModel(model.rawValue, defaults)) }
+            if provider == .xai { config.efforts = Self.xaiEfforts(for: model.rawValue) }
             let transport = ChatTransport(config, problem: problem)
             transport.currentKey = keyFor
             return transport
         }
+    }
+
+    static func xaiEfforts(for modelID: String) -> [String] {
+        let id = modelID.lowercased()
+        let matches = { (prefix: String) in id == prefix || id.hasPrefix(prefix + "-") }
+        if matches("grok-4.7") || matches("grok-4.6") { return ["low", "medium", "high", "xhigh"] }
+        if matches("grok-4.5") { return ["low", "medium", "high"] }
+        // Clamp grok-4.3 and any unknown ID (e.g., typed in papertool) to the lowest common levels.
+        return ["low", "medium"]
     }
 }
 
@@ -330,7 +347,7 @@ enum AssistantSettings {
         case .openAI: defaults.bool(forKey: openAIUsesAccountKey)
         case .gemini: defaults.bool(forKey: geminiUsesAccountKey)
         case .openCode: !openCodeUsesKey(defaults)
-        case .openRouter, .local: false
+        case .xai, .openRouter, .local: false
         }
     }
 
@@ -434,7 +451,7 @@ enum AssistantSettings {
                 ? accountModels(.openCode, defaults)
                 : GoCatalog.models(defaults).map(\.id)
             if listed.isEmpty { return model }
-        case .openRouter, .local:
+        case .xai, .openRouter, .local:
             break
         }
         let offered = AssistantSession.Model.models(for: model.provider, defaults: defaults)
@@ -507,6 +524,7 @@ extension AssistantSession {
         public static let openAI: [Model] = AIRequest.openAITextModels.map { Model(.openAI, $0) }
         public static let gemini: [Model] = ["gemini-4-argon", "gemini-3.8-flash", "gemini-3.1-flash-lite"]
             .map { Model(.gemini, $0) }
+        public static let xai: [Model] = ["grok-4.7", "grok-4.6", "grok-4.5", "grok-4.3"].map { Model(.xai, $0) }
 
         /// What the menu lists for a provider. A local server's are the ones it last listed.
         static func models(for provider: AssistantProvider, defaults: UserDefaults = .standard) -> [Model] {
@@ -518,6 +536,8 @@ extension AssistantSession {
                 let listed = AssistantSettings.usesAccount(provider, defaults) ? AssistantSettings.accountModels(provider, defaults) : []
                 if !listed.isEmpty { return listed.map { Model(provider, $0) } }
                 return provider == .openAI ? openAI : gemini
+            case .xai:
+                return xai
             case .openRouter:
                 return AssistantSettings.openRouterModels(defaults).map { Model(.openRouter, $0.id) }
             case .local:
@@ -555,8 +575,8 @@ extension AssistantSession {
         }
 
         /// A model as the command line names it: `fable`, `opus`, `sonnet` or `haiku` for
-        /// Claude's, and `openai:<id>`, `gemini:<id>`, `openrouter:<id>`, `opencode:<id>` or
-        /// `local:<id>` for anyone else's.
+        /// Claude's, and `openai:<id>`, `gemini:<id>`, `xai:<id>`, `openrouter:<id>`,
+        /// `opencode:<id>` or `local:<id>` for anyone else's.
         public init?(named name: String) {
             if let colon = name.firstIndex(of: ":") {
                 let id = String(name[name.index(after: colon)...])
@@ -567,6 +587,7 @@ extension AssistantSession {
                     self = match
                 case "openai": self = Model(.openAI, id)
                 case "gemini", "google": self = Model(.gemini, id)
+                case "xai", "grok": self = Model(.xai, id)
                 case "openrouter": self = Model(.openRouter, id)
                 case "local": self = Model(.local, id)
                 case "opencode", "opencode-go": self = Model(.openCode, id)

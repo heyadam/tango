@@ -295,6 +295,7 @@ public final class AssistantSession: Identifiable {
         guard fast else { return nil }
         switch model.provider {
         case .gemini: return "Gemini has no fast mode here, so it answers at its usual speed."
+        case .xai: return "xAI's fast tier is not used here, so it answers at its usual speed."
         case .openRouter: return "OpenRouter has no fast mode here, so it answers at its usual speed."
         case .openCode: return "OpenCode Go has no fast mode here, so it answers at its usual speed."
         case .local: return nil
@@ -1751,6 +1752,7 @@ public final class AssistantSession: Identifiable {
     /// (Claude Code, Codex or Antigravity), which finishes in the browser.
     public func signIn() {
         let provider = model.provider
+        guard provider.hasAccountSignIn else { return }
         let byHand = Self.signInCommand(for: provider).byHand
         Task {
             guard let launch = await Self.signInLaunch(for: provider) else {
@@ -1776,6 +1778,7 @@ public final class AssistantSession: Identifiable {
     /// and Codex, `agy` or `opencode` on the PATH or where their installers put them. Nil when the
     /// program is not on this Mac. Settings' Sign In button runs the same.
     static func signInLaunch(for provider: AssistantProvider) async -> (program: URL, arguments: [String], script: String)? {
+        guard provider.hasAccountSignIn else { return nil }
         let command = signInCommand(for: provider)
         let found = provider == .openAI || provider == .gemini || provider == .openCode
             ? await ProcessTransport.findProgram(command.program)
