@@ -486,7 +486,8 @@ public final class AntigravityTransport: AssistantTransport {
         ACPConfigOptions.option(kind, in: configOptions)
     }
 
-    static func keepModels(of configOptions: [[String: Any]], in defaults: UserDefaults) {
+    @discardableResult
+    static func keepModels(of configOptions: [[String: Any]], in defaults: UserDefaults) -> Bool {
         ACPConfigOptions.keepModels(of: configOptions, in: defaults)
     }
 
@@ -538,11 +539,19 @@ public final class AntigravityTransport: AssistantTransport {
         case "tool_call", "tool_call_update":
             noteToolCall(update)
         case "config_option_update":
-            // The options changed on the program's side (a model chosen offers other levels).
-            guard let options = update["configOptions"] as? [[String: Any]], !options.isEmpty else { return }
+            // The options changed on the program's side (e.g., model fallback or offered levels).
+            guard let options = update["configOptions"] as? [[String: Any]] else { return }
+            let previousModel = option(.model)?["currentValue"] as? String
             configOptions = options
-            if let start = startingThought, let thinking = option(.thinking), !Self.values(of: thinking).contains(where: { $0.value == start }) {
-                startingThought = thinking["currentValue"] as? String
+            if let updatedModel = option(.model)?["currentValue"] as? String, !updatedModel.isEmpty, updatedModel != previousModel {
+                emit(["type": "model", "model": updatedModel])
+            }
+            if let thinking = option(.thinking) {
+                if let start = startingThought, !Self.values(of: thinking).contains(where: { $0.value == start }) {
+                    startingThought = thinking["currentValue"] as? String
+                }
+            } else {
+                startingThought = nil
             }
         default:
             break

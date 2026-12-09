@@ -73,15 +73,14 @@ enum AntigravityAccount {
     }
 
     /// What a turn's end says went wrong, if anything: an account failure in what came with it
-    /// (`session/prompt`'s `error` or `_meta`), else its stop reason. agy gives `refusal` only
-    /// for an exhausted quota, never for content it declined. Nothing for an answer finished
-    /// or stopped by the person (`cancelled`).
+    /// (`session/prompt`'s `error` or `_meta`), else its stop reason. Nothing for an answer
+    /// finished or stopped by the person (`cancelled`).
     static func problem(stopReason: String?, details: [Any] = []) -> String? {
         if let failure = failure(in: details.map(text(of:)).joined(separator: "\n")) { return failure }
         switch stopReason {
         case "max_tokens": return "Antigravity stopped because the answer reached the most it may write."
         case "max_turn_requests": return "Antigravity stopped because the answer took more steps than it may."
-        case "refusal": return quota
+        case "refusal": return "Antigravity declined to answer this."
         default: return nil
         }
     }
@@ -161,27 +160,63 @@ enum AntigravityAccount {
         return try? JSONSerialization.jsonObject(with: slice) as? [String: Any]
     }
 
+    /// Runs a short CLI probe while draining output concurrently; on timeout, terminates
+    /// (escalating to SIGKILL after grace) and waits for exit before returning nil so temporary
+    /// directories are never deleted while the child is still running.
+    static func runSubprocess(
+        _ program: URL, _ arguments: [String], environment: [String: String], timeout: TimeInterval = 5
+    ) async -> (Data, Int32)? {
+        await Task.detached(priority: .utility) { () -> (Data, Int32)? in
+            let process = Process()
+            process.executableURL = program
+            process.arguments = arguments
+            process.environment = environment
+            let output = Pipe()
+            process.standardOutput = output
+            process.standardError = output
+            process.standardInput = FileHandle.nullDevice
+            do { try process.run() } catch { return nil }
+            let reader = output.fileHandleForReading
+            let readTask = Task.detached(priority: .utility) { reader.readDataToEndOfFile() }
+            let deadline = Date().addingTimeInterval(timeout)
+            while process.isRunning, Date() < deadline { try? await Task.sleep(for: .milliseconds(50)) }
+            if process.isRunning {
+                process.terminate()
+                let grace = Date().addingTimeInterval(1)
+                while process.isRunning, Date() < grace { try? await Task.sleep(for: .milliseconds(25)) }
+                if process.isRunning { kill(process.processIdentifier, SIGKILL) }
+                process.waitUntilExit()
+                readTask.cancel()
+                return nil
+            }
+            process.waitUntilExit()
+            return (await readTask.value, process.terminationStatus)
+        }.value
+    }
+
     /// Runs `agy usage --json` (and `agy models` when signed in) without opening an ACP probe
     /// session. Returns `nil` when sessionless probing cannot decide, so callers fall back to ACP.
     static func checkSessionless(
         program: URL,
         defaults: UserDefaults,
         now: Date = Date(),
-        run: (URL, [String], [String: String]) async -> (Data, Int32)? = { program, args, env in
-            await WelcomeAIStatus.statusOutput(of: program, args, environment: env, withErrors: true).map { ($0.output, $0.exitCode) }
-        }
+        timeout: TimeInterval = 5,
+        run: ((URL, [String], [String: String]) async -> (Data, Int32)?)? = nil
     ) async -> AntigravityTransport.SessionCheck? {
+        let runner = run ?? { program, args, env in
+            await runSubprocess(program, args, environment: env, timeout: timeout)
+        }
         let temp = makeTemporaryFolder()
         defer { if let temp { try? FileManager.default.removeItem(at: temp) } }
         let env = environment(for: program, temporary: temp)
-        guard let (usageData, exitCode) = await run(program, ["usage", "--json"], env),
+        guard let (usageData, exitCode) = await runner(program, ["usage", "--json"], env),
               let check = readUsage(usageData, exitCode: exitCode) else { return nil }
         if check == .signedOut {
             AntigravityTransport.forgetReady(in: defaults)
             return .signedOut
         }
         if check == .opened {
-            guard let (modelsData, modelsExit) = await run(program, ["models"], env) else { return nil }
+            guard let (modelsData, modelsExit) = await runner(program, ["models"], env) else { return nil }
             let modelsText = String(decoding: modelsData, as: UTF8.self)
             if isSignedOut(modelsText) {
                 AntigravityTransport.forgetReady(in: defaults)
@@ -257,8 +292,11 @@ extension AntigravityTransport {
             let answer = try await setupRequest("session/new", ["cwd": folder.path, "mcpServers": [[String: Any]]()])
             opened = answer["sessionId"] as? String
             if opened != nil {
-                Self.keepModels(of: answer["configOptions"] as? [[String: Any]] ?? [], in: defaults)
-                defaults.set(Date().timeIntervalSince1970, forKey: Self.refreshedKey)
+                if Self.keepModels(of: answer["configOptions"] as? [[String: Any]] ?? [], in: defaults) {
+                    defaults.set(Date().timeIntervalSince1970, forKey: Self.refreshedKey)
+                } else {
+                    defaults.removeObject(forKey: Self.refreshedKey)
+                }
                 check = .opened
             }
         } catch {

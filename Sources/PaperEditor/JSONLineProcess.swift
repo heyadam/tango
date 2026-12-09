@@ -101,7 +101,8 @@ final class JSONLineProcess {
     func send(_ object: [String: Any]) {
         guard let input, isRunning, var data = try? JSONSerialization.data(withJSONObject: object) else { return }
         data.append(0x0A)
-        writer.async { try? input.write(contentsOf: data) }
+        let packet = data
+        writer.async { try? input.write(contentsOf: packet) }
     }
 
     /// Closes the program's input and asks it to stop, killing it if it has not after a moment.

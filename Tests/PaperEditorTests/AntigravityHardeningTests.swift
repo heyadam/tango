@@ -77,6 +77,9 @@ struct AntigravityHardeningTests {
             ["id": "thought", "category": "thought_level", "type": "select", "currentValue": "low", "options": [["value": "low", "name": "Low"], ["value": "med", "name": "Medium"]]],
         ]
         harness.line.update(["sessionUpdate": "config_option_update", "configOptions": updated])
+        #expect(await eventually(within: 30) {
+            harness.messages.contains { ($0["type"] as? String == "model") && ($0["model"] as? String == "flash") }
+        })
         harness.transport.send(["type": "effort", "effort": "xhigh"])
         harness.transport.send(["type": "user", "text": "Hi"])
         let set = try #require(await harness.line.answer("session/set_config_option", ["configOptions": updated]))
@@ -84,6 +87,16 @@ struct AntigravityHardeningTests {
         #expect(set["value"] as? String == "med")
         await harness.line.answer("session/prompt", ["stopReason": "end_turn"])
         #expect(await eventually(within: 30) { harness.types().contains("done") })
+
+        // Empty config_option_update clears stale options instead of retaining obsolete effort levels.
+        harness.line.update(["sessionUpdate": "config_option_update", "configOptions": [[String: Any]]()])
+        #expect(await eventually(within: 30) { harness.transport.configOptions.isEmpty })
+        harness.transport.send(["type": "effort", "effort": "high"])
+        harness.transport.send(["type": "user", "text": "After clear"])
+        _ = try #require(await harness.line.request("session/prompt"))
+        #expect(harness.line.sent.filter { $0["method"] as? String == "session/set_config_option" }.count == 1)
+        await harness.line.answer("session/prompt", ["stopReason": "end_turn"])
+        #expect(await eventually(within: 30) { harness.types().filter { $0 == "done" }.count == 2 })
     }
 
     @Test func accountIsolationErrorsAndSessionlessProbe() async throws {
@@ -96,7 +109,8 @@ struct AntigravityHardeningTests {
         #expect(cleaned["AGY_CLI_DISABLE_AUTO_UPDATE"] == "true")
         #expect(cleaned["TMPDIR"] == "/tmp/agy-env-test/")
 
-        #expect(AntigravityAccount.problem(stopReason: "refusal") == AntigravityAccount.quota)
+        #expect(AntigravityAccount.problem(stopReason: "refusal") == "Antigravity declined to answer this.")
+        #expect(AntigravityAccount.problem(stopReason: "refusal", details: [["message": "QUOTA_EXHAUSTED"]]) == AntigravityAccount.quota)
         #expect(AntigravityAccount.words(for: "Error 429, Status: QUOTA_EXHAUSTED") == AntigravityAccount.quota)
         #expect(AntigravityAccount.words(for: "Status: RESOURCE_EXHAUSTED") == AntigravityAccount.rateLimited)
         #expect(AntigravityAccount.words(for: "Status: MODEL_CAPACITY_EXHAUSTED") == AntigravityAccount.capacity)
@@ -159,6 +173,7 @@ struct AntigravityHardeningTests {
         defer { try? FileManager.default.removeItem(at: dir) }
         let script = dir.appendingPathComponent("agy")
         let tmpMarker = dir.appendingPathComponent("tmp.txt")
+        let releaseGate = dir.appendingPathComponent("release.gate")
         let workDir = dir.appendingPathComponent("work", isDirectory: true)
         try FileManager.default.createDirectory(at: workDir, withIntermediateDirectories: true)
         try """
@@ -169,7 +184,11 @@ struct AntigravityHardeningTests {
         printf '%s\\n' '{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":1,"agentCapabilities":{"promptCapabilities":{"image":false},"mcpCapabilities":{"http":true}}}}'
         read -r _line2
         printf '%s\\n' '{"jsonrpc":"2.0","id":2,"error":{"code":-32000,"message":"Authentication required"}}'
-        sleep 0.6
+        n=0
+        while [ ! -f "\(releaseGate.path)" ] && [ "$n" -lt 200 ]; do
+          sleep 0.05
+          n=$((n + 1))
+        done
         """.write(to: script, atomically: true, encoding: .utf8)
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: script.path)
         var closed = false
@@ -183,6 +202,38 @@ struct AntigravityHardeningTests {
         #expect(await eventually(within: 10) { closed && dead == nil })
         let captured = try String(contentsOf: tmpMarker, encoding: .utf8)
         #expect(FileManager.default.fileExists(atPath: captured))
+        try Data().write(to: releaseGate)
         #expect(await eventually(within: 10) { !FileManager.default.fileExists(atPath: captured) })
+
+        // Sessionless probe timeout escalates to SIGKILL and waits for child exit before cleaning TMPDIR.
+        let hangScript = dir.appendingPathComponent("agy-hang")
+        let hangMarker = dir.appendingPathComponent("hang-tmp.txt")
+        let hangPid = dir.appendingPathComponent("hang-pid.txt")
+        try """
+        #!/bin/sh
+        trap '' TERM
+        printf '%s' "$$" > "\(hangPid.path)"
+        printf '%s' "$TMPDIR" > "\(hangMarker.path)"
+        while :; do sleep 1; done
+        """.write(to: hangScript, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: hangScript.path)
+        let timedOut = await AntigravityAccount.checkSessionless(program: hangScript, defaults: defaults, timeout: 0.25)
+        #expect(timedOut == nil)
+        let hangTmp = try String(contentsOf: hangMarker, encoding: .utf8)
+        let pidValue = try #require(Int32(try String(contentsOf: hangPid, encoding: .utf8)))
+        #expect(!FileManager.default.fileExists(atPath: hangTmp))
+        #expect(kill(pidValue, 0) != 0)
+
+        // ACP checkSession returning a session without model choices clears stale ready timestamp while staying .opened.
+        defaults.set(Date().timeIntervalSince1970, forKey: AntigravityTransport.refreshedKey)
+        let line = AntigravityTransportTests.FakeLine()
+        let emptyProbe = AntigravityTransport(
+            line: line, findProgram: { script }, makeFolder: { workDir }, defaults: defaults, agyHomes: []
+        )
+        let checkTask = Task { await emptyProbe.checkSession() }
+        await line.answer("initialize", ["protocolVersion": 1])
+        await line.answer("session/new", ["sessionId": "empty-models", "configOptions": [[String: Any]]()])
+        #expect(await checkTask.value == .opened)
+        #expect(defaults.object(forKey: AntigravityTransport.refreshedKey) == nil)
     }
 }

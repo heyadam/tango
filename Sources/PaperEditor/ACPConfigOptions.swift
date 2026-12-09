@@ -22,11 +22,13 @@ enum ACPConfigOptions {
     }
 
     /// Keeps the models a session offers, for the menu.
-    static func keepModels(of configOptions: [[String: Any]], in defaults: UserDefaults) {
-        guard let models = option(.model, in: configOptions) else { return }
+    @discardableResult
+    static func keepModels(of configOptions: [[String: Any]], in defaults: UserDefaults) -> Bool {
+        guard let models = option(.model, in: configOptions) else { return false }
         let values = values(of: models).map(\.value)
-        guard !values.isEmpty else { return }
+        guard !values.isEmpty else { return false }
         defaults.set(values.joined(separator: "\n"), forKey: AssistantSettings.antigravityModelsKey)
+        return true
     }
 
     /// An option's choices, flattened out of any groups.
