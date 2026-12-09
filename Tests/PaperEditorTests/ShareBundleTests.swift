@@ -16,9 +16,8 @@ import AppKit
 /// File > Share as HTML…: the bundle of Web/BUNDLE.md (`ShareBundle`), the page around it
 /// (`SharePage`), the assets made fit for browsers (`ShareMedia`) and the page's QR code.
 ///
-/// One at a time: several of these convert a video, and the H.264 encoder does not always
-/// give the same bytes twice while another conversion runs beside it (about one run in ten),
-/// which `convertingTheSameVideoTwiceGivesTheSameBytes` would then report.
+/// One at a time: several of these convert a video, and conversions running beside each
+/// other only slow each other down.
 @Suite(.serialized) struct ShareBundleTests {
     nonisolated static let examples = ["player", "kit", "card", "holo", "flow", "header", "pinch", "video", "forecast", "chat"]
 
@@ -383,12 +382,19 @@ import AppKit
         #expect(again == converted)
     }
 
-    @Test func convertingTheSameVideoTwiceGivesTheSameBytes() async throws {
+    /// What changes with every run is taken out of a converted video: its times, and the
+    /// note the encoder writes about itself. The frames are the encoder's, and it does not
+    /// promise the same bits twice (GitHub's runner and a Mac with another conversion running
+    /// give different ones), so two conversions are not compared byte for byte: the session's
+    /// cache is what gives the same page again (`aVideoIsMadeAnMP4ThatAVFoundationReadsBack`).
+    @Test func whatChangesWithEveryRunIsTakenOutOfAConvertedVideo() async throws {
         let source = try #require(try example("video").assets["Sunset.mov"])
         // Not through the session's cache: two real conversions.
         let first = try await ShareMedia.transcode(source, name: "Sunset.mov", video: true)
         let second = try await ShareMedia.transcode(source, name: "Sunset.mov", video: true)
-        #expect(first.data == second.data)
+        // The same clip both times, whatever the encoder made of its frames.
+        #expect(abs(first.data.count - second.data.count) < first.data.count / 4)
+        #expect(second.data.range(of: Data(repeating: 0xFF, count: 29)) != nil)
         #expect(first.notes.isEmpty)
         // The headers' times are zero, and the file still plays.
         let mvhd = try #require(first.data.range(of: Data("mvhd".utf8)))

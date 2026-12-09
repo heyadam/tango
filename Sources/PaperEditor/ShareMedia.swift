@@ -18,7 +18,9 @@ import UniformTypeIdentifiers
 ///   is only quick with a key frame every half second and no reordered frames. The output
 ///   is 8-bit BT.709: an HDR source (HLG, PQ) is tone mapped to standard range and a source
 ///   with transparency loses it, each with a note. The movie's creation and modification
-///   times are zeroed, so the same clip always gives the same bytes.
+///   times and the encoder's note about itself are taken out, so nothing in the file changes
+///   with the day or the run but the frames, which are the encoder's (it does not promise the
+///   same bits twice; `ConversionCache` is what gives the same page again in a session).
 /// - **Sounds** in MP3, AAC/M4A, WAV, FLAC or Ogg are kept; CAF and AIFF become AAC in M4A.
 /// - **Fonts** and anything else are kept, with their type.
 ///
@@ -340,7 +342,7 @@ nonisolated enum ShareMedia {
         }
     }
 
-    // MARK: The same bytes every time
+    // MARK: Nothing that changes with every run
 
     /// The UUID of the user data VideoToolbox's H.264 encoder writes into its frames' SEI.
     private static let encoderInfoUUID = Data([0x47, 0x56, 0x4A, 0xDC, 0x5C, 0x4C, 0x43, 0x3F, 0x94, 0xEF, 0xC5, 0x11, 0x3C, 0xD1, 0x43, 0xA8])
