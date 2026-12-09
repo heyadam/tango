@@ -497,7 +497,7 @@ public enum Script {
     }
 
     /// How long one run of a script may take, in seconds.
-    static let timeLimit = 0.25
+    public static let timeLimit = 0.25
     static let tooLong = "The script ran too long and was stopped. Check its loops."
     /// What a script says where there is nothing to run it in.
     static let unavailable = "JavaScript is not available here."
