@@ -566,9 +566,9 @@ struct AssistantComposer: View {
 
     /// Whether the menu offers a way to add a key in place of a provider's models: only for
     /// those that answer on a key, when they have none. On an account (Codex, Antigravity) its
-    /// models are listed as usual.
+    /// models are listed as usual, as are OpenCode Go's on its login.
     static func needsKey(_ provider: AssistantProvider, usesAccount: Bool, hasKey: Bool) -> Bool {
-        guard [.openAI, .gemini, .openRouter].contains(provider) else { return false }
+        guard [.openAI, .gemini, .openRouter, .openCode].contains(provider) else { return false }
         if provider.hasAccountSignIn, usesAccount { return false }
         return !hasKey
     }
