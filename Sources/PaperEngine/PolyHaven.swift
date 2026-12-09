@@ -1,4 +1,9 @@
+#if os(WASI)
+import FoundationEssentials
+import WASILibc
+#else
 import Foundation
+#endif
 import PaperModel
 
 /// Poly Haven's HDRIs, models and textures for scene views (polyhaven.com, all CC0).
@@ -205,21 +210,20 @@ public enum PolyHaven {
 
     /// A listing with only what the patches read: a fifth of its size.
     public static func slimmed(_ listing: Data) -> Data? {
-        guard let object = try? JSONSerialization.jsonObject(with: listing) as? [String: Any] else { return nil }
-        var kept: [String: Any] = [:]
-        for (id, value) in object {
-            guard isSlug(id), let item = value as? [String: Any] else { continue }
-            var slim: [String: Any] = [:]
-            slim["name"] = item["name"] as? String
-            slim["categories"] = item["categories"] as? [String]
-            slim["tags"] = item["tags"] as? [String]
+        guard let object = JSONValue.parse(listing)?.object else { return nil }
+        var kept: [String: JSONValue] = [:]
+        for (id, item) in object {
+            guard isSlug(id), item.object != nil else { continue }
+            var slim: [String: JSONValue] = [:]
+            slim["name"] = item["name"]?.string.map(JSONValue.string)
+            slim["categories"] = item["categories"]?.strings.map { .array($0.map(JSONValue.string)) }
+            slim["tags"] = item["tags"]?.strings.map { .array($0.map(JSONValue.string)) }
             // The patch reads the author names (the keys). Keep their roles when supplied as text.
-            slim["authors"] = (item["authors"] as? [String: Any])?.mapValues { $0 as? String ?? "" }
-            slim["download_count"] = (item["download_count"] as? NSNumber)?.doubleValue.clampedFinite
-            kept[id] = slim
+            slim["authors"] = item["authors"]?.object.map { .object($0.mapValues { .string($0.string ?? "") }) }
+            slim["download_count"] = item["download_count"]?.double.map { .number($0.clampedFinite) }
+            kept[id] = .object(slim)
         }
-        guard JSONSerialization.isValidJSONObject(kept) else { return nil }
-        return try? JSONSerialization.data(withJSONObject: kept, options: [.sortedKeys])
+        return JSONValue.object(kept).serialized()
     }
 
     static func thumbnailURL(_ slug: String) -> String {
@@ -238,15 +242,15 @@ public enum PolyHaven {
     /// The assets a listing names, the most downloaded first, so the same inputs choose the
     /// same asset every time.
     static func assets(in body: Data) -> [Asset] {
-        guard let object = try? JSONSerialization.jsonObject(with: body) as? [String: Any] else { return [] }
-        let found: [Asset] = object.compactMap { id, value in
-            guard isSlug(id), let item = value as? [String: Any] else { return nil }
-            let authors = (item["authors"] as? [String: Any]).map { $0.keys.sorted().joined(separator: ", ") } ?? ""
+        guard let object = JSONValue.parse(body)?.object else { return [] }
+        let found: [Asset] = object.compactMap { id, item in
+            guard isSlug(id), item.object != nil else { return nil }
+            let authors = item["authors"]?.object.map { $0.keys.sorted().joined(separator: ", ") } ?? ""
             return Asset(
-                id: id, name: item["name"] as? String ?? id, authors: authors,
-                categories: (item["categories"] as? [String] ?? []).map { $0.lowercased() },
-                tags: (item["tags"] as? [String] ?? []).map { $0.lowercased() },
-                downloads: (item["download_count"] as? NSNumber)?.doubleValue.clampedFinite ?? 0
+                id: id, name: item["name"]?.string ?? id, authors: authors,
+                categories: (item["categories"]?.strings ?? []).map { $0.lowercased() },
+                tags: (item["tags"]?.strings ?? []).map { $0.lowercased() },
+                downloads: item["download_count"]?.double?.clampedFinite ?? 0
             )
         }
         return found.sorted { $0.downloads != $1.downloads ? $0.downloads > $1.downloads : $0.id < $1.id }

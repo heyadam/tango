@@ -64,6 +64,7 @@ Requires Xcode 27 / Swift 6.4 / macOS 27 (the iPhone player iOS 27) with its Met
 swift run papertool examples                       # open and re-save every gallery file, upgraded (after a document format change)
 swift run papertool sample-video Sources/PaperGallery/Examples/VideoScrubbing.tango/assets/Sunset.mov   # the clip the Video Scrubbing pattern plays
 swift run papertool viewer <doc> out.png [--tap x,y] [--seconds t]
+swift run papertool frames <doc> <out-dir> [--tap x,y] [--seconds t] [--every n]   # the web player's frames (Web/FRAME_FORMAT.md), one a tick, with assets/, manifest.json and the Mac's stills: the renderer's fixture
 swift run papertool record <doc> out.mov [--tap x,y] [--seconds t] [--no-touches] [--replay '<interact_prototype steps as JSON>']
 swift run papertool editor <doc> out.png [--width w] [--height h] [--appearance light|dark] [--canvas] [--agent-mode] [--agent-pane canvas|patches|inspector] [--agent-sidebar viewer|inspector|views] [--viewer-docked|--viewer-floating] [--select-layer name] [--select-patch name] [--shader-code] [--quick-prompt] [--tools tools.png] [--assistant "<request>" [--chat "<earlier chat>"] [--attach file,…] [--queue "<request>"] [--question] [--agents [--apply] [--viewer row.png [--viewer-tools|--viewer-tools-open] [--tap x,y] [--seconds t] [--tilt yaw,pitch[,roll]] [--no-frame] [--no-island]]]]
 swift run papertool preview <out-dir> [scene…] [--appearance dark|light|both] [--scale 1|2] [--files path1,path2,…] | preview --list
@@ -159,6 +160,7 @@ Loops, network and AI patches, components, touches and gestures, text fields, sc
 ## Gotchas
 
 - Never write `Int(someDouble)` on a value that comes from a document, a patch or an agent: it stops the app on a number that is too large or not a number (a Loop with a count of -1e308 did). Use `Double.whole`, which clamps. Arithmetic that can overflow into infinity (layout adding huge sizes) ends in `Double.clampedFinite`.
+- `PaperModel` and `PaperEngine` also build for WebAssembly (`scripts/build-web.sh`) against FoundationEssentials alone (`#if os(WASI)` at each import), where `Int` has 32 bits. There is no `JSONSerialization`, `NSRegularExpression`, `NSNumber`, `String(format:)` or full `CharacterSet`: read JSON with `JSONValue` (or `Value.parseJSON`), and use what `Portable.swift` provides; it gives the few Foundation spellings the two use (`trimmingCharacters(in:)`, `range(of:)`, `replacingOccurrences(of:with:)`…) under WASI. Convert a `UInt32` from data with `Int(exactly:)`.
 - A pulse is never stored as firing: `store.setLiteral` writes `.pulse(true)` as off, since `Value` saves every pulse as off and a stored one would fire every frame until the document was reopened. Likewise `LayerRenderer.apply` replaces non-finite geometry before Core Animation sees it; keep new geometry going through `finite`.
 - A test that uses a `DocumentStore` with an `UndoManager` whose `groupsByEvent` is false must make every edit inside a group, or AppKit stops the test.
 - Quit the app before rebuilding (`pkill -x Tango`); a sheet left open blocks a normal quit and you end up testing the old build.

@@ -1,5 +1,9 @@
-import CoreGraphics
+#if os(WASI)
+import FoundationEssentials
+import WASILibc
+#else
 import Foundation
+#endif
 import PaperModel
 
 /// A layer with every property resolved to its final value for one frame: the layer's own
@@ -239,10 +243,10 @@ public struct ResolvedLayer: Sendable, Hashable, Identifiable {
 
     /// The unrotated, unscaled frame in a parent of size `parent`, the anchor counted on
     /// it as layout counts it for a view the parent leaves where it is put.
-    public func frame(in parent: Size2) -> CGRect {
+    public func bounds(in parent: Size2) -> Rect2 {
         var placed = self
         placed.anchorOffset = Point2(x: anchor.x * parent.width, y: anchor.y * parent.height)
-        return placed.frame
+        return placed.bounds
     }
 
     /// The position that puts the top-left corner of a view of `size` at `origin` in a
@@ -255,22 +259,22 @@ public struct ResolvedLayer: Sendable, Hashable, Identifiable {
     }
 
     /// The unrotated, unscaled frame in the parent's coordinates.
-    public var frame: CGRect {
+    public var bounds: Rect2 {
         let origin = self.origin
         let size = self.size
-        return CGRect(x: origin.x, y: origin.y, width: size.width, height: size.height)
+        return Rect2(x: origin.x, y: origin.y, width: size.width, height: size.height)
     }
 
     /// Maps the layer's own coordinates (0,0 at its top-left) into its parent's coordinates.
     /// Scale and rotation pivot around the layer's center.
-    public var transformToParent: CGAffineTransform {
+    public var placement: Affine2 {
         let size = self.size
         let origin = self.origin
-        let center = CGPoint(x: size.width / 2, y: size.height / 2)
-        return CGAffineTransform(translationX: -center.x, y: -center.y)
-            .concatenating(CGAffineTransform(scaleX: scale, y: scale))
-            .concatenating(CGAffineTransform(rotationAngle: rotation * .pi / 180))
-            .concatenating(CGAffineTransform(translationX: center.x + origin.x, y: center.y + origin.y))
+        let center = Point2(x: size.width / 2, y: size.height / 2)
+        return Affine2.translation(x: -center.x, y: -center.y)
+            .concatenating(.scale(x: scale, y: scale))
+            .concatenating(.rotation(rotation * .pi / 180))
+            .concatenating(.translation(x: center.x + origin.x, y: center.y + origin.y))
     }
 
     public func find(_ id: LayerID) -> ResolvedLayer? {
@@ -282,11 +286,11 @@ public struct ResolvedLayer: Sendable, Hashable, Identifiable {
     }
 
     /// Maps the coordinates of layer `id` into this layer's coordinates. nil when not found.
-    public func transform(toRootFrom id: LayerID) -> CGAffineTransform? {
+    public func placement(toRootFrom id: LayerID) -> Affine2? {
         if self.id == id { return .identity }
         for child in children {
-            if let inner = child.transform(toRootFrom: id) {
-                return inner.concatenating(child.transformToParent)
+            if let inner = child.placement(toRootFrom: id) {
+                return inner.concatenating(child.placement)
             }
         }
         return nil
@@ -322,15 +326,15 @@ public struct ResolvedLayer: Sendable, Hashable, Identifiable {
     /// Like `hitTest`, telling repeated layers apart.
     public func hits(at point: Point2, options: HitOptions = .touch) -> [Hit] {
         var result: [Hit] = []
-        collectHits(CGPoint(x: point.x, y: point.y), options: options, into: &result)
+        collectHits(point, options: options, into: &result)
         return result
     }
 
-    private func collectHits(_ pointInParent: CGPoint, options: HitOptions, into result: inout [Hit]) {
+    private func collectHits(_ pointInParent: Point2, options: HitOptions, into result: inout [Hit]) {
         if options.interactiveOnly, !isEnabled || opacity <= 0 { return }
-        let transform = transformToParent
-        guard abs(transform.a * transform.d - transform.b * transform.c) > 1e-12 else { return }
-        let local = pointInParent.applying(transform.inverted())
+        let transform = placement
+        guard abs(transform.determinant) > 1e-12 else { return }
+        let local = transform.inverted().applying(to: pointInParent)
         let size = self.size
         let inside = local.x >= 0 && local.y >= 0 && local.x <= size.width && local.y <= size.height
         if clips, !inside { return }
@@ -382,3 +386,27 @@ public struct ResolvedShader: Sendable, Hashable {
         self.time = time
     }
 }
+
+#if canImport(CoreGraphics)
+import CoreGraphics
+
+/// The same geometry as Core Graphics values, for the editor and the renderers on Apple's
+/// platforms. The engine itself works in `Rect2` and `Affine2`.
+extension ResolvedLayer {
+    /// The unrotated, unscaled frame in a parent of size `parent`, the anchor counted on
+    /// it as layout counts it for a view the parent leaves where it is put.
+    public func frame(in parent: Size2) -> CGRect { bounds(in: parent).cgRect }
+
+    /// The unrotated, unscaled frame in the parent's coordinates.
+    public var frame: CGRect { bounds.cgRect }
+
+    /// Maps the layer's own coordinates (0,0 at its top-left) into its parent's coordinates.
+    /// Scale and rotation pivot around the layer's center.
+    public var transformToParent: CGAffineTransform { placement.cgAffineTransform }
+
+    /// Maps the coordinates of layer `id` into this layer's coordinates. nil when not found.
+    public func transform(toRootFrom id: LayerID) -> CGAffineTransform? {
+        placement(toRootFrom: id)?.cgAffineTransform
+    }
+}
+#endif

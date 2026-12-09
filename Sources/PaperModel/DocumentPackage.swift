@@ -1,4 +1,9 @@
+#if os(WASI)
+import FoundationEssentials
+import WASILibc
+#else
 import Foundation
+#endif
 
 /// A document as it is stored on disk: a `.tango` package directory holding
 /// `document.json`, an `assets` folder, and under `extensions` a copy of each extension
@@ -48,6 +53,11 @@ public struct DocumentPackage: Sendable {
         }
     }
 
+}
+
+#if !os(WASI)
+/// Reading and writing a package as files: what has a file system and `FileWrapper`.
+extension DocumentPackage {
     public init(fileWrapper: FileWrapper) throws {
         guard let files = fileWrapper.fileWrappers,
               let data = files[DocumentPackage.documentFileName]?.regularFileContents
@@ -134,3 +144,4 @@ public struct DocumentPackage: Sendable {
         try fileWrapper().write(to: url, options: .atomic, originalContentsURL: nil)
     }
 }
+#endif

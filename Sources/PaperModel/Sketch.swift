@@ -1,4 +1,9 @@
+#if os(WASI)
+import FoundationEssentials
+import WASILibc
+#else
 import Foundation
+#endif
 
 /// What makes a document a sketch of a screen that lives in code. A coding agent builds the
 /// screen here from the code, the person plays with it, and the agent then asks what changed

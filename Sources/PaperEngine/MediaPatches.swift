@@ -1,4 +1,9 @@
+#if os(WASI)
+import FoundationEssentials
+import WASILibc
+#else
 import Foundation
+#endif
 import PaperModel
 
 /// Icons, fonts and photos from outside the app: what each is, and what is shipped or
@@ -175,19 +180,24 @@ public enum Unsplash {
 
     /// The photos an answer lists: a search's `results`, or the array a random pick gives.
     static func photos(in body: Data) -> [Photo] {
-        guard let object = try? JSONSerialization.jsonObject(with: body) else { return [] }
-        let list = (object as? [[String: Any]]) ?? ((object as? [String: Any])?["results"] as? [[String: Any]]) ?? []
+        guard let object = JSONValue.parse(body) else { return [] }
+        // A list of objects, or nothing.
+        func objects(_ value: JSONValue?) -> [JSONValue]? {
+            guard let items = value?.array, items.allSatisfy({ $0.object != nil }) else { return nil }
+            return items
+        }
+        let list = objects(object) ?? objects(object["results"]) ?? []
         return list.compactMap { item in
-            guard let id = item["id"] as? String, let urls = item["urls"] as? [String: String] else { return nil }
-            let user = item["user"] as? [String: Any] ?? [:]
-            let links = user["links"] as? [String: Any] ?? [:]
-            let photoLinks = item["links"] as? [String: Any] ?? [:]
-            let profile = (links["html"] as? String).map { $0 + "?utm_source=tango&utm_medium=referral" } ?? ""
+            guard let id = item["id"]?.string, let urls = item["urls"]?.stringFields else { return nil }
+            let user = item["user"]?.object.map(JSONValue.object) ?? .object([:])
+            let links = user["links"]?.object.map(JSONValue.object) ?? .object([:])
+            let photoLinks = item["links"]?.object.map(JSONValue.object) ?? .object([:])
+            let profile = links["html"]?.string.map { $0 + "?utm_source=tango&utm_medium=referral" } ?? ""
             return Photo(
-                id: id, urls: urls, photographer: user["name"] as? String ?? "", profile: profile,
-                description: (item["description"] as? String) ?? (item["alt_description"] as? String) ?? "",
-                color: ColorValue(hex: item["color"] as? String ?? "") ?? ColorValue(white: 0.85),
-                downloadLocation: photoLinks["download_location"] as? String ?? ""
+                id: id, urls: urls, photographer: user["name"]?.string ?? "", profile: profile,
+                description: item["description"]?.string ?? item["alt_description"]?.string ?? "",
+                color: ColorValue(hex: item["color"]?.string ?? "") ?? ColorValue(white: 0.85),
+                downloadLocation: photoLinks["download_location"]?.string ?? ""
             )
         }
     }
@@ -314,8 +324,7 @@ public enum Unsplash {
         case 401: return "Unsplash did not accept the access key. Check it in Settings."
         case 403: return "Unsplash refused: the key's hourly limit may be used up."
         default:
-            if let object = try? JSONSerialization.jsonObject(with: response.body) as? [String: Any],
-               let errors = object["errors"] as? [String], let first = errors.first { return first }
+            if let errors = JSONValue.parse(response.body)?["errors"]?.strings, let first = errors.first { return first }
             return "Unsplash answered \(response.status)."
         }
     }

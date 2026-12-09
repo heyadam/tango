@@ -1,8 +1,15 @@
+#if os(WASI)
+import FoundationEssentials
+import WASILibc
+#else
 import Foundation
+#endif
 #if canImport(Darwin)
 import Darwin
 #elseif canImport(Glibc)
 import Glibc
+#elseif canImport(WASILibc)
+import WASILibc
 #endif
 
 /// The kind of a patch or view that an extension adds: `<extension id>/<item id>`.
@@ -424,23 +431,63 @@ extension ExtensionManifest {
 
     // MARK: What a name may be
 
-    static func matches(_ text: String, _ pattern: String) -> Bool {
-        text.range(of: pattern, options: .regularExpression) != nil
+    // Each check spells out a small regular expression over ASCII, so the model needs no
+    // regular-expression engine (the web player's has none).
+
+    private static func isLowerAlnum(_ b: UInt8) -> Bool { (b >= 0x61 && b <= 0x7A) || (b >= 0x30 && b <= 0x39) }
+    private static func isLetter(_ b: UInt8) -> Bool { (b >= 0x41 && b <= 0x5A) || (b >= 0x61 && b <= 0x7A) }
+    private static func isDigit(_ b: UInt8) -> Bool { b >= 0x30 && b <= 0x39 }
+
+    /// `^[a-z0-9]+([.-][a-z0-9]+)*\z`: runs of lowercase letters and digits joined by single dots or dashes.
+    static func isSeparatedRuns(_ text: String) -> Bool {
+        var previousWasSeparator = true
+        for b in text.utf8 {
+            if isLowerAlnum(b) {
+                previousWasSeparator = false
+            } else if (b == 0x2E || b == 0x2D), !previousWasSeparator {
+                previousWasSeparator = true
+            } else {
+                return false
+            }
+        }
+        return !previousWasSeparator
+    }
+
+    /// `^(\*\.)?[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+\z`: two or more
+    /// labels of lowercase letters, digits and inner dashes, perhaps after `*.`.
+    static func isLabelledHost(_ text: String) -> Bool {
+        var bytes = Array(text.utf8)[...]
+        if bytes.starts(with: [0x2A, 0x2E]) { bytes = bytes.dropFirst(2) }
+        let labels = bytes.split(separator: 0x2E, omittingEmptySubsequences: false)
+        guard labels.count >= 2 else { return false }
+        return labels.allSatisfy { label in
+            guard let first = label.first, let last = label.last, isLowerAlnum(first), isLowerAlnum(last) else { return false }
+            return label.allSatisfy { isLowerAlnum($0) || $0 == 0x2D }
+        }
     }
 
     /// An extension's id becomes a folder name, so it is kept to what is safe as one.
     public static func isExtensionID(_ text: String) -> Bool {
-        text.count <= 100 && matches(text, #"^[a-z0-9]+([.-][a-z0-9]+)*\z"#)
+        text.count <= 100 && isSeparatedRuns(text)
     }
 
-    static func isItemID(_ text: String) -> Bool { text.count <= 64 && matches(text, #"^[A-Za-z][A-Za-z0-9_-]*\z"#) }
-    static func isPortID(_ text: String) -> Bool { text.count <= 64 && matches(text, #"^[A-Za-z_][A-Za-z0-9_]*\z"#) }
+    /// `^[A-Za-z][A-Za-z0-9_-]*\z`
+    static func isItemID(_ text: String) -> Bool {
+        guard text.count <= 64, let first = text.utf8.first, isLetter(first) else { return false }
+        return text.utf8.allSatisfy { isLetter($0) || isDigit($0) || $0 == 0x5F || $0 == 0x2D }
+    }
+
+    /// `^[A-Za-z_][A-Za-z0-9_]*\z`
+    static func isPortID(_ text: String) -> Bool {
+        guard text.count <= 64, let first = text.utf8.first, isLetter(first) || first == 0x5F else { return false }
+        return text.utf8.allSatisfy { isLetter($0) || isDigit($0) || $0 == 0x5F }
+    }
 
     static func isHostPattern(_ text: String) -> Bool {
         // This device by its usual names; other spellings of it are refused below.
         if ["localhost", "127.0.0.1", "::1", "[::1]"].contains(text) { return true }
         guard text.count <= 253,
-              matches(text, #"^(\*\.)?[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+\z"#)
+              isLabelledHost(text)
         else { return false }
         // An address written as numbers must be a plain dotted quad, and not this device
         // spelled another way (127.0.0.2, 0.0.0.0, 127.1, 0x7f.1), nor link-local
@@ -462,7 +509,9 @@ extension ExtensionManifest {
     public static func isPath(_ text: String) -> Bool {
         guard !text.isEmpty, text.count <= 200, !text.hasPrefix("/") else { return false }
         return text.split(separator: "/", omittingEmptySubsequences: false).allSatisfy { part in
-            !part.isEmpty && part != "." && part != ".." && !part.hasPrefix(".") && matches(String(part), #"^[A-Za-z0-9 ._@+-]+\z"#)
+            !part.isEmpty && part != "." && part != ".." && !part.hasPrefix(".")
+                // `^[A-Za-z0-9 ._@+-]+\z`
+                && part.utf8.allSatisfy { isLetter($0) || isDigit($0) || " ._@+-".utf8.contains($0) }
         }
     }
 }
@@ -544,6 +593,13 @@ public struct PaperExtension: Hashable, Sendable, Identifiable {
         self.files = files
     }
 
+    /// The text of one of its files.
+    public func text(_ path: String) -> String? { files[path].flatMap { String(data: $0, encoding: .utf8) } }
+}
+
+#if !os(WASI)
+/// Reading and writing an extension as a folder: what has a file system.
+extension PaperExtension {
     /// Reads the folder at `url`. Hidden files are left out; a link to somewhere else is
     /// refused, since it would be copied into every document that uses the extension.
     public init(contentsOf url: URL) throws {
@@ -621,10 +677,8 @@ public struct PaperExtension: Hashable, Sendable, Identifiable {
             throw error
         }
     }
-
-    /// The text of one of its files.
-    public func text(_ path: String) -> String? { files[path].flatMap { String(data: $0, encoding: .utf8) } }
 }
+#endif
 
 /// On a view an extension draws: which view of which extension, and the values of its
 /// inputs. Like a shader's, the inputs are ports on the view's patch, under a prefix so
