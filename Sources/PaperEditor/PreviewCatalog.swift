@@ -134,6 +134,7 @@ public final class RehearsedTransport: AssistantTransport {
             ]]])
             onMessage?(["type": "tool_call", "id": "4", "name": "view_prototype", "input": [:]])
             onMessage?(["type": "text", "delta": answer])
+            onMessage?(["type": "usage", "used": 42_800, "input": 41_200, "cached": 28_000, "output": 1_600, "limit": 200_000])
             onMessage?(["type": "done"])
         }
     }
@@ -384,7 +385,8 @@ public enum PreviewCatalog {
             claudeAuthStatus: { _ in Data("{\"loggedIn\":true}".utf8) },
             findProgram: { URL(fileURLWithPath: "/usr/local/bin/\($0)") },
             codexStatus: { _ in (Data("Logged in using ChatGPT\n".utf8), 0) },
-            antigravity: { .signedIn }
+            antigravity: { .signedIn },
+            openCode: { .signedIn }
         )
     }
 

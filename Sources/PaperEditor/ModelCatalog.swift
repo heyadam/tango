@@ -25,11 +25,15 @@ struct CatalogModel: Codable, Hashable, Identifiable, Sendable {
     /// The thinking levels it takes, when it says (OpenRouter's `reasoning.supported_efforts`).
     var efforts: [String]?
     var created: Date?
+    /// Which API the model is spoken to over, in the words of the server that listed it, when
+    /// it serves several behind one key: OpenCode Go's `chat-completions`, `responses` or
+    /// `messages`. Nil for a server with only one.
+    var api: String?
 
     init(
         id: String, name: String? = nil, maker: String? = nil, summary: String? = nil, contextLength: Int? = nil,
         inputPrice: Double? = nil, outputPrice: Double? = nil, tools: Bool? = nil, vision: Bool? = nil,
-        reasoning: Bool? = nil, efforts: [String]? = nil, created: Date? = nil
+        reasoning: Bool? = nil, efforts: [String]? = nil, created: Date? = nil, api: String? = nil
     ) {
         self.id = id
         self.name = name ?? Self.shortName(of: id)
@@ -43,6 +47,7 @@ struct CatalogModel: Codable, Hashable, Identifiable, Sendable {
         self.reasoning = reasoning
         self.efforts = efforts
         self.created = created
+        self.api = api
     }
 
     var isFree: Bool { inputPrice == 0 && outputPrice == 0 }
