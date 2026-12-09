@@ -283,9 +283,17 @@ extension DocumentStore {
     @discardableResult
     func copyToPasteboard(_ fragment: DocumentFragment) -> Bool {
         guard !fragment.isEmpty, let data = try? JSONEncoder().encode(fragment) else { return false }
+        var jsonFragment = fragment
+        jsonFragment.assets = nil
+        let jsonEncoder = JSONEncoder()
+        jsonEncoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         let pasteboard = self.pasteboard
         pasteboard.clearContents()
         pasteboard.setData(data, forType: Self.pasteboardType)
+        if let jsonData = try? jsonEncoder.encode(jsonFragment),
+           let jsonText = String(data: jsonData, encoding: .utf8) {
+            pasteboard.setString(jsonText, forType: .string)
+        }
         return true
     }
 
