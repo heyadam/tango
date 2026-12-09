@@ -129,8 +129,10 @@ public final class AgentServer {
     }
 
     private func call(_ name: String, _ arguments: [String: Any]) -> [String: Any] {
-        if name != "set_window",
-           let props = (Self.tools.first { $0["name"] as? String == name }?["inputSchema"] as? [String: Any])?["properties"] as? [String: Any],
+        if name == "set_window", arguments["variation"] != nil {
+            return reply("set_window arranges a document's window, and a variation has none: pass its document instead (list_documents shows which).", isError: true)
+        }
+        if let props = (Self.tools.first { $0["name"] as? String == name }?["inputSchema"] as? [String: Any])?["properties"] as? [String: Any],
            let key = arguments.keys.sorted().first(where: { props[$0] == nil }) {
             let allowed = props.keys.sorted().joined(separator: ", ")
             return reply("Unknown argument \"\(key)\": \(name) takes \(allowed.isEmpty ? "no arguments" : allowed).", isError: true)
@@ -208,10 +210,6 @@ public final class AgentServer {
             return reply(removed == 0 ? "No MCP variations were open." : "Cleared \(removed) variation\(removed == 1 ? "" : "s") from the Viewer Deck.")
 
         case "set_window":
-            // A variation is a document without a window of its own.
-            if let variation = arguments["variation"] as? String, !variation.isEmpty {
-                return reply("set_window arranges a document's window, and a variation has none: pass its document instead (list_documents shows which).", isError: true)
-            }
             let store = try documents.find(arguments["document"] as? String).store
             let result = Self.setWindow(store, arguments)
             return reply(result.text, isError: result.isError)
@@ -260,15 +258,6 @@ public final class AgentServer {
     static func setWindow(_ store: DocumentStore, _ arguments: [String: Any]) -> (text: String, isError: Bool) {
         var problems: [String] = []
 
-        // Every argument by the kind it must be, so a misspelling or a "false" in quotes is
-        // reported instead of read as left out.
-        let kinds: [String: String] = [
-            "mode": "text", "pane": "text", "viewer_placement": "text",
-            "canvas": "true or false", "patches": "true or false", "viewer": "true or false", "tools": "true or false",
-        ]
-        for key in arguments.keys.sorted() where key != "document" && kinds[key] == nil {
-            problems.append("Unknown argument \"\(key)\": set_window takes \(kinds.keys.sorted().joined(separator: ", ")).")
-        }
         func text(_ key: String) -> String? {
             guard let value = arguments[key] else { return nil }
             guard let text = value as? String else {
@@ -900,7 +889,7 @@ public final class AgentServer {
         ),
         tool(
             "set_window",
-            "Arrange the document's window, not the document: switch between IDE mode (outline, patch graph, Canvas, Inspector; either the graph or the Canvas can be hidden) and Agents mode (the built-in chat, with a Canvas or Patches pane beside it), open that pane, and show, hide, dock or float the Viewer. Every argument is optional and what is left out stays as it is; call it with none to read how the window is now. Returns the window's state.",
+            "Arrange the document's window, not the document: switch between IDE mode (outline, patch graph, Canvas, Inspector; either the graph or the Canvas can be hidden) and Agents mode (the built-in chat, with a Canvas or Patches pane beside it), open that pane, and show, hide, dock or float the Viewer. Every argument is optional and what is left out stays as it is; call it with none to read how the window is now. Variations have no window. Pass their document instead. Returns the window's state.",
             [
                 "mode": ["type": "string", "enum": ["ide", "agents"], "description": "Which mode the window is in."],
                 "pane": ["type": "string", "enum": ["canvas", "patches", "closed"], "description": "Agents mode only: the pane beside the chat."],

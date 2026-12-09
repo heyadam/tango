@@ -13,17 +13,22 @@ extension SketchChanges {
         let r = max(response, 0.01)
         let stiffness = pow(2 * Double.pi / r, 2)
         let friction = 4 * Double.pi * damping / r
-        return [
+        var code = [
             "swiftui": ".spring(response: \(Value.format(response)), dampingFraction: \(Value.format(damping)))",
             "reanimated": "withSpring(value, { mass: 1, stiffness: \(format(stiffness)), damping: \(format(friction)) })",
-            "css": cssSpring(response: response, damping: damping),
         ]
+        if let css = cssSpring(response: response, damping: damping) {
+            code["css"] = css
+        } else {
+            code["css_note"] = "CSS omitted: the spring exceeds 10 seconds or needs more than 240 sample intervals."
+        }
+        return code
     }
 
     /// CSS has no spring, so the patch's own spring from 0 to 1 is sampled into a `linear(…)`
-    /// easing, lasting until it is within a thousandth of the end, with enough stops for each
-    /// wobble. `Spring.step` from rest is the closed form, so one step lands on each stop.
-    private static func cssSpring(response: Double, damping: Double) -> String {
+    /// easing with enough stops for each wobble. Omit CSS if the spring cannot settle within
+    /// the duration and sample limits. `Spring.step` from rest lands directly on each stop.
+    private static func cssSpring(response: Double, damping: Double) -> String? {
         func at(_ t: Double) -> Double {
             Spring.step(position: 0, velocity: 0, target: 1, response: response, dampingRatio: damping, dt: t).position
         }
@@ -38,8 +43,10 @@ extension SketchChanges {
             if abs(1 - at(duration)) <= 0.002 { break }
             duration += 1 / rate
         }
+        guard duration <= 10, abs(1 - at(duration)) <= 0.002 else { return nil }
         let cycles = zeta < 1 ? duration * omega * (1 - zeta * zeta).squareRoot() / (2 * Double.pi) : 0
-        let steps = min(max((12 * cycles).rounded(.up).whole, 40), 240)
+        let steps = max((12 * cycles).rounded(.up).whole, 40)
+        guard steps <= 240 else { return nil }
         let stops = (1..<steps).map { i -> String in
             let x = (at(duration * Double(i) / Double(steps)) * 1000).rounded() / 1000
             return x == x.rounded() ? Value.format(x) : "\(x)"
@@ -57,7 +64,10 @@ extension SketchChanges {
         let handles: String?
         let reanimated: String
         if EasingCurve(rawValue: curve) == nil, let bezier = CubicBezier(curve) {
-            let custom = [bezier.x1, bezier.y1, bezier.x2, bezier.y2].map { String($0) }.joined(separator: ", ")
+            let custom = [bezier.x1, bezier.y1, bezier.x2, bezier.y2].map { handle in
+                let text = String(handle)
+                return text.hasSuffix(".0") ? String(text.dropLast(2)) : text
+            }.joined(separator: ", ")
             (handles, reanimated) = (custom, "Easing.bezier(\(custom))")
         } else {
             // Written out, as `Value.format` would cut them to two places.

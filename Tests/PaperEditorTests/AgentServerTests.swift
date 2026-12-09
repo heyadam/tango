@@ -171,9 +171,10 @@ import PaperModel
         #expect(store.showsTools)
         answer = try call(server, "set_window", ["mode": 1])
         #expect(answer.isError)
-        answer = try call(server, "set_window", ["placement": "floating"])
+        answer = try call(server, "set_window", ["placement": "floating", "mode": "agents"])
         #expect(answer.isError)
         #expect(answer.text.contains("placement"))
+        #expect(store.viewMode == .design)
         #expect(store.viewerPlacement == .docked)
 
         // A variation has no window: it is refused, and the front document is left alone.
@@ -483,7 +484,8 @@ import PaperModel
         let varID = try #require(createdJSON["variation"] as? String)
         let undo = UndoManager()
         undo.groupsByEvent = false
-        try openServer.variations.find(varID).store.undoManager = undo
+        let variation = try openServer.variations.find(varID).store
+        variation.undoManager = undo
 
         undo.beginUndoGrouping()
         let baselined = try call(openServer, "mark_baseline", ["variation": varID, "source": "Card.swift"])
@@ -500,7 +502,9 @@ import PaperModel
         let changes = try call(openServer, "get_changes", ["variation": varID])
         #expect(!changes.isError && changes.text.contains("Chip"))
         #expect(!(try call(openServer, "undo", ["variation": varID])).isError)
+        #expect(!variation.document.screen.children.contains { $0.name == "Chip" })
         #expect(!(try call(openServer, "redo", ["variation": varID])).isError)
+        #expect(variation.document.screen.children.contains { $0.name == "Chip" })
         #expect(store.document.screen.children.isEmpty)
     }
 

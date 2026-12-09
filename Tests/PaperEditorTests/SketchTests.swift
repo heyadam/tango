@@ -265,6 +265,8 @@ import PaperModel
         #expect(SketchChanges.easingCode(duration: 0.25, curve: .linear)["css"] == "250ms linear")
         let custom = SketchChanges.easingCode(duration: 0.3, curve: "cubic-bezier(0.123, -0.045, 0.678, 1.234)")
         #expect(custom["css"] == "300ms cubic-bezier(0.123, -0.045, 0.678, 1.234)")
+        let endpoints = SketchChanges.easingCode(duration: 0.3, curve: "cubic-bezier(0, 0.12345, 1, 1)")
+        #expect(endpoints["css"] == "300ms cubic-bezier(0, 0.12345, 1, 1)")
         let css = try #require(SketchChanges.springCode(response: 0.3, damping: 0.55)["css"])
         #expect(css.hasPrefix("600ms linear(0, 0.044, 0.154,") && css.hasSuffix(", 1)"), "\(css)")
         let stops = css.dropFirst("600ms linear(".count).dropLast().split(separator: ",").compactMap { Double($0.trimmingCharacters(in: .whitespaces)) }
@@ -273,6 +275,13 @@ import PaperModel
         let slow = try #require(SketchChanges.springCode(response: 0.4, damping: 2)["css"])
         let near = slow.split(separator: ",").dropLast().last.flatMap { Double($0.trimmingCharacters(in: .whitespaces)) }
         #expect((near ?? 0) >= 0.99, "\(slow)")
+
+        // A 25-day duration and a heavily undersampled spring both need an honest absence of CSS.
+        for (response, damping) in [(1000.0, 1000.0), (0.05, 0.01)] {
+            let code = SketchChanges.springCode(response: response, damping: damping)
+            #expect(code["css"] == nil && code["css_note"] != nil)
+            #expect(code["swiftui"] != nil && code["reanimated"] != nil)
+        }
     }
 
     // MARK: Pictures
