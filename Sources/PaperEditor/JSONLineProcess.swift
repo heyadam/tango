@@ -10,8 +10,6 @@ final class JSONLineProcess {
     /// Called once when the program has ended: its exit code, and the last of what it wrote
     /// to standard error.
     var onClose: ((_ status: Int32, _ errors: String) -> Void)?
-    /// Runs on the process's termination handler even if `JSONLineProcess` is released before exit.
-    var onProcessExit: (@Sendable () -> Void)?
 
     private var process: Process?
     private var input: FileHandle?
@@ -66,20 +64,10 @@ final class JSONLineProcess {
             let data = handle.availableData
             if data.isEmpty { handle.readabilityHandler = nil } else { errors.keep(data) }
         }
-        let onExit = self.onProcessExit
-        process.terminationHandler = { finished in
-            onExit?()
-            ending.exit(finished.terminationStatus)
-        }
+        process.terminationHandler = { finished in ending.exit(finished.terminationStatus) }
         // Writing to a helper that has just died must be an error, not the end of the app.
         signal(SIGPIPE, SIG_IGN)
-        do {
-            try process.run()
-        } catch {
-            self.onProcessExit = nil
-            throw error
-        }
-        self.onProcessExit = nil
+        try process.run()
         ProcessTransport.track(process)
         self.process = process
         self.stdout = stdout

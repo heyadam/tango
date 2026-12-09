@@ -24,17 +24,37 @@ struct AntigravityHardeningTests {
         harness.transport.send(["type": "user", "text": "Go"])
         #expect(await harness.line.request("session/prompt") != nil)
 
-        // Foreign call_mcp_tool is never treated as a Tango tool call.
-        harness.line.update([
-            "sessionUpdate": "tool_call", "toolCallId": "f1", "kind": "execute", "name": "call_mcp_tool",
+        // Foreign, wrong-kind, or missing-kind call_mcp_tool is never allowed or announced as Tango's.
+        let permOptions: [[String: Any]] = [
+            ["optionId": "allow", "name": "Allow", "kind": "allow_once"],
+            ["optionId": "deny", "name": "Deny", "kind": "reject_once"],
+        ]
+        func askPermission(_ id: Int, _ call: [String: Any]) -> String? {
+            harness.line.onLine?([
+                "jsonrpc": "2.0", "id": id, "method": "session/request_permission",
+                "params": ["sessionId": "s1", "toolCall": call, "options": permOptions],
+            ])
+            let result = harness.line.reply(to: id)?["result"] as? [String: Any]
+            return (result?["outcome"] as? [String: Any])?["optionId"] as? String
+        }
+        #expect(askPermission(101, [
+            "toolCallId": "f1", "kind": "execute", "name": "call_mcp_tool",
             "rawInput": ["ServerName": "other", "ToolName": "edit_document", "Arguments": ["x": 1]],
-        ])
-        // Tango lazy call_mcp_tool unwraps Arguments, sheds carried output, and strips images when model takes none.
-        harness.line.update([
-            "sessionUpdate": "tool_call", "toolCallId": "t1", "kind": "execute", "name": "call_mcp_tool",
+        ]) == "deny")
+        #expect(askPermission(102, [
+            "toolCallId": "f2", "kind": "other", "name": "call_mcp_tool",
+            "rawInput": ["ServerName": ChatToolServer.name, "ToolName": "edit_document", "Arguments": ["x": 1]],
+        ]) == "deny")
+        #expect(askPermission(103, [
+            "toolCallId": "f3", "name": "call_mcp_tool",
+            "rawInput": ["ServerName": ChatToolServer.name, "ToolName": "edit_document", "Arguments": ["x": 1]],
+        ]) == "deny")
+        // Tango lazy call_mcp_tool (kind: execute) is allowed once, unwraps Arguments, sheds carried output, and strips images when model takes none.
+        #expect(askPermission(104, [
+            "toolCallId": "t1", "kind": "execute", "name": "call_mcp_tool",
             "rawInput": ["ServerName": ChatToolServer.name, "ToolName": "edit_document", "Arguments": ["k": "v"]],
             "rawOutput": ["huge": "blob"], "content": [["type": "text", "text": "ignored"]],
-        ])
+        ]) == "allow")
         #expect(await eventually(within: 30) { harness.messages.contains { $0["type"] as? String == "tool_start" } })
         #expect(harness.messages.filter { $0["type"] as? String == "tool_start" }.compactMap { $0["useId"] as? String } == ["t1"])
         #expect(harness.transport.seen["t1"]?["rawOutput"] == nil)
@@ -100,14 +120,14 @@ struct AntigravityHardeningTests {
     }
 
     @Test func accountIsolationErrorsAndSessionlessProbe() async throws {
-        let temp = URL(fileURLWithPath: "/tmp/agy-env-test")
         let cleaned = AntigravityAccount.environment(
-            ["PATH": "/usr/bin", "GEMINI_API_KEY": "secret", "GOOGLE_CLOUD_PROJECT": "p", "ELECTRON_RUN_AS_NODE": "1"],
-            temporary: temp
+            ["PATH": "/usr/bin", "TMPDIR": "/tmp/user-tmp", "GEMINI_API_KEY": "secret", "GOOGLE_CLOUD_PROJECT": "p", "ELECTRON_RUN_AS_NODE": "1"]
         )
         #expect(cleaned["GEMINI_API_KEY"] == nil && cleaned["GOOGLE_CLOUD_PROJECT"] == nil && cleaned["ELECTRON_RUN_AS_NODE"] == nil)
         #expect(cleaned["AGY_CLI_DISABLE_AUTO_UPDATE"] == "true")
-        #expect(cleaned["TMPDIR"] == "/tmp/agy-env-test/")
+        #expect(cleaned["BROWSER"] == "/usr/bin/false")
+        #expect(cleaned["PYTHONUNBUFFERED"] == "1")
+        #expect(cleaned["TMPDIR"] == "/tmp/user-tmp")
 
         #expect(AntigravityAccount.problem(stopReason: "refusal") == "Antigravity declined to answer this.")
         #expect(AntigravityAccount.problem(stopReason: "refusal", details: [["message": "QUOTA_EXHAUSTED"]]) == AntigravityAccount.quota)
@@ -173,68 +193,31 @@ struct AntigravityHardeningTests {
         #expect(!FileManager.default.fileExists(atPath: conv.appendingPathComponent("\(matchID).db").path))
         #expect(FileManager.default.fileExists(atPath: conv.appendingPathComponent("\(keepID).db").path))
 
-        // Real JSONLineProcess cleans its TMPDIR on child exit even after endLine() releases transport while alive.
-        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("agy-tmp-exit-\(UUID().uuidString)", isDirectory: true)
+        // Sessionless probe timeout escalates to SIGKILL and waits for child exit before returning nil.
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("agy-probe-test-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: dir) }
-        let script = dir.appendingPathComponent("agy")
-        let tmpMarker = dir.appendingPathComponent("tmp.txt")
-        let releaseGate = dir.appendingPathComponent("release.gate")
-        let workDir = dir.appendingPathComponent("work", isDirectory: true)
-        try FileManager.default.createDirectory(at: workDir, withIntermediateDirectories: true)
-        try """
-        #!/bin/sh
-        trap '' TERM
-        printf '%s' "$TMPDIR" > "\(tmpMarker.path)"
-        read -r _line1
-        printf '%s\\n' '{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":1,"agentCapabilities":{"promptCapabilities":{"image":false},"mcpCapabilities":{"http":true}}}}'
-        read -r _line2
-        printf '%s\\n' '{"jsonrpc":"2.0","id":2,"error":{"code":-32000,"message":"Authentication required"}}'
-        n=0
-        while [ ! -f "\(releaseGate.path)" ] && [ "$n" -lt 200 ]; do
-          sleep 0.05
-          n=$((n + 1))
-        done
-        """.write(to: script, atomically: true, encoding: .utf8)
-        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: script.path)
-        var closed = false
-        var dead: AntigravityTransport? = AntigravityTransport(
-            line: JSONLineProcess(), findProgram: { script }, makeFolder: { workDir },
-            defaults: defaults, toolServer: ChatToolServer(pretendPort: 4998), setupTimeout: 5, agyHomes: []
-        )
-        dead?.onClose = { _ in closed = true; dead = nil }
-        try await dead?.start { _ in }
-        dead?.send(["type": "start", "systemPrompt": "S"])
-        #expect(await eventually(within: 10) { closed && dead == nil })
-        let captured = try String(contentsOf: tmpMarker, encoding: .utf8)
-        #expect(FileManager.default.fileExists(atPath: captured))
-        try Data().write(to: releaseGate)
-        #expect(await eventually(within: 10) { !FileManager.default.fileExists(atPath: captured) })
-
-        // Sessionless probe timeout escalates to SIGKILL and waits for child exit before cleaning TMPDIR.
         let hangScript = dir.appendingPathComponent("agy-hang")
-        let hangMarker = dir.appendingPathComponent("hang-tmp.txt")
         let hangPid = dir.appendingPathComponent("hang-pid.txt")
         try """
         #!/bin/sh
         trap '' TERM
         printf '%s' "$$" > "\(hangPid.path)"
-        printf '%s' "$TMPDIR" > "\(hangMarker.path)"
         while :; do sleep 1; done
         """.write(to: hangScript, atomically: true, encoding: .utf8)
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: hangScript.path)
-        let timedOut = await AntigravityAccount.checkSessionless(program: hangScript, defaults: defaults, timeout: 0.25)
+        let timedOut = await AntigravityAccount.checkSessionless(program: hangScript, defaults: defaults, timeout: 0.5)
         #expect(timedOut == nil)
-        let hangTmp = try String(contentsOf: hangMarker, encoding: .utf8)
         let pidValue = try #require(Int32(try String(contentsOf: hangPid, encoding: .utf8)))
-        #expect(!FileManager.default.fileExists(atPath: hangTmp))
         #expect(kill(pidValue, 0) != 0)
 
         // ACP checkSession returning a session without model choices clears stale ready timestamp while staying .opened.
+        let workDir = dir.appendingPathComponent("work", isDirectory: true)
+        try FileManager.default.createDirectory(at: workDir, withIntermediateDirectories: true)
         defaults.set(Date().timeIntervalSince1970, forKey: AntigravityTransport.refreshedKey)
         let line = AntigravityTransportTests.FakeLine()
         let emptyProbe = AntigravityTransport(
-            line: line, findProgram: { script }, makeFolder: { workDir }, defaults: defaults, agyHomes: []
+            line: line, findProgram: { hangScript }, makeFolder: { workDir }, defaults: defaults, agyHomes: []
         )
         let checkTask = Task { await emptyProbe.checkSession() }
         await line.answer("initialize", ["protocolVersion": 1])

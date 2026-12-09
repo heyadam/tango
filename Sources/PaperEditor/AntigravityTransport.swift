@@ -74,8 +74,6 @@ public final class AntigravityTransport: AssistantTransport {
     private var closed = false
     /// A setup request went unanswered past its deadline: the program is given up.
     private var gaveUp = false
-    /// The launch's own temporary folder, removed once the program has gone.
-    private var temporary: URL?
     var launchedLine = false
     var lineEnded = false
     /// Whether the program takes pictures in a prompt.
@@ -134,7 +132,6 @@ public final class AntigravityTransport: AssistantTransport {
         line.stop()
         toolServer.stop()
         if let folder { try? FileManager.default.removeItem(at: folder) }
-        if let temporary { try? FileManager.default.removeItem(at: temporary) }
     }
 
     // MARK: Starting
@@ -168,27 +165,10 @@ public final class AntigravityTransport: AssistantTransport {
         pump()
     }
 
-    /// Starts the program in a folder, in an environment of its own. For a real `JSONLineProcess`,
-    /// `Foundation.Process`'s termination handler owns `TMPDIR` removal so it runs even if the
-    /// transport is released before the child exits.
+    /// Starts the program in a folder, in an environment of its own.
     func launch(_ program: URL, in folder: URL) throws {
-        let temp = AntigravityAccount.makeTemporaryFolder()
-        let processLine = line as? JSONLineProcess
-        if let processLine, let temp {
-            processLine.onProcessExit = { try? FileManager().removeItem(at: temp) }
-            temporary = nil
-        } else {
-            temporary = temp
-        }
-        do {
-            try line.launch(program, arguments: Self.arguments, in: folder, environment: AntigravityAccount.environment(for: program, temporary: temp))
-            launchedLine = true
-        } catch {
-            processLine?.onProcessExit = nil
-            temporary = nil
-            if let temp { try? FileManager.default.removeItem(at: temp) }
-            throw error
-        }
+        try line.launch(program, arguments: Self.arguments, in: folder, environment: AntigravityAccount.environment(for: program))
+        launchedLine = true
     }
 
     static var initializeParams: [String: Any] {
@@ -588,6 +568,7 @@ public final class AntigravityTransport: AssistantTransport {
     func chatTool(_ fields: [String: Any]) -> String? {
         let names = toolServer.tools.compactMap { $0["name"] as? String }
         if Self.isLazyCall(fields) {
+            guard fields["kind"] as? String == "execute" else { return nil }
             let input = fields["rawInput"] as? [String: Any] ?? [:]
             guard input["ServerName"] as? String == ChatToolServer.name, let tool = input["ToolName"] as? String else { return nil }
             return names.first { $0 == tool }
@@ -676,8 +657,6 @@ public final class AntigravityTransport: AssistantTransport {
     private func lineClosed(status: Int32, detail: String) {
         closed = true
         lineEnded = true
-        if let temporary { try? FileManager.default.removeItem(at: temporary) }
-        temporary = nil
         let failed = status != 0 && !stoppedOnPurpose && !endedOnPurpose
         let problem = failed ? words(for: detail.isEmpty ? "The agent stopped (code \(status))." : detail) : nil
         peer.close(problem ?? "Antigravity stopped.")

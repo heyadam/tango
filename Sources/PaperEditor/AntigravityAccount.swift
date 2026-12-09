@@ -24,27 +24,17 @@ enum AntigravityAccount {
     ]
 
     /// The environment `agy acp` starts in: the given one without `removedEnvironment`, never
-    /// updating itself, writing its output at once, opening no browser, and unpacking itself
-    /// (it is a one-file bundle of about a gigabyte) into `temporary` when given.
-    static func environment(_ base: [String: String], temporary: URL?) -> [String: String] {
+    /// updating itself, writing its output at once, and opening no browser.
+    static func environment(_ base: [String: String]) -> [String: String] {
         var environment = base.filter { !removedEnvironment.contains($0.key.uppercased()) }
         environment["AGY_CLI_DISABLE_AUTO_UPDATE"] = "true"
         environment["PYTHONUNBUFFERED"] = "1"
         environment["BROWSER"] = "/usr/bin/false"
-        if let temporary { environment["TMPDIR"] = temporary.path + "/" }
         return environment
     }
 
-    static func environment(for program: URL, temporary: URL?) -> [String: String] {
-        environment(ProcessTransport.programEnvironment(program, node: nil), temporary: temporary)
-    }
-
-    /// A temporary folder for one launch, removed once the program has gone, so what it
-    /// unpacked goes with it however it ended. Short, as sockets inside it must stay short.
-    static func makeTemporaryFolder() -> URL? {
-        let folder = FileManager.default.temporaryDirectory
-            .appendingPathComponent("agy-\(UUID().uuidString.prefix(8).lowercased())", isDirectory: true)
-        return (try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)) == nil ? nil : folder
+    static func environment(for program: URL) -> [String: String] {
+        environment(ProcessTransport.programEnvironment(program, node: nil))
     }
 
     // MARK: What went wrong
@@ -263,8 +253,7 @@ enum AntigravityAccount {
 
     /// Runs a short CLI probe while draining output asynchronously via a non-blocking read source
     /// without waiting for grandchild EOF or blocking cooperative pool threads. On timeout,
-    /// escalates to SIGKILL and awaits process exit before returning nil so temporary directories
-    /// are never removed while the child is still alive.
+    /// escalates to SIGKILL and awaits process exit before returning nil.
     nonisolated static func runSubprocess(
         _ program: URL, _ arguments: [String], environment: [String: String], timeout: TimeInterval = 5
     ) async -> (Data, Int32)? {
@@ -347,9 +336,7 @@ enum AntigravityAccount {
         let runner = run ?? { program, args, env in
             await runSubprocess(program, args, environment: env, timeout: timeout)
         }
-        let temp = makeTemporaryFolder()
-        defer { if let temp { try? FileManager.default.removeItem(at: temp) } }
-        let env = environment(for: program, temporary: temp)
+        let env = environment(for: program)
         guard let (usageData, exitCode) = await runner(program, ["usage", "--json"], env),
               let check = readUsage(usageData, exitCode: exitCode) else { return nil }
         if check == .signedOut {
