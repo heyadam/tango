@@ -73,7 +73,7 @@ swift run papertool reference                       # what agents are told: ever
 swift run papertool link <doc> [--port n] [--edit "<text>"]   # send a document to a player on this Mac (the simulator), as Play on iPhone does
 swift run papertool glassfit build/reference/shots blur=24:3 detail=0.3:0.04 …   # fit the glass shader to iOS 26's (after Reference/run.sh glass-checker glass-stripes glass-circle)
 swift run papertool redline <pictures> <out> [case…] | redline-motion <recordings> <out> [case…] [--dark]   # compare the shelf with real SwiftUI (docs/ios-shelf-and-player.md)
-swift run papertool assistant <doc> "<request>" [--out result.tango] [--model fable|opus|sonnet|haiku|openai:<id>|gemini:<id>|openrouter:<id>|local:<id>] [--account] [--base-url http://localhost:8000/v1] [--no-pictures] [--effort low|medium|high|xhigh|max] [--fast] [--agents] [--variations n] [--attach picture-or-video,…] [--log folder]
+swift run papertool assistant <doc> "<request>" [--out result.tango] [--model fable|opus|sonnet|haiku|openai:<id>|gemini:<id>|xai:<id>|openrouter:<id>|local:<id>] [--account] [--base-url http://localhost:8000/v1] [--no-pictures] [--effort low|medium|high|xhigh|max] [--fast] [--agents] [--variations n] [--attach picture-or-video,…] [--log folder]
 swift run papertool extension new <name> [folder] | validate <folder> | install <folder> | list | uninstall <id>
 swift run papertool extension export-component <doc> <component> <folder> | window out.png [--select id] [--review folder]
 ```

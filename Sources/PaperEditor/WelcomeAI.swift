@@ -21,7 +21,7 @@ struct WelcomeAIStatus: Equatable {
         switch provider {
         case .claude: AssistantSession.Model.allCases
         // On an account, what its program listed once it has (`Model.models(for:)`).
-        case .openAI, .gemini: AssistantSession.Model.models(for: provider)
+        case .openAI, .gemini, .xai: AssistantSession.Model.models(for: provider)
         case .openRouter: openRouterModels.map { AssistantSession.Model(.openRouter, $0) }
         case .local: AssistantSession.Model.models(listed: localModels)
         }
@@ -41,7 +41,7 @@ struct WelcomeAIStatus: Equatable {
         defaults: UserDefaults = .standard
     ) -> WelcomeAIStatus {
         var ready: [AssistantProvider] = []
-        for provider in [AssistantProvider.claude, .openAI, .gemini] {
+        for provider in [AssistantProvider.claude, .openAI, .gemini, .xai] {
             let isReady = provider.hasAccountSignIn && usesAccount(provider)
                 ? accountReady.contains(provider)
                 : hasKey(provider.keyAccount)
@@ -61,7 +61,7 @@ struct WelcomeAIStatus: Equatable {
         } else if let first = ready.first {
             switch first {
             case .claude: chosen = .opus
-            case .openAI, .gemini: chosen = AssistantSession.Model.models(for: first, defaults: defaults).first ?? rememberedModel
+            case .openAI, .gemini, .xai: chosen = AssistantSession.Model.models(for: first, defaults: defaults).first ?? rememberedModel
             case .openRouter: chosen = openRouterModels.first.map { AssistantSession.Model(.openRouter, $0) } ?? rememberedModel
             case .local: chosen = localModels.first.map { AssistantSession.Model(.local, $0) } ?? rememberedModel
             }
@@ -74,15 +74,14 @@ struct WelcomeAIStatus: Equatable {
 
     /// The model the dock should show in place of `selected`: itself while its provider is
     /// ready and its menu still offers it, else what the chat would move it to. OpenAI and
-    /// Gemini follow `AssistantSettings.offered`, as the chat does (`followSettings`), so an id
-    /// their program stopped listing moves to one it lists instead of being swapped unseen
-    /// once the chat opens.
+    /// Gemini and xAI follow `AssistantSettings.offered`, as the chat does (`followSettings`),
+    /// so a model that is no longer offered is replaced before the chat opens.
     func validated(_ selected: AssistantSession.Model, defaults: UserDefaults = .standard) -> AssistantSession.Model {
         guard isAvailable else { return selected }
         guard readyProviders.contains(selected.provider) else { return preferredModel }
         switch selected.provider {
         case .claude: return selected
-        case .openAI, .gemini: return AssistantSettings.offered(selected, defaults)
+        case .openAI, .gemini, .xai: return AssistantSettings.offered(selected, defaults)
         case .openRouter, .local: return models(for: selected.provider).contains(selected) ? selected : preferredModel
         }
     }

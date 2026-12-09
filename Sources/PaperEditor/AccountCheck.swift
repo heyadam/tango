@@ -99,7 +99,7 @@ enum AccountCheck: Equatable, Sendable {
             return reading(codexStatus: String(decoding: status.output, as: UTF8.self), exitCode: status.exitCode)
         case .gemini:
             return await probes.antigravity()
-        case .openRouter, .local:
+        case .xai, .openRouter, .local:
             return .unknown(provider, timedOut: false)
         }
     }

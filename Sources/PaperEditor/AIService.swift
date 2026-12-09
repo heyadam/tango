@@ -1,7 +1,6 @@
 import AVFoundation
 import AppKit
 import Foundation
-import Observation
 import PaperEngine
 import PaperHost
 import PaperModel

@@ -11,6 +11,7 @@ public enum AssistantProvider: String, CaseIterable, Identifiable, Sendable {
     case claude
     case openAI
     case gemini
+    case xai
     /// One key for models from many makers, at openrouter.ai. The person chooses which of
     /// its hundreds the menu offers (`ModelPickerView`).
     case openRouter
@@ -24,6 +25,7 @@ public enum AssistantProvider: String, CaseIterable, Identifiable, Sendable {
         case .claude: "Claude"
         case .openAI: "OpenAI"
         case .gemini: "Gemini"
+        case .xai: "xAI"
         case .openRouter: "OpenRouter"
         case .local: "Local"
         }
@@ -36,6 +38,7 @@ public enum AssistantProvider: String, CaseIterable, Identifiable, Sendable {
         case .claude: AIProvider.anthropic.rawValue
         case .openAI: AIProvider.openAI.rawValue
         case .gemini: AIKeys.gemini
+        case .xai: AIKeys.xai
         case .openRouter: AIKeys.openRouter
         case .local: AIKeys.local
         }
@@ -52,7 +55,7 @@ public enum AssistantProvider: String, CaseIterable, Identifiable, Sendable {
         case .claude: "Claude Code"
         case .openAI: "Codex"
         case .gemini: "Antigravity"
-        case .openRouter, .local: nil
+        case .xai, .openRouter, .local: nil
         }
     }
 
@@ -62,7 +65,7 @@ public enum AssistantProvider: String, CaseIterable, Identifiable, Sendable {
         case .claude: "Claude Account"
         case .openAI: "ChatGPT Account"
         case .gemini: "Google Account"
-        case .openRouter, .local: nil
+        case .xai, .openRouter, .local: nil
         }
     }
 
@@ -72,6 +75,7 @@ public enum AssistantProvider: String, CaseIterable, Identifiable, Sendable {
         case .claude: AIKeys.consoleURL(for: .anthropic)
         case .openAI: AIKeys.consoleURL(for: .openAI)
         case .gemini: URL(string: "https://aistudio.google.com/apikey")
+        case .xai: URL(string: "https://console.x.ai")
         case .openRouter: URL(string: "https://openrouter.ai/settings/keys")
         case .local: nil
         }
@@ -83,7 +87,7 @@ public enum AssistantProvider: String, CaseIterable, Identifiable, Sendable {
     var dialect: ChatTransport.Dialect {
         switch self {
         case .claude: .anthropic
-        case .openAI: .responses
+        case .openAI, .xai: .responses
         case .gemini, .openRouter, .local: .completions
         }
     }
@@ -97,6 +101,7 @@ public enum AssistantProvider: String, CaseIterable, Identifiable, Sendable {
         case .claude: URL(string: "https://api.anthropic.com/v1")
         case .openAI: URL(string: "https://api.openai.com/v1")
         case .gemini: URL(string: "https://generativelanguage.googleapis.com/v1beta/openai")
+        case .xai: URL(string: "https://api.x.ai/v1")
         case .openRouter: ModelCatalog.openRouterURL
         case .local: AssistantSettings.localURL(defaults)
         }
@@ -115,6 +120,8 @@ public enum AssistantProvider: String, CaseIterable, Identifiable, Sendable {
             sendsFast: model.provider == .openAI || model.provider == .claude, dialect: model.provider.dialect
         )
         if model.provider == .openRouter { config.follow(AssistantSettings.openRouterModel(model.rawValue)) }
+        config.sendsInstructionsInInput = model.provider == .xai
+        if model.provider == .xai { config.efforts = Self.xaiEfforts(for: model.rawValue) }
         return ChatTransport(config)
     }
 
@@ -162,10 +169,11 @@ public enum AssistantProvider: String, CaseIterable, Identifiable, Sendable {
             return CodexTransport()
         case .gemini where AssistantSettings.usesAccount(.gemini, defaults):
             return AntigravityTransport()
-        case .openAI, .gemini, .openRouter, .local:
+        case .openAI, .gemini, .xai, .openRouter, .local:
             var problem: String?
             if provider != .local, key == nil {
-                problem = "Add \(provider == .openAI ? "an" : "a") \(provider.name) API key in Settings (Command-comma), then send your message again."
+                let article = provider == .openAI || provider == .xai ? "an" : "a"
+                problem = "Add \(article) \(provider.name) API key in Settings (Command-comma), then send your message again."
             }
             let base = provider.baseURL(defaults: defaults)
             if base == nil { problem = "The local server's address in Settings (Command-comma) is not one that can be reached." }
@@ -178,10 +186,20 @@ public enum AssistantProvider: String, CaseIterable, Identifiable, Sendable {
                 sendsEffort: provider != .local, sendsFast: provider == .openAI, dialect: provider.dialect
             )
             if provider == .openRouter { config.follow(AssistantSettings.openRouterModel(model.rawValue, defaults)) }
+            config.sendsInstructionsInInput = provider == .xai
+            if provider == .xai { config.efforts = Self.xaiEfforts(for: model.rawValue) }
             let transport = ChatTransport(config, problem: problem)
             transport.currentKey = keyFor
             return transport
         }
+    }
+
+    static func xaiEfforts(for modelID: String) -> [String]? {
+        let id = modelID.lowercased()
+        if id.hasPrefix("grok-4.7") || id.hasPrefix("grok-4.6") { return ["low", "medium", "high", "xhigh"] }
+        if id.hasPrefix("grok-4.5") { return ["low", "medium", "high"] }
+        if id.hasPrefix("grok-4.3") { return ["low", "medium"] }
+        return nil
     }
 }
 
@@ -288,7 +306,7 @@ enum AssistantSettings {
         case .claude: !claudeUsesKey(defaults)
         case .openAI: defaults.bool(forKey: openAIUsesAccountKey)
         case .gemini: defaults.bool(forKey: geminiUsesAccountKey)
-        case .openRouter, .local: false
+        case .xai, .openRouter, .local: false
         }
     }
 
@@ -384,7 +402,7 @@ enum AssistantSettings {
             return model
         case .openAI, .gemini:
             if usesAccount(model.provider, defaults), accountModels(model.provider, defaults).isEmpty { return model }
-        case .openRouter, .local:
+        case .xai, .openRouter, .local:
             break
         }
         let offered = AssistantSession.Model.models(for: model.provider, defaults: defaults)
@@ -432,6 +450,7 @@ extension AssistantSession {
         public static let openAI: [Model] = AIRequest.openAITextModels.map { Model(.openAI, $0) }
         public static let gemini: [Model] = ["gemini-4-argon", "gemini-3.8-flash", "gemini-3.1-flash-lite"]
             .map { Model(.gemini, $0) }
+        public static let xai: [Model] = ["grok-4.7", "grok-4.6", "grok-4.5", "grok-4.3"].map { Model(.xai, $0) }
 
         /// What the menu lists for a provider. A local server's are the ones it last listed.
         static func models(for provider: AssistantProvider, defaults: UserDefaults = .standard) -> [Model] {
@@ -443,6 +462,8 @@ extension AssistantSession {
                 let listed = AssistantSettings.usesAccount(provider, defaults) ? AssistantSettings.accountModels(provider, defaults) : []
                 if !listed.isEmpty { return listed.map { Model(provider, $0) } }
                 return provider == .openAI ? openAI : gemini
+            case .xai:
+                return xai
             case .openRouter:
                 return AssistantSettings.openRouterModels(defaults).map { Model(.openRouter, $0.id) }
             case .local:
@@ -464,7 +485,7 @@ extension AssistantSession {
         }
 
         /// A model as the command line names it: `fable`, `opus`, `sonnet` or `haiku` for
-        /// Claude's, and `openai:<id>`, `gemini:<id>`, `openrouter:<id>` or `local:<id>` for anyone else's.
+        /// Claude's, and `openai:<id>`, `gemini:<id>`, `xai:<id>`, `openrouter:<id>` or `local:<id>` for anyone else's.
         public init?(named name: String) {
             if let colon = name.firstIndex(of: ":") {
                 let id = String(name[name.index(after: colon)...])
@@ -475,6 +496,7 @@ extension AssistantSession {
                     self = match
                 case "openai": self = Model(.openAI, id)
                 case "gemini", "google": self = Model(.gemini, id)
+                case "xai", "grok": self = Model(.xai, id)
                 case "openrouter": self = Model(.openRouter, id)
                 case "local": self = Model(.local, id)
                 default: return nil

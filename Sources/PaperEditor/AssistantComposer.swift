@@ -496,7 +496,7 @@ struct AssistantComposer: View {
     /// those that answer on a key, when they have none. On an account (Codex, Antigravity) its
     /// models are listed as usual.
     static func needsKey(_ provider: AssistantProvider, usesAccount: Bool, hasKey: Bool) -> Bool {
-        guard [.openAI, .gemini, .openRouter].contains(provider) else { return false }
+        guard [.openAI, .gemini, .xai, .openRouter].contains(provider) else { return false }
         if provider.hasAccountSignIn, usesAccount { return false }
         return !hasKey
     }

@@ -71,12 +71,14 @@ func papertoolTransport(for model: AssistantSession.Model, arguments: [String]) 
     let key: String? = switch model.provider {
     case .openAI: environment["OPENAI_API_KEY"]
     case .gemini: environment["GEMINI_API_KEY"]
+    case .xai: environment["XAI_API_KEY"]
     case .openRouter: environment["OPENROUTER_API_KEY"]
     default: environment["LOCAL_API_KEY"]
     }
     if model.provider != .local, key == nil {
         let variable = switch model.provider {
         case .openAI: "OPENAI_API_KEY"
+        case .xai: "XAI_API_KEY"
         case .openRouter: "OPENROUTER_API_KEY"
         default: "GEMINI_API_KEY"
         }
@@ -197,7 +199,7 @@ guard let command = arguments.first else {
       papertool record <document> <out.mov> [--tap x,y] [--seconds t] [--no-touches]
       papertool record <document> out.mov --replay '<steps as JSON>'
       papertool editor <document> out.png --assistant "<request>" [--chat "<earlier chat>"] [--attach picture-or-video,…] [--queue "<request>"] [--agents]
-      papertool assistant <document> "<request>" [--out result.tango] [--model fable|opus|sonnet|haiku|openai:<id>|gemini:<id>|openrouter:<id>|local:<id>] [--account] [--effort low|medium|high|xhigh|max] [--fast] [--agents] [--variations n] [--attach picture-or-video,…] [--log folder]
+      papertool assistant <document> "<request>" [--out result.tango] [--model fable|opus|sonnet|haiku|openai:<id>|gemini:<id>|xai:<id>|openrouter:<id>|local:<id>] [--account] [--effort low|medium|high|xhigh|max] [--fast] [--agents] [--variations n] [--attach picture-or-video,…] [--log folder]
       papertool editor <document> <out.png> [--width w] [--height h] [--appearance light|dark] [--select-layer name] [--select-patch name] [--canvas] [--agent-mode] [--agent-pane canvas|patches|inspector] [--agent-sidebar viewer|inspector|views] [--viewer-docked|--viewer-floating] [--shader-code] [--quick-prompt] [--tools tools.png]
       papertool preview --list
       papertool preview <out-dir> [scene…] [--appearance dark|light|both] [--scale 1|2] [--files path1,path2,…]
