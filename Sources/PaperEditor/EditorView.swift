@@ -293,6 +293,9 @@ public struct EditorView: View {
         .sheet(item: $extensionReview) { review in
             ExtensionReviewSheet(review: review, extensions: extensions)
         }
+        .sheet(isPresented: $store.showsShareSheet) {
+            ShareSheetView(store: store, name: documentName)
+        }
         // Installing, updating or switching off an extension reaches every open document.
         .onAppear { useInstalledExtensions() }
         .onChange(of: extensions.revision) { useInstalledExtensions() }
@@ -400,6 +403,12 @@ public struct EditorView: View {
                 }
                 .help("Restart the prototype in the Viewer (Command-R)")
                 DeviceLinkButton(link: .shared)
+                Button {
+                    store.showsShareSheet = true
+                } label: {
+                    Label("Share", systemImage: "square.and.arrow.up")
+                }
+                .help("Share the prototype as a web page that runs in any browser (Option-Command-S)")
             }
             ToolbarItem(placement: .primaryAction) {
                 Picker("View Mode", selection: Binding(
@@ -867,6 +876,11 @@ struct EditorCommands: Commands {
                 .keyboardShortcut("n", modifiers: [.command, .shift])
         }
         CommandGroup(after: .saveItem) {
+            Divider()
+            Button("Share…") { store?.showsShareSheet = true }
+                .keyboardShortcut("s", modifiers: [.command, .option])
+                .disabled(store == nil)
+                .help("The prototype as one web page that runs in any browser")
             Divider()
             Button("Mark as Starting Point") { store?.markBaseline() }
                 .disabled(store == nil)

@@ -107,6 +107,17 @@ notarize() {
   fi
 }
 
+# File > Share… inlines the web player, a resource of PaperEditor that is build output and
+# not in git (Sources/PaperEditor/WebPlayer/README.md): built here, so no release ships without it.
+step "Building the web player"
+"$ROOT/scripts/build-web.sh"
+for file in player.js engine.wasm qr.js; do
+  if [[ ! -s "$ROOT/Sources/PaperEditor/WebPlayer/$file" ]]; then
+    echo "The web player's $file is missing after scripts/build-web.sh." >&2
+    exit 1
+  fi
+done
+
 step "Generating the project"
 xcodegen generate --quiet
 
@@ -118,6 +129,11 @@ xcodebuild archive \
   -derivedDataPath "$OUT/DerivedData" \
   MARKETING_VERSION="$VERSION" CURRENT_PROJECT_VERSION="$BUILD_NUMBER" \
   -quiet "${SIGN_ARGS[@]}"
+
+if [[ -z "$(find "$ARCHIVE/Products/Applications/Tango.app" -path '*WebPlayer/engine.wasm' -print -quit)" ]]; then
+  echo "The archived app has no web player (TangoKit_PaperEditor.bundle/…/WebPlayer/engine.wasm)." >&2
+  exit 1
+fi
 
 mkdir -p "$OUT/export"
 if [[ -n "${UNSIGNED:-}" ]]; then

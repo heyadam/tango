@@ -196,6 +196,7 @@ guard let command = arguments.first else {
       papertool viewer <document> <out.png> [--tap x,y] [--seconds t]
       papertool frames <document> <out-dir> [--tap x,y] [--seconds t] [--every n]   (the web player's frames, one a tick, with assets, manifest.json and the Mac's stills)
       papertool record <document> <out.mov> [--tap x,y] [--seconds t] [--no-touches]
+      papertool share <document> <out.html> [--title "…"] [--note "…"] [--no-prototype]   (the prototype as one web page that runs in any browser, as File > Share… writes it)
       papertool record <document> out.mov --replay '<steps as JSON>'
       papertool editor <document> out.png --assistant "<request>" [--chat "<earlier chat>"] [--attach picture-or-video,…] [--queue "<request>"] [--agents]
       papertool assistant <document> "<request>" [--out result.tango] [--model fable|opus|sonnet|haiku|openai:<id>|gemini:<id>|openrouter:<id>|local:<id>] [--account] [--effort low|medium|high|xhigh|max] [--fast] [--agents] [--variations n] [--attach picture-or-video,…] [--log folder]
@@ -465,6 +466,43 @@ case "arrange":
         do { try store.package.write(to: URL(fileURLWithPath: arguments[2])) } catch { fail("Could not write \(arguments[2]): \(error)") }
         print("Wrote \(arguments[2])")
     }
+
+case "share":
+    // The page File > Share… writes (docs/web-player.md): the prototype running in any
+    // browser, the engine and player inline. Needs the web player built (scripts/build-web.sh).
+    guard arguments.count >= 3 else { fail("share needs a document and an output path") }
+    _ = NSApplication.shared
+    let package = loadDocument(arguments[1])
+    let out = URL(fileURLWithPath: arguments[2])
+    let title = option("--title", in: arguments)
+        ?? Gallery.item(arguments[1])?.title
+        ?? (arguments[1] == "empty" ? "Prototype" : URL(fileURLWithPath: arguments[1]).deletingPathExtension().lastPathComponent)
+    let options = ShareBundle.Options(
+        title: title, note: option("--note", in: arguments) ?? "", includesPrototype: !arguments.contains("--no-prototype")
+    )
+    Task { @MainActor in
+        do {
+            let runtime = try WebRuntime.bundled()
+            let started = Date()
+            let bundle = try await ShareBundle.make(
+                package: package, registry: installedExtensions.registry(carrying: package.carried), options: options,
+                progress: { print($0) }
+            )
+            let page = try SharePage.html(bundle, runtime: runtime)
+            try page.write(to: out)
+            func megabytes(_ count: Int) -> String { String(format: "%.2f MB", Double(count) / 1_048_576) }
+            let assets = bundle.assets.values.reduce(0) { $0 + $1.data.count }
+            print("Wrote \(out.path): \(megabytes(page.count)) in \(String(format: "%.1f", Date().timeIntervalSince(started))) s")
+            print("  engine \(megabytes(runtime.engineBlock.utf8.count)) (gzip, base64), player \(megabytes(runtime.player.utf8.count)), bundle \(megabytes(try bundle.json().count))")
+            print("  assets \(bundle.assets.count) (\(megabytes(assets)) before base64), shaders \(bundle.shaders.count) (\(bundle.shaderProblems.count) views with problems), symbols \(bundle.symbols.count), prototype \(bundle.prototype.map { megabytes($0.count) } ?? "left out")")
+            for (name, text) in bundle.catalogs.sorted(by: { $0.key < $1.key }) { print("  catalog \(name): \(megabytes(text.utf8.count))") }
+            for note in bundle.unsupported { print("  note: \(note)") }
+            exit(0)
+        } catch {
+            fail("Could not share \(arguments[1]): \(error.localizedDescription)\((error as? LocalizedError)?.recoverySuggestion.map { " " + $0 } ?? "")")
+        }
+    }
+    RunLoop.main.run()
 
 case "json":
     guard arguments.count >= 2 else { fail("json needs a document") }

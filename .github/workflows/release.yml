@@ -54,6 +54,25 @@ jobs:
       - name: Install XcodeGen
         run: brew install xcodegen
 
+      # The web player File > Share… inlines (scripts/build-web.sh, which release.sh runs):
+      # Node for the player, and the swift.org toolchain with its WebAssembly SDK for the engine.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: Web/player/package-lock.json
+
+      - name: Cache the WebAssembly toolchain
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.swiftly
+            ~/Library/org.swift.swiftpm/swift-sdks
+          key: web-toolchain-${{ runner.os }}-${{ hashFiles('scripts/web-toolchain.sh') }}
+
+      - name: WebAssembly toolchain
+        run: scripts/web-toolchain.sh
+
       - name: Put the Developer ID certificate in a keychain of its own
         env:
           CERT_P12: ${{ secrets.DEVELOPER_ID_CERT_P12 }}
