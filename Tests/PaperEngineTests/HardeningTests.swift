@@ -60,6 +60,22 @@ import PaperModel
         _ = try JSONEncoder().encode(document)
     }
 
+    @Test func patchesPlacedAtTheLimitsOfTheGridCanBeSaved() throws {
+        for edge in [Double.nan, .infinity, -.infinity] {
+            #expect(PatchGrid.snap(edge) == 0 && PatchGrid.snapUp(edge) == 0)
+        }
+        for edge in [Double.greatestFiniteMagnitude, -.greatestFiniteMagnitude] {
+            #expect(PatchGrid.snap(edge) == edge && PatchGrid.snapUp(edge) == edge)
+            let patch = PatchNode(kind: "add", position: Point2(x: edge, y: -edge))
+            var screen = Layer.new(.screen)
+            screen.children = [Layer.new(.view)]
+            let document = Document(screen: screen, graph: Graph(nodes: [patch]))
+            #expect(document.graph.nodes.count == 3)
+            let encoded = try JSONEncoder().encode(document)
+            #expect(try JSONDecoder().decode(Document.self, from: encoded) == document)
+        }
+    }
+
     @Test func aContainersOnePaddingIsSplitAsReadingAFileWould() throws {
         var screen = Layer(name: "Screen", kind: .screen)
         screen.children = [Layer(name: "Stack", kind: .view, properties: [.layout: .text("Stack"), .padding: .number(12)]),
