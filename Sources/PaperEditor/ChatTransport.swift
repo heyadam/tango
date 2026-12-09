@@ -39,6 +39,19 @@ public final class ChatTransport: AssistantTransport {
         /// The thinking levels the model takes, when it said (OpenRouter's `supported_efforts`).
         /// Nil caps them at high, as OpenAI's and Gemini's compatible APIs do.
         public var efforts: [String]?
+        /// Whether the Anthropic dialect sends the key as `Authorization: Bearer`, as gateways
+        /// that speak Messages for other models do (OpenCode Go), and not as Anthropic's `x-api-key`.
+        public var sendsKeyAsBearer = false
+        /// Whether the Anthropic dialect asks for Claude's own extras: a fallback model when the
+        /// one asked for is busy, and the beta header that turns it on. Another model behind
+        /// the same API is not sent them.
+        public var asksClaudeFallbacks = true
+        /// Headers sent with every request besides those of the dialect, such as a client's own
+        /// user agent and a conversation's id (OpenCode Go asks for both).
+        public var headers: [String: String] = [:]
+        /// The words for a failed answer that this server says in its own way, from its status
+        /// and body; nil leaves them to `AIService.problem`. An answer it explains is not retried.
+        public var explain: ((Int, String) -> String?)?
 
         public init(
             name: String, base: URL, key: String?, model: String, sendsPictures: Bool = true, sendsEffort: Bool = true,
@@ -236,7 +249,7 @@ public final class ChatTransport: AssistantTransport {
                 guard status == 200 else {
                     var body = ""
                     for try await line in stream { body += line + "\n" }
-                    failure = AIService.problem(status: status, body: Data(body.utf8), name: config.name)
+                    failure = config.explain?(status, body) ?? AIService.problem(status: status, body: Data(body.utf8), name: config.name)
                     break
                 }
                 // An answer of 200 that is not a stream of events (a proxy's page, plain JSON)
@@ -349,8 +362,17 @@ public final class ChatTransport: AssistantTransport {
                 let (status, stream) = try await lines(request)
                 if Self.retryableStatuses.contains(status), attempt < Self.maxRetries {
                     // Drain error stream before retrying.
-                    do { for try await _ in stream {} } catch {}
+                    var lines: [String] = []
+                    do { for try await line in stream { lines.append(line) } } catch {}
                     try Task.checkCancellation()
+                    // A server that says why in words of its own (an allowance used up) is not
+                    // asked again: the same answer would come back.
+                    if let explain = config.explain, explain(status, lines.map { $0 + "\n" }.joined()) != nil {
+                        return (status, AsyncThrowingStream { continuation in
+                            for line in lines { continuation.yield(line) }
+                            continuation.finish()
+                        })
+                    }
                     let delay = min(0.5 * pow(2.0, Double(attempt)), 8.0) + Double.random(in: 0...0.25)
                     attempt += 1
                     try await sleep(delay)
@@ -566,9 +588,11 @@ enum ChatRequest {
             }
             body["messages"] = withAnthropicCacheBreakpoint(outgoingMessages)
             if config.sendsEffort, let effort, !effort.isEmpty {
-                body["output_config"] = ["effort": effort]
+                // A model that named its levels gets the nearest it takes; Claude takes them all.
+                let taken = config.efforts == nil ? effort : reasoning(effort, supported: config.efforts)
+                if let taken { body["output_config"] = ["effort": taken] }
             }
-            if !config.model.contains("haiku") {
+            if config.asksClaudeFallbacks, !config.model.contains("haiku") {
                 body["fallbacks"] = "default"
             }
             if config.sendsFast, fast {
@@ -581,21 +605,29 @@ enum ChatRequest {
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue("text/event-stream", forHTTPHeaderField: "Accept")
         if config.dialect == .anthropic {
-            if let key = config.key, !key.isEmpty { request.setValue(key, forHTTPHeaderField: "x-api-key") }
+            if let key = config.key, !key.isEmpty {
+                if config.sendsKeyAsBearer {
+                    request.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization")
+                } else {
+                    request.setValue(key, forHTTPHeaderField: "x-api-key")
+                }
+            }
             request.setValue(AIService.anthropicVersion, forHTTPHeaderField: "anthropic-version")
-            if !config.model.contains("haiku") {
+            if config.asksClaudeFallbacks, !config.model.contains("haiku") {
                 request.setValue(AIService.fallbackBeta, forHTTPHeaderField: "anthropic-beta")
             }
         } else if let key = config.key, !key.isEmpty {
             request.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization")
         }
+        for (field, value) in config.headers { request.setValue(value, forHTTPHeaderField: field) }
         request.httpBody = try? JSONSerialization.data(withJSONObject: body, options: [.sortedKeys])
         return PrototypeNetwork.guarded(request)
     }
 
-    static func models(base: URL, key: String?) -> URLRequest {
+    static func models(base: URL, key: String?, headers: [String: String] = [:]) -> URLRequest {
         var request = URLRequest(url: base.appendingPathComponent("models"), timeoutInterval: 15)
         if let key, !key.isEmpty { request.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization") }
+        for (field, value) in headers { request.setValue(value, forHTTPHeaderField: field) }
         return PrototypeNetwork.guarded(request)
     }
 
