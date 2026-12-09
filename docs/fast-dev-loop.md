@@ -72,7 +72,7 @@ Every run boots `NSApplication.shared` once, installs offline stubs (`DeviceLink
 - `--surface <editor|welcome|gallery|settings-general|settings-ai|settings-agents|extensions>`
 - `--doc <gallery-id|empty|path.tango>`
 - `--agent-mode`, `--canvas`, `--agent-pane <canvas|patches|inspector>`, `--agent-sidebar <viewer|inspector|views>`
-- `--viewer-docked`, `--viewer-floating`, `--select-layer <name>`, `--select-patch <name>`, `--shader-code`, `--quick-prompt`
+- `--viewer-docked`, `--viewer-floating`, `--select-layer <name>`, `--select-patch <name>`, `--shader-code`, `--quick-prompt`, `--fit-graph`
 - `--assistant <text>`, `--chat <text>`, `--attach <csv>`, `--agents`, `--apply`, `--question`, `--queue <text>`
 - `--appearance <dark|light>`, `--width <w>`, `--height <h>`
 
