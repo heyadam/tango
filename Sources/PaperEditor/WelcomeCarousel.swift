@@ -169,6 +169,12 @@ struct WelcomeGalleryCarousel: View {
     @State private var scrollSnapTask: Task<Void, Never>?
     @State private var lastInteraction = Date.distantPast
 
+    /// What restarts the auto-advance loop: a new set of cards, or pausing and resuming.
+    private struct AutoAdvance: Equatable {
+        let items: [GalleryItem.ID]
+        let paused: Bool
+    }
+
     private let cardHeight: CGFloat = 276
     private var cardWidth: CGFloat { cardHeight * (390.0 / 844.0) }
 
@@ -271,13 +277,16 @@ struct WelcomeGalleryCarousel: View {
             }
         }
         // Gentle infinite auto-advance when idle, paused immediately on hover, drag, or typing.
-        .task(id: items.map(\.id)) {
+        // `autoAdvancePaused` is part of the task's id: the closure keeps the view value it
+        // started with, so reading the flag inside the loop would see a stale `false` and
+        // advance while the person types (taking focus from the prompt). Pausing cancels it.
+        .task(id: AutoAdvance(items: items.map(\.id), paused: autoAdvancePaused)) {
+            guard !autoAdvancePaused else { return }
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(4.8))
                 guard !Task.isCancelled else { break }
                 let recentlyInteracted = Date().timeIntervalSince(lastInteraction) < 4.0
                 guard items.count > 1,
-                      !autoAdvancePaused,
                       !isHoveringCarousel,
                       dragStartPosition == nil,
                       !recentlyInteracted
