@@ -75,11 +75,87 @@ private func snapshot(revision: Int, assets: [String: Data] = [:], restartToken:
                           assets: ["a.png": "h1"], extensions: ["x": ["extension.json": "h2"]])),
             .need(["h1"]), .blob(hash: "h1"), .applied(prototype: "p", revision: 7),
             .refused(prototype: "p", revision: 7, reason: "Too new"), .status(.init(prototype: "p", screen: nil)), .close(prototype: "p"),
+            .hello(.init(kinds: "k", name: "Mac", features: [LinkMessage.Feature.design])),
+            .design(.init(id: 4, kind: .send, prototype: "p", text: "Make it blue")),
+            .design(.init(id: 5, kind: .answer, prototype: "p", question: "q", answers: ["Blue"])),
+            .designAck(request: 4, problem: nil), .designAck(request: 5, problem: "Already answered"),
+            .chat(.init(
+                prototype: "p", chat: "c", title: "Blue card",
+                entries: [.init(id: "1", kind: .user, text: "Make it blue"), .init(id: "2", kind: .action, text: "Set fill", symbol: "paintbrush")],
+                isWorking: true, status: "Thinking…", queued: ["And rounder"],
+                question: .init(id: "q", items: [.init(question: "Which blue?", header: "Blue", options: [.init(label: "Sky", detail: "Light")])]),
+                undo: "2", dropped: 3
+            )),
         ]
         for message in messages {
             let bytes = try LinkFrame(message, payload: Data([1, 2, 3])).encoded()
             #expect(LinkFrame.parse(bytes) == .frame(LinkFrame(message, payload: Data([1, 2, 3])), length: bytes.count))
         }
+    }
+
+    // MARK: Features
+
+    @Test func aHelloFromBeforeFeaturesOffersNone() throws {
+        let old = Data(#"{"hello":{"_0":{"link":2,"documentVersion":5,"kinds":"k","name":"Old","width":0,"height":0}}}"#.utf8)
+        guard case let .hello(hello) = try JSONDecoder().decode(LinkMessage.self, from: old) else { Issue.record("not a hello"); return }
+        #expect(hello.features == nil)
+        #expect(!hello.offers(LinkMessage.Feature.design))
+        // And one made now reads the same to an app that knows no features: it is that
+        // hello with one more key, which a decoder that does not ask for it never sees.
+        let new = try JSONEncoder().encode(LinkMessage.hello(.init(kinds: "k", name: "New", features: [LinkMessage.Feature.design])))
+        struct OldHello: Decodable { var link: Int; var documentVersion: Int; var kinds: String; var name: String; var width: Double; var height: Double }
+        struct OldMessage: Decodable { var hello: [String: OldHello] }
+        #expect(try JSONDecoder().decode(OldMessage.self, from: new).hello["_0"]?.name == "New")
+    }
+
+    @Test func aKindOfRequestNotKnownHereStillReads() throws {
+        let header = Data(#"{"design":{"_0":{"id":1,"kind":"teleport","prototype":"p"}}}"#.utf8)
+        let bytes = Data("TNGO".utf8) + Data([0, 0, 0, UInt8(header.count)]) + header + Data([0, 0, 0, 0])
+        guard case let .frame(frame, _) = LinkFrame.parse(bytes), case let .design(request) = frame.message else {
+            Issue.record("the frame was refused")
+            return
+        }
+        #expect(request.kind.rawValue == "teleport")
+        // So does a kind of entry in a chat.
+        let chat = Data(#"{"chat":{"_0":{"prototype":"p","chat":"c","title":"","entries":[{"id":"1","kind":"hologram","text":"?"}],"isWorking":false,"status":"","queued":[],"dropped":0}}}"#.utf8)
+        guard case let .chat(read) = try JSONDecoder().decode(LinkMessage.self, from: chat) else { Issue.record("not a chat"); return }
+        #expect(read.entries.first?.kind.rawValue == "hologram")
+    }
+
+    @Test func aRequestHasWhatItsKindNeeds() {
+        #expect(DesignRequest(id: 1, kind: .send, prototype: "p", text: "Hi").isWellFormed)
+        #expect(!DesignRequest(id: 1, kind: .send, prototype: "p", text: "  ").isWellFormed)
+        #expect(!DesignRequest(id: 1, kind: .send, text: "Hi").isWellFormed)
+        #expect(DesignRequest(id: 1, kind: .newPrototype, text: "A timer").isWellFormed)
+        #expect(!DesignRequest(id: 1, kind: .newPrototype).isWellFormed)
+        #expect(DesignRequest(id: 1, kind: .stop, prototype: "p").isWellFormed)
+        #expect(!DesignRequest(id: 1, kind: .undo, prototype: "p").isWellFormed)
+        #expect(DesignRequest(id: 1, kind: .answer, prototype: "p", question: "q", answers: []).isWellFormed)
+        #expect(!DesignRequest(id: 1, kind: .answer, prototype: "p", question: "q").isWellFormed)
+        // Nothing longer than a person would send.
+        #expect(!DesignRequest(id: 1, kind: .send, prototype: "p", text: String(repeating: "a", count: DesignRequest.longestText + 1)).isWellFormed)
+        #expect(!DesignRequest(id: 1, kind: .answer, prototype: "p", question: "q", answers: Array(repeating: "a", count: 9)).isWellFormed)
+        #expect(!DesignRequest(id: -1, kind: .stop, prototype: "p").isWellFormed)
+    }
+
+    @Test func aLongChatIsCutToFitAFrameAndKeepsItsEnd() throws {
+        let entries = (0..<500).map { DesignChat.Entry(id: "\($0)", kind: .assistant, text: String(repeating: "word ", count: 400) + "\($0)") }
+        let chat = DesignChat(prototype: "p", chat: "c", entries: entries, queued: Array(repeating: "later", count: 50))
+        let fitted = chat.fitted()
+        #expect(try JSONEncoder().encode(fitted).count <= DesignChat.budget)
+        #expect(fitted.entries.last == entries.last)
+        #expect(fitted.dropped == 500 - fitted.entries.count)
+        #expect(fitted.dropped > 0)
+        #expect(fitted.queued.count == 20)
+        // It goes in a frame.
+        _ = try LinkFrame(.chat(fitted)).encoded()
+        // One entry longer than all that is allowed keeps its end.
+        let one = DesignChat(prototype: "p", chat: "c", entries: [.init(id: "1", kind: .assistant, text: String(repeating: "a", count: 1 << 20) + "end")]).fitted()
+        #expect(try JSONEncoder().encode(one).count <= DesignChat.budget)
+        #expect(one.entries.first?.text.hasSuffix("end") == true)
+        // A short one is left as it is.
+        let short = DesignChat(prototype: "p", chat: "c", entries: [.init(id: "1", kind: .user, text: "Hi")])
+        #expect(short.fitted() == short)
     }
 
     @Test func coalescedMultiFrameBufferParsesWithoutPerFrameCompaction() throws {

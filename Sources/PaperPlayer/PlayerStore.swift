@@ -251,7 +251,7 @@ public final class PlayerStore {
             if live?.id == prototype { live = nil }
         case let .recenterMotion(prototype):
             if live?.id == prototype { live?.host.onRecenterMotion?() }
-        case .need, .applied, .refused, .status, .motion, .input:
+        case .need, .applied, .refused, .status, .motion, .input, .design, .designAck, .chat:
             // Only a phone says these.
             break
         }

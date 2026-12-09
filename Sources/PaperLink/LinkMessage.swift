@@ -34,6 +34,23 @@ public enum LinkMessage: Codable, Equatable, Sendable {
     /// From the Mac: count the tilt of this prototype from how the phone is held now, as
     /// when it began (the person holds it another way).
     case recenterMotion(prototype: String)
+    /// From the phone: something for the Mac's assistant (`LinkDesign.swift`). The payload
+    /// is a picture sent with it, if any. Only between sides that both offer `Feature.design`.
+    case design(DesignRequest)
+    /// From the Mac: what became of the request the phone counted `request`; `problem` is
+    /// why it was not done, in words for the person.
+    case designAck(request: Int, problem: String?)
+    /// From the Mac: the assistant's chat for the prototype it sends, as it is now.
+    case chat(DesignChat)
+
+    /// What a side may say beyond the messages of its `version`, named in its hello. A
+    /// message that belongs to one is sent only to a side that named it: a side that does
+    /// not know a message drops the connection on reading it, so nothing new may reach it.
+    /// This is how the link grows without the two apps having to be updated together.
+    public enum Feature {
+        /// Designing from the phone: `design`, `designAck` and `chat`.
+        public static let design = "design"
+    }
 
     public struct Hello: Codable, Equatable, Sendable {
         /// The version of this protocol. Sides that differ do not talk.
@@ -48,14 +65,25 @@ public enum LinkMessage: Codable, Equatable, Sendable {
         /// The phone's screen in points; zero from the Mac.
         public var width: Double
         public var height: Double
+        /// The `Feature`s this side offers; nil from an app made before there were any.
+        public var features: [String]?
 
-        public init(link: Int = LinkMessage.version, documentVersion: Int = Document.currentVersion, kinds: String, name: String, width: Double = 0, height: Double = 0) {
+        public init(
+            link: Int = LinkMessage.version, documentVersion: Int = Document.currentVersion, kinds: String, name: String,
+            width: Double = 0, height: Double = 0, features: [String]? = nil
+        ) {
             self.link = link
             self.documentVersion = documentVersion
             self.kinds = kinds
             self.name = name
             self.width = width
             self.height = height
+            self.features = features
+        }
+
+        /// Whether this side said it offers `feature`.
+        public func offers(_ feature: String) -> Bool {
+            features?.contains(feature) ?? false
         }
     }
 
@@ -192,6 +220,7 @@ public enum LinkMessage: Codable, Equatable, Sendable {
     }
 
     /// 2 added `motion`, `input` and `recenterMotion`, which a side that knows only 1 cannot read.
+    /// What came after (`design`, `designAck`, `chat`) is a `Feature`, which needs no new version.
     public static let version = 2
 }
 

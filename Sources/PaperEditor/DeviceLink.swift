@@ -281,7 +281,7 @@ public final class DeviceLink {
                   let screen = PhoneInputs.screen(input),
                   let event = phoneInputs.receive(input, from: id) else { break }
             handler(event, screen)
-        case .status, .update, .blob, .close, .recenterMotion:
+        case .status, .update, .blob, .close, .recenterMotion, .design, .designAck, .chat:
             break
         }
     }
