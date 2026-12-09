@@ -1,0 +1,233 @@
+import Foundation
+import PaperHost
+import PaperModel
+
+/// OpenCode Go on an API key: the models its gateway lists, and a `ChatTransport` line to
+/// each at the address and in the dialect it is spoken to in. Go is several APIs behind one
+/// key, so which one a model answers over comes from the catalog, not from the provider.
+/// The ids are Go's own (`kimi-k3`, `gpt-6-luna`, `claude-haiku-5-5`), never `opencode-go/…`.
+enum GoCatalog {
+    /// The catalog last fetched, as JSON (`[CatalogModel]`), in the defaults.
+    static let catalogKey = "assistantOpenCodeGoCatalog"
+    /// The name a chat's errors give.
+    static let name = "OpenCode Go"
+    /// Where Go lists its models. It needs no key.
+    static let modelsBase = URL(string: "https://opencode.ai/inference/go/v1")!
+    /// Where the OpenAI APIs are, Chat Completions and Responses both.
+    static let openAIBase = URL(string: "https://opencode.ai/inference/go/openai/v1")!
+    /// Where the Anthropic Messages API is.
+    static let anthropicBase = URL(string: "https://opencode.ai/inference/go/anthropic/v1")!
+
+    /// Go's words for its APIs (`api` in the models list), and which of them `ChatTransport` speaks.
+    enum API {
+        static let completions = "chat-completions"
+        static let responses = "responses"
+        static let messages = "messages"
+        /// Those spoken natively, the most fitting first when a model offers several.
+        static let spoken = [completions, responses, messages]
+    }
+
+    /// Whether the gateway answers a model over an API other than its own. Go's docs say every
+    /// text model also works through the other APIs, which Console translates; a model whose
+    /// own API is one `ChatTransport` does not speak (Gemini's `generate-content`) is then
+    /// asked over Chat Completions. Not yet seen on a real key.
+    static let translatesOtherAPIs = true
+
+    // MARK: The catalog
+
+    /// Every model the catalog lists, as last fetched.
+    static func models(_ defaults: UserDefaults = .standard) -> [CatalogModel] {
+        AssistantSettings.catalog(in: defaults.string(forKey: catalogKey) ?? "")
+    }
+
+    /// The models a key can reach (`answersOnKey`). The login reaches them all.
+    static func keyModels(_ defaults: UserDefaults = .standard) -> [CatalogModel] {
+        models(defaults).filter(answersOnKey)
+    }
+
+    static func model(_ id: String, _ defaults: UserDefaults = .standard) -> CatalogModel? {
+        models(defaults).first { $0.id == id }
+    }
+
+    /// Whether `ChatTransport` can talk to this model on a key: in its own API, or in Chat
+    /// Completions when the gateway translates.
+    static func answersOnKey(_ model: CatalogModel) -> Bool {
+        guard let api = model.api else { return true }
+        return API.spoken.contains(api) || translatesOtherAPIs
+    }
+
+    typealias Fetch = (URLRequest) async throws -> (Data, Int)
+
+    /// Fetches the catalog and keeps it in the defaults. Nil when it could not, or when the
+    /// answer listed nothing: the catalog kept from before stays.
+    @discardableResult
+    static func refresh(defaults: UserDefaults = .standard, fetch: Fetch = AIService.load) async -> [CatalogModel]? {
+        let request = ChatRequest.models(base: modelsBase, key: nil, headers: ["User-Agent": userAgent])
+        guard let (data, status) = try? await fetch(request), status == 200,
+              let models = parse(data), !models.isEmpty else { return nil }
+        defaults.set(AssistantSettings.text(of: models), forKey: catalogKey)
+        return models
+    }
+
+    /// The chat models in Go's models list, with what it says of each. Decision and embedding
+    /// models cannot hold a chat and are left out, as is anything that is not a model. Nil
+    /// when the answer is not a list of models at all.
+    static func parse(_ data: Data) -> [CatalogModel]? {
+        guard let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
+              let list = object["data"] as? [Any] else { return nil }
+        var seen = Set<String>()
+        return list.compactMap { item -> CatalogModel? in
+            guard let entry = item as? [String: Any],
+                  let id = entry["id"] as? String, !id.isEmpty,
+                  (entry["type"] as? String).map({ $0 == "chat" }) ?? true,
+                  seen.insert(id).inserted else { return nil }
+            return model(id: id, entry)
+        }
+    }
+
+    private static func model(id: String, _ entry: [String: Any]) -> CatalogModel {
+        let capabilities = entry["capabilities"] as? [String: Any]
+        let reasoning = capabilities?["reasoning"] as? [String: Any]
+        let tools = capabilities?["tools"] as? [String: Any]
+        let inputs = ((entry["modalities"] as? [String: Any])?["input"] as? [Any])?.compactMap { $0 as? String }
+        let efforts = (reasoning?["effort"] as? [Any])?.compactMap { $0 as? String }
+        let context = number((entry["limit"] as? [String: Any])?["context"])
+        let name = (entry["name"] as? String).flatMap { $0.isEmpty ? nil : $0 }
+        return CatalogModel(
+            id: id, name: name,
+            // `owned_by` is always "opencode"; the canonical id names who made it.
+            maker: (entry["canonical_id"] as? String).flatMap(CatalogModel.maker(of:)),
+            summary: (entry["description"] as? String).flatMap { $0.isEmpty ? nil : $0 },
+            contextLength: context.flatMap { $0 > 0 ? $0.whole : nil },
+            // A subscription: what a model costs is a share of the allowance, not a price.
+            tools: tools?["supported"] as? Bool,
+            vision: inputs.map { $0.contains { $0 == "image" || $0.hasPrefix("image/") } },
+            reasoning: reasoning?["supported"] as? Bool,
+            efforts: efforts.flatMap { $0.isEmpty ? nil : $0 },
+            created: number(entry["created"]).flatMap { $0 > 0 ? Date(timeIntervalSince1970: $0) : nil },
+            api: api(of: entry)
+        )
+    }
+
+    /// The API a model is asked over: the one Go recommends when it is spoken here, else the
+    /// first spoken one it offers, else its own.
+    private static func api(of entry: [String: Any]) -> String? {
+        let offered = (entry["api"] as? [String: Any]).map { Array($0.keys) } ?? []
+        let recommended = entry["recommended_api"] as? String
+        if let recommended, API.spoken.contains(recommended) { return recommended }
+        if let spoken = API.spoken.first(where: offered.contains) { return spoken }
+        return recommended ?? offered.sorted().first
+    }
+
+    private static func number(_ value: Any?) -> Double? {
+        let double = (value as? NSNumber)?.doubleValue ?? (value as? String).flatMap(Double.init)
+        return double.flatMap { $0.isFinite ? $0 : nil }
+    }
+
+    // MARK: The line
+
+    /// A line to a Go model on a key, in the dialect and at the address its API takes, with
+    /// what the catalog says of it applied. A model not in the catalog (named on the command
+    /// line) is asked over Chat Completions and assumed able. Each config is one conversation:
+    /// it carries a session id of its own, as Go asks.
+    static func config(model: String, key: String?, defaults: UserDefaults = .standard) -> ChatTransport.Config {
+        config(model: model, key: key, catalog: self.model(model, defaults))
+    }
+
+    static func config(model: String, key: String?, catalog: CatalogModel?) -> ChatTransport.Config {
+        let api = catalog?.api ?? API.completions
+        var config = ChatTransport.Config(
+            name: name, base: openAIBase, key: key, model: model,
+            dialect: api == API.responses ? .responses : api == API.messages ? .anthropic : .completions
+        )
+        if api == API.messages {
+            config.base = anthropicBase
+            config.sendsKeyAsBearer = true
+            config.asksClaudeFallbacks = false
+        }
+        config.follow(catalog)
+        config.headers = ["User-Agent": userAgent, "x-opencode-session": UUID().uuidString.lowercased()]
+        config.explain = { status, body in problem(status: status, body: body) }
+        return config
+    }
+
+    /// The client's own user agent, which Go asks for in place of an SDK's.
+    static var userAgent: String {
+        let version = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? "1"
+        return "Tango/\(version)"
+    }
+
+    // MARK: Errors
+
+    /// Go's failures in the person's words: a key it does not take, a key whose account has no
+    /// Go, and an allowance used up (with when it comes back, when the answer says). Nil for
+    /// anything else, which `AIService.problem` words.
+    static func problem(status: Int, body: String, now: Date = Date(), locale: Locale = .current, timeZone: TimeZone = .current) -> String? {
+        let object = errorObject(in: body)
+        let error = object?["error"] as? [String: Any]
+        let type = (error?["type"] as? String ?? "").lowercased()
+        let message = error?["message"] as? String ?? (object?["error"] as? String) ?? ""
+        let said = "\(type) \(message)".lowercased()
+        switch status {
+        case 401:
+            return "The OpenCode Go API key was not accepted. Check it in Settings (Command-comma), or make a new one at opencode.ai."
+        case 403:
+            if type == "entitlementerror" || said.contains("subscription") || message.isEmpty {
+                return "This API key's account has no OpenCode Go subscription. Subscribe at opencode.ai/go, then send your message again."
+            }
+            return "OpenCode Go did not take this key: \(message) A key needs an active Go subscription (opencode.ai/go)."
+        default:
+            let words = ["allowance", "quota", "usage limit", "limit reached", "limit exceeded", "rate-limited", "monthly limit", "weekly limit", "insufficient"]
+            guard status == 402 || (status >= 400 && words.contains(where: said.contains)) else { return nil }
+            let reset = resetTime(in: object, now: now).map {
+                " It comes back \($0.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened, locale: locale, timeZone: timeZone)))."
+            } ?? ""
+            return "Your OpenCode Go allowance is used up.\(reset) Until then, pick a free model, or turn on Extra Usage at opencode.ai."
+        }
+    }
+
+    /// The JSON of an error, whole or as a stream's last event.
+    private static func errorObject(in body: String) -> [String: Any]? {
+        var text = body
+        for line in body.split(separator: "\n") {
+            if let payload = EventStream.payload(String(line)) { text = String(decoding: payload, as: UTF8.self) }
+        }
+        return (try? JSONSerialization.jsonObject(with: Data(text.utf8))) as? [String: Any]
+    }
+
+    /// When the allowance comes back, from the first of the names a body might give it under:
+    /// a time (ISO 8601, or seconds since 1970) or a wait in seconds. Only a time within the
+    /// next two months is believed.
+    static func resetTime(in object: [String: Any]?, now: Date) -> Date? {
+        guard let object else { return nil }
+        let names = ["resetsAt", "resets_at", "resetAt", "reset_at", "retry_after", "retryAfter"]
+        for name in names {
+            if let value = object[name], let date = date(value, now: now) { return date }
+        }
+        for value in object.values {
+            if let inner = value as? [String: Any], let date = resetTime(in: inner, now: now) { return date }
+        }
+        return nil
+    }
+
+    private static func date(_ value: Any, now: Date) -> Date? {
+        var date: Date?
+        if let text = value as? String {
+            let fractional = Date.ISO8601FormatStyle(includingFractionalSeconds: true)
+            date = (try? fractional.parse(text)) ?? (try? Date.ISO8601FormatStyle().parse(text))
+            if date == nil, let seconds = Double(text) { date = when(seconds, now: now) }
+        } else if let number = number(value) {
+            date = when(number, now: now)
+        }
+        guard let date, date > now.addingTimeInterval(-60), date < now.addingTimeInterval(62 * 86_400) else { return nil }
+        return date
+    }
+
+    /// A number as a time: milliseconds or seconds since 1970 when it is that large, else a wait.
+    private static func when(_ number: Double, now: Date) -> Date? {
+        guard number.isFinite, number >= 0 else { return nil }
+        if number > 1e12 { return Date(timeIntervalSince1970: number / 1000) }
+        if number > 1e9 { return Date(timeIntervalSince1970: number) }
+        return now.addingTimeInterval(number)
+    }
+}
