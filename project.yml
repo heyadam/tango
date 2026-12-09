@@ -45,8 +45,8 @@ targets:
             LSTypeIsPackage: true
             LSItemContentTypes:
               - com.tango.document
-          # A shared prototype as one file (a stored zip of the package): opened as a new,
-          # untitled document, which is saved as a .tango.
+          # A shared prototype as one file (a stored zip of the package): opened, and saved
+          # only with Save As, as a .tango (PaperDocument refuses to write over the .tangoz).
           - CFBundleTypeName: tango Shared Prototype
             CFBundleTypeRole: Viewer
             LSHandlerRank: Owner

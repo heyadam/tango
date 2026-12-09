@@ -27,4 +27,26 @@ import PaperModel
             try PaperDocument.package(from: FileWrapper(regularFileWithContents: Data("nope".utf8)), contentType: .tangoPrototype)
         }
     }
+
+    /// A file larger than an archive may be is refused by the size the file says it is,
+    /// before its contents are read, as the phone's `init(archiveContentsOf:)` does.
+    @Test func aSharedPrototypeTooLargeIsRefusedBeforeItIsRead() throws {
+        let file = FileWrapper(regularFileWithContents: try Gallery.item("card")!.load().archived())
+        var attributes = file.fileAttributes
+        attributes[FileAttributeKey.type.rawValue] = FileAttributeType.typeRegular.rawValue
+        attributes[FileAttributeKey.posixPermissions.rawValue] = NSNumber(value: 0o644)
+        attributes[FileAttributeKey.size.rawValue] = NSNumber(value: DocumentPackage.mostArchiveFileSize() + 1)
+        file.fileAttributes = attributes
+        #expect(throws: DocumentPackage.ArchiveError.tooLarge) {
+            try PaperDocument.package(from: file, contentType: .tangoPrototype)
+        }
+    }
+
+    /// AppKit autosaves and saves a document opened from a `.tangoz` in place, asking for
+    /// the `.tangoz` type: refused, so no package folder replaces the file. Save As asks
+    /// for a `.tango` and is written.
+    @Test func aSharedPrototypeIsNeverWrittenOverItsOwnFile() throws {
+        #expect(throws: CocoaError.self) { try PaperDocument.writes(as: .tangoPrototype) }
+        try PaperDocument.writes(as: .tango)
+    }
 }

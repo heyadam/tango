@@ -284,6 +284,59 @@ import Testing
         #expect(try DocumentPackage(archive: padded[3...]).assets == package().assets)
     }
 
+    /// A zip bomb without compression: `count` local headers back to back, then one blob,
+    /// each entry's bytes running from after its own header to the blob's end, every CRC
+    /// right. Read naively it decodes to about `count` times the blob.
+    private func overlapping(count: Int, blob: Int) -> Data {
+        func le16(_ value: Int) -> [UInt8] { [UInt8(value & 0xFF), UInt8(value >> 8 & 0xFF)] }
+        func le32(_ value: Int) -> [UInt8] { le16(value & 0xFFFF) + le16(value >> 16 & 0xFFFF) }
+        let names = ["document.json"] + (0..<count).map { "assets/\($0)" }
+        var locals: [Int] = []
+        var body: [UInt8] = []
+        for name in names {
+            locals.append(body.count)
+            body += le32(0x0403_4B50) + le16(20) + le16(0x800) + le16(0) + le16(0) + le16(0x21)
+                + le32(0) + le32(0) + le32(0) + le16(name.utf8.count) + le16(0) + Array(name.utf8)
+        }
+        body += [UInt8](repeating: 0x41, count: blob)
+        let centralStart = body.count
+        var central: [UInt8] = []
+        for (index, name) in names.enumerated() {
+            let start = locals[index] + 30 + name.utf8.count
+            let length = centralStart - start
+            let crc = Int(StoredZip.crc32(Data(body[start..<centralStart])))
+            central += le32(0x0201_4B50) + le16(0x0314) + le16(20) + le16(0x800) + le16(0) + le16(0) + le16(0x21)
+                + le32(crc) + le32(length) + le32(length) + le16(name.utf8.count) + le16(0) + le16(0) + le16(0) + le16(0)
+                + le32(0o100644 << 16) + le32(locals[index]) + Array(name.utf8)
+        }
+        return Data(body + central + le32(0x0605_4B50) + le16(0) + le16(0) + le16(names.count) + le16(names.count)
+            + le32(central.count) + le32(centralStart) + le16(0))
+    }
+
+    @Test func filesWhoseBytesOverlapAreRefused() throws {
+        // 300 entries over one 20 KB blob: a 50 KB file that would read as about 6 MB.
+        let bomb = overlapping(count: 300, blob: 20_000)
+        #expect(bomb.count < 60_000)
+        #expect(throws: DocumentPackage.ArchiveError.damaged("assets/0")) {
+            try StoredZip.read(bomb, mostFiles: 4001, mostBytes: 1 << 30)
+        }
+    }
+
+    @Test func theTotalIsCheckedBeforeAnythingIsCopiedAndTheLimitIsTheCallers() throws {
+        let package = package()
+        let data = try package.archived()
+        let total = package.assets.values.reduce(0) { $0 + $1.count } + package.extensions.values.flatMap(\.values).reduce(0) { $0 + $1.count }
+        // Under the caller's limit it reads; with less than its files come to (the document
+        // counts too), it is refused.
+        #expect(try DocumentPackage(archive: data, mostBytes: 1 << 20).assets == package.assets)
+        #expect(throws: DocumentPackage.ArchiveError.tooLarge) { try DocumentPackage(archive: data, mostBytes: total) }
+        // The bomb's declared sizes add up past a phone's limit before any byte is read.
+        let bomb = overlapping(count: 300, blob: 20_000)
+        #expect(throws: DocumentPackage.ArchiveError.tooLarge) { try StoredZip.read(bomb, mostFiles: 4001, mostBytes: 1_000_000) }
+        // A caller cannot raise the ceiling.
+        #expect(DocumentPackage.mostArchiveFileSize(holding: 100) < DocumentPackage.mostArchiveFileSize())
+    }
+
     @Test func crcMatchesTheStandard() {
         #expect(StoredZip.crc32(Data("123456789".utf8)) == 0xCBF4_3926)
         #expect(StoredZip.crc32(Data()) == 0)

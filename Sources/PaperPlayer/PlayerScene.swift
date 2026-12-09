@@ -80,7 +80,9 @@ struct PlayerRoot: View {
 
     private func play(_ entry: PlayerLibrary.Entry) {
         guard let package = library.package(for: entry) else { return }
-        show(Playing(id: "kept:\(entry.id)", title: entry.name, host: PrototypeHost(package: package), source: .kept))
+        // One opened from a link may not reach this device's network.
+        let host = PrototypeHost(package: package, reachesLocalNetwork: entry.reachesLocalNetwork)
+        show(Playing(id: "kept:\(entry.id)", title: entry.name, host: host, source: .kept))
     }
 
     private func play(_ live: PlayerStore.Live) {
@@ -197,14 +199,17 @@ struct PlayerRoot: View {
                 if let link = SharedPrototype.link(from: url) {
                     if downloading == nil { askedLink = link }
                 } else {
-                    openProblem = "This link does not lead to a prototype tango can open. Shared prototypes open from https links only."
+                    openProblem = "This link does not lead to a prototype tango can open. Shared prototypes open from https links to sites on the web only."
                 }
                 return
             }
-            if let entry = library.add(fileAt: url) {
-                play(entry)
-            } else {
-                openProblem = library.problem ?? "“\(url.deletingPathExtension().lastPathComponent)” could not be read."
+            // Read and checked off the main thread; it plays once kept.
+            Task {
+                if let entry = await library.add(fileAt: url) {
+                    play(entry)
+                } else {
+                    openProblem = library.problem ?? "“\(url.deletingPathExtension().lastPathComponent)” could not be read."
+                }
             }
         }
         .onChange(of: scenePhase) { _, phase in
@@ -284,11 +289,14 @@ struct PlayerRoot: View {
 }
 
 /// Asks before a shared prototype is downloaded from the web: the person sees where it
-/// comes from, and that it can make requests, before anything is fetched or run.
+/// comes from, and that it can make requests, before anything is fetched or run. It may
+/// not reach this device's network, and a download from another host than this one is refused.
 struct AsksToOpen: ViewModifier {
     let link: URL?
     let isPresented: Binding<Bool>
     let open: (URL) -> Void
+
+    static let message = "It can make network requests. Only open prototypes from people you trust."
 
     func body(content: Content) -> some View {
         content.alert(
@@ -299,7 +307,7 @@ struct AsksToOpen: ViewModifier {
             Button("Open") { open(link) }
             Button("Cancel", role: .cancel) {}
         } message: { _ in
-            Text("Prototypes can make network requests.")
+            Text(Self.message)
         }
     }
 }

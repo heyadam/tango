@@ -106,16 +106,24 @@ public final class PrototypeHost {
         PatchRegistry.standard.adding(ExtensionSet([], unavailable: package.carried))
     }
 
+    /// Whether the prototype's requests, sockets and videos may reach this device or another
+    /// on its network. Off for one opened from a link on the web, whose requests a person
+    /// did not write and which, being native, no same-origin rule stops from reaching a
+    /// router or a NAS (`PrototypeNetwork.send(reachesLocalNetwork:)`).
+    public let reachesLocalNetwork: Bool
+
     /// `sendsRequests` off makes a host whose Network Request patches send nothing and
-    /// stay loading, and whose WebSocket patches stay connecting, for pictures and tests. `startScreen` starts it on a screen in the
+    /// stay loading, and whose WebSocket patches stay connecting, for pictures and tests.
+    /// `reachesLocalNetwork` off refuses what would reach this device's network. `startScreen` starts it on a screen in the
     /// middle of a flow, as Preview from Here does. `startsAtOnce` off waits for `start()`
     /// before the first frame, which may already ask for something, so what the owner sets
     /// first (`handlesAI`, `forwardsRequest`) hears it.
     public init(
         package: DocumentPackage, registry: PatchRegistry? = nil, sendsRequests: Bool = true,
-        startScreen: LayerID? = nil, restartToken: Int = 0, startsAtOnce: Bool = true
+        reachesLocalNetwork: Bool = true, startScreen: LayerID? = nil, restartToken: Int = 0, startsAtOnce: Bool = true
     ) {
         self.restartToken = restartToken
+        self.reachesLocalNetwork = reachesLocalNetwork
         let registry = registry ?? Self.registry(for: package)
         self.registry = registry
         ownAssets = package.assets
@@ -131,7 +139,12 @@ public final class PrototypeHost {
         renderer.imageProvider = { [weak self, pictures] name in
             pictures.picture(named: name, assets: self?.assets ?? [:], registry: self?.registry)
         }
-        renderer.videoURL = { [weak self] source in VideoFiles.url(for: source, assets: self?.assets ?? [:]) }
+        renderer.videoURL = { [weak self] source in
+            let url = VideoFiles.url(for: source, assets: self?.assets ?? [:])
+            // A video from this device's network is not played for a prototype that may not reach it.
+            if !reachesLocalNetwork, let url, !url.isFileURL, PrototypeNetwork.isLocalDestination(url) { return nil }
+            return url
+        }
         SceneAssetClient(assets: { [weak self] in self?.assets ?? [:] }, fetches: sendsRequests).attach(to: renderer)
         // Fonts and Material glyphs come with the document; one a cable names that it does
         // not carry is fetched, as on the Mac.
@@ -229,7 +242,9 @@ public final class PrototypeHost {
                 }
             }
             let id = request.id
-            let task = PrototypeNetwork.send(request, userAgent: userAgent, redirectsTo: allows) { [weak self] answer in
+            let task = PrototypeNetwork.send(
+                request, userAgent: userAgent, redirectsTo: allows, reachesLocalNetwork: reachesLocalNetwork
+            ) { [weak self] answer in
                 // A listing that came back is kept on this device for the editor to copy in.
                 if let listing, answer.status == 200, answer.error == nil { PolyHavenFiles.shared.keepListing(answer.body, of: listing) }
                 // A rejected address is answered at once, before there is a task to keep.
@@ -244,8 +259,21 @@ public final class PrototypeHost {
         }
         // A host that sends nothing opens nothing either: its WebSocket patches stay connecting.
         runtime.webSocketHandler = { [weak self] request in
-            guard sendsRequests else { return }
-            self?.sockets.handle(request)
+            guard sendsRequests, let self else { return }
+            // Only the address a socket names can be checked: a public name that resolves to
+            // a local address is not caught, as a socket's connection cannot be looked at
+            // before it opens. (Its redirects are never followed.)
+            if !reachesLocalNetwork, case let .connect(address, _) = request.action,
+               let handshake = PrototypeSockets.handshake(for: address, headers: [:]),
+               PrototypeNetwork.isLocalDestination(handshake.url) {
+                // Told after the runtime's own call has returned, as the sockets' reports are.
+                Task { [weak self] in
+                    self?.runtime.update(webSocket: request.id, .failed(PrototypeNetwork.localRefusal))
+                    self?.onWake?()
+                }
+                return
+            }
+            self.sockets.handle(request)
         }
         if startsAtOnce { start() }
     }

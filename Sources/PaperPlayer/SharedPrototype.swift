@@ -1,10 +1,13 @@
 import Foundation
+import PaperHost
 import Synchronization
 
 /// A prototype shared on the web: a page's "Open in tango" is
 /// `tango://open?url=<https link to a .tangoz>`. The player asks the person before it
 /// downloads anything, then downloads it with no cookies and nothing kept, over https only,
-/// up to `mostBytes`, and keeps and plays it as it does a file opened from Files.
+/// from the host the person agreed to and nowhere else, up to `mostBytes`, and keeps and
+/// plays it as it does a file opened from Files, except that it may not reach this
+/// device's network (`PlayerLibrary.Entry.link`).
 public nonisolated enum SharedPrototype {
     /// The most a shared prototype's download may be.
     public static let mostBytes = 256 << 20
@@ -28,13 +31,26 @@ public nonisolated enum SharedPrototype {
     }
 
     /// Whether a prototype may be downloaded from here (or a download redirected here):
-    /// https, with a host, and no name and password in it.
+    /// https, with a host on the internet (not this device or its network: an address in a
+    /// private range, `localhost`, `.local` and the like, `PrototypeNetwork.isLocalDestination`),
+    /// and no name and password in it.
     public static func isAllowed(_ url: URL) -> Bool {
         guard url.scheme?.lowercased() == "https",
               let host = url.host(percentEncoded: false), !host.isEmpty,
-              url.user(percentEncoded: false) == nil, url.password(percentEncoded: false) == nil
+              url.user(percentEncoded: false) == nil, url.password(percentEncoded: false) == nil,
+              !PrototypeNetwork.isLocalDestination(host: host)
         else { return false }
         return true
+    }
+
+    /// Whether a download that the person agreed to fetch from `approved` may follow a
+    /// redirect to `target`: allowed as any link is, and on the same host. Another host,
+    /// even a reputable site's open redirect, would be a source the person never saw.
+    public static func mayRedirect(from approved: URL, to target: URL) -> Bool {
+        guard isAllowed(target), let from = approved.host(percentEncoded: false)?.lowercased(),
+              let to = target.host(percentEncoded: false)?.lowercased() else { return false }
+        func bare(_ host: String) -> Substring { host.hasSuffix(".") ? host.dropLast() : Substring(host) }
+        return bare(from) == bare(to)
     }
 
     /// The name a downloaded prototype is kept under: the file's, without `.tangoz`, or the site's.
@@ -46,6 +62,8 @@ public nonisolated enum SharedPrototype {
 
     public enum DownloadError: Error, Equatable, LocalizedError {
         case notAllowed
+        /// The link sent the download on to another host than the one the person agreed to.
+        case redirected(from: String, to: String)
         case tooLarge
         /// The server answered with something other than success (a 404, a redirect elsewhere).
         case status(Int)
@@ -53,7 +71,8 @@ public nonisolated enum SharedPrototype {
 
         public var errorDescription: String? {
             switch self {
-            case .notAllowed: "tango opens shared prototypes only from secure (https) links."
+            case .notAllowed: "tango opens shared prototypes only from secure (https) links to sites on the web."
+            case let .redirected(from, to): "The link to \(from) sent the download on to \(to). tango opens prototypes only from the site you agreed to."
             case .tooLarge: "This prototype is larger than \(SharedPrototype.mostBytes >> 20) MB."
             case let .status(code): "The prototype could not be downloaded (the server answered \(code))."
             case let .failed(reason): "The prototype could not be downloaded: \(reason)"
@@ -80,7 +99,7 @@ public nonisolated enum SharedPrototype {
         _ url: URL, configuration: URLSessionConfiguration = configuration(), mostBytes: Int = mostBytes
     ) async throws -> Data {
         guard isAllowed(url) else { throw DownloadError.notAllowed }
-        let download = CappedDownload(mostBytes: mostBytes)
+        let download = CappedDownload(approved: url, mostBytes: mostBytes)
         let session = URLSession(configuration: configuration, delegate: download, delegateQueue: nil)
         defer { session.invalidateAndCancel() }
         var request = URLRequest(url: url)
@@ -96,7 +115,8 @@ public nonisolated enum SharedPrototype {
 }
 
 /// Collects one download's bytes and stops it the moment it would be too large, follows
-/// redirects only to https, and finishes once.
+/// redirects only to https on the host the person agreed to, refuses one whose connection
+/// reached this device's network, and finishes once.
 private nonisolated final class CappedDownload: NSObject, URLSessionDataDelegate, Sendable {
     private struct State {
         var data = Data()
@@ -106,9 +126,12 @@ private nonisolated final class CappedDownload: NSObject, URLSessionDataDelegate
     }
 
     private let mostBytes: Int
+    /// The link the person agreed to open.
+    private let approved: URL
     private let state = Mutex(State())
 
-    init(mostBytes: Int) {
+    init(approved: URL, mostBytes: Int) {
+        self.approved = approved
         self.mostBytes = mostBytes
     }
 
@@ -147,12 +170,21 @@ private nonisolated final class CappedDownload: NSObject, URLSessionDataDelegate
         _ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
         newRequest request: URLRequest, completionHandler: @escaping @Sendable (URLRequest?) -> Void
     ) {
-        if let url = request.url, SharedPrototype.isAllowed(url) {
+        if let url = request.url, SharedPrototype.mayRedirect(from: approved, to: url) {
             completionHandler(request)
+        } else if let url = request.url, SharedPrototype.isAllowed(url), let to = url.host(percentEncoded: false) {
+            fail(.redirected(from: approved.host(percentEncoded: false) ?? "", to: to))
+            completionHandler(nil)
         } else {
             fail(.notAllowed)
             completionHandler(nil)
         }
+    }
+
+    /// A public name that resolved to an address on this device's network: refused, though
+    /// the bytes have come, before they are handed over (this arrives just before the end).
+    func urlSession(_ session: URLSession, task: URLSessionTask, didFinishCollecting metrics: URLSessionTaskMetrics) {
+        if PrototypeNetwork.reachedLocalAddress(metrics) { fail(.notAllowed) }
     }
 
     func urlSession(

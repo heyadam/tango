@@ -25,8 +25,9 @@ nonisolated final class StubProtocol: URLProtocol, @unchecked Sendable {
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
 
     override func startLoading() {
+        // An answer for the host and path wins over one for the host.
         guard let url = request.url, let host = url.host(),
-              let answer = Self.answers.withLock({ $0[host] }) else {
+              let answer = Self.answers.withLock({ $0[host + url.path] ?? $0[host] }) else {
             client?.urlProtocol(self, didFailWithError: URLError(.cannotFindHost))
             return
         }
@@ -81,6 +82,17 @@ nonisolated final class StubProtocol: URLProtocol, @unchecked Sendable {
             "tango://play?url=https://example.com/a.tangoz",
             "tango://open?url=https://a.com/1.tangoz&url=https://b.com/2.tangoz",
             "https://example.com/a.tangoz",
+            // This device and its network: a page may not send the phone to them.
+            "tango://open?url=https://127.0.0.1/a.tangoz",
+            "tango://open?url=https://%5B::1%5D/a.tangoz",
+            "tango://open?url=https://192.168.1.10/a.tangoz",
+            "tango://open?url=https://10.0.0.2:8443/a.tangoz",
+            "tango://open?url=https://0x7f.1/a.tangoz",
+            "tango://open?url=https://localhost/a.tangoz",
+            "tango://open?url=https://nas.local/a.tangoz",
+            "tango://open?url=https://router/a.tangoz",
+            "tango://open?url=https://files.lan/a.tangoz",
+            "tango://open?url=https://169.254.169.254/a.tangoz",
         ] {
             #expect(SharedPrototype.link(from: URL(string: bad)!) == nil, "\(bad)")
         }
@@ -132,11 +144,29 @@ nonisolated final class StubProtocol: URLProtocol, @unchecked Sendable {
         await #expect(throws: SharedPrototype.DownloadError.notAllowed) {
             try await SharedPrototype.download(URL(string: "https://downgrade.test/a")!, configuration: configuration())
         }
-        // Sent on to another https place: followed.
-        StubProtocol.answer("moved.test", .redirect(to: "https://target.test/a.tangoz"))
-        StubProtocol.answer("target.test", .body(status: 200, data: Data("here".utf8)))
+        // Sent on to another https place on the same host: followed.
+        StubProtocol.answer("moved.test/a", .redirect(to: "https://moved.test/b.tangoz"))
+        StubProtocol.answer("moved.test/b.tangoz", .body(status: 200, data: Data("here".utf8)))
         let data = try await SharedPrototype.download(URL(string: "https://moved.test/a")!, configuration: configuration())
         #expect(data == Data("here".utf8))
+    }
+
+    /// The person agreed to a host: a redirect elsewhere (an open redirect on a site they
+    /// trust, say) would be a source they never saw, so it is refused, naming both.
+    @Test func aRedirectToAnotherHostOrThisNetworkIsRefused() async throws {
+        StubProtocol.answer("trusted.test", .redirect(to: "https://elsewhere.test/a.tangoz"))
+        StubProtocol.answer("elsewhere.test", .body(status: 200, data: Data("there".utf8)))
+        await #expect(throws: SharedPrototype.DownloadError.redirected(from: "trusted.test", to: "elsewhere.test")) {
+            try await SharedPrototype.download(URL(string: "https://trusted.test/a")!, configuration: configuration())
+        }
+        #expect(SharedPrototype.DownloadError.redirected(from: "trusted.test", to: "elsewhere.test").errorDescription?
+            .contains("elsewhere.test") == true)
+        StubProtocol.answer("inward.test", .redirect(to: "https://192.168.1.1/a.tangoz"))
+        await #expect(throws: SharedPrototype.DownloadError.notAllowed) {
+            try await SharedPrototype.download(URL(string: "https://inward.test/a")!, configuration: configuration())
+        }
+        #expect(SharedPrototype.mayRedirect(from: URL(string: "https://Share.test/a")!, to: URL(string: "https://share.test./b")!))
+        #expect(!SharedPrototype.mayRedirect(from: URL(string: "https://share.test/a")!, to: URL(string: "http://share.test/b")!))
     }
 
     // MARK: Keeping
@@ -149,6 +179,9 @@ nonisolated final class StubProtocol: URLProtocol, @unchecked Sendable {
         StubProtocol.answer("share.test", .body(status: 200, data: try package.archived()))
         let entry = try #require(await library.add(downloadingFrom: URL(string: "https://share.test/p/Card%20Deck.tangoz")!, configuration: configuration()))
         #expect(entry.name == "Card Deck")
+        // It came from a link: what it plays may not reach this device's network.
+        #expect(entry.link == "share.test")
+        #expect(!entry.reachesLocalNetwork)
         #expect(library.package(for: entry)?.document == package.document)
         await library.written()
         #expect(library.package(for: entry)?.assets == package.assets)
@@ -173,8 +206,10 @@ nonisolated final class StubProtocol: URLProtocol, @unchecked Sendable {
         let package = Gallery.item("video")!.package()
         let copy = inbox.appendingPathComponent("Sunset Scrubber.tangoz")
         try package.writeArchive(to: copy)
-        let entry = try #require(library.add(fileAt: copy))
+        let entry = try #require(await library.add(fileAt: copy))
         #expect(entry.name == "Sunset Scrubber")
+        // From Files or AirDrop: as one from the Mac, it reaches the local network.
+        #expect(entry.link == nil && entry.reachesLocalNetwork)
         await library.written()
         #expect(!FileManager.default.fileExists(atPath: copy.path))
         let kept = try #require(library.package(for: entry))
@@ -183,17 +218,17 @@ nonisolated final class StubProtocol: URLProtocol, @unchecked Sendable {
         // The same prototype as a package is the same entry.
         let folderCopy = root.appendingPathComponent("Card.tango")
         try package.write(to: folderCopy)
-        #expect(library.add(fileAt: folderCopy)?.id == entry.id)
+        #expect(await library.add(fileAt: folderCopy)?.id == entry.id)
 
         // Known by its first bytes, whatever its name.
         let renamed = inbox.appendingPathComponent("download.bin")
         try Gallery.item("card")!.package().writeArchive(to: renamed)
-        #expect(library.add(fileAt: renamed) != nil)
+        #expect(await library.add(fileAt: renamed) != nil)
 
         // A damaged one says why, and its inbox copy goes.
         let damaged = inbox.appendingPathComponent("Damaged.tangoz")
         try Data(try package.archived().prefix(1000)).write(to: damaged)
-        #expect(library.add(fileAt: damaged) == nil)
+        #expect(await library.add(fileAt: damaged) == nil)
         #expect(library.problem?.contains("Damaged") == true)
         await library.written()
         #expect(!FileManager.default.fileExists(atPath: damaged.path))
@@ -203,7 +238,7 @@ nonisolated final class StubProtocol: URLProtocol, @unchecked Sendable {
         var future = DocumentPackage()
         future.document.version = 99
         try future.writeArchive(to: newer)
-        #expect(library.add(fileAt: newer) == nil)
+        #expect(await library.add(fileAt: newer) == nil)
         #expect(library.problem?.contains("newer tango") == true)
         await library.written()
         #expect(FileManager.default.fileExists(atPath: newer.path))
@@ -218,5 +253,71 @@ nonisolated final class StubProtocol: URLProtocol, @unchecked Sendable {
             #expect(read.assets == package.assets, "\(item.id)")
             #expect(read.extensions == package.extensions, "\(item.id)")
         }
+    }
+
+    /// A link's prototype is kept as one from that link after the library is read again,
+    /// and a library written before links were remembered reads with none.
+    @Test func whereAPrototypeCameFromIsKept() async throws {
+        let folder = folder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let library = PlayerLibrary(folder: folder) { _, _ in }
+        StubProtocol.answer("kept.test", .body(status: 200, data: try Gallery.item("card")!.package().archived()))
+        let entry = try #require(await library.add(downloadingFrom: URL(string: "https://kept.test/Card.tangoz")!, configuration: configuration()))
+        await library.written()
+        let again = PlayerLibrary(folder: folder) { _, _ in }
+        #expect(again.entries.first(where: { $0.id == entry.id })?.link == "kept.test")
+
+        let old = Data(#"[{"id":"abc","name":"Old","saved":0}]"#.utf8)
+        let read = try JSONDecoder().decode([PlayerLibrary.Entry].self, from: old)
+        #expect(read.first?.link == nil)
+        #expect(read.first?.reachesLocalNetwork == true)
+    }
+
+    /// Two prototypes with the same document and other assets are two entries: the second
+    /// does not quietly replace what the first kept.
+    @Test func theSameDocumentWithOtherAssetsIsAnotherEntry() async throws {
+        let folder = folder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let library = PlayerLibrary(folder: folder) { _, _ in }
+        var first = Gallery.item("card")!.package()
+        first.assets["extra.png"] = Data([1, 2, 3])
+        var second = first
+        second.assets["extra.png"] = Data([4, 5, 6])
+        let one = try #require(await library.add(archive: try first.archived(), name: "One"))
+        let two = try #require(await library.add(archive: try second.archived(), name: "Two"))
+        #expect(one.id != two.id)
+        #expect(library.entries.count == 2)
+        // The same bytes again are the same entry.
+        #expect(await library.add(archive: try first.archived(), name: "One")?.id == one.id)
+        #expect(library.entries.count == 2)
+    }
+
+    /// A download is read with the download's limit, not the Mac's: the zip bomb whose
+    /// entries share one blob is refused, and so is one whose files add up past 256 MB.
+    @Test func aDownloadedArchiveIsReadWithThePhonesLimit() async throws {
+        let folder = folder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let library = PlayerLibrary(folder: folder) { _, _ in }
+        var package = DocumentPackage()
+        package.assets["a.bin"] = Data(count: 10)
+        var data = try package.archived()
+        // Declare the asset as larger than a download may be (and the document after it as
+        // starting past it): refused by the total, before anything is read.
+        func u16(_ at: Int) -> Int { Int(data[at]) | Int(data[at + 1]) << 8 }
+        let end = data.count - 22
+        var cursor = u16(end + 16) | u16(end + 18) << 16
+        for _ in 0..<u16(end + 10) {
+            let name = String(decoding: data[(cursor + 46)..<(cursor + 46 + u16(cursor + 28))], as: UTF8.self)
+            if name == "assets/a.bin" {
+                let size = SharedPrototype.mostBytes + 1
+                for offset in [20, 24] {
+                    for byte in 0..<4 { data[cursor + offset + byte] = UInt8(size >> (8 * byte) & 0xFF) }
+                }
+            }
+            cursor += 46 + u16(cursor + 28) + u16(cursor + 30) + u16(cursor + 32)
+        }
+        #expect(await library.add(archive: data, name: "Big") == nil)
+        #expect(library.problem?.contains("too large") == true)
+        #expect(library.entries.isEmpty)
     }
 }

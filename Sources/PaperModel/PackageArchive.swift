@@ -13,15 +13,24 @@ import Foundation
 /// The file is untrusted: it comes from a link or another person. Reading it refuses
 /// anything but a plain stored zip (compressed, encrypted or zip64 entries), names that
 /// could leave a folder, the same name twice, sizes that do not fit the file, more files
-/// than the link takes (`mostFiles`) and more bytes than a phone keeps (`mostBytes`), and
-/// checks every entry's CRC-32. The document is decoded as a package's is.
+/// than the link takes (`mostFiles`), files whose bytes overlap, and more bytes than the
+/// caller allows (`mostBytes`: the Mac's ceiling, or less for a download on the phone),
+/// added up from the directory before anything is copied; it checks every entry's CRC-32.
+/// The document is decoded as a package's is.
 extension DocumentPackage {
     public static let archiveFileExtension = "tangoz"
     /// The most files an archive's prototype holds besides its document, as the link's
     /// `Update.mostFiles`.
     public static let archiveMostFiles = 4000
-    /// The most an archive's files may come to, as the link's `LinkInbox.mostBytes`.
+    /// The most an archive's files may come to, as the link's `LinkInbox.mostBytes`: the
+    /// ceiling. A reader may pass less (`init(archive:mostBytes:)`).
     public static let archiveMostBytes = 1 << 30
+
+    /// The largest a `.tangoz` file holding at most `mostBytes` of files can be: the files,
+    /// plus room for the zip's headers.
+    public static func mostArchiveFileSize(holding mostBytes: Int = archiveMostBytes) -> Int {
+        mostBytes + (archiveMostFiles + 1) * 2200
+    }
 
     public enum ArchiveError: Error, Equatable, LocalizedError {
         /// Not a zip, or one cut short.
@@ -52,7 +61,7 @@ extension DocumentPackage {
             case let .damaged(name): "This prototype is damaged (“\(name)”)."
             case let .checksumMismatch(name): "This prototype is damaged: “\(name)” is not what it should be."
             case .tooManyFiles: "This prototype holds more than \(DocumentPackage.archiveMostFiles) files."
-            case .tooLarge: "This prototype is larger than \(DocumentPackage.archiveMostBytes >> 30) GB."
+            case .tooLarge: "This prototype is too large for tango to open here."
             }
         }
 
@@ -87,9 +96,10 @@ extension DocumentPackage {
     /// Reads a package from a `.tangoz`'s bytes. Entries other than the document, plain
     /// asset names and extension files are passed over (`__MACOSX/`, folders); an
     /// extension copy that is not whole or too large is left out, as from a package.
-    public init(archive: Data) throws {
+    /// `mostBytes` is the most its files may come to; never more than `archiveMostBytes`.
+    public init(archive: Data, mostBytes: Int = DocumentPackage.archiveMostBytes) throws {
         let entries = try StoredZip.read(
-            archive, mostFiles: DocumentPackage.archiveMostFiles + 1, mostBytes: DocumentPackage.archiveMostBytes
+            archive, mostFiles: DocumentPackage.archiveMostFiles + 1, mostBytes: min(mostBytes, DocumentPackage.archiveMostBytes)
         )
         var documentData: Data?
         var assets: [String: Data] = [:]
@@ -124,13 +134,12 @@ extension DocumentPackage {
 #if !os(WASI)
 extension DocumentPackage {
     /// Reads a `.tangoz` file, refusing one larger than an archive may be before reading it.
-    public init(archiveContentsOf url: URL) throws {
+    public init(archiveContentsOf url: URL, mostBytes: Int = DocumentPackage.archiveMostBytes) throws {
         let size = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
-        // The files, plus room for the zip's headers.
-        guard size <= DocumentPackage.archiveMostBytes + (DocumentPackage.archiveMostFiles + 1) * 2200 else {
+        guard size <= DocumentPackage.mostArchiveFileSize(holding: min(mostBytes, DocumentPackage.archiveMostBytes)) else {
             throw ArchiveError.tooLarge
         }
-        try self.init(archive: Data(contentsOf: url, options: .mappedIfSafe))
+        try self.init(archive: Data(contentsOf: url, options: .mappedIfSafe), mostBytes: mostBytes)
     }
 
     /// Writes the package as a `.tangoz` file.
@@ -287,7 +296,18 @@ enum StoredZip {
               centralStart <= end, centralLength <= end - centralStart
         else { throw Problem.notAnArchive }
 
-        var entries: [Entry] = []
+        // First the directory alone: every name, size and place, and the total, before a
+        // byte of any file is read or copied.
+        struct Record {
+            var name: String
+            var nameData: Data
+            var crc: UInt32
+            var length: Int
+            var local: Int
+            /// Where the file's bytes start, once its local header is read.
+            var start = 0
+        }
+        var records: [Record] = []
         var seen = Set<String>()
         var bytes = 0
         var cursor = centralStart
@@ -323,25 +343,46 @@ enum StoredZip {
                 guard size == 0 else { throw Problem.damaged(name) }
                 continue
             }
-            guard entries.count < mostFiles else { throw Problem.tooManyFiles }
+            guard records.count < mostFiles else { throw Problem.tooManyFiles }
+            // The sizes the directory declares, added up: what reading would copy.
             guard let length = Int(exactly: size), length <= mostBytes - bytes else { throw Problem.tooLarge }
             bytes += length
-
-            // The local header says the same, and the bytes follow it, before the directory.
             guard let local = Int(exactly: offset) else { throw Problem.damaged(name) }
+            records.append(Record(name: name, nameData: nameData, crc: crc, length: length, local: local))
+        }
+
+        // Each local header says the same, and its bytes follow it, before the directory.
+        for index in records.indices {
+            let record = records[index], local = record.local
             guard reader.u32(local) == 0x0403_4B50, let localMethod = reader.u16(local + 8),
                   let localFlags = reader.u16(local + 6),
                   let localNameLength = reader.u16(local + 26), let localExtra = reader.u16(local + 28),
-                  reader.bytes(local + 30, Int(localNameLength)) == nameData
-            else { throw Problem.damaged(name) }
-            if localFlags & 0x0001 != 0 { throw Problem.encrypted(name) }
-            guard localMethod == 0 else { throw Problem.compressed(name) }
+                  reader.bytes(local + 30, Int(localNameLength)) == record.nameData
+            else { throw Problem.damaged(record.name) }
+            if localFlags & 0x0001 != 0 { throw Problem.encrypted(record.name) }
+            guard localMethod == 0 else { throw Problem.compressed(record.name) }
             let start = local + 30 + Int(localNameLength) + Int(localExtra)
-            guard start + length <= centralStart, let contents = reader.bytes(start, length) else {
-                throw Problem.damaged(name)
-            }
-            guard crc32(contents) == crc else { throw Problem.checksumMismatch(name) }
-            entries.append(Entry(name: name, data: contents))
+            guard start <= centralStart, record.length <= centralStart - start else { throw Problem.damaged(record.name) }
+            records[index].start = start
+        }
+
+        // No two files share a byte: each local header starts at or after the end of the
+        // file before it. Entries that overlap would let a small file read as many times its
+        // size (each running from its own header to one shared blob's end).
+        var free = 0
+        for record in records.sorted(by: { $0.local < $1.local }) {
+            guard record.local >= free else { throw Problem.damaged(record.name) }
+            free = record.start + record.length
+        }
+
+        // Only now are bytes read: each file checked against its CRC where it lies, then
+        // copied once.
+        var entries: [Entry] = []
+        entries.reserveCapacity(records.count)
+        for record in records {
+            let range = (data.startIndex + record.start)..<(data.startIndex + record.start + record.length)
+            guard crc32(data[range]) == record.crc else { throw Problem.checksumMismatch(record.name) }
+            entries.append(Entry(name: record.name, data: Data(data[range])))
         }
         return entries
     }

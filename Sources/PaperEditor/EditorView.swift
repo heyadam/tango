@@ -19,6 +19,7 @@ public struct EditorScene: Scene {
                 // (canvas, graph, Viewer, assistant) is made again for it.
                 .id(ObjectIdentifier(file.document.store))
                 .keepsWindowOpener()
+                .opensSharedPrototypeAsCopy(file.fileURL)
         }
         .defaultSize(width: 1440, height: 900)
         .commands { EditorCommands() }
