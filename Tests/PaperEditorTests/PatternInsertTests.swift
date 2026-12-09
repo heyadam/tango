@@ -1,0 +1,278 @@
+import Foundation
+import Testing
+import PaperEngine
+import PaperGallery
+import PaperModel
+@testable import PaperEditor
+
+/// Inserting a gallery pattern into an open document (spec 7.11): every pattern, into a
+/// blank document and into one that already holds views, patches, files and a tool.
+@MainActor
+@Suite struct PatternInsertTests {
+    nonisolated static let patterns = Gallery.items.filter { $0.section == .patterns }.map(\.id)
+
+    func makeStore(_ package: DocumentPackage = DocumentPackage()) -> (DocumentStore, UndoManager) {
+        let store = DocumentStore(package: package)
+        let undo = UndoManager()
+        undo.groupsByEvent = false
+        store.undoManager = undo
+        return (store, undo)
+    }
+
+    func step(_ undo: UndoManager, _ body: () throws -> Void) rethrows {
+        undo.beginUndoGrouping()
+        defer { undo.endUndoGrouping() }
+        try body()
+    }
+
+    /// A document someone has been working in: a view showing a picture, one whose movie
+    /// has the name of the Video Scrubbing clip but other bytes, a patch, a comment and a
+    /// tool with a control.
+    func busyStore() -> (DocumentStore, UndoManager) {
+        let (store, undo) = makeStore()
+        step(undo) {
+            let photo = store.addLayer(.view, frame: CGRect(x: 20, y: 40, width: 120, height: 80), name: "Photo")
+            let picture = store.addAsset(Data("not a picture".utf8), named: "photo.png")
+            store.setProperty(.image, of: photo, to: .text(picture))
+            let clip = store.addAsset(Data("another clip".utf8), named: "Sunset.mov")
+            let movie = store.addLayer(.view, frame: CGRect(x: 20, y: 200, width: 120, height: 80), name: "Movie")
+            store.setProperty(.video, of: movie, to: .text(clip))
+            let spring = store.addPatch("spring", home: nil)
+            _ = store.addComment(at: Point2(x: 40, y: 40), text: "Mine")
+            let tool = store.addTool(named: "Card")
+            store.addControl(PatchKind.slider, to: tool, label: "Bounce", drives: [PortRef(node: spring, port: "response")])
+        }
+        return (store, undo)
+    }
+
+    @Test(arguments: patterns) func insertsIntoABlankDocument(_ id: String) throws {
+        let item = try #require(Gallery.item(id))
+        let (store, undo) = makeStore()
+        try checkInsert(item, into: store, undo: undo)
+        // No id of the pattern's own views, patches, comments or tools is left anywhere.
+        let pattern = item.make()
+        let ids = pattern.screen.flattened.map(\.id.uuidString) + pattern.graph.nodes.map(\.id.uuidString)
+            + pattern.graph.comments.map(\.id.uuidString) + pattern.graph.tools.map(\.id.uuidString)
+        let json = try #require(String(data: JSONEncoder().encode(store.fullDocument), encoding: .utf8))
+        #expect(ids.filter { json.contains($0) }.isEmpty)
+    }
+
+    /// Into a copy of itself, as Open Copy makes one: its screens, components and files are
+    /// already there, and undo leaves them be.
+    @Test(arguments: patterns) func insertsIntoACopyOfItself(_ id: String) throws {
+        let item = try #require(Gallery.item(id))
+        let (store, undo) = makeStore(item.package())
+        try checkInsert(item, into: store, undo: undo)
+    }
+
+    @Test(arguments: patterns) func insertsIntoADocumentWithWorkInIt(_ id: String) throws {
+        let item = try #require(Gallery.item(id))
+        let (store, undo) = busyStore()
+        let before = store.fullDocument
+        try checkInsert(item, into: store, undo: undo)
+        // What was there is all still there, in a screen of its own.
+        let mine = before.screen.flattened.filter { $0.id != before.screen.id }.map(\.id)
+        #expect(mine.allSatisfy { store.document.layer($0) != nil })
+        #expect(before.graph.nodes.allSatisfy { store.document.graph.node($0.id) != nil })
+        #expect(store.document.graph.tools.first?.id == before.graph.tools.first?.id)
+        #expect(store.document.graph.comments.contains { $0.text == "Mine" })
+    }
+
+    /// Inserts `item`, checks the result holds together and runs, then that undo takes all of
+    /// it away (files too) and redo brings it back.
+    func checkInsert(_ item: GalleryItem, into store: DocumentStore, undo: UndoManager) throws {
+        let package = item.package()
+        let pattern = package.document
+        let before = store.fullDocument
+        let beforeAssets = store.assets
+        var screens: [LayerID] = []
+        try step(undo) { screens = try store.insertPattern(item) }
+
+        let expected = pattern.screen.pages.isEmpty ? 1 : pattern.screen.pages.count
+        #expect(screens.count == expected)
+        #expect(store.selectedLayers == Set(screens))
+        let document = store.fullDocument
+        #expect(screens.allSatisfy { document.layer($0)?.isPage == true })
+        if pattern.screen.pages.isEmpty {
+            #expect(document.layer(screens[0])?.name.hasPrefix(item.title) == true)
+            #expect(document.layer(screens[0])?.value(.fill) == pattern.screen.value(.fill))
+        }
+        // Every view, patch, cable, comment and tool of the pattern came, under fresh ids.
+        let made = screens.compactMap { document.layer($0) }
+        let viewCount = made.reduce(0) { $0 + $1.flattened.count - 1 }
+        let patternViews = pattern.screen.pages.isEmpty
+            ? pattern.screen.flattened.count - 1
+            : pattern.screen.pages.reduce(0) { $0 + $1.flattened.count - 1 }
+        #expect(viewCount == patternViews)
+        #expect(document.graph.nodes.count >= before.graph.nodes.count + pattern.graph.nodes.count - 1)
+        #expect(document.graph.connections.count == before.graph.connections.count + pattern.graph.connections.count)
+        #expect(document.graph.comments.count == before.graph.comments.count + pattern.graph.comments.count)
+        #expect(document.graph.tools.count == before.graph.tools.count + pattern.graph.tools.count)
+        for tool in pattern.graph.tools {
+            let copy = try #require(document.graph.tools.first { $0.name.hasPrefix(tool.name) && !before.graph.tools.map(\.id).contains($0.id) })
+            #expect(copy.controls.count == tool.controls.count)
+            #expect(copy.originals.count == tool.originals.count)
+        }
+        #expect(Set(pattern.components.map(\.id)).isSubset(of: Set(document.components.map(\.id))))
+        checkHoldsTogether(store)
+        checkFiles(of: package, in: store)
+        checkRuns(store)
+
+        let after = store.fullDocument
+        let afterAssets = store.assets
+        undo.undo()
+        #expect(store.fullDocument == before)
+        #expect(store.assets == beforeAssets)
+        undo.redo()
+        #expect(store.fullDocument == after)
+        #expect(store.assets == afterAssets)
+    }
+
+    /// No id twice, nothing pointing at what is not there, and settling changes nothing.
+    func checkHoldsTogether(_ store: DocumentStore) {
+        let document = store.fullDocument
+        var settled = document
+        settled.normalize()
+        #expect(settled == document)
+        let layers = document.screen.flattened
+        let layerIDs = Set(layers.map(\.id))
+        #expect(layerIDs.count == layers.count)
+        let nodeIDs = Set(document.graph.nodes.map(\.id))
+        #expect(nodeIDs.count == document.graph.nodes.count)
+        #expect(Set(document.graph.comments.map(\.id)).count == document.graph.comments.count)
+        #expect(Set(document.graph.tools.map(\.id)).count == document.graph.tools.count)
+        for connection in document.graph.connections {
+            #expect(nodeIDs.contains(connection.from.node) && nodeIDs.contains(connection.to.node))
+        }
+        for node in document.graph.nodes {
+            if let layer = node.layerID { #expect(layerIDs.contains(layer)) }
+            if let home = node.home { #expect(document.layer(home)?.kind.canHaveChildren == true) }
+            for port in node.published ?? [] { #expect(nodeIDs.contains(port.inner.node)) }
+        }
+        for comment in document.graph.comments {
+            if let home = comment.home { #expect(layerIDs.contains(home)) }
+        }
+        for tool in document.graph.tools {
+            #expect(tool.controls.allSatisfy(nodeIDs.contains))
+            #expect(Set(tool.originals.keys).isSubset(of: Set(tool.controls)))
+        }
+        for layer in layers {
+            if let use = layer.component { #expect(document.component(use.id) != nil) }
+        }
+    }
+
+    /// Each of the pattern's files is here, and each view showing one names a file here.
+    func checkFiles(of package: DocumentPackage, in store: DocumentStore) {
+        for data in package.assets.values {
+            #expect(store.assets.values.contains(data))
+        }
+        let names = Set(store.assets.keys)
+        let shown = DocumentFragment.assetNames(in: [store.fullDocument.screen], among: Set(package.assets.keys).union(names))
+        #expect(shown.isSubset(of: names))
+    }
+
+    /// A few frames run, and every frame laid out is a finite one.
+    func checkRuns(_ store: DocumentStore) {
+        let runtime = Runtime(document: store.document, registry: store.runtimeRegistry)
+        for _ in 0..<3 { runtime.tick(dt: 1.0 / 60.0) }
+        func check(_ layer: ResolvedLayer) {
+            let frame = layer.frame
+            #expect([frame.minX, frame.minY, frame.width, frame.height].allSatisfy { $0.isFinite })
+            layer.children.forEach(check)
+        }
+        check(runtime.resolved)
+    }
+
+    /// Into a blank document of the same size a one-screen pattern lays out as it does on its
+    /// own: views kept their places (nothing nudged them), only the screen around them is new.
+    @Test(arguments: patterns.filter { $0 != "flow" }) func viewsKeepTheirPlaces(_ id: String) throws {
+        let item = try #require(Gallery.item(id))
+        let (store, undo) = makeStore()
+        let size = item.make().screen.value(.size)
+        step(undo) { store.setProperty(.size, of: store.document.screen.id, to: size) }
+        var screens: [LayerID] = []
+        try step(undo) { screens = try store.insertPattern(item) }
+        let own = Runtime(document: item.make(), registry: store.runtimeRegistry)
+        let inserted = Runtime(document: store.document, registry: store.runtimeRegistry)
+        own.tick(dt: 1.0 / 60.0)
+        inserted.tick(dt: 1.0 / 60.0)
+        let screen = try #require(inserted.resolved.find(screens[0]))
+        #expect(screen.children.map(\.frame) == own.resolved.children.map(\.frame))
+        #expect(screen.children.map(\.name) == own.resolved.children.map(\.name))
+    }
+
+    /// The pattern's screens come as screens, the flows between them still go, and the
+    /// work already in the document is put in a screen of its own first.
+    @Test func screensAndFlowsBringTheirScreens() throws {
+        let item = try #require(Gallery.item("flow"))
+        let (store, undo) = busyStore()
+        var screens: [LayerID] = []
+        try step(undo) { screens = try store.insertPattern(item) }
+        let pages = store.document.screen.pages
+        #expect(pages.count == 5)
+        #expect(Array(pages.dropFirst().map(\.id)) == screens)
+        #expect(pages.dropFirst().map(\.name) == item.make().screen.pages.map(\.name))
+        #expect(store.document.screen.children.allSatisfy { $0.isPage })
+        let flows = store.document.graph.nodes.filter { $0.kind == PatchKind.navigate }
+        #expect(flows.count == item.make().graph.nodes.filter { $0.kind == PatchKind.navigate }.count)
+        #expect(flows.allSatisfy { $0.layerID.map(screens.contains) == true })
+        // At the top of the graph the new screens' patches and flows sit under what was there.
+        let level = store.document.levelGraph(of: nil).nodes
+        let inserted = level.filter { $0.layerID.map(screens.contains) == true }
+        let others = level.filter { $0.layerID.map(screens.contains) != true }
+        let bottom = try #require(others.map(\.position.y).max())
+        #expect(inserted.allSatisfy { $0.position.y > bottom })
+    }
+
+    /// A pattern inserted into a copy of itself, as Open Copy makes one, or twice over:
+    /// nothing is shared but the components, and the tool's name is told apart.
+    @Test func insertsTwiceIntoACopyOfItself() throws {
+        let item = try #require(Gallery.item("card"))
+        let (store, undo) = makeStore(item.package())
+        let before = store.fullDocument
+        try step(undo) { try store.insertPattern(item) }
+        try step(undo) { try store.insertPattern(item) }
+        checkHoldsTogether(store)
+        let document = store.fullDocument
+        #expect(document.graph.tools.map(\.name) == ["Card", "Card 2", "Card 3"])
+        #expect(before.graph.nodes.allSatisfy { document.graph.node($0.id) != nil })
+        #expect(store.screens.map(\.name).suffix(2) == ["Card That Opens", "Card That Opens 2"])
+        checkRuns(store)
+    }
+
+    /// Inside a component the editor goes back out, and the pattern goes into the document.
+    @Test func leavesAnOpenComponentFirst() throws {
+        let (store, undo) = makeStore()
+        var component: ComponentID?
+        step(undo) {
+            let view = store.addLayer(.view, frame: CGRect(x: 0, y: 0, width: 50, height: 50))
+            store.selectedLayers = [view]
+            component = store.createComponentFromSelection(named: "Box")
+        }
+        store.enterComponent(try #require(component))
+        #expect(store.scope != nil)
+        var screens: [LayerID] = []
+        try step(undo) { screens = try store.insertPattern(try #require(Gallery.item("pinch"))) }
+        #expect(store.scope == nil)
+        #expect(screens.count == 1)
+        #expect(store.fullDocument.screen.pages.map(\.id).contains(screens[0]))
+        checkHoldsTogether(store)
+    }
+
+    /// The clip whose name is taken here by other bytes comes under a new name, and the
+    /// inserted video view shows that one.
+    @Test func aTakenFileNameIsRenamed() throws {
+        let item = try #require(Gallery.item("video"))
+        let (store, undo) = busyStore()
+        let mine = store.assets["Sunset.mov"]
+        try step(undo) { try store.insertPattern(item) }
+        #expect(store.assets["Sunset.mov"] == mine)
+        #expect(store.assets["Sunset 2.mov"] == item.package().assets["Sunset.mov"])
+        let videos = store.document.screen.flattened.compactMap { layer -> String? in
+            if case let .text(name)? = layer.properties[.video] { return name }
+            return nil
+        }
+        #expect(videos.contains("Sunset.mov"))
+        #expect(videos.contains("Sunset 2.mov"))
+    }
+}

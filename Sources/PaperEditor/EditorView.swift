@@ -974,6 +974,12 @@ struct EditorCommands: Commands {
                     }
                 }
             }
+            Menu("Insert Pattern") {
+                ForEach(Gallery.items.filter { $0.section == .patterns }) { item in
+                    Button(item.title) { GalleryView.insert(item, into: store) }
+                }
+            }
+            .disabled(store == nil)
             Divider()
             Menu("Change To") {
                 ForEach(DocumentStore.convertibleTypes, id: \.self) { type in
