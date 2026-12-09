@@ -116,6 +116,14 @@ export class SourceCache {
     return made;
   }
 
+  /** Deletes the texture of `source` now. */
+  release(source: TexImageSource): void {
+    const entry = this.entries.get(source);
+    if (!entry) return;
+    this.gl.deleteTexture(entry.texture.texture);
+    this.entries.delete(source);
+  }
+
   endFrame(): void {
     this.frame++;
     for (const [source, entry] of this.entries) {

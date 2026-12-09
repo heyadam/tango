@@ -13,18 +13,28 @@ A number that is not finite is written as 0, and one too large for an `f32` as t
 ## Interned strings
 
 Strings that stay the same from frame to frame (keys, names, font families, shader sources)
-are sent once and referred to by index (`u32`, 0 is always the empty string). The encoder
-keeps the table for the life of a prototype; each frame carries the strings added since the
-last one, which take the next indices in order. The empty string is never sent: the first
-string sent is 1. The renderer must read every frame the encoder makes, in order. Text a prototype shows is **not** interned
-(a counter would grow the table for ever): it is written inline.
+are sent once and referred to by index (`u32`, 0 is always the empty string). Each frame
+carries the strings added since the last one, which take the next indices in order. The
+empty string is never sent: the first string sent is 1. The renderer must read every frame
+the encoder makes, in order. Text a prototype shows is **not** interned (a counter would
+grow the table for ever): it is written inline.
+
+The table does not grow for ever either: a prototype that polls adds a `fetched:…` name
+with every answer. When the table holds more than 4,096 strings (or 1 MiB of them) and more
+than twice what the last frame used, the encoder starts it again: that frame has the
+`reset` flag, and the renderer forgets every string but the empty one **before** reading
+the frame's new strings, which then take indices from 1. A reset frame sends every string
+it uses, as a first frame does; at most one reset is in a frame, and it is at its start.
+Nothing else is forgotten: what the renderer keeps by a string's text (a drawing by its
+layer's key, a shader by its source) stays.
 
 ## Frame
 
 ```
 u32  magic      0x464E4754 ("TGNF")
-u16  version    1
+u16  version    2
 u16  flags      bit 0: the prototype wants another frame
+                bit 1: reset: forget the interned strings, then read this frame's
 f32  width      the screen's size in points (the root's)
 f32  height
 u32  newStringCount, then that many strings

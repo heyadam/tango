@@ -128,3 +128,27 @@ test("a string index that was never sent is an error, not undefined", () => {
   const second = encoder.encode([{ key: "screen#0", kind: Kind.screen, name: "Screen" }]);
   assert.throws(() => new FrameDecoder().decode(second), /never sent/);
 });
+
+test("a reset frame forgets the interned strings before reading its own; drawings kept by key stay", () => {
+  const encoder = new TestFrameEncoder();
+  const decoder = new FrameDecoder();
+  const tree = (name: string, json: string) => [
+    { key: "screen#0", kind: Kind.screen, name: "Screen", width: 10, height: 10, children: [
+      { key: "d#0", kind: Kind.view, name: "Drawn", drawing: { stamp: 3, json } },
+      { key: "n#0", kind: Kind.view, name },
+    ] },
+  ];
+  for (let i = 0; i < 5; i++) decoder.decode(encoder.encode(tree(`fetched:${i}`, i === 0 ? "[[\"b\"]]" : "")));
+  const grown = decoder.internedCount;
+  const reset = decoder.decode(encoder.encode(tree("fetched:last", ""), { reset: true }));
+  // Only the empty string and this frame's strings are left, from index 1.
+  assert.ok(decoder.internedCount < grown);
+  assert.equal(decoder.internedCount, 1 + ["screen#0", "Screen", "d#0", "Drawn", "n#0", "fetched:last"].length);
+  assert.equal(reset.roots[0]!.children[1]!.name, "fetched:last");
+  assert.equal(reset.roots[0]!.children[0]!.name, "Drawn");
+  // The drawing was unchanged (sent empty): still filled in from before the reset.
+  assert.equal(reset.roots[0]!.children[0]!.drawing!.json, "[[\"b\"]]");
+  // The frame after reads the new table.
+  const after = decoder.decode(encoder.encode(tree("fetched:last", "")));
+  assert.equal(after.roots[0]!.children[1]!.name, "fetched:last");
+});

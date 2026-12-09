@@ -73,8 +73,9 @@ try {
 
   await page.mouse.move(...at(200, 400));
   await page.evaluate(() => {
-    const canvas = document.querySelector("canvas");
-    const fire = (deltaY) => canvas.dispatchEvent(new WheelEvent("wheel", { deltaY, ctrlKey: true, clientX: 300, clientY: 450, bubbles: true, cancelable: true }));
+    // The element over the screen takes input; the canvas only draws.
+    const screen = document.elementFromPoint(300, 450);
+    const fire = (deltaY) => screen.dispatchEvent(new WheelEvent("wheel", { deltaY, ctrlKey: true, clientX: 300, clientY: 450, bubbles: true, cancelable: true }));
     fire(-10);
     fire(-10);
   });

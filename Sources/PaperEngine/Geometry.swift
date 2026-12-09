@@ -57,19 +57,30 @@ public struct Affine2: Sendable, Hashable {
 
     public var determinant: Double { a * d - b * c }
 
+    /// A transform that sends every point nowhere: what undoing one with a part that is not
+    /// finite gives. Nothing is inside anything under it, so hit testing finds nothing.
+    public static let nowhere = Affine2(a: .nan, b: .nan, c: .nan, d: .nan, tx: .nan, ty: .nan)
+
     /// The transform that undoes this one; this one unchanged when it flattens everything
     /// onto a line or a point, as Core Graphics answers.
+    ///
+    /// Unlike Core Graphics it does not lose the answer when the determinant leaves the range
+    /// of a `Double`: the scale is taken out before dividing, so a view scaled by 1e200 (a
+    /// determinant of 1e400) undoes to a scale of 1e-200, not to zeros that send every point
+    /// to its corner, and one scaled by 1e-200 is undone rather than left alone. A transform
+    /// with a part that is not finite undoes to `nowhere` (Core Graphics gives a mix of zeros
+    /// and NaN): no point is in a view placed that way, as none was before.
     public func inverted() -> Affine2 {
-        let determinant = self.determinant
-        guard determinant != 0, determinant.isFinite else { return self }
-        return Affine2(
-            a: d / determinant,
-            b: -b / determinant,
-            c: -c / determinant,
-            d: a / determinant,
-            tx: (c * ty - d * tx) / determinant,
-            ty: (b * tx - a * ty) / determinant
-        )
+        guard a.isFinite, b.isFinite, c.isFinite, d.isFinite, tx.isFinite, ty.isFinite else { return .nowhere }
+        let largest = Swift.max(abs(a), abs(b), abs(c), abs(d))
+        guard largest > 0 else { return self }
+        let a1 = a / largest, b1 = b / largest, c1 = c / largest, d1 = d / largest
+        let determinant = a1 * d1 - b1 * c1
+        guard determinant != 0 else { return self }
+        // Divided twice rather than by their product, which could overflow.
+        let ia = d1 / determinant / largest, ib = -b1 / determinant / largest
+        let ic = -c1 / determinant / largest, id = a1 / determinant / largest
+        return Affine2(a: ia, b: ib, c: ic, d: id, tx: -(ia * tx + ic * ty), ty: -(ib * tx + id * ty))
     }
 
     public func applying(to point: Point2) -> Point2 {

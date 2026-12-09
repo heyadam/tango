@@ -3,6 +3,8 @@
 // looking at it (`SceneMath` in Sources/PaperEngine/SceneMesh.swift). Matrices are
 // column-major Float32Arrays, as GL and simd hold them.
 
+import { own } from "../own.ts";
+
 export type Mat4 = Float32Array;
 export type Vec3 = [number, number, number];
 
@@ -88,7 +90,8 @@ export function parseScene(json: string): SceneUse | null {
 }
 
 function valuesOf(raw: unknown): Record<string, SceneValue> {
-  const out: Record<string, SceneValue> = {};
+  // No prototype: a value named "__proto__" or "constructor" is only a value here.
+  const out = Object.create(null) as Record<string, SceneValue>;
   if (!raw || typeof raw !== "object") return out;
   for (const [key, value] of Object.entries(raw as Record<string, unknown>)) {
     if (value && typeof value === "object" && typeof (value as SceneValue).type === "string") out[key] = value as SceneValue;
@@ -139,17 +142,17 @@ export function colorOf(value: SceneValue | undefined): Vec3 {
 }
 
 export function objectValue(object: SceneObject, input: string): SceneValue {
-  const stored = object.values[input];
+  const stored = own(object.values, input);
   if (stored) return stored;
-  const leader = FOLLOWS[input];
+  const leader = own(FOLLOWS, input);
   if (leader) return objectValue(object, leader);
-  return OBJECT_DEFAULTS[input] ?? num(0);
+  return own(OBJECT_DEFAULTS, input) ?? num(0);
 }
 
 export const objectNumber = (object: SceneObject, input: string): number => numberOf(objectValue(object, input));
 
 export function sceneValue(scene: SceneUse, input: string): SceneValue {
-  return scene.values[input] ?? SCENE_DEFAULTS[input] ?? num(0);
+  return own(scene.values, input) ?? own(SCENE_DEFAULTS, input) ?? num(0);
 }
 
 export const sceneNumber = (scene: SceneUse, input: string): number => numberOf(sceneValue(scene, input));

@@ -7,6 +7,22 @@
 
 const SYSTEM_STACK = 'system-ui, -apple-system, "Inter", sans-serif';
 
+/** The families a document's own font files were registered for, by their name in lower
+ * case, to the private name the page registered them under (`ownFontFamily`). */
+const ownFamilies = new Map<string, string>();
+
+/** The private family name a document's own font is registered under, which only the
+ * player's text asks for: the page's CSS never names it, so no document can restyle the
+ * page around the player, or stand in for a family the page uses. */
+export function ownFontFamily(family: string): string {
+  return `tango-${family.trim().replace(/[^\p{L}\p{N} _-]/gu, "")}`;
+}
+
+/** Tells text that `family` is set in the font the document carries, under `ownFontFamily`. */
+export function useOwnFontFamily(family: string): void {
+  ownFamilies.set(family.trim().toLowerCase(), ownFontFamily(family));
+}
+
 /** The CSS font-family list for a document's family name. */
 export function cssFontFamily(family: string): string {
   const name = family.trim();
@@ -23,8 +39,11 @@ export function cssFontFamily(family: string): string {
       return "ui-serif, Georgia, serif";
     case "sf mono":
       return "ui-monospace, Menlo, monospace";
-    default:
+    default: {
+      const own = ownFamilies.get(name.toLowerCase());
+      if (own) return `"${own}", ${SYSTEM_STACK}`;
       return `"${name.replace(/["\\]/g, "")}", ${SYSTEM_STACK}`;
+    }
   }
 }
 

@@ -9,12 +9,41 @@ import PaperModel
 /// Writes the resolved view tree as the bytes the web player's renderer reads, one buffer a
 /// frame, as `Web/FRAME_FORMAT.md` lays them out. One encoder serves one prototype for its
 /// whole life: it keeps the strings already sent, so each frame carries only new ones.
+///
+/// Every frame it makes must reach the decoder, in order: encoding moves its state on (the
+/// strings it counts as sent, the drawings it leaves out as unchanged) whether or not the
+/// bytes are delivered. The web bridge decodes every tick's frame, so it never drops one; a
+/// caller that might must start a new encoder and a new decoder together.
+///
+/// Neither the table nor what it remembers of views grows for ever. A prototype that polls
+/// adds a string (`fetched:<id>`) with every answer, so once the table holds more than
+/// `mostStrings` strings (or `mostStringBytes` bytes) and more than twice what the last frame
+/// used, the next frame starts it again: it is flagged as a reset, and sends every string it
+/// uses as new from index 1. What is remembered of a view that was not in a frame is let go.
 public final class FrameEncoder {
     public static let magic: UInt32 = 0x464E_4754
-    public static let version: UInt16 = 1
+    public static let version: UInt16 = 2
+
+    /// Frame flags: the prototype wants another frame; the string table starts again.
+    public static let wantsFrameFlag: UInt16 = 1 << 0
+    public static let resetFlag: UInt16 = 1 << 1
+
+    /// How many strings, and how many of their bytes, the table may hold beyond twice what
+    /// one frame uses before it is started again.
+    public static let mostStrings = 4096
+    public static let mostStringBytes = 1 << 20
 
     /// Strings sent so far, by their index. 0, the empty string, is never sent.
     private var table: [String: UInt32] = [:]
+    /// The UTF-8 bytes of every string in `table`.
+    private var tableBytes = 0
+    /// The frame each string was last used in, and its UTF-8 length, by index (0 unused).
+    private var usedIn: [Int] = [-1]
+    private var lengths: [Int] = [0]
+    /// How many distinct strings, and their bytes, the frame being written uses; then the
+    /// last frame's.
+    private var liveStrings = 0, liveBytes = 0
+    private var lastLiveStrings = 0, lastLiveBytes = 0
     /// Strings first used in the frame being written: sent before its layers.
     private var added: [String] = []
     /// The layers, written first so the strings they add can go before them.
@@ -40,12 +69,18 @@ public final class FrameEncoder {
         var stamp: UInt32 = 0
         /// The frame this view was last written in with a drawing.
         var drewIn = -2
+        /// The frame this view was last written in.
+        var seenIn = -2
     }
 
     public init() {}
 
-    /// How many strings have been sent, the empty one not counted.
+    /// How many strings have been sent since the table last started, the empty one not counted.
     public var stringCount: Int { table.count }
+    /// How many views are remembered.
+    public var slotCount: Int { slots.count }
+    /// How many times the table has started again.
+    public private(set) var resets = 0
 
     /// The frame for `root`, ready to hand to the renderer. `wantsFrame` is whether the
     /// prototype wants another (`Runtime.needsAnotherFrame`).
@@ -53,7 +88,26 @@ public final class FrameEncoder {
         body.removeAll(keepingCapacity: true)
         added.removeAll(keepingCapacity: true)
         layerCount = 0
+        let resetting = table.count > Self.mostStrings && table.count > 2 * lastLiveStrings
+            || tableBytes > Self.mostStringBytes && tableBytes > 2 * lastLiveBytes
+        if resetting {
+            table.removeAll(keepingCapacity: true)
+            tableBytes = 0
+            usedIn = [-1]
+            lengths = [0]
+            // Their indices are the old table's: the views start again too.
+            slots.removeAll(keepingCapacity: true)
+            resets += 1
+        }
+        liveStrings = 0
+        liveBytes = 0
         write(root)
+        lastLiveStrings = liveStrings
+        lastLiveBytes = liveBytes
+        // Views that were not in this frame are let go, when there are enough of them to matter.
+        if slots.count > 2 * Int(layerCount) + 64 {
+            slots = slots.filter { $0.value.seenIn == frameNumber }
+        }
         frameNumber += 1
 
         var out: [UInt8] = []
@@ -62,7 +116,7 @@ public final class FrameEncoder {
         out.reserveCapacity(24 + stringBytes + body.count)
         out.u32(Self.magic)
         out.u16(Self.version)
-        out.u16(wantsFrame ? 1 : 0)
+        out.u16((wantsFrame ? Self.wantsFrameFlag : 0) | (resetting ? Self.resetFlag : 0))
         let size = root.size
         out.f32(size.width)
         out.f32(size.height)
@@ -77,10 +131,25 @@ public final class FrameEncoder {
 
     private func intern(_ string: String) -> UInt32 {
         if string.isEmpty { return 0 }
-        if let index = table[string] { return index }
+        if let index = table[string] { return use(index) }
         let index = UInt32(table.count + 1)
         table[string] = index
+        let length = string.utf8.count
+        tableBytes += length
+        usedIn.append(-1)
+        lengths.append(length)
         added.append(string)
+        return use(index)
+    }
+
+    /// Counts a string sent before as used in this frame, by its index.
+    @discardableResult
+    private func use(_ index: UInt32) -> UInt32 {
+        guard index != 0, let position = Int(exactly: index), position < usedIn.count,
+              usedIn[position] != frameNumber else { return index }
+        usedIn[position] = frameNumber
+        liveStrings += 1
+        liveBytes += lengths[position]
         return index
     }
 
@@ -94,6 +163,10 @@ public final class FrameEncoder {
             slot.name = layer.name
             slot.nameIndex = intern(layer.name)
         }
+        // Indices kept from an earlier frame are this frame's use of those strings too.
+        use(slot.key)
+        use(slot.nameIndex)
+        slot.seenIn = frameNumber
 
         let kind = layer.kind
         let hasText = kind == .text || kind == .textField
@@ -186,6 +259,7 @@ public final class FrameEncoder {
                 slot.shaderSource = shader.source
                 slot.shaderIndex = intern(shader.source)
             }
+            use(slot.shaderIndex)
             body.u32(slot.shaderIndex)
             body.f64(shader.time)
             let names = shader.values.keys.sorted()

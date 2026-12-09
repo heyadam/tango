@@ -118,7 +118,12 @@ export class TestFrameEncoder {
     return index;
   }
 
-  encode(roots: LayerSpec[], options: { wantsAnotherFrame?: boolean; width?: number; height?: number } = {}): Uint8Array {
+  encode(roots: LayerSpec[], options: { wantsAnotherFrame?: boolean; width?: number; height?: number; reset?: boolean } = {}): Uint8Array {
+    // A reset starts the table again, as the engine's encoder does when it has grown.
+    if (options.reset) {
+      this.table = new Map([["", 0]]);
+      this.pending = [];
+    }
     // Strings first: they are written before the layers that use them.
     const body = new Writer();
     let count = 0;
@@ -132,7 +137,7 @@ export class TestFrameEncoder {
     const out = new Writer();
     out.u32(FRAME_MAGIC);
     out.u16(FRAME_VERSION);
-    out.u16(options.wantsAnotherFrame ? 1 : 0);
+    out.u16((options.wantsAnotherFrame ? 1 : 0) | (options.reset ? 2 : 0));
     out.f32(options.width ?? roots[0]?.width ?? 0);
     out.f32(options.height ?? roots[0]?.height ?? 0);
     out.u32(this.pending.length);

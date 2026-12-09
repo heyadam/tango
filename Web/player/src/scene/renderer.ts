@@ -5,6 +5,7 @@
 // size or what it reads changed. Every piece of GL state changed here is put back.
 
 import { type Mat4, parseScene, type SceneUse } from "./model.ts";
+import { own } from "../own.ts";
 import {
   type DecodedEnvironment,
   type DecodedMesh,
@@ -110,13 +111,13 @@ export class SceneAssets {
       m ? { baseColor: m.baseColor ?? null, normal: m.normal ?? null, arm: m.arm ?? null } : null;
     return {
       shape: (shape) => {
-        const mesh = b.shapes?.[shape];
+        const mesh = own(b.shapes, shape);
         return mesh && this.meshes.has(mesh) ? mesh : null;
       },
       model: (name) => {
         const known = parts.get(name);
         if (known) return known;
-        const model = b.models?.[name.trim()];
+        const model = own(b.models, name.trim());
         if (!model) return null;
         const made: Part[] = [];
         for (const p of model.parts) {
@@ -136,8 +137,8 @@ export class SceneAssets {
         parts.set(name, made);
         return made;
       },
-      material: (name) => material(b.materials?.[name.trim()]),
-      modelMaps: (name) => material(b.modelMaps?.[name.trim()]),
+      material: (name) => material(own(b.materials, name.trim())),
+      modelMaps: (name) => material(own(b.modelMaps, name.trim())),
       hasEnvironment: (name) => this.environments.has(name.trim()),
     };
   }

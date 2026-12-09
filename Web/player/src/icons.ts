@@ -2,6 +2,7 @@
 // read them (Sources/PaperEngine/Icons.swift).
 
 import type { IconGlyph, IconProvider } from "./providers.ts";
+import { own } from "./own.ts";
 
 export type IconSet = "sf" | "lucide" | "material" | "material-rounded" | "material-sharp";
 
@@ -118,7 +119,8 @@ export function lucideProvider(catalog: { icons: Record<string, readonly string[
   return (value, weight) => {
     const icon = parseIconName(value);
     if (!icon || icon.set !== "lucide") return null;
-    const shapes = catalog.icons[icon.name];
+    const shapes = own(catalog.icons, icon.name);
+    if (!Array.isArray(shapes)) return null;
     return shapes ? lucideGlyph(shapes, weight) : null;
   };
 }

@@ -4,6 +4,7 @@
 // patches say they are unavailable, as on a device without them.
 
 import { Capability, type Effect } from "./wasm.ts";
+import { own } from "./own.ts";
 
 /** What the device services drive: the engine's device values and its frames. */
 export interface DeviceTarget {
@@ -73,7 +74,7 @@ export class DeviceServices {
   perform(effect: Effect): void {
     switch (effect.type) {
       case "haptic": {
-        const pattern = VIBRATIONS[effect.style.toLowerCase()] ?? 10;
+        const pattern = own(VIBRATIONS, String(effect.style).toLowerCase()) ?? 10;
         const vibrating = navigator as unknown as { vibrate?: (pattern: number | number[]) => boolean };
         try {
           if (typeof vibrating.vibrate === "function") vibrating.vibrate(pattern);

@@ -35,10 +35,10 @@ import AppKit
         #expect(SymbolSubstitution.substitute(forSF: "star.square.fill") == .init(name: "star", filled: true))
         #expect(SymbolSubstitution.substitute(forSF: "trash.square") == .init(name: "trash", filled: false))
         // An entry of its own wins over the rule.
-        #expect(SymbolSubstitution.substitute(forSF: "xmark.circle.fill") == .init(name: "circle-x", filled: true))
+        #expect(SymbolSubstitution.substitute(forSF: "xmark.circle.fill") == .init(name: "circle-x", filled: false))
         #expect(SymbolSubstitution.substitute(forSF: "checkmark.circle") == .init(name: "circle-check", filled: false))
         // `.fill` in the middle still means filled.
-        #expect(SymbolSubstitution.substitute(forSF: "cloud.sun.fill") == .init(name: "cloud-sun", filled: true))
+        #expect(SymbolSubstitution.substitute(forSF: "bell.badge.fill") == .init(name: "bell-dot", filled: true))
         #expect(SymbolSubstitution.lucide(forSF: " house.fill ") == "house")
         // Nothing to strip down to.
         #expect(SymbolSubstitution.lucide(forSF: "not.a.symbol") == nil)
@@ -48,6 +48,32 @@ import AppKit
         #expect(SymbolSubstitution.lucide(forSF: "cellularbars") == "signal")
         #expect(SymbolSubstitution.lucide(forSF: "battery.100percent") == "battery-full")
         #expect(SymbolSubstitution.lucide(forSF: "wifi") == "wifi")
+    }
+
+    @Test func onlyIconsThatFillWellAreFilled() throws {
+        let names = try Self.lucideNames()
+        let targets = Set(SymbolSubstitution.table.values)
+        // Every one is an icon the table can give, in the catalog.
+        #expect(SymbolSubstitution.fillsWell.subtracting(targets).isEmpty, "\(SymbolSubstitution.fillsWell.subtracting(targets).sorted())")
+        #expect(SymbolSubstitution.fillsWell.isSubset(of: names))
+        // Every filled answer, for any symbol's `.fill`, is on the list.
+        for key in SymbolSubstitution.table.keys {
+            for name in [key, key + ".fill", key + ".circle.fill", key + ".square.fill"] {
+                guard let substitute = SymbolSubstitution.substitute(forSF: name) else { continue }
+                if substitute.filled { #expect(SymbolSubstitution.fillsWell.contains(substitute.name), "\(name)") }
+                // A symbol that is not filled is never drawn filled.
+                if !name.split(separator: ".").contains("fill") { #expect(!substitute.filled, "\(name)") }
+            }
+        }
+        // Inner lines are what a tram is: filled, it is a plain rounded square.
+        #expect(SymbolSubstitution.substitute(forSF: "tram.fill") == .init(name: "tram-front", filled: false))
+        #expect(SymbolSubstitution.substitute(forSF: "calendar.circle.fill")?.filled == false)
+        #expect(SymbolSubstitution.substitute(forSF: "clock.fill")?.filled == false)
+        #expect(SymbolSubstitution.substitute(forSF: "envelope.fill")?.filled == false)
+        // One closed shape still is itself.
+        for name in ["heart.fill", "star.fill", "bell.fill", "folder.fill", "play.fill", "bookmark.fill", "house.fill", "person.fill"] {
+            #expect(SymbolSubstitution.substitute(forSF: name)?.filled == true, "\(name)")
+        }
     }
 
     #if canImport(AppKit)

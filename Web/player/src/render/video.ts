@@ -10,6 +10,9 @@ export class VideoSync {
   private shown = new Set<HTMLVideoElement>();
   private known = new Set<HTMLVideoElement>();
   private frame = 0;
+  /** Videos with sound that the browser would not start before the person touched the page
+   * (its autoplay policy): playing muted until they do (`userGesture`). */
+  private readonly policyMuted = new Set<HTMLVideoElement>();
 
   beginFrame(): void {
     this.frame++;
@@ -34,7 +37,11 @@ export class VideoSync {
   follow(element: HTMLVideoElement, part: VideoPart): void {
     this.shown.add(element);
     this.known.add(element);
-    element.muted = part.muted;
+    // Sound before the person touched the page: browsers refuse to play it, or pause a
+    // playing video that is unmuted, so it stays muted until they do (`userGesture`).
+    if (!part.muted && !this.policyMuted.has(element) && !hasBeenActive()) this.policyMuted.add(element);
+    const muted = part.muted || this.policyMuted.has(element);
+    if (element.muted !== muted) element.muted = muted;
     element.volume = Math.min(Math.max(Number.isFinite(part.volume) ? part.volume : 1, 0), 1);
     element.loop = part.loops;
     element.playsInline = true;
@@ -47,11 +54,28 @@ export class VideoSync {
     if (part.playing && rate > 0) {
       if (element.playbackRate !== rate) element.playbackRate = Math.min(Math.max(rate, 0.0625), 16);
       if (Math.abs(element.currentTime - target) > DRIFT && !element.seeking) element.currentTime = target;
-      if (element.paused) void element.play().catch(() => undefined);
+      if (element.paused) {
+        void element.play().catch((error: unknown) => {
+          // Not allowed with sound yet: muted it may play, and gets its sound at the first
+          // touch or key on the player.
+          if (error instanceof Error && error.name === "NotAllowedError" && !element.muted) {
+            this.policyMuted.add(element);
+            element.muted = true;
+            void element.play().catch(() => undefined);
+          }
+        });
+      }
     } else {
       if (!element.paused) element.pause();
       if (Math.abs(element.currentTime - target) > 0.001 && !element.seeking) element.currentTime = target;
     }
+  }
+
+  /** The person touched the player or pressed a key on it: videos muted only because the
+   * browser asked are given their sound (inside the gesture, which unmuting needs). */
+  userGesture(): void {
+    for (const element of this.policyMuted) element.muted = false;
+    this.policyMuted.clear();
   }
 
   /** Changes whenever the element may show another picture, so its texture is uploaded again. */
@@ -62,5 +86,13 @@ export class VideoSync {
   dispose(): void {
     for (const element of this.known) element.pause();
     this.known.clear();
+    this.policyMuted.clear();
   }
+}
+
+/** Whether the person has touched the page (`navigator.userActivation`); true where a
+ * browser does not say, so the retry after a refused play() decides there. */
+function hasBeenActive(): boolean {
+  const activation = (typeof navigator !== "undefined" ? (navigator as { userActivation?: { hasBeenActive: boolean } }).userActivation : undefined);
+  return activation ? activation.hasBeenActive : true;
 }

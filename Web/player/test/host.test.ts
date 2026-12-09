@@ -35,7 +35,15 @@ test("keys are named as the Mac Viewer names them", () => {
   assert.equal(keyName("A"), "a");
   assert.equal(keyName("é"), "é");
   assert.equal(keyName("Shift"), null);
-  assert.equal(keyName("F1"), null);
+  assert.equal(keyName("Dead"), null);
+  // The rest by AppKit's characters, as charactersIgnoringModifiers gives them.
+  assert.equal(keyName("Backspace"), "\u{7f}");
+  assert.equal(keyName("Delete"), "\u{f728}");
+  assert.equal(keyName("Tab"), "\t");
+  assert.equal(keyName("Home"), "\u{f729}");
+  assert.equal(keyName("PageDown"), "\u{f72d}");
+  assert.equal(keyName("F1"), "\u{f704}");
+  assert.equal(keyName("F12"), "\u{f70f}");
 });
 
 test("icon names read as IconName reads them", () => {

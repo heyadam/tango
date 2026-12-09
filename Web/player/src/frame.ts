@@ -3,7 +3,7 @@
 // every later frame, and a drawing's commands are sent only when its stamp changes.
 
 export const FRAME_MAGIC = 0x464e4754; // "TGNF"
-export const FRAME_VERSION = 1;
+export const FRAME_VERSION = 2;
 
 /** r g b a, sRGB 0...1, not premultiplied. */
 export type RGBA = readonly [number, number, number, number];
@@ -220,6 +220,9 @@ export class FrameDecoder {
     const width = r.f32();
     const height = r.f32();
     const added = r.u32();
+    // A reset (bit 1): every interned string but the empty one is forgotten before this
+    // frame's own are read, which then take indices from 1 (Web/FRAME_FORMAT.md).
+    if ((flags & 2) !== 0) this.strings = [""];
     for (let i = 0; i < added; i++) this.strings.push(r.string());
     const layerCount = r.u32();
 

@@ -11,7 +11,9 @@
     "serve": "node tools/serve.mjs"
   },
   "devDependencies": {
+    "binaryen": "132.0.0",
     "esbuild": "^0.28.2",
+    "playwright-core": "1.65.2",
     "typescript": "^5.9.3"
   }
 }

@@ -7,11 +7,21 @@ import Foundation
 
 /// JSON as it is read and written by hand: what network answers, catalogs and scripts send,
 /// read the same way on every platform with no `JSONSerialization` (which the web player's
-/// engine does not link). It reads what `JSONSerialization` reads, quirks included: a comma
+/// engine does not link). Its structure follows `JSONSerialization`, quirks included: a comma
 /// may end an array or an object, a key given twice keeps its first value, a byte-order mark
-/// may lead, UTF-16 and UTF-32 are read as well as UTF-8, and nesting stops at 512. Unlike
-/// it, a number too large for a `Double` is read as infinity whatever its sign (it rejects
-/// a positive one and takes a negative one).
+/// may lead, UTF-16 and UTF-32 are read as well as UTF-8 (told apart as it tells them, so
+/// short data is UTF-8), and nesting stops at 512.
+///
+/// Numbers are where the two part, and this is the better reader:
+/// - Every number is the `Double` nearest its text, as `Double(String)` gives it. Apple's
+///   `JSONSerialization` rounds a mantissa of more than about 17 digits wrongly
+///   (`0.000000000000000000000000000001` is `1.0000000000000003e-30` there).
+/// - A number too large for a `Double` is infinity whatever its sign (it rejects `1e309`
+///   and takes `-1e309`), one too small is zero, as there, and an exponent with many digits
+///   or a long mantissa with an exponent is read (it rejects the whole of
+///   `[1e00000000000000000000001]` and of `-635447532.70221566219633537591E177`). `Value.parseJSON` then makes an infinity the
+///   largest finite number of its sign, so `1e400` is `Double.greatestFiniteMagnitude`.
+/// - A UTF-32 little-endian document with its byte-order mark is read; it reads none.
 public enum JSONValue: Sendable, Hashable {
     case null
     case bool(Bool)
@@ -121,30 +131,37 @@ struct JSONReader<Output: JSONBuildable> {
         return data.withUnsafeBytes { raw in read(raw.bindMemory(to: UInt8.self)) }
     }
 
-    /// The text of data in UTF-16 or UTF-32 (which JSON may be in, told by where its zero
-    /// bytes are, RFC 4627), or nil for UTF-8.
+    /// The text of data in UTF-16 or UTF-32 (which JSON may be in, told by a byte-order mark
+    /// or by where its zero bytes are, RFC 4627), or nil for UTF-8.
+    ///
+    /// Without a mark the zeros are only trusted in more than four bytes, as `JSONSerialization`
+    /// trusts them: `"5\0"` or `"1\02\0"` is UTF-8 with a zero in it, which is no JSON, not
+    /// UTF-16 for `5` or `12`. A last code unit cut short is dropped, as it drops one.
     private static func utf8(transcoding data: Data) -> String? {
         guard data.count >= 2 else { return nil }
         let b = Array(data.prefix(4))
+        let guesses = data.count > 4
         let encoding: String.Encoding?
-        if b.count >= 4, b[0] == 0, b[1] == 0, b[2] == 0, b[3] != 0 {
-            encoding = .utf32BigEndian
-        } else if b.count >= 4, b[0] != 0, b[1] == 0, b[2] == 0, b[3] == 0 {
-            encoding = .utf32LittleEndian
+        let unit: Int
+        if guesses, b[0] == 0, b[1] == 0, b[2] == 0, b[3] != 0 {
+            (encoding, unit) = (.utf32BigEndian, 4)
+        } else if guesses, b[0] != 0, b[1] == 0, b[2] == 0, b[3] == 0 {
+            (encoding, unit) = (.utf32LittleEndian, 4)
         } else if b[0] == 0xFE, b[1] == 0xFF {
-            encoding = .utf16
+            (encoding, unit) = (.utf16, 2)
         } else if b[0] == 0xFF, b[1] == 0xFE {
-            encoding = b.count >= 4 && b[2] == 0 && b[3] == 0 ? .utf32 : .utf16
-        } else if b[0] == 0, b[1] != 0 {
-            encoding = .utf16BigEndian
-        } else if b[0] != 0, b[1] == 0 {
-            encoding = .utf16LittleEndian
+            (encoding, unit) = b.count >= 4 && b[2] == 0 && b[3] == 0 ? (.utf32, 4) : (.utf16, 2)
+        } else if guesses, b[0] == 0, b[1] != 0 {
+            (encoding, unit) = (.utf16BigEndian, 2)
+        } else if guesses, b[0] != 0, b[1] == 0 {
+            (encoding, unit) = (.utf16LittleEndian, 2)
         } else {
-            encoding = nil
+            (encoding, unit) = (nil, 1)
         }
         guard let encoding else { return nil }
+        let whole = data.prefix(data.count - data.count % unit)
         // Text that is not what its zeros say is no JSON: an empty string reads as nothing.
-        return String(data: data, encoding: encoding) ?? ""
+        return String(data: whole, encoding: encoding) ?? ""
     }
 
     static func read(_ bytes: UnsafeBufferPointer<UInt8>) -> Output? {

@@ -6,7 +6,10 @@
 import { type Engine, PlayerHost } from "./host.ts";
 import { lucideLineWidth, lucideProvider, parseIconName } from "./icons.ts";
 import type { IconGlyph, Providers, ShaderTranslation, ShaderUniform } from "./providers.ts";
-import { measureText } from "./text.ts";
+import { measureText, ownFontFamily, useOwnFontFamily } from "./text.ts";
+import { catalogFamilies, fontAsset } from "./fonts.ts";
+import { own, ownMap } from "./own.ts";
+import { KeptPictures } from "./pictures.ts";
 import { DeviceServices } from "./device.ts";
 import { WasmEngine } from "./wasm.ts";
 import { sceneProvider } from "./scene/index.ts";
@@ -79,12 +82,12 @@ export async function boot(element: HTMLElement, options: BootOptions = {}): Pro
   try {
     bundle = await readBundle(doc, options.bundle);
     poster = showPoster(element, bundle);
-    if (!hasWebGL2(doc)) throw new PlayerError("This browser cannot show the prototype: it needs WebGL 2.");
+    if (!hasWebGL2(doc)) throw new PlayerError(NO_WEBGL);
     const [module, fonts] = await Promise.all([readEngine(doc, options.engine), loadFonts(doc, bundle)]);
     let host: PlayerHost | null = null;
     let device: DeviceServices | null = null;
     const assets = new Assets(bundle);
-    const pictures = new Pictures(assets, () => host?.wake(false));
+    const pictures = new Pictures(assets, () => host?.wake(false), (picture) => host?.renderer.forget(picture));
     let engine: WasmEngine;
     try {
       engine = await WasmEngine.create(module, bundle.document, {
@@ -100,31 +103,54 @@ export async function boot(element: HTMLElement, options: BootOptions = {}): Pro
     }
     if (fonts > 0) engine.fontsChanged();
     const providers = makeProviders(bundle, assets, pictures, engine, () => host?.wake(false));
-    host = new PlayerHost(element, engine as Engine, { providers, device: options.device, margin: options.margin });
+    try {
+      host = new PlayerHost(element, engine as Engine, { providers, device: options.device, margin: options.margin });
+    } catch (error) {
+      engine.dispose();
+      throw /WebGL/i.test(error instanceof Error ? error.message : "") ? new PlayerError(NO_WEBGL) : error;
+    }
     const running = host;
     engine.onWake = () => running.wake();
+    let notes: HTMLElement | null = null;
+    let ended = false;
+    const end = (): void => {
+      if (ended) return;
+      ended = true;
+      running.dispose();
+      engine.dispose();
+      device?.dispose();
+      pictures.dispose();
+      assets.dispose();
+      notes?.remove();
+    };
+    // The engine failed (a trap, a frame it wrote wrong): nothing calls it again, and the
+    // page shows what it shows when the prototype cannot start.
+    const stopped = (error: unknown): void => {
+      if (ended) return;
+      console.error("[tango] The prototype stopped:", error);
+      end();
+      showPoster(element, bundle!);
+      showFailure(element, "This prototype stopped.");
+    };
+    running.onFailure = stopped;
+    engine.onFailure = stopped;
     device = new DeviceServices({ setDevice: (key, value) => engine.setDevice(key, value), wake: () => running.wake() }, {
       sound: (name) => assets.file(name),
     });
     device.sync(engine.capabilities);
     // The first frame now, then the loop.
     running.step(0);
+    if (ended) throw new PlayerError("This prototype stopped.");
     running.start();
     const firstFrameTime = performance.now() - started;
     poster?.remove();
-    const notes = showNotes(element, bundle);
+    notes = showNotes(element, bundle);
     return {
       host: running,
       engine,
       bundle,
       firstFrameTime,
-      dispose: () => {
-        running.dispose();
-        engine.dispose();
-        device?.dispose();
-        assets.dispose();
-        notes?.remove();
-      },
+      dispose: end,
     };
   } catch (error) {
     const words = error instanceof PlayerError ? error.message : `The prototype could not be started. ${error instanceof Error ? error.message : ""}`.trim();
@@ -197,11 +223,19 @@ export async function gunzip(bytes: Uint8Array): Promise<Uint8Array> {
   return new Uint8Array(await new Response(stream).arrayBuffer());
 }
 
+const NO_WEBGL = "This browser cannot show the prototype: it needs WebGL 2.";
+
+/** Whether WebGL 2 is there, asked before the engine is read. The probe's context is let go
+ * at once: a page has only a few (Chrome 16), and each player needs its own. */
 function hasWebGL2(doc: Document): boolean {
   try {
     const canvas = doc.createElement("canvas");
-    // Left for the collector: losing it on purpose makes Firefox warn in the console.
-    return canvas.getContext("webgl2") !== null;
+    canvas.width = 1;
+    canvas.height = 1;
+    const gl = canvas.getContext("webgl2");
+    if (!gl) return false;
+    gl.getExtension("WEBGL_lose_context")?.loseContext();
+    return true;
   } catch {
     return false;
   }
@@ -211,24 +245,36 @@ function hasWebGL2(doc: Document): boolean {
 
 /** The bundle's assets, decoded once each when first asked for. */
 class Assets {
-  private readonly bundle: Bundle;
+  /** By name, own entries only: a document names them, and "constructor" is not one. */
+  private readonly assets: Map<string, { type: string; data: string }>;
   private readonly decoded = new Map<string, Uint8Array>();
   private readonly urls = new Map<string, string>();
 
   constructor(bundle: Bundle) {
-    this.bundle = bundle;
+    this.assets = ownMap(bundle.assets);
+  }
+
+  /** The asset names. */
+  get names(): IterableIterator<string> {
+    return this.assets.keys();
   }
 
   type(name: string): string | null {
-    return this.bundle.assets?.[name]?.type ?? null;
+    const type = this.assets.get(name)?.type;
+    return typeof type === "string" ? type : null;
   }
 
   bytes(name: string): Uint8Array | null {
     const known = this.decoded.get(name);
     if (known) return known;
-    const asset = this.bundle.assets?.[name];
-    if (!asset) return null;
-    const bytes = fromBase64(asset.data);
+    const asset = this.assets.get(name);
+    if (!asset || typeof asset.data !== "string") return null;
+    let bytes: Uint8Array;
+    try {
+      bytes = fromBase64(asset.data);
+    } catch {
+      return null;
+    }
     this.decoded.set(name, bytes);
     return bytes;
   }
@@ -262,13 +308,19 @@ class Pictures {
   private readonly ready = new Map<string, HTMLImageElement>();
   private readonly loading = new Set<string>();
   private readonly failed = new Set<string>();
+  /** Answers kept as `fetched:<id>`: capped as `PictureStore` caps them, each one let go
+   * taking its texture with it. */
+  private readonly fetched: KeptPictures<HTMLImageElement>;
 
-  constructor(assets: Assets, changed: () => void) {
+  constructor(assets: Assets, changed: () => void, forget: (picture: HTMLImageElement) => void) {
     this.assets = assets;
     this.changed = changed;
+    this.fetched = new KeptPictures((image) => image.naturalWidth * image.naturalHeight * 4, forget);
   }
 
   picture(name: string): HTMLImageElement | null {
+    const fetched = this.fetched.get(name);
+    if (fetched) return fetched;
     const ready = this.ready.get(name);
     if (ready) return ready;
     if (this.loading.has(name) || this.failed.has(name)) return null;
@@ -287,8 +339,13 @@ class Pictures {
   async keep(name: string, bytes: Uint8Array, type: string): Promise<boolean> {
     const bitmap = await decodePicture(bytes, type);
     if (!bitmap) return false;
-    this.ready.set(name, bitmap);
+    this.fetched.keep(name, bitmap);
     return true;
+  }
+
+  dispose(): void {
+    this.fetched.clear();
+    this.ready.clear();
   }
 }
 
@@ -311,49 +368,45 @@ async function decodePicture(bytes: Uint8Array, type: string): Promise<HTMLImage
 
 // MARK: Fonts
 
-/** A Google font the document carries: `web.font.<Family_Name>.<style>.ttf`. */
-const FONT_ASSET = /^web\.font\.(.+)\.(\d{3})(i?)\.ttf$/;
-
-/** Registers every font the document carries with its family, weight and style, as
- * `GoogleFonts.family(ofAsset:)` names them, and waits until they are ready. */
+/** Registers the fonts the document carries that `fontAsset` allows (families of the
+ * Google Fonts catalog, never Apple's), each under its private name (`ownFontFamily`) with
+ * its weight and style, and waits until they are ready. */
 async function loadFonts(doc: Document, bundle: Bundle): Promise<number> {
-  const names = Object.keys(bundle.assets ?? {}).filter((name) => FONT_ASSET.test(name));
-  if (names.length === 0 || typeof FontFace === "undefined") return 0;
-  const families = new Map<string, string>();
-  try {
-    const catalog = JSON.parse(bundle.catalogs?.["google-fonts"] ?? "{}") as { families?: string[][] };
-    for (const entry of catalog.families ?? []) {
-      const family = entry[0];
-      if (family) families.set(family.replace(/[^\p{L}\p{N}]/gu, "_"), family);
-    }
-  } catch {
-    // Without the list the asset's own name, underscores as spaces, stands in.
-  }
+  if (typeof FontFace === "undefined") return 0;
   const assets = new Assets(bundle);
-  const loads = names.map(async (name) => {
-    const match = FONT_ASSET.exec(name)!;
-    const family = families.get(match[1]!) ?? match[1]!.replace(/_/g, " ");
-    const face = new FontFace(family, assets.bytes(name)! as BufferSource, { weight: match[2]!, style: match[3] ? "italic" : "normal" });
-    try {
-      await face.load();
-      doc.fonts.add(face);
-      return 1;
-    } catch {
-      return 0;
-    }
-  });
+  const families = catalogFamilies(own(bundle.catalogs, "google-fonts"));
+  const loads: Array<Promise<number>> = [];
+  for (const name of assets.names) {
+    const font = fontAsset(name, families);
+    const bytes = font ? assets.bytes(name) : null;
+    if (!font || !bytes) continue;
+    loads.push(
+      (async () => {
+        try {
+          const face = new FontFace(ownFontFamily(font.family), bytes as BufferSource, { weight: font.weight, style: font.style });
+          await face.load();
+          doc.fonts.add(face);
+          useOwnFontFamily(font.family);
+          return 1;
+        } catch {
+          return 0;
+        }
+      })(),
+    );
+  }
   return (await Promise.all(loads)).reduce<number>((a, b) => a + b, 0);
 }
 
 // MARK: Providers
 
 function makeProviders(bundle: Bundle, assets: Assets, pictures: Pictures, engine: WasmEngine, redraw: () => void): Providers {
-  const symbols = bundle.symbols ?? {};
+  const symbols = ownMap(bundle.symbols);
   let lucide: ReturnType<typeof lucideProvider> | null | undefined;
   const fallbackLucide = (name: string, weight: number): IconGlyph | null => {
     if (lucide === undefined) {
       try {
-        lucide = bundle.catalogs?.lucide ? lucideProvider(JSON.parse(bundle.catalogs.lucide)) : null;
+        const catalog = own(bundle.catalogs, "lucide");
+        lucide = catalog ? lucideProvider(JSON.parse(catalog)) : null;
       } catch {
         lucide = null;
       }
@@ -368,7 +421,7 @@ function makeProviders(bundle: Bundle, assets: Assets, pictures: Pictures, engin
   };
 
   /** An SF Symbol's entry: under its name as the document has it, bare or (rarely) `sf:`. */
-  const sfSymbol = (name: string): BundleSymbol | undefined => symbols[name] ?? symbols[`sf:${name}`];
+  const sfSymbol = (name: string): BundleSymbol | undefined => symbols.get(name) ?? symbols.get(`sf:${name}`);
 
   const shaders = new Map<string, ShaderTranslation | null>();
   for (const shader of bundle.shaders ?? []) {
@@ -398,8 +451,14 @@ function makeProviders(bundle: Bundle, assets: Assets, pictures: Pictures, engin
         return null;
       }
       const element = document.createElement("video");
+      // iOS plays a video inline, and before a touch, only when it is muted and inline
+      // before it has a source: as properties and as attributes.
       element.playsInline = true;
       element.muted = true;
+      element.defaultMuted = true;
+      element.setAttribute("playsinline", "");
+      element.setAttribute("webkit-playsinline", "");
+      element.setAttribute("muted", "");
       element.preload = "auto";
       element.crossOrigin = "anonymous";
       element.addEventListener("loadedmetadata", () => {
@@ -418,7 +477,7 @@ function makeProviders(bundle: Bundle, assets: Assets, pictures: Pictures, engin
     },
     icons: (name, weight) => {
       const icon = parseIconName(name);
-      const symbol = icon?.set === "sf" ? sfSymbol(icon.name) : symbols[name.trim()];
+      const symbol = icon?.set === "sf" ? sfSymbol(icon.name) : symbols.get(name.trim());
       if (symbol) return glyph(symbol, weight);
       return fallbackLucide(name, weight);
     },
@@ -430,7 +489,7 @@ function makeProviders(bundle: Bundle, assets: Assets, pictures: Pictures, engin
     },
     shader: (source) => shaders.get(source) ?? null,
     // 3D scenes, from what the Mac baked (Web/SCENES.md); drawn once decoded.
-    ...(bundle.scenes && Object.keys(bundle.scenes).length ? { scene: sceneProvider(bundle.scenes, { onReady: redraw }) } : {}),
+    ...(bundle.scenes && typeof bundle.scenes === "object" && Object.keys(bundle.scenes).length ? { scene: sceneProvider(bundle.scenes, { onReady: redraw }) } : {}),
   };
 }
 

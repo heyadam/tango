@@ -184,6 +184,95 @@ import PaperModel
         #expect(back.layers[2].drawing?.json.isEmpty == false)
     }
 
+    /// A layer as a renderer ends up with it: a drawing left out as unchanged is the one it
+    /// was last sent with.
+    static func filledIn(_ layers: [FrameDecoder.Layer], drawings: inout [String: FrameDecoder.Drawing]) -> [FrameDecoder.Layer] {
+        layers.map { layer in
+            var layer = layer
+            if let drawing = layer.drawing {
+                if drawing.json.isEmpty, let kept = drawings[layer.key] { layer.drawing = kept }
+                drawings[layer.key] = layer.drawing
+            }
+            return layer
+        }
+    }
+
+    @Test func aLongRunWithNewStringsEveryFrameStaysBounded() throws {
+        // A prototype that polls: a new picture name every frame, and a row that is a new
+        // view every frame, while the rest stays.
+        var tree = Self.everyKind()
+        let encoder = FrameEncoder(), decoder = FrameDecoder()
+        var drawings: [String: FrameDecoder.Drawing] = [:]
+        var mostStrings = 0, mostSlots = 0, resetFrames = 0, lastReset = -10
+        let frames = 2 * FrameEncoder.mostStrings + 512
+        for index in 0..<frames {
+            tree.children[0].children[3].overrides[.image] = .text("fetched:\(UUID().uuidString)")
+            if tree.children[0].children.count > 9 { tree.children[0].children.removeLast() }
+            tree.children[0].children.append(ResolvedLayer(Layer(name: "Row \(index % 3)", kind: .view)))
+            tree.children[0].children[2].overrides[.text] = .text("Polled \(index)")
+
+            let frame = try decoder.decode(encoder.encode(tree, wantsFrame: true))
+            if frame.resetsStrings {
+                resetFrames += 1
+                lastReset = index
+            }
+            mostStrings = max(mostStrings, encoder.stringCount)
+            mostSlots = max(mostSlots, encoder.slotCount)
+            #expect(decoder.table.count == encoder.stringCount + 1)
+
+            // What the renderer has is what a new encoder, which has sent nothing, says: checked
+            // around each reset and every so often between.
+            let got = Self.filledIn(frame.layers, drawings: &drawings)
+            guard index - lastReset < 3 || index % 16 == 0 else { continue }
+            let whole = try FrameDecoder().decode(FrameEncoder().encode(tree, wantsFrame: true))
+            if got != whole.layers {
+                Issue.record("frame \(index) reads differently")
+                break
+            }
+        }
+        #expect(resetFrames >= 2 && resetFrames == encoder.resets)
+        #expect(mostStrings <= FrameEncoder.mostStrings + 64, "\(mostStrings)")
+        #expect(mostSlots <= 2 * 12 + 64, "\(mostSlots)")
+    }
+
+    @Test func aResetFrameSendsEveryStringItUses() throws {
+        var tree = Self.everyKind()
+        let encoder = FrameEncoder(), decoder = FrameDecoder()
+        var index = 0
+        var reset: FrameDecoder.Frame?
+        while reset == nil, index < 2 * FrameEncoder.mostStrings {
+            tree.children[0].children[3].overrides[.image] = .text("fetched:\(index)")
+            let frame = try decoder.decode(encoder.encode(tree, wantsFrame: false))
+            if frame.resetsStrings { reset = frame }
+            index += 1
+        }
+        let frame = try #require(reset)
+        #expect(encoder.resets == 1)
+        // Starts at 1 again, and carries just what this frame uses: what a first frame would.
+        let first = try FrameDecoder().decode(FrameEncoder().encode(tree, wantsFrame: false))
+        #expect(Set(frame.newStrings) == Set(first.newStrings))
+        #expect(decoder.table == [""] + frame.newStrings)
+        #expect(frame.layers[2].drawing?.json.isEmpty == false, "the drawing is sent again in full")
+        // A decoder that ignored the flag would read the wrong strings: the indices start over.
+        let next = try decoder.decode(encoder.encode(tree, wantsFrame: false))
+        #expect(!next.resetsStrings && next.newStrings.isEmpty)
+        #expect(next.layers.map(\.name) == first.layers.map(\.name))
+    }
+
+    @Test func aLargeTreeIsNotResetEveryFrame() throws {
+        // More views than the table's bound, all of them in every frame: the table holds
+        // what the frames use, and starts again only when most of it is not used.
+        let rows = (0..<(FrameEncoder.mostStrings + 500)).map { _ in Layer(name: "Row", kind: .view) }
+        let root = Layer(name: "Screen", kind: .screen, children: rows)
+        let tree = ResolvedLayer(root)
+        let encoder = FrameEncoder(), decoder = FrameDecoder()
+        for _ in 0..<4 {
+            let frame = try decoder.decode(encoder.encode(tree, wantsFrame: false))
+            #expect(!frame.resetsStrings)
+        }
+        #expect(encoder.resets == 0)
+    }
+
     @Test func numbersAreAlwaysFinite() throws {
         var tree = Self.everyKind()
         for edge in [Double.nan, .infinity, -.infinity] {

@@ -5,6 +5,7 @@
 // call, since the memory may have grown (which detaches every older view).
 
 import type { Engine } from "./host.ts";
+import { Sockets, type SocketOut } from "./sockets.ts";
 import { wasiImportsFor } from "./wasi.ts";
 
 /** What a patch asked the device to do (`DeviceEffect`). */
@@ -102,14 +103,6 @@ export interface RequestOut {
   listing?: string;
 }
 
-interface SocketOut {
-  id: string;
-  action: "connect" | "send" | "close";
-  url?: string;
-  headers?: Record<string, string>;
-  text?: string;
-}
-
 export interface Answer {
   status: number;
   headers: Record<string, string>;
@@ -133,16 +126,22 @@ const decoder = new TextDecoder();
 export class WasmEngine implements Engine {
   /** Called when something arrived that needs a frame (an answer, a socket's message). */
   onWake: (() => void) | null = null;
+  /** Called once when the module failed (a trap) in a call the page made outside a frame (an
+   * answer, a socket's message, a device value): the engine is disposed by then. */
+  onFailure: ((error: unknown) => void) | null = null;
   private readonly exports: Exports;
   private readonly options: WasmEngineOptions;
   private readonly requests = new Map<string, AbortController>();
-  private readonly sockets = new Map<string, WebSocket>();
+  private readonly sockets: Sockets;
   private capabilityBits = -1;
   private disposed = false;
+  /** Whether the document has a Keyboard patch (`usesKeys`). */
+  private keyboard = false;
 
   private constructor(exports: Exports, options: WasmEngineOptions) {
     this.exports = exports;
     this.options = options;
+    this.sockets = new Sockets((id, kind, text) => this.socketEvent(id, kind, text), options.WebSocket ?? (typeof WebSocket !== "undefined" ? WebSocket : null));
   }
 
   /** Compiles `wasm` (bytes or an already compiled module), gives it the catalogs and starts
@@ -191,6 +190,7 @@ export class WasmEngine implements Engine {
       }
     }
     const bytes = typeof document === "string" ? encoder.encode(document) : document;
+    engine.keyboard = hasKeyboardPatch(typeof document === "string" ? document : decoder.decode(document));
     const views = engine.withBytes(bytes, (p, l) => exports.tango_load(p, l));
     if (views < 0) {
       const pointer = exports.tango_error();
@@ -242,6 +242,11 @@ export class WasmEngine implements Engine {
 
   usesHover(): boolean {
     return this.exports.tango_uses_hover() !== 0;
+  }
+
+  /** Whether a Keyboard patch listens, anywhere in the document (its components too). */
+  usesKeys(): boolean {
+    return this.keyboard;
   }
 
   restart(): void {
@@ -296,42 +301,59 @@ export class WasmEngine implements Engine {
 
   /** A value from the device (`clock.hours`, `device.dark`), for Device patches. */
   setDevice(key: string, value: number | boolean | string): void {
-    this.withText(key, (k, kl) => {
+    this.outside(() => this.withText(key, (k, kl) => {
       if (typeof value === "number") this.exports.tango_set_device_number(k, kl, value);
       else if (typeof value === "boolean") this.exports.tango_set_device_bool(k, kl, value ? 1 : 0);
       else this.withText(value, (t, tl) => this.exports.tango_set_device_text(k, kl, t, tl));
-    });
+    }));
   }
 
   deviceEvent(key: string): void {
-    this.withText(key, (k, kl) => this.exports.tango_device_event(k, kl));
+    this.outside(() => this.withText(key, (k, kl) => this.exports.tango_device_event(k, kl)));
   }
 
   videoDuration(name: string, seconds: number): void {
     if (!(Number.isFinite(seconds) && seconds > 0)) return;
-    this.withText(name, (p, l) => this.exports.tango_video_duration(p, l, seconds));
+    this.outside(() => this.withText(name, (p, l) => this.exports.tango_video_duration(p, l, seconds)));
   }
 
   videoUnplayable(name: string): void {
-    this.withText(name, (p, l) => this.exports.tango_video_unplayable(p, l));
+    this.outside(() => this.withText(name, (p, l) => this.exports.tango_video_unplayable(p, l)));
   }
 
   /** A font finished loading: text is measured again on the next frame. */
   fontsChanged(): void {
-    this.exports.tango_fonts_changed();
+    this.outside(() => this.exports.tango_fonts_changed());
+  }
+
+  /** Whether the engine was disposed (or failed): no call reaches the module after. */
+  get isDisposed(): boolean {
+    return this.disposed;
+  }
+
+  /** A call into the module the page makes outside a frame. Nothing after dispose; a trap
+   * disposes the engine and is reported to `onFailure`, never thrown into a browser event. */
+  private outside(body: () => void): void {
+    if (this.disposed) return;
+    try {
+      body();
+    } catch (error) {
+      this.dispose();
+      this.onFailure?.(error);
+    }
   }
 
   /** Ends requests in flight and closes sockets: nothing answers a prototype that is gone. */
   dispose(): void {
     this.disposed = true;
     this.cancelAll();
+    this.sockets.dispose();
   }
 
   private cancelAll(): void {
     for (const controller of this.requests.values()) controller.abort();
     this.requests.clear();
-    for (const socket of this.sockets.values()) socket.close();
-    this.sockets.clear();
+    this.sockets.closeAll();
   }
 
   // MARK: Imports
@@ -454,14 +476,14 @@ export class WasmEngine implements Engine {
 
   private complete(id: string, answer: Answer): void {
     const e = this.exports;
-    this.withText(id, (i, il) =>
+    this.outside(() => this.withText(id, (i, il) =>
       this.withText(JSON.stringify(answer.headers), (h, hl) =>
         this.withBytes(answer.body, (b, bl) =>
           this.withText(answer.error ?? "", (r, rl) => e.tango_complete(i, il, answer.status, h, hl, b, bl, answer.error !== undefined ? 1 : 0, r, rl)),
         ),
       ),
-    );
-    this.onWake?.();
+    ));
+    if (!this.disposed) this.onWake?.();
   }
 
   private socket(pointer: number, length: number): void {
@@ -471,77 +493,13 @@ export class WasmEngine implements Engine {
     } catch {
       return;
     }
-    const id = request.id;
-    if (request.action === "send") {
-      const socket = this.sockets.get(id);
-      try {
-        socket?.send(request.text ?? "");
-      } catch (error) {
-        this.socketEnded(id, 3, error instanceof Error ? error.message : "The message could not be sent.");
-      }
-      return;
-    }
-    if (request.action === "close") {
-      const socket = this.sockets.get(id);
-      this.sockets.delete(id);
-      socket?.close();
-      return;
-    }
-    // Connect. Browsers send no headers of a page's own on the handshake: they are left out.
-    let url: URL | null = null;
-    try {
-      url = new URL(request.url ?? "");
-    } catch {
-      url = null;
-    }
-    if (!url || (url.protocol !== "ws:" && url.protocol !== "wss:") || url.hostname === "") {
-      queueMicrotask(() => this.socketEnded(id, 3, "That is not a ws or wss address."));
-      return;
-    }
-    const Socket = this.options.WebSocket ?? (typeof WebSocket !== "undefined" ? WebSocket : null);
-    if (!Socket) {
-      queueMicrotask(() => this.socketEnded(id, 3, "WebSockets are not available here."));
-      return;
-    }
-    let socket: WebSocket;
-    try {
-      socket = new Socket(url.href);
-    } catch (error) {
-      queueMicrotask(() => this.socketEnded(id, 3, error instanceof Error ? error.message : "Could not connect."));
-      return;
-    }
-    socket.binaryType = "arraybuffer";
-    this.sockets.set(id, socket);
-    let opened = false;
-    socket.onopen = () => {
-      if (this.sockets.get(id) !== socket) return;
-      opened = true;
-      this.socketEvent(id, 0, "");
-    };
-    socket.onmessage = (event: MessageEvent) => {
-      if (this.sockets.get(id) !== socket) return;
-      const data: unknown = event.data;
-      const text = typeof data === "string" ? data : data instanceof ArrayBuffer ? decoder.decode(new Uint8Array(data)) : String(data);
-      this.socketEvent(id, 1, text);
-    };
-    socket.onclose = (event: CloseEvent) => {
-      if (this.sockets.get(id) !== socket) return;
-      const normal = event.code === 1000 || event.code === 1001 || event.code === 1005;
-      if (opened && normal) this.socketEnded(id, 2, "");
-      else if (!opened) this.socketEnded(id, 3, "Could not connect to the server.");
-      else this.socketEnded(id, 3, event.reason || `The server closed the connection (${event.code}).`);
-    };
-  }
-
-  private socketEnded(id: string, kind: number, text: string): void {
-    this.sockets.delete(id);
-    this.socketEvent(id, kind, text);
+    // Called inside a tick: `Sockets` tells the engine anything only after it returns.
+    this.sockets.handle(request);
   }
 
   private socketEvent(id: string, kind: number, text: string): void {
-    if (this.disposed) return;
-    this.withText(id, (i, il) => this.withText(text, (t, tl) => this.exports.tango_socket_event(i, il, kind, t, tl)));
-    this.onWake?.();
+    this.outside(() => this.withText(id, (i, il) => this.withText(text, (t, tl) => this.exports.tango_socket_event(i, il, kind, t, tl))));
+    if (!this.disposed) this.onWake?.();
   }
 
   // MARK: Memory
@@ -567,6 +525,21 @@ export class WasmEngine implements Engine {
       e.tango_free(pointer);
     }
   }
+}
+
+/** Whether a document (document.json) has a patch of kind `keyboard` in any graph. */
+export function hasKeyboardPatch(document: string): boolean {
+  if (!document.includes('"keyboard"')) return false;
+  let found = false;
+  try {
+    JSON.parse(document, (key, value: unknown) => {
+      if (key === "kind" && value === "keyboard") found = true;
+      return value;
+    });
+  } catch {
+    return false;
+  }
+  return found;
 }
 
 function failure(error: unknown): Answer {

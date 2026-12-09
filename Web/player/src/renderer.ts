@@ -183,6 +183,16 @@ export class Renderer {
     resources.sources.endFrame();
   }
 
+  /** A touch or key on the player: what waited for one (a video's sound) may go on. */
+  userGesture(): void {
+    this.resources?.drawer.video.userGesture();
+  }
+
+  /** Lets go of the texture made from `source` (a picture no longer kept). */
+  forget(source: TexImageSource): void {
+    this.resources?.sources.release(source);
+  }
+
   /** The device's corner radius the screen is cut to; 0 for none. */
   setScreenCornerRadius(points: number): void {
     this.options.screenCornerRadius = Math.max(points, 0);

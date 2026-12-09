@@ -11,15 +11,18 @@ import Foundation
 ///
 /// A name is looked up as it is first; one with no entry loses a trailing `.fill`,
 /// `.circle` or `.square` at a time until one has (`heart.circle.fill` is `heart`, filled),
-/// so the table holds each symbol once and its variants come along. Whether the symbol was
-/// a filled one (`.fill` anywhere in its name) is kept, for a renderer that fills Lucide's
-/// outlines to match. Every name the table gives is in the catalog (`SymbolSubstitutionTests`).
+/// so the table holds each symbol once and its variants come along. A filled symbol (`.fill`
+/// anywhere in its name) is drawn filled when its stand-in fills well (`fillsWell`): the
+/// renderer fills Lucide's outlines, which keeps a heart a heart but makes a tram, whose
+/// windows and lines are inner strokes, a plain rounded square, so any other is drawn as its
+/// outline. Every name the table gives is in the catalog (`SymbolSubstitutionTests`).
 public enum SymbolSubstitution {
     /// A Lucide icon standing in for an SF Symbol.
     public struct Substitute: Hashable, Sendable {
         /// The Lucide icon's name, as `lucide.json` and `lucide:<name>` know it.
         public var name: String
-        /// Whether the SF Symbol was a filled one.
+        /// Whether to fill the Lucide outline: the SF Symbol was a filled one, and its
+        /// stand-in still reads as itself filled.
         public var filled: Bool
 
         public init(name: String, filled: Bool) {
@@ -40,11 +43,40 @@ public enum SymbolSubstitution {
         guard !current.isEmpty else { return nil }
         let filled = current.split(separator: ".").contains("fill")
         while true {
-            if let found = table[current] { return Substitute(name: found, filled: filled) }
+            if let found = table[current] { return Substitute(name: found, filled: filled && fillsWell.contains(found)) }
             guard let suffix = strippable.first(where: { current.hasSuffix($0) && current.count > $0.count }) else { return nil }
             current.removeLast(suffix.count)
         }
     }
+
+    /// The stand-ins whose filled outline still reads as the icon: one or a few closed
+    /// shapes, with little drawn inside them (a heart, a star, a bell, a folder, a play
+    /// triangle) or what is inside left standing apart (a person with a plus). Each was
+    /// chosen by drawing every stand-in filled and stroked side by side. An icon whose
+    /// meaning is in inner lines (a calendar, a tram, a clock's hands, a mail flap, a
+    /// circled symbol) or in open strokes (arrows, chevrons) is not here.
+    public static let fillsWell: Set<String> = [
+        "align-center-horizontal", "align-center-vertical", "align-end-horizontal", "align-end-vertical",
+        "align-start-horizontal", "align-start-vertical", "archive", "arrow-big-down", "arrow-big-left",
+        "arrow-big-right", "arrow-big-up", "arrow-big-up-dash", "award", "badge", "balloon", "battery",
+        "battery-full", "bell", "bell-dot", "bell-ring", "bird", "book", "book-open", "bookmark", "briefcase",
+        "brush", "bug", "camera", "car", "carrot", "cat", "chart-pie", "circle", "clipboard", "cloud", "cloudy",
+        "coffee", "cross", "crown", "cup-soda", "cylinder", "diamond", "door-closed", "droplet", "ear", "earbuds",
+        "eighth-note", "eighth-notes", "fast-forward", "file", "fish", "flag", "flame", "flask-conical", "folder",
+        "footprints", "funnel", "gamepad-2", "gift", "graduation-cap", "guitar", "hammer", "headphones", "heart",
+        "heart-pulse", "hexagon", "hourglass", "house", "key", "key-round", "landmark", "laptop", "layers",
+        "layout-grid", "layout-grid-circles", "layout-list", "leaf", "lightbulb", "lock", "map", "map-pin",
+        "megaphone", "message-circle", "message-square", "mic", "monitor", "moon", "moon-star", "mountain", "mouse",
+        "mouse-pointer", "navigation", "navigation-2", "octagon", "paintbrush", "pause", "paw-print", "pencil",
+        "pencil-line", "phone", "phone-call", "phone-incoming", "phone-outgoing", "pill", "pin", "pipette", "plane",
+        "plane-landing", "plane-takeoff", "play", "plug", "puzzle", "quote", "rectangle-horizontal", "reply",
+        "reply-all", "rewind", "rss", "sailboat", "search", "send", "shapes", "shield", "shield-half", "shirt",
+        "shopping-basket", "shopping-cart", "skip-back", "skip-forward", "smartphone", "sparkle", "sparkles",
+        "square", "star", "star-half", "sticky-note", "sun", "sun-dim", "sunrise", "sunset", "tablet", "tag",
+        "tent", "test-tube", "thermometer", "thumbs-down", "thumbs-up", "ticket", "trash", "tree-deciduous",
+        "triangle", "trophy", "tv", "umbrella", "user", "user-check", "user-minus", "user-plus", "users",
+        "utensils", "video", "volume-1", "volume-2", "volume-x", "wine", "wrench", "zap",
+    ]
 
     /// What may come off the end of a name with no entry of its own, one at a time.
     static let strippable = [".fill", ".circle", ".square"]

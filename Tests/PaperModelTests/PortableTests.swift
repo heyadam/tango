@@ -208,6 +208,95 @@ import Testing
         }
     }
 
+    /// A number as JSON may write one, with up to 40 digits of mantissa and an exponent far
+    /// past what a `Double` holds either way.
+    static func randomNumberText(using generator: inout some RandomNumberGenerator) -> String {
+        func digits(_ count: Int) -> String {
+            String((0..<count).map { _ in Character(Unicode.Scalar(UInt8.random(in: 0x30...0x39, using: &generator))) })
+        }
+        var text = Bool.random(using: &generator) ? "-" : ""
+        let wholeDigits = Int.random(in: 1...40, using: &generator)
+        text += wholeDigits == 1 || Int.random(in: 0..<8, using: &generator) == 0
+            ? digits(1)
+            : String(Character(Unicode.Scalar(UInt8.random(in: 0x31...0x39, using: &generator)))) + digits(wholeDigits - 1)
+        if Bool.random(using: &generator) {
+            // Leading zeros after the point too: `0.000…1`.
+            text += "." + String(repeating: "0", count: Int.random(in: 0...30, using: &generator)) + digits(Int.random(in: 1...40, using: &generator))
+        }
+        if Bool.random(using: &generator) {
+            text += ["e", "E"].randomElement(using: &generator)! + ["", "+", "-"].randomElement(using: &generator)!
+            text += String(repeating: "0", count: Int.random(in: 0...3, using: &generator)) + String(Int.random(in: 0...420, using: &generator))
+        }
+        return text
+    }
+
+    @Test func numbersAreTheDoubleNearestTheirText() {
+        let texts = [
+            "0.000000000000000000000000000001", "-635447532.70221566219633537591E177", "1e00000000000000000000001",
+            "123456789012345678901234567890", "3.141592653589793238462643383279", "9007199254740993", "9007199254740993.0",
+            "2.4703282292062327e-324", "2.4703282292062328e-324", "1.7976931348623158e308", "1.7976931348623159e308",
+            "1e-400", "-1e-400", "1e400", "-1e400", "0e999999", "1e-99999999999999999999", "1e99999999999999999999",
+            "0.1000000000000000055511151231257827021181583404541015625", "1.00000000000000011102230246251565404236316680908203125",
+            "4.9406564584124654e-324", "2.2250738585072011e-308", "123456789012345.6e7", "12345678901234567890e-20",
+        ]
+        for text in texts {
+            #expect(JSONValue.parse(text) == .number(Double(text)!), "\(text)")
+            #expect(JSONValue.parse("[\(text)]") == .array([.number(Double(text)!)]), "\(text)")
+        }
+        // JSONSerialization gets this one wrong, by three in the last place.
+        #expect(JSONValue.parse("0.000000000000000000000000000001") == .number(1e-30))
+        // Out of range: infinity of its sign, or zero; `Value` makes infinity the largest finite number.
+        #expect(JSONValue.parse("1e400") == .number(.infinity))
+        #expect(JSONValue.parse("-1e400") == .number(-.infinity))
+        #expect(Value.parseJSON("1e400") == .number(.greatestFiniteMagnitude))
+        #expect(Value.parseJSON("-1e400") == .number(-.greatestFiniteMagnitude))
+        #expect(JSONValue.parse("[1e-400]") == .array([.number(0)]))
+
+        var generator = SystemRandomNumberGenerator()
+        for _ in 0..<5000 {
+            let text = Self.randomNumberText(using: &generator)
+            #expect(JSONValue.parse(text) == .number(Double(text)!), "\(text)")
+        }
+    }
+
+    @Test func documentsJSONSerializationRefusedAreRead() {
+        let documents: [(String, JSONValue)] = [
+            ("[1e00000000000000000000001]", .array([.number(10)])),
+            ("-635447532.70221566219633537591E177", .number(-635447532.70221566219633537591E177)),
+            ("{\"a\":[1e309, 12345678901234567890123.5e-2]}", .object(["a": .array([.number(.infinity), .number(12345678901234567890123.5e-2)])])),
+        ]
+        for (text, value) in documents {
+            #expect(Self.foundation(Data(text.utf8)) == nil, "JSONSerialization reads \(text) now: update the comment on JSONValue")
+            #expect(JSONValue.parse(text) == value, "\(text)")
+        }
+    }
+
+    @Test func shortDataIsUTF8AsJSONSerializationTakesIt() {
+        // Zeros only say UTF-16 or UTF-32 in more than four bytes: "5\0" is no JSON, not 5.
+        #expect(JSONValue.parse(Data([0x35, 0])) == nil)
+        #expect(JSONValue.parse(Data([0x31, 0, 0x32, 0])) == nil)
+        #expect(JSONValue.parse(Data([0x31, 0, 0x32, 0, 0x33, 0])) == .number(123))
+        // Every short run of these bytes reads as JSONSerialization reads it.
+        let alphabet: [UInt8] = [0, 0x20, 0x22, 0x31, 0x32, 0x5B, 0x5D, 0xFE, 0xFF, 0xEF]
+        var runs: [[UInt8]] = alphabet.map { [$0] }
+        var all = runs
+        for _ in 2...4 {
+            runs = runs.flatMap { run in alphabet.map { run + [$0] } }
+            all += runs
+        }
+        // A sample of five-byte runs, where the guessing starts and a last unit is cut short.
+        var generator = SystemRandomNumberGenerator()
+        for _ in 0..<20_000 {
+            all.append((0..<5).map { _ in alphabet.randomElement(using: &generator)! })
+        }
+        var differing: [[UInt8]] = []
+        for run in all {
+            let data = Data(run)
+            if JSONValue.parse(data) != Self.foundation(data) { differing.append(run) }
+        }
+        #expect(differing.isEmpty, "\(differing.prefix(10))")
+    }
+
     @Test func positiveOverflowIsInfinityRatherThanAnError() {
         // JSONSerialization refuses "1e309" but reads "-1e309" as -infinity; this reads both.
         #expect(JSONValue.parse("1e309") == .number(.infinity))
@@ -271,6 +360,26 @@ import Testing
             #expect(read == Self.foundation(data))
             // And what this writes reads back the same.
             #expect(read.flatMap { $0.serialized() }.flatMap(JSONValue.parse) == read)
+        }
+        // Documents with long mantissas and exponents, which JSONSerialization rounds wrongly
+        // or refuses: every number is what `Double(text)` makes of it.
+        func randomText(_ depth: Int) -> (String, JSONValue) {
+            switch Int.random(in: 0..<(depth > 3 ? 2 : 4), using: &generator) {
+            case 0, 1:
+                let text = Self.randomNumberText(using: &generator)
+                return (text, .number(Double(text)!))
+            case 2:
+                let items = (0..<Int.random(in: 0..<5, using: &generator)).map { _ in randomText(depth + 1) }
+                return ("[" + items.map(\.0).joined(separator: " ,\n") + "]", .array(items.map(\.1)))
+            default:
+                let items = (0..<Int.random(in: 0..<5, using: &generator)).map { index in ("k\(index)", randomText(depth + 1)) }
+                let text = "{" + items.map { "\"\($0.0)\" : \($0.1.0)" }.joined(separator: ",") + "}"
+                return (text, .object(Dictionary(uniqueKeysWithValues: items.map { ($0.0, $0.1.1) })))
+            }
+        }
+        for _ in 0..<300 {
+            let (text, value) = randomText(0)
+            #expect(JSONValue.parse(text) == value, "\(text)")
         }
     }
 

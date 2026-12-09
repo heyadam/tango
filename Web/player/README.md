@@ -4,7 +4,9 @@ Runs a shared prototype in a browser. The engine (Swift, compiled to WebAssembly
 resolved view tree each tick as bytes (`../FRAME_FORMAT.md`); this package reads them and
 draws them with WebGL2 as `Sources/PaperRender/LayerRenderer.swift` draws them with Core
 Animation, and hosts them in a page (touches, keys, typing, the frame loop). Shader views
-follow `../SHADERS.md`. No run-time dependencies; TypeScript and esbuild to build.
+follow `../SHADERS.md`. No run-time dependencies; TypeScript and esbuild to build, binaryen's
+`wasm-opt` for the engine (`scripts/build-web.sh`) and `playwright-core` for the checks that
+drive a browser, all development dependencies pinned in `package-lock.json`.
 
 ## Layout
 
@@ -18,7 +20,12 @@ follow `../SHADERS.md`. No run-time dependencies; TypeScript and esbuild to buil
 | `src/gl/` | `Painter` (shape, texture, blur, copy passes), GLSL, programs, targets, texture caches, affine math |
 | `src/draw/` | Canvas 2D painting: text and text fields, icons, extension drawings |
 | `src/text.ts` | `layoutText` (one line breaker for drawing and measuring), `measureText`, font stacks |
-| `src/host.ts` | `PlayerHost` and the `Engine` interface |
+| `src/host.ts` | `PlayerHost` and the `Engine` interface: input, the frame loop, the hidden text field, an engine that fails |
+| `src/keys.ts` | key names as the Mac's (`ViewerView.keyName`), which keys the page keeps, pasted text, the hidden field's edits |
+| `src/sockets.ts` | WebSocket patches' sockets: sends queued until open, failures closed and told after the tick |
+| `src/pictures.ts` | fetched pictures, capped as `PictureStore` caps them |
+| `src/fonts.ts` | which of a document's font files are registered (`FontBook.register`'s rule) |
+| `src/own.ts` | lookups by names a document chooses, own entries only |
 | `src/wasm.ts` | `WasmEngine`: the engine (`../dist/engine.wasm`, `../Sources/PaperWeb`) as an `Engine`: input, frames, effects, device values, requests through `fetch`, WebSockets, text measured by the renderer |
 | `src/wasi.ts` | the little of WASI the engine imports (clocks, random, stdout); every file call refused |
 | `src/device.ts` | `DeviceServices`: the clock, the appearance, motion where it needs no asking, vibration, the document's sounds |
@@ -28,13 +35,13 @@ follow `../SHADERS.md`. No run-time dependencies; TypeScript and esbuild to buil
 | `src/icons.ts`, `providers.ts` | icon names, the Lucide catalog, what the page supplies |
 | `src/testing/encode.ts` | `TestFrameEncoder`, for tests and hand-made recordings |
 | `harness/index.html` | the page that plays a recording (copied to `dist/`) |
-| `tools/` | `build.mjs`, `serve.mjs`, `shoot.mjs` + `compare.mjs` + `png.mjs` (pictures against the Mac's), `smoke.mjs` (the host in a browser), `pages.mjs` (shared pages from `file://`: pictures, input, idle, frame time), `synthetic.mjs`, `shader-fixtures.mjs` |
+| `tools/` | `input-checks.mjs` (the page's input in Chromium and WebKit: below), `build.mjs`, `serve.mjs`, `shoot.mjs` + `compare.mjs` + `png.mjs` (pictures against the Mac's), `smoke.mjs` (the host in a browser), `pages.mjs` (shared pages from `file://`: pictures, input, idle, frame time), `synthetic.mjs`, `shader-fixtures.mjs` |
 
 ## Build and test
 
 ```bash
 cd Web/player
-npm install
+npm ci
 npm run build      # tsc --noEmit (strict); dist/player.js (the global `Tango`, what a page inlines),
                    # dist/player.mjs (the same as a module, for the harness) and dist/index.html
 npm test           # node --test: decoder round trips, line breaking, fit, keys, icons, uniforms,
@@ -50,7 +57,7 @@ The real path is the app's: File > Share…, or the same from the command line
 ```bash
 scripts/build-web.sh                                   # the engine and the player, copied into the app
 swift run papertool share kit /tmp/kit.html            # open it from Finder: file:// works
-PLAYWRIGHT=/tmp/pw node Web/tools/check-share.mjs /tmp/kit.html --shots /tmp/shots
+node Web/tools/check-share.mjs /tmp/kit.html --shots /tmp/shots [--channel chrome]   # desktop, phone (touch), short window
 ```
 
 For working on the page alone, `BundleFixture` (a Mac tool in `../Package.swift`) writes a
@@ -63,11 +70,33 @@ scripts/build-web.sh                                   # Web/dist/engine.wasm (a
 swift run --package-path Web --scratch-path Web/.build-mac BundleFixture kit /tmp/kit.json
 node Web/tools/make-page.mjs /tmp/kit.json /tmp/kit.html   # open it from Finder: file:// works
 node Web/tools/make-page.mjs /tmp/kit.json /tmp/kit-ref.html --options '{"device":false,"margin":16}'
-PLAYWRIGHT=/tmp/pw node Web/player/tools/pages.mjs --pages /tmp/pages --refs /tmp/refs --out /tmp/shots [kit …]
+(cd Web/player && node tools/pages.mjs --pages /tmp/pages --refs /tmp/refs --out /tmp/shots [kit …])
 ```
 
 `pages.mjs` wants pages made with `--options '{"device":false,"margin":16}'`, named `<id>.html`,
 and the Mac's pictures as `<id>.png` (`swift run papertool viewer <id> <id>.png`).
+
+## Input in real browsers
+
+`tools/input-checks.mjs` drives shared pages (chat, kit, flow and video, from `papertool share`)
+in Chromium and WebKit for what the unit tests cannot reach: on a phone (390 × 844, touch) a
+swipe beside the screen scrolls the page and one on it drives the prototype (Chromium through
+real CDP touches; WebKit by what each point hits and its `touch-action`); Backspace and Delete
+reach Keyboard patches as `\u{7f}` and `\u{f728}` and the page does not go back; Tab is the
+page's without a Keyboard patch; held keys go up when focus leaves; focus given to another field
+on the page stays there; typing, autocorrect, compositions (synthetic, and Chrome's IME) send the
+right deletes and text; a trap shows the poster and "This prototype stopped." and nothing calls
+the engine again; idle is 0 ticks and 0 draws; a lost context comes back; every pixel-ratio
+change is noticed; a video with sound plays muted until a tap.
+
+```bash
+for id in chat kit flow video; do swift run papertool share $id /tmp/pages/$id.html; done
+node tools/input-checks.mjs /tmp/pages [chromium] [webkit]
+```
+
+Not covered: a real iPhone or Android phone (WebKit's touch scrolling is only checked by hit
+testing, and Chrome's by CDP's emulated touches), and the autoplay policy, which headless
+browsers do not apply from `file://` (the check stands one in).
 
 ## Run the harness against a recording
 
@@ -85,12 +114,14 @@ a JSON map of SF Symbol names to icon names. Lucide icons come from the shipped 
 export writes it, `node tools/shader-fixtures.mjs <dump> <recordings>` makes it from the
 shaders `TANGO_DUMP_SHADERS=<dump> swift test --filter ShaderTranslatorTests` writes.
 
-Comparing with the Mac's pictures and driving the page need a browser driver, which is not a
-dependency: install `playwright-core` somewhere else and point `PLAYWRIGHT` at it.
+Comparing with the Mac's pictures and driving the page use `playwright-core`, a development
+dependency of this package (run the tools from here, or point `PLAYWRIGHT` at another folder
+holding one). Its Chromium is `npx playwright-core install chromium`; `check-share.mjs` can use
+the installed Google Chrome instead (`--channel chrome`).
 
 ```bash
-PLAYWRIGHT=/tmp/pw node tools/shoot.mjs --fixtures /tmp/frames --out .shots [kit card …] [--frame 0]
-PLAYWRIGHT=/tmp/pw node tools/smoke.mjs --fixtures /tmp/frames card
+node tools/shoot.mjs --fixtures /tmp/frames --out .shots [kit card …] [--frame 0]
+node tools/smoke.mjs --fixtures /tmp/frames card
 ```
 
 A recording's `scenes.json` (the bundle's `scenes` section, `../SCENES.md`) draws its scene views in
@@ -153,12 +184,24 @@ host decodes at once. What the native hosts do around a runtime, it does as a ph
   at once with the phone's words; Poly Haven is asked directly, only its hosts, and a listing
   the document carries answers first. A picture that comes back is decoded and shown as
   `fetched:<id>`, as `PictureStore.settle` keeps it.
-- **WebSockets** are the browser's (no handshake headers: a page cannot set them).
+- **WebSockets** are the browser's (no handshake headers: a page cannot set them). A message
+  sent before the socket is open waits for it, as URLSessionWebSocketTask's do (256 messages
+  or 1 MB at most; past that the socket fails); a failure closes the browser's socket; the
+  engine is told about a socket only after the tick that asked, never from inside it.
+- **An engine that fails** (a trap, such as QuickJS's stack running out on very deep source,
+  or a frame it wrote wrong) is never called again: the host stops, the engine is disposed,
+  and the page shows the poster and "This prototype stopped.", as when it cannot start. A
+  frame the renderer fails to draw is reported once and the next one drawn.
+- **Pictures that answers bring** (`fetched:<id>`) are kept as `PictureStore` keeps them: 64,
+  or 192 MB decoded, the one shown longest ago let go first, with its texture.
+- **Names a document chooses** (assets, symbols, icons, models, materials, sounds, haptics)
+  are looked up among the bundle's own entries only (`own.ts`): "constructor" names nothing.
 - **AI patches** fail at once: nothing runs a model in a browser (`WebPlayer.noAI`).
 - **Device**: the clock and the appearance always; motion from `deviceorientation` only where
   the browser gives it without asking (never iOS Safari's prompt); vibration for haptics;
   sounds from the document's own assets. Camera, microphone and location are not offered.
-- **Scripts** (JavaScript patches, extensions' patches and drawn views) run in QuickJS
+- **Scripts** (JavaScript patches; and extensions' patches and drawn views, when a host passes
+  extensions, which a shared page does not: below) run in QuickJS
   (quickjs-ng 0.18, `../Sources/CQuickJS`) compiled into the module, behind the engine's
   `ScriptEngine` (`../Sources/PaperScriptQuickJS`), installed before the first load. A script
   reaches nothing of the page: there is no host object but what `Script.swift` and
@@ -170,14 +213,48 @@ host decodes at once. What the native hosts do around a runtime, it does as a ph
   side; differences a script can see: no `Intl` or `WebAssembly`, no locales (`toLocaleString`,
   `localeCompare`), local time is UTC, errors' messages and `stack` are worded differently and
   have no `line` property, recursion is shallower, `Date#toString` has no zone name.
-- **Fonts** the document carries (`web.font.<Family>.<style>.ttf`) are registered as
-  `FontFace`s with their family, weight and style before the first frame.
+- **Fonts** the document carries (`web.font.<Family>.<style>.ttf`) are registered before the
+  first frame only as `FontBook.register` takes them: a family the bundle's Google Fonts catalog
+  lists (the exporter keeps the document's own families in it) and not one of Apple's
+  (`FontBook.systemFamilies`). Each is registered under a private name (`tango-<Family>`) that
+  only the player's text asks for, so the page around the player, and any family the page
+  names, never takes a document's font.
+
+## Input
+
+- **Touches**: the canvas draws the whole box and takes no input; a transparent element exactly
+  over the drawn screen (`data-tango-screen`, `touch-action: none`) takes the pointer, so a
+  finger that comes down beside the screen (the bezel, the margin) scrolls and zooms the page.
+  A touch within a few pixels of the screen's edge may be the screen's: browsers move a touch
+  to the element it was probably meant for.
+- **Wheel**: a scroll is the page's, over the screen too; the Mac Viewer gives a prototype no
+  scroll wheel (scroll views follow a drag). A pinch (Control-wheel, Safari's gesture events)
+  over the screen is the prototype's; elsewhere the page zooms.
+- **Keys** go to Keyboard patches named as the Mac names them (`keys.ts`): space, return,
+  escape and the arrows by name, Backspace `\u{7f}`, Tab `\t`, Forward Delete, Home, End, Page
+  Up/Down and F1–F35 by AppKit's characters, any other key by its character, lowercased. Keys
+  with Command or Control (and Option) are the browser's. Backspace's default is always stopped
+  (WebKit goes back a page for it); other keys' only when the document has a Keyboard patch,
+  so Tab, Space and the arrows otherwise work as on any page. Keys down are let go of when the
+  screen loses focus, the window does, or the page is hidden (`releasePressedKeys`).
+- **Typing** goes through a hidden field, so a phone shows its keyboard. It is focused when the
+  prototype starts editing and on a tap on the screen while it edits, and given up when editing
+  ends; never otherwise, so focus the person gives another field, or takes away by dismissing
+  the keyboard, stays. The engine has no input that ends editing from outside (natively a field
+  ends on Return, a tap elsewhere in the prototype, or its view going away), so its field still
+  shows its caret meanwhile. The field holds a sentinel and what was typed since editing began,
+  and the browser edits it as any field: each change is read back as deletes and text
+  (`textEdit`), so autocorrect, compositions and a keyboard recomposing a word come out right.
+  A paste is one line of printable text, 5,000 characters at most (`ViewerView.paste`).
+- **Videos** with sound play muted until the person touches the player or presses a key on it
+  (browsers' autoplay policy); `playsinline` and `muted` are set before their source.
 
 ## Not done yet
 
 - Scene views are drawn without rays (`../SCENES.md`): no ray-traced shadows, mirrored objects or what shows through glass.
-- Bundles do not carry a document's extensions yet: `WasmEngine.create(…, { extensions })`
-  (`tango_extension`) takes them, but `boot.ts` and `BUNDLE.md` do not pass any.
+- Extensions do not run on a shared page: bundles do not carry them, so `boot.ts` passes none to
+  `WasmEngine.create(…, { extensions })` (`tango_extension`), which would take them. An
+  extension's patches and views do nothing there; the page's notes say so.
 - Source or JSON nested about 300–1000 levels deep (nested function literals first) overflows
   the browser's own stack inside QuickJS's parser before QuickJS's check sees it, and the
   module traps. Only such a document's own page is affected.

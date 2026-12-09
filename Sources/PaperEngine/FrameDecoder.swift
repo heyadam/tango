@@ -7,7 +7,8 @@ import Foundation
 
 /// Reads what `FrameEncoder` writes (`Web/FRAME_FORMAT.md`), as the web renderer does: for
 /// tests and tools on this side. Like the renderer it keeps the string table from frame to
-/// frame, so it must see every frame of one prototype in order.
+/// frame, so it must see every frame of one prototype in order, and starts the table again
+/// when a frame says so.
 public final class FrameDecoder {
     public enum Failure: Error, Equatable {
         case notAFrame
@@ -19,6 +20,8 @@ public final class FrameDecoder {
 
     public struct Frame: Equatable, Sendable {
         public var wantsFrame: Bool
+        /// The table started again with this frame: its strings take indices from 1.
+        public var resetsStrings: Bool = false
         public var width: Float
         public var height: Float
         /// The strings this frame added to the table, in order.
@@ -121,13 +124,18 @@ public final class FrameDecoder {
         let newCount = try reader.u32()
         var added: [String] = []
         for _ in 0..<newCount { added.append(try reader.string()) }
+        let resets = flags & FrameEncoder.resetFlag != 0
+        if resets { strings = [""] }
         strings += added
         let layerCount = try reader.u32()
         var layers: [Layer] = []
         layers.reserveCapacity(Int(min(layerCount, 100_000)))
         for _ in 0..<layerCount { layers.append(try layer(&reader)) }
         guard reader.offset == bytes.count else { throw Failure.truncated }
-        return Frame(wantsFrame: flags & 1 != 0, width: width, height: height, newStrings: added, layers: layers)
+        return Frame(
+            wantsFrame: flags & FrameEncoder.wantsFrameFlag != 0, resetsStrings: resets,
+            width: width, height: height, newStrings: added, layers: layers
+        )
     }
 
     private func interned(_ reader: inout Reader) throws -> String {
