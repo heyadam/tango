@@ -54,7 +54,6 @@ enum AssistantStyle {
     static let agentColumnMaxWidth: CGFloat = 740
     /// From the panel's edge to a box, and from a box's edge to what is in it.
     static let margin: CGFloat = 12
-    static let inset: CGFloat = 11
     /// The column icons sit in, and the gap before the text beside them.
     static let iconColumn: CGFloat = 16
     static let iconGap: CGFloat = 8
@@ -78,22 +77,6 @@ enum AssistantStyle {
 }
 
 extension View {
-    /// A filled box with the chat's corners and inset; `outlined` adds its hairline.
-    func assistantBox(outlined: Bool = false, highlighted: Bool = false) -> some View {
-        padding(AssistantStyle.inset)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(AssistantStyle.fill, in: .rect(cornerRadius: AssistantStyle.radius, style: .continuous))
-            .overlay {
-                if highlighted {
-                    RoundedRectangle(cornerRadius: AssistantStyle.radius, style: .continuous)
-                        .strokeBorder(.tint, lineWidth: 1.5)
-                } else if outlined {
-                    RoundedRectangle(cornerRadius: AssistantStyle.radius, style: .continuous)
-                        .strokeBorder(AssistantStyle.line, lineWidth: 1)
-                }
-            }
-    }
-
     /// Elevated card styling for user message bubbles.
     func assistantUserBubble() -> some View {
         padding(.horizontal, 12)
@@ -418,35 +401,6 @@ struct AssistantStarterButtonStyle: ButtonStyle {
             .contentShape(.rect)
             .onHover { isHovered = $0 }
             .animation(.easeOut(duration: 0.14), value: isHovered)
-        }
-    }
-}
-
-/// A box that is a button: a starter request, a suggestion.
-struct AssistantBoxButtonStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        Face(configuration: configuration)
-    }
-
-    private struct Face: View {
-        let configuration: Configuration
-        @State private var isHovered = false
-
-        var body: some View {
-            configuration.label
-                .font(AssistantStyle.small)
-                .foregroundStyle(AssistantStyle.text)
-                .multilineTextAlignment(.leading)
-                .padding(.horizontal, AssistantStyle.inset)
-                .padding(.vertical, 7)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(
-                    isHovered ? AssistantStyle.raised : AssistantStyle.fill,
-                    in: .rect(cornerRadius: AssistantStyle.radius, style: .continuous)
-                )
-                .opacity(configuration.isPressed ? 0.6 : 1)
-                .contentShape(.rect)
-                .onHover { isHovered = $0 }
         }
     }
 }
