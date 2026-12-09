@@ -12,12 +12,11 @@ import Testing
         try await body(defaults)
     }
 
-    @Test func responsesRequestMovesSystemIntoInputWhenConfigured() throws {
+    @Test func responsesRequestUsesSharedTopLevelInstructions() throws {
         var xaiConfig = ChatTransport.Config(
             name: "xAI", base: URL(string: "https://api.x.ai/v1")!, key: "xai-test",
             model: "grok-4.7", sendsPictures: true, sendsEffort: true, sendsFast: false, dialect: .responses
         )
-        xaiConfig.sendsInstructionsInInput = true
         xaiConfig.efforts = AssistantProvider.xaiEfforts(for: "grok-4.7")
 
         let xaiReq = ChatRequest.build(
@@ -27,29 +26,14 @@ import Testing
         #expect(xaiReq.url?.absoluteString == "https://api.x.ai/v1/responses")
         #expect(xaiReq.value(forHTTPHeaderField: "Authorization") == "Bearer xai-test")
         let xaiBody = try #require(try JSONSerialization.jsonObject(with: xaiReq.httpBody ?? Data()) as? [String: Any])
-        #expect(xaiBody["instructions"] == nil)
+        #expect(xaiBody["instructions"] as? String == "Be concise.")
         #expect(xaiBody["service_tier"] == nil)
         #expect(xaiBody["store"] as? Bool == false)
         #expect(xaiBody["include"] as? [String] == ["reasoning.encrypted_content"])
         #expect((xaiBody["reasoning"] as? [String: Any])?["effort"] as? String == "xhigh")
         let input = try #require(xaiBody["input"] as? [[String: Any]])
-        #expect(input.first?["role"] as? String == "system")
-        #expect(input.first?["content"] as? String == "Be concise.")
-        #expect(input.last?["role"] as? String == "user")
-
-        // OpenAI (.responses with sendsInstructionsInInput == false) preserves top-level instructions.
-        let openAIConfig = ChatTransport.Config(
-            name: "OpenAI", base: URL(string: "https://api.openai.com/v1")!, key: "sk-test",
-            model: "gpt-6.2", sendsPictures: true, sendsEffort: true, sendsFast: true, dialect: .responses
-        )
-        let openAIReq = ChatRequest.build(
-            openAIConfig, effort: "high", fast: false, system: "System prompt.",
-            messages: [["role": "user", "content": "Hi"]]
-        )
-        let openAIBody = try #require(try JSONSerialization.jsonObject(with: openAIReq.httpBody ?? Data()) as? [String: Any])
-        #expect(openAIBody["instructions"] as? String == "System prompt.")
-        #expect(openAIBody["service_tier"] as? String == "default")
-        #expect((openAIBody["input"] as? [[String: Any]])?.count == 1)
+        #expect(input.count == 1)
+        #expect(input.first?["role"] as? String == "user")
     }
 
     @Test func xaiPerModelEffortsClampCleanlyWithoutNone() {
@@ -57,11 +41,14 @@ import Testing
         let e46 = AssistantProvider.xaiEfforts(for: "grok-4.6")
         let e45 = AssistantProvider.xaiEfforts(for: "grok-4.5")
         let e43 = AssistantProvider.xaiEfforts(for: "grok-4.3")
+        let eUnknown = AssistantProvider.xaiEfforts(for: "grok-unknown")
+        let eCustom = AssistantProvider.xaiEfforts(for: "custom-model")
         #expect(e47 == ["low", "medium", "high", "xhigh"])
         #expect(e46 == ["low", "medium", "high", "xhigh"])
         #expect(e45 == ["low", "medium", "high"])
         #expect(e43 == ["low", "medium"])
-        #expect(AssistantProvider.xaiEfforts(for: "grok-unknown") == nil)
+        #expect(eUnknown == ["low", "medium"])
+        #expect(eCustom == ["low", "medium"])
 
         #expect(ChatRequest.reasoning("xhigh", supported: e47) == "xhigh")
         #expect(ChatRequest.reasoning("max", supported: e46) == "xhigh")
@@ -69,6 +56,8 @@ import Testing
         #expect(ChatRequest.reasoning("high", supported: e43) == "medium")
         #expect(ChatRequest.reasoning("xhigh", supported: e43) == "medium")
         #expect(ChatRequest.reasoning("minimal", supported: e43) == "low")
+        #expect(ChatRequest.reasoning("high", supported: eUnknown) == "medium")
+        #expect(ChatRequest.reasoning("xhigh", supported: eCustom) == "medium")
     }
 
     @Test func providerMetadataTransportAndModelNaming() async throws {
@@ -85,7 +74,6 @@ import Testing
 
         let keyTransport = try #require(AssistantProvider.chatTransport(for: .init(.xai, "grok-4.7"), key: "k") as? ChatTransport)
         #expect(keyTransport.config.dialect == .responses)
-        #expect(keyTransport.config.sendsInstructionsInInput)
         #expect(!keyTransport.config.sendsFast)
         #expect(keyTransport.config.efforts == ["low", "medium", "high", "xhigh"])
 
@@ -135,7 +123,7 @@ import Testing
             #expect(session.entries.isEmpty)
             #expect(session.fastNotice == nil)
             session.fast = true
-            #expect(session.fastNotice == "xAI has no fast mode here, so it answers at its usual speed.")
+            #expect(session.fastNotice == "xAI's fast tier is not used here, so it answers at its usual speed.")
         }
     }
 }

@@ -33,7 +33,6 @@ public final class ChatTransport: AssistantTransport {
         /// Whether it has a faster, dearer way of answering to ask for: OpenAI's Fast tier.
         public var sendsFast = false
         public var dialect = Dialect.completions
-        public var sendsInstructionsInInput = false
         /// Whether the tools are sent. OpenRouter refuses a request with tools to a model it
         /// says cannot call them, so such a model can only talk.
         public var sendsTools = true
@@ -548,12 +547,8 @@ enum ChatRequest {
             if let level { body["reasoning_effort"] = level }
         case .responses:
             path = "responses"
-            if config.sendsInstructionsInInput {
-                body["input"] = (system.isEmpty ? [] : [["role": "system", "content": system]]) + outgoingMessages
-            } else {
-                body["input"] = outgoingMessages
-                if !system.isEmpty { body["instructions"] = system }
-            }
+            body["input"] = outgoingMessages
+            if !system.isEmpty { body["instructions"] = system }
             responsesEffort(level, into: &body)
             // Nothing is kept on the server, so what the model thought comes back sealed and
             // is sent again with the conversation, which a call's answer needs.

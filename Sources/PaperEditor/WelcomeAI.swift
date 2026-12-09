@@ -73,8 +73,8 @@ struct WelcomeAIStatus: Equatable {
     }
 
     /// The model the dock should show in place of `selected`: itself while its provider is
-    /// ready and its menu still offers it, else what the chat would move it to. OpenAI and
-    /// Gemini and xAI follow `AssistantSettings.offered`, as the chat does (`followSettings`),
+    /// ready and its menu still offers it, else what the chat would move it to. OpenAI, Gemini,
+    /// and xAI follow `AssistantSettings.offered`, as the chat does (`followSettings`),
     /// so a model that is no longer offered is replaced before the chat opens.
     func validated(_ selected: AssistantSession.Model, defaults: UserDefaults = .standard) -> AssistantSession.Model {
         guard isAvailable else { return selected }

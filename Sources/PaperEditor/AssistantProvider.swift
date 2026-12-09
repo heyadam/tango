@@ -120,7 +120,6 @@ public enum AssistantProvider: String, CaseIterable, Identifiable, Sendable {
             sendsFast: model.provider == .openAI || model.provider == .claude, dialect: model.provider.dialect
         )
         if model.provider == .openRouter { config.follow(AssistantSettings.openRouterModel(model.rawValue)) }
-        config.sendsInstructionsInInput = model.provider == .xai
         if model.provider == .xai { config.efforts = Self.xaiEfforts(for: model.rawValue) }
         return ChatTransport(config)
     }
@@ -186,7 +185,6 @@ public enum AssistantProvider: String, CaseIterable, Identifiable, Sendable {
                 sendsEffort: provider != .local, sendsFast: provider == .openAI, dialect: provider.dialect
             )
             if provider == .openRouter { config.follow(AssistantSettings.openRouterModel(model.rawValue, defaults)) }
-            config.sendsInstructionsInInput = provider == .xai
             if provider == .xai { config.efforts = Self.xaiEfforts(for: model.rawValue) }
             let transport = ChatTransport(config, problem: problem)
             transport.currentKey = keyFor
@@ -194,12 +192,12 @@ public enum AssistantProvider: String, CaseIterable, Identifiable, Sendable {
         }
     }
 
-    static func xaiEfforts(for modelID: String) -> [String]? {
+    static func xaiEfforts(for modelID: String) -> [String] {
         let id = modelID.lowercased()
         if id.hasPrefix("grok-4.7") || id.hasPrefix("grok-4.6") { return ["low", "medium", "high", "xhigh"] }
         if id.hasPrefix("grok-4.5") { return ["low", "medium", "high"] }
-        if id.hasPrefix("grok-4.3") { return ["low", "medium"] }
-        return nil
+        // Clamp grok-4.3 and any unknown ID (e.g., typed in papertool) to the lowest common levels.
+        return ["low", "medium"]
     }
 }
 

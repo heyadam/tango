@@ -808,9 +808,9 @@ case "preview":
 case "assistant":
     // One request to the assistant without the app: prints the conversation and, with
     // --out, saves what it built. Claude uses the login on this Mac; --model openai:<id>,
-    // gemini:<id>, openrouter:<id> or local:<id> asks someone else, with the key in
-    // OPENAI_API_KEY, GEMINI_API_KEY or OPENROUTER_API_KEY and, for a local server, its
-    // address in --base-url.
+    // gemini:<id>, xai:<id>, openrouter:<id> or local:<id> asks someone else, with the key in
+    // OPENAI_API_KEY, GEMINI_API_KEY, XAI_API_KEY or OPENROUTER_API_KEY and, for a local
+    // server, its address in --base-url.
     guard arguments.count >= 3 else { fail("assistant needs a document and a request") }
     _ = NSApplication.shared
     let store = makeStore(loadDocument(arguments[1]))

@@ -259,7 +259,13 @@ struct AISettingsPane: View {
                     provider: .gemini
                 )
             }
-            XAIProviderSection(keys: keys)
+            Section {
+                APIKeyRow(keys: keys, account: AIKeys.xai)
+            } header: {
+                ProviderHeader("xAI", status: status(of: .xai))
+            } footer: {
+                ProviderFooter("Used by the agent.", provider: .xai)
+            }
             OpenRouterSection(keys: keys)
             LocalModelsSection(keys: keys)
             Section {
@@ -431,7 +437,7 @@ enum ProviderStatus: Equatable {
     case off(String)
 }
 
-struct ProviderHeader: View {
+private struct ProviderHeader: View {
     let name: String
     let status: ProviderStatus?
 
@@ -463,7 +469,7 @@ struct ProviderHeader: View {
 }
 
 /// What a provider is used for, and where its keys are made.
-struct ProviderFooter: View {
+private struct ProviderFooter: View {
     let text: String
     let provider: AssistantProvider
 
@@ -482,7 +488,7 @@ struct ProviderFooter: View {
 }
 
 /// One key: a field to paste it into, or the end of the one that is saved.
-struct APIKeyRow: View {
+private struct APIKeyRow: View {
     let keys: AIKeys
     let account: String
     var prompt = "Paste API key"
