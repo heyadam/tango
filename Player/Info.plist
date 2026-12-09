@@ -46,7 +46,7 @@
 		<string>_tango._tcp</string>
 	</array>
 	<key>NSCameraUsageDescription</key>
-	<string>tango uses the camera to scan the code your Mac shows, which pairs the two, and for prototypes you play that show the camera or take photos.</string>
+	<string>tango uses the camera to scan the code your Mac shows, which pairs the two, for prototypes you play that show the camera or take photos, and for a photo you send to tango on your Mac with a request.</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>tango looks for your Mac nearby to play the prototypes you make on it.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>

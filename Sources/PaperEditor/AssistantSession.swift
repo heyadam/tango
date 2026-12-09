@@ -296,6 +296,7 @@ public final class AssistantSession: Identifiable {
         switch model.provider {
         case .gemini: return "Gemini has no fast mode here, so it answers at its usual speed."
         case .openRouter: return "OpenRouter has no fast mode here, so it answers at its usual speed."
+        case .openCode: return "OpenCode Go has no fast mode here, so it answers at its usual speed."
         case .local: return nil
         case .claude, .openAI: break
         }
@@ -887,9 +888,16 @@ public final class AssistantSession: Identifiable {
     /// `store.assistantReferences`, which is then emptied). While an answer is in progress
     /// the message waits its turn. Returns once it is on its way; the answer arrives later.
     public func send(_ text: String, references: [AssistantReference]? = nil) async {
+        if enqueue(text, references: references) { await sendNext() }
+    }
+
+    /// The part of `send` that waits for nothing: the message is in `queued` (or has
+    /// answered the open question) when this returns. True when `sendNext` is to follow.
+    /// For a caller that counts what waits, which `send` would only tell once it had begun.
+    func enqueue(_ text: String, references: [AssistantReference]? = nil) -> Bool {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         let attached = references ?? store.assistantReferences
-        guard !trimmed.isEmpty else { return }
+        guard !trimmed.isEmpty else { return false }
         // A question is waiting: what is typed is the answer to it, not a new message. What
         // was attached goes with the answer, and is used up by it as by a message.
         if let question = openQuestion {
@@ -902,7 +910,7 @@ public final class AssistantSession: Identifiable {
             } else {
                 reply(question.id, trimmed, attached: with)
             }
-            return
+            return false
         }
         if references == nil { store.assistantReferences = [] }
         composerNotice = nil
@@ -912,7 +920,7 @@ public final class AssistantSession: Identifiable {
         ))
         variations = 0
         holdsQueue = false
-        await sendNext()
+        return true
     }
 
     /// Mid-flight steering: interrupts the current answer (keeping live edits built so far)
@@ -1636,12 +1644,13 @@ public final class AssistantSession: Identifiable {
     }
 
     /// Whether what went wrong is the model's provider refusing who is asking: signed out
-    /// (Claude Code, Codex or Antigravity), or a key it does not take (`authentication_error`,
-    /// `invalid x-api-key`, a 401). A program that is not installed is not: signing in cannot
-    /// help that.
+    /// (Claude Code, Codex, Antigravity or OpenCode), or a key it does not take
+    /// (`authentication_error`, `invalid x-api-key`, a 401). A program that is not installed
+    /// is not, nor an OpenCode account without Go: signing in cannot help those.
     static func isSignInProblem(_ problem: String) -> Bool {
         let lowered = problem.lowercased()
         if lowered.contains("was not found on this mac") { return false }
+        if lowered.contains("no opencode go subscription") { return false }
         let phrases = [
             "auth login", "/login", "authenticate", "authentication_error", "authentication required",
             "invalid api key", "invalid x-api-key", "not logged in", "not signed in on this mac", "unauthorized",
@@ -1670,6 +1679,7 @@ public final class AssistantSession: Identifiable {
         switch provider {
         case .openAI: "Sign In to Codex…"
         case .gemini: "Sign In to Antigravity…"
+        case .openCode: "Sign In to OpenCode…"
         default: "Sign In to Claude…"
         }
     }
@@ -1725,6 +1735,8 @@ public final class AssistantSession: Identifiable {
             ("codex", ["login"], "Install Codex, then run `codex login` in Terminal to sign in with your ChatGPT account.")
         case .gemini:
             ("agy", [], "Install Antigravity's command line program, then run `agy` in Terminal and sign in with your Google account.")
+        case .openCode:
+            ("opencode", ["auth", "login"], "Install OpenCode, then run `opencode auth login` in Terminal to sign in with your OpenCode account.")
         default:
             ("claude", ["auth", "login"], "Run `claude auth login` in Terminal to sign in.")
         }
@@ -1737,6 +1749,7 @@ public final class AssistantSession: Identifiable {
         switch provider {
         case .openAI: "codex login status"
         case .gemini: "agy"
+        case .openCode: "opencode auth list"
         default: "claude auth status"
         }
     }
@@ -1767,11 +1780,11 @@ public final class AssistantSession: Identifiable {
 
     /// What Terminal runs to sign a provider's program in, found as Settings' check finds it:
     /// Claude Code the agent's SDK installed or the person did (`WelcomeAIStatus.findClaude`),
-    /// and Codex or `agy` on the PATH or where their installers put them. Nil when the
+    /// and Codex, `agy` or `opencode` on the PATH or where their installers put them. Nil when the
     /// program is not on this Mac. Settings' Sign In button runs the same.
     static func signInLaunch(for provider: AssistantProvider) async -> (program: URL, arguments: [String], script: String)? {
         let command = signInCommand(for: provider)
-        let found = provider == .openAI || provider == .gemini
+        let found = provider == .openAI || provider == .gemini || provider == .openCode
             ? await ProcessTransport.findProgram(command.program)
             : await WelcomeAIStatus.findClaude()
         guard let program = found else { return nil }

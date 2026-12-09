@@ -4,6 +4,9 @@ import Foundation
 struct JSONRPCError: Error, LocalizedError, Equatable {
     var code: Int
     var message: String
+    /// The text and number fields of the error's `data`, when it is an object (numbers as
+    /// text): what a program adds to say which failure it is.
+    var data: [String: String]? = nil
     var errorDescription: String? { message }
 }
 
@@ -83,7 +86,8 @@ final class JSONRPCPeer {
         if let error = message["error"] as? [String: Any] {
             continuation.resume(throwing: JSONRPCError(
                 code: (error["code"] as? NSNumber)?.intValue ?? 0,
-                message: error["message"] as? String ?? "The request failed."
+                message: error["message"] as? String ?? "The request failed.",
+                data: (error["data"] as? [String: Any])?.compactMapValues { ($0 as? String) ?? ($0 as? NSNumber)?.stringValue }
             ))
         } else {
             continuation.resume(returning: Answer(result: message["result"] as? [String: Any] ?? [:]))
