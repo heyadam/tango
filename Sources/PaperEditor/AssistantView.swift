@@ -46,12 +46,14 @@ struct AssistantView: View {
                     session: session, draft: Binding(get: { session.draft }, set: { session.draft = $0 }),
                     typing: $typing, isDropTarget: isDropTarget,
                     changeModel: {
-                        suppressFocusOnChatSwitch = true
+                        let previous = chats.currentID
                         chats.setModel($0)
+                        if chats.currentID != previous { suppressFocusOnChatSwitch = true }
                     },
                     changeAgents: {
-                        suppressFocusOnChatSwitch = true
+                        let previous = chats.currentID
                         chats.setAgents($0)
+                        if chats.currentID != previous { suppressFocusOnChatSwitch = true }
                     }, onNewChat: { chats.newChat() }
                 )
             }

@@ -209,4 +209,36 @@ import Testing
         AssistantSettings.recordRecent(.sonnet, in: defaults)
         #expect(AssistantSettings.recentModels(defaults) == [.sonnet, .fable, .haiku])
     }
+
+    @Test func modelIndexHandlesDuplicateOpenRouterIDsSafely() {
+        let duplicates = [
+            CatalogModel(id: "z-ai/glm-5.4", name: "GLM 5.4", maker: "Z.ai", contextLength: 131_072),
+            CatalogModel(id: "z-ai/glm-5.4", name: "GLM 5.4 Duplicate", maker: "Z.ai", contextLength: 65_536),
+        ]
+        let groups = AssistantModelIndex.groups(
+            localModels: "",
+            hiddenLocalModels: "",
+            openRouterModels: duplicates,
+            usesAccount: { $0 == .claude },
+            hasKey: { $0 == AssistantProvider.openRouter.keyAccount }
+        )
+        let openRouter = groups.first { $0.provider == .openRouter }
+        #expect(openRouter?.isReady == true)
+        #expect(openRouter?.entries.first?.contextBadge == "131K")
+    }
+
+    @Test func branchingChatViaSetAgentsCarriesPendingVariations() async {
+        let store = DocumentStore()
+        let chats = AssistantChats(store: store, model: .opus) { ScriptedTransport() }
+        let original = chats.current
+        await original.send("Build a card")
+        // Simulate picking 3 variations before enabling Multi-Agent on a chat that branches.
+        original.variations = 3
+        chats.setAgents(true)
+
+        #expect(chats.current.id != original.id)
+        #expect(chats.current.agents == true)
+        #expect(chats.current.variations == 3)
+        #expect(original.variations == 0)
+    }
 }

@@ -484,15 +484,17 @@ struct AssistantComposer: View {
     }
 
     /// Selecting a variation count automatically enables Multi-Agent so designers don't need
-    /// to toggle two settings before requesting side-by-side variations.
+    /// to toggle two settings before requesting side-by-side variations. Set `variations` first
+    /// so if `changeAgents` branches a new chat (`AssistantChats.setAgents`), the new chat
+    /// inherits the requested variation count cleanly.
     private func chooseVariations(_ count: Int) {
+        session.variations = count
         if count > 1, !session.agents {
             let binding = boost(AssistantSettings.agentsKey, get: { session.agents }) { on in
                 if let changeAgents { changeAgents(on) } else { session.agents = on }
             }
             binding.wrappedValue = true
         }
-        session.variations = count
     }
 
     private func startNewChat() {
@@ -757,7 +759,6 @@ private struct AssistantAddPopover: View {
             // Explore & Agents
             VStack(alignment: .leading, spacing: 8) {
                 sectionTitle("Explore & Agents")
-                    .padding(.horizontal, 6)
 
                 VStack(alignment: .leading, spacing: 6) {
                     HStack(spacing: 8) {
@@ -803,7 +804,7 @@ private struct AssistantAddPopover: View {
                     .padding(2)
                     .background(AssistantStyle.fill, in: .rect(cornerRadius: 8, style: .continuous))
                 }
-                .padding(.horizontal, 6)
+                .padding(.horizontal, 8)
 
                 toggleRow(
                     symbol: "person.2",
@@ -811,7 +812,7 @@ private struct AssistantAddPopover: View {
                     subtitle: "Delegate work to parallel subagents",
                     isOn: agents
                 )
-                .padding(.horizontal, 6)
+                .padding(.horizontal, 8)
 
                 if agents.wrappedValue {
                     toggleRow(
@@ -820,11 +821,10 @@ private struct AssistantAddPopover: View {
                         subtitle: "Lighter model for quicker drafts",
                         isOn: fastWorkers
                     )
-                    .padding(.horizontal, 6)
+                    .padding(.horizontal, 8)
                 }
             }
-            .padding(.horizontal, 6)
-            .padding(.vertical, 8)
+            .padding(6)
 
             Divider().opacity(0.6)
 
@@ -836,11 +836,11 @@ private struct AssistantAddPopover: View {
                     Button {
                         layoutScope.wrappedValue = scope
                     } label: {
-                        HStack(spacing: 8) {
+                        HStack(alignment: .top, spacing: 8) {
                             Image(systemName: symbol(for: scope))
                                 .font(.system(size: 12, weight: .medium))
                                 .foregroundStyle(selected ? AnyShapeStyle(.tint) : AnyShapeStyle(AssistantStyle.dim))
-                                .frame(width: 18)
+                                .frame(width: 18, height: 17)
                             VStack(alignment: .leading, spacing: 1) {
                                 Text(scope.title)
                                     .font(AssistantStyle.small.weight(selected ? .medium : .regular))
@@ -849,13 +849,15 @@ private struct AssistantAddPopover: View {
                                 Text(scope.detail)
                                     .font(AssistantStyle.micro)
                                     .foregroundStyle(AssistantStyle.faint)
-                                    .lineLimit(1)
+                                    .lineLimit(2)
+                                    .fixedSize(horizontal: false, vertical: true)
                             }
                             Spacer(minLength: 6)
                             if selected {
                                 Image(systemName: "checkmark")
                                     .font(.system(size: 10, weight: .bold))
                                     .foregroundStyle(.tint)
+                                    .padding(.top, 3)
                             }
                         }
                         .padding(.horizontal, 8)
@@ -867,7 +869,7 @@ private struct AssistantAddPopover: View {
             }
             .padding(6)
         }
-        .frame(width: 276)
+        .frame(width: 292)
     }
 
     private func sectionTitle(_ title: String) -> some View {
@@ -1124,7 +1126,7 @@ private struct ContextWindowRing: View {
                             Capsule().fill(AssistantStyle.line)
                             Capsule()
                                 .fill(usage.severity == .normal ? AnyShapeStyle(.tint) : AnyShapeStyle(ringColor))
-                                .frame(width: max(4, proxy.size.width * CGFloat(fraction)))
+                                .frame(width: usage.used > 0 ? max(4, proxy.size.width * CGFloat(fraction)) : 0)
                         }
                     }
                     .frame(height: 5)

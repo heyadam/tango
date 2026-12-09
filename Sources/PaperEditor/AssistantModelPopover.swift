@@ -33,7 +33,10 @@ enum AssistantModelIndex {
         hasKey: (String) -> Bool,
         defaults: UserDefaults = .standard
     ) -> [ProviderGroup] {
-        let catalogByID = Dictionary(uniqueKeysWithValues: openRouterModels.map { ($0.id, $0) })
+        let catalogByID = Dictionary(
+            openRouterModels.map { ($0.id, $0) },
+            uniquingKeysWith: { first, _ in first }
+        )
 
         return AssistantProvider.allCases.map { provider in
             let auth: String? = switch provider {
@@ -166,6 +169,7 @@ struct AssistantModelPopover: View {
     @AppStorage(AssistantSettings.localModelsKey) private var localModels = ""
     @AppStorage(AssistantSettings.localHiddenModelsKey) private var hiddenLocalModels = ""
     @AppStorage(AssistantSettings.openRouterModelsKey) private var openRouterModels = ""
+    @AppStorage(AssistantSettings.claudeUsesKeyKey) private var claudeUsesKey = false
     @AppStorage(AssistantSettings.openAIUsesAccountKey) private var openAIUsesAccount = false
     @AppStorage(AssistantSettings.geminiUsesAccountKey) private var geminiUsesAccount = false
     @AppStorage(AssistantSettings.codexModelsKey) private var codexModels = ""
@@ -174,7 +178,11 @@ struct AssistantModelPopover: View {
 
     @State private var query = ""
     @State private var selectedProvider: AssistantProvider?
-    @State private var highlightedID: String?
+    /// Highlighted row identifier (`rowID`, distinguishing `"recent:..."` from provider rows).
+    @State private var highlightedRowID: String?
+    /// Snapshot of recent models taken on popover open so clicking a model doesn't shift rows
+    /// underneath the pointer while the popover remains open.
+    @State private var snapshotRecents: [AssistantSession.Model] = []
     /// Incremented only on keyboard navigation (`↑`/`↓`) so hovering rows never auto-scrolls the list.
     @State private var keyboardScrollNonce = 0
     @FocusState private var searchFocused: Bool
@@ -218,23 +226,19 @@ struct AssistantModelPopover: View {
               query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
               totalReadyCount > 6
         else { return [] }
-        let entries = AssistantModelIndex.recentEntries(
-            from: AssistantSettings.recentModels(in: recentModelsText),
-            in: allGroups
-        )
+        let entries = AssistantModelIndex.recentEntries(from: snapshotRecents, in: allGroups)
         return entries.count >= 2 ? entries : []
     }
 
-    /// Flat navigation list for keyboard arrow selection (deduplicating recent entries).
-    private var navigableEntries: [AssistantModelIndex.Entry] {
-        var seen = Set<String>()
-        var result: [AssistantModelIndex.Entry] = []
-        for entry in recentEntries where seen.insert(entry.id).inserted {
-            result.append(entry)
+    /// Flat navigation list for keyboard arrow selection, preserving distinct row IDs for Recent vs provider rows.
+    private var navigableRows: [(rowID: String, entry: AssistantModelIndex.Entry)] {
+        var result: [(String, AssistantModelIndex.Entry)] = []
+        for entry in recentEntries {
+            result.append(("recent:\(entry.id)", entry))
         }
         for group in readyGroups {
-            for entry in group.entries where seen.insert(entry.id).inserted {
-                result.append(entry)
+            for entry in group.entries {
+                result.append((entry.id, entry))
             }
         }
         return result
@@ -263,14 +267,15 @@ struct AssistantModelPopover: View {
         }
         .frame(width: 344)
         .onAppear {
-            highlightedID = session.model.id
+            snapshotRecents = AssistantSettings.recentModels(in: recentModelsText)
+            highlightedRowID = session.model.id
             DispatchQueue.main.async { searchFocused = true }
         }
         .onChange(of: query) {
-            highlightedID = navigableEntries.first?.id
+            highlightedRowID = navigableRows.first?.rowID
         }
         .onChange(of: selectedProvider) {
-            highlightedID = navigableEntries.first?.id
+            highlightedRowID = navigableRows.first?.rowID
         }
     }
 
@@ -431,7 +436,7 @@ struct AssistantModelPopover: View {
             }
             .frame(maxHeight: 248)
             .onChange(of: keyboardScrollNonce) { _, _ in
-                guard let id = highlightedID else { return }
+                guard let id = highlightedRowID else { return }
                 withAnimation(reduceMotion ? nil : .easeOut(duration: 0.1)) {
                     proxy.scrollTo(id)
                 }
@@ -473,9 +478,9 @@ struct AssistantModelPopover: View {
 
     private func modelRow(_ entry: AssistantModelIndex.Entry, rowID: String) -> some View {
         let isSelected = session.model == entry.model
-        let isHighlighted = highlightedID == entry.id
+        let isHighlighted = highlightedRowID == rowID
         return Button {
-            pick(entry.model)
+            pick(entry.model, rowID: rowID)
         } label: {
             HStack(spacing: 7) {
                 Image(systemName: "checkmark")
@@ -526,7 +531,7 @@ struct AssistantModelPopover: View {
         .buttonStyle(.plain)
         .id(rowID)
         .onHover { hovering in
-            if hovering { highlightedID = entry.id }
+            if hovering { highlightedRowID = rowID }
         }
     }
 
@@ -679,6 +684,7 @@ struct AssistantModelPopover: View {
 
     private func usesAccount(_ provider: AssistantProvider) -> Bool {
         switch provider {
+        case .claude: !claudeUsesKey
         case .openAI: openAIUsesAccount
         case .gemini: geminiUsesAccount
         default: AssistantSettings.usesAccount(provider)
@@ -686,26 +692,26 @@ struct AssistantModelPopover: View {
     }
 
     private func moveHighlight(_ step: Int) -> KeyPress.Result {
-        let entries = navigableEntries
-        guard !entries.isEmpty else { return .ignored }
-        if let current = highlightedID, let index = entries.firstIndex(where: { $0.id == current }) {
-            highlightedID = entries[(index + step + entries.count) % entries.count].id
+        let rows = navigableRows
+        guard !rows.isEmpty else { return .ignored }
+        if let current = highlightedRowID, let index = rows.firstIndex(where: { $0.rowID == current }) {
+            highlightedRowID = rows[(index + step + rows.count) % rows.count].rowID
         } else {
-            highlightedID = step > 0 ? entries.first?.id : entries.last?.id
+            highlightedRowID = step > 0 ? rows.first?.rowID : rows.last?.rowID
         }
         keyboardScrollNonce &+= 1
         return .handled
     }
 
     private func selectHighlighted() {
-        let entries = navigableEntries
-        guard let target = entries.first(where: { $0.id == highlightedID }) ?? entries.first else { return }
-        pick(target.model)
+        let rows = navigableRows
+        guard let target = rows.first(where: { $0.rowID == highlightedRowID }) ?? rows.first else { return }
+        pick(target.entry.model, rowID: target.rowID)
     }
 
-    private func pick(_ model: AssistantSession.Model) {
+    private func pick(_ model: AssistantSession.Model, rowID: String) {
         AssistantSettings.remember(model)
-        highlightedID = model.id
+        highlightedRowID = rowID
         if session.model != model {
             onSelectModel(model)
         }
