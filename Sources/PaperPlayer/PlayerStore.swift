@@ -33,6 +33,9 @@ public final class PlayerStore {
     /// speech and video end, so nothing the person can no longer see keeps running.
     public private(set) var live: Live? {
         didSet {
+            if let old = oldValue, old.id != live?.id {
+                design.clearDraft(for: old.id)
+            }
             guard let old = oldValue?.host, old !== live?.host else { return }
             old.isOnScreen = false
             old.stop()

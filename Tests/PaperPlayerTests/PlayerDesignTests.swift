@@ -304,4 +304,54 @@ import PaperModel
         #expect(PlayerDesign.picture(from: Data("not a picture".utf8)) == nil)
         #expect(PlayerDesign.picture(from: Data()) == nil)
     }
+
+    @Test func draftsAndPhotosPersistPerPrototypeAndClearOnSendCloseOrDisconnect() async throws {
+        let (mac, phone) = try await connected()
+        defer { mac.stop(); phone.unpair() }
+        let photo = try #require(PlayerDesign.jpeg(Self.image(width: 40, height: 30)))
+
+        try mac.offer(Gallery.item("card")!.package(), prototype: "docA", name: "Card", revision: 1)
+        try await wait("docA live") { phone.live?.id == "docA" }
+
+        phone.design.setDraft("Make the hero brighter", for: "docA")
+        phone.design.setDraftPhoto(photo, for: "docA")
+        phone.design.setDraft("Tighten the list", for: "docB")
+
+        #expect(phone.design.draft(for: "docA") == "Make the hero brighter")
+        #expect(phone.design.draftPhoto(for: "docA") == photo)
+        #expect(phone.design.draft(for: "docB") == "Tighten the list")
+
+        // Sending clears only that prototype's draft and attached photo.
+        #expect(phone.design.send("Make the hero brighter", picture: photo, to: "docA"))
+        #expect(phone.design.draft(for: "docA").isEmpty)
+        #expect(phone.design.draftPhoto(for: "docA") == nil)
+        #expect(phone.design.draft(for: "docB") == "Tighten the list")
+
+        // Replacing or closing the live prototype prunes its draft and attached photo.
+        phone.design.setDraft("Draft on docA", for: "docA")
+        phone.design.setDraftPhoto(photo, for: "docA")
+        try mac.offer(Gallery.item("card")!.package(), prototype: "docB", name: "Other", revision: 1)
+        try await wait("docB replaces docA") { phone.live?.id == "docB" }
+        #expect(phone.design.draft(for: "docA").isEmpty)
+        #expect(phone.design.draftPhoto(for: "docA") == nil)
+        #expect(phone.design.draft(for: "docB") == "Tighten the list")
+
+        phone.design.setDraftPhoto(photo, for: "docB")
+        mac.send(.close(prototype: "docB"))
+        try await wait("docB closed") { phone.live == nil }
+        #expect(phone.design.draft(for: "docB").isEmpty)
+        #expect(phone.design.draftPhoto(for: "docB") == nil)
+
+        // clearProblem dismisses an active error banner without sending a new request.
+        #expect(!phone.design.send(String(repeating: "a", count: DesignRequest.longestText + 1), to: "docC"))
+        #expect(phone.design.problem != nil)
+        phone.design.clearProblem()
+        #expect(phone.design.problem == nil)
+
+        // Disconnecting clears any remaining drafts.
+        phone.design.setDraft("Unsent", for: "docC")
+        mac.stop()
+        try await wait("disconnect") { phone.design.availability == .noMac }
+        #expect(phone.design.draft(for: "docC").isEmpty)
+    }
 }
