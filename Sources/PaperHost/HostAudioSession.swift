@@ -3,10 +3,9 @@ import AVFoundation
 /// The app has one audio session. A voice ending must leave it active while a meter
 /// or recording still needs it, and a voice starting must leave the input route alone.
 final class HostAudioSession {
-    enum Role { case playback, meter, recording }
     enum Mode { case playback, input }
 
-    private var roles: [Role: Int] = [:]
+    private var counts: [Mode: Int] = [:]
     private var mode: Mode?
     private let configure: (Mode) throws -> Void
     private let setActive: (Bool) throws -> Void
@@ -21,8 +20,12 @@ final class HostAudioSession {
         configure: { mode in
             let session = AVAudioSession.sharedInstance()
             switch mode {
-            case .input: try session.setCategory(.playAndRecord, mode: .default, options: [.defaultToSpeaker, .duckOthers])
-            case .playback: try session.setCategory(.playback, mode: .spokenAudio, options: [.duckOthers])
+            case .input:
+                try session.setCategory(.playAndRecord, mode: .default, options: [.defaultToSpeaker, .duckOthers, .allowBluetoothA2DP])
+                // The SDK default silences haptics and system sounds during recording.
+                try? session.setAllowHapticsAndSystemSoundsDuringRecording(true)
+            case .playback:
+                try session.setCategory(.playback, mode: .spokenAudio, options: [.duckOthers])
             }
         },
         setActive: { active in
@@ -31,19 +34,19 @@ final class HostAudioSession {
     )
     #endif
 
-    func acquire(_ role: Role) throws {
-        roles[role, default: 0] += 1
+    func acquire(_ mode: Mode) throws {
+        counts[mode, default: 0] += 1
         do {
             try apply()
         } catch {
-            remove(role)
+            remove(mode)
             throw error
         }
     }
 
-    func release(_ role: Role) {
-        guard roles[role] != nil else { return }
-        remove(role)
+    func release(_ mode: Mode) {
+        guard counts[mode] != nil else { return }
+        remove(mode)
         do {
             try apply()
         } catch {
@@ -51,19 +54,19 @@ final class HostAudioSession {
         }
     }
 
-    private func remove(_ role: Role) {
-        let count = roles[role, default: 0] - 1
-        roles[role] = count > 0 ? count : nil
+    private func remove(_ mode: Mode) {
+        let count = counts[mode, default: 0] - 1
+        counts[mode] = count > 0 ? count : nil
     }
 
     private func apply() throws {
-        guard !roles.isEmpty else {
+        guard !counts.isEmpty else {
             guard mode != nil else { return }
             mode = nil
             try setActive(false)
             return
         }
-        let wanted: Mode = roles[.meter] != nil || roles[.recording] != nil ? .input : .playback
+        let wanted: Mode = counts[.input] != nil ? .input : .playback
         guard wanted != mode else { return }
         try configure(wanted)
         if mode == nil { try setActive(true) }

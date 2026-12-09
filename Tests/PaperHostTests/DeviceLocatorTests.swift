@@ -16,8 +16,7 @@ import Testing
                 authorizationStatus: { status },
                 requestWhenInUseAuthorization: { authRequests += 1 },
                 startUpdatingLocation: { starts += 1 },
-                stopUpdatingLocation: { stops += 1 },
-                teardown: {}
+                stopUpdatingLocation: { stops += 1 }
             )
         }
 
@@ -34,7 +33,7 @@ import Testing
         // Ignored while stopped.
         status = .authorizedAlways
         locator.authorizationChanged(to: status)
-        locator.receiveLocation(latitude: 47.6, longitude: -122.3, status: status)
+        locator.receiveLocation(latitude: 47.6, longitude: -122.3)
         #expect(starts == 0)
         #expect(reports.count == 1 && reports[0] == nil)
 
@@ -43,7 +42,7 @@ import Testing
         #expect(created == 1)
         #expect(authRequests == 1)
         #expect(starts == 1)
-        locator.receiveLocation(latitude: 47.6, longitude: -122.3, status: status)
+        locator.receiveLocation(latitude: 47.6, longitude: -122.3)
         #expect(reports.last??.latitude == 47.6)
         #expect(reports.last??.longitude == -122.3)
     }

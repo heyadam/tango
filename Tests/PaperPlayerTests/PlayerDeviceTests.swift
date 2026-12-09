@@ -196,11 +196,12 @@ import simd
         let hostSession = HostAudioSession.shared
         let avSession = AVAudioSession.sharedInstance()
         var playbackHeld = false
-        var meterHeld = false
-        var recordingHeld = false
+        var inputCount = 0
         defer {
-            if recordingHeld { hostSession.release(.recording) }
-            if meterHeld { hostSession.release(.meter) }
+            while inputCount > 0 {
+                hostSession.release(.input)
+                inputCount -= 1
+            }
             if playbackHeld { hostSession.release(.playback) }
         }
 
@@ -209,20 +210,20 @@ import simd
         #expect(avSession.category == .playback)
         #expect(avSession.mode == .spokenAudio)
 
-        try hostSession.acquire(.meter)
-        meterHeld = true
+        try hostSession.acquire(.input)
+        inputCount += 1
         #expect(avSession.category == .playAndRecord)
 
-        try hostSession.acquire(.recording)
-        recordingHeld = true
+        try hostSession.acquire(.input)
+        inputCount += 1
         #expect(avSession.category == .playAndRecord)
 
-        hostSession.release(.recording)
-        recordingHeld = false
+        hostSession.release(.input)
+        inputCount -= 1
         #expect(avSession.category == .playAndRecord)
 
-        hostSession.release(.meter)
-        meterHeld = false
+        hostSession.release(.input)
+        inputCount -= 1
         #expect(avSession.category == .playback)
 
         hostSession.release(.playback)
@@ -230,12 +231,27 @@ import simd
     }
 
     @Test func liveHostOnIOSStartsHiddenAndDefersFirstFrameUntilStarted() {
-        let host = PrototypeHost(package: DocumentPackage(document: Document(screen: Layer(name: "Screen", kind: .screen))))
+        let box = Layer(name: "Box", kind: .view, properties: [.opacity: .number(1)])
+        var screen = Layer(name: "Screen", kind: .screen)
+        screen.children = [box]
+        let viewPatch = PatchNode(kind: PatchKind.view, layerID: box.id)
+        let add = PatchNode(kind: "add", inputs: ["a": .number(0.25), "b": .number(0.5)])
+        var graph = Graph(nodes: [viewPatch, add])
+        graph.connect(from: PortRef(node: add.id, port: "result"), to: PortRef(node: viewPatch.id, port: LayerProperty.opacity.rawValue))
+        let host = PrototypeHost(package: DocumentPackage(document: Document(screen: screen, graph: graph)))
         #expect(!host.isOnScreen)
         #expect(host.apple.hidden)
+        #expect(host.runtime.outputValue(PortRef(node: add.id, port: "result")) == .number(0))
+        #expect(host.runtime.resolvedLayer(box.id)?.opacity == 1)
+
         host.isOnScreen = true
         #expect(!host.apple.hidden)
+        #expect(host.runtime.outputValue(PortRef(node: add.id, port: "result")) == .number(0))
+        #expect(host.runtime.resolvedLayer(box.id)?.opacity == 1)
+
         host.start()
+        #expect(host.runtime.outputValue(PortRef(node: add.id, port: "result")) == .number(0.75))
+        #expect(host.runtime.resolvedLayer(box.id)?.opacity == 0.75)
         host.step(dt: 1 / 60)
         host.stop()
         #expect(host.isStopped)

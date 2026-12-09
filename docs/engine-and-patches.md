@@ -182,7 +182,7 @@ The host is `AIService` (PaperEditor), one per Viewer. It:
 
 Waiting and hiding:
 
-- `AIService.waiting` holds requests waiting on the person (the key question, the microphone prompt), so a cancel or a let-go Record reaches them before anything is sent or recorded, and one key question answers every request that waits on it.
+- `AIService.waiting` holds requests waiting on the person for the key question, so a cancel or a let-go Record reaches them before anything is sent or recorded, and one key question answers every request that waits on it; microphone permission waits live in `PaperHost` (`AudioRecorder` and `AudioLevelMeter`).
 - When the Viewer is hidden, `AIService.quiet` ends speech and recording as if they had finished (not a recording still waiting on a prompt, which can itself hide the Viewer), and speech that arrives while hidden is not played.
 
 Keys and models:

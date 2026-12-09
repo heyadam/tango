@@ -75,6 +75,7 @@ public final class AudioRecorder {
     isolated deinit { cancelAll() }
 
     public static func discard(_ file: URL) {
+        // Temporary clips may already be removed or never written; ignore cleanup errors.
         try? FileManager.default.removeItem(at: file)
     }
 
@@ -88,15 +89,17 @@ public final class AudioRecorder {
 
     private static func startCapture(_ file: URL) -> (() -> TimeInterval)? {
         #if os(iOS)
-        guard (try? HostAudioSession.shared.acquire(.recording)) != nil else { return nil }
+        // Session activation can fail during an interruption or when another app owns audio; return nil so the patch reports failure.
+        guard (try? HostAudioSession.shared.acquire(.input)) != nil else { return nil }
         #endif
         let settings: [String: Any] = [
             AVFormatIDKey: kAudioFormatMPEG4AAC, AVSampleRateKey: 16_000, AVNumberOfChannelsKey: 1,
             AVEncoderAudioQualityKey: AVAudioQuality.medium.rawValue,
         ]
+        // Recorder setup can fail if the audio format or temporary path is unavailable; return nil after releasing the session.
         guard let recorder = try? AVAudioRecorder(url: file, settings: settings), recorder.record() else {
             #if os(iOS)
-            HostAudioSession.shared.release(.recording)
+            HostAudioSession.shared.release(.input)
             #endif
             return nil
         }
@@ -104,7 +107,7 @@ public final class AudioRecorder {
             let duration = recorder.currentTime
             recorder.stop()
             #if os(iOS)
-            HostAudioSession.shared.release(.recording)
+            HostAudioSession.shared.release(.input)
             #endif
             return duration
         }

@@ -8,15 +8,15 @@ import Testing
         let session = HostAudioSession(configure: { modes.append($0) }, setActive: { activations.append($0) })
 
         try session.acquire(.playback)
-        try session.acquire(.meter)
-        try session.acquire(.recording)
+        try session.acquire(.input)
+        try session.acquire(.input)
         try session.acquire(.playback)
         session.release(.playback)
-        session.release(.recording)
+        session.release(.input)
         #expect(modes == [.playback, .input])
         #expect(activations == [true])
 
-        session.release(.meter)
+        session.release(.input)
         #expect(modes == [.playback, .input, .playback])
         #expect(activations == [true])
         session.release(.playback)
@@ -31,7 +31,7 @@ import Testing
             setActive: { activations.append($0) }
         )
         try session.acquire(.playback)
-        #expect(throws: Unavailable.self) { try session.acquire(.meter) }
+        #expect(throws: Unavailable.self) { try session.acquire(.input) }
         session.release(.playback)
         #expect(activations == [true, false])
     }

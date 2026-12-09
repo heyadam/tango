@@ -7,12 +7,10 @@ public final class DeviceLocator: NSObject, CLLocationManagerDelegate {
         var requestWhenInUseAuthorization: () -> Void
         var startUpdatingLocation: () -> Void
         var stopUpdatingLocation: () -> Void
-        var teardown: () -> Void
     }
 
     private let makeClient: @MainActor (DeviceLocator) -> Client
     private var client: Client?
-    private var isRunning = false
     private var report: (((latitude: Double, longitude: Double)?) -> Void)?
 
     public override convenience init() {
@@ -24,11 +22,7 @@ public final class DeviceLocator: NSObject, CLLocationManagerDelegate {
                 authorizationStatus: { manager.authorizationStatus },
                 requestWhenInUseAuthorization: { manager.requestWhenInUseAuthorization() },
                 startUpdatingLocation: { manager.startUpdatingLocation() },
-                stopUpdatingLocation: { manager.stopUpdatingLocation() },
-                teardown: {
-                    manager.stopUpdatingLocation()
-                    manager.delegate = nil
-                }
+                stopUpdatingLocation: { manager.stopUpdatingLocation() }
             )
         })
     }
@@ -41,8 +35,7 @@ public final class DeviceLocator: NSObject, CLLocationManagerDelegate {
     /// Starts location updates. Keeps the underlying manager across `stop()` so a system
     /// authorization prompt is not cancelled when the scene goes inactive briefly.
     public func start(report: @escaping ((latitude: Double, longitude: Double)?) -> Void) {
-        guard !isRunning else { return }
-        isRunning = true
+        guard self.report == nil else { return }
         self.report = report
         report(nil)
         let activeClient = client ?? makeClient(self)
@@ -53,15 +46,13 @@ public final class DeviceLocator: NSObject, CLLocationManagerDelegate {
     }
 
     public func stop() {
-        isRunning = false
         report = nil
         client?.stopUpdatingLocation()
     }
 
     isolated deinit {
-        isRunning = false
         report = nil
-        client?.teardown()
+        client?.stopUpdatingLocation()
         client = nil
     }
 
@@ -74,7 +65,7 @@ public final class DeviceLocator: NSObject, CLLocationManagerDelegate {
     }
 
     func authorizationChanged(to status: CLAuthorizationStatus) {
-        guard isRunning, let client else { return }
+        guard report != nil, let client else { return }
         if Self.canLocate(status) {
             client.startUpdatingLocation()
         } else {
@@ -83,13 +74,11 @@ public final class DeviceLocator: NSObject, CLLocationManagerDelegate {
         }
     }
 
-    func receiveLocation(latitude: Double, longitude: Double, status: CLAuthorizationStatus) {
-        guard isRunning, Self.canLocate(status) else { return }
+    func receiveLocation(latitude: Double, longitude: Double) {
         report?((latitude, longitude))
     }
 
     func receiveFailure() {
-        guard isRunning else { return }
         report?(nil)
     }
 
@@ -104,9 +93,8 @@ public final class DeviceLocator: NSObject, CLLocationManagerDelegate {
         guard let coordinate = locations.last?.coordinate else { return }
         let latitude = coordinate.latitude
         let longitude = coordinate.longitude
-        let status = manager.authorizationStatus
         Task { @MainActor [weak self] in
-            self?.receiveLocation(latitude: latitude, longitude: longitude, status: status)
+            self?.receiveLocation(latitude: latitude, longitude: longitude)
         }
     }
 
