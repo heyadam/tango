@@ -18,16 +18,23 @@ public nonisolated enum USDZPacker {
     /// The archive, or nil when a path could leave the archive or the whole is too large
     /// for a zip without its 64-bit extension (4 GB).
     public static func pack(_ entries: [Entry]) -> Data? {
-        guard !entries.isEmpty, entries.allSatisfy({ isSafe($0.path) }),
-              entries.reduce(0, { $0 + $1.data.count + 200 }) < Int(UInt32.max)
-        else { return nil }
+        guard !entries.isEmpty, let count = UInt16(exactly: entries.count) else { return nil }
+        let limit = UInt64(UInt32.max)
+        var largestArchive: UInt64 = 22 // End of central directory.
+        for entry in entries {
+            guard isSafe(entry.path), let size = UInt32(exactly: entry.data.count) else { return nil }
+            // The name appears in both headers. The local extra field adds at most 63 bytes of padding.
+            let headers = 30 + 4 + 63 + 46 + 2 * entry.path.utf8.count
+            largestArchive += UInt64(size) + UInt64(headers)
+            guard largestArchive < limit else { return nil }
+        }
         var archive = Data()
         var central = Data()
         for entry in entries {
             let name = Data(entry.path.utf8)
+            guard let size = UInt32(exactly: entry.data.count),
+                  let offset = UInt32(exactly: archive.count) else { return nil }
             let crc = crc32(entry.data)
-            let size = UInt32(entry.data.count)
-            let offset = UInt32(archive.count)
             // The local header is 30 bytes and the name; padding in an extra field brings
             // the file's bytes to a multiple of 64.
             let before = archive.count + 30 + name.count + 4
@@ -68,14 +75,15 @@ public nonisolated enum USDZPacker {
             central.append(le32: offset)
             central.append(name)
         }
-        let centralOffset = UInt32(archive.count)
+        guard let centralOffset = UInt32(exactly: archive.count),
+              let centralSize = UInt32(exactly: central.count) else { return nil }
         archive.append(central)
         archive.append(le32: 0x0605_4B50)
         archive.append(le16: 0)
         archive.append(le16: 0)
-        archive.append(le16: UInt16(entries.count))
-        archive.append(le16: UInt16(entries.count))
-        archive.append(le32: UInt32(central.count))
+        archive.append(le16: count)
+        archive.append(le16: count)
+        archive.append(le32: centralSize)
         archive.append(le32: centralOffset)
         archive.append(le16: 0)
         return archive
