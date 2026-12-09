@@ -97,6 +97,28 @@ import Testing
         }
     }
 
+    @Test func anOversizedHDRILinkAndADirectoryAreRejected() throws {
+        let files = FileManager.default
+        let directory = files.temporaryDirectory.appendingPathComponent("tango-sky-\(UUID().uuidString)", isDirectory: true)
+        try files.createDirectory(at: directory, withIntermediateDirectories: false)
+        defer { try? files.removeItem(at: directory) }
+
+        let file = directory.appendingPathComponent("sky.hdr")
+        try Self.redOverBlue.write(to: file)
+        let handle = try FileHandle(forWritingTo: file)
+        defer { try? handle.close() }
+        try handle.truncate(atOffset: 128 * 1024 * 1024 + 1)
+        let link = directory.appendingPathComponent("link.hdr")
+        try files.createSymbolicLink(at: link, withDestinationURL: file)
+
+        for (url, message) in [(link, "The HDRI file is too large."), (directory, "The file could not be read.")] {
+            switch SceneEnvironments.prepare(url) {
+            case .success: Issue.record("Unexpectedly decoded \(url.lastPathComponent).")
+            case .failure(let problem): #expect(problem.message == message)
+            }
+        }
+    }
+
     @Test func aMirrorShowsTheHDRIAndTurningItTurnsWhatItShows() throws {
         try #require(LayerRenderer.drawsScenes)
         let document = Self.scene([Self.mirror], ["rayTracing": .bool(false)])

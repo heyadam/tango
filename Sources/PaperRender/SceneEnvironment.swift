@@ -211,9 +211,19 @@ final class SceneEnvironments {
 
     /// Reads, decodes, shrinks and halves an HDRI: everything but the GPU's part.
     nonisolated static func prepare(_ url: URL) -> Result<Prepared, Problem> {
-        let size = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
+        let target = url.resolvingSymlinksInPath()
+        guard let size = try? target.resourceValues(forKeys: [.fileSizeKey]).fileSize else {
+            return .failure(Problem("The file could not be read."))
+        }
         guard size <= mostBytes else { return .failure(Problem("The HDRI file is too large.")) }
-        guard let data = try? Data(contentsOf: url, options: .mappedIfSafe) else { return .failure(Problem("The file could not be read.")) }
+        let data: Data
+        do {
+            let handle = try FileHandle(forReadingFrom: target)
+            defer { try? handle.close() }
+            data = try handle.read(upToCount: mostBytes + 1) ?? Data()
+        } catch {
+            return .failure(Problem("The file could not be read."))
+        }
         guard data.count <= mostBytes else { return .failure(Problem("The HDRI file is too large.")) }
         guard let decoded = RadianceHDR.decode(data) else { return .failure(Problem("The file is not a Radiance HDR picture.")) }
         let picture = RadianceHDR.shrunk(decoded, to: mostWidth)

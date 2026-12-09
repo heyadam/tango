@@ -38,7 +38,7 @@ public nonisolated enum PrototypeNetwork {
     public static func urlRequest(for request: NetworkRequest, url: URL, userAgent: String? = nil) -> URLRequest {
         var outgoing = URLRequest(url: url, timeoutInterval: 20)
         let normalized = request.method.trimmingCharacters(in: .whitespaces).uppercased()
-        let method = methods.contains(normalized) && !request.method.contains(where: \.isNewline) ? normalized : "GET"
+        let method = methods.contains(normalized) ? normalized : "GET"
         outgoing.httpMethod = method
         outgoing.httpShouldHandleCookies = false
         outgoing.cachePolicy = .reloadIgnoringLocalAndRemoteCacheData
