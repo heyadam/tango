@@ -31,9 +31,11 @@ Check the open issues and pull requests first, so you do not duplicate work alre
 swift test                # all tests (Swift Testing)
 ```
 
-In the simulator, the iPhone player runs only on an iPhone 18 Pro with iOS 27.2. Older iOS 27.0 simulators build it and then abort at launch. Build it whenever you touch code the player links: `swift test` never compiles its UIKit code.
+In the simulator, the iPhone player runs only on an iPhone 18 Pro with iOS 27.2. Older iOS 27.0 simulators build it and then abort at launch. Build it whenever you touch code the player links ([`README.md#the-iphone-player`](README.md#the-iphone-player)): `swift test` never compiles its UIKit code. [`scripts/player-shots.sh`](scripts/player-shots.sh) renders its screens beside the Mac's.
 
 `papertool` runs the same code without a window. It is a quick way to reproduce a bug or show a result, for example `swift run papertool viewer card out.png --tap 200,400`. When you try an extension with `papertool extension install`, pass `--extensions <folder>`. Without it, the command changes the extensions your own copy of the app has.
+
+For editor and assistant UI work, skip a full rebuild on every tweak. `swift run papertool preview <dir> <scene…>` renders editor scenes to PNGs without opening a window. `./scripts/dev.sh --watch --scene <id>` rebuilds incrementally and reopens the same scene on save, and `./scripts/dev.sh --preview` refreshes the contact sheet; those two need Node.js 18 or later. See [`docs/fast-dev-loop.md`](docs/fast-dev-loop.md) for the scene list and opt-in hot reload. Run `swift test --filter <Suite>` while iterating, then run `swift test` once before you finish.
 
 ## Making a change
 
@@ -44,6 +46,7 @@ Read [`AGENTS.md`](AGENTS.md) first. These points, from it, `docs/` and past rev
 - **Keep docs true.** Update the matching file in [`docs/`](docs). When a feature lands, update [`docs/spec-status.md`](docs/spec-status.md). Add any new `papertool` command or flag to the list in [`AGENTS.md`](AGENTS.md).
 - **Stay in scope.** Do not change behavior the pull request does not describe. Check the assistant's tools (`AssistantToolbox`) and the MCP server too: they call the same store commands people use.
 - **Pin extension fixes.** A way an extension went wrong, or something a hostile one might try, gets a test in `ExtensionQATests` with the fix ([`docs/extensions.md`](docs/extensions.md)).
+- **Gallery examples** follow [`docs/authoring-examples.md`](docs/authoring-examples.md): a `.tango` file made in tango, with a test that plays its hint and checks the result.
 
 ## Pull requests
 
@@ -66,7 +69,7 @@ What you ran and what you saw: swift test, more RandomizedTests seeds,
 the player build, the Debug app. Then what you did not check, and why.
 ```
 
-For a visible change, attach a screenshot. For motion or timing, attach a short recording (`papertool record` can make one). Attach them to the pull request; do not commit them.
+For a visible change, attach a screenshot. For editor UI changes, `papertool preview` saves the previous run under `<out>/.prev/` so `index.html` gives a before-and-after sheet. For motion or timing, attach a short recording (`papertool record` can make one). Attach review screenshots and recordings to the pull request; do not commit them.
 
 **Before you ask for review:**
 
@@ -81,6 +84,8 @@ For a visible change, attach a screenshot. For motion or timing, attach a short 
 CI runs on pull requests, and by hand ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)). It runs `swift test` when `Sources/`, `Tests/`, `Extensions/`, `Package.swift`, `Package.resolved` or the workflow file changes. It builds the iPhone player when code the player links changes. A macOS job with nothing to do is skipped, and a skipped job counts as passed. A pull request that only changes `docs/` or the Markdown files at the top of the repository skips both macOS jobs.
 
 For a pull request from an outside contributor, GitHub can wait for a maintainer to approve the CI run. Run the tests yourself before you open the pull request, so that run confirms what you already checked.
+
+[`.github/workflows/claude-review.yml`](.github/workflows/claude-review.yml) runs Claude to review a pull request when it opens, reopens, is marked ready, or gets new commits. It skips drafts, and it runs only for branches in this repository or pull requests from a short allowlist of contributors in the workflow, so other fork pull requests get no automated review. Its comments are advisory. Keep a pull request in draft while you are still pushing so each push does not start a new review.
 
 ## Using coding agents
 
