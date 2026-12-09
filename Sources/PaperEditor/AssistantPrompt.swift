@@ -320,8 +320,8 @@ public enum AssistantPrompt {
 
         - `add_view` {kind, name?, parent?, properties?, ref?}. Kind `screen` adds one of the \
         prototype's screens (no `parent`).
-        - `add_flow` {from: view, to: screen, style?: Push | Modal | Fade | Instant | Morph, ref?} makes a tap \
-        on the view show that screen; {from: view, back: true} makes it go back. The ref names \
+        - `add_flow` {from: view, to: screen, style?: Push | Modal | Fade | Instant | Morph, source?, ref?} makes a tap \
+        on the view show that screen; {from: view, back: true, source?, ref?} makes it go back. The ref names \
         the Navigate patch it adds.
         - `set_properties` {view, properties, name?}
         - `rename_view` {view, name} · `delete_view` {view} · `move_view` {view, parent?, index?}
@@ -370,7 +370,7 @@ public enum AssistantPrompt {
         - `remove_design_tool` {tool, keep_values?}. `keep_values` (default true) writes what each \
         control gives into what it drove, so the design stays as tuned
         - `set_source` {view or patch, source} notes where it came from in code, such as "ProfileHeader.swift:42". \
-        `add_view`, `insert_component` and `add_patch` take `source` too. Only for a sketch of existing code.
+        `add_view`, `add_flow`, `insert_component` and `add_patch` take `source` too. Only for a sketch of existing code.
         - `restart_prototype` {}
 
         Values: numbers; true/false; text; colors as "#RRGGBB" or "#RRGGBBAA"; points as \

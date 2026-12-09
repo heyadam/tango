@@ -189,22 +189,25 @@ extension DocumentStore {
     /// Makes a flow as `addFlow` does, selecting nothing, and returns its Navigate (or
     /// Navigate Back) patch.
     @discardableResult
-    public func makeFlow(from source: LayerID, to target: LayerID?, style: Navigation.Style = .push) -> NodeID? {
-        guard scope == nil, let view = document.layer(source), view.kind != .screen else { return nil }
-        if let target { guard isScreen(target), screen(holding: source)?.id != target else { return nil } }
+    public func makeFlow(
+        from origin: LayerID, to target: LayerID?, style: Navigation.Style = .push, source: String? = nil
+    ) -> NodeID? {
+        guard scope == nil, let view = document.layer(origin), view.kind != .screen else { return nil }
+        if let target { guard isScreen(target), screen(holding: origin)?.id != target else { return nil } }
         var made: NodeID?
         transaction(target == nil ? "Add Back" : "Add Flow") {
-            let tap = document.graph.nodes.first { $0.kind == PatchKind.tap && $0.layerID == source }?.id
-                ?? attachPatch(PatchKind.tap, to: source, at: freeSpot(inLevel: document.screen.parent(of: source)?.id))
+            let tap = document.graph.nodes.first { $0.kind == PatchKind.tap && $0.layerID == origin }?.id
+                ?? attachPatch(PatchKind.tap, to: origin, at: freeSpot(inLevel: document.screen.parent(of: origin)?.id))
             var node: PatchNode
             if let target {
                 node = PatchNode(kind: PatchKind.navigate, position: freeSpot(inLevel: nil), layerID: target)
                 if style != .push { node.inputs["style"] = .text(style.rawValue) }
             } else {
-                let level = document.screen.parent(of: source)?.id
+                let level = document.screen.parent(of: origin)?.id
                 node = PatchNode(kind: PatchKind.navigateBack, position: freeSpot(inLevel: level))
                 node.home = level == document.screen.id ? nil : level
             }
+            node.source = source.flatMap { $0.isEmpty ? nil : $0 }
             made = node.id
             apply("Add Flow") { document in
                 document.graph.add(node)

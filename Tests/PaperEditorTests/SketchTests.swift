@@ -196,6 +196,25 @@ import PaperModel
         #expect(again.first?["drives"] as? [String] == ["Card.height 180 → 400"])
         #expect(again.first?["drove_before"] as? [String] == ["Card.height 180 → 520"])
         #expect(again.first?["code_before"] == nil)
+
+        // An end set by a Value patch is that patch's value, so changing it there counts too.
+        #expect(edit(store, [
+            ["op": "add_patch", "kind": "value", "type": "number", "ref": "tall", "name": "Open Height", "inputs": ["value": 520]],
+            ["op": "connect", "from": "tall", "output": "value", "to": "Transition", "input": "end"],
+        ]) == [])
+        store.markBaseline()
+        #expect(edit(store, [["op": "set_inputs", "patch": "Open Height", "inputs": ["value": 400]]]) == [])
+        let carried = try #require(try changes(store)["motion"] as? [[String: Any]])
+        #expect(carried.first?["drives"] as? [String] == ["Card.height 180 → 400"], "\(carried)")
+        #expect(carried.first?["drove_before"] as? [String] == ["Card.height 180 → 520"])
+
+        // One that changes as the prototype runs is named by where it comes from.
+        #expect(edit(store, [
+            ["op": "add_patch", "kind": "counter", "ref": "steps", "name": "Steps"],
+            ["op": "connect", "from": "steps", "output": "value", "to": "Transition", "input": "start"],
+        ]) == [])
+        let live = try #require(try changes(store)["motion"] as? [[String: Any]])
+        #expect(live.first?["drives"] as? [String] == ["Card.height Steps.value → 400"], "\(live)")
     }
 
     /// A slider watched by a Value Graph on its way into a spring: the code carried back has
@@ -217,7 +236,7 @@ import PaperModel
     }
 
     /// The stiffness and damping handed to Reanimated describe the spring the patch runs.
-    @Test func theReanimatedNumbersAreTheSameSpring() {
+    @Test func theReanimatedNumbersAreTheSameSpring() throws {
         for (response, ratio) in [(0.45, 0.7), (0.3, 1.0), (0.8, 0.35)] {
             let stiffness = pow(2 * Double.pi / response, 2)
             let damping = 4 * Double.pi * ratio / response
@@ -240,6 +259,18 @@ import PaperModel
         }
         #expect(SketchChanges.easingCode(duration: 0.25, curve: .easeOut)["reanimated"] == "withTiming(value, { duration: 250, easing: Easing.out(Easing.cubic) })")
         #expect(SketchChanges.easingCode(duration: 0.25, curve: .linear)["swiftui"] == ".linear(duration: 0.25)")
+
+        // CSS gets the same handles, and a spring sampled from the patch's own arithmetic.
+        #expect(SketchChanges.easingCode(duration: 0.3, curve: .easeOut)["css"] == "300ms cubic-bezier(0.215, 0.61, 0.355, 1)")
+        #expect(SketchChanges.easingCode(duration: 0.25, curve: .linear)["css"] == "250ms linear")
+        let css = try #require(SketchChanges.springCode(response: 0.3, damping: 0.55)["css"])
+        #expect(css.hasPrefix("600ms linear(0, 0.044, 0.154,") && css.hasSuffix(", 1)"), "\(css)")
+        let stops = css.dropFirst("600ms linear(".count).dropLast().split(separator: ",").compactMap { Double($0.trimmingCharacters(in: .whitespaces)) }
+        #expect(stops.count == 41 && abs((stops.max() ?? 0) - 1.126) < 0.002, "\(css)")
+        // An overdamped spring creeps in, and is all but there before its last stop.
+        let slow = try #require(SketchChanges.springCode(response: 0.4, damping: 2)["css"])
+        let near = slow.split(separator: ",").dropLast().last.flatMap { Double($0.trimmingCharacters(in: .whitespaces)) }
+        #expect((near ?? 0) >= 0.99, "\(slow)")
     }
 
     // MARK: Pictures
