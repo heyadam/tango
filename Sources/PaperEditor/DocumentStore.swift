@@ -1208,6 +1208,14 @@ public final class DocumentStore {
         requestFitPatches()
     }
 
+    /// Reveals the patch graph if hidden and opens the next graph fitted whole (`DevLaunch` / `--fit-graph`).
+    public func openFittedGraph() {
+        _ = bringGraphIntoView()
+        revealNode = nil
+        graphOpensFitted = true
+        requestFitPatches()
+    }
+
     @ObservationIgnored private var graphOpensFitted = false
 
     /// For the next patch graph made: whether it opens fitted whole. Answered once.
