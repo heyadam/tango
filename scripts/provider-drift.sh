@@ -38,15 +38,14 @@ def read_json(path):
     with open(path) as f:
         return json.load(f)
 
-def cmd_out(args):
+def cmd_out(args, timeout=15):
     try:
-        return subprocess.check_output(args, stderr=subprocess.DEVNULL, text=True).strip()
+        return subprocess.check_output(args, stderr=subprocess.DEVNULL, text=True, timeout=timeout).strip() or "n/a"
     except Exception:
         return "n/a"
 
 def npm_latest(pkg):
-    out = cmd_out(["npm", "view", pkg, "version"]) if shutil.which("npm") else ""
-    return out or "n/a"
+    return cmd_out(["npm", "view", pkg, "version"]) if shutil.which("npm") else "n/a"
 
 pkg = read_json(os.path.join(root, "Sources/PaperEditor/Assistant/package.json"))
 sdk_pinned = pkg.get("dependencies", {}).get("@anthropic-ai/claude-agent-sdk", "unknown")
@@ -62,8 +61,8 @@ agy_local = cmd_out(["agy", "--version"]) if shutil.which("agy") else "not insta
 
 rows = [
     ("@anthropic-ai/claude-agent-sdk", f"pkg:{sdk_pinned}", "n/a (bundled on demand)", npm_latest("@anthropic-ai/claude-agent-sdk")),
-    ("@openai/codex", f"schema:{codex_schema_ver}", codex_local or "not installed", npm_latest("@openai/codex")),
-    ("Antigravity CLI (agy)", f"docs:{agy_baseline}", agy_local or "not installed", "n/a (CLI-only)"),
+    ("@openai/codex", f"schema:{codex_schema_ver}", codex_local, npm_latest("@openai/codex")),
+    ("Antigravity CLI (agy)", f"docs:{agy_baseline}", agy_local, "n/a (CLI-only)"),
 ]
 
 print("Provider versions (informational):")
@@ -77,7 +76,10 @@ TMP_SCHEMA=""
 if [ -z "$CODEX_SCHEMA_DIR" ] && command -v codex >/dev/null 2>&1; then
     TMP_SCHEMA="$(mktemp -d "${TMPDIR:-/tmp}/tango-codex-schema.XXXXXX")"
     trap 'rm -rf "$TMP_SCHEMA"' EXIT
-    codex app-server generate-json-schema --experimental --out "$TMP_SCHEMA" >/dev/null
+    if ! codex app-server generate-json-schema --experimental --out "$TMP_SCHEMA" >/dev/null; then
+        echo "Error: codex app-server generate-json-schema --experimental failed (upgrade codex or pass --codex-schema)." >&2
+        exit 1
+    fi
     CODEX_SCHEMA_DIR="$TMP_SCHEMA"
 fi
 
@@ -202,7 +204,7 @@ else:
         for line in difflib.unified_diff(a, b, fromfile="baseline", tofile="current", lineterm=""):
             print(line, file=sys.stderr)
         sys.exit(1)
-    print(f"\nCodex schema projection: OK ({codex_ver} matches {os.path.basename(proj_path)})")
+    print(f"\nCodex schema projection: OK ({codex_ver}; projection unchanged since {baseline.get('codexVersion', 'unknown')} in {os.path.basename(proj_path)})")
 PY
     then
         STATUS=1
