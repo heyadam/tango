@@ -290,6 +290,7 @@ extension DocumentStore {
         let pasteboard = self.pasteboard
         pasteboard.clearContents()
         pasteboard.setData(data, forType: Self.pasteboardType)
+        // Best-effort plain-text fallback: the primary com.tango.fragment item already succeeded above.
         if let jsonData = try? jsonEncoder.encode(jsonFragment),
            let jsonText = String(data: jsonData, encoding: .utf8) {
             pasteboard.setString(jsonText, forType: .string)
