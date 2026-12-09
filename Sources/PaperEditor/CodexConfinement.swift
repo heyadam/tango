@@ -126,6 +126,17 @@ enum CodexConfinement {
         return (model["additionalSpeedTiers"] as? [String])?.contains("fast") == true ? "fast" : nil
     }
 
+    private static func imageExtension(for mediaType: String?) -> String {
+        let subtype = (mediaType ?? "image/jpeg")
+            .split(separator: ";", maxSplits: 1).first
+            .map { $0.split(separator: "/").last.map { String($0).trimmingCharacters(in: .whitespacesAndNewlines).lowercased() } ?? "" } ?? ""
+        switch subtype {
+        case "png", "gif", "webp": return subtype
+        case "jpeg", "jpg": return "jpg"
+        default: return "jpg"
+        }
+    }
+
     static func userBlocks(for message: [String: Any], takesImages: Bool, folder: URL?, pictureCount: inout Int) -> [[String: Any]] {
         var input: [[String: Any]] = [["type": "text", "text": message["text"] as? String ?? ""]]
         for picture in message["images"] as? [[String: Any]] ?? [] {
@@ -135,12 +146,18 @@ enum CodexConfinement {
                 input.append(["type": "text", "text": "(A picture, \(label ?? "attached"), could not be shown to this model.)"])
                 continue
             }
-            guard let data = Data(base64Encoded: raw), let folder else { continue }
-            if let label { input.append(["type": "text", "text": label]) }
+            guard let data = Data(base64Encoded: raw), let folder else {
+                input.append(["type": "text", "text": "(A picture, \(label ?? "attached"), could not be attached.)"])
+                continue
+            }
             pictureCount += 1
-            let kind = (picture["mediaType"] as? String ?? "image/jpeg").split(separator: "/").last.map(String.init) ?? "jpeg"
-            let file = folder.appendingPathComponent("picture-\(pictureCount).\(kind == "jpeg" ? "jpg" : kind)")
-            if (try? data.write(to: file)) != nil { input.append(["type": "localImage", "path": file.path]) }
+            let file = folder.appendingPathComponent("picture-\(pictureCount).\(imageExtension(for: picture["mediaType"] as? String))")
+            guard (try? data.write(to: file)) != nil else {
+                input.append(["type": "text", "text": "(A picture, \(label ?? "attached"), could not be attached.)"])
+                continue
+            }
+            if let label { input.append(["type": "text", "text": label]) }
+            input.append(["type": "localImage", "path": file.path])
         }
         return input
     }
@@ -158,42 +175,71 @@ enum CodexConfinement {
         return ["contentItems": items, "success": !(message["isError"] as? Bool ?? false)]
     }
 
-    static func updateRateLimitReset(previous: Date?, from params: [String: Any]) -> Date? {
+    /// Merges a sparse `account/rateLimits/updated` snapshot into per-window reset times for
+    /// the `"codex"` bucket. Only windows present in `params` are updated or cleared; absent
+    /// windows keep their prior state because rolling updates omit unchanged windows.
+    static func updateRateLimitResets(_ resets: inout [String: Date], from params: [String: Any]) {
         let snapshot = params["rateLimits"] as? [String: Any] ?? params
-        if let limitId = snapshot["limitId"] as? String, limitId != "codex" { return previous }
-        var exhausted: [Date] = []
+        if let limitId = snapshot["limitId"] as? String, limitId != "codex" { return }
         var sawWindow = false
         for key in ["primary", "secondary"] {
             guard let window = snapshot[key] as? [String: Any] else { continue }
             sawWindow = true
-            if let used = (window["usedPercent"] as? NSNumber)?.doubleValue, used >= 100,
-               let date = parseResetDate(window["resetsAt"]) {
-                exhausted.append(date)
+            if let used = (window["usedPercent"] as? NSNumber)?.doubleValue {
+                if used >= 100, let date = parseResetDate(window["resetsAt"]) {
+                    resets[key] = date
+                } else {
+                    resets.removeValue(forKey: key)
+                }
             }
         }
         if let individual = snapshot["individualLimit"] as? [String: Any] {
             sawWindow = true
-            if let rem = (individual["remainingPercent"] as? NSNumber)?.doubleValue, rem <= 0,
-               let date = parseResetDate(individual["resetsAt"]) {
-                exhausted.append(date)
+            if let rem = (individual["remainingPercent"] as? NSNumber)?.doubleValue {
+                if rem <= 0, let date = parseResetDate(individual["resetsAt"]) {
+                    resets["individualLimit"] = date
+                } else {
+                    resets.removeValue(forKey: "individualLimit")
+                }
             }
         }
-        if !sawWindow,
-           snapshot["allowed"] as? Bool == false
-               || ((snapshot["usedPercent"] as? NSNumber)?.doubleValue ?? -1) >= 100
-               || ((snapshot["remainingPercent"] as? NSNumber)?.doubleValue ?? 1) <= 0,
-           let direct = parseResetDate(snapshot["resetsAt"]) {
-            exhausted.append(direct)
+        if sawWindow {
+            resets.removeValue(forKey: "direct")
+            return
         }
-        return exhausted.max() ?? (sawWindow ? nil : previous)
+        let hasDirectStatus = snapshot["allowed"] is Bool
+            || snapshot["usedPercent"] is NSNumber
+            || snapshot["remainingPercent"] is NSNumber
+        guard hasDirectStatus else { return }
+        let directExhausted = snapshot["allowed"] as? Bool == false
+            || ((snapshot["usedPercent"] as? NSNumber)?.doubleValue ?? -1) >= 100
+            || ((snapshot["remainingPercent"] as? NSNumber)?.doubleValue ?? 1) <= 0
+        if directExhausted, let direct = parseResetDate(snapshot["resetsAt"]) {
+            resets["direct"] = direct
+        } else {
+            resets.removeValue(forKey: "direct")
+        }
     }
+
+    private static let iso8601: ISO8601DateFormatter = {
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime]
+        return formatter
+    }()
+
+    private static let iso8601Fractional: ISO8601DateFormatter = {
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return formatter
+    }()
 
     private static func parseResetDate(_ raw: Any?) -> Date? {
         if let number = raw as? NSNumber, number.doubleValue > 0 {
             let v = number.doubleValue
             return Date(timeIntervalSince1970: v > 10_000_000_000 ? v / 1000 : v)
         }
-        return (raw as? String).flatMap { ISO8601DateFormatter().date(from: $0) }
+        guard let string = raw as? String else { return nil }
+        return iso8601.date(from: string) ?? iso8601Fractional.date(from: string)
     }
 
     static func formatReset(_ date: Date, now: Date = Date(), timeZone: TimeZone = .current) -> String {

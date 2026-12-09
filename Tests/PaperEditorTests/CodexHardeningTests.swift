@@ -274,23 +274,65 @@ import Testing
         #expect(activeWriter.contains("open in another Codex client"))
 
         // Partial windows missing usedPercent/remainingPercent never count as exhausted.
-        #expect(CodexConfinement.updateRateLimitReset(previous: nil, from: [
+        var partialPrimary: [String: Date] = [:]
+        CodexConfinement.updateRateLimitResets(&partialPrimary, from: [
             "rateLimits": ["limitId": "codex", "primary": ["resetsAt": 1_800_000_000]],
-        ]) == nil)
-        #expect(CodexConfinement.updateRateLimitReset(previous: nil, from: [
+        ])
+        #expect(partialPrimary.values.max() == nil)
+        var partialIndividual: [String: Date] = [:]
+        CodexConfinement.updateRateLimitResets(&partialIndividual, from: [
             "rateLimits": ["limitId": "codex", "individualLimit": ["resetsAt": 1_800_000_000]],
-        ]) == nil)
-        // Healthy window with stray top-level resetsAt returns nil.
-        #expect(CodexConfinement.updateRateLimitReset(previous: nil, from: [
+        ])
+        #expect(partialIndividual.values.max() == nil)
+        // Healthy window with stray top-level resetsAt clears/returns nil.
+        var healthyWindow: [String: Date] = [:]
+        CodexConfinement.updateRateLimitResets(&healthyWindow, from: [
             "rateLimits": ["limitId": "codex", "primary": ["usedPercent": 25], "resetsAt": 1_800_000_000],
-        ]) == nil)
-        // Explicit individualLimit remainingPercent=0 or top-level exhausted without windows records reset.
-        #expect(CodexConfinement.updateRateLimitReset(previous: nil, from: [
+        ])
+        #expect(healthyWindow.values.max() == nil)
+        // Explicit individualLimit remainingPercent=0 or top-level allowed=false without windows records reset.
+        var exhaustedIndividual: [String: Date] = [:]
+        CodexConfinement.updateRateLimitResets(&exhaustedIndividual, from: [
             "rateLimits": ["limitId": "codex", "individualLimit": ["remainingPercent": 0, "resetsAt": 1_800_000_000]],
-        ]) == Date(timeIntervalSince1970: 1_800_000_000))
-        #expect(CodexConfinement.updateRateLimitReset(previous: nil, from: [
+        ])
+        #expect(exhaustedIndividual.values.max() == Date(timeIntervalSince1970: 1_800_000_000))
+        var exhaustedDirect: [String: Date] = [:]
+        CodexConfinement.updateRateLimitResets(&exhaustedDirect, from: [
             "rateLimits": ["limitId": "codex", "allowed": false, "resetsAt": 1_800_000_000],
-        ]) == Date(timeIntervalSince1970: 1_800_000_000))
+        ])
+        #expect(exhaustedDirect.values.max() == Date(timeIntervalSince1970: 1_800_000_000))
+
+        // ISO-8601 strings parse both without and with fractional seconds.
+        var isoWhole: [String: Date] = [:]
+        CodexConfinement.updateRateLimitResets(&isoWhole, from: [
+            "rateLimits": ["limitId": "codex", "primary": ["usedPercent": 100, "resetsAt": "2026-12-09T10:00:00Z"]],
+        ])
+        #expect(isoWhole.values.max() == Date(timeIntervalSince1970: 1_796_810_400))
+        var isoFrac: [String: Date] = [:]
+        CodexConfinement.updateRateLimitResets(&isoFrac, from: [
+            "rateLimits": ["limitId": "codex", "primary": ["usedPercent": 100, "resetsAt": "2026-12-09T10:00:00.123Z"]],
+        ])
+        #expect(abs((isoFrac.values.max()?.timeIntervalSince1970 ?? 0) - 1_796_810_400.123) < 0.01)
+
+        // Sparse rolling updates only update windows present and keep secondary when primary-only recovers.
+        var sparse: [String: Date] = [:]
+        let t2 = Date(timeIntervalSince1970: 1_800_000_500)
+        CodexConfinement.updateRateLimitResets(&sparse, from: [
+            "rateLimits": ["limitId": "codex", "secondary": ["usedPercent": 100, "resetsAt": 1_800_000_500]],
+        ])
+        #expect(sparse.values.max() == t2)
+        CodexConfinement.updateRateLimitResets(&sparse, from: [
+            "rateLimits": ["limitId": "codex", "primary": ["usedPercent": 25]],
+        ])
+        #expect(sparse.values.max() == t2)
+        CodexConfinement.updateRateLimitResets(&sparse, from: [
+            "rateLimits": ["limitId": "other", "secondary": ["usedPercent": 0]],
+        ])
+        #expect(sparse.values.max() == t2)
+        CodexConfinement.updateRateLimitResets(&sparse, from: [
+            "rateLimits": ["limitId": "codex", "secondary": ["usedPercent": 40]],
+        ])
+        #expect(sparse.values.max() == nil)
     }
 
     @Test func willRetryWatchdogExpiresStalledRetriesAndCancelsOnRecovery() async throws {
@@ -410,5 +452,35 @@ import Testing
         let thoughts = setup.messages.filter { $0["type"] as? String == "thought" }.compactMap { $0["delta"] as? String }.joined()
         #expect(thoughts == "Summary one. Summary two. Fallback three.")
         #expect(setup.text == "Answer.")
+    }
+
+    @Test func imageExtensionsAreAllowListedAndWriteFailuresWarn() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("codex-img-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+
+        var count = 0
+        let blocks = CodexConfinement.userBlocks(for: [
+            "text": "Check",
+            "images": [
+                ["data": "QUJD", "mediaType": "image/png"],
+                ["data": "QUJD", "mediaType": "image/gif"],
+                ["data": "QUJD", "mediaType": "image/webp"],
+                ["data": "QUJD", "mediaType": "image/svg+xml"],
+            ],
+        ], takesImages: true, folder: folder, pictureCount: &count)
+        let paths = blocks.filter { $0["type"] as? String == "localImage" }.compactMap { $0["path"] as? String }
+        #expect(paths.map { URL(fileURLWithPath: $0).lastPathComponent } == [
+            "picture-1.png", "picture-2.gif", "picture-3.webp", "picture-4.jpg",
+        ])
+
+        let missing = folder.appendingPathComponent("missing-subdir", isDirectory: true)
+        var failedCount = 0
+        let failed = CodexConfinement.userBlocks(for: [
+            "text": "Check",
+            "images": [["label": "Sketch", "data": "QUJD", "mediaType": "image/png"]],
+        ], takesImages: true, folder: missing, pictureCount: &failedCount)
+        #expect(failed.compactMap { $0["type"] as? String } == ["text", "text"])
+        #expect(failed.last?["text"] as? String == "(A picture, Sketch, could not be attached.)")
     }
 }

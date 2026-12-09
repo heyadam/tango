@@ -107,7 +107,8 @@ public final class CodexTransport: AssistantTransport {
     private var fast = false
     private var usedFastTier = false
     private var models: [String: CodexConfinement.ModelEntry] = [:]
-    private var rateLimitReset: Date?
+    private var rateLimitResets: [String: Date] = [:]
+    private var rateLimitReset: Date? { rateLimitResets.values.max() }
 
     private enum Turn { case idle, starting(UUID, sendsFast: Bool, resetsFast: Bool), running(String) }
     private var turn = Turn.idle
@@ -447,7 +448,7 @@ public final class CodexTransport: AssistantTransport {
 
     private func notified(_ method: String, _ params: [String: Any]) {
         if method == "account/rateLimits/updated" {
-            rateLimitReset = CodexConfinement.updateRateLimitReset(previous: rateLimitReset, from: params)
+            CodexConfinement.updateRateLimitResets(&rateLimitResets, from: params)
             return
         }
         guard ours(params) else { return }
