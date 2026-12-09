@@ -27,6 +27,7 @@ public final class DeviceLink {
         advertises: true, remembers: true
     )
     static let enabledKey = "deviceLinkEnabled"
+    static let designKey = "deviceLinkDesign"
 
     /// What a window hands over: its prototype as the Viewer would run it.
     public struct Source: Sendable {
@@ -56,6 +57,9 @@ public final class DeviceLink {
         public var shows: Int?
         /// Why it could not show the last one, or that its app is another version.
         public var notice: String?
+        /// Whether its app can design (`LinkMessage.Feature.design`): only such a phone is
+        /// sent a chat, or answered about a request.
+        public var designs = false
     }
 
     public var isEnabled: Bool {
@@ -64,6 +68,27 @@ public final class DeviceLink {
             if remembers { UserDefaults.standard.set(isEnabled, forKey: Self.enabledKey) }
             isEnabled ? listen() : stop()
         }
+    }
+
+    /// Design from iPhone (experimental): a paired phone may ask the assistant of the
+    /// window being sent, and start new prototypes. Off until the person turns it on: it
+    /// lets whoever holds a paired phone use this Mac's assistant. Phones are told as it
+    /// changes, in a hello said again.
+    public var allowsDesign: Bool {
+        didSet {
+            guard allowsDesign != oldValue else { return }
+            if remembers { UserDefaults.standard.set(allowsDesign, forKey: Self.designKey) }
+            if !allowsDesign { designChats = [:] }
+            for phone in phones { peers[phone.id]?.connection.send(.hello(hello)) }
+        }
+    }
+
+    /// What this Mac says of itself, first and whenever what it offers changes.
+    private var hello: LinkMessage.Hello {
+        .init(
+            kinds: PrototypeHost.kinds, name: Host.current().localizedName ?? "Mac",
+            features: allowsDesign ? [LinkMessage.Feature.design] : nil
+        )
     }
 
     public private(set) var state = LinkServer.State.stopped
@@ -85,6 +110,59 @@ public final class DeviceLink {
     @ObservationIgnored private var inputHandlers: [String: (InputEvent, CGSize) -> Void] = [:]
     /// What each phone holds down in each prototype, so it is let go of when it should be.
     @ObservationIgnored private var phoneInputs = PhoneInputs()
+
+    // MARK: Designing from a phone
+
+    /// What does a phone's request for a prototype's chat, by prototype: each window sets
+    /// its own (`DeviceLinkBridge`, `PhoneDesignRelay.handle`). It answers why not, or nil.
+    @ObservationIgnored private var designHandlers: [String: (DesignRequest, Data?, String) -> String?] = [:]
+    /// The chat each window last showed for its prototype, sent to a phone that connects
+    /// or when that window becomes the one sent.
+    @ObservationIgnored private var designChats: [String: DesignChat] = [:]
+    /// Makes a new document from a phone's prompt and picture; it answers why not, or nil.
+    /// The app sets it (`PhoneDesignRelay.openNewPrototype`): no window need be open.
+    @ObservationIgnored public var makesPrototype: ((_ prompt: String, _ picture: Data?) -> String?)?
+
+    /// Does what phones ask of `prototype`'s chat with `handler`; nil stops, and forgets
+    /// the chat shown for it.
+    public func design(for prototype: String, with handler: ((DesignRequest, Data?, String) -> String?)?) {
+        designHandlers[prototype] = handler
+        if handler == nil { designChats[prototype] = nil }
+    }
+
+    /// A window's chat changed. Phones playing its prototype are shown it.
+    public func publish(chat: DesignChat) {
+        guard isEnabled, allowsDesign else { return }
+        designChats[chat.prototype] = chat
+        guard chat.prototype == source?.prototype else { return }
+        for phone in phones where phone.designs { peers[phone.id]?.connection.send(.chat(chat)) }
+    }
+
+    /// The chat of the prototype being sent, to one phone or to all that can design.
+    private func sendChat(to id: Int? = nil) {
+        guard allowsDesign, let prototype = source?.prototype, let chat = designChats[prototype] else { return }
+        for phone in phones where phone.designs && (id == nil || phone.id == id) {
+            peers[phone.id]?.connection.send(.chat(chat))
+        }
+    }
+
+    /// What a phone asked, done or refused: why not, in words for the person holding it.
+    private func design(_ request: DesignRequest, picture: Data?, from phone: Phone) -> String? {
+        guard allowsDesign else { return "Design from iPhone is turned off in tango on the Mac." }
+        guard request.isWellFormed, (picture?.count ?? 0) <= DesignRequest.largestPicture else {
+            return "tango on the Mac could not read that."
+        }
+        if request.kind == .newPrototype {
+            guard let makesPrototype else { return "tango on the Mac cannot start a new prototype now." }
+            return makesPrototype(request.text ?? "", picture)
+        }
+        // Only for the prototype being sent, as a touch is: a request that crossed the link
+        // as the Mac changed windows is not done in the window left behind.
+        guard let prototype = request.prototype, prototype == source?.prototype, let handler = designHandlers[prototype] else {
+            return "That prototype is no longer the one in front on the Mac."
+        }
+        return handler(request, picture, phone.name)
+    }
 
     /// Plays the input a phone mirrors for `prototype` with `handler`; nil stops.
     public func playInput(for prototype: String, with handler: ((InputEvent, CGSize) -> Void)?) {
@@ -146,6 +224,7 @@ public final class DeviceLink {
         self.advertises = advertises
         self.remembers = remembers
         isEnabled = remembers && UserDefaults.standard.bool(forKey: Self.enabledKey)
+        allowsDesign = remembers && UserDefaults.standard.bool(forKey: Self.designKey)
         server.onState = { [weak self] state in
             guard let self else { return }
             self.state = state
@@ -219,7 +298,7 @@ public final class DeviceLink {
             switch state {
             case .connecting: break
             case .ready:
-                connection?.send(.hello(.init(kinds: PrototypeHost.kinds, name: Host.current().localizedName ?? "Mac")))
+                connection?.send(.hello(self.hello))
             case .closed:
                 self.peers[id] = nil
                 self.phones.removeAll { $0.id == id }
@@ -239,8 +318,10 @@ public final class DeviceLink {
             phones.removeAll { $0.id == id }
             phones.append(Phone(
                 id: id, name: hello.name,
-                notice: hello.kinds == PrototypeHost.kinds ? nil : "Its app is a different version from this tango."
+                notice: hello.kinds == PrototypeHost.kinds ? nil : "Its app is a different version from this tango.",
+                designs: hello.offers(LinkMessage.Feature.design)
             ))
+            sendChat(to: id)
             // It gets the prototype as it is now.
             if let snapshot {
                 peers[id]?.outbox.offer(snapshot)
@@ -281,7 +362,13 @@ public final class DeviceLink {
                   let screen = PhoneInputs.screen(input),
                   let event = phoneInputs.receive(input, from: id) else { break }
             handler(event, screen)
-        case .status, .update, .blob, .close, .recenterMotion, .design, .designAck, .chat:
+        case let .design(request):
+            // Only from a phone that said hello and that it can design: any other could not
+            // read the answer, and would drop the connection on it.
+            guard let phone = phones.first(where: { $0.id == id }), phone.designs else { break }
+            let problem = design(request, picture: frame.payload.isEmpty ? nil : frame.payload, from: phone)
+            peer.connection.send(.designAck(request: request.id, problem: problem))
+        case .status, .update, .blob, .close, .recenterMotion, .designAck, .chat:
             break
         }
     }
@@ -304,10 +391,13 @@ public final class DeviceLink {
     /// document is only kept, and made ready to send when one is.
     public func publish(_ source: Source) {
         guard isEnabled else { return }
-        if let old = self.source, old.prototype != source.prototype { close(old.prototype) }
+        let other = self.source?.prototype != source.prototype
+        if let old = self.source, other { close(old.prototype) }
         self.source = source
         snapshot = nil
         build()
+        // Another window is the one sent: its chat is the one phones show.
+        if other { sendChat() }
     }
 
     /// The prototype's window closed.

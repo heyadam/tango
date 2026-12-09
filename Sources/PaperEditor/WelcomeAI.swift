@@ -250,6 +250,11 @@ final class WelcomePromptLaunch {
         let prompt: String
         let model: AssistantSession.Model
         let createdAt: TimeInterval
+        /// What goes with the prompt: a photo a paired phone sent with it.
+        var references: [AssistantReference] = []
+        /// A paired phone asked for it (`PhoneDesignRelay.openNewPrototype`): its window is
+        /// the one sent to phones even while tango is not the app in front.
+        var fromPhone = false
     }
 
     static let maxAge: TimeInterval = 15
@@ -266,13 +271,15 @@ final class WelcomePromptLaunch {
     func enqueue(
         prompt: String,
         model: AssistantSession.Model,
+        references: [AssistantReference] = [],
+        fromPhone: Bool = false,
         now: TimeInterval = ProcessInfo.processInfo.systemUptime
     ) {
         let trimmed = prompt.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
         appeared.removeAll { $0.window == nil }
         openBefore = appeared
-        pending = Request(prompt: trimmed, model: model, createdAt: now)
+        pending = Request(prompt: trimmed, model: model, createdAt: now, references: references, fromPhone: fromPhone)
     }
 
     /// Called by every editor as it appears, with something that stands for it (its store).
