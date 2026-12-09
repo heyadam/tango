@@ -425,4 +425,70 @@ import PaperModel
         undo.undo()
         #expect(store.document.screen.properties[.size] == nil)
     }
+
+    /// If allocating screens stops partway through a multi-screen pattern, partial screens
+    /// are removed cleanly, no assets or size changes remain, and `insertPattern` returns `[]`.
+    @Test func abortsCleanlyWithNoStrayScreensWhenMakeScreenFailsMidPattern() throws {
+        let item = try #require(Gallery.item("flow"))
+        let package = try item.load()
+        #expect(package.document.screen.pages.count > 1)
+        let (store, undo) = makeStore()
+        var calls = 0
+        var screens: [LayerID] = [LayerID()]
+        step(undo) {
+            screens = store.insertPattern(package, title: item.title) { name in
+                calls += 1
+                return calls == 1 ? store.makeScreen(name: name) : nil
+            }
+        }
+        #expect(screens.isEmpty)
+        #expect(store.document.screen.pages.isEmpty)
+        #expect(store.assets.isEmpty)
+    }
+
+    /// Case-colliding `web.` assets with identical bytes collapse onto the canonical lowercase
+    /// key, and non-colliding `web.` assets restore cleanly across undo, redo, and undo again.
+    @Test func normalizesSameBytesCaseCollidingWebAssetAndRestoresAcrossUndoRedo() throws {
+        let item = try #require(Gallery.item("product"))
+        let sourcePackage = try item.load()
+        let sourceModelKey = "web.polyhaven.horse_statue_01.1k.usdz"
+        let sourceModelBytes = try #require(sourcePackage.assets[sourceModelKey])
+        let extraWebKey = try #require(
+            sourcePackage.assets.keys.sorted().first { WebAssetNames.isWebAsset($0) && $0 != sourceModelKey }
+        )
+        let extraWebBytes = try #require(sourcePackage.assets[extraWebKey])
+
+        let (store, undo) = makeStore()
+        let existingKey = "Web.polyhaven.horse_statue_01.1k.usdz"
+        var existingImageID = LayerID()
+        step(undo) {
+            _ = store.addAsset(sourceModelBytes, named: existingKey)
+            existingImageID = store.addLayer(.image, frame: CGRect(x: 0, y: 0, width: 100, height: 100), name: "Existing")
+            store.setProperty(.image, of: existingImageID, to: .text(existingKey))
+        }
+
+        try step(undo) { _ = try store.insertPattern(item) }
+        #expect(store.assets[existingKey] == nil)
+        #expect(store.assets[sourceModelKey] == sourceModelBytes)
+        #expect(store.assets[extraWebKey] == extraWebBytes)
+        #expect(store.document.layer(existingImageID)?.properties[.image] == .text(sourceModelKey))
+
+        undo.undo()
+        #expect(store.assets[existingKey] == sourceModelBytes)
+        #expect(store.assets[sourceModelKey] == nil)
+        #expect(store.assets[extraWebKey] == nil)
+        #expect(store.document.layer(existingImageID)?.properties[.image] == .text(existingKey))
+
+        undo.redo()
+        #expect(store.assets[existingKey] == nil)
+        #expect(store.assets[sourceModelKey] == sourceModelBytes)
+        #expect(store.assets[extraWebKey] == extraWebBytes)
+        #expect(store.document.layer(existingImageID)?.properties[.image] == .text(sourceModelKey))
+
+        undo.undo()
+        #expect(store.assets[existingKey] == sourceModelBytes)
+        #expect(store.assets[sourceModelKey] == nil)
+        #expect(store.assets[extraWebKey] == nil)
+        #expect(store.document.layer(existingImageID)?.properties[.image] == .text(existingKey))
+    }
 }

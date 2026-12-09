@@ -21,12 +21,38 @@ extension DocumentStore {
     /// pattern holds no views).
     @discardableResult
     public func insertPattern(_ package: DocumentPackage, title: String) -> [LayerID] {
+        insertPattern(package, title: title) { makeScreen(name: $0) }
+    }
+
+    @discardableResult
+    func insertPattern(
+        _ package: DocumentPackage,
+        title: String,
+        createScreen: (String) -> LayerID?
+    ) -> [LayerID] {
         let pattern = package.document
         let root = pattern.screen
         guard !root.children.isEmpty else { return [] }
         while scope != nil { exitComponent() }
         var made: [LayerID: LayerID] = [:]
         transaction("Insert \(title)") {
+            // The pattern's own screens, or the pattern itself as one.
+            let sources = root.pages.isEmpty ? [root] : root.pages
+            let shouldAdoptSize = document.screen.children.isEmpty
+                && document.screen.properties[.size] == nil
+                && document.graph.nodes.allSatisfy({ $0.layerID == document.screen.id })
+            for source in sources {
+                let name = source.id == root.id ? title : source.name
+                guard let page = createScreen(uniqueLayerName(name)) else { break }
+                made[source.id] = page
+            }
+            guard made.count == sources.count else {
+                if !made.isEmpty {
+                    deleteViews(Set(made.values))
+                    made.removeAll()
+                }
+                return
+            }
             let (renamed, relocatedExisting) = bringAssets(package.assets)
             if !relocatedExisting.isEmpty {
                 apply("Insert \(title)") { doc in
@@ -39,24 +65,13 @@ extension DocumentStore {
                 }
             }
             // Adopt the pattern's device size when inserting into an unsized blank document.
-            if document.screen.children.isEmpty,
-               document.screen.properties[.size] == nil,
-               document.graph.nodes.allSatisfy({ $0.layerID == document.screen.id }),
-               let patternSize = root.properties[.size] {
+            if shouldAdoptSize, let patternSize = root.properties[.size] {
                 apply("Insert \(title)") { $0.screen.properties[.size] = patternSize }
             }
-            // The pattern's own screens, or the pattern itself as one.
-            let sources = root.pages.isEmpty ? [root] : root.pages
-            for source in sources {
-                let name = source.id == root.id ? title : source.name
-                guard let page = makeScreen(name: uniqueLayerName(name)) else { continue }
-                made[source.id] = page
-            }
-            guard made.count == sources.count else { return }
             place(pattern, onto: made, renamed: renamed, actionName: "Insert \(title)")
         }
         let screens = (root.pages.isEmpty ? [root] : root.pages).compactMap { made[$0.id] }
-        guard screens.allSatisfy({ document.layer($0) != nil }) else { return [] }
+        guard !screens.isEmpty, screens.allSatisfy({ document.layer($0) != nil }) else { return [] }
         showOnCanvas(Set(screens), title: title)
         return screens
     }
