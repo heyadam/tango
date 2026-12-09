@@ -295,7 +295,12 @@ import PaperModel
             "Pressable",
             "borderRadius",
             "flexDirection",
-            "Web (HTML/CSS/React) to tango:",
+        ] {
+            #expect(sketch.text.contains(phrase), "\(phrase)")
+        }
+        let webStart = try #require(sketch.text.range(of: "Web (HTML/CSS/React) to tango:")).lowerBound
+        let webSection = String(sketch.text[webStart...])
+        for phrase in [
             "display: flex",
             "Horizontal",
             "display: grid",
@@ -313,7 +318,7 @@ import PaperModel
             "macbook-pro",
             "2π·√(mass/stiffness)",
         ] {
-            #expect(sketch.text.contains(phrase), "\(phrase)")
+            #expect(webSection.contains(phrase), "\(phrase)")
         }
         #expect(!sketch.text.contains("—"))
 
@@ -330,8 +335,12 @@ import PaperModel
         #expect(registry.definition("easing") != nil)
         #expect(registry.definition("spring") != nil)
 
-        let citedProperties: [LayerProperty] = [.backgroundBlur, .strokeWidth, .strokeColor, .scrolls, .columns]
-        #expect(citedProperties.count == 5)
+        let viewProperties = LayerProperty.properties(for: ViewType.view)
+        #expect(viewProperties.contains(.backgroundBlur))
+        #expect(viewProperties.contains(.strokeWidth))
+        #expect(viewProperties.contains(.strokeColor))
+        #expect(LayerProperty.properties(for: ViewType.grid).contains(.columns))
+        #expect(LayerProperty.properties(for: LayerKind.view).contains(.scrolls))
         let macbook = try #require(DeviceTemplate.named("macbook-pro"))
         #expect(DeviceTemplate.named("MacBook Pro")?.id == macbook.id)
     }
