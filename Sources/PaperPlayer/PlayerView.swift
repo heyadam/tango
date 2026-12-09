@@ -234,6 +234,12 @@ public final class PlayerView: UIView, UIKeyInput {
 
     public override var canBecomeFirstResponder: Bool { isShowing }
 
+    /// Takes the keys back after something above the player had them (a sheet's text
+    /// field), so a hardware keyboard reaches Keyboard patches again.
+    func claimKeys() {
+        if isShowing, !isFirstResponder { becomeFirstResponder() }
+    }
+
     public override var inputView: UIView? { showsKeyboard ? nil : noKeyboard }
 
     public var hasText: Bool { true }
@@ -319,18 +325,31 @@ public final class PlayerView: UIView, UIKeyInput {
 struct PlayerSurface: UIViewRepresentable {
     let host: PrototypeHost
     let isActive: Bool
+    /// When it changes, the player takes the keys back (`PlayerView.claimKeys`).
+    var keyClaim = 0
     let onMenu: () -> Void
+
+    final class Coordinator {
+        var keyClaim = 0
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
 
     func makeUIView(context: Context) -> PlayerView {
         let view = PlayerView(host: host)
         view.onMenu = onMenu
         view.isActive = isActive
+        context.coordinator.keyClaim = keyClaim
         return view
     }
 
     func updateUIView(_ view: PlayerView, context: Context) {
         view.onMenu = onMenu
         view.isActive = isActive
+        if context.coordinator.keyClaim != keyClaim {
+            context.coordinator.keyClaim = keyClaim
+            view.claimKeys()
+        }
     }
 }
 #endif
