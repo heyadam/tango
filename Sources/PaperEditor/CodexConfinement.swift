@@ -2,35 +2,42 @@ import Foundation
 
 /// Launch arguments, MCP and approval confinement, catalog parsing, and payload helpers for `codex app-server`.
 enum CodexConfinement {
+    /// How long `codex mcp list` has to answer.
     nonisolated static let listTimeout: TimeInterval = 15
 
-    /// Codex's built-in tools and background automation, requested off for `codex-cli 0.174.0`
-    /// (`unified_exec` and `daemon_updates` ignore the override; `skill_search` is removed).
-    /// Feature names a version lacks are ignored with a warning and never stop launch.
+    /// Codex's own tools, turned off: features that do not exist in a version are ignored by
+    /// it (with a warning), so naming one this version lacks never stops it starting. On
+    /// `codex-cli 0.174.0`, `config/read` reads all 28 back `false`; `codex features list` still
+    /// reports `unified_exec` and `daemon_updates` on. `code_mode_host` stays enabled because
+    /// `codex-cli 0.174.0` dispatches Tango's `dynamicTools` through it; disabling it makes
+    /// `get_document` and other dynamic tools fail closed.
     static let featuresOff = [
         "shell_tool", "unified_exec", "unified_exec_tty", "view_image", "image_generation",
         "apps", "plugins", "remote_plugin", "plugin_sharing", "skill_mcp_dependency_install",
-        "multi_agent", "multi_agent_v2", "code_mode_host", "guardian_approval",
+        "multi_agent", "multi_agent_v2", "guardian_approval",
         "browser_use", "browser_use_external", "browser_use_full_cdp_access", "browser_annotation_api",
         "computer_use", "in_app_browser", "in_app_local_automation",
         "daemon_auto_start", "daemon_updates",
-        "memories", "goals", "sleep_tool", "tool_suggest", "hooks",
+        "memories", "goals", "sleep_tool", "skill_search", "tool_suggest", "hooks",
     ]
 
-    /// CLI flags disabling Codex's own tools, web search, and user/plugin MCP servers, plus
-    /// `thread_unload_delay_secs=0` (verified accepted via `codex-cli 0.174.0` `config/read` to
-    /// unload idle threads as soon as no subscriber remains).
+    /// The program's arguments: settings that turn its tools off (`serverSettings` for the
+    /// person's MCP servers), then the app server on its pipes.
     static func arguments(turningOff servers: [String] = []) -> [String] {
-        let settings = [#"web_search="disabled""#, "thread_unload_delay_secs=0"]
-            + featuresOff.map { "features.\($0)=false" } + servers
+        let settings = [#"web_search="disabled""#] + featuresOff.map { "features.\($0)=false" } + servers
         return settings.flatMap { ["-c", $0] } + ["app-server", "--listen", "stdio://"]
     }
 
-    /// One inline `mcp_servers={"name"={enabled=false,…},…}` table disabling every server `codex
-    /// mcp list --json` names. Codex merges this into configured servers (`mcp_servers={}` clears
-    /// nothing), and quoted keys spell names containing dots or quotes. Plugin-supplied servers
-    /// require a transport placeholder matching their kind (never launched since `enabled=false`).
-    /// Fails closed rather than starting Codex if the listing cannot be parsed.
+    /// The setting that turns off every MCP server `codex mcp list --json` names, or none for
+    /// a listing that names none. It fails, rather than start Codex with a server on, when
+    /// the listing cannot be read.
+    ///
+    /// It is one inline table, `mcp_servers={"name"={enabled=false,…},…}`: Codex merges it into
+    /// the person's servers (it clears none, so `mcp_servers={}` alone does nothing), and a
+    /// quoted key spells any name, where a dotted path (`mcp_servers.<name>.enabled`) cannot
+    /// spell one with a dot or a quote in it. A server a plugin brings, not the person's
+    /// config, is a server of its own there, which Codex refuses to start without a transport:
+    /// so each is given a placeholder of its own kind, never run, since the server is off.
     static func serverSettings(inList text: String) throws -> [String] {
         guard let list = try? JSONSerialization.jsonObject(with: Data(text.utf8)) as? [Any] else {
             throw AssistantSetupError(message: serversNotOff("`codex mcp list --json` printed a listing Tango could not read"))
@@ -48,12 +55,12 @@ enum CodexConfinement {
         return entries.isEmpty ? [] : ["mcp_servers={\(entries.joined(separator: ","))}"]
     }
 
-    /// Error message when Codex cannot start because MCP servers could not all be disabled.
+    /// Why Codex was not started: its MCP servers could not all be turned off.
     nonisolated static func serversNotOff(_ reason: String) -> String {
         "Codex was not started: Tango could not turn off the MCP servers in your Codex settings for this chat (\(reason)). Run `codex mcp list` in Terminal to check them, then try again."
     }
 
-    /// TOML basic string with quotes, backslashes, and control characters escaped.
+    /// A TOML basic string: quoted, with quotes, backslashes and control characters escaped.
     static func tomlString(_ text: String) -> String {
         var quoted = "\""
         for scalar in text.unicodeScalars {
@@ -79,8 +86,11 @@ enum CodexConfinement {
         }
     }
 
-    /// Explains why `account/read` cannot answer on the person's ChatGPT account, avoiding phrases
-    /// treated as signed-out when the issue is an API key or another provider.
+    /// What is wrong with the account `account/read` names, for OpenAI on a ChatGPT account:
+    /// nil when it is one. Codex signed in with an API key (`type: apiKey`), or set to answer
+    /// through another provider, would answer, but not on the account the person chose: that
+    /// is said in words that are not read as signed out (`AssistantSession.isSignInProblem`),
+    /// since signing in again does not change it.
     static func accountProblem(_ answer: [String: Any]) -> String? {
         guard let account = answer["account"] as? [String: Any] else {
             return answer["requiresOpenaiAuth"] as? Bool == false ? otherProvider : "Codex is not signed in on this Mac."
@@ -104,6 +114,7 @@ enum CodexConfinement {
         let inputModalities: Set<String>?
     }
 
+    /// Keeps the models the account can use, for the menu, and what each takes.
     static func modelEntry(_ model: [String: Any]) -> ModelEntry? {
         guard let id = model["id"] as? String ?? model["model"] as? String else { return nil }
         let efforts = (model["supportedReasoningEfforts"] as? [[String: Any]] ?? []).compactMap { $0["reasoningEffort"] as? String }
@@ -117,7 +128,7 @@ enum CodexConfinement {
         )
     }
 
-    /// Service tier id a model designates as fast, if any.
+    /// The service tier a model calls fast, if it has one.
     static func fastTier(of model: [String: Any]) -> String? {
         let tiers = model["serviceTiers"] as? [[String: Any]] ?? []
         if let tier = tiers.first(where: { ($0["name"] as? String)?.lowercased() == "fast" || $0["id"] as? String == "priority" }) {
@@ -137,6 +148,8 @@ enum CodexConfinement {
         }
     }
 
+    /// The person's words, then each picture after the line that says what it is. Pictures
+    /// go as files in the chat's folder, which Codex reads itself.
     static func userBlocks(for message: [String: Any], takesImages: Bool, folder: URL?, pictureCount: inout Int) -> [[String: Any]] {
         var input: [[String: Any]] = [["type": "text", "text": message["text"] as? String ?? ""]]
         for picture in message["images"] as? [[String: Any]] ?? [] {
@@ -287,6 +300,7 @@ enum CodexConfinement {
         return ["usage limit", "rate limit", "too many requests", "quota exceeded"].contains { lower.contains($0) }
     }
 
+    /// What Codex wrote to standard error, without its colours.
     static func plain(_ text: String) -> String {
         text.replacingOccurrences(of: "\u{1B}\\[[0-9;]*[A-Za-z]", with: "", options: .regularExpression)
             .trimmingCharacters(in: .whitespacesAndNewlines)

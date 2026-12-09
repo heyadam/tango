@@ -1,83 +1,13 @@
 import Foundation
 
-/// A line the Codex app server is spoken to over: `CodexProcessLine` in production, or a fake in tests.
-protocol CodexLine: AnyObject {
-    var onLine: (([String: Any]) -> Void)? { get set }
-    var onClose: ((_ status: Int32, _ errors: String) -> Void)? { get set }
-    func open(in folder: URL) async throws
-    func send(_ object: [String: Any])
-    func stop()
-}
-
-/// `codex app-server`, run as a program over its pipes.
-final class CodexProcessLine: CodexLine {
-    typealias Program = (_ folder: URL) async throws -> (executable: URL, arguments: [String], environment: [String: String]?)
-    private let process = JSONLineProcess()
-    private let program: Program
-
-    init(program: @escaping Program = CodexProcessLine.codex) { self.program = program }
-    var onLine: (([String: Any]) -> Void)? { get { process.onLine } set { process.onLine = newValue } }
-    var onClose: ((Int32, String) -> Void)? { get { process.onClose } set { process.onClose = newValue } }
-    func send(_ object: [String: Any]) { process.send(object) }
-    func stop() { process.stop() }
-
-    func open(in folder: URL) async throws {
-        let found = try await program(folder)
-        try process.launch(found.executable, arguments: found.arguments, in: folder, environment: found.environment)
-    }
-
-    static func codex(in folder: URL) async throws -> (executable: URL, arguments: [String], environment: [String: String]?) {
-        guard let codex = await ProcessTransport.findProgram("codex") else {
-            throw AssistantSetupError(message: "Codex was not found on this Mac. Install it (`npm install -g @openai/codex` or `brew install codex`), then try again.")
-        }
-        let environment = ProcessTransport.programEnvironment(codex, node: try? await ProcessTransport.findNode())
-        return try await launching(codex, in: folder, environment: environment)
-    }
-
-    static func launching(_ codex: URL, in folder: URL, environment: [String: String]) async throws -> (executable: URL, arguments: [String], environment: [String: String]?) {
-        // User MCP servers would be exposed to Codex without approval: list them first and pass
-        // overrides turning each one off, failing closed if the listing cannot be read.
-        guard let listed = await output(of: codex, ["mcp", "list", "--json"], in: folder, environment: environment) else {
-            throw AssistantSetupError(message: CodexConfinement.serversNotOff("`codex mcp list --json` failed or did not answer within \(Int(CodexConfinement.listTimeout)) seconds"))
-        }
-        return (codex, CodexConfinement.arguments(turningOff: try CodexConfinement.serverSettings(inList: listed)), environment)
-    }
-
-    /// Reads full stdout via a temporary file: MCP listings can exceed the small pipe buffer
-    /// that `ProcessTransport.run` drains in memory. Nil on failure or timeout.
-    nonisolated static func output(of program: URL, _ arguments: [String], in folder: URL, environment: [String: String]) async -> String? {
-        let file = folder.appendingPathComponent(".output-\(UUID().uuidString)")
-        guard FileManager.default.createFile(atPath: file.path, contents: nil), let handle = try? FileHandle(forWritingTo: file) else { return nil }
-        defer {
-            try? handle.close()
-            try? FileManager.default.removeItem(at: file)
-        }
-        let process = Process()
-        process.executableURL = program
-        process.arguments = arguments
-        process.currentDirectoryURL = folder
-        process.environment = environment
-        process.standardInput = FileHandle.nullDevice
-        process.standardOutput = handle
-        process.standardError = FileHandle.nullDevice
-        let finished: Bool = await withCheckedContinuation { continuation in
-            process.terminationHandler = { continuation.resume(returning: $0.terminationStatus == 0) }
-            do { try process.run() } catch {
-                process.terminationHandler = nil
-                continuation.resume(returning: false)
-                return
-            }
-            DispatchQueue.global().asyncAfter(deadline: .now() + CodexConfinement.listTimeout) {
-                if process.isRunning { ProcessTransport.end(process, grace: 1) }
-            }
-        }
-        return finished ? (try? String(contentsOf: file, encoding: .utf8)) : nil
-    }
-}
-
-/// Answers through the Codex signed in on this Mac (`codex app-server`) on the person's
-/// ChatGPT account and not an API key. Built-in Codex tools are disabled (`CodexConfinement`),
-/// approval prompts are declined, and the model acts only through Tango's dynamic tools.
+/// Answers through the Codex signed in on this Mac (`codex app-server`), on the person's
+/// ChatGPT account and not an API key. It speaks the app server's JSON-RPC and turns it into
+/// the messages `Assistant/sidecar.mjs` sends, so the session cannot tell the two apart.
+///
+/// Codex's own tools are turned off as far as its settings allow (`arguments`), the thread is
+/// read-only, never asks for approval and works in an empty folder of its own, and every
+/// approval Codex asks for anyway is declined: the model acts only through Tango's tools,
+/// given to it as dynamic tools.
 public final class CodexTransport: AssistantTransport {
     public var onMessage: (([String: Any]) -> Void)?
     public var onClose: ((String?) -> Void)?
@@ -86,7 +16,9 @@ public final class CodexTransport: AssistantTransport {
     private let defaults: UserDefaults
     private let makeFolder: () throws -> URL
     private let peer = JSONRPCPeer(includesVersion: false)
+    /// How long the handshake (and the model list) may take.
     private let startTimeout: TimeInterval
+    /// How long starting the conversation (`thread/start`) may take.
     private let threadTimeout: TimeInterval
     private let retryTimeout: TimeInterval
 
@@ -95,40 +27,51 @@ public final class CodexTransport: AssistantTransport {
     private var threadID: String?
     private var stoppedOnPurpose = false
     private var closed = false
+    /// The handshake is done: a thread can be asked for.
     private var ready = false
+    /// The handshake took too long and was given up on.
     private var gaveUp = false
     private var openingThread = false
-    /// Messages sent before `thread/start` completed, submitted in order once `threadID` arrives.
+    /// The person's messages sent before the thread existed, sent once it does.
     private var beforeThread: [[String: Any]] = []
+    // The conversation, as start and later messages set it.
     private var model: String?
     private var effort: String?
-    /// Starting effort reported by `thread/start`; sent on Default turns since turn effort persists.
+    /// The thread's own effort when it started (the person's Codex settings, or the model's).
+    /// A turn's effort stays for the turns after it, so Default sends this back.
     private var threadEffort: String?
     private var fast = false
-    private var usedFastTier = false
+    /// What Codex said each of its models takes, from `model/list`.
     private var models: [String: CodexConfinement.ModelEntry] = [:]
     private var rateLimitResets: [String: Date] = [:]
     private var rateLimitReset: Date? { rateLimitResets.values.max() }
 
-    private enum Turn { case idle, starting(UUID, sendsFast: Bool, resetsFast: Bool), running(String) }
+    // The turn under way.
+    private enum Turn { case idle, starting(UUID), running(String) }
     private var turn = Turn.idle
-    /// Input sent while `turn/start` is in flight, steered once the turn ID arrives.
-    private var steering: [(input: [[String: Any]], wantFast: Bool)] = []
-    /// Steers that missed the active turn, combined into the next turn on `turn/completed`.
-    private var afterTurn: [(input: [[String: Any]], wantFast: Bool)] = []
+    /// Input sent while the turn was being started, steered into it once it has an id.
+    private var steering: [[[String: Any]]] = []
+    /// Input Codex would not steer into the turn: the next turn starts with it.
+    private var afterTurn: [[[String: Any]]] = []
     private var interruptWanted = false
     private var turnInterrupted = false
     private var wroteText = false
     private var textItem: String?
     private var lastError: String?
     private var retryError: String?
+    private var retryTurnID: String?
     private var reasoningItems: Set<String> = []
     private var summaryItems: Set<String> = []
     private var contentReasoning: [(id: String, index: Int, text: String)] = []
     private var retryWatchdog: Task<Void, Never>?
     private var steerTask: Task<Void, Never>?
     private var steerGeneration = 0
+    /// Turn start attempts that timed out before `turn/start` answered; late replies are interrupted and ignored.
+    private var timedOutAttempts: Set<UUID> = []
+    /// Remote turn IDs already timed out locally so late notifications or completions cannot affect later turns.
+    private var ignoredTurnIDs: Set<String> = []
     private var pendingCalls: [(id: Any, params: [String: Any])] = []
+    /// Tool calls waiting for the app's answer: the call's id, and the request to answer.
     private var waitingCalls: [(call: String, request: Any)] = []
     private var pictureCount = 0
 
@@ -145,15 +88,13 @@ public final class CodexTransport: AssistantTransport {
         self.retryTimeout = retryTimeout
     }
 
-    nonisolated static let listTimeout: TimeInterval = CodexConfinement.listTimeout
     static let featuresOff = CodexConfinement.featuresOff
     static func arguments(turningOff servers: [String] = []) -> [String] { CodexConfinement.arguments(turningOff: servers) }
     static func serverSettings(inList text: String) throws -> [String] { try CodexConfinement.serverSettings(inList: text) }
-    nonisolated static func serversNotOff(_ reason: String) -> String { CodexConfinement.serversNotOff(reason) }
     static func tomlString(_ text: String) -> String { CodexConfinement.tomlString(text) }
     static func accountProblem(_ answer: [String: Any]) -> String? { CodexConfinement.accountProblem(answer) }
-    static func fastTier(of model: [String: Any]) -> String? { CodexConfinement.fastTier(of: model) }
     static func plain(_ text: String) -> String { CodexConfinement.plain(text) }
+    /// Tango's tools as Codex's dynamic tools.
     static func dynamicTools(agents: Bool, questions: Bool) -> [[String: Any]] {
         ChatRequest.sidecarTools(agents: agents, questions: questions).map { $0.merging(["type": "function"]) { _, new in new } }
     }
@@ -168,7 +109,10 @@ public final class CodexTransport: AssistantTransport {
         peer.onRequest = { [weak self] in self?.asked($0, $1, $2) }
         line.onLine = { [weak self] in self?.peer.receive($0) }
         line.onClose = { [weak self] in self?.lineClosed(status: $0, errors: $1) }
-        let timeout = startTimeout, silence = "Codex did not answer. Try again, or run `codex` in Terminal to check it works."
+        // A Codex that never answers (a stuck sign-in, no network) must not leave the chat
+        // waiting for ever: its requests are given up, and starting fails.
+        let timeout = startTimeout
+        let silence = "Codex did not answer. Try again, or run `codex` in Terminal to check it works."
         let watchdog = Task { [weak self] in
             try? await Task.sleep(for: .seconds(timeout))
             guard !Task.isCancelled, let self, !ready, !closed else { return }
@@ -182,7 +126,7 @@ public final class CodexTransport: AssistantTransport {
             let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.1"
             _ = try await peer.request("initialize", [
                 "clientInfo": ["name": "tango", "title": "Tango", "version": version],
-                "capabilities": ["experimentalApi": true, "optOutNotificationMethods": ["turn/diff/updated"]],
+                "capabilities": ["experimentalApi": true],
             ])
             peer.notify("initialized")
             if let problem = Self.accountProblem(try await peer.request("account/read", [:])) {
@@ -190,8 +134,10 @@ public final class CodexTransport: AssistantTransport {
             }
             await listModels()
             guard !stoppedOnPurpose else { throw CancellationError() }
+            // The list's own failure is let go, but not the line given up on meanwhile.
             if gaveUp { throw JSONRPCError(code: 0, message: silence) }
         } catch {
+            // Stopped while starting: nobody is waiting for what went wrong.
             if stoppedOnPurpose { throw CancellationError() }
             stop()
             throw error
@@ -200,6 +146,7 @@ public final class CodexTransport: AssistantTransport {
         openThread()
     }
 
+    /// Keeps the models the account can use, for the menu, and what each takes.
     private func listModels() async {
         var ids: [String] = []
         var cursor: String?
@@ -216,8 +163,11 @@ public final class CodexTransport: AssistantTransport {
         if !ids.isEmpty { defaults.set(ids.joined(separator: "\n"), forKey: AssistantSettings.codexModelsKey) }
     }
 
+    /// The effort a turn on Default asks for: the thread's when it started, or else the model's.
     /// A turn's effort persists for later turns on the thread, so Default sends `threadEffort` back.
     private var defaultEffort: String? { threadEffort ?? model.flatMap { models[$0]?.defaultEffort } }
+    /// The tier fast mode asks for: the model's own, or the one Codex has called fast, when
+    /// the model was never described.
     private var fastTier: String? {
         guard let model, let entry = models[model] else { return "priority" }
         return entry.fastTier
@@ -228,12 +178,19 @@ public final class CodexTransport: AssistantTransport {
         guard ready, !closed, let start = startMessage, threadID == nil, !openingThread else { return }
         openingThread = true
         var params: [String: Any] = [
-            "cwd": folder?.path ?? "", "approvalPolicy": "never", "sandbox": "read-only", "ephemeral": true,
+            "cwd": folder?.path ?? "",
+            "approvalPolicy": "never",
+            "sandbox": "read-only",
+            "ephemeral": true,
             "baseInstructions": start["systemPrompt"] as? String ?? "",
             "dynamicTools": Self.dynamicTools(agents: start["agents"] as? Bool ?? false, questions: start["questions"] as? Bool ?? false),
         ]
         if let model { params["model"] = model }
         if fast, let tier = fastTier { params["serviceTier"] = tier }
+        // A Codex that stays up but never answers must not leave the chat waiting for ever.
+        // Normal turns and tool calls have no wall-clock deadline because a model or user prompt
+        // may legitimately wait minutes; only stalled `willRetry: true` reconnect loops are
+        // bounded (`retryTimeout`, 45 s) so repeated transient failures do not hang indefinitely.
         let timeout = threadTimeout
         let deadline = Task { [weak self] in
             try? await Task.sleep(for: .seconds(timeout))
@@ -245,13 +202,13 @@ public final class CodexTransport: AssistantTransport {
             guard let self else { return }
             do {
                 let answer = try await peer.request("thread/start", params)
+                // Given up on meanwhile (the line is ended): what it says now is too late.
                 guard openingThread, !closed else { return }
                 guard let id = (answer["thread"] as? [String: Any])?["id"] as? String else {
                     throw AssistantSetupError(message: "Codex did not start a conversation.")
                 }
                 threadID = id
                 threadEffort = answer["reasoningEffort"] as? String
-                if params["serviceTier"] != nil { usedFastTier = true }
                 if let named = answer["model"] as? String ?? (answer["thread"] as? [String: Any])?["model"] as? String {
                     model = named
                     emit(["type": "model", "model": named])
@@ -267,6 +224,8 @@ public final class CodexTransport: AssistantTransport {
         }
     }
 
+    /// The thread could not be started: said once (a turn waiting for it then ends), and the
+    /// line is ended, so the next message starts a fresh Codex rather than meet the same error.
     private func failThread(_ problem: String) {
         guard !closed else { return }
         openingThread = false
@@ -289,7 +248,12 @@ public final class CodexTransport: AssistantTransport {
             openThread()
         case "effort": effort = message["effort"] as? String
         case "fast": fast = message["on"] as? Bool ?? false
-        case "user": threadID == nil ? beforeThread.append(message) : submit(message)
+        case "user":
+            if threadID == nil {
+                beforeThread.append(message)
+            } else {
+                submit(message)
+            }
         case "tool_result": answerCall(message)
         case "interrupt": interrupt()
         default: break
@@ -300,17 +264,15 @@ public final class CodexTransport: AssistantTransport {
         let input = CodexConfinement.userBlocks(for: message, takesImages: takesImages, folder: folder, pictureCount: &pictureCount)
         switch turn {
         case .idle: startTurn(input)
-        case .starting: steering.append((input, fast))
-        case .running(let id): steer(input, into: id, wantFast: fast)
+        case .starting: steering.append(input)
+        case .running(let id): steer(input, into: id)
         }
     }
 
-    private func startTurn(_ input: [[String: Any]], wantFast: Bool? = nil) {
+    private func startTurn(_ input: [[String: Any]]) {
         guard let threadID else { return }
         let attempt = UUID()
-        let sendsFast = wantFast ?? fast
-        let resetsFast = !sendsFast && usedFastTier
-        turn = .starting(attempt, sendsFast: sendsFast, resetsFast: resetsFast)
+        turn = .starting(attempt)
         cancelRetryWatchdog()
         wroteText = false
         textItem = nil
@@ -319,21 +281,28 @@ public final class CodexTransport: AssistantTransport {
         summaryItems = []
         contentReasoning = []
         var params: [String: Any] = ["threadId": threadID, "input": input, "summary": "auto"]
+        // A turn's effort stays for the turns after it: Default is sent as the thread's own.
         if let level = ChatRequest.reasoning(effort, supported: model.flatMap { models[$0]?.efforts }) ?? defaultEffort {
             params["effort"] = level
         }
-        if sendsFast {
-            params["serviceTier"] = fastTier ?? "default"
-        } else if resetsFast {
-            params["serviceTier"] = "default"
-        }
+        // Always send "default" when Fast is off so a service_tier in ~/.codex/config.toml never applies unseen.
+        params["serviceTier"] = fast ? (fastTier ?? "default") : "default"
         Task { [weak self] in
             guard let self else { return }
             do {
                 let answer = try await peer.request("turn/start", params)
-                if let id = (answer["turn"] as? [String: Any])?["id"] as? String { began(id, expectedAttempt: attempt) }
+                if let id = (answer["turn"] as? [String: Any])?["id"] as? String {
+                    if timedOutAttempts.remove(attempt) != nil {
+                        if ignoredTurnIDs.insert(id).inserted { sendInterrupt(id) }
+                        return
+                    }
+                    began(id, expectedAttempt: attempt)
+                } else {
+                    timedOutAttempts.remove(attempt)
+                }
             } catch {
-                guard !closed, case .starting(let current, _, _) = turn, current == attempt else { return }
+                timedOutAttempts.remove(attempt)
+                guard !closed, case .starting(let current) = turn, current == attempt else { return }
                 resetActiveTurn()
                 emit(["type": "error", "message": CodexConfinement.rpcErrorMessage(error, rateLimitReset: rateLimitReset)])
                 emit(["type": "done"])
@@ -341,9 +310,10 @@ public final class CodexTransport: AssistantTransport {
         }
     }
 
+    /// The turn has its id: what waited on it goes.
     private func began(_ id: String, expectedAttempt: UUID? = nil) {
-        guard case .starting(let current, let sendsFast, let resetsFast) = turn, expectedAttempt == nil || current == expectedAttempt else { return }
-        if sendsFast { usedFastTier = true } else if resetsFast { usedFastTier = false }
+        guard !ignoredTurnIDs.contains(id) else { return }
+        guard case .starting(let current) = turn, expectedAttempt == nil || current == expectedAttempt else { return }
         turn = .running(id)
         let deferred = pendingCalls
         pendingCalls = []
@@ -358,10 +328,10 @@ public final class CodexTransport: AssistantTransport {
         }
         let held = steering
         steering = []
-        for item in held { steer(item.input, into: id, wantFast: item.wantFast) }
+        for input in held { steer(input, into: id) }
     }
 
-    private func steer(_ input: [[String: Any]], into id: String, wantFast: Bool) {
+    private func steer(_ input: [[String: Any]], into id: String) {
         guard let threadID else { return }
         let gen = steerGeneration
         let previous = steerTask
@@ -369,14 +339,15 @@ public final class CodexTransport: AssistantTransport {
             _ = await previous?.value
             guard let self, !self.closed, self.steerGeneration == gen else { return }
             guard case .running(let active) = self.turn, active == id else {
-                if case .idle = self.turn { self.startTurn(input, wantFast: wantFast) } else { self.afterTurn.append((input, wantFast)) }
+                if case .idle = self.turn { self.startTurn(input) } else { self.afterTurn.append(input) }
                 return
             }
             do {
                 _ = try await self.peer.request("turn/steer", ["threadId": threadID, "expectedTurnId": id, "input": input])
             } catch {
                 guard !self.closed, self.steerGeneration == gen else { return }
-                if case .idle = self.turn { self.startTurn(input, wantFast: wantFast) } else { self.afterTurn.append((input, wantFast)) }
+                // The turn ended first: the message starts the next one.
+                if case .idle = self.turn { self.startTurn(input) } else { self.afterTurn.append(input) }
             }
         }
     }
@@ -395,11 +366,12 @@ public final class CodexTransport: AssistantTransport {
         case .starting:
             turnInterrupted = true
             interruptWanted = true
-        case .idle where !beforeThread.isEmpty:
-            beforeThread = []
-            emit(["type": "done"])
         case .idle:
-            break
+            // Messages still waiting for the conversation to start are given up.
+            if !beforeThread.isEmpty {
+                beforeThread = []
+                emit(["type": "done"])
+            }
         }
     }
 
@@ -413,6 +385,7 @@ public final class CodexTransport: AssistantTransport {
         peer.respond(to: waitingCalls.remove(at: index).request, result: CodexConfinement.toolOutput(for: message, takesImages: takesImages))
     }
 
+    /// Answers every call still waiting, so the turn can end.
     private func releaseCalls() {
         let pending = pendingCalls
         pendingCalls = []
@@ -441,9 +414,14 @@ public final class CodexTransport: AssistantTransport {
     // MARK: Messages from Codex
 
     private func emit(_ message: [String: Any]) { onMessage?(message) }
+    /// Whether a notification is about this chat's thread (an agent Codex started has its own).
     private func ours(_ params: [String: Any]) -> Bool {
         guard let threadID else { return false }
         return (params["threadId"] as? String) == threadID
+    }
+
+    private func notificationTurnID(_ params: [String: Any]) -> String? {
+        params["turnId"] as? String ?? (params["turn"] as? [String: Any])?["id"] as? String
     }
 
     private func notified(_ method: String, _ params: [String: Any]) {
@@ -452,11 +430,25 @@ public final class CodexTransport: AssistantTransport {
             return
         }
         guard ours(params) else { return }
+        if let turnID = notificationTurnID(params) {
+            if ignoredTurnIDs.contains(turnID) { return }
+            if case .running(let active) = turn, turnID != active { return }
+        }
         switch method {
         case "turn/started":
-            cancelRetryWatchdog()
-            if let id = (params["turn"] as? [String: Any])?["id"] as? String { began(id) }
+            if let id = (params["turn"] as? [String: Any])?["id"] as? String {
+                if case .idle = turn, !timedOutAttempts.isEmpty {
+                    ignoredTurnIDs.insert(id)
+                    sendInterrupt(id)
+                    return
+                }
+                cancelRetryWatchdog()
+                began(id)
+            } else {
+                cancelRetryWatchdog()
+            }
         case "item/started":
+            if case .idle = turn { return }
             cancelRetryWatchdog()
             guard let item = params["item"] as? [String: Any], let id = item["id"] as? String else { return }
             if item["type"] as? String == "dynamicToolCall" {
@@ -466,31 +458,37 @@ public final class CodexTransport: AssistantTransport {
                 thinking(id)
             }
         case "item/completed":
+            if case .idle = turn { return }
             cancelRetryWatchdog()
             if let item = params["item"] as? [String: Any], item["type"] as? String == "reasoning", let id = item["id"] as? String {
                 flushContentReasoning(for: id)
             }
         case "item/agentMessage/delta":
+            if case .idle = turn { return }
             guard let delta = params["delta"] as? String, !delta.isEmpty else { return }
             cancelRetryWatchdog()
             flushContentReasoning()
             let item = params["itemId"] as? String
             if item != textItem {
+                // A second message in one answer starts a paragraph of its own.
                 if wroteText { emit(["type": "text", "delta": "\n\n"]) }
                 textItem = item
             }
             wroteText = true
             emit(["type": "text", "delta": delta])
         case "item/reasoning/summaryTextDelta":
+            if case .idle = turn { return }
             guard let delta = params["delta"] as? String, !delta.isEmpty else { return }
             cancelRetryWatchdog()
             if let item = params["itemId"] as? String { noteSummaryReasoning(item) }
             emit(["type": "thought", "delta": delta])
         case "item/reasoning/summaryPartAdded":
+            if case .idle = turn { return }
             cancelRetryWatchdog()
             if let item = params["itemId"] as? String { noteSummaryReasoning(item) }
             if (params["summaryIndex"] as? NSNumber)?.doubleValue ?? 0 > 0 { emit(["type": "thought", "delta": "\n\n"]) }
         case "item/reasoning/textDelta":
+            if case .idle = turn { return }
             guard let delta = params["delta"] as? String, !delta.isEmpty else { return }
             cancelRetryWatchdog()
             guard let item = params["itemId"] as? String else {
@@ -508,9 +506,19 @@ public final class CodexTransport: AssistantTransport {
                 contentReasoning.append((item, idx, delta))
             }
         case "error":
+            if case .idle = turn { return }
             let detail = CodexConfinement.errorMessage(params["error"] as? [String: Any], rateLimitReset: rateLimitReset)
             if params["willRetry"] as? Bool == true {
+                let turnID = notificationTurnID(params) ?? {
+                    if case .running(let active) = turn { return active }
+                    return nil
+                }()
+                // Codex 0.174 requires turnId on ErrorNotification; while .running falls back
+                // to the active turn, ignore a retryable error during .starting without turnId so
+                // a timed-out attempt always knows which turn to ignore.
+                guard let turnID else { return }
                 if let detail { retryError = detail }
+                retryTurnID = turnID
                 startRetryWatchdog()
             } else {
                 cancelRetryWatchdog()
@@ -555,10 +563,12 @@ public final class CodexTransport: AssistantTransport {
         retryWatchdog?.cancel()
         retryWatchdog = nil
         retryError = nil
+        retryTurnID = nil
     }
 
     private func retryTimedOut() {
         let detail = retryError
+        let startingTurnID = retryTurnID
         guard !closed else {
             cancelRetryWatchdog()
             return
@@ -568,23 +578,29 @@ public final class CodexTransport: AssistantTransport {
         case .idle:
             cancelRetryWatchdog()
             return
-        case .running(let id): sendInterrupt(id)
-        case .starting: break
+        case .running(let id):
+            ignoredTurnIDs.insert(id)
+            sendInterrupt(id)
+        case .starting(let attempt):
+            timedOutAttempts.insert(attempt)
+            if let id = startingTurnID {
+                ignoredTurnIDs.insert(id)
+                sendInterrupt(id)
+            }
         }
         releaseCalls()
         afterTurn = []
         resetActiveTurn()
         emit(["type": "error", "message": detail ?? lastError ?? "Codex timed out while retrying."])
         emit(["type": "done"])
-        endLine()
     }
 
     private func completed(_ finished: [String: Any]) {
+        let finishedID = finished["id"] as? String
+        if let finishedID, ignoredTurnIDs.contains(finishedID) { return }
         switch turn {
-        case .running(let id) where finished["id"] as? String != nil && finished["id"] as? String != id: return
+        case .running(let id) where finishedID != nil && finishedID != id: return
         case .idle: return
-        case .starting(_, let sendsFast, let resetsFast) where finished["status"] as? String != "failed":
-            if sendsFast { usedFastTier = true } else if resetsFast { usedFastTier = false }
         default: break
         }
         flushContentReasoning()
@@ -597,12 +613,14 @@ public final class CodexTransport: AssistantTransport {
         emit(["type": "done"])
         let next = afterTurn
         afterTurn = []
-        if let last = next.last { startTurn(next.flatMap(\.input), wantFast: last.wantFast) }
+        if !next.isEmpty { startTurn(next.flatMap { $0 }) }
     }
 
+    /// Codex asks: a tool call is passed on, everything else is declined.
     private func asked(_ id: Any, _ method: String, _ params: [String: Any]) {
         if method == "item/tool/call" {
-            guard ours(params), !turnInterrupted else {
+            let callTurn = params["turnId"] as? String
+            guard ours(params), !turnInterrupted, !(callTurn.map(ignoredTurnIDs.contains) ?? false) else {
                 refuseToolCall(id)
                 return
             }
@@ -655,9 +673,13 @@ public final class CodexTransport: AssistantTransport {
         let detail = Self.plain(errors)
         let problem = (status != 0 && !stoppedOnPurpose) ? (detail.isEmpty ? "Codex stopped (code \(status))." : detail) : nil
         closeResources(peerMessage: problem ?? "Codex stopped.")
+        // While starting, what went wrong is what `start` throws.
         if ready { onClose?(problem) }
     }
 
+    /// Ends the line from this side, saying nothing more: what went wrong was said already, so
+    /// the session drops the transport (`onClose(nil)` after a `done` reports nothing) and the
+    /// next message starts Codex again.
     private func endLine() {
         guard !closed else { return }
         closed = true
