@@ -299,8 +299,12 @@ import PaperModel
             "backgroundBlur",
             "optionSwitch",
             "hover",
+            "pulse",
+            "turnedOn",
+            "@keyframes",
+            "cubic-bezier(...)",
             "macbook-pro",
-            "2π/√stiffness",
+            "2π·√(mass/stiffness)",
         ] {
             #expect(sketch.text.contains(phrase), "\(phrase)")
         }
