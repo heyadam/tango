@@ -194,6 +194,7 @@ guard let command = arguments.first else {
       papertool arrange <document> [<out.tango>] [--layout builtin|elk] [--scope level|cabled|free] [--tidy] [--elk key=value]… [--picture out.png [--level view]]   (lays the patches out again and counts crossings; no --layout counts them as they are)
       papertool link <document> [--port n] [--edit "<text>"]
       papertool viewer <document> <out.png> [--tap x,y] [--seconds t]
+      papertool frames <document> <out-dir> [--tap x,y] [--seconds t] [--every n]   (the web player's frames, one a tick, with assets, manifest.json and the Mac's stills)
       papertool record <document> <out.mov> [--tap x,y] [--seconds t] [--no-touches]
       papertool record <document> out.mov --replay '<steps as JSON>'
       papertool editor <document> out.png --assistant "<request>" [--chat "<earlier chat>"] [--attach picture-or-video,…] [--queue "<request>"] [--agents]
@@ -495,6 +496,107 @@ case "viewer":
         of: package.document, assets: package.assets, registry: installedExtensions.registry(carrying: package.carried), tap: tap, seconds: seconds, margin: 16, scale: 2
     ) else { fail("Could not create bitmap") }
     writePNG(bitmap, to: arguments[2])
+
+case "frames":
+    // The frames the web player's renderer reads (Web/FRAME_FORMAT.md), one a tick, with the
+    // assets they name and a picture from the Mac to compare: the renderer's fixture.
+    guard arguments.count >= 3 else { fail("frames needs a document and an output folder") }
+    _ = NSApplication.shared
+    let package = loadDocument(arguments[1])
+    let folder = URL(fileURLWithPath: arguments[2])
+    var tap: Point2?
+    if let text = option("--tap", in: arguments) {
+        let parts = text.split(separator: ",").compactMap { Double($0) }
+        guard parts.count == 2 else { fail("--tap expects x,y") }
+        tap = Point2(x: parts[0], y: parts[1])
+    }
+    let seconds = option("--seconds", in: arguments).flatMap(Double.init) ?? 0
+    let every = max(option("--every", in: arguments).flatMap(Double.init)?.whole ?? 1, 1)
+    let registry = installedExtensions.registry(carrying: package.carried)
+    // The document as the Viewer runs it (`ViewerSnapshot`): normalized, published ports settled.
+    var document = package.document
+    document.normalize(measure: registry.with(components: document.components).height)
+    registry.settlePublished(in: &document)
+    FontBook.register(assets: package.assets)
+    let runtime = Runtime(document: document, registry: registry)
+    let encoder = FrameEncoder()
+    do {
+        try FileManager.default.createDirectory(at: folder.appendingPathComponent("assets"), withIntermediateDirectories: true)
+    } catch { fail("Could not make \(folder.path): \(error)") }
+
+    var frameFiles: [String] = []
+    var shaderSources: [String] = []
+    var bytesWritten = 0
+    var tick = 0
+    func collectShaders(_ layer: ResolvedLayer) {
+        if let source = layer.shader?.source, !shaderSources.contains(source) { shaderSources.append(source) }
+        layer.children.forEach(collectShaders)
+    }
+    // Every n-th tick is written, and always the last. Only those are encoded: the encoder
+    // counts on the renderer having seen every frame it made (the strings each adds).
+    func step(last: Bool = false) {
+        runtime.tick(dt: ViewerSnapshot.frameLength)
+        let resolved = runtime.resolved
+        collectShaders(resolved)
+        defer { tick += 1 }
+        guard tick % every == 0 || last else { return }
+        let bytes = encoder.encode(resolved, wantsFrame: runtime.needsAnotherFrame)
+        let name = String(format: "frame-%04d.bin", frameFiles.count)
+        do { try Data(bytes).write(to: folder.appendingPathComponent(name)) } catch { fail("Could not write \(name): \(error)") }
+        frameFiles.append(name)
+        bytesWritten += bytes.count
+    }
+    // As `ViewerSnapshot` runs it: a first frame, then the tap and the wait a frame at a time.
+    var steps: [ViewerSnapshot.Step] = []
+    if let tap { steps.append(.tap(tap)) }
+    steps += [.wait(seconds), .look]
+    let ticks = ViewerSnapshot.beats(for: steps).reduce(0) { total, beat in
+        if case let .frame(frame) = beat { return total + frame.ticks }
+        return total
+    }
+    var done = 0
+    step(last: ticks == 0)
+    for beat in ViewerSnapshot.beats(for: steps) {
+        guard case let .frame(frame) = beat else { continue }
+        for event in frame.events { runtime.send(event) }
+        for _ in 0..<frame.ticks {
+            done += 1
+            step(last: done == ticks)
+        }
+    }
+    for (name, data) in package.assets {
+        let url = folder.appendingPathComponent("assets").appendingPathComponent(name)
+        do {
+            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try data.write(to: url)
+        } catch { fail("Could not write the asset \(name): \(error)") }
+    }
+    // The Mac's pictures of the first frame and of the last, at twice the screen's size.
+    var stills: [String: String] = [:]
+    let pictures: [(frame: String, tap: Point2?, seconds: Double)] = frameFiles.count > 1
+        ? [(frameFiles[0], nil, 0), (frameFiles[frameFiles.count - 1], tap, seconds)]
+        : [(frameFiles[0], nil, 0)]
+    for picture in pictures {
+        guard let bitmap = ViewerSnapshot.bitmap(
+            of: package.document, assets: package.assets, registry: registry, tap: picture.tap, seconds: picture.seconds, scale: 2
+        ) else { fail("Could not create bitmap") }
+        let still = picture.frame.replacingOccurrences(of: ".bin", with: ".png")
+        writePNG(bitmap, to: folder.appendingPathComponent(still).path)
+        stills[picture.frame] = still
+    }
+    let screen = runtime.resolved.size
+    let manifest: [String: Any] = [
+        "width": screen.width.clampedFinite, "height": screen.height.clampedFinite,
+        "frames": frameFiles, "secondsPerFrame": ViewerSnapshot.frameLength * Double(every),
+        "assets": package.assets.keys.sorted(),
+        "shaders": shaderSources.map { ["source": $0] },
+        "stills": stills, "stillScale": 2,
+    ]
+    do {
+        let data = try JSONSerialization.data(withJSONObject: manifest, options: [.prettyPrinted, .sortedKeys])
+        try data.write(to: folder.appendingPathComponent("manifest.json"))
+    } catch { fail("Could not write manifest.json: \(error)") }
+    print("Wrote \(frameFiles.count) frames (\(bytesWritten / max(frameFiles.count, 1)) bytes each on average), \(package.assets.count) assets, \(shaderSources.count) shaders to \(folder.path)")
 
 case "record":
     guard arguments.count >= 3 else { fail("record needs a document and an output path") }

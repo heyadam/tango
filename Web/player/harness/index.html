@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Tango web player</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #f2f2f7; overscroll-behavior: none; }
+  @media (prefers-color-scheme: dark) { html, body { background: #1c1c1e; } }
+  #player { position: fixed; inset: 0; }
+  #status { position: fixed; left: 8px; bottom: 6px; font: 11px ui-monospace, Menlo, monospace; color: #888; pointer-events: none; }
+</style>
+</head>
+<body>
+<div id="player"></div>
+<div id="status"></div>
+<script type="module">
+// The harness: plays a recording made by `papertool frames <doc> <dir>`.
+//   ?fixture=fixtures/kit/   the recording (served beside this page by tools/serve.mjs)
+//   &frame=N                 stop at frame N and mark the page ready (for screenshots)
+//   &device=0                no iPhone around the screen
+//   &margin=16               space around the screen, CSS pixels
+//   &symbols=url             a JSON map of SF Symbol names to icon names, to stand in for them
+// A recording's shaders.json (tools/shader-fixtures.mjs) gives its shader views their GLSL.
+import { PlayerHost, ReplayEngine, loadReplayAssets, lucideProvider } from "./player.js";
+
+const params = new URLSearchParams(location.search);
+const fixture = params.get("fixture") ?? "fixtures/kit/";
+const stopAt = params.has("frame") ? Number(params.get("frame")) : null;
+const device = params.get("device") !== "0";
+const margin = Number(params.get("margin") ?? 16);
+const status = document.getElementById("status");
+status.textContent = params.get("status") === "0" ? "" : `loading ${fixture}`;
+if (params.get("status") === "0") status.style.display = "none";
+
+// A few SF Symbols the examples use, until the full table arrives.
+const fallbackSymbols = {
+  "chevron.right": "lucide:chevron-right", "chevron.left": "lucide:chevron-left", "chevron.down": "lucide:chevron-down",
+  "chevron.up": "lucide:chevron-up", "magnifyingglass": "lucide:search", "gearshape.fill": "lucide:settings",
+  "gearshape": "lucide:settings", "airplane": "lucide:plane", "wifi": "lucide:wifi", "person.fill": "lucide:user",
+  "person.crop.circle.fill": "lucide:circle-user", "heart.fill": "lucide:heart", "heart": "lucide:heart",
+  "star.fill": "lucide:star", "star": "lucide:star", "play.fill": "lucide:play", "pause.fill": "lucide:pause",
+  "forward.fill": "lucide:fast-forward", "backward.fill": "lucide:rewind", "xmark": "lucide:x", "plus": "lucide:plus",
+  "ellipsis": "lucide:ellipsis", "square.and.arrow.up": "lucide:share", "square.and.arrow.down": "lucide:download",
+  "bell.fill": "lucide:bell", "house.fill": "lucide:house", "battery.100": "lucide:battery-full",
+  "battery.100percent": "lucide:battery-full", "cellularbars": "lucide:signal", "antenna.radiowaves.left.and.right": "lucide:radio",
+  "personalhotspot": "lucide:link", "globe": "lucide:globe", "bluetooth": "lucide:bluetooth", "camera.fill": "lucide:camera",
+  "play.rectangle.fill": "lucide:square-play", "hand.tap.fill": "lucide:pointer", "arrow.down.app": "lucide:download",
+  "accessibility": "lucide:person-standing", "checkmark": "lucide:check", "trash": "lucide:trash-2",
+};
+
+async function main() {
+  const [engine, catalog, symbols, shaders] = await Promise.all([
+    ReplayEngine.load(fixture),
+    fetch(params.get("catalog") ?? "catalogs/lucide.json").then((r) => (r.ok ? r.json() : { icons: {} })).catch(() => ({ icons: {} })),
+    params.has("symbols") ? fetch(params.get("symbols")).then((r) => r.json()).catch(() => ({})) : Promise.resolve({}),
+    fetch(fixture + "shaders.json").then((r) => (r.ok ? r.json() : [])).catch(() => []),
+  ]);
+  const translations = new Map(shaders.map((s) => [s.source, s]));
+  const assets = await loadReplayAssets(fixture, engine.manifest.assets ?? []);
+  const byName = (map, name) => map.get(name) ?? map.get([...map.keys()].find((k) => k.replace(/\.[^.]+$/, "") === name) ?? "") ?? null;
+  const table = { ...fallbackSymbols, ...symbols };
+  const host = new PlayerHost(document.getElementById("player"), engine, {
+    device,
+    margin,
+    providers: {
+      image: (name) => byName(assets.images, name),
+      video: (name) => byName(assets.videos, name),
+      icons: lucideProvider(catalog),
+      shader: params.get("shaders") === "0" ? undefined : (source) => translations.get(source) ?? null,
+      substituteSymbol: (name) => {
+        const plain = name.replace(/\.fill$/, "");
+        const found = table[name] ?? table[plain];
+        if (!found) return null;
+        return typeof found === "string" ? { name: found, filled: name.endsWith(".fill") } : found;
+      },
+    },
+  });
+  window.__host = host;
+  window.__engine = engine;
+  window.__assets = assets;
+  if (stopAt !== null) {
+    engine.stopAt = stopAt;
+    for (let i = 0; i <= stopAt; i++) host.step(1 / 60);
+    // Pictures that are still coming (a video seeking to its playhead) are drawn once here.
+    for (let i = 0; i < 120 && host.renderer.animating; i++) {
+      await new Promise((r) => requestAnimationFrame(r));
+      host.renderer.redraw();
+    }
+    status.textContent = `${fixture} frame ${engine.frameIndex}`;
+    window.__playerReady = true;
+    return;
+  }
+  host.start();
+  status.textContent = `${fixture} playing ${engine.frameCount} frames`;
+  window.__playerReady = true;
+}
+main().catch((error) => {
+  status.textContent = String(error);
+  window.__playerError = String(error);
+  console.error(error);
+});
+</script>
+</body>
+</html>

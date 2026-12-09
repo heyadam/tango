@@ -1,0 +1,17 @@
+{
+  "name": "tango-web-player",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Runs a shared Tango prototype in a browser: a WebGL2 renderer for the engine's frames and the page around it.",
+  "type": "module",
+  "scripts": {
+    "build": "tsc --noEmit -p . && node tools/build.mjs",
+    "typecheck": "tsc --noEmit -p .",
+    "test": "node --test \"test/*.test.ts\"",
+    "serve": "node tools/serve.mjs"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2",
+    "typescript": "^5.9.3"
+  }
+}
