@@ -15,8 +15,12 @@ final class FakeMac {
     let server = LinkServer()
     private(set) var connections: [LinkConnection] = []
     private(set) var heard: [LinkMessage] = []
+    /// What came with each message heard that had something with it (a picture).
+    private(set) var payloads: [Data] = []
     private(set) var port: UInt16?
     var linkVersion = LinkMessage.version
+    /// What its hello says it offers; nil is a tango from before there were features.
+    var features: [String]?
     /// Sends every file with other bytes than its hash says.
     var damagesFiles = false
     private var outbox = LinkOutbox()
@@ -31,11 +35,12 @@ final class FakeMac {
             self.connections.append(connection)
             connection.onState = { [weak self, weak connection] state in
                 guard let self, state == .ready else { return }
-                connection?.send(.hello(.init(link: self.linkVersion, kinds: PrototypeHost.kinds, name: "Fake Mac")))
+                connection?.send(.hello(.init(link: self.linkVersion, kinds: PrototypeHost.kinds, name: "Fake Mac", features: self.features)))
             }
             connection.onFrame = { [weak self, weak connection] frame in
                 guard let self else { return }
                 self.heard.append(frame.message)
+                if !frame.payload.isEmpty { self.payloads.append(frame.payload) }
                 switch frame.message {
                 case let .need(wanted):
                     for blob in self.outbox.blobs(for: wanted) {
@@ -73,6 +78,16 @@ final class FakeMac {
     /// Sends the phone any message, as the Mac would.
     func send(_ message: LinkMessage) {
         connections.last?.send(message)
+    }
+
+    /// Says hello again, as the Mac does when what it offers changes.
+    func helloAgain() {
+        send(.hello(.init(link: linkVersion, kinds: PrototypeHost.kinds, name: "Fake Mac", features: features)))
+    }
+
+    /// The requests for the assistant the phone has sent, in order.
+    var requests: [DesignRequest] {
+        heard.compactMap { if case let .design(request) = $0 { request } else { nil } }
     }
 
     func stop() {
