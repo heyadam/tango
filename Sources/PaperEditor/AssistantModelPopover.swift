@@ -38,9 +38,14 @@ enum AssistantModelIndex {
             uniquingKeysWith: { first, _ in first }
         )
 
+        let goByID = Dictionary(
+            GoCatalog.models(defaults).map { ($0.id, $0) },
+            uniquingKeysWith: { first, _ in first }
+        )
+
         return AssistantProvider.allCases.map { provider in
             let auth: String? = switch provider {
-            case .claude, .openAI, .gemini:
+            case .claude, .openAI, .gemini, .openCode:
                 usesAccount(provider) ? (provider.accountProgram ?? "Account") : "API Key"
             case .openRouter:
                 "API Key"
@@ -72,12 +77,16 @@ enum AssistantModelIndex {
                 setup = "Add a Key in Settings…"
             } else if provider == .openRouter, models.isEmpty {
                 setup = "Choose OpenRouter Models…"
+            } else if provider == .openCode, models.isEmpty {
+                // Neither `opencode` nor Go's catalog has listed any yet: Settings asks both.
+                setup = "Set Up OpenCode Go…"
             } else {
                 setup = nil
             }
 
             let entries: [Entry] = setup != nil ? [] : models.map { model in
-                let catalog = provider == .openRouter ? catalogByID[model.rawValue] : nil
+                let catalog = provider == .openRouter ? catalogByID[model.rawValue]
+                    : provider == .openCode ? goByID[model.rawValue] : nil
                 let context = AssistantContextWindow.limit(
                     for: model,
                     openRouterModels: openRouterModels
@@ -174,6 +183,11 @@ struct AssistantModelPopover: View {
     @AppStorage(AssistantSettings.geminiUsesAccountKey) private var geminiUsesAccount = false
     @AppStorage(AssistantSettings.codexModelsKey) private var codexModels = ""
     @AppStorage(AssistantSettings.antigravityModelsKey) private var antigravityModels = ""
+    /// Whether OpenCode Go answers on a key, what `opencode` listed, and Go's catalog.
+    @AppStorage(AssistantSettings.openCodeUsesAccountKey) private var openCodeUsesAccount = false
+    private var openCodeUsesKey: Bool { !openCodeUsesAccount }
+    @AppStorage(OpenCodeTransport.modelsKey) private var openCodeModels = ""
+    @AppStorage(GoCatalog.catalogKey) private var goCatalog = ""
     @AppStorage(AssistantSettings.recentModelsKey) private var recentModelsText = ""
 
     @State private var query = ""
@@ -205,6 +219,8 @@ struct AssistantModelPopover: View {
         // Touch account model lists so SwiftUI refreshes when Codex / Antigravity update them.
         _ = codexModels
         _ = antigravityModels
+        _ = openCodeModels
+        _ = goCatalog
         let catalog = AssistantSettings.catalog(in: openRouterModels)
         let allGroups = AssistantModelIndex.groups(
             localModels: localModels,
@@ -683,6 +699,7 @@ struct AssistantModelPopover: View {
         case .claude: !claudeUsesKey
         case .openAI: openAIUsesAccount
         case .gemini: geminiUsesAccount
+        case .openCode: !openCodeUsesKey
         default: AssistantSettings.usesAccount(provider)
         }
     }
