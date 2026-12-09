@@ -15,7 +15,7 @@ public final class PlayerView: UIView, UIKeyInput {
     private var lastTimestamp: CFTimeInterval?
     /// Each finger on the glass, by the number the runtime knows it by.
     private var fingers: [ObjectIdentifier: Int] = [:]
-    /// Haptics, sound, the clock, the appearance and the camera (`PlayerDevice`).
+    /// The services the prototype uses while on screen.
     private var device: PlayerDevice?
     /// The back camera, for Camera views and the Camera patch. Runs only while one is shown.
     private var camera: PlayerCamera?
@@ -32,7 +32,7 @@ public final class PlayerView: UIView, UIKeyInput {
         }
     }
 
-    private var isShowing: Bool { window != nil && isActive }
+    private var isShowing: Bool { window != nil && isActive && !host.isStopped }
 
     public init(host: PrototypeHost) {
         self.host = host
@@ -103,6 +103,7 @@ public final class PlayerView: UIView, UIKeyInput {
     private func onScreenChanged() {
         host.isOnScreen = isShowing
         if isShowing {
+            host.start()
             device?.sync(host.runtime.capabilities)
             wake()
             // The player takes keys from now on, for Keyboard patches as well as text fields.
@@ -141,6 +142,11 @@ public final class PlayerView: UIView, UIKeyInput {
 
     /// Runs frames until the prototype wants no more; then the display link rests.
     private func wake() {
+        if host.isStopped {
+            link?.isPaused = true
+            device?.stop()
+            return
+        }
         guard isShowing else { return }
         if link == nil {
             let link = CADisplayLink(target: Ticker(self), selector: #selector(Ticker.step(_:)))

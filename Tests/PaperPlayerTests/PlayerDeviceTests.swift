@@ -58,6 +58,41 @@ import simd
         #expect(heard == ["start", "capture", "stop"])
     }
 
+    @Test func microphoneAndLocationReportOnlyWhileWanted() throws {
+        var heard: [String: Value] = [:]
+        var readLevel: (@MainActor (Double?) -> Void)?
+        var locate: (((latitude: Double, longitude: Double)?) -> Void)?
+        var stopped: Set<DeviceCapability> = []
+        let device = PlayerDevice(
+            report: { heard[$0] = $1 }, appearance: { ("Test iPhone", false, 3) }, haptic: { _ in }, sound: { _, _ in },
+            microphone: .init(start: { readLevel = $0 }, stop: { stopped.insert(.microphone) }),
+            location: .init(start: { locate = $0 }, stop: { stopped.insert(.location) })
+        )
+        #expect(device.supported.isSuperset(of: [.microphone, .location]))
+        device.sync([.microphone, .location])
+        let level = try #require(readLevel)
+        let location = try #require(locate)
+        level(0.75)
+        location((47.6, -122.3))
+        #expect(heard["microphone.level"] == .number(0.75))
+        #expect(heard["microphone.available"] == .bool(true))
+        #expect(heard["location.latitude"] == .number(47.6))
+        #expect(heard["location.longitude"] == .number(-122.3))
+        #expect(heard["location.available"] == .bool(true))
+
+        device.sync([.location])
+        level(1)
+        #expect(stopped == [.microphone])
+        #expect(heard["microphone.level"] == .number(0))
+        #expect(heard["microphone.available"] == .bool(false))
+        #expect(heard["location.available"] == .bool(true))
+        device.stop()
+        location((40, -120))
+        #expect(stopped == [.microphone, .location])
+        #expect(heard["location.latitude"] == .number(47.6))
+        #expect(heard["location.available"] == .bool(false))
+    }
+
     /// A turn as the patch counts it: `Rz(yaw) · Rx(pitch) · Ry(roll)`, right-handed, degrees.
     private func turn(pitch: Double, roll: Double, yaw: Double) -> simd_double3x3 {
         let (a, b, c) = (pitch * .pi / 180, roll * .pi / 180, yaw * .pi / 180)

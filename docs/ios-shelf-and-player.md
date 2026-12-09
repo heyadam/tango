@@ -262,7 +262,7 @@ Spec 7.9 (a companion player; device mirroring). An iOS app that runs prototypes
   - It plays video while it is in a window.
 - **The screen is fitted** to the phone with `Viewport.fit`, filling it; a phone of another shape shows black beside it. `PrototypeHost.step` fits it again when an edit changes the device's size, since the view's own bounds do not change then.
 - **Only what is on screen, in an app that is in front, runs.** `PlayerView` sets `PrototypeHost.isOnScreen` as it enters and leaves a window and as the scene stops being `.active` (`PlayerView.isActive`, from `scenePhase`). Going off screen:
-  - stops video and on-device speech (`AppleIntelligence.quiet`),
+  - stops video, on-device speech, microphone metering and location updates, and discards any Transcribe recording still in progress,
   - pauses the display link,
   - lifts fingers that were down and keys held down, and puts the keyboard away,
   - so the live prototype the store keeps after Close is never heard over another.
@@ -279,8 +279,12 @@ Spec 7.9 (a companion player; device mirroring). An iOS app that runs prototypes
 - the appearance: the phone's name, dark mode (reported again when it changes) and its scale;
 - the camera (`PlayerCamera`): the back camera's live picture in Camera views (`LayerRenderer.cameraLayerProvider`), and photos from the Camera patch, upright, kept by the host's `PictureStore` (`keepPhoto`, the last five) so a live prototype closed and opened again, a new view on the same host, still shows them. Available turns on only once the session runs, and off while it is interrupted or failed; Take Photo does nothing until then, since AVFoundation stops the app when asked for a photo with no live picture. The phone asks for the camera the first time a prototype shows one; the purpose string in `project.yml` names both uses. A phone with no camera (the simulator) does not offer it, and Camera views show their glyph.
 - motion (`PlayerDevice.phoneMotion`, Core Motion's device motion at 60 Hz, which needs no permission) for the Device Motion patch: the tilt is counted from how the phone was held when the prototype began, in its own axes as it was then (`motionAngles`), so a phone held tipped back reads 0 until it moves. Core Motion's attitude matrix is read whichever way round it is, by which way turns the reference frame's down into the gravity the phone feels (`attitudeMapsWorldToDevice`). The simulator has no motion sensors, so there the patch says it is unavailable.
+- microphone (`AudioLevelMeter`): the Microphone patch reads a normalized level from 0 to 1 once the person grants access and the audio engine starts. When the meter stops, Level returns to 0 and Available turns off.
+- location (`DeviceLocator`): the Location patch reads latitude and longitude once the person grants access and Core Location supplies a fix. Available turns off when updates stop or the fix fails.
 
-They run only while the prototype is showing. Not on the phone: the microphone and location, whose patches say they are unavailable. The Mac's `DeviceServices` has them. `PlayerDeviceTests` hold the clock, what starts and the effects, with the iOS parts handed in as closures.
+These services run only while the prototype is showing. The Mac's Viewer shares the microphone and location services in PaperHost. `PlayerDeviceTests` use closures in place of the phone's hardware.
+
+Transcribe with the Apple on-device model records while Record is held and sends the finished clip to SpeechAnalyzer when released. The clip is deleted after transcription or cancellation. A release before permission arrives or a recording of 0.2 seconds or less produces empty text. The meter, recorder and on-device speech share the iPhone's audio session, so ending one leaves the session active for the others.
 
 ### The keyboard
 
@@ -321,8 +325,7 @@ Found in the simulator:
 ### What does not run on the phone yet
 
 - Extensions: `PrototypeHost.registry(for:)` registers what a document carries as unavailable, so its patches keep their ports and run nothing.
-- AI patches other than Apple's on-device ones: a cloud model fails at once with `PrototypeHost.noAI`; Transcribe does not record there.
-- The microphone and location (see [Device services](#device-services)).
+- AI patches other than Apple's on-device ones: a cloud model fails at once with `PrototypeHost.noAI`.
 
 ### Player tests
 

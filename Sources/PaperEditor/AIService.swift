@@ -138,11 +138,9 @@ final class AIService {
 
     private var allowed: Set<AIProvider> = []
     private var refused: Set<AIProvider> = []
-    /// Requests waiting on the person (the key question, the microphone prompt) before
+    /// Requests waiting on the person (the key question) before
     /// anything is sent or recorded. A cancel or a stop takes one out, and it never starts.
     private var waiting: Set<UUID> = []
-    /// Of those, the ones that will record.
-    private var recordings: Set<UUID> = []
     /// The model each recording started with. Its stop is heard by that one whatever the
     /// stop says: one started on the device skipped the key question, so what it heard must
     /// never go to the cloud.
@@ -152,7 +150,7 @@ final class AIService {
     private var tasks: [UUID: Task<Void, Never>] = [:]
     private var players: [UUID: AVAudioPlayer] = [:]
     private var playerEnds: [UUID: PlayerEnd] = [:]
-    private var recorders: [UUID: AVAudioRecorder] = [:]
+    private let recorder = AudioRecorder()
 
     init(keys: AIKeys = .shared, apple: AppleIntelligence = AppleIntelligence()) {
         self.keys = keys
@@ -208,7 +206,7 @@ final class AIService {
             deliver(id, .playing(false))
         }
         // One still waiting on a prompt is left alone: the prompt itself can hide the Viewer.
-        for id in Set(recorders.keys) {
+        for id in recorder.recordingIDs {
             cancel(id)
             deliver(id, .recording(false))
             deliver(id, .finished(text: "", picture: ""))
@@ -222,22 +220,18 @@ final class AIService {
 
     /// Stops everything: the prototype restarted or its Viewer closed.
     func stopAll() {
-        for id in Set(tasks.keys).union(players.keys).union(recorders.keys).union(waiting) { cancel(id) }
+        for id in Set(tasks.keys).union(players.keys).union(recordingModels.keys).union(waiting) { cancel(id) }
         apple.stopAll()
     }
 
     private func cancel(_ id: UUID) {
         apple.cancel(id)
         waiting.remove(id)
-        recordings.remove(id)
         recordingModels[id] = nil
         tasks.removeValue(forKey: id)?.cancel()
         players.removeValue(forKey: id)?.stop()
         playerEnds[id] = nil
-        if let recorder = recorders.removeValue(forKey: id) {
-            recorder.stop()
-            recorder.deleteRecording()
-        }
+        recorder.cancel(id)
     }
 
     /// Runs `go` once the provider's key is there and the person allowed the prototype to use it.
@@ -443,45 +437,22 @@ final class AIService {
             deliver(id, .failed("Transcribe runs on OpenAI models or \(AIRequest.onDevice) only."))
             return
         }
-        recordings.insert(id)
         recordingModels[id] = request.model
-        // On-device transcription needs no key, only the microphone.
-        let provider: AIProvider? = request.provider == .apple ? nil : .openAI
-        let listen = { (next: @escaping () -> Void) in
-            if let provider { self.permitted(provider, id, next) } else { next() }
-        }
-        listen { [weak self] in
-            guard let self else { return }
-            self.waiting.insert(id)
-            AVCaptureDevice.requestAccess(for: .audio) { granted in
-                Task { @MainActor in
-                    // Let go while the prompt was up: nothing is recorded.
-                    guard self.waiting.remove(id) != nil else { return }
-                    guard granted else {
-                        self.forgetRecording(id)
-                        self.deliver(id, .failed("tango may not use the microphone. Allow it in System Settings > Privacy & Security > Microphone."))
-                        return
-                    }
-                    let file = FileManager.default.temporaryDirectory.appendingPathComponent("transcribe-\(id.uuidString).m4a")
-                    let settings: [String: Any] = [
-                        AVFormatIDKey: kAudioFormatMPEG4AAC, AVSampleRateKey: 16_000, AVNumberOfChannelsKey: 1,
-                        AVEncoderAudioQualityKey: AVAudioQuality.medium.rawValue,
-                    ]
-                    guard let recorder = try? AVAudioRecorder(url: file, settings: settings), recorder.record() else {
-                        self.forgetRecording(id)
-                        self.deliver(id, .failed("The microphone could not start recording."))
-                        return
-                    }
-                    self.recorders[id] = recorder
-                    self.deliver(id, .recording(true))
-                }
+        let listen: () -> Void = { [weak self] in
+            self?.recorder.start(id) { [weak self] update in
+                if case .failed = update { self?.forgetRecording(id) }
+                self?.deliver(id, update)
             }
+        }
+        if request.provider == .apple {
+            listen()
+        } else {
+            permitted(.openAI, id, listen)
         }
     }
 
     /// A recording that will not start: nothing is kept for it.
     private func forgetRecording(_ id: UUID) {
-        recordings.remove(id)
         recordingModels[id] = nil
     }
 
@@ -489,39 +460,28 @@ final class AIService {
         let id = asked.id
         var request = asked
         if let started = recordingModels.removeValue(forKey: id) { request.model = started }
-        recordings.remove(id)
-        guard let recorder = recorders.removeValue(forKey: id) else {
-            // Let go before the recording started (a prompt was up): nothing was heard.
-            if waiting.remove(id) != nil {
-                deliver(id, .recording(false))
-                deliver(id, .finished(text: "", picture: ""))
-            }
-            return
-        }
-        let duration = recorder.currentTime
-        recorder.stop()
-        deliver(id, .recording(false))
-        let file = recorder.url
-        guard duration > 0.2 else {
-            recorder.deleteRecording()
+        // Letting go while the key question is up must not open the microphone later.
+        if waiting.remove(id) != nil {
+            deliver(id, .recording(false))
             deliver(id, .finished(text: "", picture: ""))
             return
         }
+        guard let file = recorder.stop(id, report: { deliver(id, $0) }) else { return }
         if request.provider == .apple {
-            apple.transcribe(file, for: id) { recorder.deleteRecording() }
+            apple.transcribe(file, for: id) { AudioRecorder.discard(file) }
             return
         }
         guard request.provider == .openAI else {
-            recorder.deleteRecording()
+            AudioRecorder.discard(file)
             deliver(id, .failed("Transcribe runs on OpenAI models or \(AIRequest.onDevice) only."))
             return
         }
-        guard let audio = try? Data(contentsOf: file) else {
-            recorder.deleteRecording()
+        let audio = try? Data(contentsOf: file)
+        AudioRecorder.discard(file)
+        guard let audio else {
             deliver(id, .finished(text: "", picture: ""))
             return
         }
-        recorder.deleteRecording()
         guard let key = keys.key(for: .openAI) else {
             deliver(id, .failed("Your OpenAI API key could not be read from the keychain."))
             return
