@@ -1,457 +1,450 @@
 #!/usr/bin/env bash
-# Detect upstream provider drift against Tango's checked-in baselines without CI AI tokens.
-# Usage: ./scripts/provider-drift.sh [--models] [--dump-models] [--projection <path>] [--codex-schema <dir>] [--write-projection]
+# Check that the installed Codex still speaks the app-server protocol Tango's CodexTransport uses.
+# Usage: ./scripts/provider-drift.sh [--write-projection] [--projection <path>] [--codex-schema <dir>] | --self-test
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 PROJECTION="$ROOT/scripts/codex-schema-projection.json"
-CODEX_SCHEMA_DIR=""
-CHECK_MODELS=0
-DUMP_MODELS=0
-WRITE_PROJECTION=0
+SCHEMA_DIR=""
+MODE="check"
+SELF_TEST=0
 
 while [ $# -gt 0 ]; do
     case "$1" in
-        --models) CHECK_MODELS=1 ;;
-        --dump-models) DUMP_MODELS=1 ;;
-        --write-projection) WRITE_PROJECTION=1 ;;
+        --write-projection) MODE="write" ;;
         --projection) PROJECTION="${2:?--projection needs a path}"; shift ;;
-        --codex-schema) CODEX_SCHEMA_DIR="${2:?--codex-schema needs a dir}"; shift ;;
-        -h|--help)
-            sed -n '2,3p' "$0" | sed 's/^# //'
-            exit 0
-            ;;
+        --codex-schema) SCHEMA_DIR="${2:?--codex-schema needs a dir}"; shift ;;
+        --self-test) SELF_TEST=1 ;;
+        -h|--help) sed -n '2,3s/^# //p' "$0"; exit 0 ;;
         *) echo "Unknown flag: $1" >&2; exit 2 ;;
     esac
     shift
 done
 
-STATUS=0
-TMP_SCHEMA=""
-trap '[ -n "$TMP_SCHEMA" ] && rm -rf "$TMP_SCHEMA"' EXIT
+TMP="$(mktemp -d "${TMPDIR:-/tmp}/tango-provider-drift.XXXXXX")"
+trap 'rm -rf "$TMP"' EXIT
 
-# 1. Informational version summary (baseline vs local binary vs npm registry)
-python3 - "$ROOT" "$PROJECTION" <<'PY'
+# Every codex call goes through here. The whole process group is ended on a timeout: an npm install
+# of codex is a wrapper, and the program it started would otherwise hold our pipe open.
+codex_within_30s() {
+    python3 -c '
+import os, signal, subprocess, sys
+process = subprocess.Popen(["codex"] + sys.argv[1:], stdin=subprocess.DEVNULL, start_new_session=True)
+command = "codex " + " ".join(sys.argv[1:])
+try:
+    if process.wait(timeout=30) != 0:
+        sys.exit(f"Error: {command} failed (exit {process.returncode}).")
+except subprocess.TimeoutExpired:
+    sys.exit(f"Error: {command} timed out after 30s.")
+finally:
+    if process.returncode is None:
+        os.killpg(process.pid, signal.SIGKILL)
+' "$@"
+}
+
+print_versions() {
+    python3 - "$ROOT" "$PROJECTION" "$1" <<'PY'
 import json, os, re, shutil, subprocess, sys
 
-root, proj_path = sys.argv[1:3]
+root, projection, codex_local = sys.argv[1:]
 
-def read_json(path):
-    with open(path) as f:
-        return json.load(f)
-
-def cmd_out(args, timeout=15):
+def output(*command):
+    """Informational only, so a program that is missing, fails or is slow is shown as n/a."""
     try:
-        return subprocess.check_output(args, stderr=subprocess.DEVNULL, text=True, timeout=timeout).strip() or "n/a"
-    except Exception:
+        return subprocess.check_output(command, stderr=subprocess.DEVNULL, text=True, timeout=15).strip() or "n/a"
+    except (OSError, subprocess.SubprocessError):
         return "n/a"
 
-def npm_latest(pkg):
-    return cmd_out(["npm", "view", pkg, "version"]) if shutil.which("npm") else "n/a"
-
-pkg = read_json(os.path.join(root, "Sources/PaperEditor/Assistant/package.json"))
-sdk_pinned = pkg.get("dependencies", {}).get("@anthropic-ai/claude-agent-sdk", "unknown")
-
-codex_schema_ver = read_json(proj_path).get("codexVersion", "n/a") if os.path.exists(proj_path) else "n/a"
-
-docs_text = open(os.path.join(root, "docs/editor-and-assistant.md")).read()
-agy_match = re.search(r"Tried against agy ([0-9][0-9A-Za-z._-]*)", docs_text)
-agy_baseline = agy_match.group(1) if agy_match else "unknown"
-
-codex_local = cmd_out(["codex", "--version"]) if shutil.which("codex") else "not installed"
-agy_local = cmd_out(["agy", "--version"]) if shutil.which("agy") else "not installed"
-
-rows = [
-    ("@anthropic-ai/claude-agent-sdk", f"pkg:{sdk_pinned}", "n/a (bundled on demand)", npm_latest("@anthropic-ai/claude-agent-sdk")),
-    ("@openai/codex", f"schema:{codex_schema_ver}", codex_local, npm_latest("@openai/codex")),
-    ("Antigravity CLI (agy)", f"docs:{agy_baseline}", agy_local, "n/a (CLI-only)"),
-]
+with open(os.path.join(root, "Sources/PaperEditor/Assistant/package.json")) as file:
+    sdk = json.load(file)["dependencies"]["@anthropic-ai/claude-agent-sdk"]
+schema = "n/a"
+if os.path.exists(projection):
+    with open(projection) as file:
+        schema = json.load(file).get("codexVersion", "n/a")
+with open(os.path.join(root, "docs/editor-and-assistant.md"), encoding="utf-8") as file:
+    agy = re.search(r"Tried against agy ([0-9][0-9A-Za-z._-]*)", file.read())
 
 print("Provider versions (informational):")
-print(f"  {'Package':<32} {'Baseline':<22} {'Local':<24} {'Upstream'}")
-for name, base, local, up in rows:
-    print(f"  {name:<32} {base:<22} {local:<24} {up}")
+for row in [
+    ("Package", "Baseline", "Local", "Upstream"),
+    ("@anthropic-ai/claude-agent-sdk", sdk, "n/a (bundled on demand)", output("npm", "view", "@anthropic-ai/claude-agent-sdk", "version")),
+    ("@openai/codex", schema, codex_local, output("npm", "view", "@openai/codex", "version")),
+    ("Antigravity CLI (agy)", agy.group(1) if agy else "n/a", output("agy", "--version") if shutil.which("agy") else "not installed", "n/a (CLI only)"),
+]:
+    print("  {:<32} {:<22} {:<24} {}".format(*row))
+print()
 PY
+}
 
-# 2. Codex app-server schema projection diff (using --experimental to include dynamicTools)
-if [ -z "$CODEX_SCHEMA_DIR" ] && command -v codex >/dev/null 2>&1; then
-    TMP_SCHEMA="$(mktemp -d "${TMPDIR:-/tmp}/tango-codex-schema.XXXXXX")"
-    if ! python3 - "$TMP_SCHEMA" <<'PY'
-import subprocess, sys
+# schema_tool check|write <schema dir> <projection> <codex version>
+# schema_tool fixture <schema dir> <change>
+schema_tool() {
+    python3 - "$@" <<'PY'
+import json, os, re, sys
+
+# What CodexTransport.swift sends, as sample params. A key ending in "?" is sometimes left out.
+INPUT = [{"type": "text", "text": "Hi"}, {"type": "localImage", "path": "/tmp/picture-1.jpg"}]
+TOOL = {"type": "function", "name": "undo", "description": "Undo", "inputSchema": {"type": "object"}}
+CLIENT_REQUESTS = {
+    "initialize": {"clientInfo": {"name": "tango", "title": "Tango", "version": "0.1"}, "capabilities": {"experimentalApi": True}},
+    "account/read": {},
+    "model/list": {"cursor?": "next"},
+    # Not sent by the app: docs/editor-and-assistant.md reads the MCP settings back with it by hand.
+    "config/read": {},
+    "thread/start": {
+        "cwd": "/tmp/chat", "approvalPolicy": "never", "sandbox": "read-only", "ephemeral": True,
+        "baseInstructions": "Help", "dynamicTools": [TOOL], "model?": "gpt", "serviceTier?": "priority",
+    },
+    "turn/start": {"threadId": "t", "input": INPUT, "summary": "auto", "serviceTier": "default", "effort?": "high"},
+    "turn/steer": {"threadId": "t", "expectedTurnId": "u", "input": INPUT},
+    "turn/interrupt": {"threadId": "t", "turnId": "u"},
+}
+CLIENT_NOTIFICATIONS = {"initialized": {}}
+
+# How it answers what Codex asks: the schema of the answer, and the answer.
+DENIED = {"decision": {"denied": {"rejection": "No"}}}
+ANSWERS = {
+    "item/tool/call": ("DynamicToolCallResponse.json", {
+        "contentItems": [{"type": "inputText", "text": "Done"}, {"type": "inputImage", "imageUrl": "data:image/jpeg;base64,"}],
+        "success": True,
+    }),
+    "item/commandExecution/requestApproval": ("CommandExecutionRequestApprovalResponse.json", {"decision": "decline"}),
+    "item/fileChange/requestApproval": ("FileChangeRequestApprovalResponse.json", {"decision": "decline"}),
+    "execCommandApproval": ("ExecCommandApprovalResponse.json", DENIED),
+    "applyPatchApproval": ("ApplyPatchApprovalResponse.json", DENIED),
+    "item/permissions/requestApproval": ("PermissionsRequestApprovalResponse.json", {"permissions": {}, "scope": "turn"}),
+    "mcpServer/elicitation/request": ("McpServerElicitationRequestResponse.json", {"action": "decline"}),
+    "item/tool/requestUserInput": ("ToolRequestUserInputResponse.json", {"answers": {}}),
+}
+
+# What it reads: a.b is a field, a[] each item, a<x> the case of a union whose type is x, and a=x a
+# value it looks for. Keys it only falls back to when one of these is missing are left out.
+SERVER_NOTIFICATIONS = {
+    "turn/started": "threadId turn.id",
+    "item/started": "threadId item<dynamicToolCall>.id item<dynamicToolCall>.tool item<reasoning>.id",
+    "item/agentMessage/delta": "threadId itemId delta",
+    "item/reasoning/summaryTextDelta": "threadId itemId delta",
+    "item/reasoning/textDelta": "threadId itemId delta",
+    "item/reasoning/summaryPartAdded": "threadId summaryIndex",
+    "error": "threadId willRetry error.message",
+    "thread/tokenUsage/updated": "threadId tokenUsage.last.inputTokens tokenUsage.last.outputTokens "
+        "tokenUsage.last.cachedInputTokens tokenUsage.last.totalTokens tokenUsage.modelContextWindow",
+    "turn/completed": "threadId turn.id turn.status=failed turn.error.message",
+}
+SERVER_REQUESTS = {"item/tool/call": "threadId callId tool arguments"}
+RESPONSES = {
+    "account/read": ("v2/GetAccountResponse.json", "requiresOpenaiAuth account.type=chatgpt account.type=apiKey"),
+    "model/list": ("v2/ModelListResponse.json", "nextCursor data[].id data[].defaultReasoningEffort "
+        "data[].supportedReasoningEfforts[].reasoningEffort data[].serviceTiers[].id data[].serviceTiers[].name data[].additionalSpeedTiers[]"),
+    "thread/start": ("v2/ThreadStartResponse.json", "thread.id model reasoningEffort"),
+    "turn/start": ("v2/TurnStartResponse.json", "turn.id"),
+}
+
+STEP = re.compile(r"(\w+)(?:<(\w+)>)?(\[\])?")
+JSON_TYPES = {dict: "object", list: "array", str: "string", bool: "boolean"}
+
+
+def listed(value):
+    return value if isinstance(value, list) else [value]
+
+
+def values(node):
+    """The only values a node allows, or None when it does not say."""
+    return [node["const"]] if "const" in node else node.get("enum")
+
+
+def alternatives(doc, node):
+    """The plain schemas a node stands for, with its references and unions followed."""
+    if node is True:
+        return [{}]
+    if "$ref" in node:
+        return alternatives(doc, doc["definitions"][node["$ref"].split("/")[-1]])
+    members = [member for union in ("anyOf", "oneOf", "allOf") for member in node.get(union, [])]
+    found = [plain for member in members for plain in alternatives(doc, member)]
+    return found if members and "properties" not in node else found + [node]
+
+
+def refusal(doc, node, value, path):
+    """Why a schema does not take a value Tango sends, or None. A field it does not name is refused."""
+    if node is False:
+        return f"{path} is gone"
+    cases = alternatives(doc, node)
+    if isinstance(value, dict) and "type" in value:
+        same = [plain for plain in cases if value["type"] in (values(plain.get("properties", {}).get("type", {})) or [])]
+        cases = same or cases
+    reasons = []
+    for plain in cases:
+        reason = plain_refusal(doc, plain, value, path)
+        if reason is None:
+            return None
+        reasons.append(reason)
+    # The case that matched furthest says most: its reason names the deepest field.
+    return max(reasons, key=lambda reason: reason.split(" ")[0].count("."))
+
+
+def plain_refusal(doc, node, value, path):
+    allowed = values(node)
+    if allowed is not None and value not in allowed:
+        return f"{path} no longer takes {value!r}"
+    if "type" in node and JSON_TYPES[type(value)] not in listed(node["type"]):
+        return f"{path} no longer takes a value of type {JSON_TYPES[type(value)]}"
+    if isinstance(value, dict):
+        missing = [name for name in node.get("required", []) if name not in value]
+        if missing:
+            return f"{path}.{missing[0]} is now required"
+        others = node.get("additionalProperties", "properties" not in node)
+        fields = [(node.get("properties", {}).get(name, others), item, f"{path}.{name}") for name, item in value.items()]
+    elif isinstance(value, list):
+        fields = [(node.get("items", True), item, f"{path}[]") for item in value]
+    else:
+        fields = []
+    return next(filter(None, (refusal(doc, *field) for field in fields)), None)
+
+
+def types_read(doc, node, path):
+    """The types a field Tango reads can have, with "optional" when it can be left out; none when it is gone."""
+    path, _, wanted = path.partition("=")
+    nodes, optional = alternatives(doc, node), set()
+    for step in path.split("."):
+        name, case, each = STEP.fullmatch(step).groups()
+        holders = [plain for plain in nodes if name in plain.get("properties", {})]
+        if len(holders) < len(nodes) or any(name not in plain.get("required", []) for plain in holders):
+            optional = {"optional"}
+        nodes = [plain for holder in holders for plain in alternatives(doc, holder["properties"][name])]
+        if case:
+            nodes = [plain for plain in nodes if case in (values(plain.get("properties", {}).get("type", {})) or [])]
+        if each:
+            if any(listed(plain.get("type")) != ["array"] for plain in nodes):
+                optional = {"optional"}
+            nodes = [item for plain in nodes if "items" in plain for item in alternatives(doc, plain["items"])]
+    if wanted:
+        nodes = [plain for plain in nodes if wanted in (values(plain) or [])]
+    return {kind for plain in nodes for kind in listed(plain.get("type", "any"))} | optional if nodes else set()
+
+
+def inspect(schema_dir):
+    """The projection of a schema, and what in it Tango could not work with."""
+    problems = []
+
+    def load(name):
+        with open(os.path.join(schema_dir, name)) as file:
+            return json.load(file)
+
+    def methods(name):
+        doc = load(name)
+        return doc, {method: entry for entry in doc["oneOf"] for method in values(entry["properties"]["method"])}
+
+    def read(label, doc, node, paths):
+        found = {path: types_read(doc, node, path) for path in paths.split()}
+        problems.extend(f"{label}: {path} is gone" for path, types in found.items() if not types)
+        return {path: "|".join(sorted(types)) for path, types in found.items()}
+
+    for name, sent in (("ClientRequest.json", CLIENT_REQUESTS), ("ClientNotification.json", CLIENT_NOTIFICATIONS)):
+        doc, entries = methods(name)
+        for method, sample in sent.items():
+            if method not in entries:
+                problems.append(f"{method}: the method is gone")
+                continue
+            params = entries[method]["properties"].get("params", not sample)
+            full = {key.rstrip("?"): value for key, value in sample.items()}
+            least = {key: value for key, value in sample.items() if not key.endswith("?")}
+            reason = refusal(doc, params, full, "params") or refusal(doc, params, least, "params")
+            if reason:
+                problems.append(f"{method}: {reason}")
+
+    received = {}
+    server_requests, asked = methods("ServerRequest.json")
+    notifications, notified = methods("ServerNotification.json")
+    for doc, entries, reads in ((notifications, notified, SERVER_NOTIFICATIONS), (server_requests, asked, SERVER_REQUESTS)):
+        for method, paths in reads.items():
+            if method in entries:
+                received[method] = read(method, doc, entries[method]["properties"].get("params", {}), paths)
+            else:
+                problems.append(f"{method}: the method is gone")
+    for method, (name, answer) in ANSWERS.items():
+        if method not in asked and method not in SERVER_REQUESTS:
+            problems.append(f"{method}: the method is gone")
+        elif method in asked:
+            doc = load(name)
+            reason = refusal(doc, doc, answer, "answer")
+            if reason:
+                problems.append(f"{method}: {reason}")
+    responses = {}
+    for method, (name, paths) in RESPONSES.items():
+        doc = load(name)
+        responses[method] = read(f"{method} response", doc, doc, paths)
+    return {"allServerRequestMethods": sorted(asked), "received": received, "responses": responses}, problems
+
+
+def drift(baseline, current):
+    """What changed since the baseline. Fewer types than before is safe to read; more is not."""
+    before, now = set(baseline["allServerRequestMethods"]), set(current["allServerRequestMethods"])
+    changes = [f"allServerRequestMethods: {method} was added" for method in sorted(now - before)]
+    changes += [f"allServerRequestMethods: {method} was removed" for method in sorted(before - now)]
+    for section in ("received", "responses"):
+        for method, fields in current[section].items():
+            for path, types in fields.items():
+                old = baseline[section].get(method, {}).get(path)
+                if old is None:
+                    changes.append(f"{method}: {path} is not in the baseline; run --write-projection")
+                    continue
+                new = set(types.split("|")) - set(old.split("|"))
+                if types and new and not ("any" in old.split("|") and "optional" not in new):
+                    changes.append(f"{method}: {path} was {old}, is now {types}")
+    return changes
+
+
+def write_fixture(schema_dir, change):
+    """Writes a small made-up schema with all that Tango uses, and one change made to it."""
+    def schema_of(value):
+        node = {"type": JSON_TYPES[type(value)]}
+        if isinstance(value, dict) and value:
+            node["properties"] = {key.rstrip("?"): schema_of(item) for key, item in value.items()}
+            node["required"] = [key for key in value if not key.endswith("?")]
+        elif isinstance(value, list):
+            node["items"] = {"oneOf": [schema_of(item) for item in value]}
+        return node
+
+    def schema_read(paths):
+        root = {"type": "object", "properties": {}, "required": []}
+        for path in paths.split():
+            path, _, wanted = path.partition("=")
+            node = root
+            for step in path.split("."):
+                name, case, each = STEP.fullmatch(step).groups()
+                node.setdefault("type", "object")
+                if name not in node.setdefault("properties", {}):
+                    node["properties"][name] = {}
+                    node.setdefault("required", []).append(name)
+                node = node["properties"][name]
+                if case:
+                    cases = node.setdefault("oneOf", [])
+                    tagged = next((one for one in cases if one["properties"]["type"]["enum"] == [case]), None)
+                    if tagged is None:
+                        tagged = {"type": "object", "properties": {"type": {"type": "string", "enum": [case]}}, "required": ["type"]}
+                        cases.append(tagged)
+                    node = tagged
+                if each:
+                    node["type"] = "array"
+                    node = node.setdefault("items", {})
+            node["type"] = "string"
+            if wanted:
+                node.setdefault("enum", []).append(wanted)
+        return root
+
+    def envelope(payloads):
+        names = {method: re.sub(r"\W", "_", method) for method in payloads}
+        return {
+            "definitions": {names[method]: params for method, params in payloads.items()},
+            "oneOf": [{"properties": {"method": {"enum": [method]}, "params": {"$ref": f"#/definitions/{name}"}}} for method, name in names.items()],
+        }
+
+    requests = {method: schema_of(sample) for method, sample in CLIENT_REQUESTS.items()}
+    notifications = {method: schema_read(paths) for method, paths in SERVER_NOTIFICATIONS.items()}
+    asked = {method: schema_read(SERVER_REQUESTS.get(method, "")) for method in ANSWERS}
+    usage = notifications["thread/tokenUsage/updated"]["properties"]["tokenUsage"]["properties"]["last"]
+    if change == "remove-method":
+        del notifications["thread/tokenUsage/updated"]
+    elif change == "remove-field":
+        del usage["properties"]["totalTokens"]
+    elif change == "change-type":
+        usage["properties"]["totalTokens"]["type"] = "object"
+    elif change == "remove-sent-field":
+        del requests["thread/start"]["properties"]["dynamicTools"]
+        requests["thread/start"]["required"].remove("dynamicTools")
+    elif change == "require-param":
+        requests["turn/start"]["required"].append("region")
+    elif change == "add-server-request":
+        asked["item/new/request"] = {"type": "object"}
+    elif change == "add-optional-field":
+        for node in (usage, requests["turn/start"], asked["item/tool/call"]):
+            node["properties"]["unrelated"] = {"type": ["string", "null"]}
+    elif change != "none":
+        sys.exit(f"Unknown fixture change: {change}")
+
+    files = {
+        "ClientRequest.json": envelope(requests),
+        "ClientNotification.json": envelope({method: {} for method in CLIENT_NOTIFICATIONS}),
+        "ServerNotification.json": envelope(notifications),
+        "ServerRequest.json": envelope(asked),
+    }
+    files.update({name: schema_of(answer) for name, answer in ANSWERS.values()})
+    files.update({name: schema_read(paths) for name, paths in RESPONSES.values()})
+    os.makedirs(os.path.join(schema_dir, "v2"))
+    for name, doc in files.items():
+        with open(os.path.join(schema_dir, name), "w") as file:
+            json.dump(doc, file)
+
+
+mode, schema_dir = sys.argv[1:3]
+if mode == "fixture":
+    write_fixture(schema_dir, sys.argv[3])
+    sys.exit()
+
+projection_path, version = sys.argv[3:]
 try:
-    subprocess.run(
-        ["codex", "app-server", "generate-json-schema", "--experimental", "--out", sys.argv[1]],
-        stdout=subprocess.DEVNULL,
-        timeout=30,
-        check=True,
-    )
-except subprocess.TimeoutExpired:
-    print("Error: codex app-server generate-json-schema timed out after 30s.", file=sys.stderr)
+    current, problems = inspect(schema_dir)
+    if mode == "check":
+        with open(projection_path) as file:
+            baseline = json.load(file)
+        problems += drift(baseline, current)
+except FileNotFoundError as error:
+    sys.exit(f"Error: {error.filename} is missing.")
+if problems:
+    print("Codex schema drift:", *problems, sep="\n  ", file=sys.stderr)
     sys.exit(1)
-except subprocess.CalledProcessError as exc:
-    print(
-        f"Error: codex app-server generate-json-schema --experimental failed (exit {exc.returncode}; upgrade codex or pass --codex-schema).",
-        file=sys.stderr,
-    )
-    sys.exit(1)
+if mode == "write":
+    with open(projection_path, "w") as file:
+        json.dump({"codexVersion": version, **current}, file, indent=2, sort_keys=True)
+        file.write("\n")
+    print(f"Wrote {projection_path} from {version}")
+else:
+    print(f"Codex schema: OK ({version}, against the baseline from {baseline['codexVersion']})")
 PY
-    then
+}
+
+# Runs this script on a made-up schema with one change, and wants it to pass, or to fail naming `expected`.
+expect() {
+    local change="$1" expected="$2" status=0
+    schema_tool fixture "$TMP/$change" "$change"
+    "$0" --codex-schema "$TMP/$change" --projection "$TMP/baseline.json" >"$TMP/output" 2>&1 || status=$?
+    if { [ "$expected" = pass ] && [ "$status" -eq 0 ]; } ||
+        { [ "$expected" != pass ] && [ "$status" -eq 1 ] && grep -qF "$expected" "$TMP/output"; }; then
+        echo "ok: $change (exit $status)"
+    else
+        echo "FAILED: $change (exit $status, expected: $expected)" >&2
+        cat "$TMP/output" >&2
         exit 1
     fi
-    CODEX_SCHEMA_DIR="$TMP_SCHEMA"
-fi
-
-if [ -n "$CODEX_SCHEMA_DIR" ]; then
-    CODEX_VER="$(codex --version 2>/dev/null || echo 'unknown')"
-    MODE="check"
-    [ "$WRITE_PROJECTION" -eq 1 ] && MODE="write"
-    if ! python3 - "$CODEX_SCHEMA_DIR" "$CODEX_VER" "$PROJECTION" "$MODE" <<'PY'
-import difflib, json, os, sys
-
-schema_dir, codex_ver, proj_path, mode = sys.argv[1:5]
-
-required_files = [
-    "ClientRequest.json",
-    "ServerNotification.json",
-    "ServerRequest.json",
-    "v2/GetAccountResponse.json",
-    "v2/ModelListResponse.json",
-    "v2/ThreadStartResponse.json",
-    "v2/TurnStartResponse.json",
-]
-for rel in required_files:
-    p = os.path.join(schema_dir, rel)
-    if not os.path.exists(p):
-        print(f"Missing required Codex schema file: {p}", file=sys.stderr)
-        sys.exit(1)
-
-def load(rel):
-    return json.load(open(os.path.join(schema_dir, rel)))
-
-def resolve_ref(doc, obj):
-    seen = set()
-    while isinstance(obj, dict) and "$ref" in obj:
-        ref = obj["$ref"]
-        if ref in seen or not ref.startswith("#/definitions/"):
-            break
-        seen.add(ref)
-        obj = doc.get("definitions", {}).get(ref.split("#/definitions/", 1)[1], {})
-    return obj
-
-def method_map(doc):
-    out = {}
-    for entry in doc.get("oneOf", []):
-        m = entry.get("properties", {}).get("method", {}).get("enum", [])
-        if len(m) == 1:
-            out[m[0]] = entry
-    return out
-
-def params_keys(doc, entry):
-    p = resolve_ref(doc, entry.get("properties", {}).get("params", {}))
-    keys = set(p.get("properties", {}).keys())
-    for union_key in ("oneOf", "anyOf", "allOf"):
-        for sub in p.get(union_key, []):
-            sub_resolved = resolve_ref(doc, sub)
-            keys.update(sub_resolved.get("properties", {}).keys())
-    return sorted(keys)
-
-cr = load("ClientRequest.json")
-sn = load("ServerNotification.json")
-sr = load("ServerRequest.json")
-cr_m, sn_m, sr_m = method_map(cr), method_map(sn), method_map(sr)
-
-wanted_requests = [
-    "initialize", "account/read", "model/list", "thread/start",
-    "turn/start", "turn/steer", "turn/interrupt",
-]
-wanted_notifications = [
-    "turn/started", "item/started",
-    "item/agentMessage/delta", "item/reasoning/summaryTextDelta",
-    "item/reasoning/summaryPartAdded", "item/reasoning/textDelta",
-    "error", "turn/completed",
-]
-wanted_server_requests = [
-    "item/tool/call", "item/commandExecution/requestApproval",
-    "item/fileChange/requestApproval", "item/permissions/requestApproval",
-    "applyPatchApproval", "execCommandApproval",
-    "mcpServer/elicitation/request", "item/tool/requestUserInput",
-]
-resp_files = {
-    "account/read": "v2/GetAccountResponse.json",
-    "model/list": "v2/ModelListResponse.json",
-    "thread/start": "v2/ThreadStartResponse.json",
-    "turn/start": "v2/TurnStartResponse.json",
 }
 
-model_list = load(resp_files["model/list"])
-acct_resp = load(resp_files["account/read"])
+if [ "$SELF_TEST" -eq 1 ]; then
+    schema_tool fixture "$TMP/baseline" none
+    "$0" --codex-schema "$TMP/baseline" --projection "$TMP/baseline.json" --write-projection >/dev/null
+    expect none pass
+    expect remove-method "thread/tokenUsage/updated: the method is gone"
+    expect remove-field "thread/tokenUsage/updated: tokenUsage.last.totalTokens is gone"
+    expect change-type "tokenUsage.last.totalTokens was string, is now object"
+    expect remove-sent-field "thread/start: params.dynamicTools is gone"
+    expect require-param "turn/start: params.region is now required"
+    expect add-server-request "allServerRequestMethods: item/new/request was added"
+    expect add-optional-field pass
+    echo "Self-test: OK"
+    exit 0
+fi
 
-def build_projection(version_label):
-    return {
-        "codexVersion": version_label,
-        "clientRequests": {m: params_keys(cr, cr_m[m]) if m in cr_m else None for m in wanted_requests},
-        "serverNotifications": {m: params_keys(sn, sn_m[m]) if m in sn_m else None for m in wanted_notifications},
-        "serverRequests": {m: params_keys(sr, sr_m[m]) if m in sr_m else None for m in wanted_server_requests},
-        "allServerRequestMethods": sorted(sr_m.keys()),
-        "responses": {k: sorted(load(v).get("properties", {}).keys()) for k, v in resp_files.items()},
-        "modelObjectKeys": sorted(model_list.get("definitions", {}).get("Model", {}).get("properties", {}).keys()),
-        "turnObjectKeys": sorted(load(resp_files["turn/start"]).get("definitions", {}).get("Turn", {}).get("properties", {}).keys()),
-        "accountObjectCases": sorted(
-            sub.get("title", sub.get("type", "")) + ":" + ",".join(sorted(sub.get("properties", {}).keys()))
-            for sub in acct_resp.get("definitions", {}).get("Account", {}).get("oneOf", acct_resp.get("definitions", {}).get("Account", {}).get("anyOf", []))
-            if isinstance(sub, dict)
-        ),
-    }
-
-if mode == "write":
-    projection = build_projection(codex_ver)
-    with open(proj_path, "w") as f:
-        json.dump(projection, f, indent=2, sort_keys=True)
-        f.write("\n")
-    print(f"\nWrote {proj_path} from {codex_ver}")
-else:
-    if not os.path.exists(proj_path):
-        print(f"Missing baseline projection: {proj_path}", file=sys.stderr)
-        sys.exit(1)
-    baseline = json.load(open(proj_path))
-    current = build_projection(baseline.get("codexVersion", codex_ver))
-    if baseline != current:
-        a = json.dumps(baseline, indent=2, sort_keys=True).splitlines()
-        b = json.dumps(current, indent=2, sort_keys=True).splitlines()
-        print("\nCodex schema projection drift detected:", file=sys.stderr)
-        for line in difflib.unified_diff(a, b, fromfile="baseline", tofile="current", lineterm=""):
-            print(line, file=sys.stderr)
-        sys.exit(1)
-    print(f"\nCodex schema projection: OK ({codex_ver}; projection unchanged since {baseline.get('codexVersion', 'unknown')} in {os.path.basename(proj_path)})")
-PY
-    then
-        STATUS=1
-    fi
-elif [ "$WRITE_PROJECTION" -eq 1 ]; then
-    echo "Error: cannot write projection because codex CLI is not installed and no --codex-schema was supplied." >&2
+if [ -n "$SCHEMA_DIR" ]; then
+    schema_tool "$MODE" "$SCHEMA_DIR" "$PROJECTION" "supplied schema"
+elif command -v codex >/dev/null 2>&1; then
+    VERSION="$(codex_within_30s --version)"
+    print_versions "$VERSION"
+    # --experimental includes dynamicTools, which Tango's tools are given as.
+    codex_within_30s app-server generate-json-schema --experimental --out "$TMP/schema" >/dev/null
+    schema_tool "$MODE" "$TMP/schema" "$PROJECTION" "$VERSION"
+elif [ "$MODE" = write ]; then
+    echo "Error: --write-projection needs the codex CLI or --codex-schema." >&2
     exit 1
 else
-    echo ""
-    echo "Codex schema projection: skipped (codex CLI not installed and no --codex-schema given)"
+    print_versions "not installed"
+    echo "Codex schema: skipped, nothing was checked (codex is not installed and no --codex-schema was given)"
 fi
-
-# 3. Shipped model catalog extraction & optional live /models check
-if [ "$CHECK_MODELS" -eq 1 ] || [ "$DUMP_MODELS" -eq 1 ]; then
-    if ! python3 - "$ROOT" "$CHECK_MODELS" "$DUMP_MODELS" <<'PY'
-import json, os, re, sys, urllib.parse, urllib.request
-
-root = sys.argv[1]
-check_live = sys.argv[2] == "1"
-dump_only = sys.argv[3] == "1"
-
-ai_text = open(os.path.join(root, "Sources/PaperEngine/AI.swift")).read()
-prov_text = open(os.path.join(root, "Sources/PaperEditor/AssistantProvider.swift")).read()
-
-# Resolve string constants (e.g. claudeOpus = "claude-opus-5-5") before parsing array expressions.
-consts = {
-    name: val
-    for name, val in re.findall(r'\bstatic\s+let\s+(\w+)\s*=\s*"([^"]+)"', ai_text + "\n" + prov_text)
-}
-
-def strip_line_comments(text):
-    out, i, n = [], 0, len(text)
-    in_str = False
-    while i < n:
-        ch = text[i]
-        if in_str:
-            out.append(ch)
-            if ch == "\\" and i + 1 < n:
-                out.append(text[i + 1])
-                i += 2
-                continue
-            if ch == '"':
-                in_str = False
-            i += 1
-        elif ch == '"':
-            in_str = True
-            out.append(ch)
-            i += 1
-        elif ch == "/" and i + 1 < n and text[i + 1] == "/":
-            while i < n and text[i] != "\n":
-                i += 1
-        else:
-            out.append(ch)
-            i += 1
-    return "".join(out)
-
-def scan_balanced_array(text, var_name):
-    cleaned = strip_line_comments(text)
-    m = re.search(rf'\b{var_name}\b(?:\s*:\s*[^=\n]+)?\s*=\s*\[', cleaned)
-    if not m:
-        raise ValueError(f"Could not locate array declaration for {var_name}")
-    i, n = m.end(), len(cleaned)
-    depth, in_str = 1, False
-    start = i
-    while i < n and depth > 0:
-        ch = cleaned[i]
-        if in_str:
-            if ch == "\\" and i + 1 < n:
-                i += 2
-                continue
-            if ch == '"':
-                in_str = False
-        elif ch == '"':
-            in_str = True
-        elif ch == "[":
-            depth += 1
-        elif ch == "]":
-            depth -= 1
-            if depth == 0:
-                return cleaned[start:i]
-        i += 1
-    raise ValueError(f"Unterminated array literal for {var_name}")
-
-def split_top_level_commas(body):
-    parts, cur, depth, in_str = [], [], 0, False
-    i, n = 0, len(body)
-    while i < n:
-        ch = body[i]
-        if in_str:
-            cur.append(ch)
-            if ch == "\\" and i + 1 < n:
-                cur.append(body[i + 1])
-                i += 2
-                continue
-            if ch == '"':
-                in_str = False
-        elif ch == '"':
-            in_str = True
-            cur.append(ch)
-        elif ch in "([{":
-            depth += 1
-            cur.append(ch)
-        elif ch in ")]}":
-            depth = max(0, depth - 1)
-            cur.append(ch)
-        elif ch == "," and depth == 0:
-            parts.append("".join(cur))
-            cur = []
-        else:
-            cur.append(ch)
-        i += 1
-    if cur:
-        parts.append("".join(cur))
-    return parts
-
-def resolve_array(text, var_name):
-    body = scan_balanced_array(text, var_name)
-    out = []
-    for raw in split_top_level_commas(body):
-        tok = raw.strip()
-        if not tok:
-            continue
-        lit = re.match(r'^"([^"]+)"$', tok)
-        if lit:
-            out.append(lit.group(1))
-            continue
-        if re.match(r'^(?:\w+\.)?\w+$', tok):
-            ident = tok.split(".")[-1]
-            if ident in consts:
-                out.append(consts[ident])
-                continue
-        raise ValueError(f"Unresolved array token in {var_name}: {tok!r}")
-    return out
-
-def dedup(items):
-    seen, out = set(), []
-    for item in items:
-        if item not in seen:
-            seen.add(item)
-            out.append(item)
-    return out
-
-try:
-    m_fable = re.search(r'\bfable\s*=\s*Model\(\.claude,\s*"([^"]+)"\)', prov_text)
-    extra_claude = [consts["fable"]] if "fable" in consts else ([m_fable.group(1)] if m_fable else [])
-    anthropic_ids = dedup(resolve_array(ai_text, "claudeTextModels") + extra_claude)
-    openai_ids = dedup(resolve_array(ai_text, "openAITextModels"))
-    gemini_ids = dedup(resolve_array(prov_text, "gemini"))
-except ValueError as exc:
-    print(f"Error extracting shipped model IDs: {exc}", file=sys.stderr)
-    sys.exit(1)
-
-shipped_by_provider = [
-    ("OpenAI", os.environ.get("OPENAI_API_KEY"), "https://api.openai.com/v1/models", lambda k: {"Authorization": f"Bearer {k}"}, openai_ids),
-    ("Anthropic", os.environ.get("ANTHROPIC_API_KEY"), "https://api.anthropic.com/v1/models?limit=1000", lambda k: {"x-api-key": k, "anthropic-version": "2023-06-01"}, anthropic_ids),
-    ("Gemini", os.environ.get("GEMINI_API_KEY"), "https://generativelanguage.googleapis.com/v1beta/openai/models", lambda k: {"Authorization": f"Bearer {k}"}, gemini_ids),
-]
-
-for label, _, _, _, ids in shipped_by_provider:
-    if not ids:
-        print(f"Error: extracted 0 shipped model IDs for {label}", file=sys.stderr)
-        sys.exit(1)
-
-if dump_only:
-    print("\nExtracted shipped model IDs:")
-    for label, _, _, _, ids in shipped_by_provider:
-        print(f"  {label}: {ids}")
-
-if not check_live:
-    sys.exit(0)
-
-def with_query_param(url, key, value):
-    parts = urllib.parse.urlsplit(url)
-    params = [(k, v) for k, v in urllib.parse.parse_qsl(parts.query, keep_blank_values=True) if k != key]
-    params.append((key, value))
-    return urllib.parse.urlunsplit((parts.scheme, parts.netloc, parts.path, urllib.parse.urlencode(params), parts.fragment))
-
-def fetch_ids(url, headers=None, field="data", max_pages=20):
-    out = set()
-    next_url = url
-    seen_urls = set()
-    for _ in range(max_pages):
-        if not next_url or next_url in seen_urls:
-            break
-        seen_urls.add(next_url)
-        req = urllib.request.Request(next_url, headers=headers or {"User-Agent": "tango-drift-check"})
-        with urllib.request.urlopen(req, timeout=15) as resp:
-            payload = json.load(resp)
-        items = payload.get(field, [])
-        for item in items:
-            if isinstance(item, dict):
-                raw_id = item.get("id") or item.get("name") or ""
-                if raw_id:
-                    out.add(raw_id.removeprefix("models/"))
-        if payload.get("nextPageToken"):
-            next_url = with_query_param(url, "nextPageToken", payload["nextPageToken"])
-        elif payload.get("has_more") and items:
-            last_id = payload.get("last_id") or (items[-1].get("id") if isinstance(items[-1], dict) else None)
-            if not last_id:
-                break
-            next_url = with_query_param(url, "after_id", last_id)
-        else:
-            break
-    return out
-
-missing_any = False
-print("\nShipped model catalog check:")
-for label, key, url, mk_headers, shipped in shipped_by_provider:
-    if not key:
-        print(f"  {label}: skipped (API key env var unset)")
-        continue
-    try:
-        live = fetch_ids(url, mk_headers(key))
-        missing = [m for m in shipped if m not in live]
-        if missing:
-            print(f"  {label}: MISSING shipped IDs: {missing}", file=sys.stderr)
-            missing_any = True
-        else:
-            print(f"  {label}: OK ({len(shipped)} shipped IDs present)")
-    except Exception as exc:
-        print(f"  {label}: error checking catalog: {exc}", file=sys.stderr)
-        missing_any = True
-
-if missing_any:
-    sys.exit(1)
-PY
-    then
-        STATUS=1
-    fi
-fi
-
-exit "$STATUS"

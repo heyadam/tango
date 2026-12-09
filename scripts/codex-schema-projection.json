@@ -1,10 +1,4 @@
 {
-  "accountObjectCases": [
-    "AmazonBedrockAccount:type,usesCodexManagedCredentials",
-    "ApiKeyAccount:type",
-    "ChatgptAccount:email,planType,type,workspaceName",
-    "GcpAccount:type"
-  ],
   "allServerRequestMethods": [
     "account/chatgptAuthTokens/refresh",
     "applyPatchApproval",
@@ -17,290 +11,85 @@
     "item/tool/requestUserInput",
     "mcpServer/elicitation/request"
   ],
-  "clientRequests": {
-    "account/read": [
-      "refreshToken"
-    ],
-    "initialize": [
-      "capabilities",
-      "clientInfo"
-    ],
-    "model/list": [
-      "cursor",
-      "includeHidden",
-      "limit",
-      "modelProvider"
-    ],
-    "thread/start": [
-      "allowProviderModelFallback",
-      "approvalPolicy",
-      "approvalsReviewer",
-      "baseInstructions",
-      "config",
-      "cwd",
-      "daybreakEnabled",
-      "daybreakProgramPropagationEnrolled",
-      "developerInstructions",
-      "dynamicTools",
-      "environments",
-      "ephemeral",
-      "experimentalRawEvents",
-      "historyMode",
-      "mockExperimentalField",
-      "model",
-      "modelProvider",
-      "multiAgentMode",
-      "permissions",
-      "personality",
-      "projectId",
-      "runtimeWorkspaceRoots",
-      "sandbox",
-      "selectedCapabilityRoots",
-      "serviceName",
-      "serviceTier",
-      "sessionStartSource",
-      "threadSource"
-    ],
-    "turn/interrupt": [
-      "threadId",
-      "turnId"
-    ],
-    "turn/start": [
-      "additionalContext",
-      "approvalPolicy",
-      "approvalsReviewer",
-      "clientUserMessageId",
-      "collaborationMode",
-      "cwd",
-      "cyberAccessProgram",
-      "disabledPluginIds",
-      "effort",
-      "environments",
-      "input",
-      "model",
-      "multiAgentMode",
-      "outputSchema",
-      "parentTurnId",
-      "permissions",
-      "personality",
-      "responsesapiClientMetadata",
-      "responsesapiClientMetadataPatch",
-      "rootTurnId",
-      "runtimeWorkspaceRoots",
-      "sandboxPolicy",
-      "serviceTier",
-      "serviceTierForTurn",
-      "summary",
-      "threadId",
-      "toolOutput",
-      "turnTrigger"
-    ],
-    "turn/steer": [
-      "additionalContext",
-      "clientUserMessageId",
-      "expectedTurnId",
-      "input",
-      "responsesapiClientMetadata",
-      "responsesapiClientMetadataPatch",
-      "threadId"
-    ]
-  },
   "codexVersion": "codex-cli 0.174.0",
-  "modelObjectKeys": [
-    "additionalSpeedTiers",
-    "availabilityNux",
-    "availableAccessPrograms",
-    "defaultReasoningEffort",
-    "defaultServiceTier",
-    "description",
-    "displayName",
-    "hidden",
-    "id",
-    "inputModalities",
-    "isDefault",
-    "model",
-    "modelSpecialty",
-    "multiAgentVersion",
-    "serviceTiers",
-    "supportedReasoningEfforts",
-    "supportsPersonality",
-    "upgrade",
-    "upgradeInfo"
-  ],
+  "received": {
+    "error": {
+      "error.message": "string",
+      "threadId": "string",
+      "willRetry": "boolean"
+    },
+    "item/agentMessage/delta": {
+      "delta": "string",
+      "itemId": "string",
+      "threadId": "string"
+    },
+    "item/reasoning/summaryPartAdded": {
+      "summaryIndex": "integer",
+      "threadId": "string"
+    },
+    "item/reasoning/summaryTextDelta": {
+      "delta": "string",
+      "itemId": "string",
+      "threadId": "string"
+    },
+    "item/reasoning/textDelta": {
+      "delta": "string",
+      "itemId": "string",
+      "threadId": "string"
+    },
+    "item/started": {
+      "item<dynamicToolCall>.id": "string",
+      "item<dynamicToolCall>.tool": "string",
+      "item<reasoning>.id": "string",
+      "threadId": "string"
+    },
+    "item/tool/call": {
+      "arguments": "any",
+      "callId": "string",
+      "threadId": "string",
+      "tool": "string"
+    },
+    "thread/tokenUsage/updated": {
+      "threadId": "string",
+      "tokenUsage.last.cachedInputTokens": "integer",
+      "tokenUsage.last.inputTokens": "integer",
+      "tokenUsage.last.outputTokens": "integer",
+      "tokenUsage.last.totalTokens": "integer",
+      "tokenUsage.modelContextWindow": "integer|null|optional"
+    },
+    "turn/completed": {
+      "threadId": "string",
+      "turn.error.message": "optional|string",
+      "turn.id": "string",
+      "turn.status=failed": "string"
+    },
+    "turn/started": {
+      "threadId": "string",
+      "turn.id": "string"
+    }
+  },
   "responses": {
-    "account/read": [
-      "account",
-      "requiresOpenaiAuth",
-      "userId",
-      "workspaceRouting"
-    ],
-    "model/list": [
-      "data",
-      "nextCursor"
-    ],
-    "thread/start": [
-      "activePermissionProfile",
-      "approvalPolicy",
-      "approvalsReviewer",
-      "cwd",
-      "disabledPluginIds",
-      "instructionSources",
-      "model",
-      "modelProvider",
-      "multiAgentMode",
-      "reasoningEffort",
-      "runtimeWorkspaceRoots",
-      "sandbox",
-      "serviceTier",
-      "thread"
-    ],
-    "turn/start": [
-      "turn"
-    ]
-  },
-  "serverNotifications": {
-    "error": [
-      "error",
-      "threadId",
-      "turnId",
-      "willRetry"
-    ],
-    "item/agentMessage/delta": [
-      "delta",
-      "itemId",
-      "threadId",
-      "turnId"
-    ],
-    "item/reasoning/summaryPartAdded": [
-      "itemId",
-      "summaryIndex",
-      "threadId",
-      "turnId"
-    ],
-    "item/reasoning/summaryTextDelta": [
-      "delta",
-      "itemId",
-      "summaryIndex",
-      "threadId",
-      "turnId"
-    ],
-    "item/reasoning/textDelta": [
-      "contentIndex",
-      "delta",
-      "itemId",
-      "threadId",
-      "turnId"
-    ],
-    "item/started": [
-      "item",
-      "startedAtMs",
-      "threadId",
-      "turnId"
-    ],
-    "turn/completed": [
-      "threadId",
-      "turn"
-    ],
-    "turn/started": [
-      "threadId",
-      "turn"
-    ]
-  },
-  "serverRequests": {
-    "applyPatchApproval": [
-      "callId",
-      "conversationId",
-      "fileChanges",
-      "grantRoot",
-      "reason"
-    ],
-    "execCommandApproval": [
-      "approvalId",
-      "callId",
-      "command",
-      "conversationId",
-      "cwd",
-      "parsedCmd",
-      "reason"
-    ],
-    "item/commandExecution/requestApproval": [
-      "additionalPermissions",
-      "approvalId",
-      "availableDecisions",
-      "command",
-      "commandActions",
-      "cwd",
-      "environmentId",
-      "itemId",
-      "kind",
-      "networkApprovalContext",
-      "proposedExecpolicyAmendment",
-      "proposedNetworkPolicyAmendments",
-      "reason",
-      "startedAtMs",
-      "threadId",
-      "turnId"
-    ],
-    "item/fileChange/requestApproval": [
-      "grantRoot",
-      "itemId",
-      "reason",
-      "startedAtMs",
-      "threadId",
-      "turnId"
-    ],
-    "item/permissions/requestApproval": [
-      "cwd",
-      "environmentId",
-      "itemId",
-      "permissions",
-      "reason",
-      "startedAtMs",
-      "threadId",
-      "turnId"
-    ],
-    "item/tool/call": [
-      "arguments",
-      "callId",
-      "namespace",
-      "supportedResultFormat",
-      "threadId",
-      "tool",
-      "turnId"
-    ],
-    "item/tool/requestUserInput": [
-      "autoResolutionMs",
-      "isBlocking",
-      "itemId",
-      "questions",
-      "threadId",
-      "turnId"
-    ],
-    "mcpServer/elicitation/request": [
-      "_meta",
-      "challenge",
-      "description",
-      "elicitationId",
-      "environmentId",
-      "message",
-      "mode",
-      "requestedSchema",
-      "serverName",
-      "threadId",
-      "title",
-      "turnId",
-      "url"
-    ]
-  },
-  "turnObjectKeys": [
-    "completedAt",
-    "durationMs",
-    "error",
-    "id",
-    "items",
-    "itemsView",
-    "rootTurnId",
-    "startedAt",
-    "status"
-  ]
+    "account/read": {
+      "account.type=apiKey": "optional|string",
+      "account.type=chatgpt": "optional|string",
+      "requiresOpenaiAuth": "boolean"
+    },
+    "model/list": {
+      "data[].additionalSpeedTiers[]": "optional|string",
+      "data[].defaultReasoningEffort": "string",
+      "data[].id": "string",
+      "data[].serviceTiers[].id": "optional|string",
+      "data[].serviceTiers[].name": "optional|string",
+      "data[].supportedReasoningEfforts[].reasoningEffort": "string",
+      "nextCursor": "null|optional|string"
+    },
+    "thread/start": {
+      "model": "string",
+      "reasoningEffort": "null|optional|string",
+      "thread.id": "string"
+    },
+    "turn/start": {
+      "turn.id": "string"
+    }
+  }
 }
