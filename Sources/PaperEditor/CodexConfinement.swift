@@ -1,0 +1,215 @@
+import Foundation
+
+/// Launch arguments, MCP and approval confinement, catalog parsing, and payload helpers for `codex app-server`.
+enum CodexConfinement {
+    nonisolated static let listTimeout: TimeInterval = 15
+
+    /// Codex's built-in tools and background automation, turned off for `codex-cli 0.174.0`.
+    /// Removed keys like `skill_search` are omitted so `0.174.0` emits no deprecation warning.
+    static let featuresOff = [
+        "shell_tool", "unified_exec", "unified_exec_tty", "view_image", "image_generation",
+        "apps", "plugins", "remote_plugin", "plugin_sharing", "skill_mcp_dependency_install",
+        "multi_agent", "multi_agent_v2", "code_mode_host", "guardian_approval",
+        "browser_use", "browser_use_external", "browser_use_full_cdp_access", "browser_annotation_api",
+        "computer_use", "in_app_browser", "in_app_local_automation",
+        "daemon_auto_start", "daemon_updates",
+        "memories", "goals", "sleep_tool", "tool_suggest", "hooks",
+    ]
+
+    static func arguments(turningOff servers: [String] = []) -> [String] {
+        let settings = [#"web_search="disabled""#, "thread_unload_delay_secs=0"]
+            + featuresOff.map { "features.\($0)=false" } + servers
+        return settings.flatMap { ["-c", $0] } + ["app-server", "--listen", "stdio://"]
+    }
+
+    /// One inline `mcp_servers` table disabling every server `codex mcp list --json` names.
+    static func serverSettings(inList text: String) throws -> [String] {
+        guard let list = try? JSONSerialization.jsonObject(with: Data(text.utf8)) as? [Any] else {
+            throw AssistantSetupError(message: serversNotOff("`codex mcp list --json` printed a listing Tango could not read"))
+        }
+        var seen: Set<String> = [], entries: [String] = []
+        for item in list {
+            guard let server = item as? [String: Any], let name = server["name"] as? String else {
+                throw AssistantSetupError(message: serversNotOff("`codex mcp list --json` listed a server with no name"))
+            }
+            guard seen.insert(name).inserted else { continue }
+            let kind = (server["transport"] as? [String: Any])?["type"] as? String ?? "stdio"
+            let placeholder = kind == "stdio" ? #"command="false""# : #"url="http://127.0.0.1:9/""#
+            entries.append("\(tomlString(name))={enabled=false,\(placeholder)}")
+        }
+        return entries.isEmpty ? [] : ["mcp_servers={\(entries.joined(separator: ","))}"]
+    }
+
+    nonisolated static func serversNotOff(_ reason: String) -> String {
+        "Codex was not started: Tango could not turn off the MCP servers in your Codex settings for this chat (\(reason)). Run `codex mcp list` in Terminal to check them, then try again."
+    }
+
+    static func tomlString(_ text: String) -> String {
+        var quoted = "\""
+        for scalar in text.unicodeScalars {
+            switch scalar {
+            case "\"": quoted += "\\\""
+            case "\\": quoted += "\\\\"
+            case _ where scalar.value < 0x20 || scalar.value == 0x7F: quoted += String(format: "\\u%04X", scalar.value)
+            default: quoted.unicodeScalars.append(scalar)
+            }
+        }
+        return quoted + "\""
+    }
+
+    static func refusal(for method: String) -> [String: Any]? {
+        switch method {
+        case "item/commandExecution/requestApproval", "item/fileChange/requestApproval": return ["decision": "decline"]
+        case "execCommandApproval", "applyPatchApproval":
+            return ["decision": ["denied": ["rejection": "Tango does not allow this. Use Tango's tools."]]]
+        case "item/permissions/requestApproval": return ["permissions": [String: Any](), "scope": "turn"]
+        case "mcpServer/elicitation/request": return ["action": "decline"]
+        case "item/tool/requestUserInput": return ["answers": [String: Any]()]
+        default: return nil
+        }
+    }
+
+    static func accountProblem(_ answer: [String: Any]) -> String? {
+        guard let account = answer["account"] as? [String: Any] else {
+            return answer["requiresOpenaiAuth"] as? Bool == false ? otherProvider : "Codex is not signed in on this Mac."
+        }
+        switch account["type"] as? String {
+        case "chatgpt": return nil
+        case "apiKey":
+            return "Codex on this Mac is signed in with an API key, not a ChatGPT account. Run `codex logout` in Terminal, then send your message again to sign in with your ChatGPT account. To answer on a key instead, choose API Key for OpenAI in Settings (Command-comma)."
+        default: return otherProvider
+        }
+    }
+
+    private static let otherProvider = "Codex on this Mac is set to answer through another provider, not a ChatGPT account. Set it back to OpenAI in your Codex settings, or choose API Key for OpenAI in Settings (Command-comma)."
+
+    struct ModelEntry {
+        let id: String, efforts: [String], defaultEffort: String?, fastTier: String?, inputModalities: Set<String>?
+    }
+
+    static func modelEntry(_ model: [String: Any]) -> ModelEntry? {
+        guard model["hidden"] as? Bool != true, let id = model["id"] as? String ?? model["model"] as? String else { return nil }
+        let efforts = (model["supportedReasoningEfforts"] as? [[String: Any]] ?? []).compactMap { $0["reasoningEffort"] as? String }
+        return ModelEntry(
+            id: id, efforts: efforts, defaultEffort: model["defaultReasoningEffort"] as? String,
+            fastTier: fastTier(of: model), inputModalities: (model["inputModalities"] as? [String]).map(Set.init)
+        )
+    }
+
+    static func fastTier(of model: [String: Any]) -> String? {
+        let tiers = model["serviceTiers"] as? [[String: Any]] ?? []
+        if let tier = tiers.first(where: { ($0["name"] as? String)?.lowercased() == "fast" || $0["id"] as? String == "priority" }) {
+            return tier["id"] as? String
+        }
+        return (model["additionalSpeedTiers"] as? [String])?.contains("fast") == true ? "fast" : nil
+    }
+
+    static func userBlocks(for message: [String: Any], takesImages: Bool, folder: URL?, pictureCount: inout Int) -> [[String: Any]] {
+        var input: [[String: Any]] = [["type": "text", "text": message["text"] as? String ?? ""]]
+        for picture in message["images"] as? [[String: Any]] ?? [] {
+            guard let raw = picture["data"] as? String else { continue }
+            let label = (picture["label"] as? String).flatMap { $0.isEmpty ? nil : $0 }
+            guard takesImages else {
+                input.append(["type": "text", "text": "(A picture, \(label ?? "attached"), could not be shown to this model.)"])
+                continue
+            }
+            guard let data = Data(base64Encoded: raw), let folder else { continue }
+            if let label { input.append(["type": "text", "text": label]) }
+            pictureCount += 1
+            let kind = (picture["mediaType"] as? String ?? "image/jpeg").split(separator: "/").last.map(String.init) ?? "jpeg"
+            let file = folder.appendingPathComponent("picture-\(pictureCount).\(kind == "jpeg" ? "jpg" : kind)")
+            if (try? data.write(to: file)) != nil { input.append(["type": "localImage", "path": file.path]) }
+        }
+        return input
+    }
+
+    static func toolOutput(for message: [String: Any], takesImages: Bool) -> [String: Any] {
+        var items: [[String: Any]] = [["type": "inputText", "text": message["text"] as? String ?? ""]]
+        let images = message["images"] as? [String] ?? [], types = message["imageMediaTypes"] as? [String] ?? []
+        if takesImages {
+            for (i, data) in images.enumerated() {
+                items.append(["type": "inputImage", "imageUrl": "data:\(i < types.count ? types[i] : "image/jpeg");base64,\(data)"])
+            }
+        } else {
+            for _ in images { items.append(["type": "inputText", "text": "(A picture, attached, could not be shown to this model.)"]) }
+        }
+        return ["contentItems": items, "success": !(message["isError"] as? Bool ?? false)]
+    }
+
+    static func updateRateLimitReset(previous: Date?, from params: [String: Any]) -> Date? {
+        let snapshot = params["rateLimits"] as? [String: Any] ?? params
+        if let limitId = snapshot["limitId"] as? String, limitId != "codex" { return previous }
+        var exhausted: [Date] = [], sawWindow = false
+        for key in ["primary", "secondary"] {
+            guard let window = snapshot[key] as? [String: Any] else { continue }
+            sawWindow = true
+            let used = (window["usedPercent"] as? NSNumber)?.doubleValue
+            if (used == nil || used! >= 100), let date = parseResetDate(window["resetsAt"]) { exhausted.append(date) }
+        }
+        if let individual = snapshot["individualLimit"] as? [String: Any] {
+            sawWindow = true
+            let rem = (individual["remainingPercent"] as? NSNumber)?.doubleValue
+            if (rem == nil || rem! <= 0), let date = parseResetDate(individual["resetsAt"]) { exhausted.append(date) }
+        }
+        if let direct = parseResetDate(snapshot["resetsAt"]) { exhausted.append(direct) }
+        return exhausted.max() ?? (sawWindow ? nil : previous)
+    }
+
+    private static func parseResetDate(_ raw: Any?) -> Date? {
+        if let number = raw as? NSNumber, number.doubleValue > 0 {
+            let v = number.doubleValue
+            return Date(timeIntervalSince1970: v > 10_000_000_000 ? v / 1000 : v)
+        }
+        return (raw as? String).flatMap { ISO8601DateFormatter().date(from: $0) }
+    }
+
+    static func formatReset(_ date: Date, now: Date = Date(), timeZone: TimeZone = .current) -> String {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = timeZone
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = timeZone
+        formatter.dateFormat = calendar.isDate(date, inSameDayAs: now) ? "h:mm a" : "MMM d, h:mm a"
+        return formatter.string(from: date)
+    }
+
+    static func errorMessage(_ error: [String: Any]?, rateLimitReset: Date? = nil, now: Date = Date(), timeZone: TimeZone = .current) -> String? {
+        guard let error else { return nil }
+        let details = (error["additionalDetails"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let rawMessage = error["message"] as? String
+        let trimmedMessage = rawMessage?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let chosen = (details?.isEmpty == false ? details : nil) ?? (trimmedMessage?.isEmpty == false ? rawMessage : nil)
+        let combined = [error["code"] as? String ?? "", details ?? "", rawMessage ?? ""].joined(separator: " ")
+        if combined.contains("invalid_encrypted_content") {
+            return "Codex could not verify this session's encrypted conversation history. Start a new chat or send your message again."
+        }
+        let numericCode = (error["code"] as? NSNumber)?.intValue
+        if (numericCode == nil || numericCode == -32600), combined.contains("already has an active writer") {
+            return "This conversation is open in another Codex client. Quit that client, then send your message again."
+        }
+        guard var result = chosen else { return nil }
+        if let reset = rateLimitReset, isUsageLimitError(error, text: combined),
+           !result.localizedCaseInsensitiveContains("try again at"), !result.localizedCaseInsensitiveContains("resets at") {
+            result += "\(result.hasSuffix(".") ? "" : ".") Resets at \(formatReset(reset, now: now, timeZone: timeZone))."
+        }
+        return result
+    }
+
+    static func rpcErrorMessage(_ error: Error, rateLimitReset: Date? = nil) -> String {
+        guard let rpc = error as? JSONRPCError else { return error.localizedDescription }
+        return errorMessage(["code": rpc.code, "message": rpc.message], rateLimitReset: rateLimitReset) ?? rpc.message
+    }
+
+    private static func isUsageLimitError(_ error: [String: Any], text: String) -> Bool {
+        let info = error["codexErrorInfo"]
+        if info as? String == "usageLimitExceeded" { return true }
+        if ((info as? [String: Any])?["httpConnectionFailed"] as? [String: Any])?["httpStatusCode"] as? Int == 429 { return true }
+        let lower = text.lowercased()
+        return ["usage limit", "rate limit", "too many requests", "quota exceeded"].contains { lower.contains($0) }
+    }
+
+    static func plain(_ text: String) -> String {
+        text.replacingOccurrences(of: "\u{1B}\\[[0-9;]*[A-Za-z]", with: "", options: .regularExpression)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+}
