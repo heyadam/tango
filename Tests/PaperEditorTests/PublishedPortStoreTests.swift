@@ -285,6 +285,46 @@ import PaperModel
         #expect(store.document.screen.flattened.contains { $0.name == "Deep" })
     }
 
+    @Test func extractingAComponentKeepsItsPublishedPatchDrivingAnOutsideView() throws {
+        let s = scene()
+        let store = s.store
+        var add: NodeID!
+        var published: String?
+        var sibling: LayerID!
+        s.step {
+            add = store.addPatch("add")
+            store.setLiteral(.number(0.375), node: add, port: "a")
+            published = store.publish(PortRef(node: add, port: "result"), output: true)
+            store.open(nil)
+            sibling = store.addView(.view, name: "Sibling")
+        }
+        let port = try #require(published)
+        let siblingPatch = try #require(store.viewNode(for: sibling)?.id)
+        let input = PortRef(node: siblingPatch, port: "opacity")
+        s.step { #expect(store.connect(from: PortRef(node: s.cardPatch, port: port), to: input)) }
+
+        func siblingOpacity() -> Double? {
+            let runtime = Runtime(document: store.runtimeDocument, registry: store.registry)
+            runtime.tick(dt: 1.0 / 60)
+            return runtime.resolved.find(sibling)?.opacity
+        }
+        try #require(siblingOpacity() == 0.375)
+
+        var component: ComponentID?
+        s.step {
+            store.selectedLayers = [s.card]
+            component = store.createComponentFromSelection()
+        }
+        let id = try #require(component)
+        #expect(store.document.components.first { $0.id == id }?.graph.node(add) != nil)
+        #expect(store.document.graph.node(add) == nil)
+        #expect(siblingOpacity() == 0.375)
+        s.undo.undo()
+        #expect(siblingOpacity() == 0.375)
+        s.undo.redo()
+        #expect(siblingOpacity() == 0.375)
+    }
+
     @Test func portsArePublishedInsideAComponentAndFromAnInstance() throws {
         let store = nested()
         #expect(edit(store, [

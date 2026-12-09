@@ -1639,13 +1639,22 @@ extension DocumentStore {
             return seen
         }
         inner.formUnion(reachable(from: inner, downstream: true).intersection(reachable(from: inner, downstream: false)))
+        // Published ports keep their inner patches with a moved view.
+        let namedVariables = ["broadcast", "receive"]
+        for view in graph.nodes where view.layerID.map(movedLayers.contains) == true {
+            for port in view.published ?? [] {
+                if let patch = graph.node(port.inner.node), !namedVariables.contains(patch.kind) {
+                    inner.insert(patch.id)
+                }
+            }
+        }
         var grew = true
         while grew {
             grew = false
             // A Broadcast or Receive talks to its other half by name, not by cable. Inside
             // the component the name would be private to it, so they stay outside.
             for node in graph.nodes
-            where !inner.contains(node.id) && node.layerID == nil && !["broadcast", "receive"].contains(node.kind) {
+            where !inner.contains(node.id) && node.layerID == nil && !namedVariables.contains(node.kind) {
                 let neighbors = graph.connections.compactMap { connection -> NodeID? in
                     if connection.from.node == node.id { return connection.to.node }
                     if connection.to.node == node.id { return connection.from.node }
