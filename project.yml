@@ -151,7 +151,7 @@ targets:
         CADisableMinimumFrameDurationOnPhone: true
         NSLocalNetworkUsageDescription: tango looks for your Mac nearby to play the prototypes you make on it.
         NSBonjourServices: [_tango._tcp]
-        NSCameraUsageDescription: tango uses the camera to scan the code your Mac shows, which pairs the two, and for prototypes you play that show the camera or take photos.
+        NSCameraUsageDescription: tango uses the camera to scan the code your Mac shows, which pairs the two, for prototypes you play that show the camera or take photos, and for a photo you send to tango on your Mac with a request.
         NSSpeechRecognitionUsageDescription: A prototype you are playing turns what you say into text, on this iPhone.
         # A .tango package, which the Mac app exports, opened from Files or AirDrop. The
         # type is imported (the Mac app owns it), so the player's rank is Default, and it is
