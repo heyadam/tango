@@ -44,6 +44,8 @@ public final class PlayerStore {
     public private(set) var notice: String?
     /// Macs found nearby with the link on.
     public private(set) var found: [LinkBrowser.Found] = []
+    /// Designing from the phone: the Mac's assistant, asked from here (experimental).
+    public let design = PlayerDesign()
 
     private let keys: any LinkKeyStore
     private let deviceName: String
@@ -51,6 +53,8 @@ public final class PlayerStore {
     /// as its geometry changes.
     public var screen: CGSize
     private let sendsRequests: Bool
+    /// Whether the Mac is told this app can design; off, it is an app from before it could.
+    private let advertisesDesign: Bool
     private var key: LinkKey?
     private var connection: LinkConnection?
     private var inbox = LinkInbox()
@@ -73,14 +77,21 @@ public final class PlayerStore {
     private var failures = 0
     private var greeted = false
 
-    public init(keys: any LinkKeyStore, deviceName: String, screen: CGSize, sendsRequests: Bool = true) {
+    public init(
+        keys: any LinkKeyStore, deviceName: String, screen: CGSize, sendsRequests: Bool = true, advertisesDesign: Bool = true
+    ) {
         self.keys = keys
         self.deviceName = deviceName
         self.screen = screen
         self.sendsRequests = sendsRequests
+        self.advertisesDesign = advertisesDesign
         key = keys.load()
         link = key == nil ? .unpaired : .searching
         browser.onChange = { [weak self] found in self?.foundChanged(found) }
+        design.transmit = { [weak self] frame in
+            guard let self, self.greeted, let connection = self.connection else { return false }
+            return connection.send(frame) == nil
+        }
     }
 
     isolated deinit {
@@ -176,12 +187,14 @@ public final class PlayerStore {
             case .ready:
                 self.link = .connected(name)
                 connection.send(.hello(.init(
-                    kinds: PrototypeHost.kinds, name: self.deviceName, width: self.screen.width, height: self.screen.height
+                    kinds: PrototypeHost.kinds, name: self.deviceName, width: self.screen.width, height: self.screen.height,
+                    features: self.advertisesDesign ? [LinkMessage.Feature.design] : nil
                 )))
             case .closed:
                 self.connection = nil
                 self.inbox = LinkInbox()
                 self.cancelPendingMotion()
+                self.design.disconnected()
                 self.link = self.key == nil ? .unpaired : .searching
                 self.failures = self.greeted ? 0 : self.failures + 1
                 if self.browserStale, self.searches { self.startBrowser() }
@@ -211,6 +224,7 @@ public final class PlayerStore {
         old?.close()
         inbox = LinkInbox()
         cancelPendingMotion()
+        design.disconnected()
     }
 
     // MARK: Messages
@@ -224,10 +238,18 @@ public final class PlayerStore {
                 if let tried { incompatible.insert(tried) }
                 return connection.close()
             }
+            // Only the first says what the Mac is. One said again (designing was turned on
+            // or off there) leaves a notice about something else, a prototype refused, alone.
+            if !greeted {
+                notice = hello.kinds == PrototypeHost.kinds
+                    ? nil : "tango on \(hello.name) is a different version from this app. Some things may not look right."
+            }
             greeted = true
             failures = 0
-            notice = hello.kinds == PrototypeHost.kinds
-                ? nil : "tango on \(hello.name) is a different version from this app. Some things may not look right."
+            // Said again by the Mac when designing is turned on or off there.
+            design.connected(
+                macOffers: advertisesDesign && hello.offers(LinkMessage.Feature.design), models: hello.models ?? [], model: hello.model
+            )
         case let .update(update):
             do {
                 let wanted = try inbox.receive(update, payload: frame.payload)
@@ -258,7 +280,11 @@ public final class PlayerStore {
             if live?.id == prototype { live = nil }
         case let .recenterMotion(prototype):
             if live?.id == prototype { live?.host.onRecenterMotion?() }
-        case .need, .applied, .refused, .status, .motion, .input:
+        case let .chat(chat):
+            design.received(chat)
+        case let .designAck(request, problem, prototype):
+            design.acked(request, problem: problem, prototype: prototype)
+        case .need, .applied, .refused, .status, .motion, .input, .design:
             // Only a phone says these.
             break
         }
@@ -294,8 +320,9 @@ public final class PlayerStore {
     /// When the tilt was last sent, so the Mac gets it at most thirty times a second.
     private var motionSent: TimeInterval = -.infinity
     /// Trailing motion reading held during a throttle window so the final angle is not lost.
-    private var pendingMotion: (prototype: String, angles: (pitch: Double, roll: Double, yaw: Double))?
+    private var pendingMotion: (prototype: String, angles: (pitch: Double, roll: Double, yaw: Double), now: TimeInterval)?
     private var motionFlushTask: Task<Void, Never>?
+    var motionSleep: @MainActor (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
     /// How often the tilt goes to the Mac: the 3D iPhone there springs between readings.
     static let motionInterval: TimeInterval = 1 / 30
 
@@ -310,8 +337,8 @@ public final class PlayerStore {
         guard let pending = pendingMotion else { return }
         pendingMotion = nil
         guard greeted, let connection, live?.id == pending.prototype else { return }
-        // Preserve the nominal 1/30 s schedule across consecutive samples and synthetic test timestamps.
-        motionSent = due
+        // Never move motionSent backwards past the latest queued sample's timestamp.
+        motionSent = max(due, pending.now)
         connection.send(.motion(.init(
             prototype: pending.prototype,
             angles: .init(pitch: pending.angles.pitch, roll: pending.angles.roll, yaw: pending.angles.yaw)
@@ -326,13 +353,14 @@ public final class PlayerStore {
         if let angles {
             let elapsed = now - motionSent
             guard elapsed >= Self.motionInterval else {
-                pendingMotion = (prototype, angles)
+                pendingMotion = (prototype, angles, now)
                 if motionFlushTask == nil {
                     let due = motionSent + Self.motionInterval
                     let delay = max(0, Self.motionInterval - elapsed)
                     motionFlushTask = Task { @MainActor [weak self] in
-                        try? await Task.sleep(for: .seconds(delay))
-                        guard !Task.isCancelled, let self else { return }
+                        guard let self else { return }
+                        try? await self.motionSleep(.seconds(delay))
+                        guard !Task.isCancelled else { return }
                         self.flushPendingMotion(due: due)
                     }
                 }

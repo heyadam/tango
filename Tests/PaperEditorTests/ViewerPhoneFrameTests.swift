@@ -591,6 +591,14 @@ import Testing
 
         NotificationCenter.default.post(name: UserDefaults.didChangeNotification, object: nil)
         #expect(changes == 2)
+
+        enabled = true
+        NotificationCenter.default.post(name: UserDefaults.didChangeNotification, object: nil)
+        #expect(changes == 3)
+
+        // Turning the 3D phone directly still delivers orbit angle updates while enabled is unchanged.
+        services.orbit = (15, 20, 5)
+        #expect(changes == 4)
         services.stop()
     }
 }

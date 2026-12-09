@@ -86,6 +86,12 @@ import PaperModel
         #expect(inputs.receive(input(.keyUp, text: "k0"), from: 0) == .keyUp("k0"))
         #expect(inputs.receive(input(.keyDown, text: "after"), from: 0) == .keyDown("after"))
 
+        // Disconnecting releases all 64 held keys and restores capacity for future presses.
+        let released = inputs.release(phone: 0)
+        #expect(released.count == PhoneInputs.maxHeldKeys)
+        #expect(released.allSatisfy { if case .keyUp = $0.event { true } else { false } })
+        #expect(inputs.receive(input(.keyDown, text: "reconnected"), from: 0) == .keyDown("reconnected"))
+
         // UTF-8 byte limits block single grapheme clusters inflated with combining marks.
         let combining = "a" + String(repeating: "\u{0301}", count: 64)
         #expect(combining.count == 1)
