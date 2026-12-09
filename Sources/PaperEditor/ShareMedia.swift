@@ -2,6 +2,7 @@ import AVFoundation
 import CryptoKit
 import Foundation
 import ImageIO
+import PaperModel
 import Synchronization
 import UniformTypeIdentifiers
 
@@ -14,7 +15,10 @@ import UniformTypeIdentifiers
 ///   TIFF, BMP…) become PNG when they have transparency and JPEG when they do not.
 /// - **Videos** are always made again as H.264 and AAC in an `.mp4`: a QuickTime movie or
 ///   HEVC does not play in every browser, and the engine scrubs a video by seeking, which
-///   is only quick with a key frame every half second and no reordered frames.
+///   is only quick with a key frame every half second and no reordered frames. The output
+///   is 8-bit BT.709: an HDR source (HLG, PQ) is tone mapped to standard range and a source
+///   with transparency loses it, each with a note. The movie's creation and modification
+///   times are zeroed, so the same clip always gives the same bytes.
 /// - **Sounds** in MP3, AAC/M4A, WAV, FLAC or Ogg are kept; CAF and AIFF become AAC in M4A.
 /// - **Fonts** and anything else are kept, with their type.
 ///
@@ -31,11 +35,15 @@ nonisolated enum ShareMedia {
         case other(type: String)
     }
 
-    /// An asset as it goes into a page.
+    /// An asset as it goes into a page, and what converting it lost, for the bundle's notes.
     struct Converted: Equatable, Sendable {
         var type: String
         var data: Data
+        var notes: [String] = []
     }
+
+    static let hdrNote = "HDR video is shown in standard range."
+    static let alphaNote = "Video transparency is not kept: transparent parts of a video show black."
 
     enum ConversionError: Error, LocalizedError {
         case unreadable(String)
@@ -131,8 +139,10 @@ nonisolated enum ShareMedia {
         if let done = made.withLock({ $0[key] }) { return done }
         let result: Converted
         switch kind {
-        case .video: result = Converted(type: "video/mp4", data: try await transcode(data, name: name, video: true))
-        case .sound: result = Converted(type: "audio/mp4", data: try await transcode(data, name: name, video: false))
+        case .video:
+            let made = try await transcode(data, name: name, video: true)
+            result = Converted(type: "video/mp4", data: made.data, notes: made.notes)
+        case .sound: result = Converted(type: "audio/mp4", data: try await transcode(data, name: name, video: false).data)
         default: result = try picture(data, name: name)
         }
         made.withLock { $0[key] = result }
@@ -162,11 +172,24 @@ nonisolated enum ShareMedia {
     /// Seconds between key frames: what a seek has to decode from at most.
     static let keyFrameInterval = 0.5
 
+    /// What `transcode` made, and what the source had that it could not keep.
+    struct Transcoded: Sendable {
+        var data: Data
+        var notes: [String]
+    }
+
+    /// BT.709, which every browser shows as standard-range video.
+    private static var standardColor: [String: Any] { [
+        AVVideoColorPrimariesKey: AVVideoColorPrimaries_ITU_R_709_2,
+        AVVideoTransferFunctionKey: AVVideoTransferFunction_ITU_R_709_2,
+        AVVideoYCbCrMatrixKey: AVVideoYCbCrMatrix_ITU_R_709_2,
+    ] }
+
     /// A movie made again as H.264 and AAC in an MP4 (`video`), or a sound as AAC in an M4A,
     /// through AVAssetReader and AVAssetWriter, which, unlike an export session, let the key
-    /// frames be chosen.
+    /// frames be chosen. Cancelling the task stops the reader and the writer.
     @concurrent
-    static func transcode(_ data: Data, name: String, video wantsVideo: Bool) async throws -> Data {
+    static func transcode(_ data: Data, name: String, video wantsVideo: Bool) async throws -> Transcoded {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("tango-share-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: folder) }
@@ -174,6 +197,7 @@ nonisolated enum ShareMedia {
         let input = folder.appendingPathComponent("source.\(ext)")
         let output = folder.appendingPathComponent(wantsVideo ? "web.mp4" : "web.m4a")
         try data.write(to: input)
+        try Task.checkCancellation()
 
         let asset = AVURLAsset(url: input)
         let videoTracks = wantsVideo ? try await asset.loadTracks(withMediaType: .video) : []
@@ -184,18 +208,24 @@ nonisolated enum ShareMedia {
         let writer = try AVAssetWriter(outputURL: output, fileType: wantsVideo ? .mp4 : .m4a)
         writer.shouldOptimizeForNetworkUse = true
 
+        var notes: [String] = []
         var videoOutput: AVAssetReaderTrackOutput?
         var videoInput: AVAssetWriterInput?
         if let track = videoTracks.first {
-            let (natural, transform, rate) = try await track.load(.naturalSize, .preferredTransform, .nominalFrameRate)
+            let (natural, transform, rate, characteristics) = try await track.load(.naturalSize, .preferredTransform, .nominalFrameRate, .mediaCharacteristics)
+            if characteristics.contains(.containsHDRVideo) { notes.append(hdrNote) }
+            if characteristics.contains(.containsAlphaChannel) { notes.append(alphaNote) }
             let longest = max(abs(natural.width), abs(natural.height))
             let shrink = longest > longestVideoSide ? longestVideoSide / longest : 1
             // Even sides: H.264's chroma is subsampled two by two.
-            let width = max(2, Int((abs(natural.width) * shrink / 2).rounded()) * 2)
-            let height = max(2, Int((abs(natural.height) * shrink / 2).rounded()) * 2)
+            let width = max(2, (Double(abs(natural.width) * shrink) / 2).whole * 2)
+            let height = max(2, (Double(abs(natural.height) * shrink) / 2).whole * 2)
             let fps = rate.isFinite && rate > 0 ? Double(rate) : 30
+            // Frames read as 8-bit BT.709: AVFoundation converts a source tagged otherwise,
+            // tone mapping HLG and PQ to standard range.
             videoOutput = AVAssetReaderTrackOutput(track: track, outputSettings: [
                 kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange,
+                AVVideoColorPropertiesKey: standardColor,
             ])
             // About 0.1 bits a pixel a frame: clear for a phone's screen, small enough to embed.
             let bitRate = min(max(Double(width * height) * fps * 0.1, 1_000_000), 10_000_000)
@@ -204,9 +234,10 @@ nonisolated enum ShareMedia {
                 AVVideoWidthKey: width,
                 AVVideoHeightKey: height,
                 AVVideoScalingModeKey: AVVideoScalingModeResizeAspect,
+                AVVideoColorPropertiesKey: standardColor,
                 AVVideoCompressionPropertiesKey: [
-                    AVVideoAverageBitRateKey: Int(bitRate),
-                    AVVideoMaxKeyFrameIntervalKey: max(1, Int((fps * keyFrameInterval).rounded())),
+                    AVVideoAverageBitRateKey: bitRate.whole,
+                    AVVideoMaxKeyFrameIntervalKey: max(1, (fps * keyFrameInterval).whole),
                     AVVideoMaxKeyFrameIntervalDurationKey: keyFrameInterval,
                     AVVideoAllowFrameReorderingKey: false,
                     AVVideoProfileLevelKey: AVVideoProfileLevelH264HighAutoLevel,
@@ -252,6 +283,8 @@ nonisolated enum ShareMedia {
             audioProvider = reader.outputProvider(for: audioOutput)
             audioReceiver = writer.inputReceiver(for: audioInput)
         }
+        nonisolated(unsafe) let stoppable = reader
+        let stop: @Sendable () -> Void = { stoppable.cancelReading() }
         do {
             try reader.start()
             try writer.start()
@@ -262,31 +295,125 @@ nonisolated enum ShareMedia {
         // Each track is read and written by a task of its own, so the writer can interleave
         // them: fed one whole track first, it would wait for the other.
         do {
-            async let videoDone: Void = pump(videoProvider, into: videoReceiver)
-            async let audioDone: Void = pump(audioProvider, into: audioReceiver)
+            async let videoDone: Void = pump(videoProvider, into: videoReceiver, stop: stop)
+            async let audioDone: Void = pump(audioProvider, into: audioReceiver, stop: stop)
             _ = try await (videoDone, audioDone)
+            try Task.checkCancellation()
         } catch {
+            stop()
             writer.cancelWriting()
+            if error is CancellationError || Task.isCancelled { throw CancellationError() }
             throw ConversionError.failed(name, error.localizedDescription)
         }
         await writer.finishWriting()
         guard writer.status == .completed else {
             throw ConversionError.failed(name, writer.error?.localizedDescription ?? "writing did not finish")
         }
-        return try Data(contentsOf: output)
+        var made = try Data(contentsOf: output)
+        zeroTimes(in: &made)
+        if wantsVideo { blankEncoderInfo(in: &made) }
+        return Transcoded(data: made, notes: notes)
     }
 
     typealias Provider = AVAssetReaderOutput.Provider<CMReadySampleBuffer<CMSampleBuffer.DynamicContent>>
 
-    /// Every sample of one track, from the reader to the writer.
+    /// Every sample of one track, from the reader to the writer. Cancelling the task calls
+    /// `stop` (the reader stops, so a wait for the next sample ends) and ends the loop.
     private static func pump(
         _ provider: sending Provider?,
-        into receiver: sending AVAssetWriterInput.SampleBufferReceiver?
+        into receiver: sending AVAssetWriterInput.SampleBufferReceiver?,
+        stop: @escaping @Sendable () -> Void
     ) async throws {
         guard let provider, let receiver else { return }
-        while let sample = try await provider.next() {
-            try await receiver.append(sample)
+        try await withTaskCancellationHandler {
+            while let sample = try await provider.next() {
+                try Task.checkCancellation()
+                try await receiver.append(sample)
+            }
+            try Task.checkCancellation()
+            receiver.finish()
+        } onCancel: {
+            stop()
         }
-        receiver.finish()
+    }
+
+    // MARK: The same bytes every time
+
+    /// The UUID of the user data VideoToolbox's H.264 encoder writes into its frames' SEI.
+    private static let encoderInfoUUID = Data([0x47, 0x56, 0x4A, 0xDC, 0x5C, 0x4C, 0x43, 0x3F, 0x94, 0xEF, 0xC5, 0x11, 0x3C, 0xD1, 0x43, 0xA8])
+
+    /// VideoToolbox's encoder writes a note about itself into the first frame (an SEI message
+    /// of unregistered user data, `encoderInfoUUID`), with a field that differs from one run
+    /// to the next. Decoders skip such messages. Each is filled with 0xFF, its declared size
+    /// made the bytes it now holds, so the NAL unit keeps its length and every offset in the
+    /// file stays true. Only a message that reads exactly as expected is touched.
+    static func blankEncoderInfo(in data: inout Data) {
+        let base = data.startIndex
+        var searchFrom = base
+        while let found = data.range(of: encoderInfoUUID, in: searchFrom..<data.endIndex) {
+            searchFrom = found.upperBound
+            // [NAL length, 4 bytes] [06: SEI] [05: user data unregistered] [size] [UUID] …data… [80]
+            let nal = found.lowerBound - 3
+            guard nal - 4 >= base, data[nal] == 0x06, data[nal + 1] == 0x05 else { continue }
+            let length = data[(nal - 4)..<nal].reduce(0) { $0 << 8 | Int($1) }
+            let end = nal + length
+            guard length > 20, end <= data.endIndex, data[end - 1] == 0x80 else { continue }
+            let region = found.upperBound..<(end - 1)
+            // The data as written has emulation-prevention bytes (00 00 03); without them it
+            // must be exactly the declared size less the UUID, or this is not one message.
+            var zeros = 0, escapes = 0
+            for byte in data[region] {
+                if zeros >= 2, byte == 0x03 { escapes += 1; zeros = 0; continue }
+                zeros = byte == 0 ? zeros + 1 : 0
+            }
+            let declared = Int(data[nal + 2])
+            guard declared < 0xFF, declared - 16 == region.count - escapes, 16 + region.count < 0xFF else { continue }
+            data[nal + 2] = UInt8(16 + region.count)
+            data.replaceSubrange(region, with: Data(repeating: 0xFF, count: region.count))
+        }
+    }
+
+    /// Sets the creation and modification times AVAssetWriter writes (now) in an MP4's movie,
+    /// track and media headers (`mvhd`, `tkhd`, `mdhd`) to zero, so converting the same clip
+    /// twice gives the same file. Only those fields change; a box that does not read as one
+    /// stops the walk where it is.
+    static func zeroTimes(in data: inout Data) {
+        let containers: Set<String> = ["moov", "trak", "mdia"]
+        let headers: Set<String> = ["mvhd", "tkhd", "mdhd"]
+        let base = data.startIndex
+        func readUInt32(_ at: Int) -> Int {
+            data[base + at..<base + at + 4].reduce(0) { $0 << 8 | Int($1) }
+        }
+        func walk(_ start: Int, _ end: Int) {
+            var offset = start
+            while offset + 8 <= end {
+                var size = readUInt32(offset)
+                let type = String(decoding: data[base + offset + 4..<base + offset + 8], as: UTF8.self)
+                var header = 8
+                if size == 1 {
+                    guard offset + 16 <= end else { return }
+                    let large = data[base + offset + 8..<base + offset + 16].reduce(UInt64(0)) { $0 << 8 | UInt64($1) }
+                    guard large <= UInt64(end - offset) else { return }
+                    size = Int(large)
+                    header = 16
+                } else if size == 0 {
+                    size = end - offset
+                }
+                guard size >= header, offset + size <= end else { return }
+                if containers.contains(type) {
+                    walk(offset + header, offset + size)
+                } else if headers.contains(type), size >= header + 4 {
+                    // Version and flags, then the two times: 32 bits each in version 0, 64 in 1.
+                    let version = data[base + offset + header]
+                    let length = version == 1 ? 16 : 8
+                    let from = offset + header + 4
+                    if from + length <= offset + size {
+                        data.replaceSubrange(base + from..<base + from + length, with: Data(count: length))
+                    }
+                }
+                offset += size
+            }
+        }
+        walk(0, data.count)
     }
 }

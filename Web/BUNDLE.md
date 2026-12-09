@@ -8,21 +8,27 @@ Mac writes the bundle (`ShareBundle` in `Sources/PaperEditor`), the page reads i
 ## The page
 
 ```html
-<div id="tango"></div>
+<div id="tango"><img id="tango-poster" src="data:image/png;base64,…"></div>
 <script type="application/json" id="tango-bundle">{ …the bundle… }</script>
 <script type="application/octet-stream" id="tango-engine">…engine.wasm, gzipped, base64…</script>
-<script type="module">/* player.js, inlined */ Tango.boot(document.getElementById("tango"))</script>
+<script type="module">/* player.js, inlined */
+Tango.boot(document.getElementById("tango")).then(() => /* the poster removed */)</script>
 ```
 
 Everything is inline, so the file works from `file://` and from any static host, with no
 requests of its own. `player.js` is a plain script that defines the global `Tango` (esbuild's
 IIFE), so the last block works as a module script or a classic one. Text inside a `<script>`
-must not end it: every `</` in the bundle's JSON is written `<\/` (JSON reads it back as
-`</`), and every `</script` in `player.js` as `<\/script`. `boot(element, options?)` reads
+must not end it: in the bundle's JSON every `<`, `>` and `&` (and U+2028, U+2029) is written as
+a `\u` escape (`\u003c`…), which JSON reads back as the character and which can only occur
+inside its strings; in `player.js` every `</script` is written `<\/script` and every `<!--`
+`<\!--` (`HTMLText` in `Sources/PaperEditor`). `boot(element, options?)` reads
 the two data blocks from the document unless `options.bundle` / `options.engine` (bytes or a
 URL) are given, which is how the harness and a hosted page that shares one engine between
 prototypes use it (`options.device` and `options.margin` are `PlayerHost`'s). It returns a
-promise of the running player and shows `poster` until the first frame is drawn.
+promise of the running player and shows `poster` until the first frame is drawn. The page
+the Mac writes shows the poster itself, as an `<img>` in the markup (there without
+JavaScript), and so leaves `poster` out of its bundle; a bundle made for a page by other means
+(`BundleFixture`, `Web/tools/make-page.mjs`) keeps it.
 
 ## The bundle (JSON)
 
@@ -32,7 +38,7 @@ promise of the running player and shows `poster` until the first frame is drawn.
   "title": "Now Playing",
   "note": "",                         // what the designer wrote for whoever opens it
   "width": 402, "height": 874,        // the screen, in points
-  "poster": "data:image/png;base64,…",
+  "poster": "data:image/png;base64,…", // optional: a page that shows its own leaves it out
   "document": "…",                    // document.json, as text
   "assets": { "<name>": { "type": "image/png", "data": "<base64>" } },
                                       // by the names the document uses; videos as video/mp4
@@ -48,11 +54,11 @@ promise of the running player and shows `poster` until the first frame is drawn.
   "catalogs": { "google-fonts": "<json text>", "lucide": "<json text>", "material-symbols": "<json text>" },
                                       // what the engine's patches look names up in; trimmed
                                       // to what the document uses where that is safe
-  "scenes": { "version": 1, … },      // baked 3D data, by the names scenes give (Web/SCENES.md):
-                                      // `SceneBake.bundleJSON`'s JSON as it is; the page hands
-                                      // it to `sceneProvider` (Web/player/src/scene/)
+  "scenes": { … },                    // baked 3D data (Web/SCENES.md has its shape): `SceneBake.
+                                      // bundleJSON`'s JSON as it is, `{}` with no scene view;
+                                      // the page hands it to `sceneProvider` (Web/player/src/scene/)
   "prototype": "<base64 .tangoz>",    // the file "Open in Tango" hands over; may be absent
-  "unsupported": ["AI patches report that they are unavailable."]   // shown once, quietly
+  "unsupported": ["AI patches are unavailable in the web preview."]   // shown once, quietly
 }
 ```
 
@@ -61,4 +67,7 @@ are SVG path data in `box` units; `solid` says to fill the stroked outline too (
 Symbol's `.fill` variant stood in for by a Lucide icon). Each is keyed by the value as the
 document has it: an SF Symbol by its bare name (`heart.fill`), any other icon by its full name
 (`lucide:heart`, `material-rounded:home`). Sizes: base64 costs a third more
-than the bytes; a bundle with a long video is better served as a folder, which is step 2.
+than the bytes, and with `prototype` every asset is there twice (converted in `assets`, as it
+is in the `.tangoz`). The Mac refuses to write a page past 400 MB (a browser reads the bundle
+as one string, and Chrome's stop near 512 MB) and warns past 50 MB (`docs/web-player.md`); a
+bundle with a long video is better served as a folder, which is step 2.

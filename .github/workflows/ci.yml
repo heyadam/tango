@@ -53,9 +53,11 @@ jobs:
               | grep -qE '^(Sources/|Player/|Icon/|project\.yml$|Package\.(swift|resolved)$|\.github/workflows/ci\.yml$)'; then
             echo "player=true" >> "$GITHUB_OUTPUT"
           fi
-          # The web player: the engine (PaperModel and PaperEngine for WebAssembly), the page,
-          # and the scripts that build them.
-          if grep -qE '^(Web/|Sources/(PaperModel|PaperEngine)/|scripts/(build-web|web-toolchain)\.sh$|Package\.swift$|\.github/workflows/ci\.yml$)' <<<"$files"; then
+          # The web player: the engine (PaperModel and PaperEngine for WebAssembly), its own
+          # package (Web/Sources, Web/Tests: QuickJS and the script conformance suite), the
+          # player and the page (Web/player, Web/page), what writes a shared page
+          # (Sources/PaperEditor/Share*, HTMLText), and the scripts that build them.
+          if grep -qE '^(Web/|Sources/(PaperModel|PaperEngine)/|Sources/PaperEditor/(Share[^/]*|HTMLText)\.swift$|scripts/(build-web|web-toolchain)\.sh$|Package\.(swift|resolved)$|\.github/workflows/ci\.yml$)' <<<"$files"; then
             echo "web=true" >> "$GITHUB_OUTPUT"
           fi
 
@@ -146,11 +148,23 @@ jobs:
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.web != 'false' }}
     # macOS, where scripts/web-toolchain.sh installs the swift.org toolchain (with Homebrew's
-    # swiftly). The engine is built without wasm-opt: the same code, a minute and a half sooner.
+    # swiftly) for the engine, and Xcode builds papertool for the page check. The engine is
+    # built without wasm-opt: the same code, a minute and a half sooner.
     runs-on: xcode-27
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
+
+      - name: Pick Xcode 27
+        run: |
+          XCODE="$(ls -d /Applications/Xcode_27*.app 2>/dev/null | grep -v beta | sort -V | tail -1)"
+          if [[ -z "$XCODE" ]]; then echo "No Xcode 27 on this runner"; ls /Applications; exit 1; fi
+          sudo xcode-select -s "$XCODE"
+          xcodebuild -version
+
+      # papertool links PaperRender, whose scene shaders are compiled at build time.
+      - name: Metal Toolchain
+        run: xcrun metal --version >/dev/null 2>&1 || xcodebuild -downloadComponent MetalToolchain
 
       - uses: actions/setup-node@v4
         with:
@@ -158,11 +172,15 @@ jobs:
           cache: npm
           cache-dependency-path: Web/player/package-lock.json
 
+      # All three places the toolchain lives on macOS: swiftly's records, the toolchain itself
+      # (a package in ~/Library/Developer/Toolchains) and the SDK. web-toolchain.sh checks the
+      # toolchain by running it, so a cache that restored only part of it is installed again.
       - name: Cache the WebAssembly toolchain
         uses: actions/cache@v4
         with:
           path: |
             ~/.swiftly
+            ~/Library/Developer/Toolchains/swift-6.4.3-RELEASE.xctoolchain
             ~/Library/org.swift.swiftpm/swift-sdks
           key: web-toolchain-${{ runner.os }}-${{ hashFiles('scripts/web-toolchain.sh') }}
 
@@ -181,3 +199,30 @@ jobs:
       # Every gallery example in the engine, in Node.
       - name: Run the examples in the engine
         run: node Web/tools/smoke.mjs
+
+      # Scripts in QuickJS (the web's) held against JavaScriptCore (the Mac's), on the Mac.
+      - name: Script conformance
+        run: swift test --package-path Web --scratch-path Web/.build-mac
+
+      # A page as File > Share… writes it, opened in Chrome from file:// and over http, as a
+      # computer, a phone (touch: what scrolls and what the prototype gets) and a short
+      # window in light and dark (check-share.mjs). playwright-core is Web/player's,
+      # pinned; the browser is the runner's Google Chrome, or Playwright's Chromium without one.
+      - name: Share a page and check it in Chrome
+        run: |
+          swift build --product papertool
+          "$(swift build --show-bin-path)/papertool" share flow "$RUNNER_TEMP/flow.html" --note "A note under the prototype."
+          if [[ -d "/Applications/Google Chrome.app" ]]; then
+            export TANGO_CHROME_CHANNEL=chrome
+          else
+            npx --prefix Web/player playwright-core install chromium
+          fi
+          node Web/tools/check-share.mjs "$RUNNER_TEMP/flow.html" --shots "$RUNNER_TEMP/share-shots"
+
+      - name: Keep the page's pictures
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: share-shots
+          path: ${{ runner.temp }}/share-shots
+          if-no-files-found: ignore

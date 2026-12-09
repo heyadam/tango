@@ -4,24 +4,39 @@ import ImageIO
 import JavaScriptCore
 import Testing
 import UniformTypeIdentifiers
+import VideoToolbox
 import Vision
 import PaperEngine
 import PaperGallery
 import PaperModel
 import PaperRender
 @testable import PaperEditor
+import AppKit
 
 /// File > Share…: the bundle of Web/BUNDLE.md (`ShareBundle`), the page around it
 /// (`SharePage`), the assets made fit for browsers (`ShareMedia`) and the page's QR code.
-@Suite struct ShareBundleTests {
+///
+/// One at a time: several of these convert a video, and the H.264 encoder does not always
+/// give the same bytes twice while another conversion runs beside it (about one run in ten),
+/// which `convertingTheSameVideoTwiceGivesTheSameBytes` would then report.
+@Suite(.serialized) struct ShareBundleTests {
     nonisolated static let examples = ["player", "kit", "card", "holo", "flow", "header", "pinch", "video", "forecast", "chat"]
 
     func example(_ id: String) throws -> DocumentPackage {
         try #require(Gallery.item(id)).load()
     }
 
-    func bundle(_ package: DocumentPackage, title: String = "Test", note: String = "", prototype: Bool = true) async throws -> ShareBundle {
-        try await ShareBundle.make(package: package, options: .init(title: title, note: note, includesPrototype: prototype))
+    /// A bundle with no 3D baked and, unless asked for, no poster drawn. Each holds the main
+    /// actor (a poster of a 3D scene for most of a second), and `ChatToolServerTests` counts a
+    /// quarter of a second of real time on it. The bake is `SceneBakeTests`' to check, and
+    /// `scenesComeFromTheSeam` runs it once here.
+    func bundle(
+        _ package: DocumentPackage, title: String = "Test", note: String = "", prototype: Bool = true, poster: Bool = false
+    ) async throws -> ShareBundle {
+        try await ShareBundle.make(
+            package: package, options: .init(title: title, note: note, includesPrototype: prototype),
+            sceneBaker: { _, _ in .init() }, drawsPoster: poster
+        )
     }
 
     /// A runtime with a stand-in engine, so the page can be made without `scripts/build-web.sh`.
@@ -62,8 +77,7 @@ import PaperRender
             #expect(!symbol.stroked.isEmpty || !symbol.filled.isEmpty, "\(id): \(name) draws nothing")
             #expect(symbol.box.count == 4)
         }
-        // The rest of the bundle.
-        #expect(bundle.poster != nil)
+        // The rest of the bundle (its poster: `thePageHasAFallbackForNoScriptAndADescription`).
         #expect(bundle.width > 0 && bundle.height > 0)
         #expect(Set(bundle.catalogs.keys) == Set(Catalogs.names))
         #expect(bundle.prototype != nil)
@@ -87,20 +101,22 @@ import PaperRender
         let runtime = Runtime(document: document)
         let encoder = FrameEncoder(), decoder = FrameDecoder()
         var named: Set<String> = []
-        func frame() throws {
+        // Giving way after every frame: two hundred in a row would hold the main actor.
+        func frame() async throws {
+            await Task.yield()
             _ = runtime.tick(dt: 1.0 / 60.0)
             for layer in try decoder.decode(encoder.encode(runtime.resolved, wantsFrame: runtime.needsAnotherFrame)).layers {
                 if let name = layer.symbol?.name, !name.trimmingCharacters(in: .whitespaces).isEmpty { named.insert(name) }
             }
         }
-        for _ in 0..<60 { try frame() }
+        for _ in 0..<60 { try await frame() }
         let size = document.screen.value(.size).sizeValue
         for point in [(0.5, 0.94), (0.3, 0.94), (0.5, 0.45), (0.5, 0.25), (0.85, 0.1)] {
             let at = Point2(x: size.width * point.0, y: size.height * point.1)
             runtime.send(.touchDown(at))
-            try frame()
+            try await frame()
             runtime.send(.touchUp(at))
-            for _ in 0..<30 { try frame() }
+            for _ in 0..<30 { try await frame() }
         }
         for name in named {
             guard let icon = IconName(name) else { continue }
@@ -196,15 +212,16 @@ import PaperRender
     @Test func scenesComeFromTheSeam() async throws {
         let package = try example("forecast")
         // By default SceneBake bakes them.
-        let byDefault = try await bundle(package)
+        let byDefault = try await ShareBundle.make(package: package, options: .init(title: "Forecast"), drawsPoster: false)
         let defaultJSON = try #require(try JSONSerialization.jsonObject(with: byDefault.json()) as? [String: Any])
         #expect((defaultJSON["scenes"] as? [String: Any])?["version"] as? Int == SceneBake.version)
         #expect(!byDefault.unsupported.contains("3D scenes are not shown in the web preview."))
-        let without = try await ShareBundle.make(package: package, options: .init(title: "Forecast"), sceneBaker: { _, _ in .init() })
+        let without = try await bundle(package, title: "Forecast")
         #expect(without.unsupported.contains("3D scenes are not shown in the web preview."))
         let baked = try await ShareBundle.make(
             package: package, options: .init(title: "Forecast"),
-            sceneBaker: { _, _ in .init(json: Data(#"{"sky":{"meshes":[]}}"#.utf8), notes: ["Rain is drawn as a still."]) }
+            sceneBaker: { _, _ in .init(json: Data(#"{"sky":{"meshes":[]}}"#.utf8), notes: ["Rain is drawn as a still."]) },
+            drawsPoster: false
         )
         #expect(!baked.unsupported.contains("3D scenes are not shown in the web preview."))
         #expect(baked.unsupported.contains("Rain is drawn as a still."))
@@ -261,6 +278,127 @@ import PaperRender
         #expect(again == converted)
     }
 
+    @Test func convertingTheSameVideoTwiceGivesTheSameBytes() async throws {
+        let source = try #require(try example("video").assets["Sunset.mov"])
+        // Not through the session's cache: two real conversions.
+        let first = try await ShareMedia.transcode(source, name: "Sunset.mov", video: true)
+        let second = try await ShareMedia.transcode(source, name: "Sunset.mov", video: true)
+        #expect(first.data == second.data)
+        #expect(first.notes.isEmpty)
+        // The headers' times are zero, and the file still plays.
+        let mvhd = try #require(first.data.range(of: Data("mvhd".utf8)))
+        let times = first.data[(mvhd.upperBound + 4)..<(mvhd.upperBound + 12)]
+        #expect(times.allSatisfy { $0 == 0 })
+        let url = try Self.write(first.data, extension: "mp4")
+        defer { try? FileManager.default.removeItem(at: url) }
+        let asset = AVURLAsset(url: url)
+        #expect(try await asset.load(.isPlayable))
+        #expect(try await asset.load(.duration).seconds > 1)
+        // The first frame, whose encoder note was blanked, still decodes.
+        let generator = AVAssetImageGenerator(asset: asset)
+        generator.requestedTimeToleranceBefore = .zero
+        generator.requestedTimeToleranceAfter = .zero
+        let (frame, _) = try await generator.image(at: .zero)
+        #expect(frame.width > 0)
+        #expect(first.data.range(of: Data(repeating: 0xFF, count: 29)) != nil)
+        let track = try #require(try await asset.loadTracks(withMediaType: .video).first)
+        let format = try #require(try await track.load(.formatDescriptions).first)
+        // Tagged as standard-range BT.709.
+        #expect(CMFormatDescriptionGetExtension(format, extensionKey: kCMFormatDescriptionExtension_TransferFunction) as? String
+            == kCMFormatDescriptionTransferFunction_ITU_R_709_2 as String)
+    }
+
+    @Test func zeroingTimesLeavesEverythingElse() {
+        // A made-up movie: ftyp, then moov holding mvhd (version 0) and a trak with tkhd
+        // (version 1) and mdia/mdhd (version 0).
+        func box(_ type: String, _ body: Data) -> Data {
+            var size = UInt32(body.count + 8).bigEndian
+            return Data(bytes: &size, count: 4) + Data(type.utf8) + body
+        }
+        let v0 = Data([0, 0, 0, 0]) + Data(repeating: 0xAA, count: 8) + Data(repeating: 0x11, count: 8)
+        let v1 = Data([1, 0, 0, 0]) + Data(repeating: 0xBB, count: 16) + Data(repeating: 0x22, count: 8)
+        let movie = box("ftyp", Data("isom".utf8)) + box("moov", box("mvhd", v0) + box("trak", box("tkhd", v1) + box("mdia", box("mdhd", v0)))) + box("mdat", Data([0xAA, 0xBB]))
+        var zeroed = movie
+        ShareMedia.zeroTimes(in: &zeroed)
+        #expect(zeroed.count == movie.count)
+        #expect(zeroed.filter { $0 == 0xAA }.count == 1)   // only mdat's
+        #expect(zeroed.filter { $0 == 0xBB }.count == 1)
+        #expect(zeroed.filter { $0 == 0x11 }.count == 16)  // what follows the times is kept
+        #expect(zeroed.filter { $0 == 0x22 }.count == 8)
+        // Nonsense is left alone.
+        var junk = Data(repeating: 0xFF, count: 40)
+        ShareMedia.zeroTimes(in: &junk)
+        #expect(junk == Data(repeating: 0xFF, count: 40))
+    }
+
+    @Test func anHDRVideoIsMadeStandardRangeWithANote() async throws {
+        let clip = try await Self.clip(hdr: true, alpha: false)
+        let made = try await ShareMedia.transcode(clip, name: "hlg.mov", video: true)
+        #expect(made.notes == [ShareMedia.hdrNote])
+        let url = try Self.write(made.data, extension: "mp4")
+        defer { try? FileManager.default.removeItem(at: url) }
+        let track = try #require(try await AVURLAsset(url: url).loadTracks(withMediaType: .video).first)
+        let format = try #require(try await track.load(.formatDescriptions).first)
+        #expect(CMFormatDescriptionGetExtension(format, extensionKey: kCMFormatDescriptionExtension_TransferFunction) as? String
+            == kCMFormatDescriptionTransferFunction_ITU_R_709_2 as String)
+        #expect(CMFormatDescriptionGetExtension(format, extensionKey: kCMFormatDescriptionExtension_ColorPrimaries) as? String
+            == kCMFormatDescriptionColorPrimaries_ITU_R_709_2 as String)
+        #expect(!(try await track.load(.mediaCharacteristics)).contains(.containsHDRVideo))
+        // And the page says so.
+        var document = PaperModel.Document()
+        var video = Layer.new(.video)
+        video.set(.video, .text("hlg.mov"))
+        document.screen.children.append(video)
+        let bundle = try await bundle(DocumentPackage(document: document, assets: ["hlg.mov": clip]))
+        #expect(bundle.unsupported.contains(ShareMedia.hdrNote))
+    }
+
+    @Test func aVideoWithTransparencyIsConvertedWithANote() async throws {
+        let clip = try await Self.clip(hdr: false, alpha: true)
+        let made = try await ShareMedia.transcode(clip, name: "alpha.mov", video: true)
+        #expect(made.notes == [ShareMedia.alphaNote])
+        #expect(String(decoding: made.data[4..<8], as: UTF8.self) == "ftyp")
+    }
+
+    @Test func cancellingAConversionStopsIt() async throws {
+        let source = try #require(try example("video").assets["Sunset.mov"])
+        let task = Task { try await ShareMedia.transcode(source, name: "Sunset.mov", video: true) }
+        task.cancel()
+        await #expect(throws: CancellationError.self) { _ = try await task.value }
+        // Cancelled while samples are moving: the reader is stopped and nothing is returned
+        // (a conversion that finished first is no failure of this test).
+        let running = Task { try await ShareMedia.transcode(source, name: "Sunset.mov", video: true) }
+        try await Task.sleep(for: .milliseconds(80))
+        running.cancel()
+        do {
+            _ = try await running.value
+        } catch {
+            #expect(error is CancellationError, "\(error)")
+        }
+    }
+
+    // MARK: What is shared
+
+    /// With a component open, the Viewer plays that component alone on a stand-in screen;
+    /// the page plays the whole document from its first screen.
+    @Test func sharingInsideAComponentSharesTheWholeDocument() async throws {
+        let store = DocumentStore()
+        let body = store.addView(.view, name: "Body")
+        store.selectedLayers = [body]
+        _ = store.createComponentFromSelection(named: "Card")
+        let card = try #require(store.fullDocument.components.first)
+        store.enterComponent(card.id)
+        #expect(store.runtimeDocument.screen.id != store.fullDocument.screen.id)
+
+        let bundle = try await ShareModel.bundle(for: store, title: "Whole")
+        let shared = try PaperModel.Document.decode(from: Data(bundle.document.utf8))
+        #expect(shared.screen.id == store.fullDocument.screen.id)
+        #expect(shared.screen.name != "Preview")
+        #expect(shared.screen.flattened.contains { $0.component?.id == card.id })
+        let opened = try DocumentPackage(archive: try #require(bundle.prototype))
+        #expect(opened.document.screen.id == store.fullDocument.screen.id)
+    }
+
     // MARK: The page
 
     @Test func titleNoteAndTextAreSafeInThePage() async throws {
@@ -303,6 +441,101 @@ import PaperRender
         #expect(full.contains(#"id="open-in-tango" data-filename="Test.tangoz""#))
     }
 
+    @Test func thePageHasAFallbackForNoScriptAndADescription() async throws {
+        let package = try example("card")
+        let bundle = try await bundle(package, title: "Card", note: "First line <b>\nSecond & last", poster: true)
+        #expect(bundle.poster != nil)
+        let html = String(decoding: try SharePage.html(bundle, runtime: runtime), as: UTF8.self)
+        // The poster in the markup, inside the player's box, and not again in the bundle.
+        #expect(html.contains(#"<img id="tango-poster" alt="Card" src="data:image/"#))
+        #expect(html.contains("<noscript>"))
+        #expect(html.contains(#"<link rel="icon" href="data:image/svg+xml,"#))
+        #expect(html.contains(#"<meta name="description" content="First line &lt;b&gt; Second &amp; last">"#))
+        #expect(html.contains(#"<p class="note" id="tango-note">First line &lt;b&gt;<br>Second &amp; last</p>"#))
+        let json = try Self.bundleBlock(html)
+        #expect(json["poster"] == nil)
+        #expect(json["note"] as? String == "First line <b>\nSecond & last")
+        // No note: the paragraph is there for the sheet to fill, hidden.
+        let plain = String(decoding: try SharePage.html(try await self.bundle(package), runtime: runtime), as: UTF8.self)
+        #expect(plain.contains(#"<p class="note" id="tango-note" hidden></p>"#))
+        #expect(!plain.contains(#"name="description""#))
+        // The player's touch handling is its own: the page does not take every touch in its box.
+        #expect(!html.contains("touch-action"))
+    }
+
+    @Test func aWrittenPageIsTheSameAsOneMadeInMemory() async throws {
+        // An asset longer than one base64 piece (three quarters of a megabyte).
+        var document = PaperModel.Document()
+        var image = Layer.new(.image)
+        image.set(.image, .text("big.bin"))
+        document.screen.children.append(image)
+        let big = Data((0..<2_000_003).map { UInt8(truncatingIfNeeded: $0 &* 7) })
+        let bundle = try await bundle(DocumentPackage(document: document, assets: ["big.bin": big]), poster: true)
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("share-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let url = folder.appendingPathComponent("Test.html")
+        let written = try SharePage.write(bundle, runtime: runtime, to: url)
+        let inMemory = try SharePage.html(bundle, runtime: runtime)
+        #expect(try Data(contentsOf: url) == inMemory)
+        #expect(written == inMemory.count)
+        #expect(try FileManager.default.contentsOfDirectory(atPath: folder.path) == ["Test.html"])
+        let json = try Self.bundleBlock(String(decoding: inMemory, as: UTF8.self))
+        let asset = try #require((json["assets"] as? [String: Any])?["big.bin"] as? [String: Any])
+        #expect(Data(base64Encoded: try #require(asset["data"] as? String)) == big)
+        // The bundle's own JSON reads back the same way, poster and all.
+        let whole = try #require(try JSONSerialization.jsonObject(with: bundle.json()) as? [String: Any])
+        #expect((whole["poster"] as? String)?.hasPrefix("data:image/") == true)
+        // The estimate is not under the truth.
+        #expect(SharePage.estimatedSize(of: bundle, runtime: runtime) >= inMemory.count)
+    }
+
+    @Test func aPageTooLargeForABrowserIsRefused() async throws {
+        let package = try example("card")
+        let bundle = try await bundle(package)
+        let size = SharePage.estimatedSize(of: bundle, runtime: runtime)
+        #expect(throws: SharePage.SizeError.tooLarge(bytes: size, limit: 1000, prototypeBytes: SharePage.prototypeBytes(of: bundle))) {
+            try SharePage.html(bundle, runtime: runtime, limit: 1000)
+        }
+        do {
+            _ = try SharePage.html(bundle, runtime: runtime, limit: 1000)
+        } catch let error as SharePage.SizeError {
+            #expect(error.errorDescription?.contains("more than a browser can open") == true)
+            #expect(error.recoverySuggestion?.contains("Turning off Include the prototype file saves") == true)
+        }
+        // Nothing is written either.
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("share-\(UUID().uuidString).html")
+        #expect(throws: SharePage.SizeError.self) { try SharePage.write(bundle, runtime: runtime, to: url, limit: 1000) }
+        #expect(!FileManager.default.fileExists(atPath: url.path))
+        // The warning past 50 MB, which names what leaving the prototype out saves.
+        #expect(SharePage.sizeWarning(bytes: 10_000_000, prototypeBytes: 1) == nil)
+        let warning = try #require(SharePage.sizeWarning(bytes: 60_000_000, prototypeBytes: 20_000_000))
+        #expect(warning == "Large pages are slow to open on a phone. Turning off Include the prototype file saves \(SharePage.megabytes(20_000_000)).")
+        #expect(SharePage.sizeWarning(bytes: 60_000_000, prototypeBytes: 0) == "Large pages are slow to open on a phone.")
+    }
+
+    @Test func anAbsurdScreenSizeStillMakesAPage() async throws {
+        var document = PaperModel.Document()
+        document.screen.set(.size, .size(Size2(width: 1e300, height: 1e300)))
+        let bundle = try await bundle(DocumentPackage(document: document))
+        let html = String(decoding: try SharePage.html(bundle, runtime: runtime), as: UTF8.self)
+        #expect(html.contains("aspect-ratio: 10056 / 10056"))
+        var odd = bundle
+        odd.width = .infinity
+        odd.height = -.greatestFiniteMagnitude
+        #expect(SharePage.aspect(odd) == "9 / 19")
+    }
+
+    @Test func problemIdsAreUnique() {
+        let layer = LayerID()
+        let problems = [
+            ShareBundle.ShaderProblem(layer: layer, viewName: "A", component: nil, line: 1, message: "one"),
+            ShareBundle.ShaderProblem(layer: layer, viewName: "A", component: nil, line: 1, message: "two"),
+            ShareBundle.ShaderProblem(layer: layer, viewName: "A", component: ComponentID(), line: 1, message: "one"),
+        ]
+        #expect(Set(problems.map(\.id)).count == problems.count)
+    }
+
     @Test func theEngineBlockIsARealGzipStream() throws {
         let original = Data((0..<200_000).map { UInt8(truncatingIfNeeded: $0 * 31 % 251) })
         let compressed = Gzip.compress(original)
@@ -328,6 +561,13 @@ import PaperRender
         #expect(SharePage.pageFileName(for: "Now Playing") == "Now Playing.html")
         #expect(SharePage.prototypeFileName(for: "a/b:c") == "a-b-c.tangoz")
         #expect(SharePage.pageFileName(for: "  ") == "Prototype.html")
+        // At most 200 bytes of UTF-8, cut between characters.
+        let long = SharePage.fileStem(String(repeating: "é", count: 150) + String(repeating: "👩‍👩‍👧", count: 20))
+        #expect(long.utf8.count <= 200)
+        #expect(long.hasPrefix(String(repeating: "é", count: 100)))
+        // A zero-width joiner is kept, so an emoji family stays one.
+        let families = SharePage.fileStem(String(repeating: "👩‍👩‍👧", count: 40))
+        #expect(families.count == 11 && Set(families) == ["👩‍👩‍👧"])
     }
 
     // MARK: The QR code
@@ -349,6 +589,66 @@ import PaperRender
     }
 
     // MARK: Helpers
+
+    /// The bundle as the page carries it, read back.
+    static func bundleBlock(_ html: String) throws -> [String: Any] {
+        let start = try #require(html.range(of: #"<script type="application/json" id="tango-bundle">"#))
+        let end = try #require(html.range(of: "</script>", range: start.upperBound..<html.endIndex))
+        return try #require(try JSONSerialization.jsonObject(with: Data(html[start.upperBound..<end.lowerBound].utf8)) as? [String: Any])
+    }
+
+    /// A second of 64 by 64 video: HEVC in HLG, or HEVC with transparency.
+    static func clip(hdr: Bool, alpha: Bool) async throws -> Data {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("clip-\(UUID().uuidString).mov")
+        defer { try? FileManager.default.removeItem(at: url) }
+        let writer = try AVAssetWriter(outputURL: url, fileType: .mov)
+        var settings: [String: Any] = [
+            AVVideoCodecKey: alpha ? AVVideoCodecType.hevcWithAlpha : AVVideoCodecType.hevc,
+            AVVideoWidthKey: 64, AVVideoHeightKey: 64,
+        ]
+        if hdr {
+            settings[AVVideoColorPropertiesKey] = [
+                AVVideoColorPrimariesKey: AVVideoColorPrimaries_ITU_R_2020,
+                AVVideoTransferFunctionKey: AVVideoTransferFunction_ITU_R_2100_HLG,
+                AVVideoYCbCrMatrixKey: AVVideoYCbCrMatrix_ITU_R_2020,
+            ]
+            settings[AVVideoCompressionPropertiesKey] = [AVVideoProfileLevelKey: kVTProfileLevel_HEVC_Main10_AutoLevel as String]
+        }
+        let input = AVAssetWriterInput(mediaType: .video, outputSettings: settings)
+        let format = hdr ? kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange : kCVPixelFormatType_32BGRA
+        let adaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: input, sourcePixelBufferAttributes: [
+            kCVPixelBufferPixelFormatTypeKey as String: format, kCVPixelBufferWidthKey as String: 64, kCVPixelBufferHeightKey as String: 64,
+        ])
+        writer.add(input)
+        guard writer.startWriting() else { throw writer.error ?? CocoaError(.fileWriteUnknown) }
+        writer.startSession(atSourceTime: .zero)
+        for frame in 0..<10 {
+            while !input.isReadyForMoreMediaData { try await Task.sleep(for: .milliseconds(5)) }
+            let pool = try #require(adaptor.pixelBufferPool)
+            var made: CVPixelBuffer?
+            CVPixelBufferPoolCreatePixelBuffer(nil, pool, &made)
+            let buffer = try #require(made)
+            CVPixelBufferLockBaseAddress(buffer, [])
+            if hdr {
+                for plane in 0..<CVPixelBufferGetPlaneCount(buffer) {
+                    memset(CVPixelBufferGetBaseAddressOfPlane(buffer, plane), Int32(0x60 + frame), CVPixelBufferGetBytesPerRowOfPlane(buffer, plane) * CVPixelBufferGetHeightOfPlane(buffer, plane))
+                }
+                CVBufferSetAttachment(buffer, kCVImageBufferColorPrimariesKey, kCVImageBufferColorPrimaries_ITU_R_2020, .shouldPropagate)
+                CVBufferSetAttachment(buffer, kCVImageBufferTransferFunctionKey, kCVImageBufferTransferFunction_ITU_R_2100_HLG, .shouldPropagate)
+                CVBufferSetAttachment(buffer, kCVImageBufferYCbCrMatrixKey, kCVImageBufferYCbCrMatrix_ITU_R_2020, .shouldPropagate)
+            } else {
+                // Half see-through blue, premultiplied.
+                let pixels = CVPixelBufferGetBaseAddress(buffer)!.assumingMemoryBound(to: UInt32.self)
+                for index in 0..<(CVPixelBufferGetBytesPerRow(buffer) / 4 * 64) { pixels[index] = UInt32(0x80_00_00_80).littleEndian }
+            }
+            CVPixelBufferUnlockBaseAddress(buffer, [])
+            adaptor.append(buffer, withPresentationTime: CMTime(value: CMTimeValue(frame), timescale: 10))
+        }
+        input.markAsFinished()
+        await writer.finishWriting()
+        guard writer.status == .completed else { throw writer.error ?? CocoaError(.fileWriteUnknown) }
+        return try Data(contentsOf: url)
+    }
 
     static func jsString(_ text: String) -> String {
         String(decoding: try! JSONSerialization.data(withJSONObject: [text]), as: UTF8.self).dropFirst().dropLast().description

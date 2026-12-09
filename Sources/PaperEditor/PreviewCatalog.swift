@@ -514,7 +514,9 @@ public enum PreviewRenderer {
             )
         case .share:
             // The page made before the picture is taken, so it shows the sheet ready. The web
-            // view's own drawing is out of process and not in the picture: the poster is.
+            // view draws out of process, so the picture has the page only if it drew in time.
+            // The note set before `generate` is in the page it makes (typing before the bundle
+            // exists writes nothing).
             let prepared = try await launch.prepareEditor(extensions: extensions)
             let model = ShareModel(store: prepared.store, name: Gallery.item(launch.doc)?.title ?? launch.doc)
             model.note = "Tap the cover to pause. The glow follows the music's spring, so it eases out instead of stopping."

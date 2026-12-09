@@ -6,8 +6,14 @@ import WebKit
 
 /// File > Share… (spec 7.9, and 9 step 8: "Share a runnable prototype … with enough context to
 /// explain the design decision"): the prototype as one web page that runs in any browser
-/// (`ShareBundle`, `SharePage`). The sheet makes the page as the person types, shows it as a
-/// recipient will see it, lists what the web preview does not do, and saves or shares the file.
+/// (`ShareBundle`, `SharePage`). The sheet shows the page as a recipient will see it, lists
+/// what the web preview does not do, and saves or shares the file.
+///
+/// The work is split by what it costs. The bundle (the first frame, converted media, scenes,
+/// the prototype file) is made once for the document as it is (`documentRevision`), always
+/// with the prototype file. The title, the note and Include the prototype file only change
+/// the page around it: typing puts the new words in the page already loaded in the preview
+/// (`ShareWebView`), and the file is written again, off the main actor, once typing pauses.
 @MainActor @Observable
 final class ShareModel {
     enum Phase: Equatable {
@@ -16,25 +22,42 @@ final class ShareModel {
         case failed(String)
     }
 
-    var title: String { didSet { if title != oldValue { schedule() } } }
-    var note: String { didSet { if note != oldValue { schedule() } } }
-    var includesPrototype = true { didSet { if includesPrototype != oldValue { schedule(after: .zero) } } }
+    var title: String { didSet { if title != oldValue { textChanged() } } }
+    var note: String { didSet { if note != oldValue { textChanged() } } }
+    var includesPrototype = true { didSet { if includesPrototype != oldValue { write(after: .zero, reload: true) } } }
 
     private(set) var phase: Phase = .working("Preparing the page")
-    /// The page as last made, in a temporary folder of its own, named `<Title>.html`.
+    /// The page as last written, in this sheet's folder of the session's (`sessionFolder`),
+    /// named `<Title>.html`.
     private(set) var fileURL: URL?
+    /// Whether `fileURL` has the title, note and choice as they are now.
+    private(set) var fileIsCurrent = false
     private(set) var byteCount = 0
+    /// What the prototype file adds to the page, when it is included.
+    private(set) var prototypeBytes = 0
     private(set) var unsupported: [String] = []
     private(set) var problems: [ShareBundle.ShaderProblem] = []
     private(set) var poster: NSImage?
-    /// Bumped each time a new page is written, for the preview to load it.
+    /// Bumped when the preview must load the page again: a new bundle, or the button coming
+    /// or going. Typing does not.
     private(set) var revision = 0
+
+    /// The title as the page shows it.
+    var pageTitle: String { SharePage.displayTitle(options.title) }
+    var pageNote: String { note.trimmingCharacters(in: .whitespacesAndNewlines) }
+    var prototypeFileName: String { SharePage.prototypeFileName(for: options.title) }
+
+    /// The plain line under the size once the page is large.
+    var sizeWarning: String? { SharePage.sizeWarning(bytes: byteCount, prototypeBytes: includesPrototype ? prototypeBytes : 0) }
 
     @ObservationIgnored let store: DocumentStore
     @ObservationIgnored private let fallbackTitle: String
-    @ObservationIgnored private var task: Task<Void, Never>?
-    @ObservationIgnored private let folder = FileManager.default.temporaryDirectory
-        .appendingPathComponent("Tango Share", isDirectory: true).appendingPathComponent(UUID().uuidString, isDirectory: true)
+    /// The bundle with the prototype file, and the document revision it was made from.
+    @ObservationIgnored private var base: (bundle: ShareBundle, revision: Int)?
+    @ObservationIgnored private var runtime: WebRuntime?
+    @ObservationIgnored private var buildTask: Task<Void, Never>?
+    @ObservationIgnored private var writeTask: Task<Void, Never>?
+    @ObservationIgnored private lazy var folder = Self.sessionFolder.appendingPathComponent(UUID().uuidString, isDirectory: true)
 
     init(store: DocumentStore, name: String) {
         self.store = store
@@ -43,62 +66,143 @@ final class ShareModel {
         note = ""
     }
 
-    /// Makes the page again once typing pauses.
-    func schedule(after delay: Duration = .milliseconds(450)) {
-        task?.cancel()
-        task = Task { [weak self] in
-            if delay > .zero { try? await Task.sleep(for: delay) }
-            guard !Task.isCancelled else { return }
-            await self?.generate()
-        }
-    }
-
-    func cancel() {
-        task?.cancel()
-        try? FileManager.default.removeItem(at: folder)
-    }
-
     var options: ShareBundle.Options {
         let title = title.trimmingCharacters(in: .whitespacesAndNewlines)
         return ShareBundle.Options(title: title.isEmpty ? fallbackTitle : title, note: note, includesPrototype: includesPrototype)
     }
 
+    // MARK: Making the page
+
+    /// Makes the bundle, if the document changed since it was made, and writes the page.
+    /// Returns once both are done.
     func generate() async {
+        buildTask?.cancel()
+        let task = Task { await build() }
+        buildTask = task
+        await task.value
+    }
+
+    /// Stops what is being made. The files stay: a share in progress may still be reading
+    /// one, and the session's folder is cleared at the next launch.
+    func cancel() {
+        buildTask?.cancel()
+        writeTask?.cancel()
+    }
+
+    /// The bundle for what `store` has open: the whole document, from its own first screen,
+    /// as the Viewer plays it outside any component (the Viewer shows a component being
+    /// edited on a stand-in screen; a shared page never does). Always with the prototype file.
+    static func bundle(
+        for store: DocumentStore, title: String, progress: (String) -> Void = { _ in }
+    ) async throws -> ShareBundle {
+        try await ShareBundle.make(
+            package: store.package, runtimeDocument: store.fullDocument, registry: store.runtimeRegistry,
+            options: ShareBundle.Options(title: title, includesPrototype: true), progress: progress
+        )
+    }
+
+    private func build() async {
         phase = .working("Preparing the page")
+        fileIsCurrent = false
         do {
-            let runtime = try WebRuntime.bundled()
-            let bundle = try await ShareBundle.make(
-                package: store.package, runtimeDocument: store.runtimeDocument, registry: store.runtimeRegistry,
-                options: options, progress: { [weak self] in self?.phase = .working($0) }
-            )
+            if runtime == nil { runtime = try WebRuntime.bundled() }
+            let revision = store.documentRevision
+            let bundle = try await Self.bundle(for: store, title: options.title) { [weak self] in self?.phase = .working($0) }
             try Task.checkCancellation()
-            phase = .working("Writing the page")
-            let page = try await Self.page(bundle, runtime: runtime)
-            try Task.checkCancellation()
-            let place = folder.appendingPathComponent(UUID().uuidString, isDirectory: true)
-            try FileManager.default.createDirectory(at: place, withIntermediateDirectories: true)
-            let url = place.appendingPathComponent(SharePage.pageFileName(for: bundle.title))
-            try page.write(to: url)
-            if let old = fileURL { try? FileManager.default.removeItem(at: old.deletingLastPathComponent()) }
-            fileURL = url
-            byteCount = page.count
+            base = (bundle, revision)
+            prototypeBytes = SharePage.prototypeBytes(of: bundle)
             unsupported = bundle.unsupported
             problems = bundle.shaderProblems
             poster = bundle.poster.flatMap(NSImage.init(data:))
-            revision += 1
-            phase = .ready
+            write(after: .zero, reload: true)
+            await writeTask?.value
         } catch is CancellationError {
         } catch {
-            let suggestion = (error as? LocalizedError)?.recoverySuggestion.map { " " + $0 } ?? ""
-            phase = .failed(error.localizedDescription + suggestion)
+            fail(error)
         }
     }
 
-    /// The page's bytes, put together off the main actor: several megabytes of text.
-    @concurrent
-    private static func page(_ bundle: ShareBundle, runtime: WebRuntime) async throws -> Data {
-        try SharePage.html(bundle, runtime: runtime)
+    /// Typing: the preview takes the words at once (`ShareWebView`); the file follows when
+    /// typing pauses.
+    private func textChanged() {
+        guard base != nil else { return }
+        fileIsCurrent = false
+        write(after: .milliseconds(450), reload: false)
     }
+
+    /// Writes the page around the bundle as the title, note and choice are now, after
+    /// `delay`; `reload` has the preview load it again. A newer write cancels this one.
+    private func write(after delay: Duration, reload: Bool) {
+        guard let base, let runtime else { return }
+        if base.revision != store.documentRevision {
+            // The document changed under the sheet (an agent at work): make it again.
+            Task { await generate() }
+            return
+        }
+        writeTask?.cancel()
+        fileIsCurrent = false
+        var bundle = base.bundle
+        let options = options
+        bundle.title = options.title
+        bundle.note = options.note
+        if !options.includesPrototype { bundle.prototype = nil }
+        let place = folder
+        writeTask = Task { [weak self] in
+            if delay > .zero { try? await Task.sleep(for: delay) }
+            guard !Task.isCancelled, let self else { return }
+            if reload { self.phase = .working("Writing the page") }
+            do {
+                let url = place.appendingPathComponent(SharePage.pageFileName(for: bundle.title))
+                let bytes = try await Self.writePage(bundle, runtime: runtime, to: url, in: place)
+                try Task.checkCancellation()
+                if let old = self.fileURL, old != url { try? FileManager.default.removeItem(at: old) }
+                self.fileURL = url
+                self.byteCount = bytes
+                self.fileIsCurrent = true
+                if reload { self.revision += 1 }
+                self.phase = .ready
+            } catch is CancellationError {
+            } catch {
+                self.fail(error)
+            }
+        }
+    }
+
+    /// The page written off the main actor, a megabyte at a time.
+    @concurrent
+    private static func writePage(_ bundle: ShareBundle, runtime: WebRuntime, to url: URL, in folder: URL) async throws -> Int {
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        return try SharePage.write(bundle, runtime: runtime, to: url)
+    }
+
+    private func fail(_ error: any Error) {
+        let suggestion = (error as? LocalizedError)?.recoverySuggestion.map { " " + $0 } ?? ""
+        phase = .failed(error.localizedDescription + suggestion)
+    }
+
+    /// The page with the words as they are now, written if typing had not yet been.
+    func currentFile() async -> URL? {
+        if !fileIsCurrent {
+            write(after: .zero, reload: false)
+            await writeTask?.value
+        }
+        return fileIsCurrent ? fileURL : nil
+    }
+
+    // MARK: Files
+
+    /// This session's pages: `Tango Share/<process id>` in the temporary folder. Folders left
+    /// by sessions that have ended are removed the first time a session shares.
+    static let sessionFolder: URL = {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("Tango Share", isDirectory: true)
+        let mine = String(ProcessInfo.processInfo.processIdentifier)
+        for name in (try? FileManager.default.contentsOfDirectory(atPath: root.path)) ?? [] where name != mine {
+            // Another Tango still running keeps its own.
+            if let pid = Int32(name), kill(pid, 0) == 0 { continue }
+            try? FileManager.default.removeItem(at: root.appendingPathComponent(name))
+        }
+        return root.appendingPathComponent(mine, isDirectory: true)
+    }()
 
     /// Shows the view a shader problem names, in the graph and on the Canvas.
     func reveal(_ problem: ShareBundle.ShaderProblem) {
@@ -109,19 +213,37 @@ final class ShareModel {
         store.showOnCanvas([problem.layer], title: problem.viewName)
     }
 
-    /// Asks where to save the page, and copies it there.
-    func save() {
-        guard let fileURL else { return }
-        let panel = NSSavePanel()
-        panel.allowedContentTypes = [.html]
-        panel.nameFieldStringValue = fileURL.lastPathComponent
-        panel.canCreateDirectories = true
-        guard panel.runModal() == .OK, let destination = panel.url else { return }
-        do {
-            if FileManager.default.fileExists(atPath: destination.path) { try FileManager.default.removeItem(at: destination) }
-            try FileManager.default.copyItem(at: fileURL, to: destination)
-        } catch {
-            NSAlert(error: error).runModal()
+    /// Asks where to save the page, in a panel on the sheet's window, and puts it there. A
+    /// file already there is replaced only once the new one is whole beside it.
+    func save(from window: NSWindow?) {
+        Task {
+            guard let source = await currentFile() else { return }
+            let panel = NSSavePanel()
+            panel.allowedContentTypes = [.html]
+            panel.nameFieldStringValue = source.lastPathComponent
+            panel.canCreateDirectories = true
+            let response = if let window { await panel.beginSheetModal(for: window) } else { panel.runModal() }
+            guard response == .OK, let destination = panel.url else { return }
+            do {
+                try Self.place(source, at: destination)
+            } catch {
+                let alert = NSAlert(error: error)
+                if let window { await alert.beginSheetModal(for: window) } else { alert.runModal() }
+            }
+        }
+    }
+
+    /// Copies `source` to `destination` through a folder beside it, then swaps it in.
+    static func place(_ source: URL, at destination: URL) throws {
+        let manager = FileManager.default
+        let scratch = try manager.url(for: .itemReplacementDirectory, in: .userDomainMask, appropriateFor: destination, create: true)
+        defer { try? manager.removeItem(at: scratch) }
+        let copy = scratch.appendingPathComponent(destination.lastPathComponent)
+        try manager.copyItem(at: source, to: copy)
+        if manager.fileExists(atPath: destination.path) {
+            _ = try manager.replaceItemAt(destination, withItemAt: copy)
+        } else {
+            try manager.moveItem(at: copy, to: destination)
         }
     }
 }
@@ -129,6 +251,7 @@ final class ShareModel {
 struct ShareSheetView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var model: ShareModel
+    @State private var window: NSWindow?
 
     init(store: DocumentStore, name: String) {
         _model = State(initialValue: ShareModel(store: store, name: name))
@@ -153,8 +276,9 @@ struct ShareSheetView: View {
             buttons
         }
         .frame(width: 860, height: 620)
+        .background(WindowReader(window: $window))
         .task {
-            if model.fileURL == nil, model.phase != .ready { model.schedule(after: .zero) }
+            if model.fileURL == nil, model.phase != .ready { await model.generate() }
         }
         .onDisappear { model.cancel() }
     }
@@ -219,7 +343,7 @@ struct ShareSheetView: View {
             Spacer()
             Button("Cancel", role: .cancel) { dismiss() }
                 .keyboardShortcut(.cancelAction)
-            if let url = model.fileURL, model.phase == .ready {
+            if let url = model.fileURL, model.phase == .ready, model.fileIsCurrent {
                 ShareLink(item: url) {
                     Label("Share", systemImage: "square.and.arrow.up")
                 }
@@ -227,8 +351,9 @@ struct ShareSheetView: View {
                 Button("Share", systemImage: "square.and.arrow.up") {}
                     .disabled(true)
             }
-            Button("Save…") { model.save() }
-                .keyboardShortcut(.defaultAction)
+            // Command-S, not Return: Return belongs to the Note while it is being typed.
+            Button("Save…") { model.save(from: window) }
+                .keyboardShortcut("s", modifiers: .command)
                 .disabled(model.phase != .ready)
         }
         .padding(16)
@@ -242,15 +367,38 @@ struct ShareSheetView: View {
                 Text(what).foregroundStyle(.secondary)
             }
         case .ready:
-            Text(ByteCountFormatter.string(fromByteCount: Int64(model.byteCount), countStyle: .file))
-                .foregroundStyle(.secondary)
-                .help("The size of the page, with the player and everything the prototype uses inside it")
+            VStack(alignment: .leading, spacing: 2) {
+                Text(SharePage.megabytes(model.byteCount))
+                    .foregroundStyle(.secondary)
+                    .help("The size of the page, with the player and everything the prototype uses inside it")
+                if let warning = model.sizeWarning {
+                    Label(warning, systemImage: "exclamationmark.triangle")
+                        .font(.caption)
+                        .foregroundStyle(.orange)
+                        .lineLimit(2)
+                }
+            }
         case let .failed(message):
             Label(message, systemImage: "exclamationmark.triangle.fill")
                 .foregroundStyle(.red)
                 .lineLimit(3)
                 .textSelection(.enabled)
         }
+    }
+}
+
+/// The window a view is in, for a panel to be attached to it.
+private struct WindowReader: NSViewRepresentable {
+    @Binding var window: NSWindow?
+
+    func makeNSView(context: Context) -> NSView {
+        let view = NSView()
+        Task { @MainActor in window = view.window }
+        return view
+    }
+
+    func updateNSView(_ view: NSView, context: Context) {
+        if view.window !== window { Task { @MainActor in window = view.window } }
     }
 }
 
@@ -271,7 +419,11 @@ private struct SharePreview: View {
                     .padding(28)
             }
             if let url = model.fileURL {
-                ShareWebView(url: url, revision: model.revision, visible: loaded, shownRevision: $shownRevision)
+                ShareWebView(
+                    url: url, revision: model.revision, visible: loaded,
+                    text: ShareWebView.Text(title: model.pageTitle, note: model.pageNote, fileName: model.prototypeFileName),
+                    shownRevision: $shownRevision
+                )
             }
             if case .failed = model.phase, model.fileURL == nil {
                 ContentUnavailableView("No Preview", systemImage: "globe", description: Text("The page could not be made."))
@@ -283,10 +435,18 @@ private struct SharePreview: View {
 }
 
 private struct ShareWebView: NSViewRepresentable {
+    /// The words the page shows around the player, put in place without loading it again.
+    struct Text: Equatable {
+        var title: String
+        var note: String
+        var fileName: String
+    }
+
     let url: URL
     let revision: Int
     /// Hidden, not transparent, until it has drawn: it loads all the same.
     let visible: Bool
+    let text: Text
     @Binding var shownRevision: Int
 
     func makeCoordinator() -> Coordinator { Coordinator(shown: $shownRevision) }
@@ -296,6 +456,7 @@ private struct ShareWebView: NSViewRepresentable {
         view.navigationDelegate = context.coordinator
         view.underPageBackgroundColor = .clear
         view.isHidden = !visible
+        context.coordinator.text = text
         load(view, context: context)
         return view
     }
@@ -303,7 +464,22 @@ private struct ShareWebView: NSViewRepresentable {
     func updateNSView(_ view: WKWebView, context: Context) {
         context.coordinator.shown = $shownRevision
         view.isHidden = !visible
-        if context.coordinator.revision != revision { load(view, context: context) }
+        if context.coordinator.revision != revision {
+            context.coordinator.text = text
+            load(view, context: context)
+        } else if context.coordinator.text != text {
+            context.coordinator.text = text
+            context.coordinator.apply(to: view)
+        }
+    }
+
+    /// The sheet closed: the prototype stops, its sounds with it, and its process goes.
+    static func dismantleNSView(_ view: WKWebView, coordinator: Coordinator) {
+        coordinator.revision = -2
+        view.navigationDelegate = nil
+        view.stopLoading()
+        view.pauseAllMediaPlayback(completionHandler: nil)
+        view.load(URLRequest(url: URL(string: "about:blank")!))
     }
 
     private func load(_ view: WKWebView, context: Context) {
@@ -315,13 +491,42 @@ private struct ShareWebView: NSViewRepresentable {
     final class Coordinator: NSObject, WKNavigationDelegate {
         var shown: Binding<Int>
         var revision = -1
+        var text = Text(title: "", note: "", fileName: "")
 
         init(shown: Binding<Int>) { self.shown = shown }
 
-        /// The page is shown once the player has drawn its first frame (its own poster gone),
-        /// or after a few seconds whatever it did; until then the sheet's poster stands in.
+        /// Puts the title, note and file name in the page as `SharePage` writes them: text
+        /// only, never markup, passed as arguments rather than written into the script.
+        func apply(to webView: WKWebView) {
+            let script = """
+            document.title = title;
+            const heading = document.getElementById("tango-title");
+            if (heading) heading.textContent = title;
+            const box = document.getElementById("tango-note");
+            if (box) {
+              box.replaceChildren();
+              note.split(/\\r\\n|\\r|\\n/).forEach((line, index) => {
+                if (index > 0) box.append(document.createElement("br"));
+                box.append(line);
+              });
+              box.hidden = note.length === 0;
+            }
+            const button = document.getElementById("open-in-tango");
+            if (button) button.dataset.filename = fileName;
+            """
+            webView.callAsyncJavaScript(
+                script, arguments: ["title": text.title, "note": text.note, "fileName": text.fileName],
+                in: nil, in: .page, completionHandler: nil
+            )
+        }
+
+        /// The page is shown once the player has drawn its first frame (the poster gone), or
+        /// after a few seconds whatever it did; until then the sheet's poster stands in. The
+        /// words typed while it loaded are put in first.
         func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
             let revision = revision
+            guard revision >= 0 else { return }
+            apply(to: webView)
             Task { @MainActor [weak self, weak webView] in
                 let check = "(() => { const b = document.getElementById('tango'); return !!b && !!b.querySelector('canvas') && !b.querySelector('img'); })()"
                 for _ in 0..<50 {

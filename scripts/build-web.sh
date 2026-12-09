@@ -11,8 +11,10 @@
 #   scripts/build-web.sh --player-only  only the player and the page: the engine already in Web/dist
 #
 # Needs the swift.org toolchain and its WebAssembly SDK (`scripts/web-toolchain.sh` installs
-# them). wasm-opt is the one on PATH, or else binaryen from npm through npx (Node 18+).
-# `node Web/tools/smoke.mjs` then runs every gallery example in it.
+# them) and Node 18+. wasm-opt is binaryen's, pinned with its integrity hash in
+# Web/player/package-lock.json (a devDependency there, installed by `npm ci`): its output ships
+# inside the signed app. A wasm-opt on PATH is used only when that is missing, with a warning
+# unless it is the same version. `node Web/tools/smoke.mjs` then runs every gallery example in it.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -32,13 +34,20 @@ size() { wc -c <"$1" | tr -d ' '; }
 mb() { awk -v b="$1" 'BEGIN { printf "%.2f MB", b / 1048576 }'; }
 OUT="$ROOT/Web/dist/engine.wasm"
 
+# Web/player's packages as its lockfile pins them: installed when missing or older than it.
+node_modules() {
+  local player="$ROOT/Web/player"
+  if [[ ! -x "$player/node_modules/.bin/esbuild" || ! -x "$player/node_modules/.bin/wasm-opt" \
+        || "$player/package-lock.json" -nt "$player/node_modules/.package-lock.json" ]]; then
+    npm --prefix "$player" ci --no-audit --no-fund
+  fi
+}
+
 # The player (TypeScript, esbuild), and the three files a shared page inlines copied where
 # PaperEditor carries them as a resource.
 build_player() {
   local player="$ROOT/Web/player"
-  if [[ ! -d "$player/node_modules" ]]; then
-    if [[ -f "$player/package-lock.json" ]]; then npm --prefix "$player" ci --no-audit --no-fund; else npm --prefix "$player" install --no-audit --no-fund; fi
-  fi
+  node_modules
   npm --prefix "$player" run build
   local resources="$ROOT/Sources/PaperEditor/WebPlayer"
   mkdir -p "$resources"
@@ -58,7 +67,7 @@ fi
 SDK="$("$ROOT/scripts/web-toolchain.sh" --print)"
 VERSION="${SDK#swift-}"
 VERSION="${VERSION%%-*}"
-BINARYEN_VERSION=132
+BINARYEN_VERSION=132   # as Web/player/package.json pins it
 
 # TANGO_WASM drops the catalogs from PaperEngine (`Package.swift`): the page provides them.
 # -Osize here reaches the two libraries; Web/Package.swift's own reaches PaperWeb alone.
@@ -72,10 +81,19 @@ mkdir -p "$ROOT/Web/dist"
 if [[ "$OPTIMISE" == 1 ]]; then
   # The features the Swift SDK's code uses; wasm-opt must be told, the file no longer says.
   features=(--enable-bulk-memory --enable-sign-ext --enable-mutable-globals --enable-nontrapping-float-to-int)
-  if command -v wasm-opt >/dev/null; then
+  node_modules || true
+  pinned="$ROOT/Web/player/node_modules/.bin/wasm-opt"
+  if [[ -x "$pinned" ]]; then
+    wasm_opt=("$pinned")
+  elif command -v wasm-opt >/dev/null; then
+    found="$(wasm-opt --version | grep -oE '[0-9]+' | head -1)"
+    if [[ "$found" != "$BINARYEN_VERSION" ]]; then
+      echo "warning: Web/player has no binaryen (npm ci failed?); using wasm-opt $found from PATH, not the pinned $BINARYEN_VERSION. The engine will not match a release's." >&2
+    fi
     wasm_opt=(wasm-opt)
   else
-    wasm_opt=(npx --yes -p "binaryen@$BINARYEN_VERSION" wasm-opt)
+    echo "error: no wasm-opt: run npm --prefix Web/player ci, or build with --no-opt." >&2
+    exit 1
   fi
   echo "Optimising with wasm-opt -Oz…"
   "${wasm_opt[@]}" -Oz "${features[@]}" "$BIN/PaperWeb.wasm" -o "$OUT"

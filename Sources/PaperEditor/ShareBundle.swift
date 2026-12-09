@@ -10,8 +10,9 @@ import PaperRender
 ///
 /// What goes in, and what is left out:
 ///
-/// - **document**: the document as the Viewer runs it (`DocumentStore.runtimeDocument`,
-///   settled as `ViewerSnapshot` settles it), from its own first screen.
+/// - **document**: the whole document (`DocumentStore.fullDocument`, even with a component
+///   open: `ShareModel.bundle(for:title:)`), settled as `ViewerSnapshot` settles it, from its
+///   own first screen.
 /// - **assets**: every asset but those only a 3D scene reads (Poly Haven's files but its
 ///   listings, models, HDRIs and the pictures a scene names): a cable can choose any other by name while the
 ///   prototype runs. Converted for browsers by `ShareMedia`; names never change.
@@ -29,8 +30,8 @@ import PaperRender
 ///   when there is an Icon patch (it checks names against it), else only those used; Google
 ///   Fonts whole when there is a Font patch (it looks families up), else only those used.
 /// - **scenes**: what `sceneBaker` gives (Web/SCENES.md).
-/// - **prototype**: the `.tangoz` of the document (the whole document, not only what the
-///   Viewer shows while a component is edited), unless left out.
+/// - **prototype**: the `.tangoz` of the document, unless left out. With it, every asset is
+///   in the page twice (converted, and as it is inside the archive).
 nonisolated public struct ShareBundle: Sendable {
     public static let version = 1
 
@@ -69,7 +70,9 @@ nonisolated public struct ShareBundle: Sendable {
 
     /// A shader the web cannot run, and a view that uses it, for the share sheet to point at.
     public struct ShaderProblem: Sendable, Hashable, Identifiable {
-        public var id: String { "\(layer)-\(line)" }
+        /// Unique among a bundle's problems: one view can use two failing sources (its own and
+        /// the code a cable brought), and a view inside a component has its id in every one.
+        public var id: String { "\(component?.uuidString ?? "-")/\(layer)/\(line)/\(message)" }
         public var layer: LayerID
         public var viewName: String
         /// The component the view is inside, or nil for one in the document's own tree.
@@ -166,6 +169,9 @@ nonisolated public struct ShareBundle: Sendable {
 
     /// The bundle for `package`, played as `runtimeDocument` (the package's own document
     /// when nil). `progress` hears what is being done, such as a video being converted.
+    /// Without `drawsPoster` there is no first frame to show while the page loads: for tests
+    /// that do not look at it, since drawing one holds the main actor (up to most of a second
+    /// for a 3D scene), and tests elsewhere count real time on it.
     @MainActor
     public static func make(
         package: DocumentPackage,
@@ -173,23 +179,32 @@ nonisolated public struct ShareBundle: Sendable {
         registry: PatchRegistry = .standard,
         options: Options,
         sceneBaker: SceneBaker? = nil,
+        drawsPoster: Bool = true,
         progress: (String) -> Void = { _ in }
     ) async throws -> ShareBundle {
         let document = DocumentStore.settled(runtimeDocument ?? package.document, registry: registry)
         let walk = DocumentWalk(document, registry: registry.with(components: document.components))
 
         progress("Drawing the first frame")
-        let poster = ViewerSnapshot.bitmap(of: document, assets: package.assets, registry: registry, scale: 2).flatMap(posterData)
+        await Task.yield()
+        try Task.checkCancellation()
+        let poster = drawsPoster
+            ? ViewerSnapshot.bitmap(of: document, assets: package.assets, registry: registry, scale: 2).flatMap(posterData)
+            : nil
         let screen = document.screen.value(.size).sizeValue
 
         var assets: [String: Asset] = [:]
+        var mediaNotes: [String] = []
         let sceneOnly = walk.sceneOnlyAssets(among: Set(package.assets.keys))
         for name in package.assets.keys.sorted() where !sceneOnly.contains(name) {
+            try Task.checkCancellation()
             let data = package.assets[name]!
             if case .video = ShareMedia.kind(name: name, data: data) { progress("Converting “\(name)” for browsers") }
             let converted = try await ShareMedia.converted(name: name, data: data)
             assets[name] = Asset(type: converted.type, data: converted.data)
+            for note in converted.notes where !mediaNotes.contains(note) { mediaNotes.append(note) }
         }
+        try Task.checkCancellation()
 
         let shaders = walk.shaderSources.map { Shader(source: $0, translation: ShaderTranslator.translate($0)) }
         var problems: [ShaderProblem] = []
@@ -211,9 +226,15 @@ nonisolated public struct ShareBundle: Sendable {
         var scenes = Scenes()
         if walk.hasScenes {
             progress("Baking 3D scenes")
+            // The bake runs on the main actor (Metal and Model I/O through PaperRender): let
+            // the sheet draw its progress first.
+            await Task.yield()
             scenes = try await (sceneBaker ?? Self.sceneBaker)(document, package.assets)
+            try Task.checkCancellation()
         }
 
+        let prototype: Data? = options.includesPrototype ? try await Self.archived(package) : nil
+        try Task.checkCancellation()
         var bundle = ShareBundle(
             title: options.title, note: options.note, width: screen.width.clampedFinite, height: screen.height.clampedFinite,
             poster: poster, document: String(decoding: try document.encoded(), as: UTF8.self),
@@ -221,11 +242,18 @@ nonisolated public struct ShareBundle: Sendable {
             symbols: symbols.entries, substitutedSymbols: symbols.substituted, unavailableSymbols: symbols.unavailable,
             catalogs: catalogs(for: walk, symbols: symbols),
             scenes: scenes,
-            prototype: options.includesPrototype ? try package.archived() : nil,
+            prototype: prototype,
             unsupported: []
         )
-        bundle.unsupported = notes(for: walk, package: package, bundle: bundle)
+        bundle.unsupported = notes(for: walk, package: package, bundle: bundle) + mediaNotes
         return bundle
+    }
+
+    /// The `.tangoz` of `package`, off the main actor: zipping the assets of a long video
+    /// takes a moment.
+    @concurrent
+    static func archived(_ package: DocumentPackage) async throws -> Data {
+        try package.archived()
     }
 
     // MARK: Symbols
@@ -392,42 +420,84 @@ nonisolated public struct ShareBundle: Sendable {
 
     /// The bundle as Web/BUNDLE.md writes it.
     public func json() throws -> Data {
+        var out = Data()
+        try writeJSON(into: &out)
+        return out
+    }
+
+    /// The bundle's JSON, a field at a time, each piece through `transform` (the page makes
+    /// it safe in a `<script>`, `HTMLText.scriptSafeJSON`). Large bytes (assets, the prototype)
+    /// are written as base64 in pieces, never whole, and cancellation is checked between them.
+    func writeJSON<Sink: PageSink>(into sink: inout Sink, poster includesPoster: Bool = true, transform: (Data) -> Data = { $0 }) throws {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
-        func field(_ key: String, _ value: some Encodable) throws -> Data {
-            var data = try encoder.encode(key)
+        var first = true
+        func key(_ name: String) throws {
+            var data = Data((first ? "{" : ",").utf8)
+            first = false
+            data.append(try encoder.encode(name))
             data.append(0x3A)
-            data.append(try encoder.encode(value))
-            return data
+            try sink.append(data)
         }
-        var fields: [Data] = [
-            try field("version", Self.version),
-            try field("title", title),
-            try field("note", note),
-            try field("width", width),
-            try field("height", height),
-        ]
-        if let poster { fields.append(try field("poster", "data:\(posterType);base64," + poster.base64EncodedString())) }
-        fields.append(try field("document", document))
-        fields.append(try field("assets", assets))
-        fields.append(try field("shaders", shaders.map(ShaderEntry.init)))
-        fields.append(try field("symbols", symbols))
-        fields.append(try field("catalogs", catalogs))
+        func field(_ name: String, _ value: some Encodable) throws {
+            try key(name)
+            try sink.append(transform(try encoder.encode(value)))
+        }
+        try field("version", Self.version)
+        try field("title", title)
+        try field("note", note)
+        try field("width", width)
+        try field("height", height)
+        if includesPoster, let poster {
+            try key("poster")
+            try sink.append(Data("\"data:\(posterType);base64,".utf8))
+            try Self.appendBase64(poster, to: &sink)
+            try sink.append(Data("\"".utf8))
+        }
+        try field("document", document)
+        try key("assets")
+        try sink.append(Data("{".utf8))
+        for (index, name) in assets.keys.sorted().enumerated() {
+            try Task.checkCancellation()
+            let asset = assets[name]!
+            var head = Data((index > 0 ? "," : "").utf8)
+            head.append(transform(try encoder.encode(name)))
+            head.append(Data(":{\"data\":\"".utf8))
+            try sink.append(head)
+            try Self.appendBase64(asset.data, to: &sink)
+            var tail = Data("\",\"type\":".utf8)
+            tail.append(transform(try encoder.encode(asset.type)))
+            tail.append(0x7D)
+            try sink.append(tail)
+        }
+        try sink.append(Data("}".utf8))
+        try field("shaders", shaders.map(ShaderEntry.init))
+        try field("symbols", symbols)
+        try field("catalogs", catalogs)
         // The scene bake's own JSON, as it made it.
-        var scenesField = try encoder.encode("scenes")
-        scenesField.append(0x3A)
-        scenesField.append(scenes.isEmpty ? Data("{}".utf8) : scenes.json)
-        fields.append(scenesField)
-        if let prototype { fields.append(try field("prototype", prototype.base64EncodedString())) }
-        fields.append(try field("unsupported", unsupported))
-
-        var out = Data("{".utf8)
-        for (index, item) in fields.enumerated() {
-            if index > 0 { out.append(0x2C) }
-            out.append(item)
+        try key("scenes")
+        try sink.append(transform(scenes.isEmpty ? Data("{}".utf8) : scenes.json))
+        if let prototype {
+            try Task.checkCancellation()
+            try key("prototype")
+            try sink.append(Data("\"".utf8))
+            try Self.appendBase64(prototype, to: &sink)
+            try sink.append(Data("\"".utf8))
         }
-        out.append(0x7D)
-        return out
+        try field("unsupported", unsupported)
+        try sink.append(Data("}".utf8))
+    }
+
+    /// `data` as base64, three quarters of a megabyte at a time. Base64 has no character a
+    /// `<script>` or JSON string must escape.
+    static func appendBase64<Sink: PageSink>(_ data: Data, to sink: inout Sink) throws {
+        let chunk = 3 * 262_144
+        var start = data.startIndex
+        while start < data.endIndex {
+            let end = data.index(start, offsetBy: chunk, limitedBy: data.endIndex) ?? data.endIndex
+            try sink.append(data[start..<end].base64EncodedData())
+            start = end
+        }
     }
 
     /// A shader as the bundle writes it.
@@ -501,8 +571,6 @@ nonisolated public struct ShareBundle: Sendable {
         }
     }
 
-    /// The bytes the page will be about, before it is written: the bundle's JSON.
-    public var byteCount: Int { (try? json().count) ?? 0 }
 }
 
 /// What a document holds that the bundle cares about, found in one pass over its tree, its

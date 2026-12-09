@@ -484,17 +484,19 @@ case "share":
         do {
             let runtime = try WebRuntime.bundled()
             let started = Date()
+            // The whole document from its first screen, as File > Share… shares it.
             let bundle = try await ShareBundle.make(
                 package: package, registry: installedExtensions.registry(carrying: package.carried), options: options,
                 progress: { print($0) }
             )
-            let page = try SharePage.html(bundle, runtime: runtime)
-            try page.write(to: out)
+            // Written a megabyte at a time; refused past SharePage.largestBytes.
+            let size = try SharePage.write(bundle, runtime: runtime, to: out)
             func megabytes(_ count: Int) -> String { String(format: "%.2f MB", Double(count) / 1_048_576) }
             let assets = bundle.assets.values.reduce(0) { $0 + $1.data.count }
-            print("Wrote \(out.path): \(megabytes(page.count)) in \(String(format: "%.1f", Date().timeIntervalSince(started))) s")
-            print("  engine \(megabytes(runtime.engineBlock.utf8.count)) (gzip, base64), player \(megabytes(runtime.player.utf8.count)), bundle \(megabytes(try bundle.json().count))")
+            print("Wrote \(out.path): \(megabytes(size)) in \(String(format: "%.1f", Date().timeIntervalSince(started))) s")
+            print("  engine \(megabytes(runtime.engineBlock.utf8.count)) (gzip, base64), player \(megabytes(runtime.player.utf8.count)), poster \(bundle.poster.map { megabytes($0.count) } ?? "none")")
             print("  assets \(bundle.assets.count) (\(megabytes(assets)) before base64), shaders \(bundle.shaders.count) (\(bundle.shaderProblems.count) views with problems), symbols \(bundle.symbols.count), prototype \(bundle.prototype.map { megabytes($0.count) } ?? "left out")")
+            if let warning = SharePage.sizeWarning(bytes: size, prototypeBytes: SharePage.prototypeBytes(of: bundle)) { print("  warning: \(warning)") }
             for (name, text) in bundle.catalogs.sorted(by: { $0.key < $1.key }) { print("  catalog \(name): \(megabytes(text.utf8.count))") }
             for note in bundle.unsupported { print("  note: \(note)") }
             exit(0)
