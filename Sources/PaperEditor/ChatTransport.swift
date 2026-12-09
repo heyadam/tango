@@ -545,6 +545,9 @@ enum ChatRequest {
             path = "chat/completions"
             body["messages"] = (system.isEmpty ? [] : [["role": "system", "content": system]]) + outgoingMessages
             if let level { body["reasoning_effort"] = level }
+            // Cloud OpenAI-compatible endpoints (Gemini, OpenRouter) report token usage on the
+            // final chunk when requested; omit on local servers that may reject unknown fields.
+            if !warming, config.sendsEffort { body["stream_options"] = ["include_usage": true] }
         case .responses:
             path = "responses"
             body["input"] = outgoingMessages
@@ -852,6 +855,10 @@ struct ChatStream {
     private(set) var failure: String?
     /// The tier a Responses answer says it was served at.
     private(set) var tier: String?
+    /// Latest Anthropic turn's input/cached token counts from `message_start`, paired with
+    /// `message_delta`'s cumulative output count so context occupancy stays accurate.
+    private var anthropicInputTokens = 0
+    private var anthropicCachedTokens = 0
     private var thinking = false
     /// Reasoning a local server left in the words.
     private var tags = ThinkTags()
@@ -930,9 +937,13 @@ struct ChatStream {
         }
         if dialect == .responses { return readResponse(chunk) }
         if dialect == .anthropic { return readAnthropic(chunk) }
-        guard let choice = (chunk["choices"] as? [[String: Any]])?.first else { return [] }
-        let delta = choice["delta"] as? [String: Any] ?? choice["message"] as? [String: Any] ?? [:]
         var out: [[String: Any]] = []
+        if let usage = chunk["usage"] as? [String: Any],
+           let message = Self.completionsUsageMessage(usage) {
+            out.append(message)
+        }
+        guard let choice = (chunk["choices"] as? [[String: Any]])?.first else { return out }
+        let delta = choice["delta"] as? [String: Any] ?? choice["message"] as? [String: Any] ?? [:]
 
         // oMLX and LM Studio send the reasoning as `reasoning_content`, Ollama as `reasoning`;
         // a server with no reasoning parser leaves it in the words, inside <think> tags.
@@ -1149,6 +1160,11 @@ extension ChatStream {
             var known = call(for: item, at: index, into: &out)
             fill(&known, with: item["arguments"] as? String, into: &out)
             byIndex[index] = known
+        case "response.completed":
+            if let usage = (event["response"] as? [String: Any])?["usage"] as? [String: Any],
+               let message = Self.responsesUsageMessage(usage) {
+                out.append(message)
+            }
         case "response.failed":
             let response = event["response"] as? [String: Any]
             failure = (response?["error"] as? [String: Any])?["message"] as? String ?? "The model could not answer."
@@ -1166,8 +1182,23 @@ extension ChatStream {
         let index = event["index"] as? Int ?? 0
         switch event["type"] as? String {
         case "message_start":
-            if let model = (event["message"] as? [String: Any])?["model"] as? String, !model.isEmpty {
+            let message = event["message"] as? [String: Any]
+            if let model = message?["model"] as? String, !model.isEmpty {
                 out.append(["type": "model", "model": model])
+            }
+            if let usage = message?["usage"] as? [String: Any] {
+                let baseInput = AssistantContextWindow.nonNegativeInt(usage["input_tokens"]) ?? 0
+                let cacheWrite = AssistantContextWindow.nonNegativeInt(usage["cache_creation_input_tokens"]) ?? 0
+                let cacheRead = AssistantContextWindow.nonNegativeInt(usage["cache_read_input_tokens"]) ?? 0
+                let output = AssistantContextWindow.nonNegativeInt(usage["output_tokens"]) ?? 0
+                anthropicInputTokens = baseInput + cacheWrite + cacheRead
+                anthropicCachedTokens = cacheRead
+                let used = anthropicInputTokens + output
+                if used > 0 {
+                    var payload: [String: Any] = ["type": "usage", "used": used, "input": anthropicInputTokens, "output": output]
+                    if cacheRead > 0 { payload["cached"] = cacheRead }
+                    out.append(payload)
+                }
             }
         case "content_block_start":
             guard let block = event["content_block"] as? [String: Any], let kind = block["type"] as? String else { break }
@@ -1253,6 +1284,20 @@ extension ChatStream {
             if (event["delta"] as? [String: Any])?["stop_reason"] as? String == "refusal" {
                 failure = "Claude declined to answer that."
             }
+            if let usage = event["usage"] as? [String: Any],
+               let output = AssistantContextWindow.nonNegativeInt(usage["output_tokens"]) {
+                let input = AssistantContextWindow.nonNegativeInt(usage["input_tokens"]).map { base -> Int in
+                    let cacheWrite = AssistantContextWindow.nonNegativeInt(usage["cache_creation_input_tokens"]) ?? 0
+                    let cacheRead = AssistantContextWindow.nonNegativeInt(usage["cache_read_input_tokens"]) ?? 0
+                    return base + cacheWrite + cacheRead
+                } ?? anthropicInputTokens
+                let used = input + output
+                if used > 0 {
+                    var payload: [String: Any] = ["type": "usage", "used": used, "input": input, "output": output]
+                    if anthropicCachedTokens > 0 { payload["cached"] = anthropicCachedTokens }
+                    out.append(payload)
+                }
+            }
         case "error":
             let inner = event["error"] as? [String: Any]
             failure = inner?["message"] as? String ?? event["message"] as? String ?? "Claude could not answer."
@@ -1260,6 +1305,38 @@ extension ChatStream {
             break
         }
         return out
+    }
+
+    private static func completionsUsageMessage(_ usage: [String: Any]) -> [String: Any]? {
+        let prompt = AssistantContextWindow.nonNegativeInt(usage["prompt_tokens"]) ?? AssistantContextWindow.nonNegativeInt(usage["input_tokens"])
+        let completion = AssistantContextWindow.nonNegativeInt(usage["completion_tokens"]) ?? AssistantContextWindow.nonNegativeInt(usage["output_tokens"])
+        let total = AssistantContextWindow.nonNegativeInt(usage["total_tokens"])
+        let used = total ?? ((prompt != nil || completion != nil) ? (prompt ?? 0) + (completion ?? 0) : nil)
+        guard let used, used > 0 else { return nil }
+        var payload: [String: Any] = ["type": "usage", "used": used]
+        if let prompt { payload["input"] = prompt }
+        if let completion { payload["output"] = completion }
+        if let details = usage["prompt_tokens_details"] as? [String: Any],
+           let cached = AssistantContextWindow.nonNegativeInt(details["cached_tokens"]), cached > 0 {
+            payload["cached"] = cached
+        }
+        return payload
+    }
+
+    private static func responsesUsageMessage(_ usage: [String: Any]) -> [String: Any]? {
+        let input = AssistantContextWindow.nonNegativeInt(usage["input_tokens"])
+        let output = AssistantContextWindow.nonNegativeInt(usage["output_tokens"])
+        let total = AssistantContextWindow.nonNegativeInt(usage["total_tokens"])
+        let used = total ?? ((input != nil || output != nil) ? (input ?? 0) + (output ?? 0) : nil)
+        guard let used, used > 0 else { return nil }
+        var payload: [String: Any] = ["type": "usage", "used": used]
+        if let input { payload["input"] = input }
+        if let output { payload["output"] = output }
+        if let details = usage["input_tokens_details"] as? [String: Any],
+           let cached = AssistantContextWindow.nonNegativeInt(details["cached_tokens"]), cached > 0 {
+            payload["cached"] = cached
+        }
+        return payload
     }
 }
 

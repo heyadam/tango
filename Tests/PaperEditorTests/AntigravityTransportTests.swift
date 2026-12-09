@@ -759,4 +759,25 @@ struct AntigravityTransportTests {
         #expect(closes == [nil])
         #expect(!FileManager.default.fileExists(atPath: folder.path))
     }
+
+    @Test func usageUpdateNotificationEmitsUsageMessage() async throws {
+        let harness = Harness()
+        defer { harness.finish() }
+        try await harness.open()
+        harness.line.onLine?([
+            "jsonrpc": "2.0",
+            "method": "session/update",
+            "params": [
+                "sessionId": "s1",
+                "update": [
+                    "sessionUpdate": "usage_update",
+                    "used": 62_000,
+                    "size": 1_000_000,
+                ],
+            ],
+        ])
+        let usage = try #require(harness.messages.last { $0["type"] as? String == "usage" })
+        #expect(usage["used"] as? Int == 62_000)
+        #expect(usage["limit"] as? Int == 1_000_000)
+    }
 }

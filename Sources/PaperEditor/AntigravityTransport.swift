@@ -415,6 +415,9 @@ public final class AntigravityTransport: AssistantTransport {
             }
             do {
                 let answer = try await self.peer.request("session/prompt", ["sessionId": sessionID, "prompt": blocks])
+                if let usage = answer["usage"] as? [String: Any] {
+                    self.emitUsage(usage)
+                }
                 if let problem = Self.problem(stopReason: answer["stopReason"] as? String) {
                     self.emit(["type": "error", "message": problem])
                 }
@@ -543,9 +546,33 @@ public final class AntigravityTransport: AssistantTransport {
             if let text = Self.text(of: update["content"]), !text.isEmpty { emit(["type": "thought", "delta": text]) }
         case "tool_call", "tool_call_update":
             noteToolCall(update)
+        case "usage_update":
+            emitUsage(update)
         default:
             break
         }
+    }
+
+    private func emitUsage(_ fields: [String: Any]) {
+        let input = AssistantContextWindow.nonNegativeInt(fields["inputTokens"])
+            ?? AssistantContextWindow.nonNegativeInt(fields["input_tokens"])
+        let output = AssistantContextWindow.nonNegativeInt(fields["outputTokens"])
+            ?? AssistantContextWindow.nonNegativeInt(fields["output_tokens"])
+        let cached = AssistantContextWindow.nonNegativeInt(fields["cachedReadTokens"])
+            ?? AssistantContextWindow.nonNegativeInt(fields["cached_read_tokens"])
+        let used = AssistantContextWindow.nonNegativeInt(fields["used"])
+            ?? AssistantContextWindow.nonNegativeInt(fields["totalTokens"])
+            ?? ((input != nil || output != nil) ? (input ?? 0) + (output ?? 0) : nil)
+        guard let used, used > 0 else { return }
+        var payload: [String: Any] = ["type": "usage", "used": used]
+        if let input { payload["input"] = input }
+        if let output { payload["output"] = output }
+        if let cached, cached > 0 { payload["cached"] = cached }
+        if let limit = AssistantContextWindow.nonNegativeInt(fields["size"])
+            ?? AssistantContextWindow.nonNegativeInt(fields["contextWindow"]), limit > 0 {
+            payload["limit"] = limit
+        }
+        emit(payload)
     }
 
     private static func text(of content: Any?) -> String? {

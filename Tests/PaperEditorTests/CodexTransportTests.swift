@@ -580,4 +580,44 @@ import Testing
         #expect(!FileManager.default.fileExists(atPath: folder.path))
         defaults.removePersistentDomain(forName: suite)
     }
+
+    @Test func tokenUsageNotificationsEmitUsageMessages() async throws {
+        let line = FakeLine()
+        let suite = "CodexTransportTests-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("codex-usage-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let transport = CodexTransport(line: line, defaults: defaults) {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            return folder
+        }
+        var messages: [[String: Any]] = []
+        transport.onMessage = { messages.append($0) }
+        try await transport.start(progress: { _ in })
+        transport.send(["type": "start", "systemPrompt": "S", "model": "gpt-a"])
+        await eventually { messages.contains { $0["type"] as? String == "model" } }
+        line.onLine?([
+            "method": "thread/tokenUsage/updated",
+            "params": [
+                "threadId": "t1",
+                "tokenUsage": [
+                    "modelContextWindow": 400_000,
+                    "last": [
+                        "inputTokens": 45_000,
+                        "cachedInputTokens": 20_000,
+                        "outputTokens": 1_200,
+                        "totalTokens": 46_200,
+                    ],
+                ],
+            ],
+        ])
+        let usage = try #require(messages.last { $0["type"] as? String == "usage" })
+        #expect(usage["used"] as? Int == 46_200)
+        #expect(usage["input"] as? Int == 45_000)
+        #expect(usage["cached"] as? Int == 20_000)
+        #expect(usage["output"] as? Int == 1_200)
+        #expect(usage["limit"] as? Int == 400_000)
+        transport.stop()
+    }
 }

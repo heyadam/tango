@@ -98,6 +98,7 @@ public final class RehearsedTransport: AssistantTransport {
             ]]])
             onMessage?(["type": "tool_call", "id": "4", "name": "view_prototype", "input": [:]])
             onMessage?(["type": "text", "delta": answer])
+            onMessage?(["type": "usage", "used": 42_800, "input": 41_200, "cached": 28_000, "output": 1_600, "limit": 200_000])
             onMessage?(["type": "done"])
         }
     }

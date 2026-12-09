@@ -22,6 +22,7 @@
 //                                                      such as one the SDK found malformed)
 //                  {type:"fast", state, reason?}      (state: "on", "off" or "cooldown"; reason: why
 //                                                      fast mode cannot serve, in the SDK's word)
+//                  {type:"usage", used, input?, cached?, output?, limit?}
 //                  {type:"done"}
 //                  {type:"error", message}
 //
@@ -262,6 +263,10 @@ async function run(start) {
 
   conversation = query({ prompt: prompts(), options });
   let wroteText = false;
+  let lastInputTokens = 0;
+  let lastCachedTokens = 0;
+  let lastOutputTokens = 0;
+  let knownContextWindow = null;
   // Tool calls being written, by their place in the message.
   const writing = new Map();
   for await (const message of conversation) {
@@ -271,7 +276,39 @@ async function run(start) {
       send({ type: "model", model: message.model });
     } else if (message.type === "stream_event") {
       const event = message.event;
-      if (event.type === "message_start") writing.clear();
+      if (event.type === "message_start") {
+        writing.clear();
+        const u = event.message?.usage;
+        if (u && typeof u === "object") {
+          const base = Number(u.input_tokens) || 0;
+          const write = Number(u.cache_creation_input_tokens) || 0;
+          const read = Number(u.cache_read_input_tokens) || 0;
+          const out = Number(u.output_tokens) || 0;
+          lastInputTokens = base + write + read;
+          lastCachedTokens = read;
+          lastOutputTokens = out;
+          const used = lastInputTokens + lastOutputTokens;
+          if (used > 0) {
+            const payload = { type: "usage", used, input: lastInputTokens, output: lastOutputTokens };
+            if (lastCachedTokens > 0) payload.cached = lastCachedTokens;
+            if (knownContextWindow > 0) payload.limit = knownContextWindow;
+            send(payload);
+          }
+        }
+      }
+      if (event.type === "message_delta") {
+        const u = event.usage;
+        if (u && typeof u === "object" && Number.isFinite(Number(u.output_tokens))) {
+          lastOutputTokens = Number(u.output_tokens) || 0;
+          const used = lastInputTokens + lastOutputTokens;
+          if (used > 0) {
+            const payload = { type: "usage", used, input: lastInputTokens, output: lastOutputTokens };
+            if (lastCachedTokens > 0) payload.cached = lastCachedTokens;
+            if (knownContextWindow > 0) payload.limit = knownContextWindow;
+            send(payload);
+          }
+        }
+      }
       if (event.type === "content_block_start") {
         const block = event.content_block;
         if (block?.type === "thinking" || block?.type === "redacted_thinking") send({ type: "thinking" });
@@ -317,6 +354,21 @@ async function run(start) {
     } else if (message.type === "result") {
       wroteText = false;
       written.length = 0;
+      if (message.modelUsage && typeof message.modelUsage === "object") {
+        for (const stats of Object.values(message.modelUsage)) {
+          const cw = Number(stats?.contextWindow);
+          if (Number.isFinite(cw) && cw > 0) {
+            knownContextWindow = Math.round(cw);
+            break;
+          }
+        }
+        const used = lastInputTokens + lastOutputTokens;
+        if (used > 0 && knownContextWindow > 0) {
+          const payload = { type: "usage", used, input: lastInputTokens, output: lastOutputTokens, limit: knownContextWindow };
+          if (lastCachedTokens > 0) payload.cached = lastCachedTokens;
+          send(payload);
+        }
+      }
       if (message.subtype === "success" && !message.is_error) {
         send({ type: "done" });
       } else {

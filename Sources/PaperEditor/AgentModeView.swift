@@ -107,6 +107,7 @@ struct AgentChatSurface: View {
     @State private var isDropTarget = false
     @State private var pasteMonitor: Any?
     @State private var home = WindowFinder.Found()
+    @State private var suppressFocusOnChatSwitch = false
     @FocusState private var typing: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @ObserveInjection private var inject
@@ -147,8 +148,15 @@ struct AgentChatSurface: View {
                     draft: Binding(get: { session.draft }, set: { session.draft = $0 }),
                     typing: $typing,
                     isDropTarget: isDropTarget,
-                    changeModel: { chats.setModel($0) },
-                    changeAgents: { chats.setAgents($0) },
+                    changeModel: {
+                        suppressFocusOnChatSwitch = true
+                        chats.setModel($0)
+                    },
+                    changeAgents: {
+                        suppressFocusOnChatSwitch = true
+                        chats.setAgents($0)
+                    },
+                    onNewChat: { chats.newChat() },
                     prominent: true,
                     onEscape: {
                         if store.agentPane != nil {
@@ -191,7 +199,13 @@ struct AgentChatSurface: View {
             store.pastesPicturesIntoChat = nil
         }
         .onChange(of: store.assistantFocusRequest) { typing = true }
-        .onChange(of: chats.currentID) { typing = true }
+        .onChange(of: chats.currentID) {
+            if suppressFocusOnChatSwitch {
+                suppressFocusOnChatSwitch = false
+            } else {
+                typing = true
+            }
+        }
         .enableInjection()
     }
 
