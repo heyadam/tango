@@ -30,14 +30,32 @@ struct DesignSheet: View {
             }
             .safeAreaBar(edge: .bottom) {
                 DesignComposer(
-                    prompt: "Ask for a change", isWorking: chat?.isWorking == true && chat?.question == nil,
+                    // Also while a question waits: the answer can be stopped then too, as on the Mac.
+                    prompt: "Ask for a change", isWorking: chat?.isWorking == true,
                     isEnabled: design.availability == .ready,
                     send: { text, photo in design.send(text, picture: photo, to: prototype) },
                     stop: { design.stop(prototype) }
                 )
             }
             .navigationTitle(title)
+            .navigationSubtitle(modelTitle)
             .navigationBarTitleDisplayMode(.inline)
+            // The Mac's models, under the title: the one chosen answers from then on.
+            .toolbarTitleMenu {
+                if let chat, let models = chat.models, models.count > 1 {
+                    Picker("Model", selection: Binding(
+                        get: { chat.model ?? "" },
+                        set: { design.setModel($0, for: prototype) }
+                    )) {
+                        ForEach(Self.groups(of: models), id: \.name) { group in
+                            Section(group.name) {
+                                ForEach(group.models) { Text($0.title).tag($0.id) }
+                            }
+                        }
+                    }
+                    .disabled(chat.isWorking)
+                }
+            }
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     if chat?.undo != nil, chat?.isWorking == false {
@@ -47,6 +65,25 @@ struct DesignSheet: View {
                 ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
             }
         }
+    }
+
+    /// The model answering, by name, under the prototype's.
+    private var modelTitle: String {
+        guard let chat, let id = chat.model else { return "" }
+        return chat.models?.first { $0.id == id }?.title ?? ""
+    }
+
+    /// The models by whose they are, in the order the Mac lists them.
+    private static func groups(of models: [DesignChat.Model]) -> [(name: String, models: [DesignChat.Model])] {
+        var groups: [(name: String, models: [DesignChat.Model])] = []
+        for model in models {
+            if let index = groups.firstIndex(where: { $0.name == model.group }) {
+                groups[index].models.append(model)
+            } else {
+                groups.append((model.group, [model]))
+            }
+        }
+        return groups
     }
 
     private var transcript: some View {
@@ -240,12 +277,21 @@ struct DesignComposer: View {
     @State private var picked: PhotosPickerItem?
     @State private var takes = false
     @State private var photoProblem = false
+    /// Counts the photos chosen: one still being read is the last of them, and an earlier
+    /// one that finishes late is not attached.
+    @State private var photoLoads = 0
+    @State private var isLoadingPhoto = false
 
     private var hasText: Bool { !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            if let photo, let image = UIImage(data: photo) {
+            if isLoadingPhoto {
+                ProgressView().frame(width: 56, height: 56)
+                    .background(.fill.tertiary, in: .rect(cornerRadius: 10))
+                    .padding(.leading, 44)
+                    .accessibilityLabel("Reading the photo")
+            } else if let photo, let image = UIImage(data: photo) {
                 Image(uiImage: image).resizable().scaledToFill()
                     .frame(width: 56, height: 56).clipShape(.rect(cornerRadius: 10))
                     .overlay(alignment: .topTrailing) {
@@ -280,7 +326,9 @@ struct DesignComposer: View {
                         }
                     }
                     .labelStyle(.iconOnly).buttonStyle(.borderedProminent).buttonBorderShape(.circle)
-                    .disabled(!hasText)
+                    // Not until a photo chosen is read: it would be sent without it, and
+                    // the photo would go with the next message.
+                    .disabled(!hasText || isLoadingPhoto)
                 }
             }
         }
@@ -290,9 +338,14 @@ struct DesignComposer: View {
         .onChange(of: picked) { _, item in
             guard let item else { return }
             picked = nil
+            photoLoads += 1
+            let load = photoLoads
+            isLoadingPhoto = true
             Task {
                 // Made small here: the Mac is sent what the model will be, not the original.
                 let made = (try? await item.loadTransferable(type: Data.self)).flatMap { PlayerDesign.picture(from: $0) }
+                guard load == photoLoads else { return }
+                isLoadingPhoto = false
                 if let made { photo = made } else { photoProblem = true }
             }
         }
@@ -362,6 +415,13 @@ struct NewPrototypeSheet: View {
                 "A New Prototype", systemImage: "wand.and.stars",
                 description: Text("Say what to make. tango on your Mac makes it in a new document, and it plays here as it is built.")
             )
+            .safeAreaBar(edge: .bottom) {
+                if let problem = design.problem {
+                    Label(problem, systemImage: "exclamationmark.triangle")
+                        .font(.footnote).foregroundStyle(.orange)
+                        .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal)
+                }
+            }
             .safeAreaBar(edge: .bottom) {
                 DesignComposer(
                     prompt: "Describe a prototype", isWorking: false, isEnabled: design.availability == .ready,

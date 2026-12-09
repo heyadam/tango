@@ -296,6 +296,11 @@ final class WelcomePromptLaunch {
         return request
     }
 
+    /// Whether a request still waits for its window: another made now would replace it.
+    func isPending(now: TimeInterval = ProcessInfo.processInfo.systemUptime) -> Bool {
+        pending.map { now - $0.createdAt <= Self.maxAge } ?? false
+    }
+
     func clear() {
         pending = nil
         openBefore = []

@@ -16,8 +16,9 @@ struct DeviceLinkBridge: View {
     var session: ViewerSession?
     /// The window's chats, which a phone that designs is shown and asks.
     var chats: AssistantChats?
-    /// For a document not saved yet: one id while its window is open.
-    @State private var untitled = UUID().uuidString
+    /// For a document not saved yet: one id while its window is open. The window's own,
+    /// so it can say which prototype a phone's new one is.
+    let untitled: String
 
     /// The same for a file every time it is opened, so a phone keeps one copy of it.
     private var prototype: String {

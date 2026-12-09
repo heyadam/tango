@@ -70,6 +70,8 @@ public struct EditorView: View {
     @State private var assistant: AssistantChats
     /// The window this sits in, for `AssistantNotifier` to bring forward.
     @State private var window = WindowFinder.Found()
+    /// What this window's prototype is called on the link while it has no file.
+    @State private var untitledPrototype = UUID().uuidString
     /// Lazily owns the single live Viewer controller shared between floating and docked surfaces.
     @State private var viewerSession = ViewerSession()
     private let fileURL: URL?
@@ -275,7 +277,8 @@ public struct EditorView: View {
             ))
             // A paired iPhone gets what the Viewer gets in both modes.
             .background(DeviceLinkBridge(
-                store: store, name: documentName, fileURL: fileURL, link: .shared, session: viewerSession, chats: assistant
+                store: store, name: documentName, fileURL: fileURL, link: .shared, session: viewerSession, chats: assistant,
+                untitled: untitledPrototype
             ))
             .overlay(alignment: .topTrailing) {
                 AgentActivityBadge(service: AgentService.shared)
@@ -480,7 +483,12 @@ public struct EditorView: View {
                 store.showsViewer = true
                 // Asked for from a paired phone, with tango perhaps behind another app: this
                 // is still the window to send, so the phone plays what it asked for.
-                if launch.fromPhone { OpenDocuments.shared.bringToFront(store) }
+                if launch.fromPhone {
+                    OpenDocuments.shared.bringToFront(store)
+                    // The phone that asked is told which prototype is its new one. A new
+                    // document has no file, so this is the id it is sent under.
+                    PhoneDesignRelay.newPrototypes.opened(prototype: untitledPrototype)
+                }
                 Task { await assistant.current.send(launch.prompt, references: launch.fromPhone ? launch.references : nil) }
             }
         }

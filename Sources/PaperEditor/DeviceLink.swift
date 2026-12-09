@@ -79,7 +79,10 @@ public final class DeviceLink {
             guard allowsDesign != oldValue else { return }
             if remembers { UserDefaults.standard.set(allowsDesign, forKey: Self.designKey) }
             if !allowsDesign { designChats = [:] }
-            for phone in phones { peers[phone.id]?.connection.send(.hello(hello)) }
+            // Every connection, not only the phones that have said hello: one that has ours
+            // and has not said its own would keep the old answer. One not ready yet sends
+            // nothing here and says the new one when it is.
+            for peer in peers.values { peer.connection.send(.hello(hello)) }
         }
     }
 
@@ -121,7 +124,11 @@ public final class DeviceLink {
     @ObservationIgnored private var designChats: [String: DesignChat] = [:]
     /// Makes a new document from a phone's prompt and picture; it answers why not, or nil.
     /// The app sets it (`PhoneDesignRelay.openNewPrototype`): no window need be open.
-    @ObservationIgnored public var makesPrototype: ((_ prompt: String, _ picture: Data?) -> String?)?
+    /// It answers once, when the prototype is open (with the id it is sent under) or
+    /// when it could not be (with why): at once or later.
+    @ObservationIgnored public var makesPrototype: ((
+        _ prompt: String, _ picture: Data?, _ answer: @escaping (_ problem: String?, _ prototype: String?) -> Void
+    ) -> Void)?
 
     /// Does what phones ask of `prototype`'s chat with `handler`; nil stops, and forgets
     /// the chat shown for it.
@@ -147,21 +154,25 @@ public final class DeviceLink {
     }
 
     /// What a phone asked, done or refused: why not, in words for the person holding it.
-    private func design(_ request: DesignRequest, picture: Data?, from phone: Phone) -> String? {
-        guard allowsDesign else { return "Design from iPhone is turned off in tango on the Mac." }
+    /// Does what a phone asked, and answers once with why not, or nil (and for a new
+    /// prototype the id it is sent under). Only a new prototype is answered later.
+    private func design(
+        _ request: DesignRequest, picture: Data?, from phone: Phone, answer: @escaping (_ problem: String?, _ prototype: String?) -> Void
+    ) {
+        guard allowsDesign else { return answer("Design from iPhone is turned off in tango on the Mac.", nil) }
         guard request.isWellFormed, (picture?.count ?? 0) <= DesignRequest.largestPicture else {
-            return "tango on the Mac could not read that."
+            return answer("tango on the Mac could not read that.", nil)
         }
         if request.kind == .newPrototype {
-            guard let makesPrototype else { return "tango on the Mac cannot start a new prototype now." }
-            return makesPrototype(request.text ?? "", picture)
+            guard let makesPrototype else { return answer("tango on the Mac cannot start a new prototype now.", nil) }
+            return makesPrototype(request.text ?? "", picture, answer)
         }
         // Only for the prototype being sent, as a touch is: a request that crossed the link
         // as the Mac changed windows is not done in the window left behind.
         guard let prototype = request.prototype, prototype == source?.prototype, let handler = designHandlers[prototype] else {
-            return "That prototype is no longer the one in front on the Mac."
+            return answer("That prototype is no longer the one in front on the Mac.", nil)
         }
-        return handler(request, picture, phone.name)
+        answer(handler(request, picture, phone.name), nil)
     }
 
     /// Plays the input a phone mirrors for `prototype` with `handler`; nil stops.
@@ -366,8 +377,10 @@ public final class DeviceLink {
             // Only from a phone that said hello and that it can design: any other could not
             // read the answer, and would drop the connection on it.
             guard let phone = phones.first(where: { $0.id == id }), phone.designs else { break }
-            let problem = design(request, picture: frame.payload.isEmpty ? nil : frame.payload, from: phone)
-            peer.connection.send(.designAck(request: request.id, problem: problem))
+            design(request, picture: frame.payload.isEmpty ? nil : frame.payload, from: phone) { [weak self] problem, prototype in
+                // To the phone that asked, if it is still there: a new prototype takes a while.
+                self?.peers[id]?.connection.send(.designAck(request: request.id, problem: problem, prototype: prototype))
+            }
         case .status, .update, .blob, .close, .recenterMotion, .designAck, .chat:
             break
         }

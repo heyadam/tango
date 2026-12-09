@@ -269,8 +269,8 @@ public final class PlayerStore {
             if live?.id == prototype { live?.host.onRecenterMotion?() }
         case let .chat(chat):
             design.received(chat)
-        case let .designAck(request, problem):
-            design.acked(request, problem: problem)
+        case let .designAck(request, problem, prototype):
+            design.acked(request, problem: problem, prototype: prototype)
         case .need, .applied, .refused, .status, .motion, .input, .design:
             // Only a phone says these.
             break

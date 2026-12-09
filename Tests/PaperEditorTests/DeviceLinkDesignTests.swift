@@ -197,6 +197,13 @@ import PaperModel
         // The chips the person pointed at on the Mac are theirs: the photo is not left there.
         #expect(window.store.assistantReferences.isEmpty)
 
+        // A picture far larger than a phone makes one is not decoded.
+        let huge = CGContext(
+            data: nil, width: AssistantMediaLoader.largestSideRead + 1, height: 8, bitsPerComponent: 8, bytesPerRow: 0,
+            space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue
+        )!
+        #expect(AssistantMediaLoader.picture(data: try #require(PlayerDesign.jpeg(huge.makeImage()!)), name: "Huge") == nil)
+
         // Bytes that are not a picture are not sent to the model with a message.
         #expect(phone.design.send("And this", picture: Data("not a picture".utf8), to: "doc"))
         try await wait("the refusal") { phone.design.problem != nil }
@@ -237,21 +244,105 @@ import PaperModel
         #expect(!phone.design.isStartingNew)
 
         var asked: [(String, Data?)] = []
-        mac.makesPrototype = { prompt, picture in
+        let launch = PhonePrototypeLaunch(wait: .seconds(600))
+        mac.makesPrototype = { prompt, picture, answer in
+            guard launch.begin(answer) else { return }
             asked.append((prompt, picture))
-            return nil
         }
         #expect(phone.design.newPrototype("  A timer  ", picture: Data([1, 2, 3])))
         try await wait("the request") { asked.count == 1 }
         #expect(asked[0].0 == "A timer" && asked[0].1 == Data([1, 2, 3]))
-        #expect(phone.design.isStartingNew && phone.design.problem == nil)
+        // Not answered until its window is open.
+        #expect(phone.design.isStartingNew && phone.design.problem == nil && phone.design.newPrototype == nil)
 
-        // The window the app opened is sent, and the phone knows it is the one it asked for.
+        // Another window coming to the front meanwhile is not the one asked for.
+        let other = window("other", on: mac)
+        defer { other.relay.stop() }
+        front(other, "other", on: mac)
+        try await wait("the other prototype") { phone.live?.id == "other" }
+        #expect(!phone.design.takeNewPrototype("other"))
+
+        // The window the app opened is sent, and the phone is told it is the one.
         let window = window("new", on: mac)
         defer { window.relay.stop() }
         front(window, "new", on: mac)
-        try await wait("the new prototype") { phone.live?.id == "new" }
-        #expect(phone.design.takeNewPrototype())
+        launch.opened(prototype: "new")
+        try await wait("the new prototype") { phone.live?.id == "new" && phone.design.newPrototype == "new" }
+        #expect(phone.design.takeNewPrototype("new"))
+        #expect(!launch.isWaiting)
+    }
+
+    @Test func aSecondNewPrototypeIsRefusedWhileTheFirstOpensAndOneThatNeverOpensSaysSo() async throws {
+        var answers: [[String?]] = []
+        let launch = PhonePrototypeLaunch(wait: .milliseconds(100))
+        #expect(launch.begin { answers.append([$0, $1]) })
+        // Not lost, and not put in the first one's place: said.
+        #expect(!launch.begin { answers.append([$0, $1]) })
+        #expect(answers == [[PhonePrototypeLaunch.busy, nil]])
+        try await wait("the first to give up") { answers.count == 2 }
+        #expect(answers[1] == [PhonePrototypeLaunch.failed, nil])
+        // A window that opens late answers nobody, and the next is waited for.
+        launch.opened(prototype: "late")
+        #expect(answers.count == 2)
+        #expect(launch.begin { answers.append([$0, $1]) })
+        launch.opened(prototype: "new")
+        #expect(answers.last == [nil, "new"])
+
+        // The person's own prompt from the Welcome window is not replaced either.
+        WelcomePromptLaunch.shared.clear()
+        defer { WelcomePromptLaunch.shared.clear() }
+        WelcomePromptLaunch.shared.enqueue(prompt: "Mine", model: .standard)
+        var refusal: String?
+        PhoneDesignRelay.openNewPrototype(prompt: "The phone's", picture: nil) { problem, _ in refusal = problem }
+        #expect(refusal == PhonePrototypeLaunch.busy)
+        #expect(WelcomePromptLaunch.shared.consume(for: NSObject())?.prompt == "Mine")
+    }
+
+    @Test func thePhoneChoosesAmongTheModelsTheMacOffers() async throws {
+        let (mac, phone) = try await pair()
+        defer { mac.isEnabled = false; phone.unpair() }
+        let store = DocumentStore()
+        let transport = FakeTransport()
+        let chats = AssistantChats(store: store, model: .sonnet) { transport }
+        let relay = PhoneDesignRelay(chats: chats, prototype: "doc", interval: 0.02, models: { [.sonnet, .opus] }) { [weak mac] in mac?.publish(chat: $0) }
+        defer { relay.stop() }
+        mac.design(for: "doc") { [weak relay] request, picture, phone in
+            guard let relay else { return "The window is gone." }
+            return relay.handle(request, picture: picture, from: phone)
+        }
+        relay.start()
+        mac.publish(.init(prototype: "doc", name: "Doc", package: store.package))
+        try await wait("the chat") { phone.design.chat(for: "doc") != nil }
+        let remembered = AssistantSettings.model()
+        defer { AssistantSettings.remember(remembered) }
+
+        let shown = try #require(phone.design.chat(for: "doc"))
+        #expect(shown.model == AssistantSession.Model.sonnet.id)
+        #expect(shown.models?.map(\.id) == [AssistantSession.Model.sonnet.id, AssistantSession.Model.opus.id])
+        #expect(shown.models?.map(\.group) == ["Claude", "Claude"])
+
+        // A chat that has not begun answers with it from now on.
+        let first = chats.current
+        #expect(phone.design.setModel(AssistantSession.Model.opus.id, for: "doc"))
+        try await wait("the model") { phone.design.chat(for: "doc")?.model == AssistantSession.Model.opus.id }
+        #expect(chats.current === first && first.model == .opus)
+
+        // Not while it answers: the chat that has begun would be left for a new one.
+        await first.send("Make a card")
+        try await wait("the answer to begin") { phone.design.chat(for: "doc")?.isWorking == true }
+        #expect(phone.design.setModel(AssistantSession.Model.sonnet.id, for: "doc"))
+        try await wait("the refusal") { phone.design.problem != nil }
+        #expect(first.model == .opus && chats.current === first)
+
+        // Once it has ended, another model is a new chat, which the phone is shown.
+        transport.onMessage?(["type": "done"])
+        try await wait("the answer to end") { phone.design.chat(for: "doc")?.isWorking == false }
+        #expect(phone.design.setModel(AssistantSession.Model.sonnet.id, for: "doc"))
+        try await wait("the new chat") { phone.design.chat(for: "doc")?.chat == chats.current.id.uuidString && chats.current !== first }
+        #expect(chats.current.model == .sonnet && phone.design.chat(for: "doc")?.entries.isEmpty == true)
+
+        // One the Mac does not offer is not taken from a phone that names it anyway.
+        #expect(relay.handle(.init(id: 9, kind: .model, prototype: "doc", model: "openai:made-up"), picture: nil, from: "iPhone") == "That model is not offered on the Mac now.")
     }
 
     @Test func aPhoneThatCannotDesignIsNeverSentAChat() async throws {
@@ -300,7 +391,10 @@ import PaperModel
         let (chats, transport) = make()
         let session = chats.current
         #expect(PhoneDesignRelay.snapshot(of: session, prototype: "doc") == DesignChat(
-            prototype: "doc", chat: session.id.uuidString, title: "New Chat"
+            prototype: "doc", chat: session.id.uuidString, title: "New Chat",
+            // The model answering is always said, also when none is offered.
+            model: session.model.id,
+            models: [.init(id: session.model.id, title: session.model == .standard ? "Default" : session.model.title, group: session.model.provider.name)]
         ))
 
         await session.send("Make a card")

@@ -139,19 +139,27 @@ import PaperModel
         let (mac, phone) = try await connected()
         defer { mac.stop(); phone.unpair() }
         // One that just arrives is not one that was asked for.
-        #expect(!phone.design.takeNewPrototype())
+        #expect(!phone.design.takeNewPrototype("new"))
         let photo = try #require(PlayerDesign.jpeg(Self.image(width: 40, height: 30)))
         #expect(phone.design.newPrototype("A timer", picture: photo))
         #expect(phone.design.isStartingNew)
         try await wait("the request") { mac.requests.count == 1 }
         #expect(mac.requests == [DesignRequest(id: 1, kind: .newPrototype, text: "A timer")])
         #expect(mac.payloads == [photo])
-        mac.send(.designAck(request: 1, problem: nil))
+        // Asked for one at a time, as the Mac starts them.
+        #expect(!phone.design.newPrototype("And another"))
+        // Another prototype arriving meanwhile (the Mac changed windows) is not it, before
+        // the Mac has said which is or after.
+        #expect(!phone.design.takeNewPrototype("other"))
+        mac.send(.designAck(request: 1, problem: nil, prototype: "new"))
+        try await wait("the Mac to say which it is") { phone.design.newPrototype == "new" }
+        #expect(!phone.design.takeNewPrototype("other"))
+        #expect(phone.design.isStartingNew)
         try mac.offer(Gallery.item("card")!.package(), prototype: "new", name: "Untitled", revision: 1)
         try await wait("the prototype") { phone.live?.id == "new" }
-        #expect(phone.design.takeNewPrototype())
-        #expect(!phone.design.takeNewPrototype())
-        #expect(!phone.design.isStartingNew)
+        #expect(phone.design.takeNewPrototype("new"))
+        #expect(!phone.design.takeNewPrototype("new"))
+        #expect(!phone.design.isStartingNew && phone.design.newPrototype == nil)
 
         // One the Mac would not make is not waited for.
         phone.design.newPrototype("Another")
@@ -159,6 +167,60 @@ import PaperModel
         mac.send(.designAck(request: 2, problem: "tango could not open a new document."))
         try await wait("the problem") { phone.design.problem != nil }
         #expect(!phone.design.isStartingNew)
+    }
+
+    @Test func aNewPrototypeThatNeverComesIsNotWaitedForForEver() async throws {
+        let (mac, phone) = try await connected()
+        defer { mac.stop(); phone.unpair() }
+        phone.design.patience = .milliseconds(150)
+        // The Mac never answers.
+        #expect(phone.design.newPrototype("A timer"))
+        #expect(phone.design.isStartingNew)
+        try await wait("the wait to end") { !phone.design.isStartingNew }
+        #expect(phone.design.problem == "The new prototype did not arrive from your Mac.")
+
+        // The Mac opened it and never sent it.
+        #expect(phone.design.newPrototype("A clock"))
+        mac.send(.designAck(request: 2, problem: nil, prototype: "new"))
+        try await wait("the Mac to say which it is") { phone.design.newPrototype == "new" }
+        try await wait("the wait to end") { !phone.design.isStartingNew }
+        #expect(phone.design.newPrototype == nil)
+        // One that comes after all is played, without its chat.
+        #expect(!phone.design.takeNewPrototype("new"))
+        // And another can be asked for.
+        #expect(phone.design.newPrototype("A watch"))
+    }
+
+    @Test func whatIsTooLongToSendSaysSo() async throws {
+        let (mac, phone) = try await connected()
+        defer { mac.stop(); phone.unpair() }
+        #expect(!phone.design.send(String(repeating: "a", count: DesignRequest.longestText + 1), to: "doc"))
+        #expect(phone.design.problem?.contains("too long") == true)
+        #expect(phone.design.sending(to: "doc").isEmpty)
+        // What is sent next clears it.
+        #expect(phone.design.send(String(repeating: "a", count: DesignRequest.longestText), to: "doc"))
+        #expect(phone.design.problem == nil)
+        #expect(!phone.design.send("With a photo", picture: Data(count: DesignRequest.largestPicture + 1), to: "doc"))
+        #expect(phone.design.problem?.contains("too large") == true)
+        try await wait("the one request") { mac.requests.count == 1 }
+    }
+
+    @Test func aModelTheMacOffersCanBeChosen() async throws {
+        let (mac, phone) = try await connected()
+        defer { mac.stop(); phone.unpair() }
+        // Not before the Mac has said which there are.
+        #expect(!phone.design.setModel("claude:opus", for: "doc"))
+        mac.send(.chat(.init(prototype: "doc", chat: "c", model: "claude:", models: [
+            .init(id: "claude:", title: "Default", group: "Claude"), .init(id: "claude:opus", title: "Opus", group: "Claude"),
+        ])))
+        try await wait("the chat") { phone.design.chat(for: "doc") != nil }
+        // Not the one it has, not one it was not offered, not for another prototype.
+        #expect(!phone.design.setModel("claude:", for: "doc"))
+        #expect(!phone.design.setModel("openai:gpt", for: "doc"))
+        #expect(!phone.design.setModel("claude:opus", for: "other"))
+        #expect(phone.design.setModel("claude:opus", for: "doc"))
+        try await wait("the request") { mac.requests.count == 1 }
+        #expect(mac.requests == [DesignRequest(id: 1, kind: .model, prototype: "doc", model: "claude:opus")])
     }
 
     @Test func turningDesignOffOnTheMacOrLosingItForgetsTheChat() async throws {

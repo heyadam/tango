@@ -196,19 +196,19 @@ final class LinkDesignSide {
         self.link = link
         self.model = model
         self.makeTransport = makeTransport
-        link.makesPrototype = { [weak self] prompt, picture in
-            guard let self else { return "papertool is gone." }
+        link.makesPrototype = { [weak self] prompt, picture, answer in
+            guard let self else { return answer("papertool is gone.", nil) }
             var references: [AssistantReference] = []
             if let picture {
                 guard let media = AssistantMediaLoader.picture(data: picture, name: "Photo from iPhone") else {
-                    return "The picture could not be read on the Mac."
+                    return answer("The picture could not be read on the Mac.", nil)
                 }
                 references = [AssistantReference(.media(media))]
             }
             self.open(DocumentPackage(document: .blank()), name: "Untitled")
             print("A new prototype was asked for: \(prompt)\(picture == nil ? "" : " (with a photo)")")
             if let session = self.chats?.current { Task { await session.send(prompt, references: references) } }
-            return nil
+            answer(nil, self.prototype)
         }
     }
 
@@ -223,7 +223,12 @@ final class LinkDesignSide {
         store.undoManager = UndoManager()
         let chats = AssistantChats(store: store, model: model, makeTransport: makeTransport)
         self.chats = chats
-        let relay = PhoneDesignRelay(chats: chats, prototype: prototype) { [weak link] in link?.publish(chat: $0) }
+        // Rehearsed, the menu is the same on every Mac and asks no keychain for keys.
+        let rehearsed = makeTransport != nil
+        let relay = PhoneDesignRelay(
+            chats: chats, prototype: prototype,
+            models: { rehearsed ? [.standard, .opus, .sonnet] : PhoneDesignRelay.offeredModels() }
+        ) { [weak link] in link?.publish(chat: $0) }
         self.relay = relay
         link.design(for: prototype) { [weak relay] request, picture, phone in
             guard let relay else { return "That prototype is no longer open." }

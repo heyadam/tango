@@ -79,6 +79,9 @@ private func snapshot(revision: Int, assets: [String: Data] = [:], restartToken:
             .design(.init(id: 4, kind: .send, prototype: "p", text: "Make it blue")),
             .design(.init(id: 5, kind: .answer, prototype: "p", question: "q", answers: ["Blue"])),
             .designAck(request: 4, problem: nil), .designAck(request: 5, problem: "Already answered"),
+            .designAck(request: 6, problem: nil, prototype: "new"),
+            .design(.init(id: 7, kind: .model, prototype: "p", model: "claude:opus")),
+            .chat(.init(prototype: "p", chat: "c", model: "claude:", models: [.init(id: "claude:", title: "Default", group: "Claude")])),
             .chat(.init(
                 prototype: "p", chat: "c", title: "Blue card",
                 entries: [.init(id: "1", kind: .user, text: "Make it blue"), .init(id: "2", kind: .action, text: "Set fill", symbol: "paintbrush")],

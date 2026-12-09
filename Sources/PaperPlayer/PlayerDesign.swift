@@ -28,6 +28,13 @@ public final class PlayerDesign {
     public private(set) var problem: String?
     /// A new prototype was asked for and has not arrived yet.
     public private(set) var isStartingNew = false
+    /// The id the Mac sends that new prototype under, once it has said: only that one
+    /// opens with its chat, not whatever arrives next.
+    public private(set) var newPrototype: String?
+    /// How long a new prototype is waited for. The Mac answers within its own wait
+    /// (`WelcomePromptLaunch.maxAge`); this is for the one it opened and never sent.
+    var patience: Duration = .seconds(45)
+    @ObservationIgnored private var waiting: Task<Void, Never>?
 
     /// Something sent that the Mac's chat does not show yet.
     private struct Outgoing {
@@ -67,8 +74,16 @@ public final class PlayerDesign {
     @discardableResult
     public func newPrototype(_ prompt: String, picture: Data? = nil) -> Bool {
         let prompt = prompt.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard request(.init(id: 0, kind: .newPrototype, text: prompt), picture: picture) else { return false }
+        // One at a time: the Mac starts one at a time too.
+        guard !isStartingNew, request(.init(id: 0, kind: .newPrototype, text: prompt), picture: picture) else { return false }
         isStartingNew = true
+        waiting?.cancel()
+        waiting = Task { [weak self, patience] in
+            try? await Task.sleep(for: patience)
+            guard !Task.isCancelled, let self, self.isStartingNew else { return }
+            self.endStarting()
+            self.problem = "The new prototype did not arrive from your Mac."
+        }
         return true
     }
 
@@ -91,11 +106,28 @@ public final class PlayerDesign {
         return request(.init(id: 0, kind: .answer, prototype: prototype, question: question.id, answers: answers))
     }
 
+    /// Has the Mac answer this chat with another of the models it offers. In a chat that
+    /// has begun the Mac starts a new chat with it, as its own menu does.
+    @discardableResult
+    public func setModel(_ model: String, for prototype: String) -> Bool {
+        guard let chat = chat(for: prototype), chat.model != model, chat.models?.contains(where: { $0.id == model }) == true else { return false }
+        return request(.init(id: 0, kind: .model, prototype: prototype, model: model))
+    }
+
     private func request(_ request: DesignRequest, picture: Data? = nil) -> Bool {
         var request = request
         request.id = nextID
-        guard availability == .ready, request.isWellFormed, (picture?.count ?? 0) <= DesignRequest.largestPicture,
-              transmit?(LinkFrame(.design(request), payload: picture ?? Data())) == true else { return false }
+        guard availability == .ready else { return false }
+        // Said, not dropped: Send that does nothing looks broken.
+        guard (request.text?.count ?? 0) <= DesignRequest.longestText else {
+            problem = "That message is too long to send. Shorten it to \(DesignRequest.longestText.formatted()) characters."
+            return false
+        }
+        guard (picture?.count ?? 0) <= DesignRequest.largestPicture else {
+            problem = "That photo is too large to send."
+            return false
+        }
+        guard request.isWellFormed, transmit?(LinkFrame(.design(request), payload: picture ?? Data())) == true else { return false }
         nextID += 1
         problem = nil
         outgoing.append(Outgoing(request: request))
@@ -120,7 +152,14 @@ public final class PlayerDesign {
         chat = nil
         outgoing = []
         problem = nil
+        endStarting()
+    }
+
+    private func endStarting() {
         isStartingNew = false
+        newPrototype = nil
+        waiting?.cancel()
+        waiting = nil
     }
 
     func received(_ chat: DesignChat) {
@@ -130,25 +169,31 @@ public final class PlayerDesign {
         outgoing.removeAll(where: \.landed)
     }
 
-    func acked(_ id: Int, problem: String?) {
+    func acked(_ id: Int, problem: String?, prototype: String? = nil) {
         guard let index = outgoing.firstIndex(where: { $0.request.id == id }) else { return }
         let request = outgoing[index].request
         if let problem {
             self.problem = problem
             outgoing.remove(at: index)
-            if request.kind == .newPrototype { isStartingNew = false }
+            if request.kind == .newPrototype { endStarting() }
         } else if request.kind == .send {
             outgoing[index].landed = true
+        } else if request.kind == .newPrototype {
+            outgoing.remove(at: index)
+            // Which one it is. A Mac that does not say cannot be waited for.
+            if let prototype { newPrototype = prototype } else { endStarting() }
         } else {
             outgoing.remove(at: index)
         }
     }
 
-    /// Another prototype arrived from the Mac: whether it is the new one that was asked
-    /// for, which opens with its chat. Asked once for each.
-    public func takeNewPrototype() -> Bool {
-        defer { isStartingNew = false }
-        return isStartingNew
+    /// Whether the prototype the Mac sends as `id` is the new one that was asked for, which
+    /// opens with its chat. Asked when a prototype arrives and when the Mac names the new
+    /// one, whichever is second; true once.
+    public func takeNewPrototype(_ id: String) -> Bool {
+        guard isStartingNew, newPrototype == id else { return false }
+        endStarting()
+        return true
     }
 
     // MARK: Pictures

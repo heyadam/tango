@@ -38,8 +38,9 @@ public enum LinkMessage: Codable, Equatable, Sendable {
     /// is a picture sent with it, if any. Only between sides that both offer `Feature.design`.
     case design(DesignRequest)
     /// From the Mac: what became of the request the phone counted `request`; `problem` is
-    /// why it was not done, in words for the person.
-    case designAck(request: Int, problem: String?)
+    /// why it was not done, in words for the person. For a new prototype it comes once the
+    /// Mac has opened it, and `prototype` is the id it is sent under.
+    case designAck(request: Int, problem: String?, prototype: String? = nil)
     /// From the Mac: the assistant's chat for the prototype it sends, as it is now.
     case chat(DesignChat)
 

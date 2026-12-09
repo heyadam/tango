@@ -18,13 +18,20 @@ public final class PhoneDesignRelay {
     private let publish: (DesignChat) -> Void
     /// The least time between two chats sent while one streams.
     private let interval: TimeInterval
+    /// The models a phone may choose between: what the Mac's own menu offers.
+    private let models: @MainActor () -> [AssistantSession.Model]
 
     private var isRunning = false
     private var sent: DesignChat?
     private var sentAt = -TimeInterval.infinity
     private var pending: Task<Void, Never>?
 
-    public init(chats: AssistantChats, prototype: String, interval: TimeInterval = 0.25, publish: @escaping (DesignChat) -> Void) {
+    public init(
+        chats: AssistantChats, prototype: String, interval: TimeInterval = 0.25,
+        models: @escaping @MainActor () -> [AssistantSession.Model] = { PhoneDesignRelay.offeredModels() },
+        publish: @escaping (DesignChat) -> Void
+    ) {
+        self.models = models
         self.chats = chats
         self.prototype = prototype
         self.interval = interval
@@ -59,7 +66,7 @@ public final class PhoneDesignRelay {
     private func track() {
         guard isRunning else { return }
         let chat = withObservationTracking {
-            Self.snapshot(of: chats.current, prototype: prototype)
+            Self.snapshot(of: chats.current, prototype: prototype, models: models())
         } onChange: { [weak self] in
             // Told before the change is made: look once it has been.
             Task { @MainActor in self?.changed() }
@@ -89,7 +96,7 @@ public final class PhoneDesignRelay {
 
     /// A chat as a phone shows it: what was said and done, in words. Pictures, the
     /// documents an answer changed and agents' own Viewers stay on the Mac.
-    static func snapshot(of session: AssistantSession, prototype: String) -> DesignChat {
+    static func snapshot(of session: AssistantSession, prototype: String, models: [AssistantSession.Model] = []) -> DesignChat {
         let entries = session.entries.map { entry -> DesignChat.Entry in
             let id = entry.id.uuidString
             switch entry.kind {
@@ -124,8 +131,24 @@ public final class PhoneDesignRelay {
         return DesignChat(
             prototype: prototype, chat: session.id.uuidString, title: session.title, entries: entries,
             isWorking: session.isWorking, status: session.status, queued: session.queued.map(\.text),
-            question: question, undo: undoable
+            question: question, undo: undoable,
+            // The one answering is always among them, so the phone can show which it is.
+            model: session.model.id,
+            models: (models.contains(session.model) ? models : [session.model] + models).map {
+                .init(id: $0.id, title: $0 == .standard ? (session.answeringModel ?? "Default") : $0.title, group: $0.provider.name)
+            }
         )
+    }
+
+    /// What the assistant's model menu offers on this Mac now: every provider that is set
+    /// up, with the models it lists (`AssistantComposer`'s menu, without its ways to set up).
+    public static func offeredModels() -> [AssistantSession.Model] {
+        AssistantProvider.allCases.flatMap { provider -> [AssistantSession.Model] in
+            let needsKey = AssistantComposer.needsKey(
+                provider, usesAccount: AssistantSettings.usesAccount(provider), hasKey: AIKeys.shared.hasKey(account: provider.keyAccount)
+            )
+            return needsKey ? [] : AssistantSession.Model.models(for: provider)
+        }
     }
 
     // MARK: What the phone asks
@@ -162,6 +185,19 @@ public final class PhoneDesignRelay {
             }
             session.answer(question.id, request.answers ?? [])
             return nil
+        case .model:
+            // Only one the menu offers: a phone names no model of its own.
+            guard let model = models().first(where: { $0.id == request.model }) else {
+                return "That model is not offered on the Mac now."
+            }
+            // In a chat that has begun this starts a new chat, and the phone follows the
+            // chat shown: an answer in progress would go out of sight.
+            guard !session.isWorking else { return "Wait for the answer to finish, or stop it, before changing the model." }
+            // Remembered for new chats and windows, as choosing it in the Mac's menu is:
+            // a new prototype asked for from the phone answers with it too.
+            AssistantSettings.remember(model)
+            chats.setModel(model)
+            return nil
         default:
             return "This tango on the Mac does not know that request. Update it."
         }
@@ -171,25 +207,76 @@ public final class PhoneDesignRelay {
 
     /// Opens a new document and sends its assistant the phone's prompt, as the Welcome
     /// window's prompt does. Its window becomes the one that is sent, so it plays on the
-    /// phone as it is made. What `DeviceLink.makesPrototype` is set to in the app.
-    public static func openNewPrototype(prompt: String, picture: Data?) -> String? {
+    /// phone as it is made. What `DeviceLink.makesPrototype` is set to in the app. The
+    /// phone is answered when the window has opened (`newPrototypes.opened`, from
+    /// `EditorView`), with the id its prototype is sent under.
+    public static func openNewPrototype(prompt: String, picture: Data?, answer: @escaping (String?, String?) -> Void) {
+        // One prompt waits for its window at a time: a second would replace the first,
+        // the person's own from the Welcome window included.
+        guard !WelcomePromptLaunch.shared.isPending() else { return answer(PhonePrototypeLaunch.busy, nil) }
         var references: [AssistantReference] = []
         if let picture {
             guard let media = AssistantMediaLoader.picture(data: picture, name: "Photo from iPhone") else {
-                return "The picture could not be read on the Mac."
+                return answer("The picture could not be read on the Mac.", nil)
             }
             references = [AssistantReference(.media(media))]
         }
+        guard newPrototypes.begin(answer) else { return }
         WelcomePromptLaunch.shared.enqueue(prompt: prompt, model: AssistantSettings.model(), references: references, fromPhone: true)
         NSDocumentController.shared.newDocument(nil)
-        return nil
+    }
+
+    /// The new prototype a phone waits for, in the app.
+    static let newPrototypes = PhonePrototypeLaunch(wait: .seconds(WelcomePromptLaunch.maxAge))
+}
+
+/// A new prototype a phone asked for, from the asking until its window is open: the
+/// phone is told then which prototype it is, or after `wait` that none came, so it is
+/// never left waiting, and a second one asked for meanwhile is refused, not lost.
+final class PhonePrototypeLaunch {
+    static let busy = "tango on the Mac is already starting a prototype. Try again in a moment."
+    static let failed = "tango on the Mac could not open a new prototype."
+
+    private let wait: Duration
+    private var answer: ((String?, String?) -> Void)?
+    private var expiry: Task<Void, Never>?
+
+    init(wait: Duration) { self.wait = wait }
+
+    var isWaiting: Bool { answer != nil }
+
+    /// Starts waiting; false, having answered why, when one is waited for already.
+    func begin(_ answer: @escaping (String?, String?) -> Void) -> Bool {
+        guard self.answer == nil else {
+            answer(Self.busy, nil)
+            return false
+        }
+        self.answer = answer
+        expiry = Task { [weak self, wait] in
+            try? await Task.sleep(for: wait)
+            guard !Task.isCancelled else { return }
+            self?.end(Self.failed, nil)
+        }
+        return true
+    }
+
+    /// The window is open, and its prototype is sent as `prototype`.
+    func opened(prototype: String) { end(nil, prototype) }
+
+    private func end(_ problem: String?, _ prototype: String?) {
+        expiry?.cancel()
+        expiry = nil
+        let answer = answer
+        self.answer = nil
+        answer?(problem, prototype)
     }
 }
 
 extension AssistantMediaLoader {
-    /// The most pixels on a side of a picture that is opened at all. What a phone sends
-    /// is far smaller (`DesignRequest.longestPictureSide`); a file that claims more is not one.
-    static let largestSideRead = 12_000
+    /// The most pixels on a side of a picture that is opened at all: room over what a phone
+    /// sends (`DesignRequest.longestPictureSide`), and little enough that decoding one whole
+    /// costs tens of megabytes, not hundreds. A file that claims more is not a phone's.
+    static let largestSideRead = 4096
 
     /// A picture from bytes that came from elsewhere (a paired phone): its size is read
     /// before any of it is decoded, and it is decoded no larger than it is sent on.

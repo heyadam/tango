@@ -25,6 +25,8 @@ public struct DesignRequest: Codable, Equatable, Sendable {
         public static let undo = Kind(rawValue: "undo")
         /// `answers` to the waiting `question`, one for each thing it asks.
         public static let answer = Kind(rawValue: "answer")
+        /// Answer with `model` from now on: one of the chat's `models`.
+        public static let model = Kind(rawValue: "model")
     }
 
     /// The phone's own count, which the Mac's `designAck` names.
@@ -36,11 +38,14 @@ public struct DesignRequest: Codable, Equatable, Sendable {
     public var question: String?
     public var answers: [String]?
     public var entry: String?
+    /// A model's id, as the chat's `models` name it.
+    public var model: String?
 
     public init(
         id: Int, kind: Kind, prototype: String? = nil, text: String? = nil, question: String? = nil,
-        answers: [String]? = nil, entry: String? = nil
+        answers: [String]? = nil, entry: String? = nil, model: String? = nil
     ) {
+        self.model = model
         self.id = id
         self.kind = kind
         self.prototype = prototype
@@ -58,6 +63,8 @@ public struct DesignRequest: Codable, Equatable, Sendable {
     static let mostAnswers = 8
     static let longestAnswer = 2000
     static let longestID = 100
+    /// A model's id carries its maker's own name for it, which can be long.
+    static let longestModel = 300
 
     /// Whether it has what its kind needs and nothing longer than a person would send. It
     /// comes from the other side: the Mac acts on none that is not.
@@ -65,7 +72,7 @@ public struct DesignRequest: Codable, Equatable, Sendable {
         func short(_ id: String?) -> Bool { (id?.count ?? 0) <= Self.longestID }
         let said = !(text ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         guard id >= 0, (text?.count ?? 0) <= Self.longestText, short(prototype), short(question), short(entry),
-              (answers?.count ?? 0) <= Self.mostAnswers, answers?.allSatisfy({ $0.count <= Self.longestAnswer }) ?? true
+              (model?.count ?? 0) <= Self.longestModel, (answers?.count ?? 0) <= Self.mostAnswers, answers?.allSatisfy({ $0.count <= Self.longestAnswer }) ?? true
         else { return false }
         switch kind {
         case .send: return prototype != nil && said
@@ -73,6 +80,7 @@ public struct DesignRequest: Codable, Equatable, Sendable {
         case .stop: return prototype != nil
         case .undo: return prototype != nil && entry != nil
         case .answer: return prototype != nil && question != nil && answers != nil
+        case .model: return prototype != nil && model?.isEmpty == false
         // One this version does not know: read, and answered as unknown.
         default: return true
         }
@@ -149,6 +157,21 @@ public struct DesignChat: Codable, Equatable, Sendable {
         }
     }
 
+    /// A model the Mac can answer with, as its own menu offers it.
+    public struct Model: Codable, Equatable, Sendable, Identifiable {
+        /// What a `model` request names.
+        public var id: String
+        public var title: String
+        /// Whose it is ("Claude", "OpenAI"): the menu's sections.
+        public var group: String
+
+        public init(id: String, title: String, group: String) {
+            self.id = id
+            self.title = title
+            self.group = group
+        }
+    }
+
     public var prototype: String
     /// Which chat on the Mac: another one is another conversation.
     public var chat: String
@@ -165,11 +188,18 @@ public struct DesignChat: Codable, Equatable, Sendable {
     public var undo: String?
     /// How many older entries were left out to fit.
     public var dropped: Int
+    /// The model that answers this chat, and the ones it can be changed to. Nil from a Mac
+    /// that does not say.
+    public var model: String?
+    public var models: [Model]?
 
     public init(
         prototype: String, chat: String, title: String = "", entries: [Entry] = [], isWorking: Bool = false,
-        status: String = "", queued: [String] = [], question: Question? = nil, undo: String? = nil, dropped: Int = 0
+        status: String = "", queued: [String] = [], question: Question? = nil, undo: String? = nil, dropped: Int = 0,
+        model: String? = nil, models: [Model]? = nil
     ) {
+        self.model = model
+        self.models = models
         self.prototype = prototype
         self.chat = chat
         self.title = title
@@ -186,6 +216,7 @@ public struct DesignChat: Codable, Equatable, Sendable {
     /// megabyte is the limit of; a frame past that closes the connection.
     public static let budget = 256 << 10
     static let mostQueued = 20
+    static let mostModels = 80
     static let longestLine = 500
 
     /// This chat made small enough to send: the oldest entries go first, then the start of
@@ -195,6 +226,10 @@ public struct DesignChat: Codable, Equatable, Sendable {
         chat.title = String(title.prefix(Self.longestLine))
         chat.status = String(status.prefix(Self.longestLine))
         chat.queued = queued.prefix(Self.mostQueued).map { String($0.prefix(Self.longestLine)) }
+        chat.model = model.map { String($0.prefix(DesignRequest.longestModel)) }
+        chat.models = models?.filter { $0.id.count <= DesignRequest.longestModel }.prefix(Self.mostModels).map {
+            Model(id: $0.id, title: String($0.title.prefix(100)), group: String($0.group.prefix(100)))
+        }
         func size(_ chat: DesignChat) -> Int { (try? JSONEncoder().encode(chat).count) ?? .max }
         while size(chat) > budget, chat.entries.count > 1 {
             let gone = max(chat.entries.count / 4, 1)

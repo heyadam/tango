@@ -91,7 +91,7 @@ struct PlayerRoot: View {
     /// Another prototype came from the Mac. The one this phone asked for opens with its chat.
     private func playArrived(_ live: PlayerStore.Live) {
         play(live)
-        if store.design.takeNewPrototype() { designs = true }
+        if store.design.takeNewPrototype(live.id) { designs = true }
     }
 
     /// The live prototype's id on the link when `playing` is it: what its chat is asked under.
@@ -210,6 +210,13 @@ struct PlayerRoot: View {
             } else if playing?.source == .live {
                 show(nil)
             }
+        }
+        // The Mac named the new prototype after it had already arrived: its chat opens now.
+        .onChange(of: store.design.newPrototype) { _, id in
+            guard let id, let live = store.live, live.id == id, !(pairs || startsNew || sheetUp),
+                  store.design.takeNewPrototype(id) else { return }
+            play(live)
+            designs = true
         }
         // A .tango file from Files or AirDrop is kept, and played.
         .onOpenURL { url in
