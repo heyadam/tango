@@ -228,8 +228,11 @@ struct AssistantCopyButton: View {
     let text: String
     var label: String?
     var iconSize: CGFloat = 11
+    /// Quieter resting contrast for permanently visible response action bars.
+    var quiet = false
 
     @State private var copied = false
+    @State private var isHovered = false
     @State private var resetTask: Task<Void, Never>?
 
     var body: some View {
@@ -243,12 +246,19 @@ struct AssistantCopyButton: View {
                         .font(AssistantStyle.tiny)
                 }
             }
-            .foregroundStyle(copied ? AnyShapeStyle(.green) : AnyShapeStyle(AssistantStyle.dim))
+            .foregroundStyle(
+                copied
+                    ? AnyShapeStyle(.green)
+                    : isHovered
+                        ? AnyShapeStyle(AssistantStyle.text)
+                        : AnyShapeStyle(quiet ? AssistantStyle.faint : AssistantStyle.dim)
+            )
             .padding(.horizontal, label == nil ? 0 : 6)
             .frame(minWidth: 22, minHeight: 20)
             .contentShape(.rect)
         }
         .buttonStyle(AssistantSubtlePillButtonStyle(compact: label == nil))
+        .onHover { isHovered = $0 }
         .help(copied ? "Copied to clipboard" : "Copy")
         .onDisappear { resetTask?.cancel() }
     }

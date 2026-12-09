@@ -56,6 +56,7 @@ public final class AssistantChats {
             session.fast = like?.fast ?? fast
             session.agents = like?.agents ?? agents
             session.fastWorkers = like?.fastWorkers ?? false
+            session.variations = like?.variations ?? 0
             return session
         }
         let first = make(model, nil)
@@ -81,6 +82,7 @@ public final class AssistantChats {
         let shown = current
         if shown.isEmpty { return shown }
         let made = make(shown.model, shown)
+        shown.variations = 0
         chats.insert(made, at: 0)
         select(made.id)
         return made
@@ -136,6 +138,7 @@ public final class AssistantChats {
             shown.model = model
         } else {
             let made = make(model, shown)
+            shown.variations = 0
             made.carriedContext = shown.conversationSummary()
             chats.insert(made, at: 0)
             select(made.id)
@@ -152,6 +155,7 @@ public final class AssistantChats {
             shown.agents = agents
         } else {
             let made = make(shown.model, shown)
+            shown.variations = 0
             made.agents = agents
             made.carriedContext = shown.conversationSummary()
             chats.insert(made, at: 0)
