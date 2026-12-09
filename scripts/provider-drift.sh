@@ -27,6 +27,8 @@ while [ $# -gt 0 ]; do
 done
 
 STATUS=0
+TMP_SCHEMA=""
+trap '[ -n "$TMP_SCHEMA" ] && rm -rf "$TMP_SCHEMA"' EXIT
 
 # 1. Informational version summary (baseline vs local binary vs npm registry)
 python3 - "$ROOT" "$PROJECTION" <<'PY'
@@ -72,12 +74,28 @@ for name, base, local, up in rows:
 PY
 
 # 2. Codex app-server schema projection diff (using --experimental to include dynamicTools)
-TMP_SCHEMA=""
 if [ -z "$CODEX_SCHEMA_DIR" ] && command -v codex >/dev/null 2>&1; then
     TMP_SCHEMA="$(mktemp -d "${TMPDIR:-/tmp}/tango-codex-schema.XXXXXX")"
-    trap 'rm -rf "$TMP_SCHEMA"' EXIT
-    if ! codex app-server generate-json-schema --experimental --out "$TMP_SCHEMA" >/dev/null; then
-        echo "Error: codex app-server generate-json-schema --experimental failed (upgrade codex or pass --codex-schema)." >&2
+    if ! python3 - "$TMP_SCHEMA" <<'PY'
+import subprocess, sys
+try:
+    subprocess.run(
+        ["codex", "app-server", "generate-json-schema", "--experimental", "--out", sys.argv[1]],
+        stdout=subprocess.DEVNULL,
+        timeout=30,
+        check=True,
+    )
+except subprocess.TimeoutExpired:
+    print("Error: codex app-server generate-json-schema timed out after 30s.", file=sys.stderr)
+    sys.exit(1)
+except subprocess.CalledProcessError as exc:
+    print(
+        f"Error: codex app-server generate-json-schema --experimental failed (exit {exc.returncode}; upgrade codex or pass --codex-schema).",
+        file=sys.stderr,
+    )
+    sys.exit(1)
+PY
+    then
         exit 1
     fi
     CODEX_SCHEMA_DIR="$TMP_SCHEMA"
@@ -220,7 +238,7 @@ fi
 # 3. Shipped model catalog extraction & optional live /models check
 if [ "$CHECK_MODELS" -eq 1 ] || [ "$DUMP_MODELS" -eq 1 ]; then
     if ! python3 - "$ROOT" "$CHECK_MODELS" "$DUMP_MODELS" <<'PY'
-import json, os, re, sys, urllib.request
+import json, os, re, sys, urllib.parse, urllib.request
 
 root = sys.argv[1]
 check_live = sys.argv[2] == "1"
@@ -235,12 +253,95 @@ consts = {
     for name, val in re.findall(r'\bstatic\s+let\s+(\w+)\s*=\s*"([^"]+)"', ai_text + "\n" + prov_text)
 }
 
-def resolve_array(text, var_name):
-    m = re.search(rf'\b{var_name}\b(?:\s*:\s*[^=]+)?\s*=\s*\[(.*?)\]', text, re.S)
+def strip_line_comments(text):
+    out, i, n = [], 0, len(text)
+    in_str = False
+    while i < n:
+        ch = text[i]
+        if in_str:
+            out.append(ch)
+            if ch == "\\" and i + 1 < n:
+                out.append(text[i + 1])
+                i += 2
+                continue
+            if ch == '"':
+                in_str = False
+            i += 1
+        elif ch == '"':
+            in_str = True
+            out.append(ch)
+            i += 1
+        elif ch == "/" and i + 1 < n and text[i + 1] == "/":
+            while i < n and text[i] != "\n":
+                i += 1
+        else:
+            out.append(ch)
+            i += 1
+    return "".join(out)
+
+def scan_balanced_array(text, var_name):
+    cleaned = strip_line_comments(text)
+    m = re.search(rf'\b{var_name}\b(?:\s*:\s*[^=\n]+)?\s*=\s*\[', cleaned)
     if not m:
-        return []
+        raise ValueError(f"Could not locate array declaration for {var_name}")
+    i, n = m.end(), len(cleaned)
+    depth, in_str = 1, False
+    start = i
+    while i < n and depth > 0:
+        ch = cleaned[i]
+        if in_str:
+            if ch == "\\" and i + 1 < n:
+                i += 2
+                continue
+            if ch == '"':
+                in_str = False
+        elif ch == '"':
+            in_str = True
+        elif ch == "[":
+            depth += 1
+        elif ch == "]":
+            depth -= 1
+            if depth == 0:
+                return cleaned[start:i]
+        i += 1
+    raise ValueError(f"Unterminated array literal for {var_name}")
+
+def split_top_level_commas(body):
+    parts, cur, depth, in_str = [], [], 0, False
+    i, n = 0, len(body)
+    while i < n:
+        ch = body[i]
+        if in_str:
+            cur.append(ch)
+            if ch == "\\" and i + 1 < n:
+                cur.append(body[i + 1])
+                i += 2
+                continue
+            if ch == '"':
+                in_str = False
+        elif ch == '"':
+            in_str = True
+            cur.append(ch)
+        elif ch in "([{":
+            depth += 1
+            cur.append(ch)
+        elif ch in ")]}":
+            depth = max(0, depth - 1)
+            cur.append(ch)
+        elif ch == "," and depth == 0:
+            parts.append("".join(cur))
+            cur = []
+        else:
+            cur.append(ch)
+        i += 1
+    if cur:
+        parts.append("".join(cur))
+    return parts
+
+def resolve_array(text, var_name):
+    body = scan_balanced_array(text, var_name)
     out = []
-    for raw in m.group(1).split(","):
+    for raw in split_top_level_commas(body):
         tok = raw.strip()
         if not tok:
             continue
@@ -248,9 +349,12 @@ def resolve_array(text, var_name):
         if lit:
             out.append(lit.group(1))
             continue
-        ident = tok.split(".")[-1]
-        if ident in consts:
-            out.append(consts[ident])
+        if re.match(r'^(?:\w+\.)?\w+$', tok):
+            ident = tok.split(".")[-1]
+            if ident in consts:
+                out.append(consts[ident])
+                continue
+        raise ValueError(f"Unresolved array token in {var_name}: {tok!r}")
     return out
 
 def dedup(items):
@@ -261,12 +365,15 @@ def dedup(items):
             out.append(item)
     return out
 
-m_fable = re.search(r'\bfable\s*=\s*Model\(\.claude,\s*"([^"]+)"\)', prov_text)
-extra_claude = [consts["fable"]] if "fable" in consts else ([m_fable.group(1)] if m_fable else [])
-anthropic_ids = dedup(resolve_array(ai_text, "claudeTextModels") + extra_claude)
-
-openai_ids = dedup(resolve_array(ai_text, "openAITextModels"))
-gemini_ids = dedup(resolve_array(prov_text, "gemini"))
+try:
+    m_fable = re.search(r'\bfable\s*=\s*Model\(\.claude,\s*"([^"]+)"\)', prov_text)
+    extra_claude = [consts["fable"]] if "fable" in consts else ([m_fable.group(1)] if m_fable else [])
+    anthropic_ids = dedup(resolve_array(ai_text, "claudeTextModels") + extra_claude)
+    openai_ids = dedup(resolve_array(ai_text, "openAITextModels"))
+    gemini_ids = dedup(resolve_array(prov_text, "gemini"))
+except ValueError as exc:
+    print(f"Error extracting shipped model IDs: {exc}", file=sys.stderr)
+    sys.exit(1)
 
 shipped_by_provider = [
     ("OpenAI", os.environ.get("OPENAI_API_KEY"), "https://api.openai.com/v1/models", lambda k: {"Authorization": f"Bearer {k}"}, openai_ids),
@@ -287,16 +394,38 @@ if dump_only:
 if not check_live:
     sys.exit(0)
 
-def fetch_ids(url, headers=None, field="data"):
-    req = urllib.request.Request(url, headers=headers or {"User-Agent": "tango-drift-check"})
-    with urllib.request.urlopen(req, timeout=15) as resp:
-        payload = json.load(resp)
+def with_query_param(url, key, value):
+    parts = urllib.parse.urlsplit(url)
+    params = [(k, v) for k, v in urllib.parse.parse_qsl(parts.query, keep_blank_values=True) if k != key]
+    params.append((key, value))
+    return urllib.parse.urlunsplit((parts.scheme, parts.netloc, parts.path, urllib.parse.urlencode(params), parts.fragment))
+
+def fetch_ids(url, headers=None, field="data", max_pages=20):
     out = set()
-    for item in payload.get(field, []):
-        if isinstance(item, dict):
-            raw_id = item.get("id") or item.get("name") or ""
-            if raw_id:
-                out.add(raw_id.removeprefix("models/"))
+    next_url = url
+    seen_urls = set()
+    for _ in range(max_pages):
+        if not next_url or next_url in seen_urls:
+            break
+        seen_urls.add(next_url)
+        req = urllib.request.Request(next_url, headers=headers or {"User-Agent": "tango-drift-check"})
+        with urllib.request.urlopen(req, timeout=15) as resp:
+            payload = json.load(resp)
+        items = payload.get(field, [])
+        for item in items:
+            if isinstance(item, dict):
+                raw_id = item.get("id") or item.get("name") or ""
+                if raw_id:
+                    out.add(raw_id.removeprefix("models/"))
+        if payload.get("nextPageToken"):
+            next_url = with_query_param(url, "nextPageToken", payload["nextPageToken"])
+        elif payload.get("has_more") and items:
+            last_id = payload.get("last_id") or (items[-1].get("id") if isinstance(items[-1], dict) else None)
+            if not last_id:
+                break
+            next_url = with_query_param(url, "after_id", last_id)
+        else:
+            break
     return out
 
 missing_any = False
@@ -316,12 +445,6 @@ for label, key, url, mk_headers, shipped in shipped_by_provider:
     except Exception as exc:
         print(f"  {label}: error checking catalog: {exc}", file=sys.stderr)
         missing_any = True
-
-try:
-    openrouter = fetch_ids("https://openrouter.ai/api/v1/models")
-    print(f"  OpenRouter: OK ({len(openrouter)} models reachable)")
-except Exception as exc:
-    print(f"  OpenRouter (warning only): {exc}", file=sys.stderr)
 
 if missing_any:
     sys.exit(1)
