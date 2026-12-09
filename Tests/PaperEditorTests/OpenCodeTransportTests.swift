@@ -475,7 +475,12 @@ struct OpenCodeTransportTests {
         harness.line.update(["sessionUpdate": "usage_update", "used": 10, "size": 1000])
         await harness.line.answer("session/prompt", ["stopReason": "end_turn", "usage": ["inputTokens": 1, "outputTokens": 1]])
         #expect(await eventually(within: 60) { harness.types().last == "done" })
-        #expect(harness.types() == ["thinking", "thought", "text", "done"])
+        // opencode's `usage_update` says how full the context is; the prompt's own `usage`,
+        // a sum over the tool loop, is then left out.
+        #expect(harness.types() == ["thinking", "thought", "text", "usage", "done"])
+        let usage = harness.messages.first { $0["type"] as? String == "usage" }
+        #expect(usage?["used"] as? Int == 10)
+        #expect(usage?["limit"] as? Int == 1000)
 
         // A stop reason names Go's models.
         harness.messages = []

@@ -70,6 +70,8 @@ struct AssistantComposer: View {
     var changeModel: ((AssistantSession.Model) -> Void)?
     /// What switching Multi-Agent does; the list of chats starts a new chat for it when this one has begun.
     var changeAgents: ((Bool) -> Void)?
+    /// Starts a fresh chat (used by the high-context warning banner and context window popover).
+    var onNewChat: (() -> Void)? = nil
     /// Spacious, elevated styling for chat-first Agent mode.
     var prominent: Bool = false
     /// Optional Escape hook when no mention popup is open (e.g. dismissing the summoned pane).
@@ -88,22 +90,9 @@ struct AssistantComposer: View {
         (sceneOpenSettings ?? openSettings)()
     }
 
-    /// The local server's models, followed here so the menu has them as soon as Settings lists them.
-    @AppStorage(AssistantSettings.localModelsKey) private var localModels = ""
-    @AppStorage(AssistantSettings.localHiddenModelsKey) private var hiddenLocalModels = ""
-    /// The OpenRouter models chosen in Settings, followed the same way.
+    /// The OpenRouter models chosen in Settings, followed here so the trigger pill knows
+    /// whether the current model supports thinking levels.
     @AppStorage(AssistantSettings.openRouterModelsKey) private var openRouterModels = ""
-    /// Whether OpenAI and Gemini answer through Codex and Antigravity, and what those listed:
-    /// on an account the menu offers the account's models, with no key needed.
-    @AppStorage(AssistantSettings.openAIUsesAccountKey) private var openAIUsesAccount = false
-    @AppStorage(AssistantSettings.geminiUsesAccountKey) private var geminiUsesAccount = false
-    @AppStorage(AssistantSettings.codexModelsKey) private var codexModels = ""
-    @AppStorage(AssistantSettings.antigravityModelsKey) private var antigravityModels = ""
-    /// Whether OpenCode Go answers on a key, what `opencode` listed, and Go's catalog (the
-    /// menu on a key, and the models' names and thinking either way).
-    @AppStorage(AssistantSettings.openCodeUsesKeyKey) private var openCodeUsesKey = false
-    @AppStorage(OpenCodeTransport.modelsKey) private var openCodeModels = ""
-    @AppStorage(GoCatalog.catalogKey) private var goCatalog = ""
     /// How much of the graph an agent's new patches may move (`PatchLayoutScope.preferred`),
     /// read from the same defaults so the checkmark follows a change made anywhere.
     @AppStorage(PatchLayoutScope.preferenceKey, store: PatchLayoutScope.defaults)
@@ -113,6 +102,12 @@ struct AssistantComposer: View {
     @State private var saysCost = false
     /// The draft for which the person closed the list of suggestions with Escape.
     @State private var dismissedFor: String?
+    /// Whether the unified "+" Add Context & Modes popover is open.
+    @State private var showsAddPopover = false
+    /// Whether the unified Model, Thinking & Fast popover is open.
+    @State private var showsModelPicker = false
+    /// Whether the Context Window detail popover is open.
+    @State private var showsContextPopover = false
 
     private var store: DocumentStore { session.store }
 
@@ -164,6 +159,10 @@ struct AssistantComposer: View {
                     RoundedRectangle(cornerRadius: AssistantStyle.radius, style: .continuous)
                         .strokeBorder(AssistantStyle.subtleLine, lineWidth: 1)
                 }
+            }
+            if let usage = session.contextUsage, usage.shouldWarn, !session.dismissedContextWarning {
+                contextWarningBanner(usage)
+                    .transition(.opacity.combined(with: .move(edge: .bottom)))
             }
             VStack(alignment: .leading, spacing: prominent ? 12 : 9) {
                 chips
@@ -219,6 +218,9 @@ struct AssistantComposer: View {
         .animation(reduceMotion ? nil : .snappy(duration: 0.18), value: mentionQuery != nil)
         .animation(reduceMotion ? nil : .snappy(duration: 0.18), value: canSend)
         .animation(reduceMotion ? nil : .snappy(duration: 0.18), value: session.isWorking)
+        .animation(reduceMotion ? nil : .snappy(duration: 0.18), value: session.agents)
+        .animation(reduceMotion ? nil : .snappy(duration: 0.18), value: session.variations)
+        .animation(reduceMotion ? nil : .snappy(duration: 0.18), value: store.isPickingViewerView)
         .enableInjection()
     }
 
@@ -240,10 +242,40 @@ struct AssistantComposer: View {
         return "\(selected.count) selected"
     }
 
+    private var hasActiveModePills: Bool {
+        store.isPickingViewerView || session.variations > 1 || session.agents
+    }
+
     @ViewBuilder private var chips: some View {
         let held = store.assistantReferences.compactMap { $0.chip(in: store) }
-        if !held.isEmpty || selectionTitle != nil || session.attaching > 0 {
+        if !held.isEmpty || selectionTitle != nil || session.attaching > 0 || hasActiveModePills {
             FlowLayout(spacing: 5) {
+                if store.isPickingViewerView {
+                    ComposerModePill(
+                        symbol: "scope",
+                        title: "Click in Viewer…",
+                        tint: .accentColor,
+                        help: "Click any view in the Viewer to reference it here, or press Escape to cancel"
+                    ) {
+                        store.isPickingViewerView = false
+                    }
+                }
+                if session.variations > 1 {
+                    VariationsModePill(
+                        count: session.variations,
+                        onChoose: { chooseVariations($0) },
+                        onClear: { session.variations = 0 }
+                    )
+                } else if session.agents {
+                    ComposerModePill(
+                        symbol: "person.2",
+                        title: session.fastWorkers ? "Multi-Agent · Fast" : "Multi-Agent",
+                        tint: .accentColor,
+                        help: "Multi-Agent is on: the assistant can delegate work to parallel subagents. Click × to turn off."
+                    ) {
+                        agentsBinding.wrappedValue = false
+                    }
+                }
                 if let title = selectionTitle {
                     SelectionChip(title: title) { store.addToAssistant() }
                 }
@@ -268,130 +300,20 @@ struct AssistantComposer: View {
     // MARK: Controls
 
     private var controls: some View {
-        HStack(spacing: prominent ? 4 : 2) {
-            Button("Attach Picture or Video", systemImage: "paperclip", action: chooseFiles)
-                .buttonStyle(AssistantIconButtonStyle())
-                .help("Attach a picture or a video of what you want. You can also drop or paste one.")
-            Button("Point at a View or Patch", systemImage: "at") {
-                if !draft.isEmpty, draft.last?.isWhitespace == false { draft += " " }
-                draft += "@"
-                dismissedFor = nil
-                typing.wrappedValue = true
-            }
-            .buttonStyle(AssistantIconButtonStyle())
-            .help("Point at a view or a patch by name")
-            layoutMenu
-            if prominent, store.isViewerVisible {
-                Rectangle()
-                    .fill(AssistantStyle.subtleLine)
-                    .frame(width: 1, height: 14)
-                    .padding(.horizontal, 2)
-                Button {
-                    store.isPickingViewerView.toggle()
-                } label: {
-                    AssistantMenuPill(active: store.isPickingViewerView) {
-                        HStack(spacing: 4) {
-                            Image(systemName: "scope")
-                                .font(.system(size: 11.5, weight: .medium))
-                            if store.isPickingViewerView {
-                                Text("Click in Viewer…")
-                                    .font(AssistantStyle.tiny.weight(.medium))
-                            }
-                        }
-                    }
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Pick a View from the Viewer")
-                .help(store.isPickingViewerView
-                    ? "Click any view in the Viewer to reference it here, or press Escape to cancel"
-                    : "Pick a view from the Viewer to reference it here (or Command-Click any view in the Viewer)")
-            }
+        HStack(spacing: prominent ? 5 : 3) {
+            addMenu
+            modelSelectorButton
 
             Spacer(minLength: 4)
 
-            Menu {
-                ForEach(AssistantProvider.allCases) { provider in
-                    Section(provider.name) { models(of: provider) }
-                }
-            } label: {
-                menuLabel(modelTitle)
+            if !session.entries.isEmpty || session.contextUsage != nil {
+                ContextWindowRing(
+                    usage: session.contextUsage,
+                    isPresented: $showsContextPopover,
+                    canStartNewChat: !session.isEmpty,
+                    onNewChat: startNewChat
+                )
             }
-            .menuStyle(.button)
-            .buttonStyle(.plain)
-            .menuIndicator(.hidden)
-            // The one control that gives way: a long model name ends in "…" so the sidebar
-            // narrows to the same minimum with the agent as with the views.
-            .fixedSize(horizontal: false, vertical: true)
-            .layoutPriority(-1)
-            .help("Who answers. Changing the model starts a new chat.")
-
-            if AssistantSettings.thinks(
-                session.model, openRouterModels: AssistantSettings.catalog(in: openRouterModels),
-                goModels: goCatalog.isEmpty ? [] : GoCatalog.models()
-            ) {
-                Menu {
-                    Picker("Thinking", selection: $session.effort) {
-                        ForEach(AssistantSession.Effort.allCases) { effort in
-                            Text(effort.title).tag(effort)
-                        }
-                    }
-                    .pickerStyle(.inline)
-                } label: {
-                    menuLabel(session.effort.title)
-                }
-                .menuStyle(.button)
-                .buttonStyle(.plain)
-                .menuIndicator(.hidden)
-                .fixedSize()
-                .help("How hard it thinks before answering: \(session.effort.title). Applies from your next message.")
-            }
-
-            Menu {
-                // Each item's second line is the subtitle macOS draws under it: what it does, in a few words.
-                Toggle(isOn: boost(AssistantSettings.fastKey, get: { session.fast }) { session.fast = $0 }) {
-                    Text("Fast")
-                    Text("Same model, quicker replies, higher cost")
-                }
-                Toggle(isOn: boost(AssistantSettings.agentsKey, get: { session.agents }) { on in
-                    if let changeAgents { changeAgents(on) } else { session.agents = on }
-                }) {
-                    Text("Multi-Agent")
-                    Text("Hands work to several agents at once")
-                }
-                if session.agents {
-                    Picker(selection: $session.variations) {
-                        Text("Let the Agent Decide").tag(0)
-                        ForEach([2, 3, 4, 6], id: \.self) { Text("\($0)").tag($0) }
-                    } label: {
-                        Text("Variations")
-                        Text("How many versions your next message makes")
-                    }
-                    .pickerStyle(.menu)
-                    Toggle(isOn: $session.fastWorkers) {
-                        Text("Fast Workers")
-                        Text("Agents use a lighter model for quicker drafts")
-                    }
-                }
-            } label: {
-                let isActive = session.fast || session.agents
-                AssistantMenuPill(active: isActive) {
-                    HStack(spacing: 3) {
-                        Image(systemName: isActive ? "bolt.fill" : "bolt")
-                            .font(.system(size: 11, weight: .semibold))
-                        if session.variations > 1 {
-                            Text("×\(session.variations)")
-                                .font(AssistantStyle.tiny.weight(.semibold))
-                                .monospacedDigit()
-                        }
-                    }
-                }
-            }
-            .menuStyle(.button)
-            .buttonStyle(.plain)
-            .menuIndicator(.hidden)
-            .fixedSize()
-            .accessibilityLabel("Fast and Multi-Agent")
-            .help(boostHelp)
 
             HStack(spacing: 5) {
                 // Stop stays in reach while a follow-up is typed; Queue sits beside it then.
@@ -425,10 +347,193 @@ struct AssistantComposer: View {
                     .transition(.scale(scale: 0.85).combined(with: .opacity))
                 }
             }
-            .padding(.leading, 3)
+            .padding(.leading, 2)
         }
-        // Align the leading icon visually with the text input above.
-        .padding(.leading, -5)
+        // Align the leading "+" glyph visually with the text input above.
+        .padding(.leading, -4)
+    }
+
+    /// Unified "+" button opening the Add Context & Modes popover with SF Symbol icons
+    /// aligned cleanly to the left of every item.
+    private var addMenu: some View {
+        Button {
+            showsAddPopover.toggle()
+        } label: {
+            Image(systemName: "plus")
+                .font(.system(size: 13.5, weight: .medium))
+                .foregroundStyle(showsAddPopover ? AnyShapeStyle(.tint) : AnyShapeStyle(AssistantStyle.dim))
+                .frame(width: AssistantStyle.control, height: AssistantStyle.control)
+                .background(
+                    showsAddPopover ? AssistantStyle.accentSoft : .clear,
+                    in: .rect(cornerRadius: AssistantStyle.smallRadius, style: .continuous)
+                )
+                .contentShape(.rect)
+        }
+        .buttonStyle(AssistantSubtlePillButtonStyle(compact: true))
+        .fixedSize()
+        .accessibilityLabel("Add Context & Modes")
+        .help("Add images, mention views or patches, explore variations, or change patch layout")
+        .popover(isPresented: $showsAddPopover, arrowEdge: .top) {
+            AssistantAddPopover(
+                showsPickFromViewer: store.isViewerVisible,
+                isPickingViewerView: store.isPickingViewerView,
+                variations: session.variations,
+                agents: agentsBinding,
+                fastWorkers: $session.fastWorkers,
+                layoutScope: $layoutScope,
+                onAttachMedia: {
+                    showsAddPopover = false
+                    chooseFiles()
+                },
+                onMention: {
+                    showsAddPopover = false
+                    if !draft.isEmpty, draft.last?.isWhitespace == false { draft += " " }
+                    draft += "@"
+                    dismissedFor = nil
+                    typing.wrappedValue = true
+                },
+                onTogglePickViewer: {
+                    showsAddPopover = false
+                    store.isPickingViewerView.toggle()
+                },
+                onChooseVariations: { chooseVariations($0) }
+            )
+        }
+    }
+
+    /// Unified Model, Thinking & Fast selector trigger pill. Uses `ViewThatFits` so narrow
+    /// sidebars gracefully drop the thinking suffix before truncating the model name.
+    private var modelSelectorButton: some View {
+        let openRouterCatalog = AssistantSettings.catalog(in: openRouterModels)
+        let thinks = AssistantSettings.thinks(session.model, openRouterModels: openRouterCatalog)
+        let showsBolt = session.fast
+        let boltUnavailable = session.fastNotice != nil
+
+        return Button {
+            showsModelPicker.toggle()
+        } label: {
+            AssistantMenuPill(active: showsModelPicker) {
+                HStack(spacing: 4) {
+                    if showsBolt {
+                        Image(systemName: boltUnavailable ? "bolt.slash" : "bolt.fill")
+                            .font(.system(size: 10, weight: .semibold))
+                            .foregroundStyle(boltUnavailable ? AnyShapeStyle(AssistantStyle.faint) : AnyShapeStyle(.orange))
+                    }
+                    ViewThatFits(in: .horizontal) {
+                        if thinks {
+                            HStack(spacing: 4) {
+                                Text(modelTitle)
+                                    .lineLimit(1)
+                                    .fixedSize(horizontal: true, vertical: false)
+                                Text("·")
+                                    .foregroundStyle(AssistantStyle.faint)
+                                Text(session.effort.shortTitle)
+                                    .foregroundStyle(AssistantStyle.faint)
+                                    .lineLimit(1)
+                                    .fixedSize(horizontal: true, vertical: false)
+                            }
+                        }
+                        Text(modelTitle)
+                            .lineLimit(1)
+                            .fixedSize(horizontal: true, vertical: false)
+                        Text(modelTitle)
+                            .lineLimit(1)
+                            .truncationMode(.tail)
+                    }
+                    Image(systemName: "chevron.down")
+                        .font(.system(size: 8, weight: .semibold))
+                        .opacity(0.75)
+                }
+            }
+        }
+        .buttonStyle(.plain)
+        .fixedSize(horizontal: false, vertical: true)
+        .layoutPriority(-1)
+        .help(modelSelectorHelp(thinks: thinks))
+        // Anchor to a fixed-width leading rect so changing Thinking level (`High` ↔ `XHigh`)
+        // or toggling Fast Mode (`⚡`) never shifts the open popover's X position.
+        .background(alignment: .leading) {
+            Color.clear
+                .frame(width: 56, height: AssistantStyle.control)
+                .allowsHitTesting(false)
+                .popover(isPresented: $showsModelPicker, arrowEdge: .top) {
+                    AssistantModelPopover(
+                        session: session,
+                        onSelectModel: { model in
+                            if let changeModel { changeModel(model) } else { session.model = model }
+                        },
+                        fastBinding: boost(AssistantSettings.fastKey, get: { session.fast }) { session.fast = $0 },
+                        openSettings: showAISettings,
+                        dismiss: { showsModelPicker = false }
+                    )
+                }
+        }
+    }
+
+    private func modelSelectorHelp(thinks: Bool) -> String {
+        var parts = ["Model: \(modelTitle)"]
+        if thinks { parts.append("Thinking: \(session.effort.title)") }
+        if session.fast { parts.append("Fast Mode on") }
+        return parts.joined(separator: " · ") + ". Click to switch model, thinking level, or Fast Mode."
+    }
+
+    /// Single source of truth for toggling Multi-Agent (persists `agentsKey`, shows the one-time
+    /// cost alert when turning on, clears pending variations when turning off).
+    private var agentsBinding: Binding<Bool> {
+        boost(AssistantSettings.agentsKey, get: { session.agents }) { on in
+            if !on { session.variations = 0 }
+            if let changeAgents { changeAgents(on) } else { session.agents = on }
+        }
+    }
+
+    /// Selecting a variation count automatically enables Multi-Agent so designers don't need
+    /// to toggle two settings before requesting side-by-side variations. Set `variations` first
+    /// so if `changeAgents` branches a new chat (`AssistantChats.setAgents`), the new chat
+    /// inherits the requested variation count cleanly.
+    private func chooseVariations(_ count: Int) {
+        session.variations = count
+        if count > 1, !session.agents {
+            agentsBinding.wrappedValue = true
+        }
+    }
+
+    private func startNewChat() {
+        if let onNewChat { onNewChat() } else { session.newChat() }
+    }
+
+    private func contextWarningBanner(_ usage: AssistantSession.ContextUsage) -> some View {
+        let isCritical = usage.severity == .critical
+        let accent: Color = isCritical ? .red : .orange
+        let percent = usage.percent ?? 85
+        return HStack(spacing: 8) {
+            Image(systemName: "exclamationmark.circle.fill")
+                .font(AssistantStyle.rowIcon)
+                .foregroundStyle(accent)
+            Text("Context window is \(percent)% full — start a new chat to keep replies sharp.")
+                .font(AssistantStyle.tiny)
+                .foregroundStyle(AssistantStyle.text)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 4)
+            Button("New Chat") {
+                startNewChat()
+            }
+            .buttonStyle(.bordered)
+            .controlSize(.mini)
+            Button("Dismiss", systemImage: "xmark") {
+                session.dismissedContextWarning = true
+            }
+            .buttonStyle(AssistantIconButtonStyle(size: 18, iconSize: 9))
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 7)
+        .background(
+            isCritical ? Color.red.opacity(0.11) : AssistantStyle.warningSoft,
+            in: .rect(cornerRadius: AssistantStyle.radius, style: .continuous)
+        )
+        .overlay {
+            RoundedRectangle(cornerRadius: AssistantStyle.radius, style: .continuous)
+                .strokeBorder(accent.opacity(0.28), lineWidth: 1)
+        }
     }
 
     /// While a question waits, what is sent answers it at once rather than waiting its turn.
@@ -459,106 +564,18 @@ struct AssistantComposer: View {
         )
     }
 
-    private var boostHelp: String {
-        var parts = ["Fast: the same model answers quicker, at a higher price."]
-        parts.append("Multi-Agent: the agent can hand work to several agents at once, each on a private copy, for variations to choose from.")
-        if session.agents {
-            parts.append(session.variations > 1 ? "Your next message asks for \(session.variations) variations." : "Switching Multi-Agent in a chat that has begun starts a new chat.")
-        }
-        return parts.joined(separator: " ")
-    }
-
-    /// What the menu offers of one provider: its models, or the way to set it up.
-    @ViewBuilder private func models(of provider: AssistantProvider) -> some View {
-        let models: [AssistantSession.Model] = switch provider {
-        case .local:
-            AssistantSession.Model.models(listed: AssistantSettings.shownLocalModels(listed: localModels, hidden: hiddenLocalModels))
-        case .openRouter:
-            AssistantSettings.catalog(in: openRouterModels).map { AssistantSession.Model(.openRouter, $0.id) }
-        default:
-            // OpenAI's, Gemini's and OpenCode Go's follow the account settings and lists
-            // above, kept in `AppStorage` so the menu is drawn again when they change.
-            AssistantSession.Model.models(for: provider)
-        }
-        if provider == .local, models.isEmpty {
-            Button(AssistantSettings.models(in: localModels).isEmpty ? "Set Up a Local Server…" : "Choose Local Models…", action: showAISettings)
-        } else if Self.needsKey(provider, usesAccount: usesAccount(provider), hasKey: AIKeys.shared.hasKey(account: provider.keyAccount)) {
-            Button("Add a Key in Settings…", action: showAISettings)
-        } else if provider == .openRouter, models.isEmpty {
-            Button("Choose OpenRouter Models…", action: showAISettings)
-        } else if provider == .openCode, models.isEmpty {
-            // Neither `opencode` nor Go's catalog has listed any yet: Settings asks both.
-            Button("Set Up OpenCode Go…", action: showAISettings)
-        } else {
-            ForEach(models) { model in
-                Toggle(model.title, isOn: Binding(
-                    get: { session.model == model },
-                    set: { chosen in
-                        guard chosen, session.model != model else { return }
-                        AssistantSettings.remember(model)
-                        if let changeModel { changeModel(model) } else { session.model = model }
-                    }
-                ))
-            }
-        }
-    }
-
     /// Whether the menu offers a way to add a key in place of a provider's models: only for
-    /// those that answer on a key, when they have none. On an account (Codex, Antigravity,
-    /// OpenCode) its models are listed as usual.
+    /// those that answer on a key, when they have none. On an account (Codex, Antigravity) its
+    /// models are listed as usual, as are OpenCode Go's on its login.
     static func needsKey(_ provider: AssistantProvider, usesAccount: Bool, hasKey: Bool) -> Bool {
         guard [.openAI, .gemini, .openRouter, .openCode].contains(provider) else { return false }
         if provider.hasAccountSignIn, usesAccount { return false }
         return !hasKey
     }
 
-    private func usesAccount(_ provider: AssistantProvider) -> Bool {
-        switch provider {
-        case .openAI: openAIUsesAccount
-        case .gemini: geminiUsesAccount
-        case .openCode: !openCodeUsesKey
-        default: AssistantSettings.usesAccount(provider)
-        }
-    }
-
     /// The model that answers, by name once Claude has said which one Default is.
     private var modelTitle: String {
         session.model == .standard ? (session.answeringModel ?? "Default") : session.model.title
-    }
-
-    /// Where an agent's new patches go: a choice kept for every chat and window.
-    private var layoutMenu: some View {
-        Menu {
-            Section("When an agent adds patches, lay out") {
-                // Toggles rather than a Picker, so each choice can carry the subtitle macOS
-                // draws under a menu item, as the bolt's menu does.
-                ForEach(PatchLayoutScope.menuOrder, id: \.self) { scope in
-                    Toggle(isOn: Binding(get: { layoutScope == scope }, set: { if $0 { layoutScope = scope } })) {
-                        Text(scope.title)
-                        Text(scope.detail)
-                    }
-                }
-            }
-        } label: {
-            Label("Patch Layout", systemImage: "point.3.connected.trianglepath.dotted")
-        }
-        .menuStyle(.button)
-        .buttonStyle(AssistantIconButtonStyle())
-        .menuIndicator(.hidden)
-        .fixedSize()
-        .help("Where an agent puts the patches it adds: \(layoutScope.title.lowercased())")
-    }
-
-    /// A menu's label in the composer: interactive pill with dim words and a crisp chevron.
-    private func menuLabel(_ title: String) -> some View {
-        AssistantMenuPill {
-            HStack(spacing: 3) {
-                Text(title).lineLimit(1).truncationMode(.tail)
-                Image(systemName: "chevron.down")
-                    .font(.system(size: 8, weight: .semibold))
-                    .opacity(0.75)
-            }
-        }
     }
 
     // MARK: Suggestions
@@ -701,6 +718,485 @@ private struct CompactHintLabelStyle: LabelStyle {
         HStack(spacing: 3) {
             configuration.icon
             configuration.title
+        }
+    }
+}
+
+/// Liquid Glass popover opened from the composer's "+" button: Add Context actions with
+/// leading SF Symbols, inline Variations / Multi-Agent controls, and Patch Layout options.
+private struct AssistantAddPopover: View {
+    let showsPickFromViewer: Bool
+    let isPickingViewerView: Bool
+    let variations: Int
+    let agents: Binding<Bool>
+    let fastWorkers: Binding<Bool>
+    let layoutScope: Binding<PatchLayoutScope>
+    let onAttachMedia: () -> Void
+    let onMention: () -> Void
+    let onTogglePickViewer: () -> Void
+    let onChooseVariations: (Int) -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            // Add Context
+            VStack(alignment: .leading, spacing: 2) {
+                sectionTitle("Add Context")
+                actionRow(symbol: "photo.badge.plus", title: "Attach Picture or Video…", action: onAttachMedia)
+                actionRow(symbol: "at", title: "Mention View or Patch", trailingHint: "@", action: onMention)
+                if showsPickFromViewer {
+                    actionRow(
+                        symbol: "scope",
+                        title: isPickingViewerView ? "Cancel Picking in Viewer" : "Pick View from Viewer",
+                        active: isPickingViewerView,
+                        action: onTogglePickViewer
+                    )
+                }
+            }
+            .padding(6)
+
+            Divider().opacity(0.6)
+
+            // Explore & Agents
+            VStack(alignment: .leading, spacing: 8) {
+                sectionTitle("Explore & Agents")
+
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack(spacing: 8) {
+                        Image(systemName: "square.grid.2x2")
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundStyle(variations > 1 ? AnyShapeStyle(.tint) : AnyShapeStyle(AssistantStyle.dim))
+                            .frame(width: 18)
+                        Text("Variations")
+                            .font(AssistantStyle.small)
+                            .foregroundStyle(AssistantStyle.text)
+                        Spacer(minLength: 4)
+                        Text(variations > 1 ? "\(variations) side by side" : "Off")
+                            .font(AssistantStyle.micro)
+                            .foregroundStyle(AssistantStyle.faint)
+                    }
+
+                    HStack(spacing: 2) {
+                        ForEach([0, 2, 3, 4, 6], id: \.self) { count in
+                            let selected = variations == count
+                            Button {
+                                onChooseVariations(count)
+                            } label: {
+                                Text(count == 0 ? "Off" : "\(count)")
+                                    .font(AssistantStyle.micro.weight(selected ? .semibold : .medium).monospacedDigit())
+                                    .foregroundStyle(selected ? AnyShapeStyle(.tint) : AnyShapeStyle(AssistantStyle.dim))
+                                    .frame(maxWidth: .infinity)
+                                    .frame(height: 23)
+                                    .background(
+                                        selected ? AssistantStyle.cardFill : .clear,
+                                        in: .rect(cornerRadius: 6, style: .continuous)
+                                    )
+                                    .overlay {
+                                        if selected {
+                                            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                                .strokeBorder(Color.accentColor.opacity(0.32), lineWidth: 0.75)
+                                        }
+                                    }
+                                    .contentShape(.rect)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                    .padding(2)
+                    .background(AssistantStyle.fill, in: .rect(cornerRadius: 8, style: .continuous))
+                }
+                .padding(.horizontal, 8)
+
+                toggleRow(
+                    symbol: "person.2",
+                    title: "Multi-Agent",
+                    subtitle: "Delegate work to parallel subagents",
+                    isOn: agents
+                )
+                .padding(.horizontal, 8)
+
+                if agents.wrappedValue {
+                    toggleRow(
+                        symbol: "hare",
+                        title: "Fast Workers",
+                        subtitle: "Lighter model for quicker drafts",
+                        isOn: fastWorkers
+                    )
+                    .padding(.horizontal, 8)
+                }
+            }
+            .padding(6)
+
+            Divider().opacity(0.6)
+
+            // Patch Layout
+            VStack(alignment: .leading, spacing: 2) {
+                sectionTitle("Patch Layout")
+                ForEach(PatchLayoutScope.menuOrder, id: \.self) { scope in
+                    let selected = layoutScope.wrappedValue == scope
+                    Button {
+                        layoutScope.wrappedValue = scope
+                    } label: {
+                        HStack(alignment: .top, spacing: 8) {
+                            Image(systemName: symbol(for: scope))
+                                .font(.system(size: 12, weight: .medium))
+                                .foregroundStyle(selected ? AnyShapeStyle(.tint) : AnyShapeStyle(AssistantStyle.dim))
+                                .frame(width: 18, height: 17)
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(scope.title)
+                                    .font(AssistantStyle.small.weight(selected ? .medium : .regular))
+                                    .foregroundStyle(AssistantStyle.text)
+                                    .lineLimit(1)
+                                Text(scope.detail)
+                                    .font(AssistantStyle.micro)
+                                    .foregroundStyle(AssistantStyle.faint)
+                                    .lineLimit(2)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                            Spacer(minLength: 6)
+                            if selected {
+                                Image(systemName: "checkmark")
+                                    .font(.system(size: 10, weight: .bold))
+                                    .foregroundStyle(.tint)
+                                    .padding(.top, 3)
+                            }
+                        }
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 5)
+                        .contentShape(.rect)
+                    }
+                    .buttonStyle(AssistantSubtlePillButtonStyle())
+                }
+            }
+            .padding(6)
+        }
+        .frame(width: 292)
+    }
+
+    private func sectionTitle(_ title: String) -> some View {
+        Text(title)
+            .font(AssistantStyle.micro.weight(.semibold))
+            .foregroundStyle(AssistantStyle.faint)
+            .textCase(.uppercase)
+            .padding(.horizontal, 8)
+            .padding(.top, 4)
+            .padding(.bottom, 2)
+    }
+
+    private func actionRow(
+        symbol: String,
+        title: String,
+        trailingHint: String? = nil,
+        active: Bool = false,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            HStack(spacing: 8) {
+                Image(systemName: symbol)
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(active ? AnyShapeStyle(.tint) : AnyShapeStyle(AssistantStyle.dim))
+                    .frame(width: 18)
+                Text(title)
+                    .font(AssistantStyle.small.weight(active ? .medium : .regular))
+                    .foregroundStyle(active ? AnyShapeStyle(.tint) : AnyShapeStyle(AssistantStyle.text))
+                    .lineLimit(1)
+                Spacer(minLength: 6)
+                if let trailingHint {
+                    Text(trailingHint)
+                        .font(AssistantStyle.micro.weight(.medium))
+                        .foregroundStyle(AssistantStyle.faint)
+                }
+            }
+            .padding(.horizontal, 8)
+            .frame(height: 28)
+            .background(
+                active ? AssistantStyle.accentSoft.opacity(0.7) : .clear,
+                in: .rect(cornerRadius: AssistantStyle.smallRadius, style: .continuous)
+            )
+            .contentShape(.rect)
+        }
+        .buttonStyle(AssistantSubtlePillButtonStyle())
+    }
+
+    private func toggleRow(symbol: String, title: String, subtitle: String, isOn: Binding<Bool>) -> some View {
+        HStack(spacing: 8) {
+            Image(systemName: symbol)
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(isOn.wrappedValue ? AnyShapeStyle(.tint) : AnyShapeStyle(AssistantStyle.dim))
+                .frame(width: 18)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(title)
+                    .font(AssistantStyle.small)
+                    .foregroundStyle(AssistantStyle.text)
+                Text(subtitle)
+                    .font(AssistantStyle.micro)
+                    .foregroundStyle(AssistantStyle.faint)
+                    .lineLimit(1)
+            }
+            Spacer(minLength: 6)
+            Toggle(title, isOn: isOn)
+                .toggleStyle(.switch)
+                .controlSize(.mini)
+                .labelsHidden()
+        }
+    }
+
+    private func symbol(for scope: PatchLayoutScope) -> String {
+        switch scope {
+        case .cabledViews: "point.3.connected.trianglepath.dotted"
+        case .wholeLevel: "rectangle.3.group"
+        case .newPatches: "plus.square.on.square"
+        }
+    }
+}
+
+/// Dismissible active-mode pill in the composer's chip strip (Viewer pick, Multi-Agent).
+private struct ComposerModePill: View {
+    let symbol: String
+    let title: String
+    let tint: Color
+    let help: String
+    let onClear: () -> Void
+
+    var body: some View {
+        HStack(spacing: 4) {
+            Image(systemName: symbol)
+                .font(.system(size: 10, weight: .semibold))
+                .foregroundStyle(tint)
+            Text(title)
+                .font(AssistantStyle.tiny.weight(.medium))
+                .foregroundStyle(tint)
+                .lineLimit(1)
+            Button("Clear", systemImage: "xmark", action: onClear)
+                .buttonStyle(AssistantIconButtonStyle(size: 15, iconSize: 7.5))
+                .padding(.trailing, -3)
+        }
+        .padding(.horizontal, 8)
+        .frame(height: AssistantStyle.chipHeight)
+        .background(tint.opacity(0.12), in: .rect(cornerRadius: AssistantStyle.smallRadius, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: AssistantStyle.smallRadius, style: .continuous)
+                .strokeBorder(tint.opacity(0.28), lineWidth: 1)
+        }
+        .help(help)
+    }
+}
+
+/// Interactive pill for active Variations count: click to change 2/3/4/6, click × to clear.
+private struct VariationsModePill: View {
+    let count: Int
+    let onChoose: (Int) -> Void
+    let onClear: () -> Void
+
+    var body: some View {
+        HStack(spacing: 3) {
+            Menu {
+                ForEach([2, 3, 4, 6], id: \.self) { option in
+                    Toggle("\(option) Variations", isOn: Binding(
+                        get: { count == option },
+                        set: { if $0 { onChoose(option) } }
+                    ))
+                }
+                Divider()
+                Button("Turn Off Variations", role: .destructive, action: onClear)
+            } label: {
+                HStack(spacing: 4) {
+                    Image(systemName: "square.grid.2x2")
+                        .font(.system(size: 10, weight: .semibold))
+                    Text("\(count) Variations")
+                        .font(AssistantStyle.tiny.weight(.medium))
+                        .monospacedDigit()
+                    Image(systemName: "chevron.down")
+                        .font(.system(size: 7.5, weight: .semibold))
+                        .opacity(0.75)
+                }
+                .foregroundStyle(.tint)
+                .contentShape(.rect)
+            }
+            .menuStyle(.button)
+            .buttonStyle(.plain)
+            .menuIndicator(.hidden)
+
+            Button("Clear Variations", systemImage: "xmark", action: onClear)
+                .buttonStyle(AssistantIconButtonStyle(size: 15, iconSize: 7.5))
+                .padding(.trailing, -3)
+        }
+        .padding(.horizontal, 8)
+        .frame(height: AssistantStyle.chipHeight)
+        .background(AssistantStyle.accentSoft, in: .rect(cornerRadius: AssistantStyle.smallRadius, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: AssistantStyle.smallRadius, style: .continuous)
+                .strokeBorder(Color.accentColor.opacity(0.3), lineWidth: 1)
+        }
+        .help("Your next message will generate \(count) side-by-side variations. Click to change count or × to clear.")
+    }
+}
+
+/// Circular stroke gauge displaying current context window fill, with a breakdown popover
+/// and one-click Fresh Chat action.
+private struct ContextWindowRing: View {
+    let usage: AssistantSession.ContextUsage?
+    @Binding var isPresented: Bool
+    let canStartNewChat: Bool
+    let onNewChat: () -> Void
+
+    @State private var isHovered = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private var ringColor: Color {
+        guard let usage else { return AssistantStyle.dim }
+        switch usage.severity {
+        case .normal: return AssistantStyle.dim
+        case .caution: return .orange
+        case .critical: return .red
+        }
+    }
+
+    private var fillFraction: CGFloat {
+        guard let usage else { return 0 }
+        if let fraction = usage.fraction {
+            return usage.used > 0 ? max(0.05, CGFloat(fraction)) : 0
+        }
+        return usage.used > 0 ? 0.2 : 0
+    }
+
+    private var tooltip: String {
+        guard let usage else { return "Context window" }
+        let prefix = usage.isEstimated ? "~" : ""
+        let used = AssistantContextWindow.format(usage.used)
+        if let limit = usage.limit, let percent = usage.percent {
+            let cap = AssistantContextWindow.format(limit)
+            let est = usage.isEstimated ? " (estimated)" : ""
+            return "Context window: \(percent)% used (\(prefix)\(used) of \(cap) tokens\(est))"
+        }
+        return "Context window: \(prefix)\(used) tokens used"
+    }
+
+    var body: some View {
+        Button {
+            isPresented.toggle()
+        } label: {
+            ZStack {
+                Circle()
+                    .stroke(AssistantStyle.line, lineWidth: 2)
+                Circle()
+                    .trim(from: 0, to: fillFraction)
+                    .stroke(ringColor, style: StrokeStyle(lineWidth: 2, lineCap: .round))
+                    .rotationEffect(.degrees(-90))
+                    .animation(reduceMotion ? nil : .easeOut(duration: 0.35), value: fillFraction)
+            }
+            .frame(width: 14, height: 14)
+            .frame(width: AssistantStyle.control, height: AssistantStyle.control)
+            .background(
+                (isHovered || isPresented) ? AssistantStyle.raised : .clear,
+                in: .rect(cornerRadius: AssistantStyle.smallRadius, style: .continuous)
+            )
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .onHover { isHovered = $0 }
+        .accessibilityLabel(tooltip)
+        .help(tooltip)
+        .popover(isPresented: $isPresented, arrowEdge: .top) {
+            popoverContent
+        }
+    }
+
+    private var popoverContent: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .firstTextBaseline) {
+                Text("Context Window")
+                    .font(AssistantStyle.small.weight(.semibold))
+                    .foregroundStyle(AssistantStyle.text)
+                Spacer(minLength: 8)
+                if let percent = usage?.percent {
+                    Text("\(percent)%")
+                        .font(AssistantStyle.small.weight(.semibold).monospacedDigit())
+                        .foregroundStyle(usage?.severity == .normal ? AssistantStyle.text : ringColor)
+                } else if let used = usage?.used {
+                    Text(AssistantContextWindow.format(used))
+                        .font(AssistantStyle.small.weight(.semibold).monospacedDigit())
+                        .foregroundStyle(AssistantStyle.text)
+                }
+            }
+
+            if let usage {
+                if let fraction = usage.fraction {
+                    GeometryReader { proxy in
+                        ZStack(alignment: .leading) {
+                            Capsule().fill(AssistantStyle.line)
+                            Capsule()
+                                .fill(usage.severity == .normal ? AnyShapeStyle(.tint) : AnyShapeStyle(ringColor))
+                                .frame(width: usage.used > 0 ? max(4, proxy.size.width * CGFloat(fraction)) : 0)
+                        }
+                    }
+                    .frame(height: 5)
+                }
+
+                let prefix = usage.isEstimated ? "~" : ""
+                let usedText = AssistantContextWindow.format(usage.used)
+                Text(usage.limit.map { "\(prefix)\(usedText) / \(AssistantContextWindow.format($0)) tokens" } ?? "\(prefix)\(usedText) tokens")
+                    .font(AssistantStyle.tiny.monospacedDigit())
+                    .foregroundStyle(AssistantStyle.dim)
+
+                if !usage.isEstimated, (usage.inputTokens != nil || usage.outputTokens != nil) {
+                    VStack(spacing: 4) {
+                        if let input = usage.inputTokens {
+                            statRow("Input", value: AssistantContextWindow.format(input))
+                        }
+                        if let cached = usage.cachedTokens, cached > 0 {
+                            statRow("Cached", value: AssistantContextWindow.format(cached))
+                        }
+                        if let output = usage.outputTokens {
+                            statRow("Output", value: AssistantContextWindow.format(output))
+                        }
+                    }
+                    .padding(8)
+                    .background(AssistantStyle.fill, in: .rect(cornerRadius: 8, style: .continuous))
+                } else if usage.isEstimated {
+                    Text("Estimated from transcript length because this provider does not report token counts.")
+                        .font(AssistantStyle.micro)
+                        .foregroundStyle(AssistantStyle.faint)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+
+                if usage.shouldWarn {
+                    Text("Long chats slow down and lose earlier detail. Starting a fresh chat keeps your prototype intact.")
+                        .font(AssistantStyle.micro)
+                        .foregroundStyle(ringColor)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            } else {
+                Text("Waiting for token usage from this turn…")
+                    .font(AssistantStyle.tiny)
+                    .foregroundStyle(AssistantStyle.dim)
+            }
+
+            if canStartNewChat {
+                Divider().opacity(0.6)
+                Button {
+                    isPresented = false
+                    onNewChat()
+                } label: {
+                    Label("Start New Chat", systemImage: "square.and.pencil")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+            }
+        }
+        .padding(12)
+        .frame(width: 244)
+    }
+
+    private func statRow(_ title: String, value: String) -> some View {
+        HStack {
+            Text(title)
+                .font(AssistantStyle.micro)
+                .foregroundStyle(AssistantStyle.dim)
+            Spacer()
+            Text(value)
+                .font(AssistantStyle.micro.monospacedDigit().weight(.medium))
+                .foregroundStyle(AssistantStyle.text)
         }
     }
 }

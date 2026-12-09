@@ -81,6 +81,8 @@ public class ACPTransport: AssistantTransport {
     /// The thinking level the session started at: what Default goes back to.
     private var startingThought: String?
     private var thoughtThisTurn = false
+    /// Whether the program said how full the context is during this turn (`usage_update`).
+    private var sawUsageUpdateThisTurn = false
     /// Turns made but not yet sent, and those of them stopped before they could be.
     private var unsent: Set<Int> = []
     private var stoppedUnsent: Set<Int> = []
@@ -564,6 +566,7 @@ public class ACPTransport: AssistantTransport {
             }
         }
         thoughtThisTurn = false
+        sawUsageUpdateThisTurn = false
         let turn = nextTurn
         nextTurn += 1
         unsent.insert(turn)
@@ -588,6 +591,11 @@ public class ACPTransport: AssistantTransport {
             }
             do {
                 let answer = try await self.peer.request("session/prompt", ["sessionId": sessionID, "prompt": blocks])
+                // Prefer live `usage_update` notifications (true context occupancy); `session/prompt`'s
+                // `usage` sums tokens across the whole tool loop, so only use it as a fallback.
+                if !self.sawUsageUpdateThisTurn, let usage = answer["usage"] as? [String: Any] {
+                    self.emitUsage(usage)
+                }
                 if let problem = Self.problem(stopReason: answer["stopReason"] as? String) {
                     self.emit(["type": "error", "message": problem])
                 }
@@ -697,9 +705,35 @@ public class ACPTransport: AssistantTransport {
             if let text = Self.text(of: update["content"]), !text.isEmpty { emit(["type": "thought", "delta": text]) }
         case "tool_call", "tool_call_update":
             noteToolCall(update)
+        case "usage_update":
+            sawUsageUpdateThisTurn = true
+            emitUsage(update)
         default:
             break
         }
+    }
+
+    /// Says how full the context is (`usage`), from a `usage_update` or a prompt's `usage`.
+    private func emitUsage(_ fields: [String: Any]) {
+        let input = AssistantContextWindow.nonNegativeInt(fields["inputTokens"])
+            ?? AssistantContextWindow.nonNegativeInt(fields["input_tokens"])
+        let output = AssistantContextWindow.nonNegativeInt(fields["outputTokens"])
+            ?? AssistantContextWindow.nonNegativeInt(fields["output_tokens"])
+        let cached = AssistantContextWindow.nonNegativeInt(fields["cachedReadTokens"])
+            ?? AssistantContextWindow.nonNegativeInt(fields["cached_read_tokens"])
+        let used = AssistantContextWindow.nonNegativeInt(fields["used"])
+            ?? AssistantContextWindow.nonNegativeInt(fields["totalTokens"])
+            ?? ((input != nil || output != nil) ? (input ?? 0) + (output ?? 0) : nil)
+        guard let used, used > 0 else { return }
+        var payload: [String: Any] = ["type": "usage", "used": used]
+        if let input { payload["input"] = input }
+        if let output { payload["output"] = output }
+        if let cached, cached > 0 { payload["cached"] = cached }
+        if let limit = AssistantContextWindow.nonNegativeInt(fields["size"])
+            ?? AssistantContextWindow.nonNegativeInt(fields["contextWindow"]), limit > 0 {
+            payload["limit"] = limit
+        }
+        emit(payload)
     }
 
     private static func text(of content: Any?) -> String? {
