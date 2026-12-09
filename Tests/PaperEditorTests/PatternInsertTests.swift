@@ -491,4 +491,146 @@ import PaperModel
         #expect(store.assets[extraWebKey] == nil)
         #expect(store.document.layer(existingImageID)?.properties[.image] == .text(existingKey))
     }
+
+    /// Aborting partway through a multi-screen insert on a non-empty unpaged document leaves no
+    /// partial `wrapRootInScreen()` restructuring, stray screens, or canvas state changes.
+    @Test func abortsCleanlyOnBusyDocumentWithoutWrappingRootWhenMakeScreenFailsMidPattern() throws {
+        let item = try #require(Gallery.item("flow"))
+        let package = try item.load()
+        let (store, undo) = busyStore()
+        store.showsCanvas = false
+        let beforeDocument = store.fullDocument
+        let beforeAssets = store.assets
+        var calls = 0
+        var screens: [LayerID] = [LayerID()]
+        step(undo) {
+            screens = store.insertPattern(package, title: item.title) { name in
+                calls += 1
+                return calls == 1 ? store.makeScreen(name: name) : nil
+            }
+        }
+        #expect(screens.isEmpty)
+        #expect(store.fullDocument == beforeDocument)
+        #expect(store.assets == beforeAssets)
+        #expect(!store.showsCanvas)
+    }
+
+    /// When inserting a paged pattern, an existing cable into the destination device root is kept
+    /// intact rather than overwritten by a conflicting cable into the pattern's device root.
+    @Test func preservesExistingDestinationRootCableWhenInsertingPagedPattern() {
+        let (store, undo) = makeStore()
+        var hostValue: NodeID!
+        step(undo) {
+            _ = store.addScreen(name: "Host")
+            hostValue = store.addPatch("value", home: nil)
+            store.setValueType(.color, node: hostValue)
+            store.setLiteral(.color(ColorValue(red: 0.1, green: 0.2, blue: 0.9)), node: hostValue, port: "value")
+            store.connect(from: PortRef(node: hostValue, port: "value"), toProperty: .fill, of: store.document.screen.id)
+        }
+        let hostRootNode = store.viewNode(for: store.document.screen.id)!.id
+
+        var patternDoc = PaperModel.Document()
+        var page = Layer.newPage(name: "Imported Page")
+        page.children = [Layer.new(.view, name: "Child")]
+        patternDoc.screen.children = [page]
+        patternDoc.normalize()
+        let patternRootNode = patternDoc.graph.viewNode(layer: patternDoc.screen.id)!.id
+        var patternValue = PatchNode(kind: "value")
+        patternValue.inputs["value"] = .color(ColorValue(red: 0.9, green: 0.1, blue: 0.1))
+        patternDoc.graph.add(patternValue)
+        patternDoc.graph.connect(
+            from: PortRef(node: patternValue.id, port: "value"),
+            to: PortRef(node: patternRootNode, port: "fill")
+        )
+
+        var screens: [LayerID] = []
+        step(undo) {
+            screens = store.insertPattern(DocumentPackage(document: patternDoc), title: "Paged Conflict")
+        }
+        #expect(screens.count == 1)
+        #expect(store.screens.map(\.name).contains("Imported Page"))
+        let fillConnections = store.document.graph.connections.filter {
+            $0.to == PortRef(node: hostRootNode, port: "fill")
+        }
+        #expect(fillConnections.count == 1)
+        #expect(fillConnections.first?.from.node == hostValue)
+    }
+
+    /// Multiple case-colliding `web.` assets and a colliding non-web asset in one insert receive
+    /// distinct names and restore cleanly across undo and redo.
+    @Test func relocatesMultipleCollidingWebAssetsAlongsideNonWebRenameAcrossUndoRedo() throws {
+        let item = try #require(Gallery.item("product"))
+        var sourcePackage = try item.load()
+        let webKeys = sourcePackage.assets.keys.filter { WebAssetNames.isWebAsset($0) }.sorted()
+        let keyA = try #require(webKeys.first)
+        let keyB = try #require(webKeys.dropFirst().first)
+        let bytesA = try #require(sourcePackage.assets[keyA])
+        let bytesB = try #require(sourcePackage.assets[keyB])
+        let nonWebKey = "shared.png"
+        let patternNonWebBytes = Data("pattern-non-web".utf8)
+        let patternMedia = Layer.new(.view, name: "PatternMedia")
+        var doc = sourcePackage.document
+        var page = doc.screen.pages.first ?? doc.screen
+        var mediaCopy = patternMedia
+        mediaCopy.set(.image, .text(nonWebKey))
+        if doc.screen.pages.isEmpty {
+            doc.screen.children.append(mediaCopy)
+        } else {
+            page.children.append(mediaCopy)
+            doc.screen.children[0] = page
+        }
+        doc.normalize()
+        var assets = sourcePackage.assets
+        assets[nonWebKey] = patternNonWebBytes
+        sourcePackage = DocumentPackage(document: doc, assets: assets)
+
+        let upperA = keyA.uppercased()
+        let upperB = keyB.uppercased()
+        let diffA = Data("existing-a".utf8)
+        let diffB = Data("existing-b".utf8)
+        let existingNonWebBytes = Data("existing-non-web".utf8)
+        let (store, undo) = makeStore()
+        var layerA = LayerID(), layerB = LayerID(), layerNonWeb = LayerID()
+        step(undo) {
+            _ = store.addAsset(diffA, named: upperA)
+            _ = store.addAsset(diffB, named: upperB)
+            _ = store.addAsset(existingNonWebBytes, named: nonWebKey)
+            layerA = store.addLayer(.image, frame: CGRect(x: 0, y: 0, width: 20, height: 20), name: "A")
+            store.setProperty(.image, of: layerA, to: .text(upperA))
+            layerB = store.addLayer(.image, frame: CGRect(x: 30, y: 0, width: 20, height: 20), name: "B")
+            store.setProperty(.image, of: layerB, to: .text(upperB))
+            layerNonWeb = store.addLayer(.image, frame: CGRect(x: 60, y: 0, width: 20, height: 20), name: "C")
+            store.setProperty(.image, of: layerNonWeb, to: .text(nonWebKey))
+        }
+
+        step(undo) { _ = store.insertPattern(sourcePackage, title: "Product Combined") }
+        let relocatedA = try #require(store.document.layer(layerA)?.properties[.image]?.textValue)
+        let relocatedB = try #require(store.document.layer(layerB)?.properties[.image]?.textValue)
+        let insertedMediaKey = try #require(store.document.layer(patternMedia.id)?.properties[.image]?.textValue ?? store.document.screen.flattened.first { $0.name == "PatternMedia" }?.properties[.image]?.textValue)
+        #expect(relocatedA != upperA && relocatedB != upperB && relocatedA != relocatedB)
+        #expect(store.assets[relocatedA] == diffA)
+        #expect(store.assets[relocatedB] == diffB)
+        #expect(store.assets[keyA] == bytesA)
+        #expect(store.assets[keyB] == bytesB)
+        #expect(store.assets[nonWebKey] == existingNonWebBytes)
+        #expect(insertedMediaKey != nonWebKey)
+        #expect(store.assets[insertedMediaKey] == patternNonWebBytes)
+
+        undo.undo()
+        #expect(store.assets[upperA] == diffA)
+        #expect(store.assets[upperB] == diffB)
+        #expect(store.assets[nonWebKey] == existingNonWebBytes)
+        #expect(store.assets[keyA] == nil && store.assets[keyB] == nil)
+        #expect(store.assets[relocatedA] == nil && store.assets[relocatedB] == nil)
+        #expect(store.assets[insertedMediaKey] == nil)
+        #expect(store.document.layer(layerA)?.properties[.image] == .text(upperA))
+        #expect(store.document.layer(layerB)?.properties[.image] == .text(upperB))
+
+        undo.redo()
+        #expect(store.assets[keyA] == bytesA && store.assets[keyB] == bytesB)
+        #expect(store.assets[relocatedA] == diffA && store.assets[relocatedB] == diffB)
+        #expect(store.assets[insertedMediaKey] == patternNonWebBytes)
+        #expect(store.document.layer(layerA)?.properties[.image] == .text(relocatedA))
+        #expect(store.document.layer(layerB)?.properties[.image] == .text(relocatedB))
+    }
 }

@@ -36,6 +36,8 @@ extension DocumentStore {
         while scope != nil { exitComponent() }
         var made: [LayerID: LayerID] = [:]
         transaction("Insert \(title)") {
+            let before = fullDocument
+            let hadCanvas = showsCanvas
             // The pattern's own screens, or the pattern itself as one.
             let sources = root.pages.isEmpty ? [root] : root.pages
             let shouldAdoptSize = document.screen.children.isEmpty
@@ -47,10 +49,9 @@ extension DocumentStore {
                 made[source.id] = page
             }
             guard made.count == sources.count else {
-                if !made.isEmpty {
-                    deleteViews(Set(made.values))
-                    made.removeAll()
-                }
+                apply("Insert \(title)") { $0 = before }
+                showsCanvas = hadCanvas
+                made.removeAll()
                 return
             }
             let (renamed, relocatedExisting) = bringAssets(package.assets)
@@ -85,6 +86,7 @@ extension DocumentStore {
         let carriedKeys = Set(carried.keys)
         for (name, data) in carried.sorted(by: { $0.key < $1.key }) {
             if WebAssetNames.isWebAsset(name) {
+                // `web.` asset keys are ASCII; non-ASCII APFS normalization collisions are out of scope here.
                 let existing = assets[name] != nil
                     ? name
                     : assets.keys.first { $0.caseInsensitiveCompare(name) == .orderedSame }
@@ -258,7 +260,7 @@ extension DocumentStore {
         let targetRootNodeID = viewNodes[target.screen.id]
         let connections = pattern.graph.connections.compactMap { connection -> Connection? in
             guard let from = nodeIDs[connection.from.node], let to = nodeIDs[connection.to.node] else { return nil }
-            // Keep existing cables driving the destination device root intact.
+            // Preserve existing cables into the destination device root: conflicting pattern root cables drop on paged insert.
             if paged, to == targetRootNodeID,
                target.graph.connection(into: PortRef(node: to, port: connection.to.port)) != nil {
                 return nil

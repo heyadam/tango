@@ -335,4 +335,32 @@ import PaperModel
         #expect(Navigation.Style.named("modal") == .modal)
         #expect(Navigation.Style.named("Spin") == nil)
     }
+
+    @Test func wrappingFirstScreenMovesCarriedCableAndClearsNonFillCarriedShownPorts() throws {
+        let (store, undo) = makeStore()
+        var rootID = LayerID()
+        var rootNodeID = NodeID()
+        var spacingValue = NodeID()
+        step(undo) {
+            _ = store.addLayer(.view, frame: CGRect(x: 10, y: 10, width: 40, height: 40), name: "Child")
+            rootID = store.document.screen.id
+            rootNodeID = store.viewNode(for: rootID)!.id
+            store.apply("Expose Ports") { document in
+                // Include a cabled carried port (.spacing), an uncabled non-fill carried port
+                // (.axis), .fill, and a non-carried port (.opacity).
+                document.graph.update(rootNodeID) { $0.shownPorts = ["fill", "spacing", "axis", "opacity"] }
+            }
+            spacingValue = store.addPatch("value", home: nil)
+            store.setLiteral(.number(16), node: spacingValue, port: "value")
+            store.connect(from: PortRef(node: spacingValue, port: "value"), toProperty: .spacing, of: rootID)
+        }
+
+        step(undo) { _ = store.addScreen(name: "Second") }
+        let firstID = store.screens[0].id
+        let firstNode = try #require(store.viewNode(for: firstID))
+        let rootNode = try #require(store.viewNode(for: rootID))
+        #expect(store.document.graph.connection(into: PortRef(node: firstNode.id, port: "spacing"))?.from.node == spacingValue)
+        #expect(store.document.graph.connection(into: PortRef(node: rootNode.id, port: "spacing")) == nil)
+        #expect(rootNode.shownPorts == ["fill", "opacity"])
+    }
 }
