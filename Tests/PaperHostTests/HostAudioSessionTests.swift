@@ -35,4 +35,30 @@ import Testing
         session.release(.playback)
         #expect(activations == [true, false])
     }
+
+    @Test func systemDeactivationClearsActivationSoNextAcquireReactivatesEvenInSameMode() throws {
+        var modes: [HostAudioSession.Mode] = []
+        var activations: [Bool] = []
+        let session = HostAudioSession(configure: { modes.append($0) }, setActive: { activations.append($0) })
+
+        try session.acquire(.input)
+        try session.acquire(.input)
+        #expect(modes == [.input])
+        #expect(activations == [true])
+
+        // System deactivation marks session inactive without dropping remaining holders,
+        // and releasing one holder does not reactivate while interrupted.
+        session.noteDeactivated()
+        session.release(.input)
+        #expect(activations == [true])
+
+        // Re-acquiring while still in .input explicitly reactivates the session.
+        try session.acquire(.input)
+        #expect(modes == [.input])
+        #expect(activations == [true, true])
+
+        session.release(.input)
+        session.release(.input)
+        #expect(activations == [true, true, false])
+    }
 }

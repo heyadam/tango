@@ -238,7 +238,7 @@ import simd
         let add = PatchNode(kind: "add", inputs: ["a": .number(0.25), "b": .number(0.5)])
         var graph = Graph(nodes: [viewPatch, add])
         graph.connect(from: PortRef(node: add.id, port: "result"), to: PortRef(node: viewPatch.id, port: LayerProperty.opacity.rawValue))
-        let host = PrototypeHost(package: DocumentPackage(document: Document(screen: screen, graph: graph)))
+        let host = PrototypeHost(package: DocumentPackage(document: PaperModel.Document(screen: screen, graph: graph)))
         #expect(!host.isOnScreen)
         #expect(host.apple.hidden)
         #expect(host.runtime.outputValue(PortRef(node: add.id, port: "result")) == .number(0))

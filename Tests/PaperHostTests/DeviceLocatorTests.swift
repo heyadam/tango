@@ -45,5 +45,11 @@ import Testing
         locator.receiveLocation(latitude: 47.6, longitude: -122.3)
         #expect(reports.last??.latitude == 47.6)
         #expect(reports.last??.longitude == -122.3)
+
+        // Queued fixes delivered after authorization is revoked are ignored.
+        status = .denied
+        let beforeDenied = reports.count
+        locator.receiveLocation(latitude: 1.0, longitude: 2.0)
+        #expect(reports.count == beforeDenied)
     }
 }

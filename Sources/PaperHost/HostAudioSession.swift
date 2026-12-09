@@ -7,6 +7,7 @@ final class HostAudioSession {
 
     private var counts: [Mode: Int] = [:]
     private var mode: Mode?
+    private var isActive = false
     private let configure: (Mode) throws -> Void
     private let setActive: (Bool) throws -> Void
 
@@ -22,7 +23,7 @@ final class HostAudioSession {
             switch mode {
             case .input:
                 try session.setCategory(.playAndRecord, mode: .default, options: [.defaultToSpeaker, .duckOthers, .allowBluetoothA2DP])
-                // The SDK default silences haptics and system sounds during recording.
+                // The SDK default mutes haptics and system sounds during recording; opt in so prototype haptics keep working while the mic is active.
                 try? session.setAllowHapticsAndSystemSoundsDuringRecording(true)
             case .playback:
                 try session.setCategory(.playback, mode: .spokenAudio, options: [.duckOthers])
@@ -34,10 +35,14 @@ final class HostAudioSession {
     )
     #endif
 
+    func noteDeactivated() {
+        isActive = false
+    }
+
     func acquire(_ mode: Mode) throws {
         counts[mode, default: 0] += 1
         do {
-            try apply()
+            try apply(activateIfInactive: true)
         } catch {
             remove(mode)
             throw error
@@ -48,7 +53,7 @@ final class HostAudioSession {
         guard counts[mode] != nil else { return }
         remove(mode)
         do {
-            try apply()
+            try apply(activateIfInactive: false)
         } catch {
             NSLog("tango could not update its audio session: %@", error.localizedDescription)
         }
@@ -59,17 +64,30 @@ final class HostAudioSession {
         counts[mode] = count > 0 ? count : nil
     }
 
-    private func apply() throws {
+    private func apply(activateIfInactive: Bool) throws {
         guard !counts.isEmpty else {
-            guard mode != nil else { return }
             mode = nil
+            guard isActive else { return }
+            isActive = false
             try setActive(false)
             return
         }
         let wanted: Mode = counts[.input] != nil ? .input : .playback
-        guard wanted != mode else { return }
-        try configure(wanted)
-        if mode == nil { try setActive(true) }
-        mode = wanted
+        if !isActive {
+            guard activateIfInactive else {
+                // Drop stale cached mode if active holders changed while deactivated so next acquire re-configures.
+                if wanted != mode { mode = nil }
+                return
+            }
+            if wanted != mode { try configure(wanted) }
+            try setActive(true)
+            mode = wanted
+            isActive = true
+            return
+        }
+        if wanted != mode {
+            try configure(wanted)
+            mode = wanted
+        }
     }
 }

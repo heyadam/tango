@@ -52,8 +52,11 @@ import Testing
         for _ in 0..<100 where levels.last != 0.6 { await Task.yield() }
         #expect(levels == [nil, 0, 0.6])
 
-        // Interruption drops availability without tearing down the observer until restart.
+        // Interruption drops availability without tearing down the observer until restart,
+        // and a sample queued before interruption is ignored before recovery.
+        firstSample(0.8)
         firstEvent(.interrupted)
+        for _ in 0..<100 { await Task.yield() }
         #expect(levels == [nil, 0, 0.6, nil])
         #expect(stops == 0)
 
@@ -75,10 +78,10 @@ import Testing
         let thirdEvent = try #require(events.last)
         #expect(levels == [nil, 0, 0.6, nil, 0, 0.4, nil, 0])
 
-        // A failed restart leaves the meter unavailable.
+        // A failed restart leaves the meter unavailable while keeping recovery observers alive until stop().
         shouldFailNextCapture = true
         thirdEvent(.restart)
-        #expect(stops == 3)
+        #expect(stops == 2)
         #expect(samples.count == 3)
         #expect(levels == [nil, 0, 0.6, nil, 0, 0.4, nil, 0, nil])
 

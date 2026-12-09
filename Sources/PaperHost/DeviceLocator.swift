@@ -75,7 +75,8 @@ public final class DeviceLocator: NSObject, CLLocationManagerDelegate {
     }
 
     func receiveLocation(latitude: Double, longitude: Double) {
-        report?((latitude, longitude))
+        guard let report, let client, Self.canLocate(client.authorizationStatus()) else { return }
+        report((latitude, longitude))
     }
 
     func receiveFailure() {

@@ -1,5 +1,8 @@
 import AVFoundation
 import Foundation
+#if os(iOS)
+import UIKit
+#endif
 
 /// A microphone level in 0…1, or nil while the microphone is unavailable.
 public final class AudioLevelMeter {
@@ -11,43 +14,56 @@ public final class AudioLevelMeter {
     private final class CaptureSession {
         private let engine: AVAudioEngine
         private var configObserver: (any NSObjectProtocol)?
-        #if os(iOS)
-        private var interruptionObserver: (any NSObjectProtocol)?
-        #endif
+        private var observers: [any NSObjectProtocol] = []
         private var isEngineRunning = true
         private var isStopped = false
 
         init(engine: AVAudioEngine, onEvent: @escaping @MainActor @Sendable (CaptureEvent) -> Void) {
             self.engine = engine
             let center = NotificationCenter.default
-            configObserver = center.addObserver(forName: .AVAudioEngineConfigurationChange, object: engine, queue: .main) { [weak self] _ in
-                MainActor.assumeIsolated {
+            // Register on posting queue and hop async to MainActor so AVAudioEngine never stops synchronously inside its notification callback.
+            configObserver = center.addObserver(forName: .AVAudioEngineConfigurationChange, object: engine, queue: nil) { [weak self] _ in
+                Task { @MainActor [weak self] in
                     guard let self, !self.isStopped, self.isEngineRunning else { return }
+                    self.stopEngine()
                     onEvent(.restart)
                 }
             }
             #if os(iOS)
-            interruptionObserver = center.addObserver(
-                forName: AVAudioSession.interruptionNotification,
+            observers.append(center.addObserver(
+                forName: AVAudioSession.didBecomeInactiveNotification,
                 object: AVAudioSession.sharedInstance(),
-                queue: .main
+                queue: nil
             ) { [weak self] note in
-                let rawType = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt
-                MainActor.assumeIsolated {
-                    guard let self, !self.isStopped, let rawType,
-                          let type = AVAudioSession.InterruptionType(rawValue: rawType)
-                    else { return }
-                    switch type {
-                    case .began:
-                        self.stopEngine()
-                        onEvent(.interrupted)
-                    case .ended:
-                        onEvent(.restart)
-                    @unknown default:
-                        break
-                    }
+                let byApp = (note.userInfo?[AVAudioSession.deactivationContextKey] as? AVAudioSession.DeactivationContext)?.source == .app
+                Task { @MainActor [weak self] in
+                    guard let self, !self.isStopped, !byApp else { return }
+                    HostAudioSession.shared.noteDeactivated()
+                    self.stopEngine()
+                    onEvent(.interrupted)
                 }
-            }
+            })
+            observers.append(center.addObserver(
+                forName: AVAudioSession.resumptionRecommendationNotification,
+                object: AVAudioSession.sharedInstance(),
+                queue: nil
+            ) { [weak self] note in
+                let shouldResume = (note.userInfo?[AVAudioSession.resumptionContextKey] as? AVAudioSession.ResumptionContext)?.recommendation != .shouldNotResume
+                Task { @MainActor [weak self] in
+                    guard let self, !self.isStopped, !self.isEngineRunning, shouldResume else { return }
+                    onEvent(.restart)
+                }
+            })
+            observers.append(center.addObserver(
+                forName: UIApplication.didBecomeActiveNotification,
+                object: nil,
+                queue: nil
+            ) { [weak self] _ in
+                Task { @MainActor [weak self] in
+                    guard let self, !self.isStopped, !self.isEngineRunning else { return }
+                    onEvent(.restart)
+                }
+            })
             #endif
         }
 
@@ -69,12 +85,10 @@ public final class AudioLevelMeter {
             guard !isStopped else { return }
             isStopped = true
             stopEngine()
-            #if os(iOS)
-            if let interruptionObserver {
-                NotificationCenter.default.removeObserver(interruptionObserver)
-                self.interruptionObserver = nil
+            for observer in observers {
+                NotificationCenter.default.removeObserver(observer)
             }
-            #endif
+            observers.removeAll()
         }
 
         isolated deinit { stop() }
@@ -123,11 +137,11 @@ public final class AudioLevelMeter {
 
     private func beginCapture(token: UUID, report: @escaping @MainActor (Double?) -> Void) {
         let captureToken = UUID()
-        captureGeneration = captureToken
-        stopCapture = capture(
+        let nextStop = capture(
             { [weak self] level in
                 Task { @MainActor in
-                    guard let self, self.generation == token, self.captureGeneration == captureToken, self.stopCapture != nil else { return }
+                    guard let self, self.generation == token, self.captureGeneration == captureToken,
+                          self.isAvailable, self.stopCapture != nil else { return }
                     report(level)
                 }
             },
@@ -140,9 +154,6 @@ public final class AudioLevelMeter {
                         report(nil)
                     }
                 case .restart:
-                    self.stopCapture?()
-                    self.stopCapture = nil
-                    self.captureGeneration = nil
                     if self.isAvailable {
                         self.isAvailable = false
                         report(nil)
@@ -151,11 +162,13 @@ public final class AudioLevelMeter {
                 }
             }
         )
-        if stopCapture != nil {
+        if let nextStop {
+            let previousStop = stopCapture
+            captureGeneration = captureToken
+            stopCapture = nextStop
+            previousStop?()
             isAvailable = true
             report(0)
-        } else {
-            captureGeneration = nil
         }
     }
 
