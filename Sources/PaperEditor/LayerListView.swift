@@ -259,8 +259,11 @@ struct ComponentRow: View {
                 .frame(width: 16)
             Text(component.name)
                 .lineLimit(1)
-                .foregroundStyle(isEditing ? AnyShapeStyle(.tint) : AnyShapeStyle(.primary))
-                .capturePrimaryText(isStillCapture && !isEditing)
+                .foregroundStyle(
+                    isEditing
+                        ? AnyShapeStyle(.tint)
+                        : isStillCapture ? AnyShapeStyle(EditorColors.Text.primary.swiftUI) : AnyShapeStyle(.primary)
+                )
             Spacer(minLength: 4)
             if uses > 0 {
                 Text("\(uses)")

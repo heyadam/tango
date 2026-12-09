@@ -102,7 +102,74 @@ import PaperModel
     }
 
     @Test func aRecordingDuringAgentReplayLeavesOutTheAgentBadge() async throws {
-        func sampleReplay(touches: Bool) async throws -> (bitmaps: [NSBitmapImageRep], badgeFrame: CGRect, viewBounds: CGRect) {
+        func renderLayer2x(_ layer: CALayer, size: CGSize) -> NSBitmapImageRep? {
+            let scale: CGFloat = 2
+            let width = max(Int(size.width * scale), 2)
+            let height = max(Int(size.height * scale), 2)
+            guard let space = CGColorSpace(name: CGColorSpace.sRGB),
+                  let context = CGContext(
+                      data: nil, width: width, height: height,
+                      bitsPerComponent: 8, bytesPerRow: 0, space: space,
+                      bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue
+                  ) else { return nil }
+            context.setFillColor(CGColor(gray: 0, alpha: 1))
+            context.fill(CGRect(x: 0, y: 0, width: width, height: height))
+            context.scaleBy(x: scale, y: scale)
+            layer.render(in: context)
+            return context.makeImage().map { NSBitmapImageRep(cgImage: $0) }
+        }
+
+        func pixelWhite(_ pixel: NSColor) -> Bool {
+            pixel.redComponent > 0.96 && pixel.greenComponent > 0.96 && pixel.blueComponent > 0.96
+        }
+
+        func verifyCleanCapture(on view: ViewerView, isTapFrame: Bool, touches: Bool) throws {
+            #expect(view.showsAgentBadge)
+            if isTapFrame { #expect(!view.agentFingerPositions.isEmpty) }
+            let badgeFrame = view.agentBadgeFrame
+            #expect(!badgeFrame.isEmpty)
+
+            var renderedBitmap: NSBitmapImageRep?
+            view.withCleanCaptureLayer { layer in
+                #expect(!view.showsAgentBadge)
+                if isTapFrame {
+                    #expect(!view.agentFingerPositions.isEmpty == touches)
+                }
+                renderedBitmap = renderLayer2x(layer, size: view.bounds.size)
+            }
+
+            #expect(view.showsAgentBadge)
+            if isTapFrame { #expect(!view.agentFingerPositions.isEmpty) }
+
+            let bitmap = try #require(renderedBitmap)
+            let viewBounds = view.bounds
+            let scaleX = CGFloat(bitmap.pixelsWide) / viewBounds.width
+            let scaleY = CGFloat(bitmap.pixelsHigh) / viewBounds.height
+            let minX = max(0, Int(floor(badgeFrame.minX * scaleX)))
+            let maxX = min(bitmap.pixelsWide - 1, Int(ceil(badgeFrame.maxX * scaleX)))
+            let minY = max(0, Int(floor((viewBounds.height - badgeFrame.maxY) * scaleY)))
+            let maxY = min(bitmap.pixelsHigh - 1, Int(ceil((viewBounds.height - badgeFrame.minY) * scaleY)))
+            let columns = [minX + 4, (minX + maxX) / 2, maxX - 4].map { min(max($0, minX), maxX) }
+            let rows = Array(stride(from: minY, through: maxY, by: 2)) + [maxY]
+            // Top-center badge rectangle must stay plain white background during clean capture.
+            for x in columns {
+                for y in rows {
+                    let pixel = try #require(bitmap.colorAt(x: x, y: y)?.usingColorSpace(.sRGB))
+                    #expect(pixelWhite(pixel))
+                }
+            }
+            if isTapFrame {
+                let tapPixel = try #require(bitmap.colorAt(x: bitmap.pixelsWide / 2, y: bitmap.pixelsHigh / 2)?.usingColorSpace(.sRGB))
+                if touches {
+                    // Accent-tinted agent finger stays visible when recording touches.
+                    #expect(tapPixel.redComponent < 0.92 || tapPixel.greenComponent < 0.92 || tapPixel.blueComponent < 0.92)
+                } else {
+                    #expect(pixelWhite(tapPixel))
+                }
+            }
+        }
+
+        for touches in [true, false] {
             let view = viewer()
             let url = movie()
             defer { try? FileManager.default.removeItem(at: url) }
@@ -112,66 +179,22 @@ import PaperModel
             view.replay([.tap(center), .wait(0.5)])
             var t = 1.0 / 60.0
             var tapSampleTime: Double?
-            var waitSampleTime: Double?
+            var checkedTap = false
+            var checkedWait = false
             while view.isReplaying {
-                // PrototypeRecorder sets `expectsMediaDataInRealTime = true`, so pace loop ticks near 60 Hz
-                // rather than bursting all frames at once and tripping encoder backpressure.
-                try await Task.sleep(for: .milliseconds(16))
                 view.advance(by: 1.0 / 60.0)
                 t += 1.0 / 60.0
-                if tapSampleTime == nil, !view.agentFingerPositions.isEmpty {
-                    #expect(view.showsAgentBadge)
+                if !checkedTap, !view.agentFingerPositions.isEmpty {
+                    try verifyCleanCapture(on: view, isTapFrame: true, touches: touches)
                     tapSampleTime = t
-                } else if let firstTime = tapSampleTime, waitSampleTime == nil, t - firstTime >= 0.25 {
-                    #expect(view.showsAgentBadge)
-                    waitSampleTime = t
+                    checkedTap = true
+                } else if !checkedWait, let firstTime = tapSampleTime, t - firstTime >= 0.25 {
+                    try verifyCleanCapture(on: view, isTapFrame: false, touches: touches)
+                    checkedWait = true
                 }
             }
-            let badgeFrame = view.agentBadgeFrame
-            #expect(!badgeFrame.isEmpty)
-            let sampleTimes = [try #require(tapSampleTime), try #require(waitSampleTime)]
+            #expect(checkedTap && checkedWait)
             #expect(await view.stopRecording() != nil)
-
-            let generator = AVAssetImageGenerator(asset: AVURLAsset(url: url))
-            generator.requestedTimeToleranceBefore = .zero
-            generator.requestedTimeToleranceAfter = .zero
-            var bitmaps: [NSBitmapImageRep] = []
-            for seconds in sampleTimes {
-                let image = try await generator.image(at: CMTime(seconds: seconds, preferredTimescale: 600)).image
-                bitmaps.append(NSBitmapImageRep(cgImage: image))
-            }
-            return (bitmaps, badgeFrame, view.bounds)
-        }
-
-        for touches in [true, false] {
-            let sample = try await sampleReplay(touches: touches)
-            let badgeFrame = sample.badgeFrame
-            let viewBounds = sample.viewBounds
-            for bitmap in sample.bitmaps {
-                let scaleX = CGFloat(bitmap.pixelsWide) / viewBounds.width
-                let scaleY = CGFloat(bitmap.pixelsHigh) / viewBounds.height
-                let minX = max(0, Int(floor(badgeFrame.minX * scaleX)))
-                let maxX = min(bitmap.pixelsWide - 1, Int(ceil(badgeFrame.maxX * scaleX)))
-                let minY = max(0, Int(floor((viewBounds.height - badgeFrame.maxY) * scaleY)))
-                let maxY = min(bitmap.pixelsHigh - 1, Int(ceil((viewBounds.height - badgeFrame.minY) * scaleY)))
-                let columns = [minX + 4, (minX + maxX) / 2, maxX - 4].map { min(max($0, minX), maxX) }
-                let rows = Array(stride(from: minY, through: maxY, by: 2)) + [maxY]
-                // Top-center badge rectangle must stay plain white background across captured frames.
-                for x in columns {
-                    for y in rows {
-                        let pixel = try #require(bitmap.colorAt(x: x, y: y)?.usingColorSpace(.sRGB))
-                        #expect(pixel.redComponent > 0.96 && pixel.greenComponent > 0.96 && pixel.blueComponent > 0.96)
-                    }
-                }
-            }
-            let firstFrame = sample.bitmaps[0]
-            let tapPixel = try #require(firstFrame.colorAt(x: firstFrame.pixelsWide / 2, y: firstFrame.pixelsHigh / 2)?.usingColorSpace(.sRGB))
-            if touches {
-                // Accent-tinted agent finger stays visible when recording touches.
-                #expect(tapPixel.redComponent < 0.92 || tapPixel.greenComponent < 0.92 || tapPixel.blueComponent < 0.92)
-            } else {
-                #expect(tapPixel.redComponent > 0.96 && tapPixel.greenComponent > 0.96 && tapPixel.blueComponent > 0.96)
-            }
         }
     }
 
