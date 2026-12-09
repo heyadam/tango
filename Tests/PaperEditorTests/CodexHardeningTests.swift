@@ -272,6 +272,25 @@ import Testing
         #expect(encrypted?.contains("encrypted conversation history") == true)
         let activeWriter = CodexConfinement.rpcErrorMessage(JSONRPCError(code: -32600, message: "thread t1 already has an active writer"))
         #expect(activeWriter.contains("open in another Codex client"))
+
+        // Partial windows missing usedPercent/remainingPercent never count as exhausted.
+        #expect(CodexConfinement.updateRateLimitReset(previous: nil, from: [
+            "rateLimits": ["limitId": "codex", "primary": ["resetsAt": 1_800_000_000]],
+        ]) == nil)
+        #expect(CodexConfinement.updateRateLimitReset(previous: nil, from: [
+            "rateLimits": ["limitId": "codex", "individualLimit": ["resetsAt": 1_800_000_000]],
+        ]) == nil)
+        // Healthy window with stray top-level resetsAt returns nil.
+        #expect(CodexConfinement.updateRateLimitReset(previous: nil, from: [
+            "rateLimits": ["limitId": "codex", "primary": ["usedPercent": 25], "resetsAt": 1_800_000_000],
+        ]) == nil)
+        // Explicit individualLimit remainingPercent=0 or top-level exhausted without windows records reset.
+        #expect(CodexConfinement.updateRateLimitReset(previous: nil, from: [
+            "rateLimits": ["limitId": "codex", "individualLimit": ["remainingPercent": 0, "resetsAt": 1_800_000_000]],
+        ]) == Date(timeIntervalSince1970: 1_800_000_000))
+        #expect(CodexConfinement.updateRateLimitReset(previous: nil, from: [
+            "rateLimits": ["limitId": "codex", "allowed": false, "resetsAt": 1_800_000_000],
+        ]) == Date(timeIntervalSince1970: 1_800_000_000))
     }
 
     @Test func willRetryWatchdogExpiresStalledRetriesAndCancelsOnRecovery() async throws {
@@ -329,18 +348,24 @@ import Testing
         #expect(messages2.compactMap { $0["type"] as? String } == ["text", "done"])
     }
 
-    @Test func hiddenModelsAreFilteredAndImageUnsupportedModelsReceiveTextNotes() async throws {
+    @Test func hiddenModelsAreFilteredFromMenuWhileKeepingCapabilities() async throws {
         var answers = CodexTransportTests.FakeLine.standard
         answers["model/list"] = ["data": [
             ["id": "gpt-vis", "model": "gpt-vis", "hidden": false, "inputModalities": ["text", "image"], "supportedReasoningEfforts": [] as [Any]],
-            ["id": "gpt-secret", "model": "gpt-secret", "hidden": true, "supportedReasoningEfforts": [] as [Any]],
+            [
+                "id": "gpt-secret", "model": "gpt-secret", "hidden": true,
+                "inputModalities": ["text"],
+                "supportedReasoningEfforts": [["reasoningEffort": "medium"]],
+            ],
             ["id": "gpt-text", "model": "gpt-text", "inputModalities": ["text"], "supportedReasoningEfforts": [] as [Any]],
         ]]
-        answers["thread/start"] = ["thread": ["id": "t1"], "model": "gpt-text"]
+        answers["thread/start"] = ["thread": ["id": "t1"], "model": "gpt-secret"]
         let setup = CodexTransportTests.Setup(CodexTransportTests.FakeLine(answers: answers))
-        try await setup.opened(["type": "start", "systemPrompt": "S", "model": "gpt-text"])
+        try await setup.opened(["type": "start", "systemPrompt": "S", "model": "gpt-secret", "effort": "high", "fast": true])
         let line = setup.line
         #expect(setup.defaults.string(forKey: AssistantSettings.codexModelsKey) == "gpt-vis\ngpt-text")
+        // Hidden active model has no fast tier, so thread/start does not send "priority".
+        #expect(line.params("thread/start")["serviceTier"] == nil)
 
         setup.transport.send([
             "type": "user", "text": "Check this",
@@ -348,7 +373,10 @@ import Testing
         ])
         await eventually(within: 10) { !line.requests("turn/start").isEmpty }
         line.say("turn/started", ["threadId": "t1", "turn": ["id": "u1", "status": "inProgress", "items": [] as [Any]]])
-        let input = line.params("turn/start")["input"] as? [[String: Any]] ?? []
+        let turnStart = line.params("turn/start")
+        #expect(turnStart["effort"] as? String == "medium")
+        #expect(turnStart["serviceTier"] as? String == "default")
+        let input = turnStart["input"] as? [[String: Any]] ?? []
         #expect(input.compactMap { $0["type"] as? String } == ["text", "text"])
         #expect(input.last?["text"] as? String == "(A picture, Sketch, could not be shown to this model.)")
 

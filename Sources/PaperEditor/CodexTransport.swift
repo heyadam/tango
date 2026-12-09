@@ -35,21 +35,31 @@ final class CodexProcessLine: CodexLine {
     }
 
     static func launching(_ codex: URL, in folder: URL, environment: [String: String]) async throws -> (executable: URL, arguments: [String], environment: [String: String]?) {
+        // User MCP servers would be exposed to Codex without approval: list them first and pass
+        // overrides turning each one off, failing closed if the listing cannot be read.
         guard let listed = await output(of: codex, ["mcp", "list", "--json"], in: folder, environment: environment) else {
             throw AssistantSetupError(message: CodexConfinement.serversNotOff("`codex mcp list --json` failed or did not answer within \(Int(CodexConfinement.listTimeout)) seconds"))
         }
         return (codex, CodexConfinement.arguments(turningOff: try CodexConfinement.serverSettings(inList: listed)), environment)
     }
 
-    /// Reads full stdout via a temporary file so large MCP listings are never clipped.
+    /// Reads full stdout via a temporary file: MCP listings can exceed the small pipe buffer
+    /// that `ProcessTransport.run` drains in memory. Nil on failure or timeout.
     nonisolated static func output(of program: URL, _ arguments: [String], in folder: URL, environment: [String: String]) async -> String? {
         let file = folder.appendingPathComponent(".output-\(UUID().uuidString)")
         guard FileManager.default.createFile(atPath: file.path, contents: nil), let handle = try? FileHandle(forWritingTo: file) else { return nil }
-        defer { try? handle.close(); try? FileManager.default.removeItem(at: file) }
+        defer {
+            try? handle.close()
+            try? FileManager.default.removeItem(at: file)
+        }
         let process = Process()
-        process.executableURL = program; process.arguments = arguments
-        process.currentDirectoryURL = folder; process.environment = environment
-        process.standardInput = FileHandle.nullDevice; process.standardOutput = handle; process.standardError = FileHandle.nullDevice
+        process.executableURL = program
+        process.arguments = arguments
+        process.currentDirectoryURL = folder
+        process.environment = environment
+        process.standardInput = FileHandle.nullDevice
+        process.standardOutput = handle
+        process.standardError = FileHandle.nullDevice
         let finished: Bool = await withCheckedContinuation { continuation in
             process.terminationHandler = { continuation.resume(returning: $0.terminationStatus == 0) }
             do { try process.run() } catch {
@@ -65,29 +75,54 @@ final class CodexProcessLine: CodexLine {
     }
 }
 
-/// Answers through `codex app-server` on the person's ChatGPT account, confined to Tango's dynamic tools.
+/// Answers through the Codex signed in on this Mac (`codex app-server`) on the person's
+/// ChatGPT account and not an API key. Built-in Codex tools are disabled (`CodexConfinement`),
+/// approval prompts are declined, and the model acts only through Tango's dynamic tools.
 public final class CodexTransport: AssistantTransport {
     public var onMessage: (([String: Any]) -> Void)?
     public var onClose: ((String?) -> Void)?
 
-    private let line: CodexLine, defaults: UserDefaults, makeFolder: () throws -> URL
+    private let line: CodexLine
+    private let defaults: UserDefaults
+    private let makeFolder: () throws -> URL
     private let peer = JSONRPCPeer(includesVersion: false)
-    private let startTimeout: TimeInterval, threadTimeout: TimeInterval, retryTimeout: TimeInterval
+    private let startTimeout: TimeInterval
+    private let threadTimeout: TimeInterval
+    private let retryTimeout: TimeInterval
 
-    private var folder: URL?, startMessage: [String: Any]?, threadID: String?
-    private var stoppedOnPurpose = false, closed = false, ready = false, gaveUp = false, openingThread = false
+    private var folder: URL?
+    private var startMessage: [String: Any]?
+    private var threadID: String?
+    private var stoppedOnPurpose = false
+    private var closed = false
+    private var ready = false
+    private var gaveUp = false
+    private var openingThread = false
+    /// Messages sent before `thread/start` completed, submitted in order once `threadID` arrives.
     private var beforeThread: [[String: Any]] = []
-    private var model: String?, effort: String?, threadEffort: String?
-    private var fast = false, usedFastTier = false
+    private var model: String?
+    private var effort: String?
+    /// Starting effort reported by `thread/start`; sent on Default turns since turn effort persists.
+    private var threadEffort: String?
+    private var fast = false
+    private var usedFastTier = false
     private var models: [String: CodexConfinement.ModelEntry] = [:]
     private var rateLimitReset: Date?
 
     private enum Turn { case idle, starting(UUID, sendsFast: Bool, resetsFast: Bool), running(String) }
     private var turn = Turn.idle
-    private var steering: [(input: [[String: Any]], wantFast: Bool)] = [], afterTurn: [(input: [[String: Any]], wantFast: Bool)] = []
-    private var interruptWanted = false, turnInterrupted = false, wroteText = false
-    private var textItem: String?, lastError: String?, retryError: String?
-    private var reasoningItems: Set<String> = [], summaryItems: Set<String> = []
+    /// Input sent while `turn/start` is in flight, steered once the turn ID arrives.
+    private var steering: [(input: [[String: Any]], wantFast: Bool)] = []
+    /// Steers that missed the active turn, combined into the next turn on `turn/completed`.
+    private var afterTurn: [(input: [[String: Any]], wantFast: Bool)] = []
+    private var interruptWanted = false
+    private var turnInterrupted = false
+    private var wroteText = false
+    private var textItem: String?
+    private var lastError: String?
+    private var retryError: String?
+    private var reasoningItems: Set<String> = []
+    private var summaryItems: Set<String> = []
     private var contentReasoning: [(id: String, index: Int, text: String)] = []
     private var retryWatchdog: Task<Void, Never>?
     private var steerTask: Task<Void, Never>?
@@ -101,8 +136,12 @@ public final class CodexTransport: AssistantTransport {
     }
 
     init(line: CodexLine, defaults: UserDefaults, startTimeout: TimeInterval = 90, threadTimeout: TimeInterval = 90, retryTimeout: TimeInterval = 45, makeFolder: @escaping () throws -> URL) {
-        self.line = line; self.defaults = defaults; self.makeFolder = makeFolder
-        self.startTimeout = startTimeout; self.threadTimeout = threadTimeout; self.retryTimeout = retryTimeout
+        self.line = line
+        self.defaults = defaults
+        self.makeFolder = makeFolder
+        self.startTimeout = startTimeout
+        self.threadTimeout = threadTimeout
+        self.retryTimeout = retryTimeout
     }
 
     nonisolated static let listTimeout: TimeInterval = CodexConfinement.listTimeout
@@ -132,7 +171,8 @@ public final class CodexTransport: AssistantTransport {
         let watchdog = Task { [weak self] in
             try? await Task.sleep(for: .seconds(timeout))
             guard !Task.isCancelled, let self, !ready, !closed else { return }
-            gaveUp = true; peer.close(silence)
+            gaveUp = true
+            peer.close(silence)
         }
         defer { watchdog.cancel() }
         do {
@@ -160,12 +200,14 @@ public final class CodexTransport: AssistantTransport {
     }
 
     private func listModels() async {
-        var ids: [String] = [], cursor: String?
+        var ids: [String] = []
+        var cursor: String?
         for _ in 0..<10 {
             guard let answer = try? await peer.request("model/list", cursor.map { ["cursor": $0] } ?? [:]) else { break }
             for raw in answer["data"] as? [[String: Any]] ?? [] {
                 guard let entry = CodexConfinement.modelEntry(raw) else { continue }
-                ids.append(entry.id); models[entry.id] = entry
+                models[entry.id] = entry
+                if !entry.hidden { ids.append(entry.id) }
             }
             cursor = answer["nextCursor"] as? String
             if cursor == nil { break }
@@ -173,8 +215,12 @@ public final class CodexTransport: AssistantTransport {
         if !ids.isEmpty { defaults.set(ids.joined(separator: "\n"), forKey: AssistantSettings.codexModelsKey) }
     }
 
+    /// A turn's effort persists for later turns on the thread, so Default sends `threadEffort` back.
     private var defaultEffort: String? { threadEffort ?? model.flatMap { models[$0]?.defaultEffort } }
-    private var fastTier: String? { guard let model, let entry = models[model] else { return "priority" }; return entry.fastTier }
+    private var fastTier: String? {
+        guard let model, let entry = models[model] else { return "priority" }
+        return entry.fastTier
+    }
     private var takesImages: Bool { model.flatMap { models[$0]?.inputModalities }?.contains("image") ?? true }
 
     private func openThread() {
@@ -202,12 +248,16 @@ public final class CodexTransport: AssistantTransport {
                 guard let id = (answer["thread"] as? [String: Any])?["id"] as? String else {
                     throw AssistantSetupError(message: "Codex did not start a conversation.")
                 }
-                threadID = id; threadEffort = answer["reasoningEffort"] as? String
+                threadID = id
+                threadEffort = answer["reasoningEffort"] as? String
                 if params["serviceTier"] != nil { usedFastTier = true }
                 if let named = answer["model"] as? String ?? (answer["thread"] as? [String: Any])?["model"] as? String {
-                    model = named; emit(["type": "model", "model": named])
+                    model = named
+                    emit(["type": "model", "model": named])
                 }
-                let held = beforeThread; beforeThread = []; openingThread = false
+                let held = beforeThread
+                beforeThread = []
+                openingThread = false
                 for message in held { submit(message) }
             } catch {
                 guard openingThread, !closed else { return }
@@ -261,8 +311,12 @@ public final class CodexTransport: AssistantTransport {
         let resetsFast = !sendsFast && usedFastTier
         turn = .starting(attempt, sendsFast: sendsFast, resetsFast: resetsFast)
         cancelRetryWatchdog()
-        wroteText = false; textItem = nil; lastError = nil
-        reasoningItems = []; summaryItems = []; contentReasoning = []
+        wroteText = false
+        textItem = nil
+        lastError = nil
+        reasoningItems = []
+        summaryItems = []
+        contentReasoning = []
         var params: [String: Any] = ["threadId": threadID, "input": input, "summary": "auto"]
         if let level = ChatRequest.reasoning(effort, supported: model.flatMap { models[$0]?.efforts }) ?? defaultEffort {
             params["effort"] = level
@@ -290,7 +344,8 @@ public final class CodexTransport: AssistantTransport {
         guard case .starting(let current, let sendsFast, let resetsFast) = turn, expectedAttempt == nil || current == expectedAttempt else { return }
         if sendsFast { usedFastTier = true } else if resetsFast { usedFastTier = false }
         turn = .running(id)
-        let deferred = pendingCalls; pendingCalls = []
+        let deferred = pendingCalls
+        pendingCalls = []
         if interruptWanted {
             interruptWanted = false
             for call in deferred { refuseToolCall(call.id) }
@@ -300,7 +355,8 @@ public final class CodexTransport: AssistantTransport {
         for call in deferred {
             if (call.params["turnId"] as? String) == id { dispatchToolCall(call.id, call.params) } else { refuseToolCall(call.id) }
         }
-        let held = steering; steering = []
+        let held = steering
+        steering = []
         for item in held { steer(item.input, into: id, wantFast: item.wantFast) }
     }
 
@@ -328,12 +384,21 @@ public final class CodexTransport: AssistantTransport {
         steerGeneration &+= 1
         cancelRetryWatchdog()
         releaseCalls()
-        steering = []; afterTurn = []; contentReasoning = []
+        steering = []
+        afterTurn = []
+        contentReasoning = []
         switch turn {
-        case .running(let id): turnInterrupted = true; sendInterrupt(id)
-        case .starting: turnInterrupted = true; interruptWanted = true
-        case .idle where !beforeThread.isEmpty: beforeThread = []; emit(["type": "done"])
-        case .idle: break
+        case .running(let id):
+            turnInterrupted = true
+            sendInterrupt(id)
+        case .starting:
+            turnInterrupted = true
+            interruptWanted = true
+        case .idle where !beforeThread.isEmpty:
+            beforeThread = []
+            emit(["type": "done"])
+        case .idle:
+            break
         }
     }
 
@@ -348,9 +413,11 @@ public final class CodexTransport: AssistantTransport {
     }
 
     private func releaseCalls() {
-        let pending = pendingCalls; pendingCalls = []
+        let pending = pendingCalls
+        pendingCalls = []
         for call in pending { refuseToolCall(call.id) }
-        let waiting = waitingCalls; waitingCalls = []
+        let waiting = waitingCalls
+        waitingCalls = []
         for call in waiting {
             peer.respond(to: call.request, result: ["contentItems": [["type": "inputText", "text": "Stopped by the user."]], "success": false])
         }
@@ -359,10 +426,15 @@ public final class CodexTransport: AssistantTransport {
     private func resetActiveTurn() {
         cancelRetryWatchdog()
         steerTask = nil
-        let pending = pendingCalls; pendingCalls = []
+        let pending = pendingCalls
+        pendingCalls = []
         for call in pending { refuseToolCall(call.id) }
-        turn = .idle; interruptWanted = false; turnInterrupted = false
-        waitingCalls = []; steering = []; contentReasoning = []
+        turn = .idle
+        interruptWanted = false
+        turnInterrupted = false
+        waitingCalls = []
+        steering = []
+        contentReasoning = []
     }
 
     // MARK: Messages from Codex
@@ -420,7 +492,10 @@ public final class CodexTransport: AssistantTransport {
         case "item/reasoning/textDelta":
             guard let delta = params["delta"] as? String, !delta.isEmpty else { return }
             cancelRetryWatchdog()
-            guard let item = params["itemId"] as? String else { emit(["type": "thought", "delta": delta]); return }
+            guard let item = params["itemId"] as? String else {
+                emit(["type": "thought", "delta": delta])
+                return
+            }
             thinking(item)
             guard !summaryItems.contains(item) else { return }
             let idx = (params["contentIndex"] as? NSNumber)?.intValue ?? 0
@@ -451,7 +526,9 @@ public final class CodexTransport: AssistantTransport {
     }
 
     private func noteSummaryReasoning(_ item: String) {
-        thinking(item); summaryItems.insert(item); contentReasoning.removeAll { $0.id == item }
+        thinking(item)
+        summaryItems.insert(item)
+        contentReasoning.removeAll { $0.id == item }
     }
 
     private func flushContentReasoning(for target: String? = nil) {
@@ -474,19 +551,28 @@ public final class CodexTransport: AssistantTransport {
     }
 
     private func cancelRetryWatchdog() {
-        retryWatchdog?.cancel(); retryWatchdog = nil; retryError = nil
+        retryWatchdog?.cancel()
+        retryWatchdog = nil
+        retryError = nil
     }
 
     private func retryTimedOut() {
         let detail = retryError
-        guard !closed else { cancelRetryWatchdog(); return }
+        guard !closed else {
+            cancelRetryWatchdog()
+            return
+        }
         steerGeneration &+= 1
         switch turn {
-        case .idle: cancelRetryWatchdog(); return
+        case .idle:
+            cancelRetryWatchdog()
+            return
         case .running(let id): sendInterrupt(id)
         case .starting: break
         }
-        releaseCalls(); afterTurn = []; resetActiveTurn()
+        releaseCalls()
+        afterTurn = []
+        resetActiveTurn()
         emit(["type": "error", "message": detail ?? lastError ?? "Codex timed out while retrying."])
         emit(["type": "done"])
         endLine()
@@ -500,20 +586,25 @@ public final class CodexTransport: AssistantTransport {
             if sendsFast { usedFastTier = true } else if resetsFast { usedFastTier = false }
         default: break
         }
-        flushContentReasoning(); resetActiveTurn()
+        flushContentReasoning()
+        resetActiveTurn()
         if finished["status"] as? String == "failed" {
             let message = CodexConfinement.errorMessage(finished["error"] as? [String: Any], rateLimitReset: rateLimitReset)
                 ?? lastError ?? "Codex could not answer."
             emit(["type": "error", "message": message])
         }
         emit(["type": "done"])
-        let next = afterTurn; afterTurn = []
+        let next = afterTurn
+        afterTurn = []
         if let last = next.last { startTurn(next.flatMap(\.input), wantFast: last.wantFast) }
     }
 
     private func asked(_ id: Any, _ method: String, _ params: [String: Any]) {
         if method == "item/tool/call" {
-            guard ours(params), !turnInterrupted else { refuseToolCall(id); return }
+            guard ours(params), !turnInterrupted else {
+                refuseToolCall(id)
+                return
+            }
             switch turn {
             case .idle: refuseToolCall(id)
             case .starting: if interruptWanted { refuseToolCall(id) } else { pendingCalls.append((id, params)) }
@@ -532,7 +623,8 @@ public final class CodexTransport: AssistantTransport {
     }
 
     private func dispatchToolCall(_ id: Any, _ params: [String: Any]) {
-        cancelRetryWatchdog(); flushContentReasoning()
+        cancelRetryWatchdog()
+        flushContentReasoning()
         let call = params["callId"] as? String ?? UUID().uuidString
         let raw = params["arguments"]
         let input = (raw as? [String: Any])
@@ -544,10 +636,16 @@ public final class CodexTransport: AssistantTransport {
     // MARK: Ending
 
     private func closeResources(peerMessage: String) {
-        steerGeneration &+= 1; cancelRetryWatchdog(); steerTask = nil
+        steerGeneration &+= 1
+        cancelRetryWatchdog()
+        steerTask = nil
         peer.close(peerMessage)
-        pendingCalls = []; waitingCalls = []
-        if let folder { self.folder = nil; try? FileManager.default.removeItem(at: folder) }
+        pendingCalls = []
+        waitingCalls = []
+        if let folder {
+            self.folder = nil
+            try? FileManager.default.removeItem(at: folder)
+        }
     }
 
     private func lineClosed(status: Int32, errors: String) {
@@ -561,19 +659,23 @@ public final class CodexTransport: AssistantTransport {
 
     private func endLine() {
         guard !closed else { return }
-        closed = true; stoppedOnPurpose = true
-        line.onClose = nil; line.stop()
+        closed = true
+        stoppedOnPurpose = true
+        line.onClose = nil
+        line.stop()
         closeResources(peerMessage: "Codex stopped.")
         onClose?(nil)
     }
 
     public func stop() {
-        stoppedOnPurpose = true; line.stop()
+        stoppedOnPurpose = true
+        line.stop()
         closeResources(peerMessage: "Stopped.")
     }
 
     isolated deinit {
-        retryWatchdog?.cancel(); line.stop()
+        retryWatchdog?.cancel()
+        line.stop()
         if let folder { try? FileManager.default.removeItem(at: folder) }
     }
 }

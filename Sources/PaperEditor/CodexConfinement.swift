@@ -6,6 +6,7 @@ enum CodexConfinement {
 
     /// Codex's built-in tools and background automation, requested off for `codex-cli 0.174.0`
     /// (`unified_exec` and `daemon_updates` ignore the override; `skill_search` is removed).
+    /// Feature names a version lacks are ignored with a warning and never stop launch.
     static let featuresOff = [
         "shell_tool", "unified_exec", "unified_exec_tty", "view_image", "image_generation",
         "apps", "plugins", "remote_plugin", "plugin_sharing", "skill_mcp_dependency_install",
@@ -16,13 +17,20 @@ enum CodexConfinement {
         "memories", "goals", "sleep_tool", "tool_suggest", "hooks",
     ]
 
+    /// CLI flags disabling Codex's own tools, web search, and user/plugin MCP servers, plus
+    /// `thread_unload_delay_secs=0` (verified accepted via `codex-cli 0.174.0` `config/read` to
+    /// unload idle threads as soon as no subscriber remains).
     static func arguments(turningOff servers: [String] = []) -> [String] {
         let settings = [#"web_search="disabled""#, "thread_unload_delay_secs=0"]
             + featuresOff.map { "features.\($0)=false" } + servers
         return settings.flatMap { ["-c", $0] } + ["app-server", "--listen", "stdio://"]
     }
 
-    /// One inline `mcp_servers` table disabling every server `codex mcp list --json` names.
+    /// One inline `mcp_servers={"name"={enabled=false,…},…}` table disabling every server `codex
+    /// mcp list --json` names. Codex merges this into configured servers (`mcp_servers={}` clears
+    /// nothing), and quoted keys spell names containing dots or quotes. Plugin-supplied servers
+    /// require a transport placeholder matching their kind (never launched since `enabled=false`).
+    /// Fails closed rather than starting Codex if the listing cannot be parsed.
     static func serverSettings(inList text: String) throws -> [String] {
         guard let list = try? JSONSerialization.jsonObject(with: Data(text.utf8)) as? [Any] else {
             throw AssistantSetupError(message: serversNotOff("`codex mcp list --json` printed a listing Tango could not read"))
@@ -40,10 +48,12 @@ enum CodexConfinement {
         return entries.isEmpty ? [] : ["mcp_servers={\(entries.joined(separator: ","))}"]
     }
 
+    /// Error message when Codex cannot start because MCP servers could not all be disabled.
     nonisolated static func serversNotOff(_ reason: String) -> String {
         "Codex was not started: Tango could not turn off the MCP servers in your Codex settings for this chat (\(reason)). Run `codex mcp list` in Terminal to check them, then try again."
     }
 
+    /// TOML basic string with quotes, backslashes, and control characters escaped.
     static func tomlString(_ text: String) -> String {
         var quoted = "\""
         for scalar in text.unicodeScalars {
@@ -69,6 +79,8 @@ enum CodexConfinement {
         }
     }
 
+    /// Explains why `account/read` cannot answer on the person's ChatGPT account, avoiding phrases
+    /// treated as signed-out when the issue is an API key or another provider.
     static func accountProblem(_ answer: [String: Any]) -> String? {
         guard let account = answer["account"] as? [String: Any] else {
             return answer["requiresOpenaiAuth"] as? Bool == false ? otherProvider : "Codex is not signed in on this Mac."
@@ -84,18 +96,28 @@ enum CodexConfinement {
     private static let otherProvider = "Codex on this Mac is set to answer through another provider, not a ChatGPT account. Set it back to OpenAI in your Codex settings, or choose API Key for OpenAI in Settings (Command-comma)."
 
     struct ModelEntry {
-        let id: String, efforts: [String], defaultEffort: String?, fastTier: String?, inputModalities: Set<String>?
+        let id: String
+        let hidden: Bool
+        let efforts: [String]
+        let defaultEffort: String?
+        let fastTier: String?
+        let inputModalities: Set<String>?
     }
 
     static func modelEntry(_ model: [String: Any]) -> ModelEntry? {
-        guard model["hidden"] as? Bool != true, let id = model["id"] as? String ?? model["model"] as? String else { return nil }
+        guard let id = model["id"] as? String ?? model["model"] as? String else { return nil }
         let efforts = (model["supportedReasoningEfforts"] as? [[String: Any]] ?? []).compactMap { $0["reasoningEffort"] as? String }
         return ModelEntry(
-            id: id, efforts: efforts, defaultEffort: model["defaultReasoningEffort"] as? String,
-            fastTier: fastTier(of: model), inputModalities: (model["inputModalities"] as? [String]).map(Set.init)
+            id: id,
+            hidden: model["hidden"] as? Bool ?? false,
+            efforts: efforts,
+            defaultEffort: model["defaultReasoningEffort"] as? String,
+            fastTier: fastTier(of: model),
+            inputModalities: (model["inputModalities"] as? [String]).map(Set.init)
         )
     }
 
+    /// Service tier id a model designates as fast, if any.
     static func fastTier(of model: [String: Any]) -> String? {
         let tiers = model["serviceTiers"] as? [[String: Any]] ?? []
         if let tier = tiers.first(where: { ($0["name"] as? String)?.lowercased() == "fast" || $0["id"] as? String == "priority" }) {
@@ -139,19 +161,30 @@ enum CodexConfinement {
     static func updateRateLimitReset(previous: Date?, from params: [String: Any]) -> Date? {
         let snapshot = params["rateLimits"] as? [String: Any] ?? params
         if let limitId = snapshot["limitId"] as? String, limitId != "codex" { return previous }
-        var exhausted: [Date] = [], sawWindow = false
+        var exhausted: [Date] = []
+        var sawWindow = false
         for key in ["primary", "secondary"] {
             guard let window = snapshot[key] as? [String: Any] else { continue }
             sawWindow = true
-            let used = (window["usedPercent"] as? NSNumber)?.doubleValue
-            if (used == nil || used! >= 100), let date = parseResetDate(window["resetsAt"]) { exhausted.append(date) }
+            if let used = (window["usedPercent"] as? NSNumber)?.doubleValue, used >= 100,
+               let date = parseResetDate(window["resetsAt"]) {
+                exhausted.append(date)
+            }
         }
         if let individual = snapshot["individualLimit"] as? [String: Any] {
             sawWindow = true
-            let rem = (individual["remainingPercent"] as? NSNumber)?.doubleValue
-            if (rem == nil || rem! <= 0), let date = parseResetDate(individual["resetsAt"]) { exhausted.append(date) }
+            if let rem = (individual["remainingPercent"] as? NSNumber)?.doubleValue, rem <= 0,
+               let date = parseResetDate(individual["resetsAt"]) {
+                exhausted.append(date)
+            }
         }
-        if let direct = parseResetDate(snapshot["resetsAt"]) { exhausted.append(direct) }
+        if !sawWindow,
+           snapshot["allowed"] as? Bool == false
+               || ((snapshot["usedPercent"] as? NSNumber)?.doubleValue ?? -1) >= 100
+               || ((snapshot["remainingPercent"] as? NSNumber)?.doubleValue ?? 1) <= 0,
+           let direct = parseResetDate(snapshot["resetsAt"]) {
+            exhausted.append(direct)
+        }
         return exhausted.max() ?? (sawWindow ? nil : previous)
     }
 
