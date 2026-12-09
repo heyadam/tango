@@ -184,7 +184,8 @@ struct AssistantModelPopover: View {
     @AppStorage(AssistantSettings.codexModelsKey) private var codexModels = ""
     @AppStorage(AssistantSettings.antigravityModelsKey) private var antigravityModels = ""
     /// Whether OpenCode Go answers on a key, what `opencode` listed, and Go's catalog.
-    @AppStorage(AssistantSettings.openCodeUsesKeyKey) private var openCodeUsesKey = false
+    @AppStorage(AssistantSettings.openCodeUsesAccountKey) private var openCodeUsesAccount = false
+    private var openCodeUsesKey: Bool { !openCodeUsesAccount }
     @AppStorage(OpenCodeTransport.modelsKey) private var openCodeModels = ""
     @AppStorage(GoCatalog.catalogKey) private var goCatalog = ""
     @AppStorage(AssistantSettings.recentModelsKey) private var recentModelsText = ""

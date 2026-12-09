@@ -177,7 +177,8 @@ struct AISettingsPane: View {
     @AppStorage(AssistantSettings.claudeUsesKeyKey) private var claudeUsesKey = false
     @AppStorage(AssistantSettings.openAIUsesAccountKey) private var openAIUsesAccount = false
     @AppStorage(AssistantSettings.geminiUsesAccountKey) private var geminiUsesAccount = false
-    @AppStorage(AssistantSettings.openCodeUsesKeyKey) private var openCodeUsesKey = false
+    @AppStorage(AssistantSettings.openCodeUsesAccountKey) private var openCodeUsesAccount = false
+    private var openCodeUsesKey: Bool { !openCodeUsesAccount }
     /// Read once when the pane opens: whether Apple's model can answer on this Mac.
     @State private var apple = AppleIntelligence.status
     /// What each provider on an account was found to be by its own program
@@ -262,9 +263,9 @@ struct AISettingsPane: View {
                 )
             }
             Section {
-                Picker("Agent signs in with", selection: $openCodeUsesKey) {
-                    Text("OpenCode Account").tag(false)
-                    Text("API Key").tag(true)
+                Picker("Agent signs in with", selection: $openCodeUsesAccount) {
+                    Text("OpenCode Account").tag(true)
+                    Text("API Key").tag(false)
                 }
                 if openCodeUsesKey {
                     APIKeyRow(keys: keys, account: AssistantProvider.openCode.keyAccount)

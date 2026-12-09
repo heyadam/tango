@@ -17,18 +17,19 @@ import Testing
 
     // MARK: Settings
 
-    @Test func theLoginAnswersUnlessAKeyIsChosen() throws {
+    /// Off unless chosen, as Codex's and Antigravity's: nothing runs `opencode` unasked.
+    @Test func aKeyAnswersUnlessTheLoginIsChosen() throws {
         let defaults = try defaults()
         let kimi = Model(.openCode, "kimi-k3")
         #expect(AssistantProvider.openCode.hasAccountSignIn)
-        #expect(AssistantSettings.usesAccount(.openCode, defaults))
-        #expect(AssistantSettings.accountProviders(defaults).contains(.openCode))
-        #expect(AssistantProvider.credentials(for: kimi, defaults: defaults) == "account")
-
-        defaults.set(true, forKey: AssistantSettings.openCodeUsesKeyKey)
         #expect(!AssistantSettings.usesAccount(.openCode, defaults))
         #expect(!AssistantSettings.accountProviders(defaults).contains(.openCode))
         #expect(AssistantProvider.credentials(for: kimi, defaults: defaults) == "key")
+
+        defaults.set(true, forKey: AssistantSettings.openCodeUsesAccountKey)
+        #expect(AssistantSettings.usesAccount(.openCode, defaults))
+        #expect(AssistantSettings.accountProviders(defaults).contains(.openCode))
+        #expect(AssistantProvider.credentials(for: kimi, defaults: defaults) == "account")
     }
 
     @Test func itsNamesAndItsKey() {
@@ -45,9 +46,10 @@ import Testing
         let defaults = try defaults()
         let keys = AIKeys(vault: MemoryVault(), defaults: defaults)
         let kimi = Model(.openCode, "kimi-k3")
+        defaults.set(true, forKey: AssistantSettings.openCodeUsesAccountKey)
         #expect(AssistantProvider.transport(for: kimi, keys: keys, defaults: defaults) is OpenCodeTransport)
 
-        defaults.set(true, forKey: AssistantSettings.openCodeUsesKeyKey)
+        defaults.set(false, forKey: AssistantSettings.openCodeUsesAccountKey)
         // Without a key it says where to add one, or to go back to the login.
         let keyless = try #require(AssistantProvider.transport(for: kimi, keys: keys, defaults: defaults) as? ChatTransport)
         do {
@@ -78,6 +80,7 @@ import Testing
 
     @Test func theMenuOffersWhatTheLoginListed() throws {
         let defaults = try defaults()
+        defaults.set(true, forKey: AssistantSettings.openCodeUsesAccountKey)
         // Nothing listed yet (and no catalog): the menu is empty, and a remembered model stays
         // rather than turning into Opus.
         let remembered = Model(.openCode, "glm-6")
@@ -98,7 +101,7 @@ import Testing
     @Test func onAKeyTheMenuIsGosCatalogNotWhatTheLoginListed() throws {
         let defaults = try defaults()
         defaults.set("kimi-k3", forKey: OpenCodeTransport.modelsKey)
-        defaults.set(true, forKey: AssistantSettings.openCodeUsesKeyKey)
+        defaults.set(false, forKey: AssistantSettings.openCodeUsesAccountKey)
         #expect(Model.models(for: .openCode, defaults: defaults).map(\.rawValue) == GoCatalog.models(defaults).map(\.id))
         // While the catalog is empty a remembered model is kept.
         if GoCatalog.models(defaults).isEmpty {
@@ -117,7 +120,7 @@ import Testing
         let defaults = try defaults()
         defaults.set(AssistantSettings.text(of: catalog), forKey: GoCatalog.catalogKey)
         defaults.set("hy4-flash", forKey: OpenCodeTransport.modelsKey)
-        defaults.set(true, forKey: AssistantSettings.openCodeUsesKeyKey)
+        defaults.set(false, forKey: AssistantSettings.openCodeUsesAccountKey)
         let keyModels = GoCatalog.keyModels(defaults).map(\.id)
         #expect(!keyModels.isEmpty)
         #expect(Model.models(for: .openCode, defaults: defaults).map(\.rawValue) == keyModels)
@@ -142,6 +145,7 @@ import Testing
 
     @Test func theLoginsMenuIsTheCatalogUntilOpenCodeHasListedItsOwn() throws {
         let defaults = try defaults()
+        defaults.set(true, forKey: AssistantSettings.openCodeUsesAccountKey)
         defaults.set(AssistantSettings.text(of: catalog), forKey: GoCatalog.catalogKey)
         // Not yet asked: the catalog, so the menu is not empty before the first check.
         #expect(Model.models(for: .openCode, defaults: defaults).map(\.rawValue) == GoCatalog.keyModels(defaults).map(\.id))

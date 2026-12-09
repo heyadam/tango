@@ -239,9 +239,10 @@ enum AssistantSettings {
     /// login is on unless a key is chosen: that is what each did before there was a choice.
     static let openAIUsesAccountKey = "assistantOpenAIUsesAccount"
     static let geminiUsesAccountKey = "assistantGeminiUsesAccount"
-    /// Whether OpenCode Go answers on the saved Go key and not through the `opencode` signed
-    /// in on this Mac. Off unless chosen, as Claude's: the login answers.
-    static let openCodeUsesKeyKey = "assistantOpenCodeUsesKey"
+    /// Whether OpenCode Go answers through the `opencode` signed in on this Mac and not on the
+    /// saved Go key. Off unless chosen, as Codex's and Antigravity's: nothing runs `opencode`
+    /// on a Mac whose person has not asked for it.
+    static let openCodeUsesAccountKey = "assistantOpenCodeUsesAccount"
     /// The models the Codex and the Antigravity on this Mac last listed, one per line, so the
     /// menu offers what the account can use.
     static let codexModelsKey = "assistantCodexModels"
@@ -319,7 +320,7 @@ enum AssistantSettings {
     }
 
     static func openCodeUsesKey(_ defaults: UserDefaults = .standard) -> Bool {
-        defaults.bool(forKey: openCodeUsesKeyKey)
+        !defaults.bool(forKey: openCodeUsesAccountKey)
     }
 
     /// Whether a provider answers through the program signed in on this Mac.

@@ -57,7 +57,8 @@ struct WelcomeView: View {
     @AppStorage(AssistantSettings.claudeUsesKeyKey) private var claudeUsesKey = false
     @AppStorage(AssistantSettings.openAIUsesAccountKey) private var openAIUsesAccount = false
     @AppStorage(AssistantSettings.geminiUsesAccountKey) private var geminiUsesAccount = false
-    @AppStorage(AssistantSettings.openCodeUsesKeyKey) private var openCodeUsesKey = false
+    @AppStorage(AssistantSettings.openCodeUsesAccountKey) private var openCodeUsesAccount = false
+    private var openCodeUsesKey: Bool { !openCodeUsesAccount }
     /// OpenCode Go's models, what `opencode` listed and Go's catalog, followed so the dock's
     /// menu has them as soon as either is kept.
     @AppStorage(OpenCodeTransport.modelsKey) private var openCodeModelsRaw = ""

@@ -626,11 +626,10 @@ import PaperModel
         let defaults = try #require(UserDefaults(suiteName: name))
         defaults.removePersistentDomain(forName: name)
         defer { defaults.removePersistentDomain(forName: name) }
-        // As before there was a choice: Claude on this Mac's login, the others on keys. OpenCode
-        // Go, newer, is on its login unless a key is chosen, as Claude is.
+        // As before there was a choice: Claude on this Mac's login, the others on keys.
         #expect(AssistantSettings.usesAccount(.claude, defaults))
         #expect(!AssistantSettings.usesAccount(.openAI, defaults) && !AssistantSettings.usesAccount(.gemini, defaults))
-        #expect(AssistantSettings.accountProviders(defaults) == [.claude, .openCode])
+        #expect(AssistantSettings.accountProviders(defaults) == [.claude])
         #expect(AssistantProvider.allCases.filter(\.hasAccountSignIn) == [.claude, .openAI, .gemini, .openCode])
         let gpt = AssistantSession.Model(.openAI, "gpt"), gemini = AssistantSession.Model(.gemini, "gemini-4-argon")
         #expect(AssistantProvider.credentials(for: .opus, defaults: defaults) == "account")
@@ -640,7 +639,7 @@ import PaperModel
         defaults.set(true, forKey: AssistantSettings.claudeUsesKeyKey)
         defaults.set(true, forKey: AssistantSettings.openAIUsesAccountKey)
         defaults.set(true, forKey: AssistantSettings.geminiUsesAccountKey)
-        defaults.set(true, forKey: AssistantSettings.openCodeUsesKeyKey)
+        defaults.set(false, forKey: AssistantSettings.openCodeUsesAccountKey)
         #expect(AssistantSettings.accountProviders(defaults) == [.openAI, .gemini])
         #expect(AssistantProvider.credentials(for: .opus, defaults: defaults) == "key")
         #expect(AssistantProvider.credentials(for: gpt, defaults: defaults) == "account")
