@@ -1700,6 +1700,7 @@ public final class AssistantSession: Identifiable {
     /// (Claude Code, Codex or Antigravity), which finishes in the browser.
     public func signIn() {
         let provider = model.provider
+        guard provider.hasAccountSignIn else { return }
         let byHand = Self.signInCommand(for: provider).byHand
         Task {
             guard let launch = await Self.signInLaunch(for: provider) else {
@@ -1725,6 +1726,7 @@ public final class AssistantSession: Identifiable {
     /// and Codex or `agy` on the PATH or where their installers put them. Nil when the
     /// program is not on this Mac. Settings' Sign In button runs the same.
     static func signInLaunch(for provider: AssistantProvider) async -> (program: URL, arguments: [String], script: String)? {
+        guard provider.hasAccountSignIn else { return nil }
         let command = signInCommand(for: provider)
         let found = provider == .openAI || provider == .gemini
             ? await ProcessTransport.findProgram(command.program)

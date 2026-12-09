@@ -167,9 +167,9 @@ AssistantView  <->  AssistantSession  <-- JSON lines on stdin/stdout -->  Assist
 
 ### Providers and lines
 
-- **Who answers is a provider** (`AssistantProvider`: Claude, OpenAI, Gemini, Local), and a model is a provider and an id (`AssistantSession.Model`, a struct; the lists per provider are in `AssistantProvider.swift`, OpenAI's being the Generate Text patch's).
+- **Who answers is a provider** (`AssistantProvider`: Claude, OpenAI, Gemini, xAI, Local), and a model is a provider and an id (`AssistantSession.Model`, a struct; the lists per provider are in `AssistantProvider.swift`, OpenAI's being the Generate Text patch's).
 - **`AssistantProvider.transport(for:)` picks the line:**
-  - `ChatTransport` for Claude with a saved API key (`assistantClaudeUsesKey` on: native Swift on Anthropic's Messages API, with no Node to start), OpenAI, Gemini and Local;
+  - `ChatTransport` for Claude with a saved API key (`assistantClaudeUsesKey` on: native Swift on Anthropic's Messages API, with no Node to start), OpenAI, Gemini, xAI and Local;
   - `ProcessTransport` (the Node program and the Agent SDK, with cached `findNode` and `prewarmSetup()`) only for Claude signed in with this Mac's Claude account.
 
   A session or `AssistantChats` given a `makeTransport` uses that instead, which is what tests do.
@@ -181,7 +181,7 @@ AssistantView  <->  AssistantSession  <-- JSON lines on stdin/stdout -->  Assist
 - **Three dialects** (`ChatTransport.Dialect`, from `AssistantProvider.dialect`):
   - `anthropic`: Claude's `/v1/messages`, with `cache_control: ["type": "ephemeral"]` breakpoints on the system prompt, the tools and the latest user turn; `output_config.effort`; native `tool_result` inline images; thinking signatures kept.
   - `completions`: OpenAI's Chat Completions, which Gemini at `generativelanguage.googleapis.com/v1beta/openai`, OpenRouter at `openrouter.ai/api/v1` and local servers such as oMLX, Ollama and LM Studio speak.
-  - `responses`: OpenAI itself, since its newer models refuse function tools on Chat Completions. Sent with `store: false` and `include: reasoning.encrypted_content`, every output item sent back as it came, tools not `strict`.
+  - `responses`: OpenAI and xAI, since OpenAI's newer models refuse function tools on Chat Completions. Sent with `store: false` and `include: reasoning.encrypted_content`, every output item sent back as it came, tools not `strict`.
 - **One loop.** Everything that differs between the three is in `ChatRequest` and `ChatStream`. `ChatStream` reads the stream, and `ItemScanner` (the sidecar's, in Swift) finds each operation of a call while it is written, so these models build live too.
 - **Requests.** `ChatRequest` builds what is sent as plain functions. The six built-in tools come from `AgentServer.tools`, without `document`/`variation` and without a list of choices on a number, which Gemini refuses. `lines` is replaceable, and `ChatTransportTests` plays a server through it.
 - **Retries.** Transient HTTP 429/500/502/503/529 and network errors retry with bounded exponential backoff (`sendWithRetry`).
@@ -227,7 +227,7 @@ AssistantView  <->  AssistantSession  <-- JSON lines on stdin/stdout -->  Assist
 ### The model menu, auth and setup
 
 - **The model menu** is `AssistantSession.Model`: full model ids, Claude's shown by name and version ("Opus 5.5"), others as their ids.
-  - Claude's and OpenAI's ids are `AIRequest`'s (Fable, which the assistant alone offers, and Gemini's are in `AssistantProvider.swift`); update them there when a new generation ships.
+  - Claude's and OpenAI's ids are `AIRequest`'s (Fable, which the assistant alone offers, Gemini's, and xAI's are in `AssistantProvider.swift`); update them there when a new generation ships.
   - "Default" sends no model and shows the one Claude reports back (on the saved key, it asks for Opus).
   - The same menu has Thinking (`AssistantSession.Effort`, the Agent SDK's effort levels): it goes out in `start`, and a change mid-conversation is an `effort` message the sidecar applies with `applyFlagSettings`, so it needs no new chat.
   - The app's session starts on the last model chosen, or Opus (`AssistantSettings.model`).

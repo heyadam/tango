@@ -122,9 +122,17 @@ import Testing
             #expect(AssistantComposer.needsKey(.xai, usesAccount: false, hasKey: false))
             #expect(!AssistantComposer.needsKey(.xai, usesAccount: false, hasKey: true))
             #expect(!AssistantSettings.usesAccount(.xai, defaults))
-            #expect(await AccountCheck.check(.xai) == .unknown(.xai, timedOut: false))
+            let check = await AccountCheck.check(.xai)
+            #expect(check == .unknown(.xai, timedOut: false))
+            #expect(check.fix == nil)
+            #expect(AccountCheck.signedOut(.xai).fix == nil)
+            #expect(AccountCheck.missing(.xai).fix == nil)
+            #expect(await AssistantSession.signInLaunch(for: .xai) == nil)
 
             let session = AssistantSession(store: DocumentStore(), model: grok47) { FakeTransport() }
+            session.signIn()
+            await Task.yield()
+            #expect(session.entries.isEmpty)
             #expect(session.fastNotice == nil)
             session.fast = true
             #expect(session.fastNotice == "xAI has no fast mode here, so it answers at its usual speed.")

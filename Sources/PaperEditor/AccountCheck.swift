@@ -41,6 +41,7 @@ enum AccountCheck: Equatable, Sendable {
         case .signedIn, .readyRecently:
             return nil
         case let .signedOut(provider):
+            guard provider.hasAccountSignIn else { return nil }
             let account = switch provider {
             case .openAI: "ChatGPT account"
             case .gemini: "Google account"
@@ -52,6 +53,7 @@ enum AccountCheck: Equatable, Sendable {
                 signIn: provider
             )
         case let .otherLogin(provider):
+            guard provider.hasAccountSignIn else { return nil }
             return AccountFix(
                 title: "\(Self.program(provider)) isn't signed in with ChatGPT",
                 detail: "The agent answers on your ChatGPT account. Sign in with it, or choose API Key above.",
@@ -62,12 +64,15 @@ enum AccountCheck: Equatable, Sendable {
         case .missing(.openAI):
             return AccountFix(title: "Codex not found", detail: "Install it in Terminal, then sign in.", command: "npm install -g @openai/codex")
         case let .missing(provider):
+            guard provider.hasAccountSignIn else { return nil }
             return AccountFix(title: "\(Self.program(provider)) not found", detail: "Install it in Terminal, then sign in.", command: "curl -fsSL https://antigravity.google/cli/install.sh | bash")
         case .missingNode:
             return AccountFix(title: "Node.js not found", detail: "The agent runs on Node.js 18 or later.", link: ("Download Node.js", URL(string: "https://nodejs.org")!))
         case let .unknown(provider, timedOut: true):
+            guard provider.hasAccountSignIn else { return nil }
             return AccountFix(title: "Couldn't check \(Self.program(provider))", detail: "It didn't answer in time. Check again in a moment.")
         case let .unknown(provider, timedOut: false):
+            guard provider.hasAccountSignIn else { return nil }
             return AccountFix(
                 title: "Couldn't check \(Self.program(provider))",
                 detail: "It didn't say whether it's signed in. Run this in Terminal to see what's wrong.",

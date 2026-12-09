@@ -844,6 +844,7 @@ case "assistant":
     var printed = 0
     var lastStatus = ""
     var saidFast: AssistantSession.FastState?
+    var saidFastNotice = false
     func printNew() {
         // The last entry may still be growing, so hold it back until the turn is over.
         let ready = session.isWorking ? max(session.entries.count - 1, printed) : session.entries.count
@@ -869,6 +870,9 @@ case "assistant":
         if session.fast, let state = session.fastState, state != saidFast {
             saidFast = state
             print("  ⚡ \(state.isOn ? "Fast mode is on" : session.fastNotice ?? "Fast mode is off")")
+        } else if session.fast, session.fastState == nil, !saidFastNotice, let notice = session.fastNotice {
+            saidFastNotice = true
+            print("  ⚡ \(notice)")
         }
         // What the status line says, with what the document holds at that moment, so a run
         // shows the prototype being built while the model writes.
