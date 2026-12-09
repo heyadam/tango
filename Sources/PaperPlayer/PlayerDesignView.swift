@@ -28,7 +28,7 @@ struct DesignSheet: View {
                     )
                 }
             }
-            .safeAreaInset(edge: .bottom) {
+            .safeAreaBar(edge: .bottom) {
                 DesignComposer(
                     prompt: "Ask for a change", isWorking: chat?.isWorking == true && chat?.question == nil,
                     isEnabled: design.availability == .ready,
@@ -121,7 +121,7 @@ private struct DesignEntryRow: View {
         case .problem:
             Label(entry.text, systemImage: "exclamationmark.triangle").font(.callout).foregroundStyle(.orange)
         case .changes:
-            Label(entry.text, systemImage: "checkmark.circle").font(.footnote).foregroundStyle(.secondary)
+            Label(entry.text, systemImage: entry.symbol ?? "checkmark.circle").font(.footnote).foregroundStyle(.secondary)
         case .question:
             Label(entry.text, systemImage: "questionmark.bubble").font(.footnote).foregroundStyle(.secondary)
         default:
@@ -309,9 +309,13 @@ struct DesignComposer: View {
             .ignoresSafeArea()
         }
         .alert("That photo could not be used.", isPresented: $photoProblem) { Button("OK") {} }
-        // `-designpicture test` attaches a picture drawn here: `simctl` can choose none.
+        // `-designpicture test` attaches a picture drawn here: `simctl` can choose none. Not
+        // when the launch also sends something, which then takes the picture with it.
         .task {
-            if UserDefaults.standard.string(forKey: "designpicture") == "test", photo == nil { photo = DesignTestCard.make() }
+            let defaults = UserDefaults.standard
+            guard defaults.string(forKey: "designpicture") == "test", defaults.string(forKey: "designsend") == nil,
+                  defaults.string(forKey: "design") == nil, photo == nil else { return }
+            photo = DesignTestCard.make()
         }
     }
 }
@@ -358,7 +362,7 @@ struct NewPrototypeSheet: View {
                 "A New Prototype", systemImage: "wand.and.stars",
                 description: Text("Say what to make. tango on your Mac makes it in a new document, and it plays here as it is built.")
             )
-            .safeAreaInset(edge: .bottom) {
+            .safeAreaBar(edge: .bottom) {
                 DesignComposer(
                     prompt: "Describe a prototype", isWorking: false, isEnabled: design.availability == .ready,
                     send: { text, photo in

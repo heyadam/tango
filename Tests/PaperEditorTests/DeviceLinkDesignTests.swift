@@ -172,6 +172,7 @@ import PaperModel
         #expect(phone.design.undo("doc"))
         try await wait("the undo") { store.fullDocument == empty }
         try await wait("the phone to hear it cannot be undone twice") { phone.design.chat?.undo == nil }
+        #expect(phone.design.chat?.entries.last?.text == "Changes undone")
         #expect(phone.design.problem == nil)
     }
 

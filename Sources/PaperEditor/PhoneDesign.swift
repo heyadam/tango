@@ -103,7 +103,11 @@ public final class PhoneDesignRelay {
             // Signing in is done at the Mac: there is nothing to press here.
             case .signIn: return .init(id: id, kind: .problem, text: entry.text + " Sign in on your Mac.")
             case .notice: return .init(id: id, kind: .notice, text: entry.text)
-            case .changes: return .init(id: id, kind: .changes, text: entry.text)
+            case .changes:
+                // Taken back, here or at the Mac: the phone says so as the Mac's chat does.
+                return session.canRedo(entry)
+                    ? .init(id: id, kind: .changes, text: "Changes undone", symbol: "arrow.uturn.backward")
+                    : .init(id: id, kind: .changes, text: entry.text)
             case .agents: return .init(id: id, kind: .notice, text: entry.text, symbol: entry.symbol)
             case .question: return .init(id: id, kind: .question, text: entry.text)
             }
@@ -189,7 +193,7 @@ extension AssistantMediaLoader {
 
     /// A picture from bytes that came from elsewhere (a paired phone): its size is read
     /// before any of it is decoded, and it is decoded no larger than it is sent on.
-    static func picture(data: Data, name: String) -> AssistantMedia? {
+    public static func picture(data: Data, name: String) -> AssistantMedia? {
         guard let source = CGImageSourceCreateWithData(data as CFData, nil), CGImageSourceGetCount(source) > 0,
               let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
               let width = properties[kCGImagePropertyPixelWidth] as? Int, let height = properties[kCGImagePropertyPixelHeight] as? Int,
