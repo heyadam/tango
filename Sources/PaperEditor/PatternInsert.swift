@@ -28,6 +28,13 @@ extension DocumentStore {
         var made: [LayerID: LayerID] = [:]
         transaction("Insert \(title)") {
             let renamed = bringAssets(package.assets)
+            // Adopt the pattern's device size when inserting into an unsized blank document.
+            if document.screen.children.isEmpty,
+               document.screen.properties[.size] == nil,
+               document.graph.nodes.allSatisfy({ $0.layerID == document.screen.id }),
+               let patternSize = root.properties[.size] {
+                apply("Insert \(title)") { $0.screen.properties[.size] = patternSize }
+            }
             // The pattern's own screens, or the pattern itself as one.
             let sources = root.pages.isEmpty ? [root] : root.pages
             for source in sources {
@@ -40,22 +47,30 @@ extension DocumentStore {
         }
         let screens = (root.pages.isEmpty ? [root] : root.pages).compactMap { made[$0.id] }
         guard screens.allSatisfy({ document.layer($0) != nil }) else { return [] }
-        selectedLayers = Set(screens)
+        showOnCanvas(Set(screens), title: title)
         return screens
     }
 
     /// Adds the pattern's files. One whose name is taken here by other bytes comes under a new
-    /// name (returned, old to new); a file fetched from the web is kept as it is here when it
-    /// is already here, since its name is what it was fetched as.
+    /// name (returned, old to new); a file fetched from the web is kept under its existing key
+    /// when identical (ignoring case for APFS safety) or renamed if bytes differ.
     private func bringAssets(_ carried: [String: Data]) -> [String: String] {
         var renamed: [String: String] = [:]
         for (name, data) in carried.sorted(by: { $0.key < $1.key }) {
             let before = Set(assets.keys)
             let given: String
             if WebAssetNames.isWebAsset(name) {
-                guard assets[name] == nil else { continue }
-                assets[name] = data
-                given = name
+                if let existing = assets.keys.first(where: { $0.caseInsensitiveCompare(name) == .orderedSame }) {
+                    if assets[existing] == data {
+                        if existing != name { renamed[name] = existing }
+                        continue
+                    }
+                    given = addAsset(data, named: name)
+                    if given != name { renamed[name] = given }
+                } else {
+                    assets[name] = data
+                    given = name
+                }
             } else {
                 given = addAsset(data, named: name)
                 if given != name { renamed[name] = given }
@@ -86,7 +101,7 @@ extension DocumentStore {
         var contents: [LayerID: Layer] = [:]
         for source in sources {
             guard let page = made[source.id], var screen = target.layer(page) else { continue }
-            let renamedSource = DocumentFragment.renaming(source, renamed)
+            let renamedSource = Self.renamingSceneAssets(DocumentFragment.renaming(source, renamed), renamed)
             if paged {
                 // A screen keeps all it is (fill, arrangement, a shader) under its new name.
                 let name = screen.name
@@ -102,7 +117,9 @@ extension DocumentStore {
             contents[page] = screen
         }
         // What floats over a pattern's screens floats over these too.
-        let floating = paged ? root.children.filter { !$0.isPage }.map { copy(DocumentFragment.renaming($0, renamed)) } : []
+        let floating = paged ? root.children.filter { !$0.isPage }.map {
+            copy(Self.renamingSceneAssets(DocumentFragment.renaming($0, renamed), renamed))
+        } : []
 
         // Patches kept at the pattern's top level are kept in its screen, or at the top here.
         let top: LayerID? = paged ? nil : made[root.id]
@@ -160,8 +177,14 @@ extension DocumentStore {
         }
         replaced = replaced.map(republish)
         added = added.map(republish)
+        let targetRootNodeID = viewNodes[target.screen.id]
         let connections = pattern.graph.connections.compactMap { connection -> Connection? in
             guard let from = nodeIDs[connection.from.node], let to = nodeIDs[connection.to.node] else { return nil }
+            // Keep existing cables driving the destination device root intact.
+            if paged, to == targetRootNodeID,
+               target.graph.connection(into: PortRef(node: to, port: connection.to.port)) != nil {
+                return nil
+            }
             return Connection(from: PortRef(node: from, port: connection.from.port), to: PortRef(node: to, port: connection.to.port))
         }
         var comments = pattern.graph.comments.map { comment -> GraphComment in
@@ -181,7 +204,7 @@ extension DocumentStore {
         }
         let components = pattern.components.map { component -> ComponentDefinition in
             var copy = component
-            copy.root = DocumentFragment.renaming(copy.root, renamed)
+            copy.root = Self.renamingSceneAssets(DocumentFragment.renaming(copy.root, renamed), renamed)
             copy.graph.nodes = copy.graph.nodes.map { DocumentFragment.renamingSound(in: $0, renamed) }
             return copy
         }
@@ -240,12 +263,27 @@ extension DocumentStore {
         return PatchGrid.snap(Point2(x: left, y: bottom + 48))
     }
 
-    /// What a screen takes from a pattern's root: its fill and how it arranges what it holds.
-    /// Its size is the device's, which stays this document's.
-    static let screenProperties: [LayerProperty] = [
-        .fill, .layout, .axis, .columns, .spacing, .alignment, .distribution, .scrolls,
-        .paddingHorizontal, .paddingVertical, .paddingTop, .paddingBottom, .paddingLeft, .paddingRight,
-    ]
+    /// Renames scene environment, object texture, and object model-value asset references.
+    private static func renamingSceneAssets(_ layer: Layer, _ renamed: [String: String]) -> Layer {
+        guard !renamed.isEmpty else { return layer }
+        var copy = layer
+        if var scene = copy.scene {
+            if case let .text(env)? = scene.values["environment"], let next = renamed[env] {
+                scene.values["environment"] = .text(next)
+            }
+            for index in scene.objects.indices {
+                if case let .text(tex)? = scene.objects[index].values["texture"], let next = renamed[tex] {
+                    scene.objects[index].values["texture"] = .text(next)
+                }
+                if case let .text(model)? = scene.objects[index].values["model"], let next = renamed[model] {
+                    scene.objects[index].values["model"] = .text(next)
+                }
+            }
+            copy.scene = scene
+        }
+        copy.children = copy.children.map { renamingSceneAssets($0, renamed) }
+        return copy
+    }
 
     private static func unique(_ base: String, among names: Set<String>) -> String {
         guard names.contains(base) else { return base }

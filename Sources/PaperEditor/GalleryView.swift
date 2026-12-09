@@ -73,11 +73,15 @@ struct GalleryView: View {
                 dismissWindow(id: Self.windowID)
             }
             if item.section == .patterns {
-                Button("Insert into \(OpenDocuments.shared.front?.entry.name ?? "Current Document")") {
-                    Self.insert(item)
+                let target = OpenDocuments.shared.front
+                Button("Insert into \(target?.entry.name ?? "Current Document")") {
+                    guard let entryID = target?.entry.id,
+                          let match = OpenDocuments.shared.all.first(where: { $0.entry.id == entryID })
+                    else { return }
+                    Self.insert(item, into: match.store)
                     dismissWindow(id: Self.windowID)
                 }
-                .disabled(OpenDocuments.shared.front == nil)
+                .disabled(target == nil)
             }
         }
         .task {

@@ -275,4 +275,115 @@ import PaperModel
         #expect(videos.contains("Sunset.mov"))
         #expect(videos.contains("Sunset 2.mov"))
     }
+
+    /// Wrapping a single-screen document into Screen 1 moves cables driving migrated screen
+    /// properties (such as Fill) onto Screen 1 so dynamic behavior keeps running.
+    @Test func preservesCablesDrivingRootFillWhenWrappingFirstScreen() throws {
+        let (store, undo) = makeStore()
+        var rootPatch: NodeID!
+        var valuePatch: NodeID!
+        step(undo) {
+            _ = store.addLayer(.view, frame: CGRect(x: 10, y: 10, width: 40, height: 40), name: "Box")
+            rootPatch = store.viewNode(for: store.document.screen.id)?.id
+            valuePatch = store.addPatch("value", home: nil)
+            store.setValueType(.color, node: valuePatch)
+            store.setLiteral(.color(ColorValue(red: 0.2, green: 0.8, blue: 0.4)), node: valuePatch, port: "value")
+            store.connect(from: PortRef(node: valuePatch, port: "value"), toProperty: .fill, of: store.document.screen.id)
+        }
+        let runtimeBefore = Runtime(document: store.document, registry: store.runtimeRegistry)
+        runtimeBefore.tick(dt: 1.0 / 60.0)
+        let beforeFill = runtimeBefore.resolved.value(.fill).colorValue
+
+        try step(undo) { try store.insertPattern(try #require(Gallery.item("card"))) }
+        let firstScreen = try #require(store.screens.first)
+        let firstNode = try #require(store.viewNode(for: firstScreen.id))
+        #expect(store.document.graph.connection(into: PortRef(node: firstNode.id, port: "fill"))?.from.node == valuePatch)
+        #expect(store.document.graph.connection(into: PortRef(node: rootPatch, port: "fill")) == nil)
+
+        step(undo) {
+            store.setLiteral(.color(ColorValue(red: 0.9, green: 0.1, blue: 0.2)), node: valuePatch, port: "value")
+        }
+        let runtimeAfter = Runtime(document: store.document, registry: store.runtimeRegistry)
+        runtimeAfter.tick(dt: 1.0 / 60.0)
+        let screenLayer = try #require(runtimeAfter.resolved.find(firstScreen.id))
+        #expect(screenLayer.value(.fill).colorValue != beforeFill)
+        #expect(screenLayer.value(.fill).colorValue == ColorValue(red: 0.9, green: 0.1, blue: 0.2))
+    }
+
+    /// In Agents mode, inserting a pattern summons the Canvas pane framing the inserted screens.
+    @Test func opensCanvasPaneInAgentMode() throws {
+        let (store, undo) = makeStore()
+        store.setViewMode(.agent)
+        #expect(store.agentPane == nil)
+        var screens: [LayerID] = []
+        try step(undo) { screens = try store.insertPattern(try #require(Gallery.item("card"))) }
+        #expect(store.agentPane?.surface == .canvas)
+        #expect(store.agentPane?.layerIDs == Set(screens))
+    }
+
+    /// Case-colliding `web.` assets (e.g. `Web.polyhaven...` vs `web.polyhaven...`) never leave
+    /// duplicate case-only keys that break saving and reopening on case-insensitive APFS.
+    @Test func handlesCaseCollidingWebAssetsSafelyOnSaveAndReopen() throws {
+        let item = try #require(Gallery.item("product"))
+        let (store, undo) = makeStore()
+        let existingKey = "Web.polyhaven.horse_statue_01.1k.usdz"
+        let collidingData = Data("different-bytes".utf8)
+        step(undo) {
+            _ = store.addAsset(collidingData, named: existingKey)
+        }
+        try step(undo) { try store.insertPattern(item) }
+        let keys = Array(store.assets.keys)
+        #expect(Set(keys.map { $0.lowercased() }).count == keys.count)
+
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("PatternCase-\(UUID().uuidString)")
+        let fileURL = dir.appendingPathComponent("CaseCheck.\(DocumentPackage.fileExtension)")
+        defer { try? FileManager.default.removeItem(at: dir) }
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        try store.package.write(to: fileURL)
+        let reopened = try DocumentPackage(contentsOf: fileURL)
+        #expect(reopened.assets[existingKey] == collidingData)
+        #expect(reopened.assets.count == store.assets.count)
+    }
+
+    /// Inserting ScreenFlow brings working Navigate flows that switch screens in Runtime.
+    @Test func insertedScreenFlowNavigatesInRuntime() throws {
+        let (store, undo) = makeStore()
+        var screens: [LayerID] = []
+        try step(undo) { screens = try store.insertPattern(try #require(Gallery.item("flow"))) }
+        let flow = try #require(store.flows.first { flow in
+            guard let source = flow.source, let target = flow.target else { return false }
+            return store.screen(holding: source)?.id == screens[0] && screens.dropFirst().contains(target)
+        })
+        let sourceID = try #require(flow.source)
+        let targetScreen = try #require(flow.target)
+        let runtime = Runtime(document: store.document, registry: store.runtimeRegistry)
+        runtime.startPage = screens[0]
+        runtime.restart()
+        runtime.tick(dt: 1.0 / 60.0)
+        #expect(runtime.navigation.current == screens[0])
+        let sourceFrame = try #require(runtime.resolved.find(sourceID)?.frame)
+        let tapPoint = Point2(x: sourceFrame.midX, y: sourceFrame.midY)
+        runtime.send(.touchBegan(id: 0, tapPoint))
+        runtime.tick(dt: 1.0 / 60.0)
+        runtime.send(.touchEnded(id: 0, tapPoint))
+        for _ in 0..<120 where runtime.needsAnotherFrame { runtime.tick(dt: 1.0 / 60.0) }
+        #expect(runtime.navigation.current == targetScreen)
+    }
+
+    /// Inserting a 402x874 pattern (such as kit) into an unsized blank document adopts its
+    /// device size so views near the bottom edge fit inside the screen cleanly.
+    @Test func unsizedBlankDocumentAdoptsPatternDeviceSize() throws {
+        let item = try #require(Gallery.item("kit"))
+        let (store, undo) = makeStore()
+        var screens: [LayerID] = []
+        try step(undo) { screens = try store.insertPattern(item) }
+        #expect(store.document.screen.value(.size) == item.make().screen.value(.size))
+        let runtime = Runtime(document: store.document, registry: store.runtimeRegistry)
+        runtime.tick(dt: 1.0 / 60.0)
+        let screen = try #require(runtime.resolved.find(screens[0]))
+        let maxY = screen.children.map(\.frame.maxY).max() ?? 0
+        #expect(maxY <= runtime.resolved.frame.height + 0.5)
+        undo.undo()
+        #expect(store.document.screen.properties[.size] == nil)
+    }
 }
