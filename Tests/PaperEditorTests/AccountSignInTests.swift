@@ -157,8 +157,10 @@ import Testing
 
     @Test func theWarningFollowsTheSettings() throws {
         let defaults = try defaults()
-        // Claude is on its login unless a key is chosen.
-        #expect(AISettingsPane.accountWarning(for: AssistantSettings.accountProviders(defaults))?.contains("Claude Code program") == true)
+        // Claude and OpenCode Go are on their logins unless a key is chosen.
+        #expect(AISettingsPane.accountWarning(for: AssistantSettings.accountProviders(defaults))?.contains("the Claude Code and OpenCode programs") == true)
+        defaults.set(true, forKey: AssistantSettings.openCodeUsesKeyKey)
+        #expect(AISettingsPane.accountWarning(for: AssistantSettings.accountProviders(defaults))?.contains("the Claude Code program") == true)
         defaults.set(true, forKey: AssistantSettings.claudeUsesKeyKey)
         #expect(AISettingsPane.accountWarning(for: AssistantSettings.accountProviders(defaults)) == nil)
         defaults.set(true, forKey: AssistantSettings.geminiUsesAccountKey)

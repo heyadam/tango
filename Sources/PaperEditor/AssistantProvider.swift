@@ -4,9 +4,10 @@ import PaperEngine
 import PaperModel
 
 /// Who can answer in the assistant. Each is spoken to directly on its API key
-/// (`ChatTransport`), or, for the three with an agent program of their own, through that
+/// (`ChatTransport`), or, for the four with an agent program of their own, through that
 /// program signed in on this Mac: Claude Code by the Agent SDK in the Node program
-/// (`ProcessTransport`), Codex (`CodexTransport`) and Antigravity (`AntigravityTransport`).
+/// (`ProcessTransport`), Codex (`CodexTransport`), Antigravity (`AntigravityTransport`) and
+/// OpenCode (`OpenCodeTransport`).
 public enum AssistantProvider: String, CaseIterable, Identifiable, Sendable {
     case claude
     case openAI
@@ -16,6 +17,9 @@ public enum AssistantProvider: String, CaseIterable, Identifiable, Sendable {
     case openRouter
     /// A server on this Mac or this network that speaks OpenAI's API: oMLX, Ollama, LM Studio.
     case local
+    /// OpenCode Go, a subscription at opencode.ai: one allowance across models from many
+    /// makers. Through the `opencode` signed in on this Mac, or on a Go key (`GoCatalog`).
+    case openCode
 
     public var id: String { rawValue }
 
@@ -26,6 +30,7 @@ public enum AssistantProvider: String, CaseIterable, Identifiable, Sendable {
         case .gemini: "Gemini"
         case .openRouter: "OpenRouter"
         case .local: "Local"
+        case .openCode: "OpenCode Go"
         }
     }
 
@@ -38,11 +43,12 @@ public enum AssistantProvider: String, CaseIterable, Identifiable, Sendable {
         case .gemini: AIKeys.gemini
         case .openRouter: AIKeys.openRouter
         case .local: AIKeys.local
+        case .openCode: AIKeys.openCode
         }
     }
 
     /// Whether it can answer through an agent program signed in on this Mac, in place of an
-    /// API key: Claude Code, Codex or Antigravity. For development on one's own Mac only:
+    /// API key: Claude Code, Codex, Antigravity or OpenCode. For development on one's own Mac only:
     /// a build that is given to others answers on keys.
     var hasAccountSignIn: Bool { accountProgram != nil }
 
@@ -52,6 +58,7 @@ public enum AssistantProvider: String, CaseIterable, Identifiable, Sendable {
         case .claude: "Claude Code"
         case .openAI: "Codex"
         case .gemini: "Antigravity"
+        case .openCode: "OpenCode"
         case .openRouter, .local: nil
         }
     }
@@ -62,6 +69,7 @@ public enum AssistantProvider: String, CaseIterable, Identifiable, Sendable {
         case .claude: "Claude Account"
         case .openAI: "ChatGPT Account"
         case .gemini: "Google Account"
+        case .openCode: "OpenCode Account"
         case .openRouter, .local: nil
         }
     }
@@ -73,25 +81,29 @@ public enum AssistantProvider: String, CaseIterable, Identifiable, Sendable {
         case .openAI: AIKeys.consoleURL(for: .openAI)
         case .gemini: URL(string: "https://aistudio.google.com/apikey")
         case .openRouter: URL(string: "https://openrouter.ai/settings/keys")
+        // Go's page in the OpenCode console, where it is subscribed to and its keys made.
+        case .openCode: URL(string: "https://opencode.ai/console/go")
         case .local: nil
         }
     }
 
     /// How it is spoken to directly in Swift (`ChatTransport`). Claude uses `.anthropic` when
     /// answering on an API key, and `ProcessTransport` (Node/Agent SDK) when using this Mac's
-    /// Claude Account login.
+    /// Claude Account login. OpenCode Go speaks a different one per model (`GoCatalog.config`
+    /// says which); `.completions` is only what most of its models take.
     var dialect: ChatTransport.Dialect {
         switch self {
         case .claude: .anthropic
         case .openAI: .responses
-        case .gemini, .openRouter, .local: .completions
+        case .gemini, .openRouter, .local, .openCode: .completions
         }
     }
 
     /// What to call it while waiting for its first word.
     var waitName: String { self == .local ? "the local model" : name }
 
-    /// Where its API is.
+    /// Where its API is. OpenCode Go's address depends on the model (`GoCatalog.config`):
+    /// this is the one its Chat Completions models are at.
     func baseURL(defaults: UserDefaults = .standard) -> URL? {
         switch self {
         case .claude: URL(string: "https://api.anthropic.com/v1")
@@ -99,6 +111,7 @@ public enum AssistantProvider: String, CaseIterable, Identifiable, Sendable {
         case .gemini: URL(string: "https://generativelanguage.googleapis.com/v1beta/openai")
         case .openRouter: ModelCatalog.openRouterURL
         case .local: AssistantSettings.localURL(defaults)
+        case .openCode: URL(string: "https://opencode.ai/inference/go/openai/v1")
         }
     }
 
@@ -107,6 +120,13 @@ public enum AssistantProvider: String, CaseIterable, Identifiable, Sendable {
     public static func chatTransport(
         for model: AssistantSession.Model, base: URL? = nil, key: String?, seesPictures: Bool = true
     ) -> AssistantTransport? {
+        if model.provider == .openCode {
+            // Go's address and dialect follow the model, so its own config is used whole.
+            var config = GoCatalog.config(model: model.rawValue, key: key)
+            if let base { config.base = base }
+            if !seesPictures { config.sendsPictures = false }
+            return ChatTransport(config)
+        }
         guard let base = base ?? model.provider.baseURL() else { return nil }
         let modelID = model.provider == .claude && model.rawValue.isEmpty ? AIRequest.claudeOpus : model.rawValue
         var config = ChatTransport.Config(
@@ -162,6 +182,15 @@ public enum AssistantProvider: String, CaseIterable, Identifiable, Sendable {
             return CodexTransport()
         case .gemini where AssistantSettings.usesAccount(.gemini, defaults):
             return AntigravityTransport()
+        case .openCode:
+            guard AssistantSettings.openCodeUsesKey(defaults) else { return OpenCodeTransport() }
+            let problem = key == nil
+                ? "Add an OpenCode Go API key in Settings (Command-comma), or choose to use this Mac's OpenCode login there. Then send your message again."
+                : nil
+            let keyFor = { keys.key(account: AssistantProvider.openCode.keyAccount) }
+            let transport = ChatTransport(GoCatalog.config(model: model.rawValue, key: keyFor(), defaults: defaults), problem: problem)
+            transport.currentKey = keyFor
+            return transport
         case .openAI, .gemini, .openRouter, .local:
             var problem: String?
             if provider != .local, key == nil {
@@ -208,6 +237,9 @@ enum AssistantSettings {
     /// login is on unless a key is chosen: that is what each did before there was a choice.
     static let openAIUsesAccountKey = "assistantOpenAIUsesAccount"
     static let geminiUsesAccountKey = "assistantGeminiUsesAccount"
+    /// Whether OpenCode Go answers on the saved Go key and not through the `opencode` signed
+    /// in on this Mac. Off unless chosen, as Claude's: the login answers.
+    static let openCodeUsesKeyKey = "assistantOpenCodeUsesKey"
     /// The models the Codex and the Antigravity on this Mac last listed, one per line, so the
     /// menu offers what the account can use.
     static let codexModelsKey = "assistantCodexModels"
@@ -282,12 +314,17 @@ enum AssistantSettings {
         defaults.bool(forKey: claudeUsesKeyKey)
     }
 
+    static func openCodeUsesKey(_ defaults: UserDefaults = .standard) -> Bool {
+        defaults.bool(forKey: openCodeUsesKeyKey)
+    }
+
     /// Whether a provider answers through the program signed in on this Mac.
     static func usesAccount(_ provider: AssistantProvider, _ defaults: UserDefaults = .standard) -> Bool {
         switch provider {
         case .claude: !claudeUsesKey(defaults)
         case .openAI: defaults.bool(forKey: openAIUsesAccountKey)
         case .gemini: defaults.bool(forKey: geminiUsesAccountKey)
+        case .openCode: !openCodeUsesKey(defaults)
         case .openRouter, .local: false
         }
     }
@@ -302,6 +339,7 @@ enum AssistantSettings {
         switch provider {
         case .openAI: models(in: defaults.string(forKey: codexModelsKey) ?? "")
         case .gemini: models(in: defaults.string(forKey: antigravityModelsKey) ?? "")
+        case .openCode: models(in: defaults.string(forKey: OpenCodeTransport.modelsKey) ?? "")
         default: []
         }
     }
@@ -377,13 +415,20 @@ enum AssistantSettings {
     /// The model itself while its provider's menu still offers it, otherwise the first that
     /// menu offers, or Opus. Claude's are always offered. OpenAI and Gemini on an account whose
     /// program has not listed its models yet keep any id: the menu shows the built-in ones
-    /// only until the program says which the account may use.
+    /// only until the program says which the account may use. OpenCode Go keeps any id while
+    /// the list its way of answering offers is still empty (not probed, or the catalog not
+    /// fetched yet), so a remembered model does not turn into Opus.
     static func offered(_ model: AssistantSession.Model, _ defaults: UserDefaults = .standard) -> AssistantSession.Model {
         switch model.provider {
         case .claude:
             return model
         case .openAI, .gemini:
             if usesAccount(model.provider, defaults), accountModels(model.provider, defaults).isEmpty { return model }
+        case .openCode:
+            let listed = usesAccount(.openCode, defaults)
+                ? accountModels(.openCode, defaults)
+                : GoCatalog.models(defaults).map(\.id)
+            if listed.isEmpty { return model }
         case .openRouter, .local:
             break
         }
@@ -391,11 +436,15 @@ enum AssistantSettings {
         return offered.contains(model) ? model : offered.first ?? .opus
     }
 
-    /// Whether the model takes a thinking level: not a local one, nor one OpenRouter says does not think.
-    static func thinks(_ model: AssistantSession.Model, openRouterModels: [CatalogModel]) -> Bool {
+    /// Whether the model takes a thinking level: not a local one, nor one OpenRouter's or
+    /// Go's catalog says does not think.
+    static func thinks(
+        _ model: AssistantSession.Model, openRouterModels: [CatalogModel], goModels: [CatalogModel]? = nil
+    ) -> Bool {
         switch model.provider {
         case .local: false
         case .openRouter: openRouterModels.first { $0.id == model.rawValue }?.reasoning != false
+        case .openCode: (goModels ?? GoCatalog.models()).first { $0.id == model.rawValue }?.reasoning != false
         default: true
         }
     }
@@ -447,7 +496,19 @@ extension AssistantSession {
                 return AssistantSettings.openRouterModels(defaults).map { Model(.openRouter, $0.id) }
             case .local:
                 return models(listed: AssistantSettings.shownLocalModels(defaults))
+            case .openCode:
+                return openCode(defaults)
             }
+        }
+
+        /// OpenCode Go's: on the login, what this Mac's `opencode` listed, or Go's catalog
+        /// until it has (so the menu is not empty before the first probe); on a key, the catalog.
+        static func openCode(_ defaults: UserDefaults = .standard) -> [Model] {
+            // The key's list: the coordinator may switch it to `GoCatalog.keyModels(_:)`.
+            let catalog = GoCatalog.models(defaults).map(\.id)
+            guard AssistantSettings.usesAccount(.openCode, defaults) else { return catalog.map { Model(.openCode, $0) } }
+            let listed = AssistantSettings.accountModels(.openCode, defaults)
+            return (listed.isEmpty ? catalog : listed).map { Model(.openCode, $0) }
         }
 
         static func models(listed ids: [String]) -> [Model] { ids.map { Model(.local, $0) } }
@@ -459,12 +520,17 @@ extension AssistantSession {
             if provider == .openRouter {
                 return AssistantSettings.openRouterModel(rawValue)?.name ?? CatalogModel.shortName(of: rawValue)
             }
+            // Go's ids are its own (`kimi-k3`); its catalog names them.
+            if provider == .openCode {
+                return GoCatalog.models().first { $0.id == rawValue }?.name ?? rawValue
+            }
             guard provider == .claude else { return rawValue }
             return self == .standard ? "Default" : Self.name(of: rawValue)
         }
 
         /// A model as the command line names it: `fable`, `opus`, `sonnet` or `haiku` for
-        /// Claude's, and `openai:<id>`, `gemini:<id>`, `openrouter:<id>` or `local:<id>` for anyone else's.
+        /// Claude's, and `openai:<id>`, `gemini:<id>`, `openrouter:<id>`, `opencode:<id>` or
+        /// `local:<id>` for anyone else's.
         public init?(named name: String) {
             if let colon = name.firstIndex(of: ":") {
                 let id = String(name[name.index(after: colon)...])
@@ -477,6 +543,7 @@ extension AssistantSession {
                 case "gemini", "google": self = Model(.gemini, id)
                 case "openrouter": self = Model(.openRouter, id)
                 case "local": self = Model(.local, id)
+                case "opencode", "opencode-go": self = Model(.openCode, id)
                 default: return nil
                 }
                 return
