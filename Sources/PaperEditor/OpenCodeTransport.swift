@@ -57,12 +57,21 @@ public final class OpenCodeTransport: ACPTransport {
 
     override func launchArguments(_ launch: Launch) -> [String] { ["acp"] }
 
+    /// Why a listing session's agent file could not be written, if it could not.
+    private var agentFileProblem: String?
+
     /// A session that only lists the models gets an agent with `listingPrompt`; a chat's was
     /// written with its own prompt (`writeFiles`).
     override func launchEnvironment(_ launch: Launch) -> [String: String] {
         if launch.systemPrompt == nil {
-            // Unwritten, the agent is missing and the session fails rather than open as another.
-            try? Self.writeAgent(in: launch.folder, prompt: Self.listingPrompt)
+            // Unwritten, the agent is missing and the session fails rather than open as another:
+            // why is kept, so the failure is not put down to opencode.
+            do {
+                try Self.writeAgent(in: launch.folder, prompt: Self.listingPrompt)
+                agentFileProblem = nil
+            } catch {
+                agentFileProblem = "Tango could not write the file OpenCode reads its instructions from: \(error.localizedDescription)"
+            }
         }
         return Self.environment(folder: launch.folder)
     }
@@ -183,6 +192,7 @@ public final class OpenCodeTransport: ACPTransport {
 
     /// The session must run as the `tango` agent and no other, on Go's models only.
     override func verifySession(_ answer: [String: Any]) async throws {
+        if let agentFileProblem { throw AssistantSetupError(message: agentFileProblem) }
         guard Self.isConfined(configOptions) else { throw AssistantSetupError(message: Self.unconfined) }
     }
 
@@ -300,6 +310,7 @@ public final class OpenCodeTransport: ACPTransport {
     /// in, it is the subscription that is missing. A probe that cannot tell keeps the signed-out
     /// words, which offer to sign in: the step that helps a person who is not.
     override func words(forSession error: Error) async -> String {
+        if let agentFileProblem { return agentFileProblem }
         let said = words(for: error)
         let text = (error as? JSONRPCError)?.message ?? error.localizedDescription
         guard Self.isCatalogNotReady(text), let program, await accountProbe(program) == true else { return said }
@@ -308,17 +319,24 @@ public final class OpenCodeTransport: ACPTransport {
 
     override func words(forPrompt error: Error) -> String {
         guard let error = error as? JSONRPCError else { return words(for: error) }
-        if error.code == -32000 {
-            Self.forgetReady(in: defaults)
-            return Self.refused
-        }
+        if Self.isRefusedLogin(error) { Self.forgetReady(in: defaults) }
         return Self.words(forPrompt: error)
+    }
+
+    /// Whether a prompt's failure is Go refusing the login: ACP's `auth_required`, which
+    /// opencode 2.4.3 sends as -32000 "Authentication required". -32000 is also JSON-RPC's
+    /// general server error, so the code alone is not taken for it: another failure with
+    /// that code keeps its own words and leaves what was found ready alone.
+    static func isRefusedLogin(_ error: JSONRPCError) -> Bool {
+        guard error.code == -32000 else { return false }
+        let said = (error.message + " " + (error.data?["errorName"] ?? "")).lowercased()
+        return said.contains("authentication required") || said.contains("auth_required") || said.contains("unauthorized")
     }
 
     /// What a prompt's failure says. opencode 2.4.3 names Go's own failures in the error's
     /// `data` (`errorName`, and `retryAfterMs` when it knows when to try again).
     static func words(forPrompt error: JSONRPCError, now: Date = Date(), locale: Locale = .current, timeZone: TimeZone = .current) -> String {
-        if error.code == -32000 { return refused }
+        if isRefusedLogin(error) { return refused }
         let name = error.data?["errorName"] ?? ""
         guard ["provider.go-limit", "provider.quota", "provider.budget-limit"].contains(name) else { return error.message }
         let wait = error.data?["retryAfterMs"].flatMap(Double.init)

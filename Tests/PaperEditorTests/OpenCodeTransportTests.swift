@@ -711,7 +711,10 @@ struct OpenCodeTransportTests {
         // Anything else keeps opencode's words.
         #expect(words("provider.rate-limit") == "Internal error: provider.rate-limit")
         #expect(words("provider.invalid-request") == "Internal error: provider.invalid-request")
-        #expect(OpenCodeTransport.words(forPrompt: JSONRPCError(code: -32000, message: "x")) == OpenCodeTransport.refused)
+        // -32000 is the login refused only when it says so: it is also any server error.
+        #expect(OpenCodeTransport.words(forPrompt: JSONRPCError(code: -32000, message: "Authentication required")) == OpenCodeTransport.refused)
+        #expect(OpenCodeTransport.words(forPrompt: JSONRPCError(code: -32000, message: "Model overloaded")) == "Model overloaded")
+        #expect(!OpenCodeTransport.isRefusedLogin(JSONRPCError(code: -32603, message: "Authentication required")))
     }
 
     @Test func theSessionIsDeletedWhenTheLineEnds() async throws {
