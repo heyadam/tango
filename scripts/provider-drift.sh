@@ -1,0 +1,332 @@
+#!/usr/bin/env bash
+# Detect upstream provider drift against Tango's checked-in baselines without CI AI tokens.
+# Usage: ./scripts/provider-drift.sh [--models] [--dump-models] [--projection <path>] [--codex-schema <dir>] [--write-projection]
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+PROJECTION="$ROOT/scripts/codex-schema-projection.json"
+CODEX_SCHEMA_DIR=""
+CHECK_MODELS=0
+DUMP_MODELS=0
+WRITE_PROJECTION=0
+
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --models) CHECK_MODELS=1 ;;
+        --dump-models) DUMP_MODELS=1 ;;
+        --write-projection) WRITE_PROJECTION=1 ;;
+        --projection) PROJECTION="${2:?--projection needs a path}"; shift ;;
+        --codex-schema) CODEX_SCHEMA_DIR="${2:?--codex-schema needs a dir}"; shift ;;
+        -h|--help)
+            sed -n '2,3p' "$0" | sed 's/^# //'
+            exit 0
+            ;;
+        *) echo "Unknown flag: $1" >&2; exit 2 ;;
+    esac
+    shift
+done
+
+STATUS=0
+
+# 1. Informational version summary (baseline vs local binary vs npm registry)
+python3 - "$ROOT" "$PROJECTION" <<'PY'
+import json, os, re, shutil, subprocess, sys
+
+root, proj_path = sys.argv[1:3]
+
+def read_json(path):
+    with open(path) as f:
+        return json.load(f)
+
+def cmd_out(args):
+    try:
+        return subprocess.check_output(args, stderr=subprocess.DEVNULL, text=True).strip()
+    except Exception:
+        return "n/a"
+
+def npm_latest(pkg):
+    out = cmd_out(["npm", "view", pkg, "version"]) if shutil.which("npm") else ""
+    return out or "n/a"
+
+pkg = read_json(os.path.join(root, "Sources/PaperEditor/Assistant/package.json"))
+sdk_pinned = pkg.get("dependencies", {}).get("@anthropic-ai/claude-agent-sdk", "unknown")
+
+codex_schema_ver = read_json(proj_path).get("codexVersion", "n/a") if os.path.exists(proj_path) else "n/a"
+
+docs_text = open(os.path.join(root, "docs/editor-and-assistant.md")).read()
+agy_match = re.search(r"Tried against agy ([0-9][0-9A-Za-z._-]*)", docs_text)
+agy_baseline = agy_match.group(1) if agy_match else "unknown"
+
+codex_local = cmd_out(["codex", "--version"]) if shutil.which("codex") else "not installed"
+agy_local = cmd_out(["agy", "--version"]) if shutil.which("agy") else "not installed"
+
+rows = [
+    ("@anthropic-ai/claude-agent-sdk", f"pkg:{sdk_pinned}", "n/a (bundled on demand)", npm_latest("@anthropic-ai/claude-agent-sdk")),
+    ("@openai/codex", f"schema:{codex_schema_ver}", codex_local or "not installed", npm_latest("@openai/codex")),
+    ("Antigravity CLI (agy)", f"docs:{agy_baseline}", agy_local or "not installed", "n/a (CLI-only)"),
+]
+
+print("Provider versions (informational):")
+print(f"  {'Package':<32} {'Baseline':<22} {'Local':<24} {'Upstream'}")
+for name, base, local, up in rows:
+    print(f"  {name:<32} {base:<22} {local:<24} {up}")
+PY
+
+# 2. Codex app-server schema projection diff (using --experimental to include dynamicTools)
+TMP_SCHEMA=""
+if [ -z "$CODEX_SCHEMA_DIR" ] && command -v codex >/dev/null 2>&1; then
+    TMP_SCHEMA="$(mktemp -d "${TMPDIR:-/tmp}/tango-codex-schema.XXXXXX")"
+    trap 'rm -rf "$TMP_SCHEMA"' EXIT
+    codex app-server generate-json-schema --experimental --out "$TMP_SCHEMA" >/dev/null
+    CODEX_SCHEMA_DIR="$TMP_SCHEMA"
+fi
+
+if [ -n "$CODEX_SCHEMA_DIR" ]; then
+    CODEX_VER="$(codex --version 2>/dev/null || echo 'unknown')"
+    MODE="check"
+    [ "$WRITE_PROJECTION" -eq 1 ] && MODE="write"
+    if ! python3 - "$CODEX_SCHEMA_DIR" "$CODEX_VER" "$PROJECTION" "$MODE" <<'PY'
+import difflib, json, os, sys
+
+schema_dir, codex_ver, proj_path, mode = sys.argv[1:5]
+
+required_files = [
+    "ClientRequest.json",
+    "ServerNotification.json",
+    "ServerRequest.json",
+    "v2/GetAccountResponse.json",
+    "v2/ModelListResponse.json",
+    "v2/ThreadStartResponse.json",
+    "v2/TurnStartResponse.json",
+]
+for rel in required_files:
+    p = os.path.join(schema_dir, rel)
+    if not os.path.exists(p):
+        print(f"Missing required Codex schema file: {p}", file=sys.stderr)
+        sys.exit(1)
+
+def load(rel):
+    return json.load(open(os.path.join(schema_dir, rel)))
+
+def resolve_ref(doc, obj):
+    seen = set()
+    while isinstance(obj, dict) and "$ref" in obj:
+        ref = obj["$ref"]
+        if ref in seen or not ref.startswith("#/definitions/"):
+            break
+        seen.add(ref)
+        obj = doc.get("definitions", {}).get(ref.split("#/definitions/", 1)[1], {})
+    return obj
+
+def method_map(doc):
+    out = {}
+    for entry in doc.get("oneOf", []):
+        m = entry.get("properties", {}).get("method", {}).get("enum", [])
+        if len(m) == 1:
+            out[m[0]] = entry
+    return out
+
+def params_keys(doc, entry):
+    p = resolve_ref(doc, entry.get("properties", {}).get("params", {}))
+    keys = set(p.get("properties", {}).keys())
+    for union_key in ("oneOf", "anyOf", "allOf"):
+        for sub in p.get(union_key, []):
+            sub_resolved = resolve_ref(doc, sub)
+            keys.update(sub_resolved.get("properties", {}).keys())
+    return sorted(keys)
+
+cr = load("ClientRequest.json")
+sn = load("ServerNotification.json")
+sr = load("ServerRequest.json")
+cr_m, sn_m, sr_m = method_map(cr), method_map(sn), method_map(sr)
+
+wanted_requests = [
+    "initialize", "account/read", "model/list", "thread/start",
+    "turn/start", "turn/steer", "turn/interrupt",
+]
+wanted_notifications = [
+    "turn/started", "item/started",
+    "item/agentMessage/delta", "item/reasoning/summaryTextDelta",
+    "item/reasoning/summaryPartAdded", "item/reasoning/textDelta",
+    "error", "turn/completed",
+]
+wanted_server_requests = [
+    "item/tool/call", "item/commandExecution/requestApproval",
+    "item/fileChange/requestApproval", "item/permissions/requestApproval",
+    "applyPatchApproval", "execCommandApproval",
+    "mcpServer/elicitation/request", "item/tool/requestUserInput",
+]
+resp_files = {
+    "account/read": "v2/GetAccountResponse.json",
+    "model/list": "v2/ModelListResponse.json",
+    "thread/start": "v2/ThreadStartResponse.json",
+    "turn/start": "v2/TurnStartResponse.json",
+}
+
+model_list = load(resp_files["model/list"])
+acct_resp = load(resp_files["account/read"])
+
+def build_projection(version_label):
+    return {
+        "codexVersion": version_label,
+        "clientRequests": {m: params_keys(cr, cr_m[m]) if m in cr_m else None for m in wanted_requests},
+        "serverNotifications": {m: params_keys(sn, sn_m[m]) if m in sn_m else None for m in wanted_notifications},
+        "serverRequests": {m: params_keys(sr, sr_m[m]) if m in sr_m else None for m in wanted_server_requests},
+        "allServerRequestMethods": sorted(sr_m.keys()),
+        "responses": {k: sorted(load(v).get("properties", {}).keys()) for k, v in resp_files.items()},
+        "modelObjectKeys": sorted(model_list.get("definitions", {}).get("Model", {}).get("properties", {}).keys()),
+        "turnObjectKeys": sorted(load(resp_files["turn/start"]).get("definitions", {}).get("Turn", {}).get("properties", {}).keys()),
+        "accountObjectCases": sorted(
+            sub.get("title", sub.get("type", "")) + ":" + ",".join(sorted(sub.get("properties", {}).keys()))
+            for sub in acct_resp.get("definitions", {}).get("Account", {}).get("oneOf", acct_resp.get("definitions", {}).get("Account", {}).get("anyOf", []))
+            if isinstance(sub, dict)
+        ),
+    }
+
+if mode == "write":
+    projection = build_projection(codex_ver)
+    with open(proj_path, "w") as f:
+        json.dump(projection, f, indent=2, sort_keys=True)
+        f.write("\n")
+    print(f"\nWrote {proj_path} from {codex_ver}")
+else:
+    if not os.path.exists(proj_path):
+        print(f"Missing baseline projection: {proj_path}", file=sys.stderr)
+        sys.exit(1)
+    baseline = json.load(open(proj_path))
+    current = build_projection(baseline.get("codexVersion", codex_ver))
+    if baseline != current:
+        a = json.dumps(baseline, indent=2, sort_keys=True).splitlines()
+        b = json.dumps(current, indent=2, sort_keys=True).splitlines()
+        print("\nCodex schema projection drift detected:", file=sys.stderr)
+        for line in difflib.unified_diff(a, b, fromfile="baseline", tofile="current", lineterm=""):
+            print(line, file=sys.stderr)
+        sys.exit(1)
+    print(f"\nCodex schema projection: OK ({codex_ver} matches {os.path.basename(proj_path)})")
+PY
+    then
+        STATUS=1
+    fi
+elif [ "$WRITE_PROJECTION" -eq 1 ]; then
+    echo "Error: cannot write projection because codex CLI is not installed and no --codex-schema was supplied." >&2
+    exit 1
+else
+    echo ""
+    echo "Codex schema projection: skipped (codex CLI not installed and no --codex-schema given)"
+fi
+
+# 3. Shipped model catalog extraction & optional live /models check
+if [ "$CHECK_MODELS" -eq 1 ] || [ "$DUMP_MODELS" -eq 1 ]; then
+    if ! python3 - "$ROOT" "$CHECK_MODELS" "$DUMP_MODELS" <<'PY'
+import json, os, re, sys, urllib.request
+
+root = sys.argv[1]
+check_live = sys.argv[2] == "1"
+dump_only = sys.argv[3] == "1"
+
+ai_text = open(os.path.join(root, "Sources/PaperEngine/AI.swift")).read()
+prov_text = open(os.path.join(root, "Sources/PaperEditor/AssistantProvider.swift")).read()
+
+# Resolve string constants (e.g. claudeOpus = "claude-opus-5-5") before parsing array expressions.
+consts = {
+    name: val
+    for name, val in re.findall(r'\bstatic\s+let\s+(\w+)\s*=\s*"([^"]+)"', ai_text + "\n" + prov_text)
+}
+
+def resolve_array(text, var_name):
+    m = re.search(rf'\b{var_name}\b(?:\s*:\s*[^=]+)?\s*=\s*\[(.*?)\]', text, re.S)
+    if not m:
+        return []
+    out = []
+    for raw in m.group(1).split(","):
+        tok = raw.strip()
+        if not tok:
+            continue
+        lit = re.match(r'^"([^"]+)"$', tok)
+        if lit:
+            out.append(lit.group(1))
+            continue
+        ident = tok.split(".")[-1]
+        if ident in consts:
+            out.append(consts[ident])
+    return out
+
+def dedup(items):
+    seen, out = set(), []
+    for item in items:
+        if item not in seen:
+            seen.add(item)
+            out.append(item)
+    return out
+
+m_fable = re.search(r'\bfable\s*=\s*Model\(\.claude,\s*"([^"]+)"\)', prov_text)
+extra_claude = [consts["fable"]] if "fable" in consts else ([m_fable.group(1)] if m_fable else [])
+anthropic_ids = dedup(resolve_array(ai_text, "claudeTextModels") + extra_claude)
+
+openai_ids = dedup(resolve_array(ai_text, "openAITextModels"))
+gemini_ids = dedup(resolve_array(prov_text, "gemini"))
+
+shipped_by_provider = [
+    ("OpenAI", os.environ.get("OPENAI_API_KEY"), "https://api.openai.com/v1/models", lambda k: {"Authorization": f"Bearer {k}"}, openai_ids),
+    ("Anthropic", os.environ.get("ANTHROPIC_API_KEY"), "https://api.anthropic.com/v1/models?limit=1000", lambda k: {"x-api-key": k, "anthropic-version": "2023-06-01"}, anthropic_ids),
+    ("Gemini", os.environ.get("GEMINI_API_KEY"), "https://generativelanguage.googleapis.com/v1beta/openai/models", lambda k: {"Authorization": f"Bearer {k}"}, gemini_ids),
+]
+
+for label, _, _, _, ids in shipped_by_provider:
+    if not ids:
+        print(f"Error: extracted 0 shipped model IDs for {label}", file=sys.stderr)
+        sys.exit(1)
+
+if dump_only:
+    print("\nExtracted shipped model IDs:")
+    for label, _, _, _, ids in shipped_by_provider:
+        print(f"  {label}: {ids}")
+
+if not check_live:
+    sys.exit(0)
+
+def fetch_ids(url, headers=None, field="data"):
+    req = urllib.request.Request(url, headers=headers or {"User-Agent": "tango-drift-check"})
+    with urllib.request.urlopen(req, timeout=15) as resp:
+        payload = json.load(resp)
+    out = set()
+    for item in payload.get(field, []):
+        if isinstance(item, dict):
+            raw_id = item.get("id") or item.get("name") or ""
+            if raw_id:
+                out.add(raw_id.removeprefix("models/"))
+    return out
+
+missing_any = False
+print("\nShipped model catalog check:")
+for label, key, url, mk_headers, shipped in shipped_by_provider:
+    if not key:
+        print(f"  {label}: skipped (API key env var unset)")
+        continue
+    try:
+        live = fetch_ids(url, mk_headers(key))
+        missing = [m for m in shipped if m not in live]
+        if missing:
+            print(f"  {label}: MISSING shipped IDs: {missing}", file=sys.stderr)
+            missing_any = True
+        else:
+            print(f"  {label}: OK ({len(shipped)} shipped IDs present)")
+    except Exception as exc:
+        print(f"  {label}: error checking catalog: {exc}", file=sys.stderr)
+        missing_any = True
+
+try:
+    openrouter = fetch_ids("https://openrouter.ai/api/v1/models")
+    print(f"  OpenRouter: OK ({len(openrouter)} models reachable)")
+except Exception as exc:
+    print(f"  OpenRouter (warning only): {exc}", file=sys.stderr)
+
+if missing_any:
+    sys.exit(1)
+PY
+    then
+        STATUS=1
+    fi
+fi
+
+exit "$STATUS"
