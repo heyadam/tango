@@ -8,6 +8,7 @@ public struct EditorScene: Scene {
     public init() {
         // Only the app listens for agents; papertool and tests never get here.
         AgentService.shared.startIfEnabled()
+        DeviceLink.shared.makesPrototype = PhoneDesignRelay.openNewPrototype
         DeviceLink.shared.startIfEnabled()
         EditorPreferences.appearance().apply()
     }
@@ -274,7 +275,7 @@ public struct EditorView: View {
             ))
             // A paired iPhone gets what the Viewer gets in both modes.
             .background(DeviceLinkBridge(
-                store: store, name: documentName, fileURL: fileURL, link: .shared, session: viewerSession
+                store: store, name: documentName, fileURL: fileURL, link: .shared, session: viewerSession, chats: assistant
             ))
             .overlay(alignment: .topTrailing) {
                 AgentActivityBadge(service: AgentService.shared)
@@ -477,7 +478,10 @@ public struct EditorView: View {
                 store.sidebarMode = .assistant
                 store.showsSidebar = true
                 store.showsViewer = true
-                Task { await assistant.current.send(launch.prompt) }
+                // Asked for from a paired phone, with tango perhaps behind another app: this
+                // is still the window to send, so the phone plays what it asked for.
+                if launch.fromPhone { OpenDocuments.shared.bringToFront(store) }
+                Task { await assistant.current.send(launch.prompt, references: launch.fromPhone ? launch.references : nil) }
             }
         }
         // No chat goes on answering, or keeps its Node program, and no agent edits a document,
