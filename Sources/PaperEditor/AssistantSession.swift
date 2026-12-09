@@ -1671,26 +1671,24 @@ public final class AssistantSession: Identifiable {
 
     /// How the program a provider answers through is signed in to from Terminal: the
     /// program's name, the arguments that sign in, and what to run by hand when it is not
-    /// installed. Antigravity has no sign-in command: `agy` started with nothing asks how to
-    /// sign in (Google's docs, antigravity.google/docs/install).
+    /// installed.
     static func signInCommand(for provider: AssistantProvider) -> (program: String, arguments: [String], byHand: String) {
         switch provider {
         case .openAI:
             ("codex", ["login"], "Install Codex, then run `codex login` in Terminal to sign in with your ChatGPT account.")
         case .gemini:
-            ("agy", [], "Install Antigravity's command line program, then run `agy` in Terminal and sign in with your Google account.")
+            ("agy", ["acp", "--login"], "Install Antigravity's command line program, then run `agy acp --login` in Terminal and sign in with your Google account.")
         default:
             ("claude", ["auth", "login"], "Run `claude auth login` in Terminal to sign in.")
         }
     }
 
     /// What to run in Terminal to see what a provider's program says of its sign-in, when
-    /// Tango could not tell. agy has no such command: started with nothing, it asks how to
-    /// sign in.
+    /// Tango could not tell.
     static func statusCommand(for provider: AssistantProvider) -> String {
         switch provider {
         case .openAI: "codex login status"
-        case .gemini: "agy"
+        case .gemini: "agy usage --json"
         default: "claude auth status"
         }
     }
