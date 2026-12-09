@@ -266,7 +266,10 @@ public final class OpenCodeTransport: ACPTransport {
     }
 
     /// opencode runs a prompt that begins with "/" as one of its commands: a space before it
-    /// makes it the person's text.
+    /// is meant to make it the person's text. Not proven: `/init` came back as text on 2.4.3,
+    /// but opencode may trim a prompt before it looks, and no command with a visible effect
+    /// (`/compact`) has been tried. A command that did run would do so under the chat's
+    /// deny-all agent.
     override func promptText(_ text: String) -> String {
         text.hasPrefix("/") ? " " + text : text
     }

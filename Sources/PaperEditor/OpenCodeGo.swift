@@ -27,11 +27,13 @@ public enum GoCatalog {
         static let spoken = [completions, responses, messages]
     }
 
-    /// Whether the gateway answers a model over an API other than its own. Go's docs say every
-    /// text model also works through the other APIs, which Console translates; a model whose
-    /// own API is one `ChatTransport` does not speak (Gemini's `generate-content`) is then
-    /// asked over Chat Completions. Not yet seen on a real key.
-    static let translatesOtherAPIs = true
+    /// Whether a model whose own API `ChatTransport` does not speak (Gemini's
+    /// `generate-content`) is offered on a key, asked over Chat Completions. Go's docs say
+    /// every text model also works through the other APIs, which Console translates, but
+    /// that is a claim about the gateway nobody has seen on a real key: until it is, such a
+    /// model is left off a key's menu, not offered and then refused at the first message.
+    /// The login reaches it either way. Turn this on once a real key has answered one.
+    static let translatesOtherAPIs = false
 
     // MARK: The catalog
 
@@ -235,7 +237,9 @@ public enum GoCatalog {
     /// Codes opencode reads as a quota on the account, whatever the status, lowercased.
     static let quotaCodes: Set<String> = ["insufficient_quota", "usage_not_included", "billing_error", "creditlimitexceeded"]
 
-    /// Words that make a 429 a quota rather than a throttle, opencode's `QUOTA_TEXT`.
+    /// Words that make a 429 a quota rather than a throttle, opencode's `QUOTA_TEXT`. Read
+    /// only once the error's codes have named no limit. The pattern is a constant, so `try!`
+    /// cannot fail at run time; `OpenCodeGoTests` matches with it, which pins that it compiles.
     private static let quotaWords = try! NSRegularExpression(
         pattern: #"insufficient[-_\s]?(?:quota|balance)|(?<!token_)quota[-_\s]?exceeded|budget exceeded|usage limit|(?<!rate[-_\s]?)limit exhausted|package has expired|plan does not yet include"#,
         options: [.caseInsensitive]

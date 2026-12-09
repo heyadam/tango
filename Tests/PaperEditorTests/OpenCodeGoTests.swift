@@ -145,8 +145,12 @@ import PaperModel
         #expect(await GoCatalog.refresh(defaults: defaults) { _ in (Data(#"{"data":[]}"#.utf8), 200) } == nil)
         #expect(await GoCatalog.refresh(defaults: defaults) { _ in throw URLError(.notConnectedToInternet) } == nil)
         #expect(GoCatalog.models(defaults).count == 7)
-        // Gemini is asked over Chat Completions, which Go's docs say the gateway translates.
-        #expect(GoCatalog.keyModels(defaults).count == 7)
+        // A key's menu leaves out a model whose API is not spoken here (Gemini's), until the
+        // gateway translating it has been seen on a real key.
+        let onKey = GoCatalog.keyModels(defaults)
+        #expect(!onKey.isEmpty && onKey.allSatisfy { $0.api.map(GoCatalog.API.spoken.contains) ?? true })
+        #expect(!onKey.contains { $0.id == "gemini-4-argon" })
+        #expect(GoCatalog.translatesOtherAPIs == false)
         defaults.removePersistentDomain(forName: "OpenCodeGoTests.refresh")
     }
 
@@ -181,7 +185,7 @@ import PaperModel
         // Qwen takes low, medium and xhigh: high is the nearest below.
         #expect((Self.body(sent)["output_config"] as? [String: Any])?["effort"] as? String == "medium")
 
-        // Gemini over Chat Completions, which the gateway translates.
+        // Gemini, if asked for by name all the same (papertool), goes over Chat Completions.
         let gemini = GoCatalog.config(model: "gemini-4-argon", key: "sk-go", catalog: Self.model("gemini-4-argon"))
         #expect(gemini.dialect == .completions && gemini.base == GoCatalog.openAIBase)
 
