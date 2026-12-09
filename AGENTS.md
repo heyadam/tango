@@ -21,7 +21,7 @@ open build/Build/Products/Debug/Tango.app
 xcodebuild -project Tango.xcodeproj -scheme TangoPlayer -destination 'platform=iOS Simulator,name=iPhone 18 Pro,OS=27.2' -derivedDataPath build build
 scripts/player-shots.sh [gallery id…]   # its pictures beside the Mac's, in build/player-shots
 
-# the web player (File > Share…; docs/web-player.md): Web/ is a package of its own, with QuickJS
+# the web player (File > Share as HTML…; docs/web-player.md): Web/ is a package of its own, with QuickJS
 scripts/build-web.sh [--player-only]      # the engine for WebAssembly and the player, into Sources/PaperEditor/WebPlayer/
 swift test --package-path Web --scratch-path Web/.build-mac   # scripts in QuickJS (the web's) against JavaScriptCore
 node Web/tools/check-share.mjs page.html… [--shots dir]       # a shared page in headless Chrome: desktop, phone touch, short window
@@ -58,7 +58,7 @@ See `docs/fast-dev-loop.md` for deep-link flags, `--watch`, and opt-in `Injectio
 
 In the simulator, the player runs only on an **iPhone 18 Pro with iOS 27.2** (`OS=27.2`). Older iOS 27.0 simulators (including iPhone 17 Pro) lack FoundationModels symbols the 27.2 SDK links and abort at launch with "Symbol not found"; never run the player on them (`Reference/run.sh` uses iPhone 17 Pro by default, or `REFERENCE_DEVICE`, for its iOS 26 app).
 
-CI (`.github/workflows/ci.yml`) runs on pull requests only (and by hand): `swift test` when `Sources/`, `Tests/`, `Extensions/` (which `ExampleExtensionTests` reads), `Web/page/` (whose QR encoder `ShareBundleTests` runs), `Package.swift`, `Package.resolved` or `ci.yml` changed, the `TangoPlayer` simulator build when those package files, `ci.yml`, `Player/`, `Icon/`, `project.yml` or something the player links changed (not the editor, papertool or the fixtures), and the web player (`scripts/build-web.sh --no-opt`, `npm test`, the QR test, `Web/tools/smoke.mjs`, the script conformance suite, and a page from `papertool share` checked in Chrome by `Web/tools/check-share.mjs`) when `Web/`, PaperModel, PaperEngine, `Sources/PaperEditor/Share*.swift` or `HTMLText.swift`, `Package.swift`/`Package.resolved` or the web scripts changed. A skipped job counts as passed for the required checks. `claude-review.yml` reviews non-draft PRs from branches here or named contributors. Releases (a signed, notarized DMG on GitHub, from a `v*` tag) are `scripts/release.sh` (which builds the web player File > Share… inlines first, `scripts/build-web.sh`) and `.github/workflows/release.yml`; `RELEASING.md` has the steps and the signing setup. Hardened runtime is on in Release only, so a new device capability needs its entitlement in `project.yml`.
+CI (`.github/workflows/ci.yml`) runs on pull requests only (and by hand): `swift test` when `Sources/`, `Tests/`, `Extensions/` (which `ExampleExtensionTests` reads), `Web/page/` (whose QR encoder `ShareBundleTests` runs), `Package.swift`, `Package.resolved` or `ci.yml` changed, the `TangoPlayer` simulator build when those package files, `ci.yml`, `Player/`, `Icon/`, `project.yml` or something the player links changed (not the editor, papertool or the fixtures), and the web player (`scripts/build-web.sh --no-opt`, `npm test`, the QR test, `Web/tools/smoke.mjs`, the script conformance suite, and a page from `papertool share` checked in Chrome by `Web/tools/check-share.mjs`) when `Web/`, PaperModel, PaperEngine, `Sources/PaperEditor/Share*.swift` or `HTMLText.swift`, `Package.swift`/`Package.resolved` or the web scripts changed. A skipped job counts as passed for the required checks. `claude-review.yml` reviews non-draft PRs from branches here or named contributors. Releases (a signed, notarized DMG on GitHub, from a `v*` tag) are `scripts/release.sh` (which builds the web player File > Share as HTML… inlines first, `scripts/build-web.sh`) and `.github/workflows/release.yml`; `RELEASING.md` has the steps and the signing setup. Hardened runtime is on in Release only, so a new device capability needs its entitlement in `project.yml`.
 
 The app icon is `Icon/Tango.icon`, an Icon Composer file both apps build from (`ASSETCATALOG_COMPILER_APPICON_NAME: Tango`). It holds the full-bleed square artwork only: macOS and iOS cut the rounded shape, the margin, the shadow and the glass edge themselves, so never bake corners into its artwork, `Icon/Tango.icon/Assets/tango.png`. Edit it in Icon Composer (in Xcode's Applications), which also gives it dark and tinted looks.
 
@@ -72,7 +72,7 @@ swift run papertool sample-video Sources/PaperGallery/Examples/VideoScrubbing.ta
 swift run papertool viewer <doc> out.png [--tap x,y] [--seconds t]
 swift run papertool frames <doc> <out-dir> [--tap x,y] [--seconds t] [--every n]   # the web player's frames (Web/FRAME_FORMAT.md), one a tick, with assets/, manifest.json and the Mac's stills: the renderer's fixture
 swift run papertool record <doc> out.mov [--tap x,y] [--seconds t] [--no-touches] [--replay '<interact_prototype steps as JSON>']
-swift run papertool share <doc> out.html [--title "…"] [--note "…"] [--no-prototype]   # the prototype as one web page, as File > Share… writes it (needs scripts/build-web.sh once)
+swift run papertool share <doc> out.html [--title "…"] [--note "…"] [--no-prototype]   # the prototype as one web page, as File > Share as HTML… writes it (needs scripts/build-web.sh once)
 swift run papertool editor <doc> out.png [--width w] [--height h] [--appearance light|dark] [--canvas] [--agent-mode] [--agent-pane canvas|patches|inspector] [--agent-sidebar viewer|inspector|views] [--viewer-docked|--viewer-floating] [--select-layer name] [--select-patch name] [--shader-code] [--quick-prompt] [--tools tools.png] [--assistant "<request>" [--chat "<earlier chat>"] [--attach file,…] [--queue "<request>"] [--question] [--agents [--apply] [--viewer row.png [--viewer-tools|--viewer-tools-open] [--tap x,y] [--seconds t] [--tilt yaw,pitch[,roll]] [--no-frame] [--no-island]]]]
 swift run papertool preview <out-dir> [scene…] [--appearance dark|light|both] [--scale 1|2] [--files path1,path2,…] | preview --list
 swift run papertool json <doc>
@@ -131,7 +131,7 @@ Each subsystem is written up in `docs/`. Read the file before changing what it c
 | [extensions](docs/extensions.md) | extensions, their scripts, requests, keys and drawn views |
 | [authoring-examples](docs/authoring-examples.md) | making or changing a gallery example in Tango, and the tests that reach it |
 | [fast-dev-loop](docs/fast-dev-loop.md) | fast UI iteration: `papertool preview`, `DevLaunch`, `scripts/dev.sh --watch`/`--hot`, `HotReload` |
-| [web-player](docs/web-player.md) | File > Share…: the one-file web page, its bundle, the web runtime and its scripts, `papertool share`, what the web cannot do |
+| [web-player](docs/web-player.md) | File > Share as HTML…: the one-file web page, its bundle, the web runtime and its scripts, `papertool share`, what the web cannot do |
 | [spec-status](docs/spec-status.md) | what is built against the spec; update it when a feature lands |
 
 ## Views are patches

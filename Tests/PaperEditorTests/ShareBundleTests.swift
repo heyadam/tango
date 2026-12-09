@@ -13,7 +13,7 @@ import PaperRender
 @testable import PaperEditor
 import AppKit
 
-/// File > Share…: the bundle of Web/BUNDLE.md (`ShareBundle`), the page around it
+/// File > Share as HTML…: the bundle of Web/BUNDLE.md (`ShareBundle`), the page around it
 /// (`SharePage`), the assets made fit for browsers (`ShareMedia`) and the page's QR code.
 ///
 /// One at a time: several of these convert a video, and the H.264 encoder does not always

@@ -407,9 +407,9 @@ public struct EditorView: View {
                 Button {
                     store.showsShareSheet = true
                 } label: {
-                    Label("Share", systemImage: "square.and.arrow.up")
+                    Label("Share as HTML", systemImage: "square.and.arrow.up")
                 }
-                .help("Share the prototype as a web page that runs in any browser (Option-Command-S)")
+                .help("Share the prototype as a web page that runs in any browser (beta, Option-Command-S)")
             }
             ToolbarItem(placement: .primaryAction) {
                 Picker("View Mode", selection: Binding(
@@ -878,7 +878,7 @@ struct EditorCommands: Commands {
         }
         CommandGroup(after: .saveItem) {
             Divider()
-            Button("Share…") { store?.showsShareSheet = true }
+            Button("Share as HTML (Beta)…") { store?.showsShareSheet = true }
                 .keyboardShortcut("s", modifiers: [.command, .option])
                 .disabled(store == nil)
                 .help("The prototype as one web page that runs in any browser")

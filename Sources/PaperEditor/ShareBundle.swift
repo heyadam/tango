@@ -6,7 +6,7 @@ import PaperRender
 
 /// Everything a shared page carries besides the player and the engine: the bundle of
 /// Web/BUNDLE.md, made from a document as the Viewer plays it. `SharePage` puts it in the
-/// one `.html` file File > Share… writes (`ShareSheetView`, `papertool share`).
+/// one `.html` file File > Share as HTML… writes (`ShareSheetView`, `papertool share`).
 ///
 /// What goes in, and what is left out:
 ///

@@ -260,7 +260,7 @@ public enum PreviewCatalog {
         PreviewScene(
             id: "share",
             group: "ide",
-            title: "File > Share… sheet",
+            title: "File > Share as HTML… sheet",
             launch: DevLaunch(surface: .share, doc: "player"),
             defaultWidth: 860,
             defaultHeight: 620

@@ -2,7 +2,7 @@
 
 _Part of the guidance for coding agents: [AGENTS.md](../AGENTS.md) has the build commands, the layout, the rules every change follows and the index of these files._
 
-File > Share… (spec 7.9, and 9 step 8: "share a runnable prototype … with enough context to explain the design decision") writes the prototype as **one `.html` file** that runs it live in any browser: the engine compiled to WebAssembly, a WebGL 2 renderer, and everything the prototype uses, inline. Opened from a mail, a chat, a disk or any static host, it makes no requests of its own. Its Open in Tango button saves the `.tangoz` (the single-file prototype, `PackageArchive.swift`) for Tango on a Mac or Tango Player on an iPhone.
+File > Share as HTML… (the menu item reads "Share as HTML (Beta)…" while this is new; spec 7.9, and 9 step 8: "share a runnable prototype … with enough context to explain the design decision") writes the prototype as **one `.html` file** that runs it live in any browser: the engine compiled to WebAssembly, a WebGL 2 renderer, and everything the prototype uses, inline. Opened from a mail, a chat, a disk or any static host, it makes no requests of its own. Its Open in Tango button saves the `.tangoz` (the single-file prototype, `PackageArchive.swift`) for Tango on a Mac or Tango Player on an iPhone.
 
 This is step 1. Step 2, a hosted form that serves the bundle, the engine and the `.tangoz` beside a small page (and so can hand an iPhone a `tango://open?url=` link), is not built; the page is ready for it (below).
 
@@ -38,7 +38,7 @@ This is step 1. Step 2, a hosted form that serves the bundle, the engine and the
 | `Sources/PaperEditor/ShareMedia.swift` | assets made fit for browsers |
 | `Sources/PaperEditor/SharePage.swift` | `SharePage.html`: the page; `WebRuntime`: the three built files; `Gzip` |
 | `Sources/PaperEditor/HTMLText.swift` | escaping for the page (shared with the preview catalog's index) |
-| `Sources/PaperEditor/ShareSheetView.swift` | File > Share…'s sheet (`ShareModel`) |
+| `Sources/PaperEditor/ShareSheetView.swift` | File > Share as HTML…'s sheet (`ShareModel`) |
 | `Sources/PaperEditor/WebPlayer/` | where `scripts/build-web.sh` copies `player.js`, `engine.wasm` and `qr.js`; a resource of PaperEditor (`Package.swift`), not in git |
 | `Web/tools/check-share.mjs` | opens shared pages in headless Chrome and checks them |
 
@@ -92,7 +92,7 @@ December 2026, the engine built by `scripts/build-web.sh` with `wasm-opt -Oz`: `
 
 ## The share sheet and papertool
 
-- **File > Share…** (Option-Command-S) and the Share button beside Play on iPhone set `store.showsShareSheet`; `EditorView` presents `ShareSheetView`. What is made again when:
+- **File > Share as HTML…** (Option-Command-S) and the Share button beside Play on iPhone set `store.showsShareSheet`; `EditorView` presents `ShareSheetView`. What is made again when:
   - **the bundle** (`ShareBundle.make`: the first frame, converted media, the scene bake, the `.tangoz`) once when the sheet opens, always with the prototype file, and again only if the document changes under the sheet (`documentRevision`, an agent at work). It runs on the main actor where it must (the poster through `ViewerSnapshot`; `SceneBake` is main-actor through PaperRender, so `make` yields before it and checks for cancellation after each step), and off it for conversions and the archive (`@concurrent`).
   - **the page file** (`SharePage.write`, off the main actor) after the bundle, at once when Include the prototype file changes (the bundle without `prototype`), and 0.45 s after the title or note stops changing. A newer write cancels an older one; none holds a copy of the assets of its own (the bundle's `Data` is shared).
   - **the preview** is a `WKWebView` loading the file with `loadFileURL`, as a recipient opens it, and loads again only for a new bundle or the toggle. Typing puts the title, the note and the button's file name into the page already loaded (`callAsyncJavaScript` with the words as arguments, set as text), so the prototype keeps running and its sound does not restart. The poster stands in until the player has drawn. Closing the sheet cancels what is being made and tears the web view down (`dismantleNSView`: media paused, `about:blank`), so a playing prototype goes quiet.
@@ -144,7 +144,7 @@ What the notes above say, and: AI patches answer that they are unavailable; the 
 
 - extensions' patches and views do not run on the web (they travel in the `.tangoz`);
 - the fonts a document carries are embedded as they are, with no check of their licence;
-- the sheet's title and note are not remembered: the next File > Share… starts from the document's name and no note;
+- the sheet's title and note are not remembered: the next File > Share as HTML… starts from the document's name and no note;
 - every asset is in the page twice when the prototype file is included;
 - scripts: QuickJS's differences above;
 - in Firefox an engine tick takes about 9 ms, a large part of a frame, which a busy prototype feels.

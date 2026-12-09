@@ -2,7 +2,7 @@
 # Builds the web player: the engine, PaperModel and PaperEngine for WebAssembly (`Web/Package.swift`),
 # against FoundationEssentials only, then shrunk, into Web/dist/engine.wasm; and the player script
 # (Web/player/dist/player.js). Then copies both, with the page's QR encoder (Web/page/qr.js), into
-# Sources/PaperEditor/WebPlayer/, where File > Share… and `papertool share` find them
+# Sources/PaperEditor/WebPlayer/, where File > Share as HTML… and `papertool share` find them
 # (docs/web-player.md). Run it before building the app when any of them changed.
 #
 #   scripts/build-web.sh                release build, optimised with binaryen's wasm-opt -Oz

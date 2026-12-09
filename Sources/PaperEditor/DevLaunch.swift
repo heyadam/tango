@@ -17,7 +17,7 @@ public struct DevLaunch: Equatable, Sendable {
         case settingsAI = "settings-ai"
         case settingsAgents = "settings-agents"
         case extensions
-        /// File > Share…'s sheet over the document (`ShareSheetView`).
+        /// File > Share as HTML…'s sheet over the document (`ShareSheetView`).
         case share
     }
 

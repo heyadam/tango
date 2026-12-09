@@ -51,7 +51,7 @@ npm test           # node --test: decoder round trips, line breaking, fit, keys,
 
 ## A shared page, live
 
-The real path is the app's: File > Share…, or the same from the command line
+The real path is the app's: File > Share as HTML…, or the same from the command line
 (`docs/web-player.md`), checked in headless Chrome by `../tools/check-share.mjs`:
 
 ```bash

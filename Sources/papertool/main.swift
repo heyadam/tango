@@ -196,7 +196,7 @@ guard let command = arguments.first else {
       papertool viewer <document> <out.png> [--tap x,y] [--seconds t]
       papertool frames <document> <out-dir> [--tap x,y] [--seconds t] [--every n]   (the web player's frames, one a tick, with assets, manifest.json and the Mac's stills)
       papertool record <document> <out.mov> [--tap x,y] [--seconds t] [--no-touches]
-      papertool share <document> <out.html> [--title "…"] [--note "…"] [--no-prototype]   (the prototype as one web page that runs in any browser, as File > Share… writes it)
+      papertool share <document> <out.html> [--title "…"] [--note "…"] [--no-prototype]   (the prototype as one web page that runs in any browser, as File > Share as HTML… writes it)
       papertool record <document> out.mov --replay '<steps as JSON>'
       papertool editor <document> out.png --assistant "<request>" [--chat "<earlier chat>"] [--attach picture-or-video,…] [--queue "<request>"] [--agents]
       papertool assistant <document> "<request>" [--out result.tango] [--model fable|opus|sonnet|haiku|openai:<id>|gemini:<id>|openrouter:<id>|local:<id>] [--account] [--effort low|medium|high|xhigh|max] [--fast] [--agents] [--variations n] [--attach picture-or-video,…] [--log folder]
@@ -468,7 +468,7 @@ case "arrange":
     }
 
 case "share":
-    // The page File > Share… writes (docs/web-player.md): the prototype running in any
+    // The page File > Share as HTML… writes (docs/web-player.md): the prototype running in any
     // browser, the engine and player inline. Needs the web player built (scripts/build-web.sh).
     guard arguments.count >= 3 else { fail("share needs a document and an output path") }
     _ = NSApplication.shared
@@ -484,7 +484,7 @@ case "share":
         do {
             let runtime = try WebRuntime.bundled()
             let started = Date()
-            // The whole document from its first screen, as File > Share… shares it.
+            // The whole document from its first screen, as File > Share as HTML… shares it.
             let bundle = try await ShareBundle.make(
                 package: package, registry: installedExtensions.registry(carrying: package.carried), options: options,
                 progress: { print($0) }

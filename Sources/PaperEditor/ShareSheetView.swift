@@ -4,7 +4,7 @@ import SwiftUI
 import UniformTypeIdentifiers
 import WebKit
 
-/// File > Share… (spec 7.9, and 9 step 8: "Share a runnable prototype … with enough context to
+/// File > Share as HTML… (spec 7.9, and 9 step 8: "Share a runnable prototype … with enough context to
 /// explain the design decision"): the prototype as one web page that runs in any browser
 /// (`ShareBundle`, `SharePage`). The sheet shows the page as a recipient will see it, lists
 /// what the web preview does not do, and saves or shares the file.

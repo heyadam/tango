@@ -107,7 +107,7 @@ notarize() {
   fi
 }
 
-# File > Share… inlines the web player, a resource of PaperEditor that is build output and
+# File > Share as HTML… inlines the web player, a resource of PaperEditor that is build output and
 # not in git (Sources/PaperEditor/WebPlayer/README.md): built here, so no release ships without it.
 step "Building the web player"
 "$ROOT/scripts/build-web.sh"

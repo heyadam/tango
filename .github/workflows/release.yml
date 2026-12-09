@@ -54,7 +54,7 @@ jobs:
       - name: Install XcodeGen
         run: brew install xcodegen
 
-      # The web player File > Share… inlines (scripts/build-web.sh, which release.sh runs):
+      # The web player File > Share as HTML… inlines (scripts/build-web.sh, which release.sh runs):
       # Node for the player, and the swift.org toolchain with its WebAssembly SDK for the engine.
       - uses: actions/setup-node@v4
         with:

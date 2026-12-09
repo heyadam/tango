@@ -204,7 +204,7 @@ jobs:
       - name: Script conformance
         run: swift test --package-path Web --scratch-path Web/.build-mac
 
-      # A page as File > Share… writes it, opened in Chrome from file:// and over http, as a
+      # A page as File > Share as HTML… writes it, opened in Chrome from file:// and over http, as a
       # computer, a phone (touch: what scrolls and what the prototype gets) and a short
       # window in light and dark (check-share.mjs). playwright-core is Web/player's,
       # pinned; the browser is the runner's Google Chrome, or Playwright's Chromium without one.
