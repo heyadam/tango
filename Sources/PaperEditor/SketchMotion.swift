@@ -49,7 +49,7 @@ extension SketchChanges {
 
     /// An easing's numbers. The patch's curves are cubic, so SwiftUI gets the matching
     /// timing curve and not its own, slightly different, ease, and CSS the same handles.
-    /// A `cubic-bezier(…)` from a Curve Editor is given as it is.
+    /// A custom curve keeps the same handle precision as the patch.
     static func easingCode(duration: Double, curve: String) -> [String: String] {
         let duration = duration.isFinite ? max(duration, 0) : 0
         let seconds = Value.format(duration)
@@ -57,7 +57,7 @@ extension SketchChanges {
         let handles: String?
         let reanimated: String
         if EasingCurve(rawValue: curve) == nil, let bezier = CubicBezier(curve) {
-            let custom = [bezier.x1, bezier.y1, bezier.x2, bezier.y2].map(Value.format).joined(separator: ", ")
+            let custom = [bezier.x1, bezier.y1, bezier.x2, bezier.y2].map { String($0) }.joined(separator: ", ")
             (handles, reanimated) = (custom, "Easing.bezier(\(custom))")
         } else {
             // Written out, as `Value.format` would cut them to two places.

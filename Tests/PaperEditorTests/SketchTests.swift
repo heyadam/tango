@@ -263,6 +263,8 @@ import PaperModel
         // CSS gets the same handles, and a spring sampled from the patch's own arithmetic.
         #expect(SketchChanges.easingCode(duration: 0.3, curve: .easeOut)["css"] == "300ms cubic-bezier(0.215, 0.61, 0.355, 1)")
         #expect(SketchChanges.easingCode(duration: 0.25, curve: .linear)["css"] == "250ms linear")
+        let custom = SketchChanges.easingCode(duration: 0.3, curve: "cubic-bezier(0.123, -0.045, 0.678, 1.234)")
+        #expect(custom["css"] == "300ms cubic-bezier(0.123, -0.045, 0.678, 1.234)")
         let css = try #require(SketchChanges.springCode(response: 0.3, damping: 0.55)["css"])
         #expect(css.hasPrefix("600ms linear(0, 0.044, 0.154,") && css.hasSuffix(", 1)"), "\(css)")
         let stops = css.dropFirst("600ms linear(".count).dropLast().split(separator: ",").compactMap { Double($0.trimmingCharacters(in: .whitespaces)) }
