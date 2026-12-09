@@ -156,6 +156,20 @@ import PaperModel
         #expect(host.playsVideo && !host.apple.hidden)
     }
 
+    #if os(iOS)
+    @Test func liveHostOnIOSStartsHiddenAndDefersFirstFrameUntilStarted() {
+        let host = PrototypeHost(package: DocumentPackage(document: Document(screen: Layer(name: "Screen", kind: .screen))))
+        #expect(!host.isOnScreen)
+        #expect(host.apple.hidden)
+        host.isOnScreen = true
+        #expect(!host.apple.hidden)
+        host.start()
+        host.step(dt: 1 / 60)
+        host.stop()
+        #expect(host.isStopped)
+    }
+    #endif
+
     // MARK: On this Mac's own models
 
     /// The real model is slow (seconds a test) and answers differently each time, so these

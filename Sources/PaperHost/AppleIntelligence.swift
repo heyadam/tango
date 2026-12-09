@@ -426,19 +426,24 @@ public final class AppleIntelligence {
 
     private func speak(_ request: AIRequest) {
         let id = request.id
-        // Fetched at once: there is nothing to wait for.
-        deliver(id, .finished(text: "", picture: ""))
-        guard !hidden else { return deliver(id, .playing(false)) }
+        guard !hidden else {
+            deliver(id, .finished(text: "", picture: ""))
+            deliver(id, .playing(false))
+            return
+        }
         #if os(iOS)
         if !activatedAudio {
             do {
                 try HostAudioSession.shared.acquire(.playback)
                 activatedAudio = true
             } catch {
-                return deliver(id, .failed("Could not start on-device speech: \(error.localizedDescription)"))
+                deliver(id, .failed("Could not start on-device speech: \(error.localizedDescription)"))
+                return
             }
         }
         #endif
+        // Fetched at once: there is nothing to wait for.
+        deliver(id, .finished(text: "", picture: ""))
         let utterance = AVSpeechUtterance(string: request.prompt)
         utterance.voice = Self.voice(named: request.voice)
         // The same id speaking again replaces what it was saying.
