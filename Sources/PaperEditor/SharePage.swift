@@ -131,6 +131,25 @@ nonisolated struct FileSink: PageSink {
     }
 }
 
+/// A sink that passes on at most `limit` bytes. Past it nothing more reaches `base`; the rest
+/// is only counted, so the page's true size is known for the error.
+nonisolated struct LimitedSink<Base: PageSink>: PageSink {
+    var base: Base
+    let limit: Int
+    private(set) var count = 0
+    var isOver: Bool { count > limit }
+
+    init(_ base: Base, limit: Int) {
+        self.base = base
+        self.limit = limit
+    }
+
+    mutating func append(_ data: Data) throws {
+        count += data.count
+        if count <= limit { try base.append(data) }
+    }
+}
+
 /// The one `.html` file a shared prototype is (Web/BUNDLE.md): a small page around the
 /// player, with the bundle, the engine and the player inline, so it opens from a file, a
 /// mail or any static host with no requests of its own (no fonts, no scripts from elsewhere).
@@ -185,8 +204,10 @@ nonisolated public enum SharePage {
     /// The bytes the prototype file takes in the page.
     public static func prototypeBytes(of bundle: ShareBundle) -> Int { bundle.prototype.map { base64Length($0.count) } ?? 0 }
 
-    /// The page's size, worked out from its parts without writing it: exact for what is
-    /// large (the engine, assets, the prototype), an upper bound for the JSON around them.
+    /// The page's size, worked out from its parts without writing it, for refusing a page
+    /// before it is written: exact for what is large (the engine, assets, the prototype),
+    /// about right for the JSON around them (text full of markup escapes to more). The limit
+    /// itself is counted on the bytes written (`LimitedSink`).
     public static func estimatedSize(of bundle: ShareBundle, runtime: WebRuntime) -> Int {
         var total = 24_000 + runtime.player.utf8.count + runtime.qr.utf8.count + runtime.engineBlock.utf8.count
         total += (bundle.title.utf8.count + bundle.note.utf8.count) * 12 + bundle.document.utf8.count * 2
@@ -204,7 +225,7 @@ nonisolated public enum SharePage {
         return total
     }
 
-    /// Throws `SizeError.tooLarge` when the page would be over `limit`.
+    /// Throws `SizeError.tooLarge` when the page would be over `limit` by the estimate.
     public static func checkSize(_ bundle: ShareBundle, runtime: WebRuntime, limit: Int = largestBytes) throws {
         let size = estimatedSize(of: bundle, runtime: runtime)
         if size > limit { throw SizeError.tooLarge(bytes: size, limit: limit, prototypeBytes: prototypeBytes(of: bundle)) }
@@ -213,14 +234,20 @@ nonisolated public enum SharePage {
     /// The page for `bundle`, in memory (tests; a page is written with `write(_:runtime:to:)`).
     public static func html(_ bundle: ShareBundle, runtime: WebRuntime, limit: Int = largestBytes) throws -> Data {
         try checkSize(bundle, runtime: runtime, limit: limit)
-        var data = Data()
-        try write(bundle, runtime: runtime, into: &data)
-        return data
+        var sink = LimitedSink(Data(), limit: limit)
+        try write(bundle, runtime: runtime, into: &sink)
+        try refuseOver(sink, bundle: bundle)
+        return sink.base
+    }
+
+    private static func refuseOver<Base>(_ sink: LimitedSink<Base>, bundle: ShareBundle) throws {
+        if sink.isOver { throw SizeError.tooLarge(bytes: sink.count, limit: sink.limit, prototypeBytes: prototypeBytes(of: bundle)) }
     }
 
     /// Writes the page to `url` a megabyte at a time, through a file beside it that then takes
     /// its place (so a reader of the old file, such as a share in progress, keeps it whole).
-    /// Returns its size.
+    /// Never more than `limit` bytes: past it the file beside is removed and a file already
+    /// at `url` is left as it was. Returns its size.
     @discardableResult
     public static func write(_ bundle: ShareBundle, runtime: WebRuntime, to url: URL, limit: Int = largestBytes) throws -> Int {
         try checkSize(bundle, runtime: runtime, limit: limit)
@@ -231,14 +258,15 @@ nonisolated public enum SharePage {
         do {
             let handle = try FileHandle(forWritingTo: partial)
             defer { try? handle.close() }
-            var sink = FileSink(handle: handle)
+            var sink = LimitedSink(FileSink(handle: handle), limit: limit)
             try write(bundle, runtime: runtime, into: &sink)
-            try sink.flush()
+            try refuseOver(sink, bundle: bundle)
+            try sink.base.flush()
             try handle.close()
             guard rename(partial.path, url.path) == 0 else {
                 throw CocoaError(.fileWriteUnknown, userInfo: [NSFilePathErrorKey: url.path])
             }
-            return sink.written
+            return sink.base.written
         } catch {
             try? FileManager.default.removeItem(at: partial)
             throw error

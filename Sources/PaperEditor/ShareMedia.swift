@@ -22,8 +22,9 @@ import UniformTypeIdentifiers
 /// - **Sounds** in MP3, AAC/M4A, WAV, FLAC or Ogg are kept; CAF and AIFF become AAC in M4A.
 /// - **Fonts** and anything else are kept, with their type.
 ///
-/// Conversions are kept for the rest of the session by the bytes they were made from, so a
-/// share sheet that makes its page again as the title is typed does not transcode again.
+/// Conversions are kept by the bytes they were made from (`ConversionCache`, up to
+/// `cacheBudget` bytes, the least recently used let go first), so a share sheet that makes
+/// its page again after an edit does not transcode again.
 nonisolated enum ShareMedia {
     /// What an asset is to a browser.
     enum Kind: Equatable, Sendable {
@@ -123,11 +124,13 @@ nonisolated enum ShareMedia {
 
     // MARK: Converting
 
-    private static let made = Mutex<[String: Converted]>([:])
+    /// The most bytes of converted media kept between shares.
+    static let cacheBudget = 256_000_000
+    static let made = ConversionCache(budget: cacheBudget)
 
     /// `data` as a browser takes it, as `ShareMedia` describes.
     @concurrent
-    static func converted(name: String, data: Data) async throws -> Converted {
+    static func converted(name: String, data: Data, cache: ConversionCache = made) async throws -> Converted {
         let kind = kind(name: name, data: data)
         switch kind {
         case let .picture(type?), let .sound(type?), let .font(type), let .other(type):
@@ -136,7 +139,7 @@ nonisolated enum ShareMedia {
             break
         }
         let key = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined() + "\(kind)"
-        if let done = made.withLock({ $0[key] }) { return done }
+        if let done = cache.value(for: key) { return done }
         let result: Converted
         switch kind {
         case .video:
@@ -145,7 +148,7 @@ nonisolated enum ShareMedia {
         case .sound: result = Converted(type: "audio/mp4", data: try await transcode(data, name: name, video: false).data)
         default: result = try picture(data, name: name)
         }
-        made.withLock { $0[key] = result }
+        cache.insert(result, for: key)
         return result
     }
 
@@ -416,4 +419,53 @@ nonisolated enum ShareMedia {
         }
         walk(0, data.count)
     }
+}
+
+/// Conversions by the bytes they came from, at most `budget` bytes of them: past it the least
+/// recently used are let go, and one larger than the whole budget is not kept.
+nonisolated final class ConversionCache: Sendable {
+    private struct State {
+        var entries: [String: ShareMedia.Converted] = [:]
+        /// Least recently used first.
+        var order: [String] = []
+        var bytes = 0
+        var hits = 0
+    }
+
+    let budget: Int
+    private let state = Mutex(State())
+
+    init(budget: Int) { self.budget = budget }
+
+    func value(for key: String) -> ShareMedia.Converted? {
+        state.withLock { state in
+            guard let found = state.entries[key] else { return nil }
+            state.order.removeAll { $0 == key }
+            state.order.append(key)
+            state.hits += 1
+            return found
+        }
+    }
+
+    func insert(_ value: ShareMedia.Converted, for key: String) {
+        guard value.data.count <= budget else { return }
+        state.withLock { state in
+            if let old = state.entries.removeValue(forKey: key) {
+                state.bytes -= old.data.count
+                state.order.removeAll { $0 == key }
+            }
+            state.entries[key] = value
+            state.order.append(key)
+            state.bytes += value.data.count
+            while state.bytes > budget, !state.order.isEmpty {
+                let oldest = state.order.removeFirst()
+                state.bytes -= state.entries.removeValue(forKey: oldest)?.data.count ?? 0
+            }
+        }
+    }
+
+    /// For tests: what is kept, and how many times a kept one was used again.
+    var byteCount: Int { state.withLock { $0.bytes } }
+    var count: Int { state.withLock { $0.entries.count } }
+    var hits: Int { state.withLock { $0.hits } }
 }

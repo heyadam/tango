@@ -14,8 +14,10 @@ import PaperRender
 ///   open: `ShareModel.bundle(for:title:)`), settled as `ViewerSnapshot` settles it, from its
 ///   own first screen.
 /// - **assets**: every asset but those only a 3D scene reads (Poly Haven's files but its
-///   listings, models, HDRIs and the pictures a scene names): a cable can choose any other by name while the
-///   prototype runs. Converted for browsers by `ShareMedia`; names never change.
+///   listings, models, HDRIs, and the pictures a scene names that no Image or Video view
+///   names or can be brought by a cable: `DocumentWalk.cabled`): a cable can choose any
+///   other by name while the prototype runs. Converted for browsers by `ShareMedia`; names
+///   never change.
 /// - **shaders**: every distinct shader source in the tree and in components, including the
 ///   code that last arrived by cable and shader code stored as a patch's literal text, each
 ///   translated (`ShaderTranslator`) or reported with its problem.
@@ -25,7 +27,7 @@ import PaperRender
 ///   SVG the document keeps; one with neither is left out, and the page draws its
 ///   placeholder.
 /// - **catalogs** (`catalogRule`): Lucide whole unless every symbol is fixed (no Icon patch,
-///   and every cable into a view's Symbol carries only literals: `cablesChooseSymbols`), else
+///   and every cable into a view's Symbol carries only literals: `DocumentWalk.cabled`), else
 ///   only the icons used; Material Symbols' names whole
 ///   when there is an Icon patch (it checks names against it), else only those used; Google
 ///   Fonts whole when there is a Font patch (it looks families up), else only those used.
@@ -407,11 +409,37 @@ nonisolated public struct ShareBundle: Sendable {
             let count = bundle.unavailableSymbols.count
             notes.append("\(count) symbol\(count == 1 ? " has" : "s have") no web equivalent and show\(count == 1 ? "s" : "") a placeholder: \(bundle.unavailableSymbols.prefix(5).joined(separator: ", "))\(count > 5 ? "…" : "").")
         }
+        notes += videoNotes(for: walk, package: package)
         if walk.hasScenes {
             if bundle.scenes.isEmpty, bundle.scenes.notes.isEmpty {
                 notes.append("3D scenes are not shown in the web preview.")
             }
             notes += bundle.scenes.notes
+        }
+        return notes
+    }
+
+    /// Video views the page cannot play: one whose source is a web address (the page is one
+    /// file and fetches nothing), and one whose source a cable chooses, which may be one.
+    static func videoNotes(for walk: DocumentWalk, package: DocumentPackage) -> [String] {
+        func quoted(_ views: [String]) -> String {
+            let names = views.map { "“\($0)”" }
+            return names.count <= 2 ? names.joined(separator: " and ") : names.dropLast().joined(separator: ", ") + " and " + names.last!
+        }
+        var notes: [String] = []
+        let web = walk.videoSources.filter { source in
+            source.names?.contains { package.assets[$0] == nil && DocumentWalk.isWebAddress($0) } ?? false
+        }.map(\.view)
+        if !web.isEmpty {
+            notes.append(web.count == 1
+                ? "The video in \(quoted(web)) plays from a web address and is not in the page. Import the clip into the document to share it."
+                : "The videos in \(quoted(web)) play from web addresses and are not in the page. Import the clips into the document to share them.")
+        }
+        let cabled = walk.videoSources.filter { $0.names == nil }.map(\.view)
+        if !cabled.isEmpty {
+            notes.append(cabled.count == 1
+                ? "The video in \(quoted(cabled)) is chosen by a cable; one from a web address does not play in the page."
+                : "The videos in \(quoted(cabled)) are chosen by cables; one from a web address does not play in the page.")
         }
         return notes
     }
@@ -599,8 +627,21 @@ nonisolated struct DocumentWalk {
     private(set) var hasScenes = false
     /// Asset names scenes read (models, environments, textures).
     private(set) var sceneNames: Set<String> = []
-    /// Asset names views other than scenes name (Image, Video).
+    /// Asset names views other than scenes name (Image, Video): stored, or the literals a
+    /// cable of literals can bring them.
     private(set) var viewNames: Set<String> = []
+    /// No cable can bring an Image or Video view a name the document does not hold as a
+    /// literal. When one can, it may name any picture, so none is left out for a scene.
+    private(set) var assetNamesAreFixed = true
+
+    /// A Video view and the sources it can play: stored, or what cables bring it (nil when a
+    /// cable can bring anything).
+    struct VideoSource: Equatable {
+        var view: String
+        var names: Set<String>?
+    }
+
+    private(set) var videoSources: [VideoSource] = []
 
     init(_ document: PaperModel.Document, registry: PatchRegistry) {
         let parts: [(root: Layer, graph: Graph, component: ComponentID?)] =
@@ -613,7 +654,32 @@ nonisolated struct DocumentWalk {
         }
         mentionedSymbols = Self.scanned((try? document.encoded()).map { String(decoding: $0, as: UTF8.self) } ?? "")
             .subtracting(symbols.keys)
-        symbolsAreFixed = symbolsAreFixed && !Self.cablesChooseSymbols(parts.map { ($0.graph, $0.component) }, registry: registry)
+        let graphs = parts.map { (graph: $0.graph, component: $0.component) }
+        var uses: [ComponentID: [ComponentUse]] = [:]
+        for part in parts {
+            for layer in part.root.flattened { if let use = layer.component { uses[use.id, default: []].append(use) } }
+        }
+        symbolsAreFixed = symbolsAreFixed
+            && !Self.cabled(into: LayerProperty.symbol.rawValue, graphs, uses: uses, registry: registry).values.contains(.open)
+        // What cables bring Image and Video views, for the assets kept and the videos' notes.
+        let videos = Self.cabled(into: LayerProperty.video.rawValue, graphs, uses: uses, registry: registry)
+        for cabled in Array(Self.cabled(into: LayerProperty.image.rawValue, graphs, uses: uses, registry: registry).values) + Array(videos.values) {
+            switch cabled {
+            case .open: assetNamesAreFixed = false
+            case let .literals(texts): viewNames.formUnion(texts)
+            }
+        }
+        for part in parts {
+            for layer in part.root.flattened where layer.kind == .video {
+                switch videos[layer.id] {
+                case .open?: videoSources.append(VideoSource(view: layer.name, names: nil))
+                case let .literals(texts)?: videoSources.append(VideoSource(view: layer.name, names: texts))
+                case nil:
+                    let stored = layer.value(.video).textValue
+                    if !stored.isEmpty { videoSources.append(VideoSource(view: layer.name, names: [stored])) }
+                }
+            }
+        }
         if document.screen.flattened.contains(where: { $0.kind == .camera })
             || document.components.contains(where: { $0.root.flattened.contains { $0.kind == .camera } }) {
             capabilities.insert(.camera)
@@ -755,11 +821,22 @@ nonisolated struct DocumentWalk {
     /// the literals do not name.
     static let choosing: Set<String> = ["if", "optionPicker", "value", "sampleHold", "loopOverArray", "loopSelect", "filterArray", "splitText"]
 
-    /// Whether a cable can make a view's Symbol show a name the document does not hold as a
-    /// literal. A cable from a `choosing` patch fed only literals (through others like it) or
-    /// from a component's input that no cable reaches on any instance does not: those names
-    /// are all read as literals (`literal`).
-    static func cablesChooseSymbols(_ graphs: [(graph: Graph, component: ComponentID?)], registry: PatchRegistry) -> Bool {
+    /// What cables into a view's port can bring it.
+    enum Cabled: Equatable {
+        /// Anything: a name the document need not hold as a literal.
+        case open
+        /// Only these texts, literals the document holds.
+        case literals(Set<String>)
+    }
+
+    /// What cables bring each view's `port` (a Symbol, an Image, a Video), by view. A cable
+    /// from a `choosing` patch fed only literals (through others like it) or from a
+    /// component's input that no cable reaches on any instance brings only those literals
+    /// (the patches' texts, or the instances' values); any other cable is `.open`.
+    static func cabled(
+        into port: String, _ graphs: [(graph: Graph, component: ComponentID?)],
+        uses: [ComponentID: [ComponentUse]] = [:], registry: PatchRegistry
+    ) -> [LayerID: Cabled] {
         func key(_ component: ComponentID, _ port: String) -> String { component.uuidString + "/" + port }
         var cabledInputs: Set<String> = []
         for (graph, _) in graphs {
@@ -771,10 +848,15 @@ nonisolated struct DocumentWalk {
             }
         }
         let plain: Set<PortType> = [.number, .bool, .pulse, .color, .point, .size]
-        func closed(_ node: PatchNode, _ graph: Graph, _ component: ComponentID?, _ nodes: [NodeID: PatchNode], depth: Int) -> Bool {
+        func closed(
+            _ node: PatchNode, _ graph: Graph, _ component: ComponentID?, _ nodes: [NodeID: PatchNode],
+            depth: Int, texts: inout Set<String>
+        ) -> Bool {
             if node.kind == PatchKind.componentInput {
-                guard let component else { return false }
-                return !cabledInputs.contains(key(component, node.id.uuidString))
+                guard let component, !cabledInputs.contains(key(component, node.id.uuidString)) else { return false }
+                for use in uses[component] ?? [] { use.inputs[node.id.uuidString].map { texts.formUnion(Self.texts(in: $0)) } }
+                for value in node.inputs.values { texts.formUnion(Self.texts(in: value)) }
+                return true
             }
             guard depth < 16, choosing.contains(node.kind) else { return false }
             // The pieces `literal` reads are those between commas or lines.
@@ -782,22 +864,54 @@ nonisolated struct DocumentWalk {
             let definition = registry.definition(node.kind)
             for connection in graph.connections where connection.to.node == node.id {
                 if case let .fixed(type)? = definition?.inputs.first(where: { $0.id == connection.to.port })?.type, plain.contains(type) { continue }
-                guard let source = nodes[connection.from.node], closed(source, graph, component, nodes, depth: depth + 1) else { return false }
+                guard let source = nodes[connection.from.node],
+                      closed(source, graph, component, nodes, depth: depth + 1, texts: &texts) else { return false }
             }
+            for value in node.inputs.values { texts.formUnion(Self.texts(in: value)) }
             return true
         }
+        var result: [LayerID: Cabled] = [:]
         for (graph, component) in graphs {
             let nodes = Dictionary(graph.nodes.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
-            for connection in graph.connections where connection.to.port == LayerProperty.symbol.rawValue {
-                guard let target = nodes[connection.to.node], target.kind == PatchKind.view, !target.isInstance else { continue }
-                guard let source = nodes[connection.from.node], closed(source, graph, component, nodes, depth: 0) else { return true }
+            for connection in graph.connections where connection.to.port == port {
+                guard let target = nodes[connection.to.node], target.kind == PatchKind.view, !target.isInstance,
+                      let layer = target.layerID, result[layer] != .open else { continue }
+                var texts: Set<String> = []
+                guard let source = nodes[connection.from.node],
+                      closed(source, graph, component, nodes, depth: 0, texts: &texts) else {
+                    result[layer] = .open
+                    continue
+                }
+                if case let .literals(known)? = result[layer] { texts.formUnion(known) }
+                result[layer] = .literals(texts)
             }
         }
-        return false
+        return result
+    }
+
+    /// The texts a value holds: itself, and the pieces of a list a Split Text patch may take apart.
+    static func texts(in value: Value) -> Set<String> {
+        switch value {
+        case let .array(items): return items.reduce(into: []) { $0.formUnion(texts(in: $1)) }
+        case let .object(fields): return fields.values.reduce(into: []) { $0.formUnion(texts(in: $1)) }
+        case let .text(raw):
+            var found: Set<String> = [raw]
+            for piece in raw.split(whereSeparator: { $0 == "," || $0 == "\n" }) {
+                found.insert(piece.trimmingCharacters(in: .whitespaces))
+            }
+            return found
+        default: return []
+        }
+    }
+
+    /// Whether a Video view's source is a web address, as the Mac plays one (`VideoFiles.url`).
+    static func isWebAddress(_ source: String) -> Bool {
+        guard let url = URL(string: source), let scheme = url.scheme?.lowercased() else { return false }
+        return (scheme == "https" || scheme == "http") && url.host != nil
     }
 
     /// The assets only 3D scenes read: Poly Haven's files, models and HDRIs by their type,
-    /// and the pictures a scene names that no other view names.
+    /// and the pictures a scene names that no other view names, nor can be brought by a cable.
     func sceneOnlyAssets(among names: Set<String>) -> Set<String> {
         let sceneTypes: Set<String> = ["usdz", "usd", "usda", "usdc", "obj", "glb", "gltf", "fbx", "ply", "stl", "abc", "hdr", "exr"]
         return names.filter { name in
@@ -805,7 +919,7 @@ nonisolated struct DocumentWalk {
             if name.hasPrefix(PolyHaven.assetPrefix + "list.") { return false }
             if name.hasPrefix(PolyHaven.assetPrefix) { return true }
             if sceneTypes.contains((name as NSString).pathExtension.lowercased()) { return true }
-            return sceneNames.contains(name) && !viewNames.contains(name)
+            return assetNamesAreFixed && sceneNames.contains(name) && !viewNames.contains(name)
         }
     }
 }

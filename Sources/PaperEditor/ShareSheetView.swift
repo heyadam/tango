@@ -10,10 +10,12 @@ import WebKit
 /// what the web preview does not do, and saves or shares the file.
 ///
 /// The work is split by what it costs. The bundle (the first frame, converted media, scenes,
-/// the prototype file) is made once for the document as it is (`documentRevision`), always
-/// with the prototype file. The title, the note and Include the prototype file only change
-/// the page around it: typing puts the new words in the page already loaded in the preview
-/// (`ShareWebView`), and the file is written again, off the main actor, once typing pauses.
+/// the prototype file) is made once for the document as it is (`documentRevision`), with the
+/// prototype file when it can be made. An edit while the sheet is open (an agent at work)
+/// makes the file stale at once, and the bundle is made again once edits pause. The title,
+/// the note and Include the prototype file only change the page around it: typing puts the
+/// new words in the page already loaded in the preview (`ShareWebView`), and the file is
+/// written again, off the main actor, once typing pauses.
 @MainActor @Observable
 final class ShareModel {
     enum Phase: Equatable {
@@ -30,8 +32,15 @@ final class ShareModel {
     /// The page as last written, in this sheet's folder of the session's (`sessionFolder`),
     /// named `<Title>.html`.
     private(set) var fileURL: URL?
-    /// Whether `fileURL` has the title, note and choice as they are now.
-    private(set) var fileIsCurrent = false
+    /// Whether `fileURL` has the document, title, note and choice as they are now.
+    var fileIsCurrent: Bool { wordsAreCurrent && fileRevision == store.documentRevision }
+    /// Whether the file has the title, note and choice as they are now.
+    private var wordsAreCurrent = false
+    /// The document revision the file was made from.
+    private var fileRevision: Int?
+    /// Why the prototype file cannot be made, when it cannot (more files than an archive
+    /// holds): the page is still written without it.
+    private(set) var prototypeProblem: String?
     private(set) var byteCount = 0
     /// What the prototype file adds to the page, when it is included.
     private(set) var prototypeBytes = 0
@@ -54,16 +63,23 @@ final class ShareModel {
     @ObservationIgnored private let fallbackTitle: String
     /// The bundle with the prototype file, and the document revision it was made from.
     @ObservationIgnored private var base: (bundle: ShareBundle, revision: Int)?
+    @ObservationIgnored private var archiveError: (any Error)?
     @ObservationIgnored private var runtime: WebRuntime?
+    @ObservationIgnored private let drawsPoster: Bool
     @ObservationIgnored private var buildTask: Task<Void, Never>?
     @ObservationIgnored private var writeTask: Task<Void, Never>?
+    @ObservationIgnored private var watchTask: Task<Void, Never>?
     @ObservationIgnored private lazy var folder = Self.sessionFolder.appendingPathComponent(UUID().uuidString, isDirectory: true)
 
-    init(store: DocumentStore, name: String) {
+    /// `runtime` and `drawsPoster` are for tests: the built web player and a first frame
+    /// otherwise.
+    init(store: DocumentStore, name: String, runtime: WebRuntime? = nil, drawsPoster: Bool = true) {
         self.store = store
         fallbackTitle = name
         title = name
         note = ""
+        self.runtime = runtime
+        self.drawsPoster = drawsPoster
     }
 
     var options: ShareBundle.Options {
@@ -73,13 +89,12 @@ final class ShareModel {
 
     // MARK: Making the page
 
-    /// Makes the bundle, if the document changed since it was made, and writes the page.
-    /// Returns once both are done.
+    /// Makes the bundle for the document as it is and writes the page, and from then on
+    /// watches the document. Returns once both are done.
     func generate() async {
-        buildTask?.cancel()
-        let task = Task { await build() }
-        buildTask = task
-        await task.value
+        watchDocument()
+        rebuild(after: .zero)
+        await buildTask?.value
     }
 
     /// Stops what is being made. The files stay: a share in progress may still be reading
@@ -87,28 +102,78 @@ final class ShareModel {
     func cancel() {
         buildTask?.cancel()
         writeTask?.cancel()
+        watchTask?.cancel()
+        watchTask = nil
+    }
+
+    /// Makes the bundle again after `delay`, in place of any being made.
+    private func rebuild(after delay: Duration) {
+        buildTask?.cancel()
+        writeTask?.cancel()
+        buildTask = Task { [weak self] in
+            if delay > .zero { try? await Task.sleep(for: delay) }
+            guard !Task.isCancelled, let self else { return }
+            await self.build()
+        }
+    }
+
+    /// An edit while the sheet is open makes the file stale at once (`fileIsCurrent` reads
+    /// the revision); the page is made again once edits pause for a moment.
+    private func watchDocument() {
+        guard watchTask == nil else { return }
+        let store = store
+        let start = store.documentRevision
+        watchTask = Task { [weak self] in
+            var seen = start
+            for await revision in Observations({ store.documentRevision }) {
+                guard revision != seen else { continue }
+                seen = revision
+                guard let self else { return }
+                if let base = self.base, base.revision == revision { continue }
+                self.phase = .working("Preparing the page")
+                self.rebuild(after: .milliseconds(300))
+            }
+        }
     }
 
     /// The bundle for what `store` has open: the whole document, from its own first screen,
     /// as the Viewer plays it outside any component (the Viewer shows a component being
-    /// edited on a stand-in screen; a shared page never does). Always with the prototype file.
+    /// edited on a stand-in screen; a shared page never does).
     static func bundle(
-        for store: DocumentStore, title: String, progress: (String) -> Void = { _ in }
+        for store: DocumentStore, title: String, includesPrototype: Bool = true, drawsPoster: Bool = true,
+        progress: (String) -> Void = { _ in }
     ) async throws -> ShareBundle {
         try await ShareBundle.make(
             package: store.package, runtimeDocument: store.fullDocument, registry: store.runtimeRegistry,
-            options: ShareBundle.Options(title: title, includesPrototype: true), progress: progress
+            options: ShareBundle.Options(title: title, includesPrototype: includesPrototype), drawsPoster: drawsPoster,
+            progress: progress
         )
     }
 
     private func build() async {
         phase = .working("Preparing the page")
-        fileIsCurrent = false
+        wordsAreCurrent = false
         do {
             if runtime == nil { runtime = try WebRuntime.bundled() }
             let revision = store.documentRevision
-            let bundle = try await Self.bundle(for: store, title: options.title) { [weak self] in self?.phase = .working($0) }
+            let package = store.package
+            var bundle = try await Self.bundle(
+                for: store, title: options.title, includesPrototype: false, drawsPoster: drawsPoster
+            ) { [weak self] in self?.phase = .working($0) }
             try Task.checkCancellation()
+            // The prototype file on its own: a package an archive cannot hold (more files than
+            // it takes) still makes a page without it.
+            var archiveError: (any Error)?
+            do {
+                bundle.prototype = try await ShareBundle.archived(package)
+            } catch is CancellationError {
+                throw CancellationError()
+            } catch {
+                archiveError = error
+            }
+            try Task.checkCancellation()
+            self.archiveError = archiveError
+            prototypeProblem = archiveError?.localizedDescription
             base = (bundle, revision)
             prototypeBytes = SharePage.prototypeBytes(of: bundle)
             unsupported = bundle.unsupported
@@ -126,7 +191,7 @@ final class ShareModel {
     /// typing pauses.
     private func textChanged() {
         guard base != nil else { return }
-        fileIsCurrent = false
+        wordsAreCurrent = false
         write(after: .milliseconds(450), reload: false)
     }
 
@@ -136,16 +201,22 @@ final class ShareModel {
         guard let base, let runtime else { return }
         if base.revision != store.documentRevision {
             // The document changed under the sheet (an agent at work): make it again.
-            Task { await generate() }
+            rebuild(after: .zero)
             return
         }
         writeTask?.cancel()
-        fileIsCurrent = false
+        wordsAreCurrent = false
         var bundle = base.bundle
         let options = options
         bundle.title = options.title
         bundle.note = options.note
-        if !options.includesPrototype { bundle.prototype = nil }
+        if !options.includesPrototype {
+            bundle.prototype = nil
+        } else if bundle.prototype == nil, let archiveError {
+            fail(PrototypeFileError(message: archiveError.localizedDescription))
+            return
+        }
+        let revision = base.revision
         let place = folder
         writeTask = Task { [weak self] in
             if delay > .zero { try? await Task.sleep(for: delay) }
@@ -158,7 +229,8 @@ final class ShareModel {
                 if let old = self.fileURL, old != url { try? FileManager.default.removeItem(at: old) }
                 self.fileURL = url
                 self.byteCount = bytes
-                self.fileIsCurrent = true
+                self.fileRevision = revision
+                self.wordsAreCurrent = true
                 if reload { self.revision += 1 }
                 self.phase = .ready
             } catch is CancellationError {
@@ -180,11 +252,26 @@ final class ShareModel {
         phase = .failed(error.localizedDescription + suggestion)
     }
 
-    /// The page with the words as they are now, written if typing had not yet been.
+    /// The prototype file could not be made, and the page is to carry it.
+    struct PrototypeFileError: LocalizedError {
+        var message: String
+        var errorDescription: String? { "The prototype file cannot be made: \(message)" }
+        var recoverySuggestion: String? { "Turn off Include the prototype file to share the page without it." }
+    }
+
+    /// The page for the document and the words as they are now: made again first if either
+    /// changed. Nil when it cannot be made.
     func currentFile() async -> URL? {
-        if !fileIsCurrent {
-            write(after: .zero, reload: false)
-            await writeTask?.value
+        // A few rounds, for an agent that edits again while the page is being made.
+        for _ in 0..<5 {
+            if fileIsCurrent { return fileURL }
+            if let base, base.revision == store.documentRevision {
+                write(after: .zero, reload: false)
+                await writeTask?.value
+            } else {
+                await generate()
+            }
+            if case .failed = phase { return nil }
         }
         return fileIsCurrent ? fileURL : nil
     }
@@ -305,8 +392,14 @@ struct ShareSheetView: View {
                 Toggle("Include the prototype file", isOn: $model.includesPrototype)
                     .help("Adds an Open in Tango button that saves the prototype, to open in Tango on a Mac or Tango Player on an iPhone")
             } footer: {
-                Text("One web page that runs the prototype in any browser, with nothing to install. Send it, or put it on any web host.")
-                    .foregroundStyle(.secondary)
+                VStack(alignment: .leading, spacing: 6) {
+                    if let problem = model.prototypeProblem {
+                        Label("The prototype file cannot be made: \(problem)", systemImage: "exclamationmark.triangle")
+                            .foregroundStyle(.orange)
+                    }
+                    Text("One web page that runs the prototype in any browser, with nothing to install. Send it, or put it on any web host.")
+                        .foregroundStyle(.secondary)
+                }
             }
             if !model.problems.isEmpty {
                 Section("Shaders the web cannot run") {

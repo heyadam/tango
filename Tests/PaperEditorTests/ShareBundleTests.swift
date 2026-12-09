@@ -253,6 +253,111 @@ import AppKit
         #expect(bundle.assets["noext"]?.type == "image/png")
     }
 
+    /// A scene's texture that a cable can also give an Image view is kept: by name when the
+    /// cable carries only literals, and every one when it may carry anything.
+    @Test func aSceneTextureACableCanShowInAnImageViewIsKept() async throws {
+        var document = PaperModel.Document()
+        var scene = Layer.new(.scene, name: "Scene")
+        scene.scene = SceneUse(objects: [
+            SceneObject(shape: .box, values: ["texture": .text("swatch.jpg")]),
+            SceneObject(shape: .sphere, values: ["texture": .text("bark.jpg")]),
+        ])
+        let first = Layer.new(.image, name: "First"), second = Layer.new(.image, name: "Second")
+        document.screen.children += [scene, first, second]
+        document.normalize()
+        let picture = try #require(Self.picture(type: .jpeg, opaque: true))
+        let assets = ["swatch.jpg": picture, "bark.jpg": picture]
+        func view(_ layer: Layer, in document: PaperModel.Document) throws -> NodeID {
+            try #require(document.graph.nodes.first { $0.layerID == layer.id }).id
+        }
+
+        // No cable: both only the scene's.
+        let alone = try await bundle(DocumentPackage(document: document, assets: assets))
+        #expect(alone.assets.isEmpty)
+
+        // A Value patch of the name, to both Image views: that one kept, the other not.
+        var literal = document
+        let value = literal.graph.add(PatchNode(kind: "value", inputs: ["value": .text("swatch.jpg")]))
+        for layer in [first, second] {
+            literal.graph.connect(from: PortRef(node: value, port: "value"), to: PortRef(node: try view(layer, in: literal), port: "image"))
+        }
+        let named = try await bundle(DocumentPackage(document: literal, assets: assets))
+        #expect(Set(named.assets.keys) == ["swatch.jpg"])
+
+        // A cable that may carry any name: every picture kept.
+        var open = document
+        let text = open.graph.add(PatchNode(kind: "joinText"))
+        open.graph.connect(from: PortRef(node: text, port: "text"), to: PortRef(node: try view(first, in: open), port: "image"))
+        let any = try await bundle(DocumentPackage(document: open, assets: assets))
+        #expect(Set(any.assets.keys) == ["swatch.jpg", "bark.jpg"])
+    }
+
+    /// The page plays only the videos it carries: a Video view playing a web address, or one
+    /// whose source a cable chooses, is named in the notes.
+    @Test func aVideoFromAWebAddressIsNamedInTheNotes() async throws {
+        var document = PaperModel.Document()
+        var trailer = Layer.new(.video, name: "Trailer")
+        trailer.set(.video, .text("https://example.com/trailer.mp4"))
+        var local = Layer.new(.video, name: "Local")
+        local.set(.video, .text("clip.mov"))
+        let picked = Layer.new(.video, name: "Picked"), chosen = Layer.new(.video, name: "Chosen")
+        document.screen.children += [trailer, local, picked, chosen]
+        document.normalize()
+        func view(_ layer: Layer) throws -> NodeID { try #require(document.graph.nodes.first { $0.layerID == layer.id }).id }
+        let value = document.graph.add(PatchNode(kind: "value", inputs: ["value": .text("http://example.com/picked.mov")]))
+        document.graph.connect(from: PortRef(node: value, port: "value"), to: PortRef(node: try view(picked), port: "video"))
+        let text = document.graph.add(PatchNode(kind: "joinText"))
+        document.graph.connect(from: PortRef(node: text, port: "text"), to: PortRef(node: try view(chosen), port: "video"))
+        let clip = try #require(try example("video").assets["Sunset.mov"])
+        let bundle = try await bundle(DocumentPackage(document: document, assets: ["clip.mov": clip]))
+        #expect(bundle.unsupported.contains(
+            "The videos in “Trailer” and “Picked” play from web addresses and are not in the page. Import the clips into the document to share them."
+        ))
+        #expect(bundle.unsupported.contains("The video in “Chosen” is chosen by a cable; one from a web address does not play in the page."))
+        #expect(!bundle.unsupported.contains { $0.contains("“Local”") })
+        // One alone, and none for the gallery's video, which plays its own clip.
+        var single = PaperModel.Document()
+        single.screen.children.append(trailer)
+        let one = try await self.bundle(DocumentPackage(document: single))
+        #expect(one.unsupported.contains(
+            "The video in “Trailer” plays from a web address and is not in the page. Import the clip into the document to share it."
+        ))
+        let gallery = try await self.bundle(try example("video"))
+        #expect(!gallery.unsupported.contains { $0.hasPrefix("The video") })
+    }
+
+    @Test func convertedMediaIsKeptWithinABudget() async throws {
+        let first = try #require(Self.picture(type: .heic, opaque: true))
+        let second = try #require(Self.picture(type: .heic, opaque: false))
+        let roomy = ConversionCache(budget: 1 << 20)
+        let a = try await ShareMedia.converted(name: "a.heic", data: first, cache: roomy)
+        let b = try await ShareMedia.converted(name: "b.heic", data: second, cache: roomy)
+        #expect(roomy.count == 2 && roomy.byteCount == a.data.count + b.data.count)
+
+        // Room for one: the newest stays, and a kept one is used again rather than made again.
+        let tight = ConversionCache(budget: max(a.data.count, b.data.count))
+        _ = try await ShareMedia.converted(name: "a.heic", data: first, cache: tight)
+        #expect(try await ShareMedia.converted(name: "a.heic", data: first, cache: tight) == a)
+        #expect(tight.hits == 1)
+        _ = try await ShareMedia.converted(name: "b.heic", data: second, cache: tight)
+        #expect(tight.count == 1 && tight.byteCount == b.data.count)
+        #expect(try await ShareMedia.converted(name: "b.heic", data: second, cache: tight) == b)
+        #expect(tight.hits == 2)
+
+        // The least recently used goes first; one larger than the budget is never kept.
+        let order = ConversionCache(budget: 30)
+        func entry(_ size: Int) -> ShareMedia.Converted { .init(type: "image/png", data: Data(count: size)) }
+        order.insert(entry(10), for: "one")
+        order.insert(entry(10), for: "two")
+        #expect(order.value(for: "one") != nil)
+        order.insert(entry(15), for: "three")
+        #expect(order.value(for: "two") == nil)
+        #expect(order.value(for: "one") != nil && order.value(for: "three") != nil)
+        order.insert(entry(31), for: "huge")
+        #expect(order.value(for: "huge") == nil && order.byteCount == 25)
+        #expect(ShareMedia.made.budget == ShareMedia.cacheBudget)
+    }
+
     @Test func aVideoIsMadeAnMP4ThatAVFoundationReadsBack() async throws {
         let package = try example("video")
         let source = try #require(package.assets["Sunset.mov"])
@@ -399,6 +504,65 @@ import AppKit
         #expect(opened.document.screen.id == store.fullDocument.screen.id)
     }
 
+    /// An edit after the page is ready (an agent at work) makes the file stale at once, and
+    /// Save and Share get the page for the document as it is now.
+    @Test func anEditAfterThePageIsReadyMakesItAgain() async throws {
+        let store = DocumentStore()
+        _ = store.addView(.text, name: "First")
+        let model = ShareModel(store: store, name: "Edited", runtime: runtime, drawsPoster: false)
+        defer { model.cancel() }
+        await model.generate()
+        #expect(model.phase == .ready)
+        #expect(model.fileIsCurrent)
+        func page(_ url: URL) throws -> String { String(decoding: try Data(contentsOf: url), as: UTF8.self) }
+        #expect(!(try page(try #require(model.fileURL))).contains("Added by an agent"))
+
+        // The title and note unchanged.
+        _ = store.addView(.text, name: "Added by an agent")
+        #expect(!model.fileIsCurrent)
+        let url = try #require(await model.currentFile())
+        #expect(model.fileIsCurrent)
+        #expect(try page(url).contains("Added by an agent"))
+
+        // Left alone, the sheet makes it again by itself once edits pause.
+        _ = store.addView(.text, name: "Second edit")
+        #expect(!model.fileIsCurrent)
+        for _ in 0..<150 where !(model.fileIsCurrent && model.phase == .ready) { try await Task.sleep(for: .milliseconds(20)) }
+        #expect(model.fileIsCurrent && model.phase == .ready)
+        #expect(try page(try #require(model.fileURL)).contains("Second edit"))
+    }
+
+    /// More files than an archive holds: the page cannot carry the prototype file, and the
+    /// sheet says so, but writes the page without it once the option is cleared, as
+    /// `papertool share --no-prototype` does.
+    @Test func aPrototypeAnArchiveCannotHoldIsLeftOut() async throws {
+        var assets: [String: Data] = [:]
+        for index in 0...DocumentPackage.archiveMostFiles { assets["note-\(index).txt"] = Data("\(index)".utf8) }
+        let store = DocumentStore(package: DocumentPackage(document: PaperModel.Document(), assets: assets))
+        let model = ShareModel(store: store, name: "Many", runtime: runtime, drawsPoster: false)
+        defer { model.cancel() }
+        await model.generate()
+        guard case let .failed(message) = model.phase else {
+            Issue.record("the page was written with a prototype file it cannot have: \(model.phase)")
+            return
+        }
+        #expect(message.contains("Turn off Include the prototype file"))
+        #expect(model.prototypeProblem == DocumentPackage.ArchiveError.tooManyFiles.localizedDescription)
+        #expect(await model.currentFile() == nil)
+
+        model.includesPrototype = false
+        let url = try #require(await model.currentFile())
+        #expect(model.phase == .ready)
+        let json = try Self.bundleBlock(String(decoding: try Data(contentsOf: url), as: UTF8.self))
+        #expect(json["prototype"] == nil)
+        #expect((json["assets"] as? [String: Any])?.count == assets.count)
+        // And on again: refused again, with the same words.
+        model.includesPrototype = true
+        #expect(await model.currentFile() == nil)
+        let made = try await bundle(store.package, prototype: false)
+        #expect(made.assets.count == assets.count)
+    }
+
     // MARK: The page
 
     @Test func titleNoteAndTextAreSafeInThePage() async throws {
@@ -512,6 +676,44 @@ import AppKit
         let warning = try #require(SharePage.sizeWarning(bytes: 60_000_000, prototypeBytes: 20_000_000))
         #expect(warning == "Large pages are slow to open on a phone. Turning off Include the prototype file saves \(SharePage.megabytes(20_000_000)).")
         #expect(SharePage.sizeWarning(bytes: 60_000_000, prototypeBytes: 0) == "Large pages are slow to open on a phone.")
+    }
+
+    /// Text full of markup escapes to six bytes a character in the page, more than the
+    /// estimate allows: the limit is counted on what is written, and a page past it leaves
+    /// what was at the destination as it was.
+    @Test func theLimitIsCountedOnTheBytesWritten() async throws {
+        var document = PaperModel.Document()
+        var text = Layer.new(.text)
+        text.set(.text, .text(String(repeating: "<b>&</b>", count: 20_000)))
+        document.screen.children.append(text)
+        let bundle = try await bundle(DocumentPackage(document: document), prototype: false)
+        let estimate = SharePage.estimatedSize(of: bundle, runtime: runtime)
+        let actual = try SharePage.html(bundle, runtime: runtime).count
+        #expect(estimate < actual)
+        let limit = (estimate + actual) / 2
+        #expect(throws: SharePage.SizeError.tooLarge(bytes: actual, limit: limit, prototypeBytes: 0)) {
+            try SharePage.html(bundle, runtime: runtime, limit: limit)
+        }
+
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("share-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let url = folder.appendingPathComponent("Test.html")
+        try Data("the page before".utf8).write(to: url)
+        #expect(throws: SharePage.SizeError.tooLarge(bytes: actual, limit: limit, prototypeBytes: 0)) {
+            try SharePage.write(bundle, runtime: runtime, to: url, limit: limit)
+        }
+        #expect(try Data(contentsOf: url) == Data("the page before".utf8))
+        #expect(try FileManager.default.contentsOfDirectory(atPath: folder.path) == ["Test.html"])
+        // At the limit exactly, it is written.
+        #expect(try SharePage.write(bundle, runtime: runtime, to: url, limit: actual) == actual)
+
+        // The sink never passes on more than the limit.
+        var sink = LimitedSink(Data(), limit: 10)
+        try sink.append(Data(count: 6))
+        try sink.append(Data(count: 6))
+        try sink.append(Data(count: 1))
+        #expect(sink.base.count == 6 && sink.count == 13 && sink.isOver)
     }
 
     @Test func anAbsurdScreenSizeStillMakesAPage() async throws {

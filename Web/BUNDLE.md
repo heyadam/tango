@@ -41,7 +41,9 @@ JavaScript), and so leaves `poster` out of its bundle; a bundle made for a page 
   "poster": "data:image/png;base64,…", // optional: a page that shows its own leaves it out
   "document": "…",                    // document.json, as text
   "assets": { "<name>": { "type": "image/png", "data": "<base64>" } },
-                                      // by the names the document uses; videos as video/mp4
+                                      // by the names the document uses; videos as video/mp4.
+                                      // Not those only scenes read; a video from a web
+                                      // address is not fetched or carried (a note says so)
   "shaders": [                        // one per distinct shader source in the document
     { "source": "<the Metal source>", "fragment": "<GLSL ES 3.00>",
       "uniforms": [{ "name": "u_in_tint", "input": "tint", "kind": "float4", "default": [1,1,1,1] }],
@@ -68,6 +70,6 @@ Symbol's `.fill` variant stood in for by a Lucide icon). Each is keyed by the va
 document has it: an SF Symbol by its bare name (`heart.fill`), any other icon by its full name
 (`lucide:heart`, `material-rounded:home`). Sizes: base64 costs a third more
 than the bytes, and with `prototype` every asset is there twice (converted in `assets`, as it
-is in the `.tangoz`). The Mac refuses to write a page past 400 MB (a browser reads the bundle
-as one string, and Chrome's stop near 512 MB) and warns past 50 MB (`docs/web-player.md`); a
+is in the `.tangoz`). The Mac refuses to write a page past 400 MB, counted on the bytes written
+(a browser reads the bundle as one string, and Chrome's stop near 512 MB) and warns past 50 MB (`docs/web-player.md`); a
 bundle with a long video is better served as a folder, which is step 2.

@@ -646,6 +646,9 @@ case "share":
             for (name, text) in bundle.catalogs.sorted(by: { $0.key < $1.key }) { print("  catalog \(name): \(megabytes(text.utf8.count))") }
             for note in bundle.unsupported { print("  note: \(note)") }
             exit(0)
+        } catch let error as DocumentPackage.ArchiveError {
+            // The prototype file, not the page: the page can be written without it.
+            fail("Could not share \(arguments[1]): \(error.localizedDescription) Pass --no-prototype to share the page without the prototype file.")
         } catch {
             fail("Could not share \(arguments[1]): \(error.localizedDescription)\((error as? LocalizedError)?.recoverySuggestion.map { " " + $0 } ?? "")")
         }
