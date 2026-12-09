@@ -186,7 +186,7 @@ AssistantView  <->  AssistantSession  <-- JSON lines on stdin/stdout -->  Assist
 - **Requests.** `ChatRequest` builds what is sent as plain functions. The six built-in tools come from `AgentServer.tools`, without `document`/`variation` and without a list of choices on a number, which Gemini refuses. `lines` is replaceable, and `ChatTransportTests` plays a server through it.
 - **Retries.** Transient HTTP 429/500/502/503/529 and network errors retry with bounded exponential backoff (`sendWithRetry`).
 - **Old pictures.** Tool-result screenshots older than the latest two picture-carrying turns are replaced by a short placeholder (`prunedMessages`), so a long chat's prompt does not keep growing.
-- **OpenAI API effort.** Flagship models (`gpt-6*`, `gpt-5.4*`) also advertise `xhigh`.
+- **OpenAI API effort.** GPT-6 and GPT-5.4 models (`gpt-6*`, `gpt-5.4*`) also advertise `xhigh`.
 - **Pictures on OpenAI and Gemini.** A tool's pictures follow its answer as a user message, since a tool message carries none; a model that is not shown pictures is told there was one.
 - **Calls.** A call's extra fields are sent back as they came (Gemini's thought signature). A call whose arguments are not JSON is answered as an error and what streamed from it is taken back (`tool_abandoned`).
 - **Safety.** Requests go through `PrototypeNetwork.session` and `guarded`, so a local address typed in Settings cannot drive the app's own agent port.
@@ -397,7 +397,7 @@ OpenAI and Gemini on an account answer through a program the person installed an
   - Claude on the saved key (`Config.sendsFast`): `ChatRequest.build` sends `service_tier: "auto"` while the switch is on.
   - OpenAI (`Config.sendsFast`): `ChatRequest.build` sends `service_tier` on every Responses request, `"fast"`, or `"default"` when the switch is off, since leaving it out would bill a project whose own default tier is Fast.
   - Gemini and local servers are never sent the field, which they might refuse.
-  - Asking is not getting, so both lines say what they are served with `{type:"fast", state, reason}`: the SDK's `fast_mode_state` and `fast_mode_disabled_reason` (a model without one, an account with extra usage off, a rest after a rate limit), or the tier an OpenAI answer says it came at. `AssistantSession.fastNotice` turns that into the line the composer shows; it says nothing while fast is on or was not asked for.
+  - Asking is not getting, so both lines say what they are served with `{type:"fast", state, reason}`: the SDK's `fast_mode_state` and `fast_mode_disabled_reason` (a model without one, an account with extra usage off, a rest after a rate limit), or the tier an OpenAI answer says it came at. `AssistantSession.fastNotice` turns that into the line the composer shows (naming the active Antigravity model when Gemini uses an account); it says nothing while fast is on or was not asked for.
 - **Multi-Agent** lets the chat's model hand work to agents (see [below](#agents-inside-the-assistant-multi-agent)). The model is told its tools when a conversation starts, so switching it in a chat that has begun on `ProcessTransport` starts a new chat with a carried summary (`AssistantChats.setAgents`), as choosing a model does; on `ChatTransport`, which sends the tools with every request (`supportsDynamicTools`), it switches in place.
 
 ### Flow-state UI

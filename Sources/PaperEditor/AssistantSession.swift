@@ -251,8 +251,8 @@ public final class AssistantSession: Identifiable {
             transport?.send(["type": "agents", "on": agents])
         }
     }
-    /// Whether Multi-Agent subagents use medium effort when the lead is at high/xhigh/max,
-    /// speeding up parallel ideation variations.
+    /// Whether Multi-Agent subagents use lighter worker models (`FastWorkerModel`) and cap `Auto`/high
+    /// thinking at medium effort, speeding up parallel ideation variations.
     public var fastWorkers = false
     /// How many variations the next message asks for: the app then tells the model to fan out
     /// to that many agents. Zero leaves it to the model. Used up by the message it goes with.
@@ -382,7 +382,7 @@ public final class AssistantSession: Identifiable {
     func child(store: DocumentStore) -> AssistantSession {
         let workerModel = fastWorkers ? FastWorkerModel.downshifted(from: model, defaults: defaults) : model
         let session = AssistantSession(store: store, model: workerModel, makeTransport: makeTransport, credentials: credentials)
-        session.effort = fastWorkers ? FastWorkerModel.workerEffort(from: effort) : effort
+        session.effort = fastWorkers ? FastWorkerModel.workerEffort(from: effort, for: workerModel, defaults: defaults) : effort
         session.fast = fast
         session.defaults = defaults
         session.notesSelection = false

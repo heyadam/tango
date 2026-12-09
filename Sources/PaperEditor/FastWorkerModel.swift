@@ -4,15 +4,27 @@ import PaperEngine
 /// Chooses lighter worker models and thinking levels when Multi-Agent `fastWorkers` is on,
 /// and formats fast-mode notices and provider capabilities.
 enum FastWorkerModel {
-    private static let openAIPreferred = ["gpt-6-luna", "gpt-5.4-mini", "gpt-5-mini", "gpt-4.1-mini", "o4-mini"]
+    private static let openAIPreferred = ["gpt-6-luna", "gpt-5.4-mini", "gpt-5-mini", "o4-mini", "gpt-4.1-mini"]
     private static let geminiPreferred = ["gemini-4-hydrogen", "claude-sonnet-5-5", "gemini-3.8-flash", "gemini-3.1-flash-lite"]
     private static let claudeOnAntigravityPreferred = ["claude-sonnet-5-5", "gemini-4-hydrogen", "gemini-3.8-flash", "gemini-3.1-flash-lite"]
     private static let geminiAPIPreferred = ["gemini-3.8-flash", "gemini-3.1-flash-lite"]
 
     /// Thinking level for a Multi-Agent worker when `fastWorkers` is on: caps `Auto` (`standard`)
-    /// and `high`/`xhigh`/`max` at `.medium`, while preserving `.low` and `.medium`.
-    static func workerEffort(from effort: AssistantSession.Effort) -> AssistantSession.Effort {
-        [.standard, .high, .xhigh, .max].contains(effort) ? .medium : effort
+    /// and `high`/`xhigh`/`max` at `.medium`, while avoiding forcing `reasoning.effort` on
+    /// non-reasoning OpenAI `gpt-4*`, local, or unannotated OpenRouter models.
+    static func workerEffort(
+        from effort: AssistantSession.Effort,
+        for model: AssistantSession.Model,
+        defaults: UserDefaults = .standard
+    ) -> AssistantSession.Effort {
+        let lower = model.rawValue.lowercased()
+        if model.provider == .openAI, lower.hasPrefix("gpt-4") { return .standard }
+        if model.provider == .local { return effort }
+        if model.provider == .openRouter, effort == .standard,
+           AssistantSettings.openRouterModel(model.rawValue, defaults)?.reasoning != true {
+            return .standard
+        }
+        return [.standard, .high, .xhigh, .max].contains(effort) ? .medium : effort
     }
 
     /// Lighter sibling model for a Multi-Agent worker when `fastWorkers` is on, staying within
@@ -23,22 +35,43 @@ enum FastWorkerModel {
             return (model == .opus || model == .fable) ? .sonnet : model
         case .openAI:
             if isLighterOpenAI(model.rawValue) { return model }
+            if AssistantSettings.usesAccount(.openAI, defaults),
+               AssistantSettings.accountModels(.openAI, defaults).isEmpty {
+                return model
+            }
             let available = AssistantSession.Model.models(for: .openAI, defaults: defaults).map(\.rawValue)
-            let picked = openAIPreferred.first { available.contains($0) }
+            let picked = pickPreferred(openAIPreferred, in: available)
                 ?? available.first { isLighterOpenAI($0) }
             return picked.map { AssistantSession.Model(.openAI, $0) } ?? model
         case .gemini:
             if isLighterGemini(model.rawValue) { return model }
+            if AssistantSettings.usesAccount(.gemini, defaults),
+               AssistantSettings.accountModels(.gemini, defaults).isEmpty {
+                return model
+            }
             let available = AssistantSession.Model.models(for: .gemini, defaults: defaults).map(\.rawValue)
             let preferred = AssistantSettings.usesAccount(.gemini, defaults)
-                ? (model.rawValue.lowercased().hasPrefix("claude-opus") ? claudeOnAntigravityPreferred : geminiPreferred)
+                ? (model.rawValue.lowercased().hasPrefix("claude-") ? claudeOnAntigravityPreferred : geminiPreferred)
                 : geminiAPIPreferred
-            let picked = preferred.first { available.contains($0) }
+            let picked = pickPreferred(preferred, in: available)
                 ?? available.first { isLighterGemini($0) }
             return picked.map { AssistantSession.Model(.gemini, $0) } ?? model
         case .openRouter, .local:
             return model
         }
+    }
+
+    private static func pickPreferred(_ preferred: [String], in available: [String]) -> String? {
+        for pref in preferred {
+            if let exact = available.first(where: { $0.lowercased() == pref }) { return exact }
+            if let suffixed = available.first(where: {
+                let lower = $0.lowercased()
+                return lower.hasPrefix(pref + "-") && !lower.hasPrefix(pref + "-lite")
+            }) {
+                return suffixed
+            }
+        }
+        return nil
     }
 
     /// Thinking levels accepted by OpenAI flagship API models (`gpt-6*`, `gpt-5.4*`).
