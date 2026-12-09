@@ -112,7 +112,8 @@ public enum AssistantProvider: String, CaseIterable, Identifiable, Sendable {
         var config = ChatTransport.Config(
             name: model.provider == .local ? "The local model" : model.provider.name, base: base, key: key,
             model: modelID, sendsPictures: seesPictures, sendsEffort: model.provider != .local,
-            sendsFast: model.provider == .openAI || model.provider == .claude, dialect: model.provider.dialect
+            sendsFast: model.provider == .openAI || model.provider == .claude, dialect: model.provider.dialect,
+            sendsUsage: model.provider != .local
         )
         if model.provider == .openRouter { config.follow(AssistantSettings.openRouterModel(model.rawValue)) }
         return ChatTransport(config)
@@ -175,7 +176,8 @@ public enum AssistantProvider: String, CaseIterable, Identifiable, Sendable {
                 name: provider == .local ? "The local model" : provider.name,
                 base: base ?? URL(string: "http://localhost")!, key: keyFor(), model: model.rawValue,
                 sendsPictures: provider != .local || AssistantSettings.localSeesPictures(defaults),
-                sendsEffort: provider != .local, sendsFast: provider == .openAI, dialect: provider.dialect
+                sendsEffort: provider != .local, sendsFast: provider == .openAI, dialect: provider.dialect,
+                sendsUsage: provider != .local
             )
             if provider == .openRouter { config.follow(AssistantSettings.openRouterModel(model.rawValue, defaults)) }
             let transport = ChatTransport(config, problem: problem)
@@ -228,6 +230,8 @@ enum AssistantSettings {
     static let openRouterModelsKey = "assistantOpenRouterModels"
     /// The model the last chat was given, as `Model.id`.
     static let modelKey = "assistantModel"
+    /// Up to three recently chosen models, newline-separated `Model.id`s, newest first.
+    static let recentModelsKey = "assistantRecentModels"
     /// Whether answers are asked for fast, and whether the assistant may hand work to
     /// agents of its own. Both cost more, and both are remembered.
     static let fastKey = "assistantFast"
@@ -402,6 +406,27 @@ enum AssistantSettings {
 
     static func remember(_ model: AssistantSession.Model, in defaults: UserDefaults = .standard) {
         defaults.set(model.id, forKey: modelKey)
+        recordRecent(model, in: defaults)
+    }
+
+    static func recentModels(in lines: String) -> [AssistantSession.Model] {
+        models(in: lines).compactMap(AssistantSession.Model.init(stored:))
+    }
+
+    static func recentModels(_ defaults: UserDefaults = .standard) -> [AssistantSession.Model] {
+        recentModels(in: defaults.string(forKey: recentModelsKey) ?? "")
+    }
+
+    static func recordRecent(_ model: AssistantSession.Model, in defaults: UserDefaults = .standard, limit: Int = 3) {
+        var list = recentModels(defaults).filter { $0 != model }
+        list.insert(model, at: 0)
+        if list.count > limit { list = Array(list.prefix(limit)) }
+        defaults.set(list.map(\.id).joined(separator: "\n"), forKey: recentModelsKey)
+    }
+
+    /// Whether a provider exposes a Fast Mode tier here (Claude and OpenAI).
+    static func supportsFast(_ provider: AssistantProvider) -> Bool {
+        provider == .claude || provider == .openAI
     }
 }
 

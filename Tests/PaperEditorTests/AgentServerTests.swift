@@ -171,9 +171,10 @@ import PaperModel
         #expect(store.showsTools)
         answer = try call(server, "set_window", ["mode": 1])
         #expect(answer.isError)
-        answer = try call(server, "set_window", ["placement": "floating"])
+        answer = try call(server, "set_window", ["placement": "floating", "mode": "agents"])
         #expect(answer.isError)
         #expect(answer.text.contains("placement"))
+        #expect(store.viewMode == .design)
         #expect(store.viewerPlacement == .docked)
 
         // A variation has no window: it is refused, and the front document is left alone.
@@ -408,5 +409,117 @@ import PaperModel
         let run = try call(server, "interact_prototype", ["screen": "Detail", "steps": [["do": "tap", "at": ["x": 60, "y": 520]], ["do": "wait", "seconds": 1]]])
         #expect(!run.isError && run.images == 1)
         #expect(try call(server, "view_prototype", ["screen": "Card"]).isError)
+    }
+
+    @Test func addFlowNotesSourceOnNavigateWithoutOverwritingTap() throws {
+        let store = DocumentStore()
+        let server = server(("Flows", store))
+        let batch: [[String: Any]] = [
+            ["op": "add_view", "kind": "screen", "name": "Feed", "ref": "feed"],
+            ["op": "add_view", "kind": "view", "name": "Card", "ref": "card", "parent": "feed"],
+            ["op": "add_view", "kind": "screen", "name": "Detail", "ref": "detail"],
+            ["op": "add_view", "kind": "view", "name": "Close", "ref": "close", "parent": "detail"],
+            ["op": "add_patch", "kind": "tap", "view": "card", "ref": "cardTap", "source": "Feed.swift:18 onTapGesture"],
+            ["op": "add_flow", "from": "card", "to": "detail", "style": "Push", "source": "Feed.swift:24 NavigationLink"],
+            ["op": "add_flow", "from": "close", "back": true, "source": "Detail.swift:12 dismiss"],
+        ]
+        let edit = try call(server, "edit_document", ["operations": batch])
+        #expect(!edit.isError && !edit.text.contains("\"error\""), "\(edit.text)")
+
+        let cardID = try #require(store.document.screen.flattened.first { $0.name == "Card" }?.id)
+        let closeID = try #require(store.document.screen.flattened.first { $0.name == "Close" }?.id)
+        let tapsOnCard = store.document.graph.nodes.filter { $0.kind == PatchKind.tap && $0.layerID == cardID }
+        #expect(tapsOnCard.count == 1)
+        #expect(tapsOnCard.first?.source == "Feed.swift:18 onTapGesture")
+        let tapOnClose = try #require(store.document.graph.nodes.first { $0.kind == PatchKind.tap && $0.layerID == closeID })
+        #expect(tapOnClose.source == nil)
+
+        let navigate = try #require(store.document.graph.nodes.first { $0.kind == PatchKind.navigate })
+        #expect(navigate.source == "Feed.swift:24 NavigationLink")
+        let navigateBack = try #require(store.document.graph.nodes.first { $0.kind == PatchKind.navigateBack })
+        #expect(navigateBack.source == "Detail.swift:12 dismiss")
+    }
+
+    @Test func toolsRefuseUnknownArgumentsAndBadReferenceRequests() throws {
+        let store = DocumentStore()
+        let openServer = server(("Sketch", store))
+
+        let misspelled = try call(server(), "get_reference", ["topic": "sketch"])
+        #expect(misspelled.isError && misspelled.text.contains("topic") && misspelled.text.contains("topics"))
+
+        let scalarTopics = try call(server(), "get_reference", ["topics": "sketch"])
+        #expect(scalarTopics.isError && scalarTopics.text.contains("\"topics\""))
+
+        let mixedTopics = try call(server(), "get_reference", ["topics": ["sketch", "nope"]])
+        #expect(mixedTopics.isError && mixedTopics.text.contains("nope") && mixedTopics.text.contains("sketch"))
+
+        let allWithUnknown = try call(server(), "get_reference", ["topics": ["all", "nope"]])
+        #expect(allWithUnknown.isError && allWithUnknown.text.contains("nope"))
+
+        let sketchRef = try call(server(), "get_reference", ["topics": ["sketch"]])
+        #expect(!sketchRef.isError && sketchRef.text.contains("CSS"))
+        #expect(try call(server(), "get_reference", ["document": "Sketch"]).isError)
+        #expect(try call(openServer, "get_reference", ["document": "Nope"]).isError)
+        #expect(try call(openServer, "get_reference", ["document": 42]).isError)
+        #expect(!(try call(openServer, "get_reference", ["document": "Sketch", "topics": ["sketch"]])).isError)
+
+        let badChanges = try call(openServer, "get_changes", ["images": true])
+        #expect(badChanges.isError && badChanges.text.contains("images") && badChanges.text.contains("pictures"))
+
+        let badBaseline = try call(openServer, "mark_baseline", ["file": "Foo.swift"])
+        #expect(badBaseline.isError && badBaseline.text.contains("file") && badBaseline.text.contains("source"))
+
+        let badList = try call(openServer, "list_documents", ["front": true])
+        #expect(badList.isError && badList.text.contains("no arguments"))
+
+        let badUndo = try call(openServer, "undo", ["steps": 2])
+        #expect(badUndo.isError && badUndo.text.contains("steps"))
+    }
+
+    @Test func variationTargetingWorksAcrossBaselineChangesUndoAndRedo() throws {
+        let store = DocumentStore()
+        let openServer = server(("Sketch", store))
+        let created = try call(openServer, "create_variation", ["title": "Var"])
+        let createdJSON = try #require(JSONSerialization.jsonObject(with: Data(created.text.utf8)) as? [String: Any])
+        let varID = try #require(createdJSON["variation"] as? String)
+        let undo = UndoManager()
+        undo.groupsByEvent = false
+        let variation = try openServer.variations.find(varID).store
+        variation.undoManager = undo
+
+        undo.beginUndoGrouping()
+        let baselined = try call(openServer, "mark_baseline", ["variation": varID, "source": "Card.swift"])
+        undo.endUndoGrouping()
+        #expect(!baselined.isError)
+        undo.beginUndoGrouping()
+        let edited = try call(openServer, "edit_document", [
+            "variation": varID,
+            "operations": [["op": "add_view", "kind": "view", "name": "Chip"]],
+        ])
+        undo.endUndoGrouping()
+        #expect(!edited.isError)
+
+        let changes = try call(openServer, "get_changes", ["variation": varID])
+        #expect(!changes.isError && changes.text.contains("Chip"))
+        #expect(!(try call(openServer, "undo", ["variation": varID])).isError)
+        #expect(!variation.document.screen.children.contains { $0.name == "Chip" })
+        #expect(!(try call(openServer, "redo", ["variation": varID])).isError)
+        #expect(variation.document.screen.children.contains { $0.name == "Chip" })
+        #expect(store.document.screen.children.isEmpty)
+    }
+
+    @Test func mcpToolsListDeclaresStrictAdditionalPropertiesAndVariationSupport() throws {
+        let tools = try #require((try ask(server(), "tools/list")["result"] as? [String: Any])?["tools"] as? [[String: Any]])
+        let withVariation: Set<String> = [
+            "get_document", "edit_document", "view_prototype", "interact_prototype",
+            "apply_variation", "undo", "redo", "mark_baseline", "get_changes", "compare_prototype",
+        ]
+        for tool in tools {
+            let name = try #require(tool["name"] as? String)
+            let schema = try #require(tool["inputSchema"] as? [String: Any])
+            let props = try #require(schema["properties"] as? [String: Any])
+            #expect(schema["additionalProperties"] as? Bool == false, "\(name)")
+            #expect((props["variation"] != nil) == withVariation.contains(name), "\(name)")
+        }
     }
 }

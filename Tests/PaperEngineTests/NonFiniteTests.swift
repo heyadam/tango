@@ -68,6 +68,18 @@ import PaperModel
         }
     }
 
+    @Test func controlRangesKeepLargeValuesWhenRoundingWouldOverflow() {
+        let limit = Double.greatestFiniteMagnitude
+        for value in [limit, -limit] {
+            let range = ControlRange.suggest(port: "width", value: value)
+            #expect(range.min == min(value, 0) && range.max == max(value, 0))
+            #expect(range.step.isFinite && range.step > 1)
+        }
+        #expect(ControlRange(min: .nan, max: 10, step: 1).fit(3.2) == 3)
+        #expect(ControlRange(min: -.infinity, max: .infinity, step: 1).fit(limit / 2) == limit / 2)
+        #expect(ControlRange(min: 0, max: limit, step: 1).fit(1e305) == 1e305)
+    }
+
     @Test func transitionAndLerpStayFinite() throws {
         for edge in Self.edges {
             let cases: [(Value, Value, Double)] = [
@@ -221,5 +233,26 @@ import PaperModel
         arena.advance(time: 2, dt: .nan)
         let later = arena.touch(0)
         #expect(later.map { $0.velocity.x.isFinite && $0.velocity.y.isFinite } ?? false, "\(String(describing: later?.velocity))")
+    }
+
+    @Test func farTouchesKeepTheirPositionTranslationAndVelocity() throws {
+        let hit = GestureArena.Hit(layer: LayerID(), instance: 0)
+        let limit = Double.greatestFiniteMagnitude
+        let start = Point2(x: -limit, y: 0), finish = Point2(x: limit, y: 0)
+        let pan = GestureArena.Kind.pan(direction: .horizontal, minFingers: 2, maxFingers: 2)
+        for kind in [pan, .touch, .scroll(horizontal: true, moving: false)] {
+            var arena = GestureArena()
+            let fingers = kind == pan ? 2 : 1
+            for id in 0..<fingers {
+                arena.begin(id: id, at: start, time: 0, candidates: [.init(owner: 1, hit: hit, kind: kind)])
+            }
+            for id in 0..<fingers { arena.move(id: id, to: finish) }
+            arena.advance(time: 0.01, dt: 0.01)
+            let reading = try #require(arena.reading(owner: 1, hit: hit))
+            #expect(reading.isActive && reading.position == finish && reading.translation == finish)
+            if kind == pan { #expect(reading.velocity == finish) }
+            _ = arena.end(id: 0, at: finish, time: 0.02)
+            #expect(arena.reading(owner: 1, hit: hit)?.translation == finish)
+        }
     }
 }

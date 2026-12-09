@@ -15,6 +15,8 @@ public nonisolated enum PrototypeNetwork {
         "host", "content-length", "connection", "cookie", "cookie2", "origin", "transfer-encoding",
         "upgrade", "te", "trailer", "keep-alive", "expect", "proxy-authorization", "proxy-connection", "user-agent",
     ]
+    private static let methods: Set<String> = ["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"]
+    private static let headerNameCharacters = CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789!#$%&'*+.^_`|~-")
 
     /// Only http and https addresses with a host are allowed, blocking `file://`, `data://`,
     /// and similar local schemes both initially and on redirects.
@@ -27,28 +29,31 @@ public nonisolated enum PrototypeNetwork {
         return true
     }
 
-    /// What a Network Request patch's request becomes. Headers that belong to the connection
-    /// are dropped, a body goes with every method but GET, and a request to this device
+    /// What a Network Request patch's request becomes. Invalid and connection-owned headers
+    /// are dropped, a body goes with methods other than GET and HEAD, and a request to this device
     /// carries `Origin: null`, which the app's agent port refuses: a document must not drive
     /// the app.
     /// `userAgent` is the host's own, set after the headers the request asks for, so only a
     /// host (never a prototype or a script) names the app to a service whose terms ask it to.
     public static func urlRequest(for request: NetworkRequest, url: URL, userAgent: String? = nil) -> URLRequest {
         var outgoing = URLRequest(url: url, timeoutInterval: 20)
-        outgoing.httpMethod = request.method
+        let normalized = request.method.trimmingCharacters(in: .whitespaces).uppercased()
+        let method = methods.contains(normalized) ? normalized : "GET"
+        outgoing.httpMethod = method
         outgoing.httpShouldHandleCookies = false
         outgoing.cachePolicy = .reloadIgnoringLocalAndRemoteCacheData
         var hasContentType = false
         for (name, value) in request.headers {
+            guard !name.isEmpty, name.unicodeScalars.allSatisfy(headerNameCharacters.contains) else { continue }
             let lowered = name.lowercased()
             guard !forbiddenHeaders.contains(lowered), !lowered.hasPrefix("proxy-"), !lowered.hasPrefix("sec-") else { continue }
             // A line break would start a header of its own.
-            guard !(name + value).unicodeScalars.contains(where: { $0.properties.generalCategory == .control }) else { continue }
+            guard !value.unicodeScalars.contains(where: { $0.properties.generalCategory == .control }) else { continue }
             if lowered == "content-type" { hasContentType = true }
             outgoing.setValue(value, forHTTPHeaderField: name)
         }
         if let userAgent { outgoing.setValue(userAgent, forHTTPHeaderField: "User-Agent") }
-        if request.method != "GET", !request.body.isEmpty {
+        if method != "GET", method != "HEAD", !request.body.isEmpty {
             outgoing.httpBody = Data(request.body.utf8)
             if !hasContentType { outgoing.setValue("application/json", forHTTPHeaderField: "Content-Type") }
         }

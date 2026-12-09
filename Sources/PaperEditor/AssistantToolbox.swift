@@ -1188,7 +1188,7 @@ public struct AssistantToolbox {
 
         switch name {
         case "add_flow":
-            let source = try layerID(operation["from"], batch)
+            let from = try layerID(operation["from"], batch)
             let style: Navigation.Style
             if let named = operation["style"] as? String {
                 guard let known = Navigation.Style.named(named) else {
@@ -1204,8 +1204,9 @@ public struct AssistantToolbox {
             if let target, !store.isScreen(target) {
                 throw Problem("\"to\" must be a screen. Add screens with add_view kind screen.")
             }
-            if goesBack, store.screen(holding: source) == nil { throw Problem("Only a view on a screen can go back.") }
-            guard let node = store.makeFlow(from: source, to: target, style: style) else {
+            if goesBack, store.screen(holding: from) == nil { throw Problem("Only a view on a screen can go back.") }
+            let source = (operation["source"] as? String).flatMap { $0.isEmpty ? nil : $0 }
+            guard let node = store.makeFlow(from: from, to: target, style: style, source: source) else {
                 throw Problem("A flow starts at a view on one screen and shows another screen.")
             }
             made(node: node)

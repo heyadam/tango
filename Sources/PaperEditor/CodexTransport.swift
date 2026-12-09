@@ -524,9 +524,17 @@ public final class CodexTransport: AssistantTransport {
                 cancelRetryWatchdog()
                 if let detail { lastError = detail }
             }
+        case "thread/tokenUsage/updated":
+            emitTokenUsage(params)
         case "turn/completed":
             completed(params["turn"] as? [String: Any] ?? [:])
         default: break
+        }
+    }
+
+    private func emitTokenUsage(_ params: [String: Any]) {
+        if let payload = CodexConfinement.tokenUsagePayload(params, fallbackLimit: model.flatMap { models[$0]?.contextWindow }) {
+            emit(payload)
         }
     }
 
@@ -609,6 +617,9 @@ public final class CodexTransport: AssistantTransport {
             let message = CodexConfinement.errorMessage(finished["error"] as? [String: Any], rateLimitReset: rateLimitReset)
                 ?? lastError ?? "Codex could not answer."
             emit(["type": "error", "message": message])
+        }
+        if let usage = finished["usage"] as? [String: Any] {
+            emitTokenUsage(usage)
         }
         emit(["type": "done"])
         let next = afterTurn

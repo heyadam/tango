@@ -94,6 +94,16 @@ public final class AssistantSession: Identifiable {
             default: rawValue.capitalized
             }
         }
+
+        /// Compact label for the composer trigger pill and popover segmented strip.
+        public var shortTitle: String {
+            switch self {
+            case .standard: "Auto"
+            case .medium: "Med"
+            case .xhigh: "XHigh"
+            default: rawValue.capitalized
+            }
+        }
     }
 
     public let id = UUID()
@@ -217,6 +227,13 @@ public final class AssistantSession: Identifiable {
     public private(set) var attaching = 0
     /// Something the composer should say, such as a file that could not be read.
     public var composerNotice: String?
+    /// Current context window occupancy for this conversation, reported by the transport or
+    /// estimated after a turn when a provider/local server omits token usage.
+    public private(set) var contextUsage: ContextUsage?
+    /// Whether the designer dismissed the high-context warning banner for this chat.
+    public var dismissedContextWarning = false
+    /// Character length of the system prompt sent when this chat connected, for fallback estimation.
+    @ObservationIgnored private var connectedSystemPromptLength = 0
     /// The model the next conversation uses. Changing it starts a new conversation.
     public var model: Model = .standard {
         didSet { if model != oldValue, !followingSettings { newChat() } }
@@ -1157,6 +1174,9 @@ public final class AssistantSession: Identifiable {
         status = ""
         answeringModel = nil
         fastState = nil
+        contextUsage = nil
+        dismissedContextWarning = false
+        connectedSystemPromptLength = 0
         turnBefore = nil
         turnSteps = 0
         lastAssistantDocument = nil
@@ -1280,6 +1300,7 @@ public final class AssistantSession: Identifiable {
         }
         let leads = agents
         let prompt = systemPrompt(agents: leads)
+        connectedSystemPromptLength = prompt.count
         let model = self.model.rawValue
         let task = Task { [weak self] in
             do {
@@ -1448,6 +1469,17 @@ public final class AssistantSession: Identifiable {
             answeringModel = (message["model"] as? String).map(Model.name(of:))
         case "fast":
             fastState = FastState(isOn: message["state"] as? String == "on", reason: message["reason"] as? String)
+        case "usage":
+            let openRouter = AssistantSettings.openRouterModels(defaults)
+            if let parsed = AssistantContextWindow.parse(
+                message,
+                model: model,
+                answeringModel: answeringModel,
+                previousLimit: contextUsage?.limit,
+                openRouterModels: openRouter
+            ) {
+                contextUsage = parsed
+            }
         case "error":
             report(message["message"] as? String ?? "Something went wrong.")
         case "done":
@@ -1456,6 +1488,20 @@ public final class AssistantSession: Identifiable {
             isWorking = false
             finishedAnswers += 1
             status = ""
+            // When the transport did not report exact token usage (for example a local server),
+            // compute a clearly labeled fallback estimate so the context ring remains informative.
+            if contextUsage == nil || contextUsage?.isEstimated == true {
+                let estimated = AssistantContextWindow.estimate(
+                    systemPromptLength: connectedSystemPromptLength,
+                    entries: entries
+                )
+                let limit = AssistantContextWindow.limit(
+                    for: model,
+                    answeringModel: answeringModel,
+                    openRouterModels: AssistantSettings.openRouterModels(defaults)
+                )
+                contextUsage = ContextUsage(used: estimated, limit: limit, isEstimated: true)
+            }
             if let before = turnBefore, before != store.fullDocument {
                 let summary = editSummary(from: before)
                 entries.append(Entry(

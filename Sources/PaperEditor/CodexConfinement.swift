@@ -112,19 +112,23 @@ enum CodexConfinement {
         let defaultEffort: String?
         let fastTier: String?
         let inputModalities: Set<String>?
+        let contextWindow: Int?
     }
 
     /// Keeps the models the account can use, for the menu, and what each takes.
     static func modelEntry(_ model: [String: Any]) -> ModelEntry? {
         guard let id = model["id"] as? String ?? model["model"] as? String else { return nil }
         let efforts = (model["supportedReasoningEfforts"] as? [[String: Any]] ?? []).compactMap { $0["reasoningEffort"] as? String }
+        let cw = AssistantContextWindow.nonNegativeInt(model["contextWindow"])
+            ?? AssistantContextWindow.nonNegativeInt(model["maxContextTokens"])
         return ModelEntry(
             id: id,
             hidden: model["hidden"] as? Bool ?? false,
             efforts: efforts,
             defaultEffort: model["defaultReasoningEffort"] as? String,
             fastTier: fastTier(of: model),
-            inputModalities: (model["inputModalities"] as? [String]).map(Set.init)
+            inputModalities: (model["inputModalities"] as? [String]).map(Set.init),
+            contextWindow: (cw ?? 0) > 0 ? cw : nil
         )
     }
 
@@ -298,6 +302,39 @@ enum CodexConfinement {
         if ((info as? [String: Any])?["httpConnectionFailed"] as? [String: Any])?["httpStatusCode"] as? Int == 429 { return true }
         let lower = text.lowercased()
         return ["usage limit", "rate limit", "too many requests", "quota exceeded"].contains { lower.contains($0) }
+    }
+
+    /// Formats a Codex `thread/tokenUsage/updated` or turn `usage` payload for the context ring.
+    static func tokenUsagePayload(_ params: [String: Any], fallbackLimit: Int?) -> [String: Any]? {
+        let info = params["tokenUsage"] as? [String: Any] ?? params
+        let latest: [String: Any]
+        if let last = info["last"] as? [String: Any] ?? info["last_token_usage"] as? [String: Any] {
+            latest = last
+        } else if info["total"] != nil || info["total_token_usage"] != nil {
+            // Never fall back to a cumulative thread total; it overstates context occupancy.
+            return nil
+        } else {
+            latest = info
+        }
+        let input = AssistantContextWindow.nonNegativeInt(latest["inputTokens"])
+            ?? AssistantContextWindow.nonNegativeInt(latest["input_tokens"])
+        let output = AssistantContextWindow.nonNegativeInt(latest["outputTokens"])
+            ?? AssistantContextWindow.nonNegativeInt(latest["output_tokens"])
+        let cached = AssistantContextWindow.nonNegativeInt(latest["cachedInputTokens"])
+            ?? AssistantContextWindow.nonNegativeInt(latest["cached_input_tokens"])
+        let total = AssistantContextWindow.nonNegativeInt(latest["totalTokens"])
+            ?? AssistantContextWindow.nonNegativeInt(latest["total_tokens"])
+        let used = total ?? ((input != nil || output != nil) ? (input ?? 0) + (output ?? 0) : nil)
+        guard let used, used > 0 else { return nil }
+        var payload: [String: Any] = ["type": "usage", "used": used]
+        if let input { payload["input"] = input }
+        if let output { payload["output"] = output }
+        if let cached, cached > 0 { payload["cached"] = cached }
+        let limit = AssistantContextWindow.nonNegativeInt(info["modelContextWindow"])
+            ?? AssistantContextWindow.nonNegativeInt(info["model_context_window"])
+            ?? fallbackLimit
+        if let limit, limit > 0 { payload["limit"] = limit }
+        return payload
     }
 
     /// What Codex wrote to standard error, without its colours.
