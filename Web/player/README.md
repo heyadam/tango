@@ -163,7 +163,7 @@ and the share of pixels more than 32 off, and writes `<id>-web.png` and `<id>-di
 ## Providers
 
 `new Renderer(canvas, providers)` / `new PlayerHost(element, engine, { providers })`:
-`image(name)`, `video(name)` (an element the renderer drives), `icons(name, weight)` (Lucide
+`image(name)`, `video(name, key)` (an element the renderer drives, one for each view instance), `icons(name, weight)` (Lucide
 from the shipped catalog with `lucideProvider`), `substituteSymbol(sfName)` (SF Symbols drawn
 with another set), `shader(metalSource)` (a translation per `../SHADERS.md`), `scene` (scene views in 3D:
 `sceneProvider(bundle.scenes, { onReady })` from `src/scene/`, per `../SCENES.md`), `sceneStill(key)`.
