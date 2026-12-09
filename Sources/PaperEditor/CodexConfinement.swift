@@ -4,8 +4,8 @@ import Foundation
 enum CodexConfinement {
     nonisolated static let listTimeout: TimeInterval = 15
 
-    /// Codex's built-in tools and background automation, turned off for `codex-cli 0.174.0`.
-    /// Removed keys like `skill_search` are omitted so `0.174.0` emits no deprecation warning.
+    /// Codex's built-in tools and background automation, requested off for `codex-cli 0.174.0`
+    /// (`unified_exec` and `daemon_updates` ignore the override; `skill_search` is removed).
     static let featuresOff = [
         "shell_tool", "unified_exec", "unified_exec_tty", "view_image", "image_generation",
         "apps", "plugins", "remote_plugin", "plugin_sharing", "skill_mcp_dependency_install",

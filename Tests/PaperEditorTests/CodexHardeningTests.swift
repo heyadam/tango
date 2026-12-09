@@ -62,7 +62,7 @@ import Testing
         #expect(setup.types.filter { $0 == "done" }.count == 2)
     }
 
-    @Test func serviceTierIsOmittedWhenFastIsOffAndResetOnceAfterFastIsTurnedOff() async throws {
+    @Test func serviceTierIsOmittedWhenFastIsOffAndResetOnceAfterFast() async throws {
         let setup = CodexTransportTests.Setup()
         try await setup.opened(["type": "start", "systemPrompt": "S", "model": "gpt-a"])
         let line = setup.line
@@ -81,23 +81,21 @@ import Testing
         line.say("turn/completed", ["threadId": "t1", "turn": ["id": "u1", "status": "completed", "items": [] as [Any]]])
 
         // Failed initial Fast-on start does not mark usedFastTier, so Fast-off omits serviceTier.
-        do {
-            let line2 = CodexTransportTests.FakeLine()
-            line2.held.insert("turn/start")
-            let s2 = CodexTransportTests.Setup(line2)
-            try await s2.opened(["type": "start", "systemPrompt": "S", "fast": false])
-            s2.transport.send(["type": "fast", "on": true])
-            s2.transport.send(["type": "user", "text": "Fail fast"])
-            await eventually(within: 10) { line2.requests("turn/start").count == 1 }
-            let failFirst = try #require(line2.requests("turn/start").last)
-            line2.onLine?(["id": failFirst["id"]!, "error": ["code": -32000, "message": "failed fast"]])
-            await eventually(within: 10) { s2.messages.contains { $0["type"] as? String == "done" } }
-            line2.held.remove("turn/start")
-            s2.transport.send(["type": "fast", "on": false])
-            s2.transport.send(["type": "user", "text": "Plain follow-up"])
-            await eventually(within: 10) { line2.requests("turn/start").count == 2 }
-            #expect(line2.params("turn/start")["serviceTier"] == nil)
-        }
+        let line2 = CodexTransportTests.FakeLine()
+        line2.held.insert("turn/start")
+        let s2 = CodexTransportTests.Setup(line2)
+        try await s2.opened(["type": "start", "systemPrompt": "S", "fast": false])
+        s2.transport.send(["type": "fast", "on": true])
+        s2.transport.send(["type": "user", "text": "Fail fast"])
+        await eventually(within: 10) { line2.requests("turn/start").count == 1 }
+        let failFirst = try #require(line2.requests("turn/start").last)
+        line2.onLine?(["id": failFirst["id"]!, "error": ["code": -32000, "message": "failed fast"]])
+        await eventually(within: 10) { s2.messages.contains { $0["type"] as? String == "done" } }
+        line2.held.remove("turn/start")
+        s2.transport.send(["type": "fast", "on": false])
+        s2.transport.send(["type": "user", "text": "Plain follow-up"])
+        await eventually(within: 10) { line2.requests("turn/start").count == 2 }
+        #expect(line2.params("turn/start")["serviceTier"] == nil)
 
         // Turning Fast back off resets the thread with "default" once, then omits it again.
         setup.transport.send(["type": "fast", "on": false])
@@ -109,106 +107,96 @@ import Testing
         setup.transport.send(["type": "user", "text": "Turn 4"])
         await eventually(within: 10) { line.requests("turn/start").count == 4 }
         #expect(line.params("turn/start")["serviceTier"] == nil)
-        line.say("turn/completed", ["threadId": "t1", "turn": ["id": "u1", "status": "completed", "items": [] as [Any]]])
+    }
 
-        // If resetting Fast fails, usedFastTier stays dirty so the next Fast-off turn retries "default".
+    @Test func failedFastResetRetriesDefaultOnNextTurn() async throws {
+        let setup = CodexTransportTests.Setup()
+        try await setup.opened(["type": "start", "systemPrompt": "S", "model": "gpt-a"])
+        let line = setup.line
         setup.transport.send(["type": "fast", "on": true])
-        setup.transport.send(["type": "user", "text": "Turn 5"])
-        await eventually(within: 10) { line.requests("turn/start").count == 5 }
-        line.say("turn/started", ["threadId": "t1", "turn": ["id": "u1", "status": "inProgress", "items": [] as [Any]]])
+        await setup.turning("Turn 1 (fast)")
         line.say("turn/completed", ["threadId": "t1", "turn": ["id": "u1", "status": "completed", "items": [] as [Any]]])
 
         line.held.insert("turn/start")
         setup.transport.send(["type": "fast", "on": false])
-        setup.transport.send(["type": "user", "text": "Turn 6 (failed reset)"])
-        await eventually(within: 10) { line.requests("turn/start").count == 6 }
+        setup.transport.send(["type": "user", "text": "Turn 2 (failed reset)"])
+        await eventually(within: 10) { line.requests("turn/start").count == 2 }
         let failedReq = try #require(line.requests("turn/start").last)
         line.onLine?(["id": failedReq["id"]!, "error": ["code": -32000, "message": "temporary turn error"]])
         await eventually(within: 10) { setup.messages.contains { $0["type"] as? String == "error" } }
         #expect(line.params("turn/start")["serviceTier"] as? String == "default")
         line.held.remove("turn/start")
 
-        setup.transport.send(["type": "user", "text": "Turn 7 (retries default reset)"])
-        await eventually(within: 10) { line.requests("turn/start").count == 7 }
+        setup.transport.send(["type": "user", "text": "Turn 3 (retries default reset)"])
+        await eventually(within: 10) { line.requests("turn/start").count == 3 }
         #expect(line.params("turn/start")["serviceTier"] as? String == "default")
-        line.say("turn/started", ["threadId": "t1", "turn": ["id": "u1", "status": "inProgress", "items": [] as [Any]]])
+    }
 
-        // Rapid fast toggles submitted back-to-back before the first update resolves preserve each steer's setting.
-        line.held.insert("thread/settings/update")
-        setup.transport.send(["type": "fast", "on": true])
-        setup.transport.send(["type": "user", "text": "Steer on"])
-        setup.transport.send(["type": "fast", "on": false])
-        setup.transport.send(["type": "user", "text": "Steer off"])
-        await eventually(within: 10) { line.requests("thread/settings/update").count == 1 }
-        let upd1 = try #require(line.requests("thread/settings/update").first)
-        line.onLine?(["id": upd1["id"]!, "result": [:]])
-        await eventually(within: 10) { line.requests("thread/settings/update").count == 2 }
-        let tiers = line.requests("thread/settings/update").compactMap { ($0["params"] as? [String: Any])?["serviceTier"] as? String }
-        #expect(tiers == ["priority", "default"])
-        let upd2 = try #require(line.requests("thread/settings/update").last)
-        line.onLine?(["id": upd2["id"]!, "result": [:]])
-        await eventually(within: 10) { line.requests("turn/steer").count == 2 }
+    @Test func steerFallbackPreservesCapturedFastSettingOnTurnRotation() async throws {
+        let lineR = CodexTransportTests.FakeLine()
+        let sR = CodexTransportTests.Setup(lineR)
+        try await sR.opened(["type": "start", "systemPrompt": "S", "fast": false])
+        await sR.turning("T1")
+        lineR.held.insert("turn/steer")
+        sR.transport.send(["type": "fast", "on": true])
+        sR.transport.send(["type": "user", "text": "Rotate with Fast on"])
+        await eventually(within: 10) { lineR.requests("turn/steer").count == 1 }
+        let blockedSteer = try #require(lineR.requests("turn/steer").last)
+        sR.transport.send(["type": "fast", "on": false])
+        lineR.held.insert("turn/start")
+        lineR.say("turn/completed", ["threadId": "t1", "turn": ["id": "u1", "status": "completed", "items": [] as [Any]]])
+        lineR.onLine?(["id": blockedSteer["id"]!, "error": ["code": -32000, "message": "turn finished"]])
+        await eventually(within: 10) { lineR.requests("turn/start").count == 2 }
+        let rotated = lineR.params("turn/start")
+        #expect(rotated["serviceTier"] as? String == "priority")
+        #expect((rotated["input"] as? [[String: Any]])?.first?["text"] as? String == "Rotate with Fast on")
+        lineR.say("turn/started", ["threadId": "t1", "turn": ["id": "u2", "status": "inProgress", "items": [] as [Any]]])
 
-        // A late settings reply after turn rotation does not corrupt the next turn's tier.
-        line.held.insert("turn/start")
-        setup.transport.send(["type": "fast", "on": true])
-        setup.transport.send(["type": "user", "text": "Steer before end"])
-        await eventually(within: 10) { line.requests("thread/settings/update").count == 3 }
-        let staleUpd = try #require(line.requests("thread/settings/update").last)
-        line.say("turn/completed", ["threadId": "t1", "turn": ["id": "u1", "status": "completed", "items": [] as [Any]]])
-        setup.transport.send(["type": "fast", "on": false])
-        setup.transport.send(["type": "user", "text": "Fresh turn after stale settings"])
-        await eventually(within: 10) { line.requests("turn/start").count == 8 }
-        line.say("turn/started", ["threadId": "t1", "turn": ["id": "u3", "status": "inProgress", "items": [] as [Any]]])
-        line.onLine?(["id": staleUpd["id"]!, "result": [:]])
+        // Cover the afterTurn queue drain inside completed() when turn is .starting on steer failure.
+        sR.transport.send(["type": "fast", "on": false])
+        sR.transport.send(["type": "user", "text": "Rotate via afterTurn"])
+        await eventually(within: 10) { lineR.requests("turn/steer").count == 2 }
+        let blockedSteer2 = try #require(lineR.requests("turn/steer").last)
+        lineR.held.remove("turn/steer")
+        sR.transport.send(["type": "fast", "on": true])
+        lineR.say("turn/completed", ["threadId": "t1", "turn": ["id": "u2", "status": "completed", "items": [] as [Any]]])
+        sR.transport.send(["type": "user", "text": "Next turn u3"])
+        await eventually(within: 10) { lineR.requests("turn/start").count == 3 }
+        lineR.onLine?(["id": blockedSteer2["id"]!, "error": ["code": -32000, "message": "turn finished"]])
         await Task { @MainActor in }.value
-        setup.transport.send(["type": "user", "text": "Steer on fresh turn"])
-        await eventually(within: 10) { line.requests("turn/steer").count == 3 }
-        #expect(line.requests("thread/settings/update").count == 3)
+        await Task { @MainActor in }.value
+        lineR.held.remove("turn/start")
+        lineR.say("turn/started", ["threadId": "t1", "turn": ["id": "u3", "status": "inProgress", "items": [] as [Any]]])
+        lineR.say("turn/completed", ["threadId": "t1", "turn": ["id": "u3", "status": "completed", "items": [] as [Any]]])
+        await eventually(within: 10) { lineR.requests("turn/start").count == 4 }
+        let drained = lineR.params("turn/start")
+        #expect(drained["serviceTier"] as? String == "default")
+        #expect((drained["input"] as? [[String: Any]])?.first?["text"] as? String == "Rotate via afterTurn")
+        #expect(lineR.requests("thread/settings/update").isEmpty)
+    }
 
-        // A queued steer whose turn rotates after Fast is toggled off keeps its captured Fast setting.
-        do {
-            let lineR = CodexTransportTests.FakeLine()
-            let sR = CodexTransportTests.Setup(lineR)
-            try await sR.opened(["type": "start", "systemPrompt": "S", "fast": false])
-            await sR.turning("T1")
-            lineR.held.insert("thread/settings/update")
-            sR.transport.send(["type": "fast", "on": true])
-            sR.transport.send(["type": "user", "text": "Rotate with Fast on"])
-            await eventually(within: 10) { lineR.requests("thread/settings/update").count == 1 }
-            let blockedUpd = try #require(lineR.requests("thread/settings/update").last)
-            lineR.held.remove("thread/settings/update")
-            lineR.held.insert("turn/start")
-            sR.transport.send(["type": "fast", "on": false])
-            lineR.say("turn/completed", ["threadId": "t1", "turn": ["id": "u1", "status": "completed", "items": [] as [Any]]])
-            lineR.onLine?(["id": blockedUpd["id"]!, "result": [:]])
-            await eventually(within: 10) { lineR.requests("turn/start").count == 2 }
-            let rotated = lineR.params("turn/start")
-            #expect(rotated["serviceTier"] as? String == "priority")
-            #expect((rotated["input"] as? [[String: Any]])?.first?["text"] as? String == "Rotate with Fast on")
-            lineR.say("turn/started", ["threadId": "t1", "turn": ["id": "u2", "status": "inProgress", "items": [] as [Any]]])
+    @Test func stopDropsPendingQueuedSteers() async throws {
+        let setup = CodexTransportTests.Setup()
+        try await setup.opened(["type": "start", "systemPrompt": "S", "model": "gpt-a"])
+        let line = setup.line
+        line.held.insert("turn/steer")
+        await setup.turning("Turn 1")
+        setup.transport.send(["type": "fast", "on": true])
+        setup.transport.send(["type": "user", "text": "A"])
+        setup.transport.send(["type": "user", "text": "B"])
+        await eventually(within: 10) { line.requests("turn/steer").count == 1 }
+        let heldSteer = try #require(line.requests("turn/steer").first)
 
-            // Cover the afterTurn queue drain inside completed() when turn is .starting on reply.
-            lineR.held.insert("thread/settings/update")
-            sR.transport.send(["type": "fast", "on": false])
-            sR.transport.send(["type": "user", "text": "Rotate via afterTurn"])
-            await eventually(within: 10) { lineR.requests("thread/settings/update").count == 2 }
-            let blockedUpd2 = try #require(lineR.requests("thread/settings/update").last)
-            lineR.held.remove("thread/settings/update")
-            sR.transport.send(["type": "fast", "on": true])
-            lineR.say("turn/completed", ["threadId": "t1", "turn": ["id": "u2", "status": "completed", "items": [] as [Any]]])
-            sR.transport.send(["type": "user", "text": "Next turn u3"])
-            await eventually(within: 10) { lineR.requests("turn/start").count == 3 }
-            lineR.onLine?(["id": blockedUpd2["id"]!, "result": [:]])
-            await Task { @MainActor in }.value
-            await Task { @MainActor in }.value
-            lineR.say("turn/started", ["threadId": "t1", "turn": ["id": "u3", "status": "inProgress", "items": [] as [Any]]])
-            lineR.say("turn/completed", ["threadId": "t1", "turn": ["id": "u3", "status": "completed", "items": [] as [Any]]])
-            await eventually(within: 10) { lineR.requests("turn/start").count == 4 }
-            let drained = lineR.params("turn/start")
-            #expect(drained["serviceTier"] as? String == "default")
-            #expect((drained["input"] as? [[String: Any]])?.first?["text"] as? String == "Rotate via afterTurn")
-        }
+        setup.transport.send(["type": "interrupt"])
+        line.say("turn/completed", ["threadId": "t1", "turn": ["id": "u1", "status": "interrupted", "items": [] as [Any]]])
+        await eventually(within: 10) { setup.types.contains("done") }
+
+        line.held.remove("turn/steer")
+        line.onLine?(["id": heldSteer["id"]!, "error": ["code": -32000, "message": "interrupted"]])
+        await Task { @MainActor in }.value
+        await Task { @MainActor in }.value
+        #expect(line.requests("turn/start").count == 1)
+        #expect(line.requests("turn/steer").count == 1)
     }
 
     @Test func toolCallsRequireMatchingThreadAndActiveTurn() async throws {

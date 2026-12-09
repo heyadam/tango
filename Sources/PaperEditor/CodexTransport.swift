@@ -78,7 +78,7 @@ public final class CodexTransport: AssistantTransport {
     private var stoppedOnPurpose = false, closed = false, ready = false, gaveUp = false, openingThread = false
     private var beforeThread: [[String: Any]] = []
     private var model: String?, effort: String?, threadEffort: String?
-    private var fast = false, usedFastTier = false, threadFast = false
+    private var fast = false, usedFastTier = false
     private var models: [String: CodexConfinement.ModelEntry] = [:]
     private var rateLimitReset: Date?
 
@@ -91,6 +91,7 @@ public final class CodexTransport: AssistantTransport {
     private var contentReasoning: [(id: String, index: Int, text: String)] = []
     private var retryWatchdog: Task<Void, Never>?
     private var steerTask: Task<Void, Never>?
+    private var steerGeneration = 0
     private var pendingCalls: [(id: Any, params: [String: Any])] = []
     private var waitingCalls: [(call: String, request: Any)] = []
     private var pictureCount = 0
@@ -202,7 +203,7 @@ public final class CodexTransport: AssistantTransport {
                     throw AssistantSetupError(message: "Codex did not start a conversation.")
                 }
                 threadID = id; threadEffort = answer["reasoningEffort"] as? String
-                if params["serviceTier"] != nil { threadFast = true; usedFastTier = true }
+                if params["serviceTier"] != nil { usedFastTier = true }
                 if let named = answer["model"] as? String ?? (answer["thread"] as? [String: Any])?["model"] as? String {
                     model = named; emit(["type": "model", "model": named])
                 }
@@ -287,7 +288,6 @@ public final class CodexTransport: AssistantTransport {
 
     private func began(_ id: String, expectedAttempt: UUID? = nil) {
         guard case .starting(let current, let sendsFast, let resetsFast) = turn, expectedAttempt == nil || current == expectedAttempt else { return }
-        threadFast = sendsFast
         if sendsFast { usedFastTier = true } else if resetsFast { usedFastTier = false }
         turn = .running(id)
         let deferred = pendingCalls; pendingCalls = []
@@ -306,41 +306,26 @@ public final class CodexTransport: AssistantTransport {
 
     private func steer(_ input: [[String: Any]], into id: String, wantFast: Bool) {
         guard let threadID else { return }
+        let gen = steerGeneration
         let previous = steerTask
         steerTask = Task { [weak self] in
             _ = await previous?.value
-            guard let self, !self.closed else { return }
+            guard let self, !self.closed, self.steerGeneration == gen else { return }
             guard case .running(let active) = self.turn, active == id else {
                 if case .idle = self.turn { self.startTurn(input, wantFast: wantFast) } else { self.afterTurn.append((input, wantFast)) }
                 return
             }
-            var updatedFast: Bool?
-            if wantFast != self.threadFast {
-                let tier = wantFast ? (self.fastTier ?? "default") : "default"
-                if (try? await self.peer.request("thread/settings/update", ["threadId": threadID, "serviceTier": tier])) != nil {
-                    updatedFast = wantFast
-                }
-            }
-            guard !self.closed, case .running(let current) = self.turn, current == id else {
-                if !self.closed {
-                    if case .idle = self.turn { self.startTurn(input, wantFast: wantFast) } else { self.afterTurn.append((input, wantFast)) }
-                }
-                return
-            }
-            if let updatedFast {
-                self.threadFast = updatedFast
-                self.usedFastTier = updatedFast
-            }
             do {
                 _ = try await self.peer.request("turn/steer", ["threadId": threadID, "expectedTurnId": id, "input": input])
             } catch {
-                guard !self.closed else { return }
+                guard !self.closed, self.steerGeneration == gen else { return }
                 if case .idle = self.turn { self.startTurn(input, wantFast: wantFast) } else { self.afterTurn.append((input, wantFast)) }
             }
         }
     }
 
     private func interrupt() {
+        steerGeneration &+= 1
         cancelRetryWatchdog()
         releaseCalls()
         steering = []; afterTurn = []; contentReasoning = []
@@ -476,6 +461,7 @@ public final class CodexTransport: AssistantTransport {
         if let target { contentReasoning.removeAll { $0.id == target } } else { contentReasoning.removeAll() }
     }
 
+    /// Total timeout budget across all `willRetry` retries in a turn (not reset on subsequent retries).
     private func startRetryWatchdog() {
         if case .idle = turn { return }
         guard retryWatchdog == nil, !closed else { return }
@@ -494,6 +480,7 @@ public final class CodexTransport: AssistantTransport {
     private func retryTimedOut() {
         let detail = retryError
         guard !closed else { cancelRetryWatchdog(); return }
+        steerGeneration &+= 1
         switch turn {
         case .idle: cancelRetryWatchdog(); return
         case .running(let id): sendInterrupt(id)
@@ -510,7 +497,6 @@ public final class CodexTransport: AssistantTransport {
         case .running(let id) where finished["id"] as? String != nil && finished["id"] as? String != id: return
         case .idle: return
         case .starting(_, let sendsFast, let resetsFast) where finished["status"] as? String != "failed":
-            threadFast = sendsFast
             if sendsFast { usedFastTier = true } else if resetsFast { usedFastTier = false }
         default: break
         }
@@ -558,7 +544,7 @@ public final class CodexTransport: AssistantTransport {
     // MARK: Ending
 
     private func closeResources(peerMessage: String) {
-        cancelRetryWatchdog(); steerTask = nil
+        steerGeneration &+= 1; cancelRetryWatchdog(); steerTask = nil
         peer.close(peerMessage)
         pendingCalls = []; waitingCalls = []
         if let folder { self.folder = nil; try? FileManager.default.removeItem(at: folder) }
