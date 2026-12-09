@@ -30,6 +30,9 @@ public final class ChatTransport: AssistantTransport {
         public var sendsPictures = true
         /// Whether a thinking level is passed on.
         public var sendsEffort = true
+        /// Whether Chat Completions requests `stream_options.include_usage` (cloud endpoints
+        /// support it regardless of reasoning support; omitted for unknown local servers).
+        public var sendsUsage = true
         /// Whether it has a faster, dearer way of answering to ask for: OpenAI's Fast tier.
         public var sendsFast = false
         public var dialect = Dialect.completions
@@ -39,10 +42,23 @@ public final class ChatTransport: AssistantTransport {
         /// The thinking levels the model takes, when it said (OpenRouter's `supported_efforts`).
         /// Nil caps them at high, as OpenAI's and Gemini's compatible APIs do.
         public var efforts: [String]?
+        /// Whether the Anthropic dialect sends the key as `Authorization: Bearer`, as gateways
+        /// that speak Messages for other models do (OpenCode Go), and not as Anthropic's `x-api-key`.
+        public var sendsKeyAsBearer = false
+        /// Whether the Anthropic dialect asks for Claude's own extras: a fallback model when the
+        /// one asked for is busy, and the beta header that turns it on. Another model behind
+        /// the same API is not sent them.
+        public var asksClaudeFallbacks = true
+        /// Headers sent with every request besides those of the dialect, such as a client's own
+        /// user agent and a conversation's id (OpenCode Go asks for both).
+        public var headers: [String: String] = [:]
+        /// The words for a failed answer that this server says in its own way, from its status
+        /// and body; nil leaves them to `AIService.problem`. An answer it explains is not retried.
+        public var explain: ((Int, String) -> String?)?
 
         public init(
             name: String, base: URL, key: String?, model: String, sendsPictures: Bool = true, sendsEffort: Bool = true,
-            sendsFast: Bool = false, dialect: Dialect = .completions
+            sendsFast: Bool = false, dialect: Dialect = .completions, sendsUsage: Bool = true
         ) {
             self.dialect = dialect
             self.sendsFast = sendsFast
@@ -52,6 +68,7 @@ public final class ChatTransport: AssistantTransport {
             self.model = model
             self.sendsPictures = sendsPictures
             self.sendsEffort = sendsEffort
+            self.sendsUsage = sendsUsage
         }
     }
 
@@ -236,7 +253,7 @@ public final class ChatTransport: AssistantTransport {
                 guard status == 200 else {
                     var body = ""
                     for try await line in stream { body += line + "\n" }
-                    failure = AIService.problem(status: status, body: Data(body.utf8), name: config.name)
+                    failure = config.explain?(status, body) ?? AIService.problem(status: status, body: Data(body.utf8), name: config.name)
                     break
                 }
                 // An answer of 200 that is not a stream of events (a proxy's page, plain JSON)
@@ -349,8 +366,17 @@ public final class ChatTransport: AssistantTransport {
                 let (status, stream) = try await lines(request)
                 if Self.retryableStatuses.contains(status), attempt < Self.maxRetries {
                     // Drain error stream before retrying.
-                    do { for try await _ in stream {} } catch {}
+                    var lines: [String] = []
+                    do { for try await line in stream { lines.append(line) } } catch {}
                     try Task.checkCancellation()
+                    // A server that says why in words of its own (an allowance used up) is not
+                    // asked again: the same answer would come back.
+                    if let explain = config.explain, explain(status, lines.map { $0 + "\n" }.joined()) != nil {
+                        return (status, AsyncThrowingStream { continuation in
+                            for line in lines { continuation.yield(line) }
+                            continuation.finish()
+                        })
+                    }
                     let delay = min(0.5 * pow(2.0, Double(attempt)), 8.0) + Double.random(in: 0...0.25)
                     attempt += 1
                     try await sleep(delay)
@@ -545,6 +571,9 @@ enum ChatRequest {
             path = "chat/completions"
             body["messages"] = (system.isEmpty ? [] : [["role": "system", "content": system]]) + outgoingMessages
             if let level { body["reasoning_effort"] = level }
+            // Cloud OpenAI-compatible endpoints (Gemini, OpenRouter) report token usage on the
+            // final chunk when requested; omit on local servers that may reject unknown fields.
+            if !warming, config.sendsUsage { body["stream_options"] = ["include_usage": true] }
         case .responses:
             path = "responses"
             body["input"] = outgoingMessages
@@ -566,9 +595,11 @@ enum ChatRequest {
             }
             body["messages"] = withAnthropicCacheBreakpoint(outgoingMessages)
             if config.sendsEffort, let effort, !effort.isEmpty {
-                body["output_config"] = ["effort": effort]
+                // A model that named its levels gets the nearest it takes; Claude takes them all.
+                let taken = config.efforts == nil ? effort : reasoning(effort, supported: config.efforts)
+                if let taken { body["output_config"] = ["effort": taken] }
             }
-            if !config.model.contains("haiku") {
+            if config.asksClaudeFallbacks, !config.model.contains("haiku") {
                 body["fallbacks"] = "default"
             }
             if config.sendsFast, fast {
@@ -581,21 +612,29 @@ enum ChatRequest {
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue("text/event-stream", forHTTPHeaderField: "Accept")
         if config.dialect == .anthropic {
-            if let key = config.key, !key.isEmpty { request.setValue(key, forHTTPHeaderField: "x-api-key") }
+            if let key = config.key, !key.isEmpty {
+                if config.sendsKeyAsBearer {
+                    request.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization")
+                } else {
+                    request.setValue(key, forHTTPHeaderField: "x-api-key")
+                }
+            }
             request.setValue(AIService.anthropicVersion, forHTTPHeaderField: "anthropic-version")
-            if !config.model.contains("haiku") {
+            if config.asksClaudeFallbacks, !config.model.contains("haiku") {
                 request.setValue(AIService.fallbackBeta, forHTTPHeaderField: "anthropic-beta")
             }
         } else if let key = config.key, !key.isEmpty {
             request.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization")
         }
+        for (field, value) in config.headers { request.setValue(value, forHTTPHeaderField: field) }
         request.httpBody = try? JSONSerialization.data(withJSONObject: body, options: [.sortedKeys])
         return PrototypeNetwork.guarded(request)
     }
 
-    static func models(base: URL, key: String?) -> URLRequest {
+    static func models(base: URL, key: String?, headers: [String: String] = [:]) -> URLRequest {
         var request = URLRequest(url: base.appendingPathComponent("models"), timeoutInterval: 15)
         if let key, !key.isEmpty { request.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization") }
+        for (field, value) in headers { request.setValue(value, forHTTPHeaderField: field) }
         return PrototypeNetwork.guarded(request)
     }
 
@@ -852,6 +891,10 @@ struct ChatStream {
     private(set) var failure: String?
     /// The tier a Responses answer says it was served at.
     private(set) var tier: String?
+    /// Latest Anthropic turn's input/cached token counts from `message_start`, paired with
+    /// `message_delta`'s cumulative output count so context occupancy stays accurate.
+    private var anthropicInputTokens = 0
+    private var anthropicCachedTokens = 0
     private var thinking = false
     /// Reasoning a local server left in the words.
     private var tags = ThinkTags()
@@ -930,9 +973,13 @@ struct ChatStream {
         }
         if dialect == .responses { return readResponse(chunk) }
         if dialect == .anthropic { return readAnthropic(chunk) }
-        guard let choice = (chunk["choices"] as? [[String: Any]])?.first else { return [] }
-        let delta = choice["delta"] as? [String: Any] ?? choice["message"] as? [String: Any] ?? [:]
         var out: [[String: Any]] = []
+        if let usage = chunk["usage"] as? [String: Any],
+           let message = Self.completionsUsageMessage(usage) {
+            out.append(message)
+        }
+        guard let choice = (chunk["choices"] as? [[String: Any]])?.first else { return out }
+        let delta = choice["delta"] as? [String: Any] ?? choice["message"] as? [String: Any] ?? [:]
 
         // oMLX and LM Studio send the reasoning as `reasoning_content`, Ollama as `reasoning`;
         // a server with no reasoning parser leaves it in the words, inside <think> tags.
@@ -1149,6 +1196,11 @@ extension ChatStream {
             var known = call(for: item, at: index, into: &out)
             fill(&known, with: item["arguments"] as? String, into: &out)
             byIndex[index] = known
+        case "response.completed":
+            if let usage = (event["response"] as? [String: Any])?["usage"] as? [String: Any],
+               let message = Self.responsesUsageMessage(usage) {
+                out.append(message)
+            }
         case "response.failed":
             let response = event["response"] as? [String: Any]
             failure = (response?["error"] as? [String: Any])?["message"] as? String ?? "The model could not answer."
@@ -1166,8 +1218,23 @@ extension ChatStream {
         let index = event["index"] as? Int ?? 0
         switch event["type"] as? String {
         case "message_start":
-            if let model = (event["message"] as? [String: Any])?["model"] as? String, !model.isEmpty {
+            let message = event["message"] as? [String: Any]
+            if let model = message?["model"] as? String, !model.isEmpty {
                 out.append(["type": "model", "model": model])
+            }
+            if let usage = message?["usage"] as? [String: Any] {
+                let baseInput = AssistantContextWindow.nonNegativeInt(usage["input_tokens"]) ?? 0
+                let cacheWrite = AssistantContextWindow.nonNegativeInt(usage["cache_creation_input_tokens"]) ?? 0
+                let cacheRead = AssistantContextWindow.nonNegativeInt(usage["cache_read_input_tokens"]) ?? 0
+                let output = AssistantContextWindow.nonNegativeInt(usage["output_tokens"]) ?? 0
+                anthropicInputTokens = baseInput + cacheWrite + cacheRead
+                anthropicCachedTokens = cacheRead
+                let used = anthropicInputTokens + output
+                if used > 0 {
+                    var payload: [String: Any] = ["type": "usage", "used": used, "input": anthropicInputTokens, "output": output]
+                    if cacheRead > 0 { payload["cached"] = cacheRead }
+                    out.append(payload)
+                }
             }
         case "content_block_start":
             guard let block = event["content_block"] as? [String: Any], let kind = block["type"] as? String else { break }
@@ -1253,6 +1320,20 @@ extension ChatStream {
             if (event["delta"] as? [String: Any])?["stop_reason"] as? String == "refusal" {
                 failure = "Claude declined to answer that."
             }
+            if let usage = event["usage"] as? [String: Any],
+               let output = AssistantContextWindow.nonNegativeInt(usage["output_tokens"]) {
+                let input = AssistantContextWindow.nonNegativeInt(usage["input_tokens"]).map { base -> Int in
+                    let cacheWrite = AssistantContextWindow.nonNegativeInt(usage["cache_creation_input_tokens"]) ?? 0
+                    let cacheRead = AssistantContextWindow.nonNegativeInt(usage["cache_read_input_tokens"]) ?? 0
+                    return base + cacheWrite + cacheRead
+                } ?? anthropicInputTokens
+                let used = input + output
+                if used > 0 {
+                    var payload: [String: Any] = ["type": "usage", "used": used, "input": input, "output": output]
+                    if anthropicCachedTokens > 0 { payload["cached"] = anthropicCachedTokens }
+                    out.append(payload)
+                }
+            }
         case "error":
             let inner = event["error"] as? [String: Any]
             failure = inner?["message"] as? String ?? event["message"] as? String ?? "Claude could not answer."
@@ -1260,6 +1341,38 @@ extension ChatStream {
             break
         }
         return out
+    }
+
+    private static func completionsUsageMessage(_ usage: [String: Any]) -> [String: Any]? {
+        let prompt = AssistantContextWindow.nonNegativeInt(usage["prompt_tokens"]) ?? AssistantContextWindow.nonNegativeInt(usage["input_tokens"])
+        let completion = AssistantContextWindow.nonNegativeInt(usage["completion_tokens"]) ?? AssistantContextWindow.nonNegativeInt(usage["output_tokens"])
+        let total = AssistantContextWindow.nonNegativeInt(usage["total_tokens"])
+        let used = total ?? ((prompt != nil || completion != nil) ? (prompt ?? 0) + (completion ?? 0) : nil)
+        guard let used, used > 0 else { return nil }
+        var payload: [String: Any] = ["type": "usage", "used": used]
+        if let prompt { payload["input"] = prompt }
+        if let completion { payload["output"] = completion }
+        if let details = usage["prompt_tokens_details"] as? [String: Any],
+           let cached = AssistantContextWindow.nonNegativeInt(details["cached_tokens"]), cached > 0 {
+            payload["cached"] = cached
+        }
+        return payload
+    }
+
+    private static func responsesUsageMessage(_ usage: [String: Any]) -> [String: Any]? {
+        let input = AssistantContextWindow.nonNegativeInt(usage["input_tokens"])
+        let output = AssistantContextWindow.nonNegativeInt(usage["output_tokens"])
+        let total = AssistantContextWindow.nonNegativeInt(usage["total_tokens"])
+        let used = total ?? ((input != nil || output != nil) ? (input ?? 0) + (output ?? 0) : nil)
+        guard let used, used > 0 else { return nil }
+        var payload: [String: Any] = ["type": "usage", "used": used]
+        if let input { payload["input"] = input }
+        if let output { payload["output"] = output }
+        if let details = usage["input_tokens_details"] as? [String: Any],
+           let cached = AssistantContextWindow.nonNegativeInt(details["cached_tokens"]), cached > 0 {
+            payload["cached"] = cached
+        }
+        return payload
     }
 }
 

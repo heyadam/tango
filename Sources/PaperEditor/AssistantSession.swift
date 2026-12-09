@@ -94,6 +94,16 @@ public final class AssistantSession: Identifiable {
             default: rawValue.capitalized
             }
         }
+
+        /// Compact label for the composer trigger pill and popover segmented strip.
+        public var shortTitle: String {
+            switch self {
+            case .standard: "Auto"
+            case .medium: "Med"
+            case .xhigh: "XHigh"
+            default: rawValue.capitalized
+            }
+        }
     }
 
     public let id = UUID()
@@ -217,6 +227,13 @@ public final class AssistantSession: Identifiable {
     public private(set) var attaching = 0
     /// Something the composer should say, such as a file that could not be read.
     public var composerNotice: String?
+    /// Current context window occupancy for this conversation, reported by the transport or
+    /// estimated after a turn when a provider/local server omits token usage.
+    public private(set) var contextUsage: ContextUsage?
+    /// Whether the designer dismissed the high-context warning banner for this chat.
+    public var dismissedContextWarning = false
+    /// Character length of the system prompt sent when this chat connected, for fallback estimation.
+    @ObservationIgnored private var connectedSystemPromptLength = 0
     /// The model the next conversation uses. Changing it starts a new conversation.
     public var model: Model = .standard {
         didSet { if model != oldValue, !followingSettings { newChat() } }
@@ -279,6 +296,7 @@ public final class AssistantSession: Identifiable {
         switch model.provider {
         case .gemini: return "Gemini has no fast mode here, so it answers at its usual speed."
         case .openRouter: return "OpenRouter has no fast mode here, so it answers at its usual speed."
+        case .openCode: return "OpenCode Go has no fast mode here, so it answers at its usual speed."
         case .local: return nil
         case .claude, .openAI: break
         }
@@ -1157,6 +1175,9 @@ public final class AssistantSession: Identifiable {
         status = ""
         answeringModel = nil
         fastState = nil
+        contextUsage = nil
+        dismissedContextWarning = false
+        connectedSystemPromptLength = 0
         turnBefore = nil
         turnSteps = 0
         lastAssistantDocument = nil
@@ -1280,6 +1301,7 @@ public final class AssistantSession: Identifiable {
         }
         let leads = agents
         let prompt = systemPrompt(agents: leads)
+        connectedSystemPromptLength = prompt.count
         let model = self.model.rawValue
         let task = Task { [weak self] in
             do {
@@ -1448,6 +1470,17 @@ public final class AssistantSession: Identifiable {
             answeringModel = (message["model"] as? String).map(Model.name(of:))
         case "fast":
             fastState = FastState(isOn: message["state"] as? String == "on", reason: message["reason"] as? String)
+        case "usage":
+            let openRouter = AssistantSettings.openRouterModels(defaults)
+            if let parsed = AssistantContextWindow.parse(
+                message,
+                model: model,
+                answeringModel: answeringModel,
+                previousLimit: contextUsage?.limit,
+                openRouterModels: openRouter
+            ) {
+                contextUsage = parsed
+            }
         case "error":
             report(message["message"] as? String ?? "Something went wrong.")
         case "done":
@@ -1456,6 +1489,20 @@ public final class AssistantSession: Identifiable {
             isWorking = false
             finishedAnswers += 1
             status = ""
+            // When the transport did not report exact token usage (for example a local server),
+            // compute a clearly labeled fallback estimate so the context ring remains informative.
+            if contextUsage == nil || contextUsage?.isEstimated == true {
+                let estimated = AssistantContextWindow.estimate(
+                    systemPromptLength: connectedSystemPromptLength,
+                    entries: entries
+                )
+                let limit = AssistantContextWindow.limit(
+                    for: model,
+                    answeringModel: answeringModel,
+                    openRouterModels: AssistantSettings.openRouterModels(defaults)
+                )
+                contextUsage = ContextUsage(used: estimated, limit: limit, isEstimated: true)
+            }
             if let before = turnBefore, before != store.fullDocument {
                 let summary = editSummary(from: before)
                 entries.append(Entry(
@@ -1590,12 +1637,13 @@ public final class AssistantSession: Identifiable {
     }
 
     /// Whether what went wrong is the model's provider refusing who is asking: signed out
-    /// (Claude Code, Codex or Antigravity), or a key it does not take (`authentication_error`,
-    /// `invalid x-api-key`, a 401). A program that is not installed is not: signing in cannot
-    /// help that.
+    /// (Claude Code, Codex, Antigravity or OpenCode), or a key it does not take
+    /// (`authentication_error`, `invalid x-api-key`, a 401). A program that is not installed
+    /// is not, nor an OpenCode account without Go: signing in cannot help those.
     static func isSignInProblem(_ problem: String) -> Bool {
         let lowered = problem.lowercased()
         if lowered.contains("was not found on this mac") { return false }
+        if lowered.contains("no opencode go subscription") { return false }
         let phrases = [
             "auth login", "/login", "authenticate", "authentication_error", "authentication required",
             "invalid api key", "invalid x-api-key", "not logged in", "not signed in on this mac", "unauthorized",
@@ -1624,6 +1672,7 @@ public final class AssistantSession: Identifiable {
         switch provider {
         case .openAI: "Sign In to Codex…"
         case .gemini: "Sign In to Antigravity…"
+        case .openCode: "Sign In to OpenCode…"
         default: "Sign In to Claude…"
         }
     }
@@ -1679,6 +1728,8 @@ public final class AssistantSession: Identifiable {
             ("codex", ["login"], "Install Codex, then run `codex login` in Terminal to sign in with your ChatGPT account.")
         case .gemini:
             ("agy", [], "Install Antigravity's command line program, then run `agy` in Terminal and sign in with your Google account.")
+        case .openCode:
+            ("opencode", ["auth", "login"], "Install OpenCode, then run `opencode auth login` in Terminal to sign in with your OpenCode account.")
         default:
             ("claude", ["auth", "login"], "Run `claude auth login` in Terminal to sign in.")
         }
@@ -1691,6 +1742,7 @@ public final class AssistantSession: Identifiable {
         switch provider {
         case .openAI: "codex login status"
         case .gemini: "agy"
+        case .openCode: "opencode auth list"
         default: "claude auth status"
         }
     }
@@ -1721,11 +1773,11 @@ public final class AssistantSession: Identifiable {
 
     /// What Terminal runs to sign a provider's program in, found as Settings' check finds it:
     /// Claude Code the agent's SDK installed or the person did (`WelcomeAIStatus.findClaude`),
-    /// and Codex or `agy` on the PATH or where their installers put them. Nil when the
+    /// and Codex, `agy` or `opencode` on the PATH or where their installers put them. Nil when the
     /// program is not on this Mac. Settings' Sign In button runs the same.
     static func signInLaunch(for provider: AssistantProvider) async -> (program: URL, arguments: [String], script: String)? {
         let command = signInCommand(for: provider)
-        let found = provider == .openAI || provider == .gemini
+        let found = provider == .openAI || provider == .gemini || provider == .openCode
             ? await ProcessTransport.findProgram(command.program)
             : await WelcomeAIStatus.findClaude()
         guard let program = found else { return nil }

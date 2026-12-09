@@ -264,7 +264,7 @@ extension DocumentStore {
             assistantReferences.append(ref)
         }
         isPickingViewerView = false
-        if viewMode == .agent {
+        if viewMode == .agent || (showsSidebar && sidebarMode == .assistant) {
             requestAssistantFocus()
         } else {
             showsQuickPrompt = true
