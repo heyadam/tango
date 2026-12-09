@@ -19,10 +19,14 @@ enum DesignTranscriptBlock: Identifiable, Equatable {
 
     static func blocks(of entries: [DesignChat.Entry], openQuestion: DesignChat.Question? = nil) -> [DesignTranscriptBlock] {
         // When an interactive question card is currently open, omit the matching summary
-        // `.question` entry so the prompt is not shown twice above the card.
-        let openQuestionText = openQuestion.map { $0.items.map(\.question).joined(separator: "\n") }
-        let duplicateQuestionIndex: Int? = openQuestionText.flatMap { expected in
-            guard let index = entries.lastIndex(where: { $0.kind == .question && $0.text == expected }) else { return nil }
+        // `.question` entry so the prompt is not shown twice above the card. Prefer exact
+        // `questionID` matching, falling back to text matching for older Macs.
+        let duplicateQuestionIndex: Int? = openQuestion.flatMap { question in
+            if let byID = entries.lastIndex(where: { $0.kind == .question && $0.questionID == question.id }) {
+                return byID
+            }
+            let expected = question.items.map(\.question).joined(separator: "\n")
+            guard let index = entries.lastIndex(where: { $0.kind == .question && $0.questionID == nil && $0.text == expected }) else { return nil }
             let hasLaterTurn = entries[(index + 1)...].contains { $0.kind == .user || $0.kind == .assistant }
             return hasLaterTurn ? nil : index
         }
@@ -77,6 +81,16 @@ enum DesignMarkdownBlock: Equatable {
         return scheme == "http" || scheme == "https"
     }
 
+    /// Parses inline Markdown while stripping any link whose scheme is not `http` or `https`.
+    static func inline(_ text: String) -> AttributedString {
+        let options = AttributedString.MarkdownParsingOptions(interpretedSyntax: .inlineOnlyPreservingWhitespace)
+        guard var styled = try? AttributedString(markdown: text, options: options) else { return AttributedString(text) }
+        for run in styled.runs {
+            if let link = run.link, !opens(link) { styled[run.range].link = nil }
+        }
+        return styled
+    }
+
     /// Splits Markdown into blocks. Text still streaming may end inside a code fence; what
     /// follows the opening fence renders as code so far.
     static func parse(_ text: String) -> [DesignMarkdownBlock] {
@@ -97,14 +111,20 @@ enum DesignMarkdownBlock: Equatable {
         for line in text.components(separatedBy: "\n") {
             let trimmed = line.trimmingCharacters(in: .whitespaces)
             if trimmed.hasPrefix("```") {
+                let info = String(trimmed.dropFirst(3)).trimmingCharacters(in: .whitespaces)
                 if let current = code {
-                    blocks.append(.code(current.lines.joined(separator: "\n"), language: current.language))
-                    code = nil
+                    // CommonMark: a closing code fence has no info string; a fence line with a
+                    // language tag (e.g. ```swift) inside an open block is treated as code content.
+                    if info.isEmpty {
+                        blocks.append(.code(current.lines.joined(separator: "\n"), language: current.language))
+                        code = nil
+                    } else {
+                        code?.lines.append(line)
+                    }
                 } else {
                     endParagraph()
                     endQuote()
-                    let rawLang = String(trimmed.dropFirst(3)).trimmingCharacters(in: .whitespaces)
-                    code = (language: rawLang.isEmpty ? nil : rawLang, lines: [])
+                    code = (language: info.isEmpty ? nil : info, lines: [])
                 }
             } else if code != nil {
                 code?.lines.append(line)
@@ -219,6 +239,21 @@ enum DesignModeHelpers {
     static func shouldShowActivePill(isSheetOpen: Bool, chat: DesignChat?) -> Bool {
         guard !isSheetOpen, let chat else { return false }
         return chat.isWorking || chat.question != nil
+    }
+
+    /// Shows the brief "Prototype updated" confirmation toast only when a turn finishes while
+    /// the sheet is closed AND that turn produced a new undoable changes entry (different from
+    /// `previousUndo`, so plain answers, failures, and stopped turns never falsely show it).
+    static func shouldShowUpdatedToast(
+        wasWorking: Bool,
+        isWorking: Bool,
+        isSheetOpen: Bool,
+        hasQuestion: Bool,
+        previousUndo: String?,
+        currentUndo: String?
+    ) -> Bool {
+        guard wasWorking, !isWorking, !isSheetOpen, !hasQuestion, let currentUndo else { return false }
+        return currentUndo != previousUndo
     }
 
     /// Never show the three-finger menu hint while the design sheet is open or during

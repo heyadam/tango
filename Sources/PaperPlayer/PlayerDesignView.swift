@@ -926,11 +926,7 @@ private struct DesignMarkdownView: View {
     }
 
     private static func inline(_ text: String) -> AttributedString {
-        let options = AttributedString.MarkdownParsingOptions(interpretedSyntax: .inlineOnlyPreservingWhitespace)
-        guard var styled = try? AttributedString(markdown: text, options: options) else { return AttributedString(text) }
-        for run in styled.runs {
-            if let link = run.link, !DesignMarkdownBlock.opens(link) { styled[run.range].link = nil }
-        }
+        var styled = DesignMarkdownBlock.inline(text)
         for run in styled.runs where run.inlinePresentationIntent?.contains(.code) == true {
             styled[run.range].font = .callout.monospaced()
             styled[run.range].backgroundColor = Color(.tertiarySystemFill)

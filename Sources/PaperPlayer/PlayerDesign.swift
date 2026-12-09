@@ -97,6 +97,12 @@ public final class PlayerDesign {
         draftPhotos[prototype] = photo
     }
 
+    /// Drops any saved composer text and photo for a prototype that closed or was replaced.
+    public func clearDraft(for prototype: String) {
+        drafts[prototype] = nil
+        draftPhotos[prototype] = nil
+    }
+
     /// A new document on the Mac, made from `prompt`. It plays here once the Mac sends it.
     @discardableResult
     public func newPrototype(_ prompt: String, picture: Data? = nil, model: String? = nil) -> Bool {

@@ -893,8 +893,11 @@ struct PlayingScreen: View {
     @State private var keyClaim = 0
     @State private var chatHeight = UserDefaults.standard.bool(forKey: "designpeek")
         ? DesignSheet.peekDetent : DesignSheet.splitDetent
-    /// Brief confirmation pill when an assistant turn finishes while the sheet is closed.
+    /// Brief confirmation pill when an assistant turn finishes editing while the sheet is closed.
     @State private var showsUpdatedToast = false
+    /// The undoable changes entry id before the current turn started, so non-editing turns
+    /// (plain answers, failures, stopped runs) never trigger "Prototype updated".
+    @State private var undoBeforeTurn: String?
     @State private var toastTask: Task<Void, Never>?
     /// Whether the hint that says how to leave is showing.
     @State private var showsHint = false
@@ -977,11 +980,22 @@ struct PlayingScreen: View {
                     dismissUpdatedToast()
                 }
             }
-            // Show a brief confirmation pill if the assistant finishes an edit while the
-            // person is playing the prototype full-screen with the sheet closed.
-            .onChange(of: liveChat?.isWorking) { wasWorking, isWorking in
-                guard wasWorking == true, isWorking == false, !designs.wrappedValue,
-                      liveChat?.question == nil, liveChat?.undo != nil else { return }
+            // Show a brief confirmation pill only when a completed turn produced a new
+            // undoable change while the person is playing full-screen with the sheet closed.
+            .onChange(of: liveChat?.isWorking, initial: true) { wasWorking, isWorking in
+                if isWorking == true, wasWorking != true {
+                    undoBeforeTurn = liveChat?.undo
+                    return
+                }
+                guard DesignModeHelpers.shouldShowUpdatedToast(
+                    wasWorking: wasWorking == true,
+                    isWorking: isWorking == true,
+                    isSheetOpen: designs.wrappedValue,
+                    hasQuestion: liveChat?.question != nil,
+                    previousUndo: undoBeforeTurn,
+                    currentUndo: liveChat?.undo
+                ) else { return }
+                undoBeforeTurn = liveChat?.undo
                 toastTask?.cancel()
                 showsUpdatedToast = true
                 toastTask = Task {
@@ -989,6 +1003,10 @@ struct PlayingScreen: View {
                     guard !Task.isCancelled else { return }
                     showsUpdatedToast = false
                 }
+            }
+            .onChange(of: liveChat?.chat) { _, _ in
+                undoBeforeTurn = liveChat?.undo
+                dismissUpdatedToast()
             }
             .onDisappear { toastTask?.cancel() }
             // Each prototype that opens says it once, a moment after it appears, and the

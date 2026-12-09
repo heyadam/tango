@@ -40,17 +40,20 @@ import Testing
         #expect(!DesignTranscriptBlock.isLiveThought(doneBlocks, isWorking: true))
     }
 
-    @Test func parsesMarkdownBlocksAndRestrictsURLs() {
+    @Test func parsesMarkdownBlocksAndSanitizesInlineLinks() {
         let source = """
         ## Summary
         Updated the card:
         - Added soft glow
-        - Tightened padding
+          - Tightened padding
+            1. Verified contrast
 
         > Looks great in dark mode.
 
         ---
 
+        ```markdown
+        Example fence:
         ```swift
         let radius = 16
         ```
@@ -60,10 +63,11 @@ import Testing
             .heading(level: 2, text: "Summary"),
             .paragraph("Updated the card:"),
             .item(marker: "•", indent: 0, text: "Added soft glow"),
-            .item(marker: "•", indent: 0, text: "Tightened padding"),
+            .item(marker: "•", indent: 1, text: "Tightened padding"),
+            .item(marker: "1.", indent: 2, text: "Verified contrast"),
             .quote("Looks great in dark mode."),
             .rule,
-            .code("let radius = 16", language: "swift"),
+            .code("Example fence:\n```swift\nlet radius = 16", language: "markdown"),
         ])
 
         // Unclosed code fence while streaming renders partial code block.
@@ -77,6 +81,11 @@ import Testing
         #expect(DesignMarkdownBlock.opens(URL(string: "http://example.com")!))
         #expect(!DesignMarkdownBlock.opens(URL(string: "file:///etc/passwd")!))
         #expect(!DesignMarkdownBlock.opens(URL(string: "javascript:alert(1)")!))
+
+        // `inline` strips non-http/https links while keeping web links intact.
+        let inline = DesignMarkdownBlock.inline("See [docs](https://example.com), [secret](file:///etc/passwd), and [bad](javascript:alert(1)).")
+        let links = inline.runs.compactMap(\.link).map(\.absoluteString)
+        #expect(links == ["https://example.com"])
     }
 
     @Test func validatesMultiItemQuestionsAndFormatsAnswersInOfferedOrder() {
@@ -128,26 +137,69 @@ import Testing
         ))
     }
 
-    @Test func omitsDuplicateOpenQuestionEntryAndKeepsHistoricalOnes() {
+    @Test func omitsDuplicateOpenQuestionEntryByIDAndLegacyTextFallback() {
         let open = DesignChat.Question(id: "q2", items: [
             .init(question: "How many tabs?", options: [.init(label: "Three")]),
             .init(question: "Which behaviors?", options: [.init(label: "Hide on scroll")], multiSelect: true),
         ])
-        let entries: [DesignChat.Entry] = [
+        // New Macs populate `questionID`, so deduping succeeds even if summary text differs.
+        let byIDEntries: [DesignChat.Entry] = [
+            .init(id: "e1", kind: .question, text: "Old question?", questionID: "q1"),
+            .init(id: "e2", kind: .assistant, text: "Updated colors."),
+            .init(id: "e3", kind: .user, text: "Add a tab bar"),
+            .init(id: "e4", kind: .question, text: "Formatted differently", questionID: "q2"),
+        ]
+        let dedupedByID = DesignTranscriptBlock.blocks(of: byIDEntries, openQuestion: open)
+        #expect(dedupedByID.count == 3)
+        #expect(dedupedByID[0] == .entry(byIDEntries[0]))
+        #expect(dedupedByID[2] == .entry(byIDEntries[2]))
+
+        // Legacy Macs omit `questionID`: fall back to matching the joined question text.
+        let legacyEntries: [DesignChat.Entry] = [
             .init(id: "q1", kind: .question, text: "Old question?"),
             .init(id: "a1", kind: .assistant, text: "Updated colors."),
             .init(id: "u2", kind: .user, text: "Add a tab bar"),
             .init(id: "q2", kind: .question, text: "How many tabs?\nWhich behaviors?"),
         ]
-        // While open, only the matching active question entry is hidden; historical ones remain.
-        let whileOpen = DesignTranscriptBlock.blocks(of: entries, openQuestion: open)
+        let whileOpen = DesignTranscriptBlock.blocks(of: legacyEntries, openQuestion: open)
         #expect(whileOpen.count == 3)
-        #expect(whileOpen[0] == .entry(entries[0]))
-        #expect(whileOpen[2] == .entry(entries[2]))
+        #expect(whileOpen[0] == .entry(legacyEntries[0]))
+        #expect(whileOpen[2] == .entry(legacyEntries[2]))
 
         // Once answered (`openQuestion == nil`), all entries show normally.
-        let afterAnswer = DesignTranscriptBlock.blocks(of: entries, openQuestion: nil)
+        let afterAnswer = DesignTranscriptBlock.blocks(of: legacyEntries, openQuestion: nil)
         #expect(afterAnswer.count == 4)
+    }
+
+    @Test func updatedToastRequiresANewUndoableChangeFromTheCompletedTurn() {
+        // First editing turn finishes while sheet is closed -> shows toast.
+        #expect(DesignModeHelpers.shouldShowUpdatedToast(
+            wasWorking: true, isWorking: false, isSheetOpen: false, hasQuestion: false,
+            previousUndo: nil, currentUndo: "c1"
+        ))
+        // Follow-up plain answer / failed / stopped turn keeps earlier `c1` undo -> must NOT show toast.
+        #expect(!DesignModeHelpers.shouldShowUpdatedToast(
+            wasWorking: true, isWorking: false, isSheetOpen: false, hasQuestion: false,
+            previousUndo: "c1", currentUndo: "c1"
+        ))
+        // Subsequent editing turn produces new undo `c2` -> shows toast.
+        #expect(DesignModeHelpers.shouldShowUpdatedToast(
+            wasWorking: true, isWorking: false, isSheetOpen: false, hasQuestion: false,
+            previousUndo: "c1", currentUndo: "c2"
+        ))
+        // Sheet open, question waiting, or no undo entry -> never shows toast.
+        #expect(!DesignModeHelpers.shouldShowUpdatedToast(
+            wasWorking: true, isWorking: false, isSheetOpen: true, hasQuestion: false,
+            previousUndo: nil, currentUndo: "c1"
+        ))
+        #expect(!DesignModeHelpers.shouldShowUpdatedToast(
+            wasWorking: true, isWorking: false, isSheetOpen: false, hasQuestion: true,
+            previousUndo: nil, currentUndo: "c1"
+        ))
+        #expect(!DesignModeHelpers.shouldShowUpdatedToast(
+            wasWorking: true, isWorking: false, isSheetOpen: false, hasQuestion: false,
+            previousUndo: nil, currentUndo: nil
+        ))
     }
 
     @Test func questionProgressAndCharacterWarnings() throws {
