@@ -46,6 +46,14 @@ struct PlayerRoot: View {
     /// Whether the pairing sheet is on screen, until it has finished going away.
     @State private var sheetUp = false
     @State private var playsAfterPairing = false
+    /// Designing from the phone (experimental): whether the chat is up over the live
+    /// prototype, and whether the sheet that asks for a new one is.
+    @State private var designs = false
+    @State private var startsNew = false
+    /// When the live prototype went away with its chat up. One that arrives right after is
+    /// the same window under another id (the document was saved on the Mac), and opens
+    /// with the chat again.
+    @State private var chatClosedAt: Date?
     /// Why a file opened from another app could not be played, shown over whatever is up.
     @State private var openProblem: String?
     @Environment(\.scenePhase) private var scenePhase
@@ -58,6 +66,8 @@ struct PlayerRoot: View {
             old.host.stop()
         }
         playing = new
+        // The chat is the live prototype's: it goes with it.
+        if new?.source != .live { designs = false }
     }
 
     /// The title the player's bar shows: the live prototype follows a rename on the Mac.
@@ -82,6 +92,19 @@ struct PlayerRoot: View {
         show(Playing(id: "live:\(live.id)", title: live.name, host: live.host, source: .live))
     }
 
+    /// Another prototype came from the Mac. The one this phone asked for opens with its chat.
+    private func playArrived(_ live: PlayerStore.Live) {
+        play(live)
+        let resumes = chatClosedAt.map { Date().timeIntervalSince($0) < 3 } ?? false
+        chatClosedAt = nil
+        if store.design.takeNewPrototype(live.id) || resumes { designs = true }
+    }
+
+    /// The live prototype's id on the link when `playing` is it: what its chat is asked under.
+    private func liveID(of playing: Playing) -> String? {
+        store.live.flatMap { $0.host === playing.host ? $0.id : nil }
+    }
+
     var body: some View {
         NavigationStack {
             List {
@@ -90,11 +113,24 @@ struct PlayerRoot: View {
                     if let live = store.live {
                         Button("Play “\(live.name)”", systemImage: "play.fill") { play(live) }
                     }
+                    if store.design.availability == .ready {
+                        if let live = store.live {
+                            Button("Design “\(live.name)”", systemImage: "wand.and.stars") {
+                                play(live)
+                                designs = true
+                            }
+                        }
+                        if store.design.isStartingNew {
+                            Label { Text("Starting a prototype on your Mac…") } icon: { ProgressView() }
+                        } else {
+                            Button("New Prototype from a Prompt…", systemImage: "plus.bubble") { startsNew = true }
+                        }
+                    }
                 } header: {
                     Text("Your Mac")
                 } footer: {
                     // Both: a notice from the link does not hide that a prototype could not be kept or read.
-                    let notes = [store.notice, library.problem].compactMap { $0 } + [PlayingScreen.howToClose]
+                    let notes = [store.notice, library.problem, store.design.problem].compactMap { $0 } + [PlayingScreen.howToClose]
                     Text(notes.joined(separator: "\n\n"))
                 }
                 if !library.entries.isEmpty {
@@ -133,19 +169,23 @@ struct PlayerRoot: View {
             Color.clear.ignoresSafeArea()
                 .onGeometryChange(for: CGSize.self, of: \.size) { store.screen = $0 }
         }
-        .sheet(isPresented: $pairs, onDismiss: {
-            sheetUp = false
-            if playsAfterPairing, let live = store.live { play(live) }
-            playsAfterPairing = false
-        }) {
+        .sheet(isPresented: $pairs, onDismiss: sheetGone) {
             PairingSheet { key in
                 store.pair(with: key)
                 pairs = false
             }
             .onAppear { sheetUp = true }
         }
+        .sheet(isPresented: $startsNew, onDismiss: sheetGone) {
+            NewPrototypeSheet(design: store.design)
+                .presentationDetents([.medium, .large])
+                .onAppear { sheetUp = true }
+        }
         .fullScreenCover(item: Binding(get: { playing }, set: { show($0) })) { playing in
-            PlayingScreen(title: title(of: playing), host: playing.host, isActive: scenePhase == .active) { show(nil) }
+            PlayingScreen(
+                title: title(of: playing), host: playing.host, isActive: scenePhase == .active,
+                design: playing.source == .live ? store.design : nil, prototype: liveID(of: playing), designs: $designs
+            ) { show(nil) }
                 .task { await tapIfAsked(playing) }
                 .alert("Could Not Open", isPresented: problemShown(overCover: true), presenting: openProblem) { _ in
                     Button("OK") {}
@@ -166,15 +206,24 @@ struct PlayerRoot: View {
             if let live = store.live {
                 // Also while the sheet is still going away after the code was entered: a cover
                 // asked for during that is dropped by UIKit.
-                if pairs || sheetUp {
+                if pairs || startsNew || sheetUp {
                     playsAfterPairing = true
                     pairs = false
+                    startsNew = false
                 } else {
-                    play(live)
+                    playArrived(live)
                 }
             } else if playing?.source == .live {
+                chatClosedAt = designs ? Date() : nil
                 show(nil)
             }
+        }
+        // The Mac named the new prototype after it had already arrived: its chat opens now.
+        .onChange(of: store.design.newPrototype) { _, id in
+            guard let id, let live = store.live, live.id == id, !(pairs || startsNew || sheetUp),
+                  store.design.takeNewPrototype(id) else { return }
+            play(live)
+            designs = true
         }
         // A .tango file from Files or AirDrop is kept, and played.
         .onOpenURL { url in
@@ -202,7 +251,38 @@ struct PlayerRoot: View {
             } else if UserDefaults.standard.string(forKey: "linkhost") == nil {
                 store.startSearching()
             }
+            await designIfAsked()
         }
+    }
+
+    /// A sheet of the list's has finished going away: what the Mac sent meanwhile plays now.
+    private func sheetGone() {
+        sheetUp = false
+        if playsAfterPairing, let live = store.live { playArrived(live) }
+        playsAfterPairing = false
+    }
+
+    /// Designing with no finger, for the simulator, where `simctl` can send no touch:
+    /// `-design "<prompt>"` asks the Mac for a new prototype, `-designsend "<text>"` sends
+    /// the live prototype's chat a message, and `-designopen 1` only opens that chat.
+    /// `-designpicture test` attaches a picture drawn here to whichever is sent.
+    private func designIfAsked() async {
+        let defaults = UserDefaults.standard
+        let prompt = defaults.string(forKey: "design"), message = defaults.string(forKey: "designsend")
+        guard prompt != nil || message != nil || defaults.bool(forKey: "designopen") else { return }
+        let photo = defaults.string(forKey: "designpicture") == "test" ? DesignTestCard.make() : nil
+        func wait(until done: () -> Bool) async -> Bool {
+            for _ in 0..<600 where !done() { try? await Task.sleep(for: .milliseconds(100)) }
+            return done()
+        }
+        guard await wait(until: { store.design.availability == .ready }) else { return }
+        if let prompt {
+            store.design.newPrototype(prompt, picture: photo)
+            return
+        }
+        guard await wait(until: { store.live != nil && playing?.source == .live }), let live = store.live else { return }
+        designs = true
+        if let message { store.design.send(message, picture: photo, to: live.id) }
     }
 
     /// Whether the open problem shows here: over the cover while one is up, else over the list.
@@ -370,8 +450,21 @@ struct PlayingScreen: View {
     let host: PrototypeHost
     /// Whether the app is in front: off, the prototype pauses.
     let isActive: Bool
+    /// The chat with the Mac's assistant, for the live prototype (experimental); nil for
+    /// one that is not the Mac's.
+    var design: PlayerDesign?
+    /// The live prototype's id on the link.
+    var prototype: String?
+    /// Whether that chat is up. The list owns it: it opens the chat with a new prototype.
+    var designs: Binding<Bool> = .constant(false)
     let close: () -> Void
     @State private var showsMenu = false
+    /// The menu was asked for with the chat up: it comes once the chat has gone, since a
+    /// view that presents a sheet presents nothing else.
+    @State private var menuAfterChat = false
+    /// Counted up when the chat goes, so the prototype takes the keys back from its field.
+    @State private var keyClaim = 0
+    @State private var chatHeight = PresentationDetent.fraction(0.4)
     /// Whether the hint that says how to leave is showing.
     @State private var showsHint = false
     /// How many times the person has brought up the menu: after a few, they know the way out.
@@ -384,10 +477,17 @@ struct PlayingScreen: View {
     static let learnedAfter = 2
 
     var body: some View {
-        PlayerSurface(host: host, isActive: isActive) {
+        PlayerSurface(host: host, isActive: isActive, keyClaim: keyClaim) {
             menuGestureUses += 1
             withAnimation(.smooth) { showsHint = false }
-            showsMenu = true
+            // With the chat up (it lets touches through to the prototype), the chat goes
+            // first and the menu follows it.
+            if designs.wrappedValue {
+                menuAfterChat = true
+                designs.wrappedValue = false
+            } else {
+                showsMenu = true
+            }
         }
             .id(ObjectIdentifier(host))
             .ignoresSafeArea()
@@ -420,9 +520,25 @@ struct PlayingScreen: View {
             // The prototype's own swipe from an edge comes before the system's.
             .defersSystemGestures(on: .all)
             .confirmationDialog(title, isPresented: $showsMenu, titleVisibility: .visible) {
+                if design?.availability == .ready, prototype != nil {
+                    Button("Design…") { designs.wrappedValue = true }
+                }
                 Button("Restart") { host.restart() }
                 Button("Close") { close() }
                 Button("Keep Playing", role: .cancel) {}
+            }
+            // Low by default, with the prototype showing above it and still taking touches:
+            // the person watches it change as the assistant works.
+            .sheet(isPresented: designs, onDismiss: {
+                keyClaim += 1
+                if menuAfterChat { menuAfterChat = false; showsMenu = true }
+            }) {
+                if let design, let prototype {
+                    DesignSheet(design: design, prototype: prototype, title: title)
+                        .presentationDetents([.fraction(0.4), .large], selection: $chatHeight)
+                        .presentationBackgroundInteraction(.enabled(upThrough: .fraction(0.4)))
+                        .presentationDragIndicator(.visible)
+                }
             }
     }
 }

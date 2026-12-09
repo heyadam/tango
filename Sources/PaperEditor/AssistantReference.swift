@@ -100,9 +100,11 @@ public enum AssistantMediaLoader {
     }
 
     public static func picture(_ image: NSImage, name: String) -> AssistantMedia? {
-        guard let cgImage = image.cgImage(forProposedRect: nil, context: nil, hints: nil),
-              let data = jpeg(cgImage, longestSide: imageSide, quality: 0.85)
-        else { return nil }
+        image.cgImage(forProposedRect: nil, context: nil, hints: nil).flatMap { picture($0, name: name) }
+    }
+
+    static func picture(_ cgImage: CGImage, name: String) -> AssistantMedia? {
+        guard let data = jpeg(cgImage, longestSide: imageSide, quality: 0.85) else { return nil }
         return AssistantMedia(
             name: name, frames: [.init(time: 0, data: data)], duration: nil,
             thumbnail: jpeg(cgImage, longestSide: 160, quality: 0.7)
