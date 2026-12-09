@@ -145,7 +145,17 @@ final class ChatToolServer {
         case "ping":
             return AgentServer.success(id: id, [:])
         case "tools/list":
-            return AgentServer.success(id: id, ["tools": tools])
+            // Ask agy 1.5.26+ not to defer Tango MCP tools behind lazy `call_mcp_tool` search.
+            let advertised = tools.map { tool -> [String: Any] in
+                var copy = tool
+                var meta = copy["_meta"] as? [String: Any] ?? [:]
+                var antigravity = meta["antigravity"] as? [String: Any] ?? [:]
+                antigravity["alwaysLoad"] = true
+                meta["antigravity"] = antigravity
+                copy["_meta"] = meta
+                return copy
+            }
+            return AgentServer.success(id: id, ["tools": advertised])
         case "tools/call":
             guard let name = params["name"] as? String, tools.contains(where: { $0["name"] as? String == name }) else {
                 return AgentServer.failure(id: id, code: -32602, message: "Unknown tool \(params["name"] ?? "")")

@@ -20,9 +20,10 @@ extension JSONLineProcess: AntigravityLine {}
 /// none of the program's built-in file, shell, web or sub-agent tools, nor its default prompt
 /// or the person's rules. What it keeps (agy 1.5.23): MCP resource listing and reading, and
 /// `manage_task` (its background tasks, of which it can start none). The chat's tools come from
-/// a `ChatToolServer` it is given as an HTTP MCP server; a permission request for anything
-/// else is refused, and it may not read or write the app's files or run its terminals (no
-/// `fs` or `terminal` capability).
+/// a `ChatToolServer` it is given as an HTTP MCP server, loaded up front (agy 1.5.26 otherwise
+/// loads them lazily through `call_mcp_tool`); a permission request for anything else is
+/// refused, and it may not read or write the app's files or run its terminals (no `fs` or
+/// `terminal` capability). Its environment and account words are `AntigravityAccount`'s.
 ///
 /// That agent is found by its file: a program that cannot find it falls back to its default
 /// agent without saying so, whose built-in tools only the sandbox, the empty folder and the
@@ -37,7 +38,7 @@ public final class AntigravityTransport: AssistantTransport {
     public var onClose: ((String?) -> Void)?
 
     static let notFound = "Antigravity's `agy` was not found on this Mac. Install it from antigravity.google, then try again."
-    static let signedOut = "Antigravity is not signed in on this Mac."
+    static let signedOut = AntigravityAccount.signedOut
     static let stopped = "Stopped by the user."
     static let silent = "Antigravity did not answer. Try again, or run `agy` in Terminal to check it works."
     /// The custom agent the chat runs as, defined in the chat's folder.
@@ -50,16 +51,18 @@ public final class AntigravityTransport: AssistantTransport {
     static let refreshedKey = "assistantAntigravityModelsRefreshed"
 
     private let line: AntigravityLine
-    private let findProgram: () async -> URL?
-    private let makeFolder: () throws -> URL
-    private let defaults: UserDefaults
+    let findProgram: () async -> URL?
+    let makeFolder: () throws -> URL
+    let defaults: UserDefaults
     /// How long each setup request (`initialize`, `session/new`, an option) may take. Never
     /// applied to a prompt or a tool call, which may wait minutes for the person.
     private let setupTimeout: TimeInterval
+    /// Where agy keeps its conversations, for removing a probe's (`AntigravityAccount.homes`).
+    let agyHomes: [URL]
     let peer = JSONRPCPeer(includesVersion: true)
     let toolServer: ChatToolServer
 
-    private(set) var folder: URL?
+    var folder: URL?
     private var initialized = false
     private(set) var sessionID: String?
     private var creatingSession = false
@@ -71,6 +74,10 @@ public final class AntigravityTransport: AssistantTransport {
     private var closed = false
     /// A setup request went unanswered past its deadline: the program is given up.
     private var gaveUp = false
+    /// The launch's own temporary folder, removed once the program has gone.
+    private var temporary: URL?
+    var launchedLine = false
+    var lineEnded = false
     /// Whether the program takes pictures in a prompt.
     private var takesImages = true
     /// The session's options (model, thinking level), as the program last listed them.
@@ -84,8 +91,9 @@ public final class AntigravityTransport: AssistantTransport {
     private var unsent: Set<Int> = []
     private var stoppedUnsent: Set<Int> = []
     private var nextTurn = 1
-    /// The ACP tool calls seen, by id: what each update said, merged.
-    private var seen: [String: [String: Any]] = [:]
+    /// The ACP tool calls seen this turn, by id: what each update said, merged, less what they
+    /// carried back (`content`, `rawOutput`), which may be megabytes of pictures.
+    private(set) var seen: [String: [String: Any]] = [:]
     /// Calls of the chat's own tools announced with `tool_start` and not yet matched with the
     /// call the tool server received.
     private var announced: [(useId: String, name: String, input: [String: Any]?)] = []
@@ -104,7 +112,8 @@ public final class AntigravityTransport: AssistantTransport {
         makeFolder: @escaping () throws -> URL = { try ProcessTransport.chatFolder() },
         defaults: UserDefaults = .standard,
         toolServer: ChatToolServer = ChatToolServer(),
-        setupTimeout: TimeInterval = 45
+        setupTimeout: TimeInterval = 45,
+        agyHomes: [URL] = AntigravityAccount.homes
     ) {
         self.line = line
         self.findProgram = findProgram
@@ -112,6 +121,7 @@ public final class AntigravityTransport: AssistantTransport {
         self.defaults = defaults
         self.toolServer = toolServer
         self.setupTimeout = setupTimeout
+        self.agyHomes = agyHomes
         peer.write = { [weak self] message in self?.line.send(message) }
         peer.onNotification = { [weak self] method, params in self?.notified(method, params) }
         peer.onRequest = { [weak self] id, method, params in self?.asked(id, method, params) }
@@ -124,6 +134,7 @@ public final class AntigravityTransport: AssistantTransport {
         line.stop()
         toolServer.stop()
         if let folder { try? FileManager.default.removeItem(at: folder) }
+        if let temporary { try? FileManager.default.removeItem(at: temporary) }
     }
 
     // MARK: Starting
@@ -143,10 +154,7 @@ public final class AntigravityTransport: AssistantTransport {
             }
             try await toolServer.start()
             guard !stoppedOnPurpose else { throw CancellationError() }
-            try line.launch(
-                program, arguments: Self.arguments, in: folder,
-                environment: ProcessTransport.programEnvironment(program, node: nil)
-            )
+            try launch(program, in: folder)
             let answer = try await setupRequest("initialize", Self.initializeParams)
             let capabilities = answer["agentCapabilities"] as? [String: Any] ?? [:]
             let prompts = capabilities["promptCapabilities"] as? [String: Any]
@@ -158,6 +166,29 @@ public final class AntigravityTransport: AssistantTransport {
         }
         initialized = true
         pump()
+    }
+
+    /// Starts the program in a folder, in an environment of its own. For a real `JSONLineProcess`,
+    /// `Foundation.Process`'s termination handler owns `TMPDIR` removal so it runs even if the
+    /// transport is released before the child exits.
+    func launch(_ program: URL, in folder: URL) throws {
+        let temp = AntigravityAccount.makeTemporaryFolder()
+        let processLine = line as? JSONLineProcess
+        if let processLine, let temp {
+            processLine.onProcessExit = { try? FileManager().removeItem(at: temp) }
+            temporary = nil
+        } else {
+            temporary = temp
+        }
+        do {
+            try line.launch(program, arguments: Self.arguments, in: folder, environment: AntigravityAccount.environment(for: program, temporary: temp))
+            launchedLine = true
+        } catch {
+            processLine?.onProcessExit = nil
+            temporary = nil
+            if let temp { try? FileManager.default.removeItem(at: temp) }
+            throw error
+        }
     }
 
     static var initializeParams: [String: Any] {
@@ -177,7 +208,7 @@ public final class AntigravityTransport: AssistantTransport {
 
     /// A request made while setting up, given up with the whole line if the program has not
     /// answered in `setupTimeout`: a program alive but silent must not leave the chat waiting.
-    private func setupRequest(_ method: String, _ params: [String: Any]) async throws -> [String: Any] {
+    func setupRequest(_ method: String, _ params: [String: Any]) async throws -> [String: Any] {
         let timeout = setupTimeout
         let watchdog = Task { [weak self] in
             try? await Task.sleep(for: .seconds(timeout))
@@ -243,9 +274,12 @@ public final class AntigravityTransport: AssistantTransport {
             guard let id = message["id"] as? String, let continuation = waiting.removeValue(forKey: id) else { return }
             let images = message["images"] as? [String] ?? []
             let types = message["imageMediaTypes"] as? [String] ?? []
+            var text = message["text"] as? String ?? ""
+            // A model that takes no pictures is told of them instead (as in a prompt).
+            if !takesImages, !images.isEmpty { text += "\n(\(images.count) picture(s) could not be shown to this model.)" }
             continuation.resume(returning: ChatToolServer.Result(
-                text: message["text"] as? String ?? "",
-                images: images.enumerated().map { index, data in (data, index < types.count ? types[index] : "image/jpeg") },
+                text: text,
+                images: takesImages ? images.enumerated().map { index, data in (data, index < types.count ? types[index] : Self.mediaType(of: data)) } : [],
                 isError: message["isError"] as? Bool ?? false
             ))
         case "interrupt":
@@ -264,6 +298,11 @@ public final class AntigravityTransport: AssistantTransport {
 
     private func emit(_ message: [String: Any]) {
         onMessage?(message)
+    }
+
+    /// A base64 picture's type, from its first bytes.
+    static func mediaType(of base64: String) -> String {
+        Data(base64Encoded: String(base64.prefix(16))).map(AssistantToolResult.mediaType(for:)) ?? "image/png"
     }
 
     // MARK: The session
@@ -311,6 +350,8 @@ public final class AntigravityTransport: AssistantTransport {
                     "url": url.absoluteString,
                     "headers": [["name": "Authorization", "value": toolServer.authorization]],
                 ]],
+                // agy 1.5.26 loads a client's MCP tools lazily unless told to load them up front.
+                "_meta": ["antigravity": ["eagerMcpServers": [ChatToolServer.name]]],
             ])
             guard let id = answer["sessionId"] as? String else {
                 throw AssistantSetupError(message: "Antigravity did not start a conversation.")
@@ -369,7 +410,7 @@ public final class AntigravityTransport: AssistantTransport {
         guard !closed else { return }
         closed = true
         endedOnPurpose = true
-        line.onClose = nil
+        line.onClose = { [weak self] _, _ in self?.lineEnded = true }
         peer.close("Antigravity stopped.")
         close()
         onClose?(nil)
@@ -415,97 +456,50 @@ public final class AntigravityTransport: AssistantTransport {
             }
             do {
                 let answer = try await self.peer.request("session/prompt", ["sessionId": sessionID, "prompt": blocks])
-                if let problem = Self.problem(stopReason: answer["stopReason"] as? String) {
+                let details = [answer["error"], answer["_meta"]].compactMap { $0 }
+                if let problem = AntigravityAccount.problem(stopReason: answer["stopReason"] as? String, details: details) {
                     self.emit(["type": "error", "message": problem])
                 }
             } catch {
                 self.emit(["type": "error", "message": self.words(for: error)])
             }
             self.announced.removeAll()
+            self.seen.removeAll()
             self.emit(["type": "done"])
         }
     }
 
-    /// What a turn's end says went wrong, if anything: nothing for an answer finished or
-    /// stopped by the person (`cancelled`).
+    /// What a turn's end says went wrong, if anything (`AntigravityAccount.problem`).
     static func problem(stopReason: String?) -> String? {
-        switch stopReason {
-        case "max_tokens": "Gemini stopped because the answer reached the most it may write."
-        case "max_turn_requests": "Gemini stopped because the answer took more steps than it may."
-        case "refusal": "Gemini declined to answer this."
-        default: nil
-        }
+        AntigravityAccount.problem(stopReason: stopReason)
     }
 
-    // MARK: Options
+    // MARK: Options (`ACPConfigOptions`)
 
-    enum OptionKind {
-        case model, thinking
-    }
+    typealias OptionKind = ACPConfigOptions.OptionKind
 
-    /// The session's option of a kind: by its category (agy 1.5.23 says `model` and
-    /// `thought_level`), else by its id.
     func option(_ kind: OptionKind) -> [String: Any]? {
-        Self.option(kind, in: configOptions)
+        ACPConfigOptions.option(kind, in: configOptions)
     }
 
     static func option(_ kind: OptionKind, in configOptions: [[String: Any]]) -> [String: Any]? {
-        let category = kind == .model ? "model" : "thought_level"
-        if let found = configOptions.first(where: { $0["category"] as? String == category }) { return found }
-        return configOptions.first { option in
-            let id = (option["id"] as? String ?? "").lowercased()
-            switch kind {
-            case .model: return id == "model"
-            case .thinking: return id.contains("thought") || id.contains("thinking") || id.contains("effort")
-            }
-        }
+        ACPConfigOptions.option(kind, in: configOptions)
     }
 
-    /// Keeps the models a session offers, for the menu.
     static func keepModels(of configOptions: [[String: Any]], in defaults: UserDefaults) {
-        guard let models = option(.model, in: configOptions) else { return }
-        let values = values(of: models).map(\.value)
-        guard !values.isEmpty else { return }
-        defaults.set(values.joined(separator: "\n"), forKey: AssistantSettings.antigravityModelsKey)
+        ACPConfigOptions.keepModels(of: configOptions, in: defaults)
     }
 
-    /// An option's choices, flattened out of any groups.
     static func values(of option: [String: Any]) -> [(value: String, name: String)] {
-        var found: [(String, String)] = []
-        for item in option["options"] as? [[String: Any]] ?? [] {
-            if let group = item["options"] as? [[String: Any]] {
-                for inner in group { if let value = inner["value"] as? String { found.append((value, inner["name"] as? String ?? value)) } }
-            } else if let value = item["value"] as? String {
-                found.append((value, item["name"] as? String ?? value))
-            }
-        }
-        return found
+        ACPConfigOptions.values(of: option)
     }
 
-    /// The program's model for an id: the same; else the first that begins with it (a suffix
-    /// added); else the longest that it begins with followed by a dash (an id with a level, as
-    /// `agy models` lists them: `gemini-4-neon-high` is `gemini-4-neon`).
     static func match(model: String, in values: [String]) -> String? {
-        let wanted = model.lowercased()
-        if let same = values.first(where: { $0.lowercased() == wanted }) { return same }
-        if let longer = values.first(where: { $0.lowercased().hasPrefix(wanted) }) { return longer }
-        return values.filter { wanted.hasPrefix($0.lowercased() + "-") }.max { $0.count < $1.count }
+        ACPConfigOptions.match(model: model, in: values)
     }
 
-    /// The program's thinking level for one of the app's (`AssistantSession.Effort`).
     static func match(effort: String, in choices: [(value: String, name: String)]) -> String? {
-        let words: [String] = switch effort.lowercased() {
-        case "low": ["low"]
-        case "medium": ["medium", "med"]
-        case "high": ["high"]
-        case "xhigh": ["xhigh", "x-high", "extra", "extra high", "extra_high", "extra-high"]
-        case "max": ["max", "maximum"]
-        default: []
-        }
-        guard !words.isEmpty else { return nil }
-        let said = choices.map { ($0.value, [$0.value.lowercased(), $0.name.lowercased()]) }
-        if let exact = said.first(where: { _, names in names.contains(where: words.contains) }) { return exact.0 }
-        return said.first(where: { _, names in names.contains { name in words.contains { name.hasPrefix($0) } } })?.0
+        ACPConfigOptions.match(effort: effort, in: choices)
     }
 
     /// Sets the thinking level asked for, or the one the session started at for Default.
@@ -518,7 +512,7 @@ public final class AntigravityTransport: AssistantTransport {
             value = startingThought
         }
         guard let value, value != thinking["currentValue"] as? String else { return }
-        // A level this model does not offer leaves the one it has.
+        // A level this model does not offer, and none below it, leaves the one it has.
         try? await setOption(configID, value)
     }
 
@@ -543,6 +537,13 @@ public final class AntigravityTransport: AssistantTransport {
             if let text = Self.text(of: update["content"]), !text.isEmpty { emit(["type": "thought", "delta": text]) }
         case "tool_call", "tool_call_update":
             noteToolCall(update)
+        case "config_option_update":
+            // The options changed on the program's side (a model chosen offers other levels).
+            guard let options = update["configOptions"] as? [[String: Any]], !options.isEmpty else { return }
+            configOptions = options
+            if let start = startingThought, let thinking = option(.thinking), !Self.values(of: thinking).contains(where: { $0.value == start }) {
+                startingThought = thinking["currentValue"] as? String
+            }
         default:
             break
         }
@@ -558,22 +559,39 @@ public final class AntigravityTransport: AssistantTransport {
     private func noteToolCall(_ update: [String: Any]) {
         guard let id = update["toolCallId"] as? String else { return }
         var fields = seen[id] ?? [:]
-        for (key, value) in update where !(value is NSNull) { fields[key] = value }
+        for (key, value) in update where !(value is NSNull) && !Self.carriedBack.contains(key) { fields[key] = value }
         seen[id] = fields
         guard !announcedIDs.contains(id), let name = chatTool(fields) else { return }
         announcedIDs.insert(id)
-        announced.append((id, name, fields["rawInput"] as? [String: Any]))
+        let input = fields["rawInput"] as? [String: Any]
+        announced.append((id, name, Self.isLazyCall(fields) ? input?["Arguments"] as? [String: Any] : input))
         emit(["type": "tool_start", "name": name, "useId": id])
     }
+
+    /// What a tool call's updates carry back, never read and not kept.
+    static let carriedBack: Set<String> = ["content", "rawOutput"]
 
     /// Which of the chat's tools an ACP tool call is, or nil when it is anything else. agy
     /// (1.5.23) names an MCP tool's call `mcp_<server>_<tool>` in a `name` field beside ACP's
     /// own, with kind `other` (and a title, "Run mcp_tango_edit_document", which is never
-    /// read: only the program's own name for a tool it registered counts).
+    /// read: only the program's own name for a tool it registered counts). agy 1.5.26 may
+    /// instead reach one lazily through its `call_mcp_tool` (kind `execute`), whose input names
+    /// the server and tool: ours only when it names this server and a tool it has.
     func chatTool(_ fields: [String: Any]) -> String? {
+        let names = toolServer.tools.compactMap { $0["name"] as? String }
+        if Self.isLazyCall(fields) {
+            let input = fields["rawInput"] as? [String: Any] ?? [:]
+            guard input["ServerName"] as? String == ChatToolServer.name, let tool = input["ToolName"] as? String else { return nil }
+            return names.first { $0 == tool }
+        }
         if let kind = fields["kind"] as? String, kind != "other" { return nil }
         guard let said = fields["name"] as? String else { return nil }
-        return Self.toolName(in: said, names: toolServer.tools.compactMap { $0["name"] as? String })
+        return Self.toolName(in: said, names: names)
+    }
+
+    /// Whether the program's own name for a call is its lazy MCP call (never the title).
+    static func isLazyCall(_ fields: [String: Any]) -> Bool {
+        fields["name"] as? String == "call_mcp_tool"
     }
 
     /// The tool a call's `name` is: exactly `mcp_tango_<tool>`.
@@ -649,6 +667,9 @@ public final class AntigravityTransport: AssistantTransport {
 
     private func lineClosed(status: Int32, detail: String) {
         closed = true
+        lineEnded = true
+        if let temporary { try? FileManager.default.removeItem(at: temporary) }
+        temporary = nil
         let failed = status != 0 && !stoppedOnPurpose && !endedOnPurpose
         let problem = failed ? words(for: detail.isEmpty ? "The agent stopped (code \(status))." : detail) : nil
         peer.close(problem ?? "Antigravity stopped.")
@@ -656,26 +677,10 @@ public final class AntigravityTransport: AssistantTransport {
         onClose?(problem)
     }
 
-    /// Whether the program refused for want of a sign-in. agy 1.5.23 answers `session/new`
-    /// signed out with ACP's `auth_required`: code -32000, "Authentication required". Other
-    /// -32000 errors keep their own words.
-    static func isSignedOut(_ error: Error) -> Bool {
-        if let error = error as? JSONRPCError { return isSignedOut(error.message) }
-        return isSignedOut(error.localizedDescription)
-    }
-
-    static func isSignedOut(_ text: String) -> Bool {
-        let lowered = text.lowercased()
-        return lowered.contains("authentication required") || lowered.contains("auth_required")
-    }
-
-    static func words(for error: Error) -> String {
-        isSignedOut(error) ? signedOut : error.localizedDescription
-    }
-
-    static func words(for text: String) -> String {
-        isSignedOut(text) ? signedOut : text
-    }
+    static func isSignedOut(_ error: Error) -> Bool { AntigravityAccount.isSignedOut(error) }
+    static func isSignedOut(_ text: String) -> Bool { AntigravityAccount.isSignedOut(text) }
+    static func words(for error: Error) -> String { AntigravityAccount.words(for: error) }
+    static func words(for text: String) -> String { AntigravityAccount.words(for: text) }
 
     /// The words for a problem, forgetting that agy was found ready when it says it is signed
     /// out, so the next probe asks it again.
@@ -693,65 +698,5 @@ public final class AntigravityTransport: AssistantTransport {
     /// so Welcome's probe (`WelcomeAIStatus.probeAntigravity`) asks it again.
     static func forgetReady(in defaults: UserDefaults) {
         defaults.removeObject(forKey: refreshedKey)
-    }
-
-    // MARK: The models, before any chat
-
-    /// How opening a session went: it opened (agy is installed and signed in), agy refused
-    /// for want of a sign-in, agy is not on this Mac, or it failed some other way (silent,
-    /// ended, offline), which says nothing about the sign-in.
-    enum SessionCheck: Equatable {
-        case opened, signedOut, missing, failed
-    }
-
-    /// Opens a session with nothing in it, keeps the models it offers for the menu, and ends.
-    /// Nothing is sent to a model. True when a session opened (agy is installed and signed in).
-    func listModels() async -> Bool {
-        await checkSession() == .opened
-    }
-
-    /// `listModels`, saying why a session did not open.
-    func checkSession() async -> SessionCheck {
-        guard let program = await findProgram() else {
-            Self.forgetReady(in: defaults)
-            return .missing
-        }
-        defer { stop() }
-        do {
-            let folder = try makeFolder()
-            self.folder = folder
-            try line.launch(
-                program, arguments: Self.arguments, in: folder,
-                environment: ProcessTransport.programEnvironment(program, node: nil)
-            )
-            _ = try await setupRequest("initialize", Self.initializeParams)
-            let answer = try await setupRequest("session/new", ["cwd": folder.path, "mcpServers": [[String: Any]]()])
-            guard answer["sessionId"] is String else {
-                Self.forgetReady(in: defaults)
-                return .failed
-            }
-            Self.keepModels(of: answer["configOptions"] as? [[String: Any]] ?? [], in: defaults)
-            defaults.set(Date().timeIntervalSince1970, forKey: Self.refreshedKey)
-            return .opened
-        } catch {
-            // Not ready, whatever the reason: the next probe asks again.
-            Self.forgetReady(in: defaults)
-            return Self.isSignedOut(error) ? .signedOut : .failed
-        }
-    }
-
-    /// Asks this Mac's `agy` which models its account offers, and keeps them for the menu
-    /// (`AssistantSettings.antigravityModelsKey`): it starts, opens a session in an empty
-    /// folder of its own and ends, sending no prompt, within `setupTimeout` a request. True
-    /// when a session opened, so Antigravity is installed and signed in.
-    @discardableResult
-    static func refreshModels(defaults: UserDefaults = .standard, setupTimeout: TimeInterval = 20) async -> Bool {
-        await checkSession(defaults: defaults, setupTimeout: setupTimeout) == .opened
-    }
-
-    /// `refreshModels`, saying why a session did not open.
-    static func checkSession(defaults: UserDefaults = .standard, setupTimeout: TimeInterval = 20) async -> SessionCheck {
-        let transport = AntigravityTransport(line: JSONLineProcess(), defaults: defaults, setupTimeout: setupTimeout)
-        return await transport.checkSession()
     }
 }
