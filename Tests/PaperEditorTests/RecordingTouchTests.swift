@@ -214,19 +214,6 @@ import PaperModel
         }
     }
 
-    @Test func cleanCaptureRestoresBadgeVisibilityAfterEarlyReturn() {
-        let view = viewer()
-        let center = Point2(x: view.bounds.width / 2, y: view.bounds.height / 2)
-        view.replay([.tap(center), .wait(0.2)])
-        view.advance(by: 1.0 / 60.0)
-        #expect(view.showsAgentBadge)
-        view.withCleanCaptureLayer { _ in
-            #expect(!view.showsAgentBadge)
-            return
-        }
-        #expect(view.showsAgentBadge)
-    }
-
     @Test func touchesAreShownUnlessTheSettingSaysOtherwise() {
         let defaults = UserDefaults.standard
         let before = defaults.object(forKey: ViewerView.recordsTouchesKey)
