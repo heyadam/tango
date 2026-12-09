@@ -697,10 +697,10 @@ struct AntigravityTransportTests {
         #expect(AntigravityTransport.match(effort: "xhigh", in: levels) == "t4")
         #expect(AntigravityTransport.match(effort: "medium", in: levels) == "t2")
         #expect(AntigravityTransport.match(effort: "", in: levels) == nil)
-        // agy 1.5.23's own levels.
+        // agy 1.5.23's own levels: max clamps downward to the highest level below it (xhigh).
         let agy = AntigravityTransport.values(of: Self.agyOptions[1])
         #expect(AntigravityTransport.match(effort: "xhigh", in: agy) == "xhigh")
-        #expect(AntigravityTransport.match(effort: "max", in: agy) == nil)
+        #expect(AntigravityTransport.match(effort: "max", in: agy) == "xhigh")
     }
 
     /// The whole line, through a real process: a shell script that answers as `agy acp` would.

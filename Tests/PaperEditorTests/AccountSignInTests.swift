@@ -132,6 +132,7 @@ import Testing
         #expect(AccountCheck.unknown(.gemini, timedOut: true).fix?.title == "Couldn't check Antigravity")
         #expect(AssistantSession.statusCommand(for: .claude) == "claude auth status")
         #expect(AssistantSession.statusCommand(for: .openAI) == "codex login status")
+        #expect(AssistantSession.statusCommand(for: .gemini) == "agy usage --json")
     }
 
     @Test func theWarningNamesOnlyTheProgramsInUse() {
@@ -213,7 +214,16 @@ import Testing
         #expect(AssistantSession.signInCommand(for: .openAI).program == "codex")
         #expect(AssistantSession.signInCommand(for: .openAI).arguments == ["login"])
         #expect(AssistantSession.signInCommand(for: .gemini).program == "agy")
+        #expect(AssistantSession.signInCommand(for: .gemini).arguments == ["acp", "--login"])
         #expect(AssistantSession.signInCommand(for: .claude).arguments == ["auth", "login"])
+    }
+
+    @Test func antigravitySignInAndStatusCommandsUseAcpLoginAndUsageJson() {
+        let command = AssistantSession.signInCommand(for: .gemini)
+        #expect(command.program == "agy")
+        #expect(command.arguments == ["acp", "--login"])
+        #expect(command.byHand.contains("agy acp --login"))
+        #expect(AssistantSession.statusCommand(for: .gemini) == "agy usage --json")
     }
 
     private func session(_ model: AssistantSession.Model, _ defaults: UserDefaults) -> (AssistantSession, FakeTransport) {

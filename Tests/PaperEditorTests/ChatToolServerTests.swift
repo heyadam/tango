@@ -335,6 +335,7 @@ struct ChatToolServerTests {
         let listed = try json(await server.handle(body(["jsonrpc": "2.0", "id": 3, "method": "tools/list"])))
         let tools = try #require((listed["result"] as? [String: Any])?["tools"] as? [[String: Any]])
         #expect(tools.compactMap { $0["name"] as? String } == ["view_prototype", "edit_document"])
+        #expect(tools.allSatisfy { (($0["_meta"] as? [String: Any])?["antigravity"] as? [String: Any])?["alwaysLoad"] as? Bool == true })
 
         let looked = try json(await server.handle(body(["jsonrpc": "2.0", "id": 4, "method": "tools/call", "params": ["name": "view_prototype", "arguments": ["seconds": 1]]])))
         let lookedResult = try #require(looked["result"] as? [String: Any])
