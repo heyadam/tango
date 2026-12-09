@@ -565,4 +565,32 @@ import Testing
         #expect(DeviceOrientation3D.nearest(170, to: -170) == -190)
         #expect(DeviceOrientation3D.nearest(-60, to: 0) == -60)
     }
+
+    @Test func unrelatedUserDefaultsChangeDoesNotWakeMotionServices() {
+        var graph = Graph()
+        graph.add(PatchNode(kind: "deviceMotion"))
+        let runtime = Runtime(document: PaperModel.Document(graph: graph))
+        runtime.tick(dt: 1 / 60)
+        let services = DeviceServices(runtime: runtime)
+        var enabled = true
+        services.orbitTiltsPrototype = { enabled }
+        var changes = 0
+        services.onChange = { changes += 1 }
+
+        services.sync(runtime.capabilities)
+        #expect(changes == 1)
+
+        // An unrelated UserDefaults change while effective availability stays true does not re-report.
+        NotificationCenter.default.post(name: UserDefaults.didChangeNotification, object: nil)
+        #expect(changes == 1)
+
+        // Changing the effective toggle does re-report once.
+        enabled = false
+        NotificationCenter.default.post(name: UserDefaults.didChangeNotification, object: nil)
+        #expect(changes == 2)
+
+        NotificationCenter.default.post(name: UserDefaults.didChangeNotification, object: nil)
+        #expect(changes == 2)
+        services.stop()
+    }
 }

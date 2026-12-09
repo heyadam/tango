@@ -216,4 +216,69 @@ final class FakeMac {
             mac.heard.contains { if case let .hello(hello) = $0 { hello.width == 440 && hello.height == 956 } else { false } }
         }
     }
+
+    @Test func throttledMotionFlushesTrailingAngleAndCancelsOnStopOrDisconnect() async throws {
+        let (mac, phone, endpoint) = try await start()
+        defer { mac.stop(); phone.unpair() }
+        phone.connect(to: endpoint, name: "Mac")
+        try await wait("the hello") { phone.link == .connected("Mac") && mac.heard.contains { if case .hello = $0 { true } else { false } } }
+        try mac.offer(Gallery.item("card")!.package(), prototype: "doc", name: "Card", revision: 1)
+        try await wait("the prototype") { phone.live?.id == "doc" }
+
+        func motions() -> [LinkMessage.Motion] {
+            mac.heard.compactMap {
+                if case let .motion(m) = $0 { return m }
+                return nil
+            }
+        }
+
+        // First sample sends immediately; second and third inside motionInterval coalesce so
+        // only the trailing angle (pitch 25) flushes once the interval passes.
+        phone.sendMotion(prototype: "doc", (pitch: 10, roll: 0, yaw: 0), now: 100.0)
+        try await wait("first motion") { motions().count == 1 }
+        phone.sendMotion(prototype: "doc", (pitch: 15, roll: 0, yaw: 0), now: 100.01)
+        phone.sendMotion(prototype: "doc", (pitch: 25, roll: 1, yaw: 2), now: 100.02)
+        try await wait("trailing coalesced motion") { motions().count == 2 }
+        #expect(motions()[1].angles?.pitch == 25)
+        #expect(motions()[1].angles?.roll == 1)
+
+        // Sending nil (sensors stopped) cancels any queued trailing angle instead of sending stale motion after stop.
+        phone.sendMotion(prototype: "doc", (pitch: 30, roll: 0, yaw: 0), now: 100.04)
+        try await wait("third window motion") { motions().count == 3 }
+        phone.sendMotion(prototype: "doc", (pitch: 40, roll: 0, yaw: 0), now: 100.05)
+        phone.sendMotion(prototype: "doc", nil, now: 100.055)
+        try await wait("nil stop motion") { motions().count == 4 }
+        try await Task.sleep(for: .milliseconds(80))
+        #expect(motions().count == 4)
+        #expect(motions().last?.angles == nil)
+
+        // Closing the prototype also cancels a queued trailing motion.
+        phone.sendMotion(prototype: "doc", (pitch: 50, roll: 0, yaw: 0), now: 100.1)
+        try await wait("fifth motion") { motions().count == 5 }
+        phone.sendMotion(prototype: "doc", (pitch: 60, roll: 0, yaw: 0), now: 100.11)
+        // A nil stop from an older non-live prototype must not cancel the live prototype's pending sample.
+        phone.sendMotion(prototype: "old", nil, now: 100.112)
+        try await wait("nil stop for old prototype and flushed live motion") { motions().count == 7 }
+        #expect(motions()[5].prototype == "old" && motions()[5].angles == nil)
+        #expect(motions()[6].prototype == "doc" && motions()[6].angles?.pitch == 60)
+
+        // Closing live prototype cancels a queued trailing motion.
+        phone.sendMotion(prototype: "doc", (pitch: 70, roll: 0, yaw: 0), now: 100.2)
+        try await wait("live motion before close") { motions().count == 8 }
+        phone.sendMotion(prototype: "doc", (pitch: 75, roll: 0, yaw: 0), now: 100.21)
+        phone.closeLive()
+        try await Task.sleep(for: .milliseconds(80))
+        #expect(motions().count == 8)
+
+        // Re-open live prototype, queue a throttled reading, and disconnect before flush.
+        try mac.offer(Gallery.item("card")!.package(), prototype: "doc", name: "Card", revision: 2)
+        try await wait("re-opened prototype") { phone.live?.id == "doc" }
+        phone.sendMotion(prototype: "doc", (pitch: 80, roll: 0, yaw: 0), now: 100.3)
+        try await wait("ninth motion") { motions().count == 9 }
+        phone.sendMotion(prototype: "doc", (pitch: 85, roll: 0, yaw: 0), now: 100.31)
+        mac.stop()
+        try await wait("disconnect") { phone.link != .connected("Mac") }
+        try await Task.sleep(for: .milliseconds(80))
+        #expect(motions().count == 9)
+    }
 }
