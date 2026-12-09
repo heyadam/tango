@@ -151,7 +151,8 @@ final class SceneEnvironments {
     private var kept: [URL: (environment: SceneEnvironment?, problem: String?)] = [:]
     private var order: [URL] = []
     static let mostKept = 4
-    nonisolated static let mostBytes = 128 * 1024 * 1024
+    /// Maximum HDRI file size: 8K uncompressed RGBE pixel payload (128 MiB) plus header headroom.
+    nonisolated static let mostBytes = RadianceHDR.mostPixels * 4 + 64 * 1024
 
     /// The widest HDRI kept on the GPU: a 4K one is 64 MB with its mips at 16 bits a channel.
     #if os(iOS)

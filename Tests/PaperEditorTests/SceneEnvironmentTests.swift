@@ -89,7 +89,7 @@ import Testing
         try Self.redOverBlue.write(to: file)
         let handle = try FileHandle(forWritingTo: file)
         defer { try? handle.close() }
-        try handle.truncate(atOffset: 128 * 1024 * 1024 + 1)
+        try handle.truncate(atOffset: UInt64(SceneEnvironments.mostBytes + 1))
 
         switch SceneEnvironments.prepare(file) {
         case .success: Issue.record("The oversized HDRI was decoded.")
@@ -107,7 +107,7 @@ import Testing
         try Self.redOverBlue.write(to: file)
         let handle = try FileHandle(forWritingTo: file)
         defer { try? handle.close() }
-        try handle.truncate(atOffset: 128 * 1024 * 1024 + 1)
+        try handle.truncate(atOffset: UInt64(SceneEnvironments.mostBytes + 1))
         let link = directory.appendingPathComponent("link.hdr")
         try files.createSymbolicLink(at: link, withDestinationURL: file)
 
@@ -229,5 +229,22 @@ import Testing
         // The same picture every time.
         let again = ViewerSnapshot.bitmap(of: document, assets: ["sky.hdr": Self.redOverBlue])
         #expect(picture?.tiffRepresentation == again?.tiffRepresentation)
+    }
+
+    @Test func eightKHeaderHeadroomPassesSizeCheck() throws {
+        // Past raw 128 MiB pixels but within the 64 KiB header headroom: prepare must reach
+        // decoding rather than failing the pre-read size cap.
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("tango-sky-8k-\(UUID().uuidString).hdr")
+        defer { try? FileManager.default.removeItem(at: file) }
+        #expect(FileManager.default.createFile(atPath: file.path, contents: nil))
+        let handle = try FileHandle(forWritingTo: file)
+        defer { try? handle.close() }
+        let withinHeadroom = RadianceHDR.mostPixels * 4 + 1024
+        try handle.truncate(atOffset: UInt64(withinHeadroom))
+
+        switch SceneEnvironments.prepare(file) {
+        case .success: Issue.record("An empty 8K-headroom file should fail magic header decoding.")
+        case .failure(let problem): #expect(problem.message == "The file is not a Radiance HDR picture.")
+        }
     }
 }
