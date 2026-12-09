@@ -235,7 +235,10 @@ import PaperModel
         #expect(phone.design.chat(for: "doc") == nil)
     }
 
-    @Test func aNewPrototypeIsMadeByTheAppWithThePromptAndThePhoto() async throws {
+    /// The link's side of it: what the app is handed, and the phone told which prototype
+    /// is its new one. The app's own opening of a window (`openNewPrototype`, `EditorView`)
+    /// is not run here.
+    @Test func aNewPrototypeIsAskedOfTheAppWithThePromptAndThePhoto() async throws {
         let (mac, phone) = try await pair()
         defer { mac.isEnabled = false; phone.unpair() }
         // No window is open, and nothing makes documents: it says so.
@@ -296,6 +299,12 @@ import PaperModel
         PhoneDesignRelay.openNewPrototype(prompt: "The phone's", picture: nil) { problem, _ in refusal = problem }
         #expect(refusal == PhonePrototypeLaunch.busy)
         #expect(WelcomePromptLaunch.shared.consume(for: NSObject())?.prompt == "Mine")
+
+        // And the person's own, typed while a phone's waits for its window, takes its
+        // place: the phone is told so at once.
+        #expect(launch.begin { answers.append([$0, $1]) })
+        launch.replaced()
+        #expect(answers.last == [PhonePrototypeLaunch.replaced, nil] && !launch.isWaiting)
     }
 
     @Test func thePhoneChoosesAmongTheModelsTheMacOffers() async throws {
@@ -448,22 +457,26 @@ import PaperModel
         defer { relay.stop() }
         #expect(sent.count == 1)
 
+        var before = sent.count
         for burst in 1...2 {
             for word in 0..<50 { transport.onMessage?(["type": "text", "delta": "\(burst).\(word) "]) }
-            try await Task.sleep(for: .milliseconds(500))
-            // Fifty changes, one chat: whole, as it was when it went.
-            #expect(sent.count == 1 + burst)
-            #expect(sent.last?.entries.last?.text == session.entries.last?.text)
+            // Until the whole of it has gone, however long the main thread is held up.
+            while sent.last?.entries.last?.text != session.entries.last?.text { try await Task.sleep(for: .milliseconds(10)) }
+            // Fifty changes, a chat or two (one at once, one for what came after it), never
+            // fifty: each whole, as it was when it went.
+            #expect((1...2).contains(sent.count - before))
+            before = sent.count
+            try await Task.sleep(for: .milliseconds(350))
         }
         // Nothing changed, nothing sent.
         try await Task.sleep(for: .milliseconds(400))
-        #expect(sent.count == 3)
+        #expect(sent.count == before)
 
         // Stopped, it says no more; and what it is given to show goes under its new id.
         relay.stop()
         transport.onMessage?(["type": "done"])
         try await Task.sleep(for: .milliseconds(100))
-        #expect(sent.count == 3)
+        #expect(sent.count == before)
         relay.retarget("moved")
         relay.start()
         #expect(sent.last?.prototype == "moved" && sent.last?.isWorking == false)

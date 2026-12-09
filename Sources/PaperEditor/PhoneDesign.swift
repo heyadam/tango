@@ -236,6 +236,7 @@ public final class PhoneDesignRelay {
 final class PhonePrototypeLaunch {
     static let busy = "tango on the Mac is already starting a prototype. Try again in a moment."
     static let failed = "tango on the Mac could not open a new prototype."
+    static let replaced = "tango on the Mac started another prototype instead."
 
     private let wait: Duration
     private var answer: ((String?, String?) -> Void)?
@@ -262,6 +263,9 @@ final class PhonePrototypeLaunch {
 
     /// The window is open, and its prototype is sent as `prototype`.
     func opened(prototype: String) { end(nil, prototype) }
+
+    /// The prompt it waited on was replaced by the person's own at the Mac.
+    func replaced() { end(Self.replaced, nil) }
 
     private func end(_ problem: String?, _ prototype: String?) {
         expiry?.cancel()

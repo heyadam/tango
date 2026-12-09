@@ -300,4 +300,17 @@ struct WelcomeTests {
         #expect(launch.consume(for: older, now: 201) == nil)
         #expect(launch.consume(for: NSObject(), now: 202)?.prompt == "Another")
     }
+
+    /// A phone's prompt is for the new document opened for it: a file the person opens at
+    /// that moment does not take it, and it is still there for the window that should.
+    @MainActor @Test func aPhonesPromptGoesOnlyToAWindowWithNoFile() {
+        let launch = WelcomePromptLaunch()
+        launch.enqueue(prompt: "A timer", model: .opus, fromPhone: true, now: 100)
+        #expect(launch.consume(for: NSObject(), hasFile: true, now: 101) == nil)
+        #expect(launch.isPending(now: 101))
+        #expect(launch.consume(for: NSObject(), hasFile: false, now: 102)?.prompt == "A timer")
+        // The person's own goes to whatever opens next, as before.
+        launch.enqueue(prompt: "Mine", model: .opus, now: 200)
+        #expect(launch.consume(for: NSObject(), hasFile: true, now: 201)?.prompt == "Mine")
+    }
 }

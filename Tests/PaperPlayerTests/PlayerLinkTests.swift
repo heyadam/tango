@@ -172,6 +172,11 @@ final class FakeMac {
         let reason = "A file arrived damaged."
         try await wait("the refusal") { mac.heard.contains(.refused(prototype: "doc", revision: 1, reason: reason)) }
         #expect(phone.notice == "“Video” was not shown. \(reason)")
+        // The Mac saying hello again (designing turned on or off there) leaves it said.
+        mac.features = [LinkMessage.Feature.design]
+        mac.helloAgain()
+        try await wait("the second hello") { phone.design.availability == .ready }
+        #expect(phone.notice == "“Video” was not shown. \(reason)")
         #expect(phone.live == nil)
     }
 

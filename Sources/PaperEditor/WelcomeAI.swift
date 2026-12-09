@@ -279,17 +279,24 @@ final class WelcomePromptLaunch {
         guard !trimmed.isEmpty else { return }
         appeared.removeAll { $0.window == nil }
         openBefore = appeared
+        // The person's own prompt takes the place of one a phone still waits on: the phone
+        // is told now, not left to wait for a window that will answer someone else.
+        if pending?.fromPhone == true, !fromPhone { PhoneDesignRelay.newPrototypes.replaced() }
         pending = Request(prompt: trimmed, model: model, createdAt: now, references: references, fromPhone: fromPhone)
     }
 
     /// Called by every editor as it appears, with something that stands for it (its store).
     /// Returns the pending request only to an editor that was not open when it was made.
-    func consume(for window: AnyObject, now: TimeInterval = ProcessInfo.processInfo.systemUptime) -> Request? {
+    /// A phone's goes only to a window with no file (`hasFile`): a document the person
+    /// opened from disk at that moment is not the phone's to change, and is sent to phones
+    /// under another id than a new one's.
+    func consume(for window: AnyObject, hasFile: Bool = false, now: TimeInterval = ProcessInfo.processInfo.systemUptime) -> Request? {
         defer {
             if !appeared.contains(where: { $0.window === window }) { appeared.append(Held(window: window)) }
         }
         guard let request = pending else { return nil }
         guard !openBefore.contains(where: { $0.window === window }) else { return nil }
+        guard !(request.fromPhone && hasFile) else { return nil }
         pending = nil
         openBefore = []
         guard now - request.createdAt <= Self.maxAge else { return nil }

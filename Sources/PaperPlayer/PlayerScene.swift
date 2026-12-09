@@ -50,6 +50,10 @@ struct PlayerRoot: View {
     /// prototype, and whether the sheet that asks for a new one is.
     @State private var designs = false
     @State private var startsNew = false
+    /// When the live prototype went away with its chat up. One that arrives right after is
+    /// the same window under another id (the document was saved on the Mac), and opens
+    /// with the chat again.
+    @State private var chatClosedAt: Date?
     /// Why a file opened from another app could not be played, shown over whatever is up.
     @State private var openProblem: String?
     @Environment(\.scenePhase) private var scenePhase
@@ -91,7 +95,9 @@ struct PlayerRoot: View {
     /// Another prototype came from the Mac. The one this phone asked for opens with its chat.
     private func playArrived(_ live: PlayerStore.Live) {
         play(live)
-        if store.design.takeNewPrototype(live.id) { designs = true }
+        let resumes = chatClosedAt.map { Date().timeIntervalSince($0) < 3 } ?? false
+        chatClosedAt = nil
+        if store.design.takeNewPrototype(live.id) || resumes { designs = true }
     }
 
     /// The live prototype's id on the link when `playing` is it: what its chat is asked under.
@@ -208,6 +214,7 @@ struct PlayerRoot: View {
                     playArrived(live)
                 }
             } else if playing?.source == .live {
+                chatClosedAt = designs ? Date() : nil
                 show(nil)
             }
         }
@@ -452,6 +459,9 @@ struct PlayingScreen: View {
     var designs: Binding<Bool> = .constant(false)
     let close: () -> Void
     @State private var showsMenu = false
+    /// The menu was asked for with the chat up: it comes once the chat has gone, since a
+    /// view that presents a sheet presents nothing else.
+    @State private var menuAfterChat = false
     /// Counted up when the chat goes, so the prototype takes the keys back from its field.
     @State private var keyClaim = 0
     @State private var chatHeight = PresentationDetent.fraction(0.4)
@@ -470,7 +480,14 @@ struct PlayingScreen: View {
         PlayerSurface(host: host, isActive: isActive, keyClaim: keyClaim) {
             menuGestureUses += 1
             withAnimation(.smooth) { showsHint = false }
-            showsMenu = true
+            // With the chat up (it lets touches through to the prototype), the chat goes
+            // first and the menu follows it.
+            if designs.wrappedValue {
+                menuAfterChat = true
+                designs.wrappedValue = false
+            } else {
+                showsMenu = true
+            }
         }
             .id(ObjectIdentifier(host))
             .ignoresSafeArea()
@@ -512,7 +529,10 @@ struct PlayingScreen: View {
             }
             // Low by default, with the prototype showing above it and still taking touches:
             // the person watches it change as the assistant works.
-            .sheet(isPresented: designs, onDismiss: { keyClaim += 1 }) {
+            .sheet(isPresented: designs, onDismiss: {
+                keyClaim += 1
+                if menuAfterChat { menuAfterChat = false; showsMenu = true }
+            }) {
                 if let design, let prototype {
                     DesignSheet(design: design, prototype: prototype, title: title)
                         .presentationDetents([.fraction(0.4), .large], selection: $chatHeight)

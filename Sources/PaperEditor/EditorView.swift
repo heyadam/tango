@@ -476,7 +476,7 @@ public struct EditorView: View {
             // without changing what other windows open with.
             if !store.screens.isEmpty { store.showCanvasForThisDocument() }
             if assistant.chats.count > 1 { store.showsAgentSidebar = true }
-            if let launch = WelcomePromptLaunch.shared.consume(for: store) {
+            if let launch = WelcomePromptLaunch.shared.consume(for: store, hasFile: fileURL != nil) {
                 assistant.setModel(launch.model)
                 store.sidebarMode = .assistant
                 store.showsSidebar = true

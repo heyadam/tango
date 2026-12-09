@@ -231,10 +231,14 @@ public final class PlayerStore {
                 if let tried { incompatible.insert(tried) }
                 return connection.close()
             }
+            // Only the first says what the Mac is. One said again (designing was turned on
+            // or off there) leaves a notice about something else, a prototype refused, alone.
+            if !greeted {
+                notice = hello.kinds == PrototypeHost.kinds
+                    ? nil : "tango on \(hello.name) is a different version from this app. Some things may not look right."
+            }
             greeted = true
             failures = 0
-            notice = hello.kinds == PrototypeHost.kinds
-                ? nil : "tango on \(hello.name) is a different version from this app. Some things may not look right."
             // Said again by the Mac when designing is turned on or off there.
             design.connected(macOffers: advertisesDesign && hello.offers(LinkMessage.Feature.design))
         case let .update(update):
