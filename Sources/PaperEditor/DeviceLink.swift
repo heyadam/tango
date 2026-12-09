@@ -88,9 +88,15 @@ public final class DeviceLink {
 
     /// What this Mac says of itself, first and whenever what it offers changes.
     private var hello: LinkMessage.Hello {
+        let offered = allowsDesign ? offersModels?() : nil
+        return hello(offered)
+    }
+
+    private func hello(_ offered: (models: [DesignChat.Model], model: String?)?) -> LinkMessage.Hello {
         .init(
             kinds: PrototypeHost.kinds, name: Host.current().localizedName ?? "Mac",
-            features: allowsDesign ? [LinkMessage.Feature.design] : nil
+            features: allowsDesign ? [LinkMessage.Feature.design] : nil,
+            models: offered.map { Array($0.models.prefix(DesignChat.mostModels)) }, model: offered?.model
         )
     }
 
@@ -127,8 +133,12 @@ public final class DeviceLink {
     /// It answers once, when the prototype is open (with the id it is sent under) or
     /// when it could not be (with why): at once or later.
     @ObservationIgnored public var makesPrototype: ((
-        _ prompt: String, _ picture: Data?, _ answer: @escaping (_ problem: String?, _ prototype: String?) -> Void
+        _ prompt: String, _ picture: Data?, _ model: String?, _ answer: @escaping (_ problem: String?, _ prototype: String?) -> Void
     ) -> Void)?
+    /// The models a phone may choose between for a new prototype, and the one a new chat
+    /// starts with: said in `hello`, so a phone has them with no chat to read them from.
+    /// The app sets it (`PhoneDesignRelay.offered`).
+    @ObservationIgnored public var offersModels: (() -> (models: [DesignChat.Model], model: String?))?
 
     /// Does what phones ask of `prototype`'s chat with `handler`; nil stops, and forgets
     /// the chat shown for it.
@@ -166,7 +176,7 @@ public final class DeviceLink {
         }
         if request.kind == .newPrototype {
             guard let makesPrototype else { return answer("tango on the Mac cannot start a new prototype now.", nil) }
-            return makesPrototype(request.text ?? "", picture, answer)
+            return makesPrototype(request.text ?? "", picture, request.model, answer)
         }
         // Only for the prototype being sent, as a touch is: a request that crossed the link
         // as the Mac changed windows is not done in the window left behind.

@@ -74,7 +74,7 @@ struct DesignSheet: View {
     }
 
     /// The models by whose they are, in the order the Mac lists them.
-    private static func groups(of models: [DesignChat.Model]) -> [(name: String, models: [DesignChat.Model])] {
+    static func groups(of models: [DesignChat.Model]) -> [(name: String, models: [DesignChat.Model])] {
         var groups: [(name: String, models: [DesignChat.Model])] = []
         for model in models {
             if let index = groups.firstIndex(where: { $0.name == model.group }) {
@@ -408,6 +408,11 @@ private struct CameraPicker: UIViewControllerRepresentable {
 struct NewPrototypeSheet: View {
     let design: PlayerDesign
     @Environment(\.dismiss) private var dismiss
+    /// The model chosen here; nil until one is, and then the Mac's own choice answers.
+    @State private var model: String?
+
+    /// The one that will answer: chosen here, or the one the Mac starts new chats with.
+    private var answering: String? { model ?? design.model }
 
     var body: some View {
         NavigationStack {
@@ -428,7 +433,7 @@ struct NewPrototypeSheet: View {
                     send: { text, photo in
                         // Gone before the prototype arrives: a cover asked for while a sheet
                         // is still up is dropped.
-                        guard design.newPrototype(text, picture: photo) else { return false }
+                        guard design.newPrototype(text, picture: photo, model: model) else { return false }
                         dismiss()
                         return true
                     },
@@ -436,7 +441,20 @@ struct NewPrototypeSheet: View {
                 )
             }
             .navigationTitle("New Prototype")
+            .navigationSubtitle(design.models.first { $0.id == answering }?.title ?? "")
             .navigationBarTitleDisplayMode(.inline)
+            // The Mac's models, under the title, as in a prototype's chat.
+            .toolbarTitleMenu {
+                if design.models.count > 1 {
+                    Picker("Model", selection: Binding(get: { answering ?? "" }, set: { model = $0 })) {
+                        ForEach(DesignSheet.groups(of: design.models), id: \.name) { group in
+                            Section(group.name) {
+                                ForEach(group.models) { Text($0.title).tag($0.id) }
+                            }
+                        }
+                    }
+                }
+            }
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
             }

@@ -21,6 +21,7 @@ final class FakeMac {
     var linkVersion = LinkMessage.version
     /// What its hello says it offers; nil is a tango from before there were features.
     var features: [String]?
+    var models: [DesignChat.Model]?
     /// Sends every file with other bytes than its hash says.
     var damagesFiles = false
     private var outbox = LinkOutbox()
@@ -35,7 +36,7 @@ final class FakeMac {
             self.connections.append(connection)
             connection.onState = { [weak self, weak connection] state in
                 guard let self, state == .ready else { return }
-                connection?.send(.hello(.init(link: self.linkVersion, kinds: PrototypeHost.kinds, name: "Fake Mac", features: self.features)))
+                connection?.send(.hello(.init(link: self.linkVersion, kinds: PrototypeHost.kinds, name: "Fake Mac", features: self.features, models: self.models, model: self.models?.first?.id)))
             }
             connection.onFrame = { [weak self, weak connection] frame in
                 guard let self else { return }
@@ -82,7 +83,7 @@ final class FakeMac {
 
     /// Says hello again, as the Mac does when what it offers changes.
     func helloAgain() {
-        send(.hello(.init(link: linkVersion, kinds: PrototypeHost.kinds, name: "Fake Mac", features: features)))
+        send(.hello(.init(link: linkVersion, kinds: PrototypeHost.kinds, name: "Fake Mac", features: features, models: models, model: models?.first?.id)))
     }
 
     /// The requests for the assistant the phone has sent, in order.

@@ -248,13 +248,24 @@ import PaperModel
 
         var asked: [(String, Data?)] = []
         let launch = PhonePrototypeLaunch(wait: .seconds(600))
-        mac.makesPrototype = { prompt, picture, answer in
+        var named: [String?] = []
+        mac.makesPrototype = { prompt, picture, model, answer in
             guard launch.begin(answer) else { return }
             asked.append((prompt, picture))
+            named.append(model)
         }
-        #expect(phone.design.newPrototype("  A timer  ", picture: Data([1, 2, 3])))
+        // The Mac's models are the phone's to choose from with no chat yet: said in hello.
+        #expect(phone.design.models.isEmpty)
+        mac.offersModels = { PhoneDesignRelay.offered([.standard, .opus], starting: .opus) }
+        mac.allowsDesign = false
+        mac.allowsDesign = true
+        try await wait("the models") { phone.design.models.count == 2 }
+        #expect(phone.design.models.map(\.id) == [AssistantSession.Model.standard.id, AssistantSession.Model.opus.id])
+        #expect(phone.design.model == AssistantSession.Model.opus.id)
+        #expect(phone.design.newPrototype("  A timer  ", picture: Data([1, 2, 3]), model: AssistantSession.Model.opus.id))
         try await wait("the request") { asked.count == 1 }
         #expect(asked[0].0 == "A timer" && asked[0].1 == Data([1, 2, 3]))
+        #expect(named == [AssistantSession.Model.opus.id])
         // Not answered until its window is open.
         #expect(phone.design.isStartingNew && phone.design.problem == nil && phone.design.newPrototype == nil)
 
@@ -296,8 +307,11 @@ import PaperModel
         defer { WelcomePromptLaunch.shared.clear() }
         WelcomePromptLaunch.shared.enqueue(prompt: "Mine", model: .standard)
         var refusal: String?
-        PhoneDesignRelay.openNewPrototype(prompt: "The phone's", picture: nil) { problem, _ in refusal = problem }
+        PhoneDesignRelay.openNewPrototype(prompt: "The phone's", picture: nil, model: nil) { problem, _ in refusal = problem }
         #expect(refusal == PhonePrototypeLaunch.busy)
+        // A model the menu does not offer is not one a phone can name.
+        PhoneDesignRelay.openNewPrototype(prompt: "The phone's", picture: nil, model: "nobody's") { problem, _ in refusal = problem }
+        #expect(refusal == "That model is not offered on the Mac now.")
         #expect(WelcomePromptLaunch.shared.consume(for: NSObject())?.prompt == "Mine")
 
         // And the person's own, typed while a phone's waits for its window, takes its

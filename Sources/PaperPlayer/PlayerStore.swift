@@ -240,7 +240,9 @@ public final class PlayerStore {
             greeted = true
             failures = 0
             // Said again by the Mac when designing is turned on or off there.
-            design.connected(macOffers: advertisesDesign && hello.offers(LinkMessage.Feature.design))
+            design.connected(
+                macOffers: advertisesDesign && hello.offers(LinkMessage.Feature.design), models: hello.models ?? [], model: hello.model
+            )
         case let .update(update):
             do {
                 let wanted = try inbox.receive(update, payload: frame.payload)

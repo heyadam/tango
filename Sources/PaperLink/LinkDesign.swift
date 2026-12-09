@@ -76,7 +76,8 @@ public struct DesignRequest: Codable, Equatable, Sendable {
         else { return false }
         switch kind {
         case .send: return prototype != nil && said
-        case .newPrototype: return said
+        // With a model or without: without, the Mac's own choice answers.
+        case .newPrototype: return said && model?.isEmpty != true
         case .stop: return prototype != nil
         case .undo: return prototype != nil && entry != nil
         case .answer: return prototype != nil && question != nil && answers != nil
@@ -216,7 +217,7 @@ public struct DesignChat: Codable, Equatable, Sendable {
     /// megabyte is the limit of; a frame past that closes the connection.
     public static let budget = 256 << 10
     static let mostQueued = 20
-    static let mostModels = 80
+    public static let mostModels = 80
     static let longestLine = 500
 
     /// This chat made small enough to send: the oldest entries go first, then the start of

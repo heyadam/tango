@@ -9,6 +9,7 @@ public struct EditorScene: Scene {
         // Only the app listens for agents; papertool and tests never get here.
         AgentService.shared.startIfEnabled()
         DeviceLink.shared.makesPrototype = PhoneDesignRelay.openNewPrototype
+        DeviceLink.shared.offersModels = { PhoneDesignRelay.offered() }
         DeviceLink.shared.startIfEnabled()
         EditorPreferences.appearance().apply()
     }

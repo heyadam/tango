@@ -198,7 +198,7 @@ final class LoggingTransport: AssistantTransport {
 /// it asks. A new prototype the player asks for takes the document's place.
 final class LinkDesignSide {
     let link: DeviceLink
-    let model: AssistantSession.Model
+    private(set) var model: AssistantSession.Model
     let makeTransport: (() -> AssistantTransport)?
     private var store = DocumentStore()
     private var chats: AssistantChats?
@@ -214,8 +214,15 @@ final class LinkDesignSide {
         self.link = link
         self.model = model
         self.makeTransport = makeTransport
-        link.makesPrototype = { [weak self] prompt, picture, answer in
+        let rehearsed = makeTransport != nil
+        let offered: [AssistantSession.Model] = rehearsed ? [.standard, .opus, .sonnet] : PhoneDesignRelay.offeredModels()
+        link.offersModels = { PhoneDesignRelay.offered(offered, starting: model) }
+        link.makesPrototype = { [weak self] prompt, picture, named, answer in
             guard let self else { return answer("papertool is gone.", nil) }
+            if let named {
+                guard let chosen = offered.first(where: { $0.id == named }) else { return answer("That model is not offered on the Mac now.", nil) }
+                self.model = chosen
+            }
             var references: [AssistantReference] = []
             if let picture {
                 guard let media = AssistantMediaLoader.picture(data: picture, name: "Photo from iPhone") else {
@@ -224,7 +231,7 @@ final class LinkDesignSide {
                 references = [AssistantReference(.media(media))]
             }
             self.open(DocumentPackage(document: .blank()), name: "Untitled")
-            print("A new prototype was asked for: \(prompt)\(picture == nil ? "" : " (with a photo)")")
+            print("A new prototype was asked for: \(prompt)\(picture == nil ? "" : " (with a photo)")\(named.map { " [\($0)]" } ?? "")")
             if let session = self.chats?.current { Task { await session.send(prompt, references: references) } }
             answer(nil, self.prototype)
         }

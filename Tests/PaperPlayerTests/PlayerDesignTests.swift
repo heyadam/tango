@@ -135,6 +135,25 @@ import PaperModel
         #expect(!phone.design.undo("other"))
     }
 
+    /// The Mac's models come with its hello, so there is a choice before there is a chat.
+    @Test func aNewPrototypeIsAskedForWithAModelTheMacSaidItOffers() async throws {
+        let (mac, phone) = try await connected()
+        defer { mac.stop(); phone.unpair() }
+        #expect(phone.design.models.isEmpty && phone.design.model == nil)
+        mac.models = [.init(id: "default", title: "Default", group: "Claude"), .init(id: "opus", title: "Opus", group: "Claude")]
+        mac.helloAgain()
+        try await wait("the models") { phone.design.models.count == 2 }
+        #expect(phone.design.model == "default")
+        #expect(phone.design.newPrototype("A timer", model: "opus"))
+        try await wait("the request") { mac.requests.count == 1 }
+        #expect(mac.requests == [DesignRequest(id: 1, kind: .newPrototype, text: "A timer", model: "opus")])
+        // A Mac that stops offering designing takes its models with it.
+        mac.features = nil
+        mac.helloAgain()
+        try await wait("design taken back") { phone.design.availability == .macWithoutDesign }
+        #expect(phone.design.models.isEmpty && phone.design.model == nil)
+    }
+
     @Test func aNewPrototypeAskedForOpensWithItsChatOnce() async throws {
         let (mac, phone) = try await connected()
         defer { mac.stop(); phone.unpair() }

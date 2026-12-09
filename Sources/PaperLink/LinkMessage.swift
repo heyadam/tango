@@ -68,11 +68,19 @@ public enum LinkMessage: Codable, Equatable, Sendable {
         public var height: Double
         /// The `Feature`s this side offers; nil from an app made before there were any.
         public var features: [String]?
+        /// From a Mac that offers designing: the models its assistant can answer with, and
+        /// the one a new chat there starts with. What a phone chooses from before there is
+        /// a chat to show them, for a new prototype.
+        public var models: [DesignChat.Model]?
+        public var model: String?
 
         public init(
             link: Int = LinkMessage.version, documentVersion: Int = Document.currentVersion, kinds: String, name: String,
-            width: Double = 0, height: Double = 0, features: [String]? = nil
+            width: Double = 0, height: Double = 0, features: [String]? = nil,
+            models: [DesignChat.Model]? = nil, model: String? = nil
         ) {
+            self.models = models
+            self.model = model
             self.link = link
             self.documentVersion = documentVersion
             self.kinds = kinds

@@ -24,6 +24,10 @@ public final class PlayerDesign {
     public private(set) var availability = Availability.noMac
     /// The chat as the Mac last sent it, for the prototype it names.
     public private(set) var chat: DesignChat?
+    /// The models the Mac's assistant can answer with, and the one a new chat there starts
+    /// with, as its hello said: what a new prototype is given a choice of.
+    public private(set) var models: [DesignChat.Model] = []
+    public private(set) var model: String?
     /// Why the last thing asked was not done, in the Mac's words.
     public private(set) var problem: String?
     /// A new prototype was asked for and has not arrived yet.
@@ -72,10 +76,10 @@ public final class PlayerDesign {
 
     /// A new document on the Mac, made from `prompt`. It plays here once the Mac sends it.
     @discardableResult
-    public func newPrototype(_ prompt: String, picture: Data? = nil) -> Bool {
+    public func newPrototype(_ prompt: String, picture: Data? = nil, model: String? = nil) -> Bool {
         let prompt = prompt.trimmingCharacters(in: .whitespacesAndNewlines)
         // One at a time: the Mac starts one at a time too.
-        guard !isStartingNew, request(.init(id: 0, kind: .newPrototype, text: prompt), picture: picture) else { return false }
+        guard !isStartingNew, request(.init(id: 0, kind: .newPrototype, text: prompt, model: model), picture: picture) else { return false }
         isStartingNew = true
         waiting?.cancel()
         waiting = Task { [weak self, patience] in
@@ -138,8 +142,10 @@ public final class PlayerDesign {
 
     /// The Mac said hello: whether it offers designing. It says hello again when the
     /// person turns that on or off there.
-    func connected(macOffers: Bool) {
+    func connected(macOffers: Bool, models: [DesignChat.Model] = [], model: String? = nil) {
         availability = macOffers ? .ready : .macWithoutDesign
+        self.models = macOffers ? Array(models.prefix(DesignChat.mostModels)) : []
+        self.model = macOffers ? model : nil
         if !macOffers { forget() }
     }
 
@@ -149,6 +155,8 @@ public final class PlayerDesign {
     }
 
     private func forget() {
+        models = []
+        model = nil
         chat = nil
         outgoing = []
         problem = nil

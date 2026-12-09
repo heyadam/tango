@@ -161,6 +161,17 @@ public final class PhoneDesignRelay {
         }
     }
 
+    static let notOffered = "That model is not offered on the Mac now."
+
+    /// What `hello` tells a phone of the models: the menu's, and the one a new chat starts with.
+    public static func offered(
+        _ models: [AssistantSession.Model] = offeredModels(), starting: AssistantSession.Model? = nil
+    ) -> (models: [DesignChat.Model], model: String?) {
+        let starting = starting ?? AssistantSettings.model()
+        let all = models.contains(starting) ? models : [starting] + models
+        return (all.map { DesignChat.Model(id: $0.id, title: $0.title, group: $0.provider.name) }, starting.id)
+    }
+
     // MARK: What the phone asks
 
     /// Does what a phone asked of this window's chat. Returns why not, in words for the
@@ -206,7 +217,7 @@ public final class PhoneDesignRelay {
         case .model:
             // Only one the menu offers: a phone names no model of its own.
             guard let model = models().first(where: { $0.id == request.model }) else {
-                return "That model is not offered on the Mac now."
+                return Self.notOffered
             }
             // In a chat that has begun this starts a new chat, and the phone follows the
             // chat shown: an answer in progress would go out of sight.
@@ -228,7 +239,14 @@ public final class PhoneDesignRelay {
     /// phone as it is made. What `DeviceLink.makesPrototype` is set to in the app. The
     /// phone is answered when the window has opened (`newPrototypes.opened`, from
     /// `EditorView`), with the id its prototype is sent under.
-    public static func openNewPrototype(prompt: String, picture: Data?, answer: @escaping (String?, String?) -> Void) {
+    public static func openNewPrototype(prompt: String, picture: Data?, model: String?, answer: @escaping (String?, String?) -> Void) {
+        // The model the phone chose, if it is one the menu offers; with none named, the
+        // one a new chat here would start with.
+        var chosen = AssistantSettings.model()
+        if let model {
+            guard let named = offeredModels().first(where: { $0.id == model }) else { return answer(notOffered, nil) }
+            chosen = named
+        }
         // One prompt waits for its window at a time: a second would replace the first,
         // the person's own from the Welcome window included.
         guard !WelcomePromptLaunch.shared.isPending() else { return answer(PhonePrototypeLaunch.busy, nil) }
@@ -240,7 +258,7 @@ public final class PhoneDesignRelay {
             references = [AssistantReference(.media(media))]
         }
         guard newPrototypes.begin(answer) else { return }
-        WelcomePromptLaunch.shared.enqueue(prompt: prompt, model: AssistantSettings.model(), references: references, fromPhone: true)
+        WelcomePromptLaunch.shared.enqueue(prompt: prompt, model: chosen, references: references, fromPhone: true)
         NSDocumentController.shared.newDocument(nil)
     }
 
