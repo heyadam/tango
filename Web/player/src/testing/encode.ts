@@ -181,6 +181,7 @@ export class TestFrameEncoder {
       w.floats(t.color ?? [0, 0, 0, 1]);
       w.u8(t.alignment ?? 0);
       w.u8((t.italic ? 1 : 0) | (t.singleLine ? 2 : 0) | (t.autoWidth ? 4 : 0) | (t.autoHeight ? 8 : 0));
+      w.f32(t.padding ?? (l.kind === Kind.textField ? 12 : 0));
     }
     if (l.image !== undefined) w.u32(this.intern(l.image));
     if (l.symbol) {

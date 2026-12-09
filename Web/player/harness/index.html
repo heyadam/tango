@@ -22,7 +22,7 @@
 //   &margin=16               space around the screen, CSS pixels
 //   &symbols=url             a JSON map of SF Symbol names to icon names, to stand in for them
 // A recording's shaders.json (tools/shader-fixtures.mjs) gives its shader views their GLSL.
-import { PlayerHost, ReplayEngine, loadReplayAssets, lucideProvider } from "./player.js";
+import { PlayerHost, ReplayEngine, loadReplayAssets, lucideProvider, sceneProvider } from "./player.mjs";
 
 const params = new URLSearchParams(location.search);
 const fixture = params.get("fixture") ?? "fixtures/kit/";
@@ -50,16 +50,20 @@ const fallbackSymbols = {
 };
 
 async function main() {
-  const [engine, catalog, symbols, shaders] = await Promise.all([
+  const [engine, catalog, symbols, shaders, sceneSection] = await Promise.all([
     ReplayEngine.load(fixture),
     fetch(params.get("catalog") ?? "catalogs/lucide.json").then((r) => (r.ok ? r.json() : { icons: {} })).catch(() => ({ icons: {} })),
     params.has("symbols") ? fetch(params.get("symbols")).then((r) => r.json()).catch(() => ({})) : Promise.resolve({}),
     fetch(fixture + "shaders.json").then((r) => (r.ok ? r.json() : [])).catch(() => []),
+    // [scene] A recording's scenes.json (`TANGO_DUMP_SCENES`, Web/SCENES.md) draws its scene views in 3D.
+    fetch(fixture + "scenes.json").then((r) => (r.ok ? r.json() : null)).catch(() => null),
   ]);
   const translations = new Map(shaders.map((s) => [s.source, s]));
   const assets = await loadReplayAssets(fixture, engine.manifest.assets ?? []);
   const byName = (map, name) => map.get(name) ?? map.get([...map.keys()].find((k) => k.replace(/\.[^.]+$/, "") === name) ?? "") ?? null;
   const table = { ...fallbackSymbols, ...symbols };
+  const scenes = sceneSection && params.get("scenes") !== "0" ? sceneProvider(sceneSection, { cloudSteps: Number(params.get("cloudSteps") ?? 56) }) : undefined;
+  if (scenes) await scenes.ready;
   const host = new PlayerHost(document.getElementById("player"), engine, {
     device,
     margin,
@@ -68,6 +72,7 @@ async function main() {
       video: (name) => byName(assets.videos, name),
       icons: lucideProvider(catalog),
       shader: params.get("shaders") === "0" ? undefined : (source) => translations.get(source) ?? null,
+      scene: scenes,
       substituteSymbol: (name) => {
         const plain = name.replace(/\.fill$/, "");
         const found = table[name] ?? table[plain];

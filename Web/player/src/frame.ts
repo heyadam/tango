@@ -49,6 +49,8 @@ export interface TextPart {
   singleLine: boolean;
   autoWidth: boolean;
   autoHeight: boolean;
+  /** A text field's inner padding at each side, resolved as the native renderer does; 0 for text. */
+  padding: number;
 }
 
 export interface SymbolPart {
@@ -296,6 +298,7 @@ export class FrameDecoder {
       const color = r.rgba();
       const alignment = r.u8();
       const textFlags = r.u8();
+      const padding = r.f32();
       layer.text = {
         text,
         placeholder,
@@ -308,6 +311,7 @@ export class FrameDecoder {
         singleLine: (textFlags & 2) !== 0,
         autoWidth: (textFlags & 4) !== 0,
         autoHeight: (textFlags & 8) !== 0,
+        padding,
       };
     }
     if (parts & PartBit.image) layer.image = this.interned(r);

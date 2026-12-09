@@ -459,6 +459,13 @@ export class LayerDrawer {
   }
 
   private drawSceneStill(layer: Layer, m: Affine): void {
+    // [scene] The scene drawn in 3D, cut to the view's rounded rectangle as the Mac's is.
+    const drawn = this.providers.scene?.(this.painter.gl, layer, scaleOf(m)) ?? null;
+    if (drawn) {
+      const b = bounds(layer);
+      this.texture(drawn, m, b, 1, { size: [b.width, b.height], radius: cornerRadius(layer) }, drawn.scale);
+      return;
+    }
     const still = this.providers.sceneStill?.(layer.key) ?? null;
     const texture = still ? this.sources.texture(still) : null;
     if (texture) this.picture(texture, layer, m, false, 1);

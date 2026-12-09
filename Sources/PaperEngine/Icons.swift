@@ -160,6 +160,18 @@ public enum Catalogs {
         provided.withLock { $0[name] = data }
     }
 
+    /// The JSON of the catalog `name` as the engine reads it: what was provided, else what
+    /// ships. For a host that hands the catalogs on (a shared page, `ShareBundle`).
+    public static func data(_ name: String) -> Data? {
+        if let data = provided.withLock({ $0[name] }) { return data }
+        #if os(WASI)
+        return nil
+        #else
+        guard let url = Bundle.module.url(forResource: name, withExtension: "json", subdirectory: "Catalogs") else { return nil }
+        return try? Data(contentsOf: url)
+        #endif
+    }
+
     static func json(_ name: String) -> JSONValue {
         if let data = provided.withLock({ $0[name] }) { return object(data) }
         #if os(WASI)

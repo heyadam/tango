@@ -17,3 +17,13 @@ export { keyName } from "./keys.ts";
 export { parseIconName, lucideGlyph, lucideProvider } from "./icons.ts";
 export { TestFrameEncoder } from "./testing/encode.ts";
 export type { LayerSpec } from "./testing/encode.ts";
+export { WasmEngine, Capability, LARGEST_ANSWER } from "./wasm.ts";
+export type { WasmEngineOptions, Effect, TextMeasure } from "./wasm.ts";
+export { wasiImports, wasiImportsFor, WasiExit } from "./wasi.ts";
+export { DeviceServices } from "./device.ts";
+export { boot, fromBase64, gunzip } from "./boot.ts";
+export type { Bundle, BootOptions, Player } from "./boot.ts";
+// [scene] 3D scene views (Web/SCENES.md).
+export { sceneProvider, SceneAssets, SceneRenderer } from "./scene/index.ts";
+export type { ScenesProvider, SceneProviderOptions, SceneBundle, SceneRendererOptions, SceneTexture } from "./scene/index.ts";
+export type { SceneProvider } from "./providers.ts";

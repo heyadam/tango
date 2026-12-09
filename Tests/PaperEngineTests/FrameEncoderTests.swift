@@ -30,7 +30,7 @@ import PaperModel
                 .video: .text("Sunset.mov"), .contentMode: .text("Fit"), .muted: .bool(true),
                 .volume: .number(0.5), .playbackRate: .number(2), .loops: .bool(false),
             ]),
-            Layer(name: "Field", kind: .textField, properties: [.placeholder: .text("Name"), .textAlignment: .text("Right"), .heightMode: .text("Auto")]),
+            Layer(name: "Field", kind: .textField, properties: [.placeholder: .text("Name"), .textAlignment: .text("Right"), .heightMode: .text("Auto"), .padding: .number(9)]),
             Layer(name: "Card", kind: .component),
         ]
         var page = Layer(name: "Home", kind: .view, children: children)
@@ -122,7 +122,23 @@ import PaperModel
         #expect(field.flags & 0b10 != 0, "being typed in")
         #expect(field.text?.placeholder == "Name" && field.text?.text == "" && field.text?.alignment == 2)
         #expect(field.text?.flags == 0b1000, "height Auto")
+        #expect(field.text?.padding == 9, "a text field's padding")
+        #expect(label.padding == 0, "a text view has none")
         #expect(frame.layers[10].parts == 0)
+    }
+
+    @Test func aTextFieldsPaddingIsResolvedAsTheNativeRendererDoes() throws {
+        func padding(_ stored: Double, width: Double) throws -> Float? {
+            let field = Layer(name: "Field", kind: .textField, properties: [
+                .padding: .number(stored), .size: .size(Size2(width: width, height: 44)),
+            ])
+            let root = Layer(name: "Screen", kind: .screen, properties: [.size: .size(Size2(width: 393, height: 852))], children: [field])
+            return try FrameDecoder().decode(FrameEncoder().encode(ResolvedLayer(root), wantsFrame: false)).layers[1].text?.padding
+        }
+        #expect(try padding(16, width: 200) == 16)
+        #expect(try padding(500, width: 200) == 100, "at most half the width")
+        #expect(try padding(-4, width: 200) == 0)
+        #expect(try padding(.nan, width: 200) == 0)
     }
 
     @Test func stringsAreSentOnce() throws {

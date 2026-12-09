@@ -73,6 +73,8 @@ text (kinds text and textField)
   u8   flags              bit 0 italic, 1 singleLine, 2 width is Auto, 3 height is Auto
                           (`widthMode`/`heightMode` is "Auto": the view was sized to its
                           text, so it is never cut short; width and height are that size)
+  f32  padding            a text field's inner padding at each side, as the native renderer
+                          resolves it (0...width/2); 0 for kind text
 
 image
   u32  name               interned: an asset's name, or "fetched:…", "ai:…", "capture:…"

@@ -49,6 +49,15 @@ export interface ShaderTranslation {
 
 export type ShaderProgramProvider = (metalSource: string) => ShaderTranslation | null;
 
+// [scene] The picture of a scene view, drawn in the renderer's own GL context (src/scene/,
+// Web/SCENES.md): premultiplied sRGB, row 0 at the top, `scale` pixels a point. The
+// provider puts back any GL state it changes. Null draws the view as it is without one.
+export type SceneProvider = (
+  gl: WebGL2RenderingContext,
+  layer: { key: string; scene?: string; width: number; height: number },
+  pixelsPerPoint: number,
+) => { texture: WebGLTexture; width: number; height: number; scale: number } | null;
+
 export interface Providers {
   /** A picture asset by name; null while it is not loaded (call `Renderer.redraw` once it is). */
   image?: (name: string) => TexImageSource | null;
@@ -59,4 +68,6 @@ export interface Providers {
   shader?: ShaderProgramProvider;
   /** A still of a scene view, by the layer's key. */
   sceneStill?: (key: string) => TexImageSource | null;
+  /** [scene] Scene views drawn in 3D (`sceneProvider` in src/scene/); before `sceneStill`. */
+  scene?: SceneProvider;
 }

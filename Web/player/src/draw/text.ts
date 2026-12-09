@@ -69,9 +69,6 @@ export interface FieldLayout {
   caretX: number;
 }
 
-/** A text field's padding: not in the frame, so the default every text field starts with. */
-export const FIELD_PADDING = 12;
-
 export function fieldLayout(layer: Layer, part: TextPart): FieldLayout {
   const width = Math.max(layer.width, 0);
   const height = Math.max(layer.height, 0);
@@ -83,7 +80,7 @@ export function fieldLayout(layer: Layer, part: TextPart): FieldLayout {
   const lineHeight = Math.max(Math.ceil(ascent + descent - 1e-6), 0);
   const textWidth = Math.max(Math.ceil(backend.width(shown, font) - 1e-6), 0);
   const typedWidth = typed === "" ? 0 : textWidth;
-  const padding = Math.max(Math.min(FIELD_PADDING, width / 2), 0);
+  const padding = Math.max(Math.min(Number.isFinite(part.padding) ? part.padding : 0, width / 2), 0);
   const available = Math.max(width - padding * 2, 0);
   let start = 0;
   if (part.alignment === 1) start = (available - textWidth) / 2;

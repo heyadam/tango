@@ -21,7 +21,7 @@ test("a frame round-trips through the encoder and decoder", () => {
         children: [
           { key: "a#0", kind: Kind.view, name: "Card", x: 16, y: 20, width: 100, height: 50, cornerRadius: 12, opacity: 0.5, rotation: 15, scale: 1.25, shadow: [0, 0, 0, 0.3], shadowRadius: 8, shadowOffset: [0, 4], strokeWidth: 1, stroke: [0, 0, 1, 1], backgroundBlur: 20 },
           { key: "t#0", kind: Kind.text, name: "Title", text: { text: "Héllo ✨", fontFamily: "SF Pro Rounded", fontSize: 20, fontWeight: 600, alignment: 1, italic: true, singleLine: true, autoWidth: true } },
-          { key: "f#0", kind: Kind.textField, isEditing: true, text: { text: "", placeholder: "Name" } },
+          { key: "f#0", kind: Kind.textField, isEditing: true, text: { text: "", placeholder: "Name", padding: 9 } },
           { key: "i#0", kind: Kind.image, image: "photo.jpg", children: [{ key: "s#0", kind: Kind.symbol, symbol: { name: "heart.fill", fontWeight: 700 } }] },
           { key: "v#0", kind: Kind.video, video: { name: "clip.mov", fit: true, muted: true, playing: true, loops: true, volume: 0.5, rate: 2, time: 1.25 } },
           {
@@ -69,6 +69,8 @@ test("a frame round-trips through the encoder and decoder", () => {
   const field = screen.children[2]!;
   assert.equal(field.isEditing, true);
   assert.equal(field.text!.placeholder, "Name");
+  assert.equal(field.text!.padding, 9);
+  assert.equal(title.padding, 0);
   const image = screen.children[3]!;
   assert.equal(image.image, "photo.jpg");
   assert.equal(image.children[0]!.symbol!.name, "heart.fill");

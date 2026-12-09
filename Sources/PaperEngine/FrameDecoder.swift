@@ -61,6 +61,8 @@ public final class FrameDecoder {
         public var color: [Float]
         public var alignment: UInt8
         public var flags: UInt8
+        /// A text field's inner padding; 0 for a text view.
+        public var padding: Float = 0
     }
 
     public struct Symbol: Equatable, Sendable {
@@ -150,7 +152,7 @@ public final class FrameDecoder {
             layer.text = Text(
                 text: try r.string(), placeholder: try r.string(), fontFamily: try interned(&r),
                 fontSize: try r.f32(), fontWeight: try r.f32(), color: try r.floats(4),
-                alignment: try r.u8(), flags: try r.u8()
+                alignment: try r.u8(), flags: try r.u8(), padding: try r.f32()
             )
         }
         if parts & 1 << 1 != 0 { layer.image = try interned(&r) }

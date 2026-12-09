@@ -19,20 +19,55 @@ follow `../SHADERS.md`. No run-time dependencies; TypeScript and esbuild to buil
 | `src/draw/` | Canvas 2D painting: text and text fields, icons, extension drawings |
 | `src/text.ts` | `layoutText` (one line breaker for drawing and measuring), `measureText`, font stacks |
 | `src/host.ts` | `PlayerHost` and the `Engine` interface |
+| `src/wasm.ts` | `WasmEngine`: the engine (`../dist/engine.wasm`, `../Sources/PaperWeb`) as an `Engine`: input, frames, effects, device values, requests through `fetch`, WebSockets, text measured by the renderer |
+| `src/wasi.ts` | the little of WASI the engine imports (clocks, random, stdout); every file call refused |
+| `src/device.ts` | `DeviceServices`: the clock, the appearance, motion where it needs no asking, vibration, the document's sounds |
+| `src/boot.ts` | `boot(element, options)`: a shared page (`../BUNDLE.md`) read, its providers made, its fonts loaded, the engine started |
 | `src/replay.ts` | `ReplayEngine`: plays a recording from `papertool frames` |
+| `src/scene/` | scene views: `sceneProvider`, the baked section (`../SCENES.md`), the GLSL port of Scene.metal |
 | `src/icons.ts`, `providers.ts` | icon names, the Lucide catalog, what the page supplies |
 | `src/testing/encode.ts` | `TestFrameEncoder`, for tests and hand-made recordings |
 | `harness/index.html` | the page that plays a recording (copied to `dist/`) |
-| `tools/` | `build.mjs`, `serve.mjs`, `shoot.mjs` + `compare.mjs` + `png.mjs` (pictures against the Mac's), `smoke.mjs` (the host in a browser), `synthetic.mjs`, `shader-fixtures.mjs` |
+| `tools/` | `build.mjs`, `serve.mjs`, `shoot.mjs` + `compare.mjs` + `png.mjs` (pictures against the Mac's), `smoke.mjs` (the host in a browser), `pages.mjs` (shared pages from `file://`: pictures, input, idle, frame time), `synthetic.mjs`, `shader-fixtures.mjs` |
 
 ## Build and test
 
 ```bash
 cd Web/player
 npm install
-npm run build      # tsc --noEmit (strict) and dist/player.js + dist/index.html
-npm test           # node --test: decoder round trips, line breaking, fit, keys, icons, uniforms
+npm run build      # tsc --noEmit (strict); dist/player.js (the global `Tango`, what a page inlines),
+                   # dist/player.mjs (the same as a module, for the harness) and dist/index.html
+npm test           # node --test: decoder round trips, line breaking, fit, keys, icons, uniforms,
+                   # the WASI shim, and the real engine through WasmEngine (when ../dist/engine.wasm is built):
+                   # scripts in it too (test/script.test.ts)
 ```
+
+## A shared page, live
+
+The real path is the app's: File > Share…, or the same from the command line
+(`docs/web-player.md`), checked in headless Chrome by `../tools/check-share.mjs`:
+
+```bash
+scripts/build-web.sh                                   # the engine and the player, copied into the app
+swift run papertool share kit /tmp/kit.html            # open it from Finder: file:// works
+PLAYWRIGHT=/tmp/pw node Web/tools/check-share.mjs /tmp/kit.html --shots /tmp/shots
+```
+
+For working on the page alone, `BundleFixture` (a Mac tool in `../Package.swift`) writes a
+bundle for a gallery example or a `.tango` file without the app, and `../tools/make-page.mjs`
+puts it in one HTML file with the engine and the player (and takes `--options`, which
+`pages.mjs` below wants):
+
+```bash
+scripts/build-web.sh                                   # Web/dist/engine.wasm (and this package's build)
+swift run --package-path Web --scratch-path Web/.build-mac BundleFixture kit /tmp/kit.json
+node Web/tools/make-page.mjs /tmp/kit.json /tmp/kit.html   # open it from Finder: file:// works
+node Web/tools/make-page.mjs /tmp/kit.json /tmp/kit-ref.html --options '{"device":false,"margin":16}'
+PLAYWRIGHT=/tmp/pw node Web/player/tools/pages.mjs --pages /tmp/pages --refs /tmp/refs --out /tmp/shots [kit …]
+```
+
+`pages.mjs` wants pages made with `--options '{"device":false,"margin":16}'`, named `<id>.html`,
+and the Mac's pictures as `<id>.png` (`swift run papertool viewer <id> <id>.png`).
 
 ## Run the harness against a recording
 
@@ -57,6 +92,12 @@ dependency: install `playwright-core` somewhere else and point `PLAYWRIGHT` at i
 PLAYWRIGHT=/tmp/pw node tools/shoot.mjs --fixtures /tmp/frames --out .shots [kit card …] [--frame 0]
 PLAYWRIGHT=/tmp/pw node tools/smoke.mjs --fixtures /tmp/frames card
 ```
+
+A recording's `scenes.json` (the bundle's `scenes` section, `../SCENES.md`) draws its scene views in
+3D; `TANGO_DUMP_SCENES=<dir> swift test --filter SceneBakeTests` writes one for each gallery scene
+and scene-only documents to record with `TANGO_NO_RAY_TRACING=1 papertool frames …`, which the
+Mac then draws without rays, as the page does. `&scenes=0` leaves them out, `&cloudSteps=n` marches
+clouds in fewer steps.
 
 `shoot.mjs` prints, per recording, the mean absolute difference (0–255) from `frame-0000.png`
 and the share of pixels more than 32 off, and writes `<id>-web.png` and `<id>-diff.png`.
@@ -93,11 +134,51 @@ and the share of pixels more than 32 off, and writes `<id>-web.png` and `<id>-di
 `new Renderer(canvas, providers)` / `new PlayerHost(element, engine, { providers })`:
 `image(name)`, `video(name)` (an element the renderer drives), `icons(name, weight)` (Lucide
 from the shipped catalog with `lucideProvider`), `substituteSymbol(sfName)` (SF Symbols drawn
-with another set), `shader(metalSource)` (a translation per `../SHADERS.md`), `sceneStill(key)`.
+with another set), `shader(metalSource)` (a translation per `../SHADERS.md`), `scene` (scene views in 3D:
+`sceneProvider(bundle.scenes, { onReady })` from `src/scene/`, per `../SCENES.md`), `sceneStill(key)`.
+
+## The engine in the page
+
+`WasmEngine.create(module, documentJSON, options)` instantiates the module with the WASI shim
+and the `tango` imports, hands it the catalogs and starts the document. The exports and
+imports are listed at the top of `../Sources/PaperWeb/PaperWeb.swift`. Bytes cross through the
+module's memory and every view of it is made afresh after a call (memory growth detaches the
+old ones); a frame is a view of the module's own buffer, valid until the next call, which the
+host decodes at once. What the native hosts do around a runtime, it does as a phone does:
+
+- **Requests** go through `fetch` with no credentials and no cache, the headers a prototype may
+  set (`PrototypeNetwork.forbiddenHeaders`), 10 MB at most, and are answered asynchronously,
+  never inside the tick that asked. A server that does not allow pages to read it (CORS) fails
+  with words that say so. A script's request, and a service's that needs the Mac's key, fail
+  at once with the phone's words; Poly Haven is asked directly, only its hosts, and a listing
+  the document carries answers first. A picture that comes back is decoded and shown as
+  `fetched:<id>`, as `PictureStore.settle` keeps it.
+- **WebSockets** are the browser's (no handshake headers: a page cannot set them).
+- **AI patches** fail at once: nothing runs a model in a browser (`WebPlayer.noAI`).
+- **Device**: the clock and the appearance always; motion from `deviceorientation` only where
+  the browser gives it without asking (never iOS Safari's prompt); vibration for haptics;
+  sounds from the document's own assets. Camera, microphone and location are not offered.
+- **Scripts** (JavaScript patches, extensions' patches and drawn views) run in QuickJS
+  (quickjs-ng 0.18, `../Sources/CQuickJS`) compiled into the module, behind the engine's
+  `ScriptEngine` (`../Sources/PaperScriptQuickJS`), installed before the first load. A script
+  reaches nothing of the page: there is no host object but what `Script.swift` and
+  `Drawing.swift` install. As JavaScriptCore on the Mac: 0.25 s a run (`Script.timeLimit`,
+  promise jobs included; one stopped is not run again), promise jobs run before a call into a
+  script returns, the same exceptions and lines in the editor's words. Also: 64 MB a script
+  and 256 MB for all of them, and 384 KB of the module's stack (about 1,100 plain calls deep).
+  `swift test --package-path Web --scratch-path Web/.build-mac` holds the two engines side by
+  side; differences a script can see: no `Intl` or `WebAssembly`, no locales (`toLocaleString`,
+  `localeCompare`), local time is UTC, errors' messages and `stack` are worded differently and
+  have no `line` property, recursion is shallower, `Date#toString` has no zone name.
+- **Fonts** the document carries (`web.font.<Family>.<style>.ttf`) are registered as
+  `FontFace`s with their family, weight and style before the first frame.
 
 ## Not done yet
 
-- Scene views draw their fill and a still from `sceneStill`; real 3D comes later.
-- SF Symbols need the stand-in table; without one a Symbol view shows a soft placeholder.
-- Fonts other than the system's are used by name; nothing fetches Google fonts yet.
-- A text field's padding is not in the frame; the default (12) is used.
+- Scene views are drawn without rays (`../SCENES.md`): no ray-traced shadows, mirrored objects or what shows through glass.
+- Bundles do not carry a document's extensions yet: `WasmEngine.create(…, { extensions })`
+  (`tango_extension`) takes them, but `boot.ts` and `BUNDLE.md` do not pass any.
+- Source or JSON nested about 300–1000 levels deep (nested function literals first) overflows
+  the browser's own stack inside QuickJS's parser before QuickJS's check sees it, and the
+  module traps. Only such a document's own page is affected.
+- Without a stand-in in the bundle, an SF Symbol view shows a soft placeholder.

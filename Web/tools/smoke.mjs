@@ -10,7 +10,7 @@
 import { readFileSync, readdirSync, existsSync } from "node:fs";
 import { dirname, join, resolve, basename } from "node:path";
 import { fileURLToPath } from "node:url";
-import { webcrypto } from "node:crypto";
+import { wasiImportsFor } from "../player/src/wasi.ts";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const args = process.argv.slice(2);
@@ -26,60 +26,13 @@ if (!existsSync(enginePath)) {
 }
 const module = new WebAssembly.Module(readFileSync(enginePath));
 
-/// What the engine imports from WASI: only what it needs to start, keep time, draw random
-/// numbers and write a line. It has no files, no arguments and no environment.
-function wasi(getMemory, output) {
-  const ok = 0, badDescriptor = 8, notSupported = 52;
-  const view = () => new DataView(getMemory().buffer);
-  const imports = {
-    args_sizes_get: (count, size) => { view().setUint32(count, 0, true); view().setUint32(size, 0, true); return ok; },
-    args_get: () => ok,
-    environ_sizes_get: (count, size) => { view().setUint32(count, 0, true); view().setUint32(size, 0, true); return ok; },
-    environ_get: () => ok,
-    clock_res_get: (_id, resolution) => { view().setBigUint64(resolution, 1000n, true); return ok; },
-    clock_time_get: (id, _precision, time) => {
-      const now = id === 0 ? BigInt(Date.now()) * 1_000_000n : process.hrtime.bigint();
-      view().setBigUint64(time, now, true);
-      return ok;
-    },
-    random_get: (buffer, length) => {
-      webcrypto.getRandomValues(new Uint8Array(getMemory().buffer, buffer, length));
-      return ok;
-    },
-    fd_write: (fd, iovs, count, written) => {
-      if (fd !== 1 && fd !== 2) return badDescriptor;
-      const memory = new Uint8Array(getMemory().buffer);
-      let total = 0;
-      for (let index = 0; index < count; index++) {
-        const pointer = view().getUint32(iovs + index * 8, true);
-        const length = view().getUint32(iovs + index * 8 + 4, true);
-        output.push(Buffer.from(memory.subarray(pointer, pointer + length)).toString("utf8"));
-        total += length;
-      }
-      view().setUint32(written, total, true);
-      return ok;
-    },
-    fd_fdstat_get: (fd, stat) => {
-      if (fd > 2) return badDescriptor;
-      // A character device, with no rights to speak of.
-      new Uint8Array(getMemory().buffer, stat, 24).fill(0);
-      view().setUint8(stat, 2);
-      return ok;
-    },
-    fd_prestat_get: () => badDescriptor, // no directories are open
-    proc_exit: (code) => { throw new Error(`proc_exit(${code})`); },
-  };
-  // Every other call (files, directories, polling) is refused.
-  return new Proxy(imports, {
-    get: (target, name) => target[name] ?? (() => notSupported),
-  });
-}
-
 function run(path) {
   const output = [];
   let memory;
   const instance = new WebAssembly.Instance(module, {
-    wasi_snapshot_preview1: wasi(() => memory, output),
+    wasi_snapshot_preview1: wasiImportsFor(module, { memory: () => memory, write: (_fd, text) => output.push(text) }),
+    // The page's side: nothing is measured (the engine's own guess), requests and sockets go nowhere.
+    tango: { measure_text: () => 0, request: () => {}, socket: () => {}, log: (pointer, length) => output.push(Buffer.from(memory.buffer, pointer, length).toString("utf8") + "\n") },
   });
   memory = instance.exports.memory;
   const { _initialize, tango_alloc, tango_free, tango_load, tango_tick } = instance.exports;
@@ -94,7 +47,10 @@ function run(path) {
   let wanting = 0;
   const frames = 300;
   const ticking = performance.now();
-  for (let frame = 0; frame < frames; frame++) wanting += tango_tick(1 / 60);
+  for (let frame = 0; frame < frames; frame++) {
+    tango_tick(1 / 60);
+    wanting += instance.exports.tango_wants_frame();
+  }
   const ticked = performance.now() - ticking;
   return {
     views,

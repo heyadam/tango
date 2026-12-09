@@ -28,6 +28,8 @@ export interface Engine {
   pinchChanged(scale: number, rotation: number): void;
   pinchEnded(): void;
   isEditingText(): boolean;
+  /** Whether a view reacts to a pointer over it; when false, plain mouse moves are not sent. */
+  usesHover?(): boolean;
 }
 
 export interface HostOptions {
@@ -300,7 +302,7 @@ export class PlayerHost {
         // Coalesced events keep a fast drag's path; the engine samples per frame anyway.
         this.engine.touchChanged(id, p.x, p.y);
         this.wake();
-      } else if (e.pointerType === "mouse") {
+      } else if (e.pointerType === "mouse" && this.engine.usesHover?.() !== false) {
         if (p.inside) this.engine.hover(p.x, p.y);
         else this.engine.hover(null, null);
         this.wake();

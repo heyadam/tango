@@ -153,6 +153,14 @@ public final class FrameEncoder {
             if layer.value(.widthMode).textValue == "Auto" { textFlags |= 1 << 2 }
             if layer.value(.heightMode).textValue == "Auto" { textFlags |= 1 << 3 }
             body.append(textFlags)
+            // A text field's inner padding, as `LayerRenderer.applyField` resolves it: at
+            // most half the width, never below 0. 0 for a text view.
+            var padding = 0.0
+            if kind == .textField {
+                let stored = layer.value(.padding).numberValue
+                padding = max(min(stored.isFinite ? stored : 0, size.width / 2), 0)
+            }
+            body.f32(padding)
         }
         if kind == .image {
             body.u32(intern(layer.value(.image).textValue))
