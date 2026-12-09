@@ -78,11 +78,11 @@ public final class DeviceLink {
         didSet {
             guard allowsDesign != oldValue else { return }
             if remembers { UserDefaults.standard.set(allowsDesign, forKey: Self.designKey) }
-            if !allowsDesign { designChats = [:] }
             // Every connection, not only the phones that have said hello: one that has ours
             // and has not said its own would keep the old answer. One not ready yet sends
             // nothing here and says the new one when it is.
             for peer in peers.values { peer.connection.send(.hello(hello)) }
+            if allowsDesign { sendChat() }
         }
     }
 
@@ -139,9 +139,10 @@ public final class DeviceLink {
 
     /// A window's chat changed. Phones playing its prototype are shown it.
     public func publish(chat: DesignChat) {
-        guard isEnabled, allowsDesign else { return }
+        // Kept whether or not it can be sent now: the window says it once, and a link or
+        // a switch turned on afterwards shows phones the chat as it is.
         designChats[chat.prototype] = chat
-        guard chat.prototype == source?.prototype else { return }
+        guard isEnabled, allowsDesign, chat.prototype == source?.prototype else { return }
         for phone in phones where phone.designs { peers[phone.id]?.connection.send(.chat(chat)) }
     }
 
@@ -297,6 +298,9 @@ public final class DeviceLink {
         // Anything can open a connection; only one with the key gets past the handshake.
         // So they are few, and one that has not said hello in time is dropped.
         guard peers.count < Self.mostPeers else { return connection.close() }
+        // A phone sends no files, only a picture with what it asks of the assistant: more
+        // than that is not buffered, whatever a frame may carry the other way.
+        connection.largestPayload = DesignRequest.largestPicture
         let id = nextPeer
         nextPeer += 1
         peers[id] = (connection, LinkOutbox())

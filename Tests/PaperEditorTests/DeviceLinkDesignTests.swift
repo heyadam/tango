@@ -371,6 +371,21 @@ import PaperModel
         #expect(phone.design.chat == nil)
     }
 
+    /// The window says its chat once, when it starts: said before the link or the switch
+    /// was on, it is still what a phone is shown when they are.
+    @Test func aChatSaidBeforeDesignWasTurnedOnIsShownWhenItIs() async throws {
+        let (mac, phone) = try await pair(allowsDesign: false)
+        defer { mac.isEnabled = false; phone.unpair() }
+        let window = window("doc", on: mac)
+        defer { window.relay.stop() }
+        front(window, "doc", on: mac)
+        try await wait("the prototype") { phone.live?.id == "doc" }
+        #expect(phone.design.chat(for: "doc") == nil)
+
+        mac.allowsDesign = true
+        try await wait("the chat, with nothing said in it yet") { phone.design.chat(for: "doc")?.entries.isEmpty == true }
+    }
+
     @Test func aPhoneThatConnectsLateIsShownTheChatAsItIs() async throws {
         let (mac, first) = try await pair()
         defer { mac.isEnabled = false; first.unpair() }
@@ -445,6 +460,56 @@ import PaperModel
         #expect(session.isWorking)
         #expect(relay.handle(.init(id: 5, kind: .stop, prototype: "doc"), picture: nil, from: "iPhone") == nil)
         #expect(session.status == "Stopping…" || !session.isWorking)
+    }
+
+    /// Stopped and started, or given another id, the chat is still read once a change:
+    /// the watch left behind does not answer beside the new one.
+    @Test func theChatIsReadOnceAChangeHoweverOftenItWasRetargeted() async throws {
+        let (chats, _) = make()
+        var reads = 0
+        let relay = PhoneDesignRelay(chats: chats, prototype: "a", interval: 0, models: { reads += 1; return [] }) { _ in }
+        relay.start()
+        defer { relay.stop() }
+        for id in ["b", "c", "d", "e"] { relay.retarget(id) }
+        relay.stop()
+        relay.start()
+        try await Task.sleep(for: .milliseconds(50))
+        let before = reads
+        await chats.current.send("One change, or a few")
+        try await Task.sleep(for: .milliseconds(200))
+        let once = reads - before
+        #expect(once >= 1)
+
+        // The same again with nothing retargeted reads as often: no more for the six watches.
+        let (plain, _) = make()
+        var plainReads = 0
+        let other = PhoneDesignRelay(chats: plain, prototype: "a", interval: 0, models: { plainReads += 1; return [] }) { _ in }
+        other.start()
+        defer { other.stop() }
+        try await Task.sleep(for: .milliseconds(50))
+        let plainBefore = plainReads
+        await plain.current.send("One change, or a few")
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(once == plainReads - plainBefore)
+    }
+
+    @Test func onlyAFewMessagesWaitBehindAnAnswer() async throws {
+        let (chats, transport) = make()
+        let session = chats.current
+        let relay = PhoneDesignRelay(chats: chats, prototype: "doc") { _ in }
+        #expect(relay.handle(.init(id: 0, kind: .send, prototype: "doc", text: "First"), picture: nil, from: "iPhone") == nil)
+        while transport.sent("user").isEmpty { try await Task.sleep(for: .milliseconds(5)) }
+        #expect(session.isWorking)
+        // All at once, as frames read from one packet are: none has reached the queue yet.
+        let answers = (1...PhoneDesignRelay.mostQueued + 2).map {
+            relay.handle(.init(id: $0, kind: .send, prototype: "doc", text: "More \($0)"), picture: nil, from: "iPhone")
+        }
+        #expect(answers.prefix(PhoneDesignRelay.mostQueued).allSatisfy { $0 == nil })
+        #expect(answers.suffix(2).allSatisfy { $0?.contains("Too many") == true })
+        while session.queued.count < PhoneDesignRelay.mostQueued { try await Task.sleep(for: .milliseconds(5)) }
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(session.queued.count == PhoneDesignRelay.mostQueued)
+        #expect(relay.handle(.init(id: 99, kind: .send, prototype: "doc", text: "One more"), picture: nil, from: "iPhone")?.contains("Too many") == true)
     }
 
     @Test func anAnswerStreamingInIsSentAFewTimesNotWithEveryWord() async throws {

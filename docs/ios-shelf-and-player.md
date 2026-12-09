@@ -413,6 +413,9 @@ DesignSheet  ->  PlayerDesign  -- design -->  DeviceLink  ->  PhoneDesignRelay  
   - It is reached from "Design “name”" and "New Prototype from a Prompt…" under Your Mac in the list, shown only when `availability` is `ready`, and from "Design…" in a live prototype's three-finger menu.
   - A new prototype the Mac acked opens with its chat up when it arrives (`PlayerDesign.takeNewPrototype`).
   - A live prototype that goes away with its chat up and comes back within three seconds opens with the chat again (`chatClosedAt`): saving an untitled document on the Mac gives it another id, which the phone sees as one prototype closing and another arriving.
+  - A phone may have eight messages waiting behind an answer (`PhoneDesignRelay.mostQueued`); more are refused in words.
+  - The Mac takes no payload from a phone larger than the largest picture (`LinkConnection.largestPayload`, set in `DeviceLink.accept`): a frame that announces more closes the connection at its lengths, before it is buffered.
+  - A chat is kept by `DeviceLink` whether or not it can be sent yet, so one said before the link or the switch was on is shown when they are.
   - Three fingers held with the chat up close the chat first, and the menu comes when it has gone: a view presenting a sheet presents nothing else.
   - `PlayerSurface` takes the keys back when the sheet closes (`keyClaim`), or a prototype with a text field would hear none.
 - **Limits**: a prototype arriving from the Mac closes the New Prototype sheet with what was typed in it; one chat, the window's current one, for every paired phone alike; requests carry the Mac's selection as the Mac's own would; a problem with the account or a first-run setup can only be fixed at the Mac (the phone shows its text); variations and agents show as their notices only.

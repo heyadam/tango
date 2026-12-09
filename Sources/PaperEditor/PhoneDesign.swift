@@ -25,6 +25,13 @@ public final class PhoneDesignRelay {
     private var sent: DesignChat?
     private var sentAt = -TimeInterval.infinity
     private var pending: Task<Void, Never>?
+    /// Counted up each time the chat is watched: only the latest watch is listened to, so
+    /// stopping, starting again or going under another id leaves no second one answering.
+    private var watch = 0
+    /// Messages on their way into the chat, not yet in its queue.
+    private var arriving = 0
+    /// How many messages a phone may have waiting behind an answer.
+    static let mostQueued = 8
 
     public init(
         chats: AssistantChats, prototype: String, interval: TimeInterval = 0.25,
@@ -49,6 +56,7 @@ public final class PhoneDesignRelay {
 
     public func stop() {
         isRunning = false
+        watch += 1
         pending?.cancel()
         pending = nil
         sent = nil
@@ -65,11 +73,13 @@ public final class PhoneDesignRelay {
 
     private func track() {
         guard isRunning else { return }
+        watch += 1
+        let watch = watch
         let chat = withObservationTracking {
             Self.snapshot(of: chats.current, prototype: prototype, models: models())
         } onChange: { [weak self] in
             // Told before the change is made: look once it has been.
-            Task { @MainActor in self?.changed() }
+            Task { @MainActor in self?.changed(watch) }
         }
         sentAt = ProcessInfo.processInfo.systemUptime
         guard chat != sent else { return }
@@ -79,8 +89,8 @@ public final class PhoneDesignRelay {
 
     /// Something the chat shows changed. A lone change goes at once; an answer streaming in
     /// goes a few times a second, each time whole.
-    private func changed() {
-        guard isRunning, pending == nil else { return }
+    private func changed(_ watch: Int) {
+        guard isRunning, watch == self.watch, pending == nil else { return }
         let wait = interval - (ProcessInfo.processInfo.systemUptime - sentAt)
         guard wait > 0 else { return track() }
         pending = Task { [weak self] in
@@ -169,7 +179,15 @@ public final class PhoneDesignRelay {
             // Never what the person has pointed at on the Mac: that waits for their own
             // message there. While an answer is in progress it waits its turn, as theirs would.
             let text = request.text ?? ""
-            Task { await session.send(text, references: references) }
+            // A few may wait behind an answer, as the person's own do; not any number.
+            guard !session.isWorking || session.queued.count + arriving < Self.mostQueued else {
+                return "Too many messages are waiting. Wait for an answer, or stop it."
+            }
+            arriving += 1
+            Task {
+                await session.send(text, references: references)
+                self.arriving -= 1
+            }
             return nil
         case .stop:
             session.stop()

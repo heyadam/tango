@@ -40,6 +40,19 @@ private func snapshot(revision: Int, assets: [String: Data] = [:], restartToken:
         #expect(Date().timeIntervalSince(start) < 2)
     }
 
+    /// A side that expects little is not made to hold much: refused when the lengths
+    /// have arrived, with none of the payload here yet.
+    @Test func aPayloadLargerThanThisSideTakesIsRefusedAtItsLengths() throws {
+        let bytes = try LinkFrame(.blob(hash: "big"), payload: Data(count: 2000)).encoded()
+        let lengths = bytes.count - 2000
+        #expect(LinkFrame.parse(bytes.prefix(lengths), largestPayload: 1000) == .invalid)
+        #expect(LinkFrame.parse(bytes.prefix(lengths), largestPayload: 2000) == .incomplete)
+        #expect(LinkFrame.parse(bytes.prefix(lengths)) == .incomplete)
+        var buffer = LinkReadBuffer()
+        buffer.append(bytes.prefix(lengths))
+        #expect(buffer.next(largestPayload: 1000) == .invalid)
+    }
+
     @Test func twoFramesInOneBufferAreReadInTurn() throws {
         let first = LinkFrame(.need(["a", "b"])), second = LinkFrame(.applied(prototype: "p", revision: 3))
         var bytes = try first.encoded() + second.encoded()
