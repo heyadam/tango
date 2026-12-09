@@ -504,8 +504,8 @@ extension AssistantSession {
         /// OpenCode Go's: on the login, what this Mac's `opencode` listed, or Go's catalog
         /// until it has (so the menu is not empty before the first probe); on a key, the catalog.
         static func openCode(_ defaults: UserDefaults = .standard) -> [Model] {
-            // The key's list: the coordinator may switch it to `GoCatalog.keyModels(_:)`.
-            let catalog = GoCatalog.models(defaults).map(\.id)
+            // The key's list: only the models `ChatTransport` can reach on a key.
+            let catalog = GoCatalog.keyModels(defaults).map(\.id)
             guard AssistantSettings.usesAccount(.openCode, defaults) else { return catalog.map { Model(.openCode, $0) } }
             let listed = AssistantSettings.accountModels(.openCode, defaults)
             return (listed.isEmpty ? catalog : listed).map { Model(.openCode, $0) }
