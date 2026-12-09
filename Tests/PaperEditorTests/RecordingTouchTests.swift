@@ -102,7 +102,7 @@ import PaperModel
     }
 
     @Test func aRecordingDuringAgentReplayLeavesOutTheAgentBadge() async throws {
-        func sampleReplayFrame(touches: Bool) async throws -> NSBitmapImageRep {
+        func sampleReplay(touches: Bool) async throws -> (bitmaps: [NSBitmapImageRep], badgeFrame: CGRect, viewBounds: CGRect) {
             let view = viewer()
             let url = movie()
             defer { try? FileManager.default.removeItem(at: url) }
@@ -112,33 +112,60 @@ import PaperModel
             view.replay([.tap(center), .wait(0.5)])
             var t = 1.0 / 60.0
             var tapSampleTime: Double?
+            var waitSampleTime: Double?
             while view.isReplaying {
+                // PrototypeRecorder sets `expectsMediaDataInRealTime = true`, so pace loop ticks near 60 Hz
+                // rather than bursting all frames at once and tripping encoder backpressure.
+                try await Task.sleep(for: .milliseconds(16))
                 view.advance(by: 1.0 / 60.0)
                 t += 1.0 / 60.0
                 if tapSampleTime == nil, !view.agentFingerPositions.isEmpty {
                     #expect(view.showsAgentBadge)
                     tapSampleTime = t
+                } else if let firstTime = tapSampleTime, waitSampleTime == nil, t - firstTime >= 0.25 {
+                    #expect(view.showsAgentBadge)
+                    waitSampleTime = t
                 }
             }
-            let sampleSeconds = try #require(tapSampleTime)
+            let badgeFrame = view.agentBadgeFrame
+            #expect(!badgeFrame.isEmpty)
+            let sampleTimes = [try #require(tapSampleTime), try #require(waitSampleTime)]
             #expect(await view.stopRecording() != nil)
 
             let generator = AVAssetImageGenerator(asset: AVURLAsset(url: url))
             generator.requestedTimeToleranceBefore = .zero
             generator.requestedTimeToleranceAfter = .zero
-            let image = try await generator.image(at: CMTime(seconds: sampleSeconds, preferredTimescale: 600)).image
-            return NSBitmapImageRep(cgImage: image)
+            var bitmaps: [NSBitmapImageRep] = []
+            for seconds in sampleTimes {
+                let image = try await generator.image(at: CMTime(seconds: seconds, preferredTimescale: 600)).image
+                bitmaps.append(NSBitmapImageRep(cgImage: image))
+            }
+            return (bitmaps, badgeFrame, view.bounds)
         }
 
         for touches in [true, false] {
-            let bitmap = try await sampleReplayFrame(touches: touches)
-            let midX = bitmap.pixelsWide / 2
-            // Top-center pill area must stay plain white background (never showing the blue Agent pill).
-            for y in 12..<min(bitmap.pixelsHigh, 48) {
-                let pixel = try #require(bitmap.colorAt(x: midX, y: y)?.usingColorSpace(.sRGB))
-                #expect(pixel.redComponent > 0.96 && pixel.greenComponent > 0.96 && pixel.blueComponent > 0.96)
+            let sample = try await sampleReplay(touches: touches)
+            let badgeFrame = sample.badgeFrame
+            let viewBounds = sample.viewBounds
+            for bitmap in sample.bitmaps {
+                let scaleX = CGFloat(bitmap.pixelsWide) / viewBounds.width
+                let scaleY = CGFloat(bitmap.pixelsHigh) / viewBounds.height
+                let minX = max(0, Int(floor(badgeFrame.minX * scaleX)))
+                let maxX = min(bitmap.pixelsWide - 1, Int(ceil(badgeFrame.maxX * scaleX)))
+                let minY = max(0, Int(floor((viewBounds.height - badgeFrame.maxY) * scaleY)))
+                let maxY = min(bitmap.pixelsHigh - 1, Int(ceil((viewBounds.height - badgeFrame.minY) * scaleY)))
+                let columns = [minX + 4, (minX + maxX) / 2, maxX - 4].map { min(max($0, minX), maxX) }
+                let rows = Array(stride(from: minY, through: maxY, by: 2)) + [maxY]
+                // Top-center badge rectangle must stay plain white background across captured frames.
+                for x in columns {
+                    for y in rows {
+                        let pixel = try #require(bitmap.colorAt(x: x, y: y)?.usingColorSpace(.sRGB))
+                        #expect(pixel.redComponent > 0.96 && pixel.greenComponent > 0.96 && pixel.blueComponent > 0.96)
+                    }
+                }
             }
-            let tapPixel = try #require(bitmap.colorAt(x: midX, y: bitmap.pixelsHigh / 2)?.usingColorSpace(.sRGB))
+            let firstFrame = sample.bitmaps[0]
+            let tapPixel = try #require(firstFrame.colorAt(x: firstFrame.pixelsWide / 2, y: firstFrame.pixelsHigh / 2)?.usingColorSpace(.sRGB))
             if touches {
                 // Accent-tinted agent finger stays visible when recording touches.
                 #expect(tapPixel.redComponent < 0.92 || tapPixel.greenComponent < 0.92 || tapPixel.blueComponent < 0.92)

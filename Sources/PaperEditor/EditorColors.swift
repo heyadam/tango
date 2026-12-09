@@ -117,6 +117,12 @@ enum EditorColors {
             light: { NSColor.tertiarySystemFill },
             dark: { NSColor.labelColor.withAlphaComponent(0.11) }
         )
+
+        /// Opaque floating control surface for offscreen still captures where Liquid Glass drops vibrancy.
+        static let captureChrome = dynamic(
+            light: { NSColor.controlBackgroundColor },
+            dark: { blend(NSColor.windowBackgroundColor, toward: .white, fraction: 0.11) }
+        ).swiftUI
     }
 
     // MARK: - Borders & Dividers
@@ -154,6 +160,12 @@ enum EditorColors {
             light: { NSColor.white.withAlphaComponent(0.60) },
             dark: { NSColor.white.withAlphaComponent(0.10) }
         )
+
+        /// Crisp control outline for floating pills and buttons during offscreen still captures.
+        static let captureChrome = dynamic(
+            light: { NSColor.black.withAlphaComponent(0.12) },
+            dark: { NSColor.white.withAlphaComponent(0.14) }
+        ).swiftUI
     }
 
     // MARK: - Patch Cards, Categories & Ports
@@ -376,9 +388,9 @@ struct CaptureGlassButtonStyle: ButtonStyle {
             .font(.system(size: 12, weight: .medium))
             .foregroundStyle(EditorColors.Text.primary.swiftUI)
             .frame(width: 26, height: 26)
-            .background(EditorColors.Assistant.popoverFill, in: .circle)
+            .background(EditorColors.Surface.captureChrome, in: .circle)
             .overlay {
-                Circle().strokeBorder(EditorColors.Assistant.composerBorder, lineWidth: 1)
+                Circle().strokeBorder(EditorColors.Border.captureChrome, lineWidth: 1)
             }
     }
 }
@@ -399,9 +411,9 @@ extension View {
     func captureGlassPill(_ active: Bool) -> some View {
         if active {
             foregroundStyle(EditorColors.Text.primary.swiftUI)
-                .background(EditorColors.Assistant.popoverFill, in: .capsule)
+                .background(EditorColors.Surface.captureChrome, in: .capsule)
                 .overlay {
-                    Capsule().strokeBorder(EditorColors.Assistant.composerBorder, lineWidth: 1)
+                    Capsule().strokeBorder(EditorColors.Border.captureChrome, lineWidth: 1)
                 }
         } else {
             glassEffect(.regular, in: .capsule)

@@ -1022,6 +1022,7 @@ public final class ViewerView: NSView {
     }
 
     var showsAgentBadge: Bool { !agentBadge.isHidden }
+    var agentBadgeFrame: CGRect { agentBadge.frame }
 
     /// Plays `steps` on the prototype from its start, at a speed a person can follow, with
     /// the assistant's fingers drawn. This is a showing of what the assistant did to its own

@@ -34,8 +34,9 @@ struct LayerSidebar: View {
 
     var body: some View {
         // Offscreen `cacheDisplay` skips window-server vibrancy blending on sidebar lists, which
-        // turns unselected labels black in dark mode and turns selected rows solid black. Under
-        // `isStillCapture`, render without `selection:` and paint explicit tokens instead.
+        // turns unselected labels black in dark mode and turns selected rows solid black. Still
+        // captures are non-interactive, so under `isStillCapture` render without `selection:`
+        // and paint explicit tokens instead.
         Group {
             if isStillCapture {
                 List { sidebarSections }
@@ -334,11 +335,23 @@ struct LayerRow: View {
         return holdsViews ? "folder" : layer.type.symbolName
     }
 
+    private static func selectedPrimary(isStillCapture: Bool) -> AnyShapeStyle {
+        isStillCapture ? AnyShapeStyle(EditorColors.Text.primary.swiftUI) : AnyShapeStyle(.primary)
+    }
+
+    private var selectedPrimaryForeground: AnyShapeStyle {
+        Self.selectedPrimary(isStillCapture: isStillCapture)
+    }
+
+    private var secondaryMetadataForeground: AnyShapeStyle {
+        isSelected && !isStillCapture ? AnyShapeStyle(.secondary) : AnyShapeStyle(EditorColors.Text.tertiary.swiftUI)
+    }
+
     /// Subtle semantic system tint for a view's sidebar icon. Adapts to primary when selected
     /// so icons always keep crisp contrast against the system selection highlight.
     static func iconColor(for layer: Layer, holdsViews: Bool, isSelected: Bool, isStillCapture: Bool = false) -> AnyShapeStyle {
         if isSelected {
-            return isStillCapture ? AnyShapeStyle(EditorColors.Text.primary.swiftUI) : AnyShapeStyle(.primary)
+            return selectedPrimary(isStillCapture: isStillCapture)
         }
         if layer.isPage || layer.kind == .screen { return AnyShapeStyle(.tint) }
         if layer.component != nil { return AnyShapeStyle(EditorColors.Palette.teal.swiftUI) }
@@ -389,7 +402,7 @@ struct LayerRow: View {
                     if isHidden {
                         Image(systemName: "eye.slash")
                             .font(.system(size: 10))
-                            .foregroundStyle(isSelected && !isStillCapture ? AnyShapeStyle(.secondary) : AnyShapeStyle(EditorColors.Text.tertiary.swiftUI))
+                            .foregroundStyle(secondaryMetadataForeground)
                             .help("This view is hidden")
                     }
                 }
@@ -401,14 +414,14 @@ struct LayerRow: View {
                 HStack(spacing: 3) {
                     Text("\(layer.children.count)")
                         .font(.caption2.monospacedDigit())
-                        .foregroundStyle(isSelected && !isStillCapture ? AnyShapeStyle(.secondary) : AnyShapeStyle(EditorColors.Text.tertiary.swiftUI))
+                        .foregroundStyle(secondaryMetadataForeground)
                     Button("Step Into \(layer.name)", systemImage: "chevron.forward") { store.open(layer.id) }
                         .labelStyle(.iconOnly)
                         .buttonStyle(.borderless)
                         .font(.system(size: 10, weight: .semibold))
                         .foregroundStyle(
                             isSelected
-                                ? (isStillCapture ? AnyShapeStyle(EditorColors.Text.primary.swiftUI) : AnyShapeStyle(.primary))
+                                ? selectedPrimaryForeground
                                 : isHovered ? AnyShapeStyle(EditorColors.Text.primary.swiftUI) : AnyShapeStyle(EditorColors.Text.secondary.swiftUI)
                         )
                         .help("Show the views in \(layer.name)")
@@ -439,7 +452,7 @@ struct LayerRow: View {
                         .font(.system(size: 11, weight: .medium))
                         .foregroundStyle(
                             isSelected
-                                ? (isStillCapture ? AnyShapeStyle(EditorColors.Text.primary.swiftUI) : AnyShapeStyle(.primary))
+                                ? selectedPrimaryForeground
                                 : hasInteraction
                                     ? AnyShapeStyle(.tint)
                                     : AnyShapeStyle(EditorColors.Text.secondary.swiftUI)
