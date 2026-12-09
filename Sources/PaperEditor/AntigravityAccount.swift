@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 
 /// What `AntigravityTransport` needs of the account `agy` runs as, apart from the protocol:
@@ -73,16 +74,27 @@ enum AntigravityAccount {
     }
 
     /// What a turn's end says went wrong, if anything: an account failure in what came with it
-    /// (`session/prompt`'s `error` or `_meta`), else its stop reason. Nothing for an answer
-    /// finished or stopped by the person (`cancelled`).
-    static func problem(stopReason: String?, details: [Any] = []) -> String? {
-        if let failure = failure(in: details.map(text(of:)).joined(separator: "\n")) { return failure }
+    /// (`session/prompt`'s `error` or `_meta`), else its stop reason. Normal completion (`end_turn`)
+    /// ignores `_meta` so incidental status codes in metadata cannot surface as errors; cancelled
+    /// turns report nothing.
+    static func problem(stopReason: String?, error: Any? = nil, meta: Any? = nil) -> String? {
+        if stopReason == "cancelled" { return nil }
+        if let error, let found = failure(in: text(of: error)) { return found }
+        if stopReason != "end_turn", let meta, let found = failure(in: text(of: meta)) { return found }
         switch stopReason {
         case "max_tokens": return "Antigravity stopped because the answer reached the most it may write."
         case "max_turn_requests": return "Antigravity stopped because the answer took more steps than it may."
         case "refusal": return "Antigravity declined to answer this."
         default: return nil
         }
+    }
+
+    static func problem(stopReason: String?, details: [Any]) -> String? {
+        if stopReason == "cancelled" { return nil }
+        if stopReason != "end_turn", let found = failure(in: details.map(text(of:)).joined(separator: "\n")) {
+            return found
+        }
+        return problem(stopReason: stopReason)
     }
 
     /// The words for an account failure written in a Google API error, as agy passes them on
@@ -106,10 +118,19 @@ enum AntigravityAccount {
         text.range(of: "(?<![A-Z_])\(code)(?![A-Z_])", options: .regularExpression) != nil
     }
 
-    /// The HTTP status an error gives: "Error 503", "(code 429)", `"code": 403`.
+    /// The HTTP status an error gives, scanning all matches and prioritizing actionable
+    /// failures (`429`, `403`, `5xx`) over leading non-error statuses such as `"status": 200`.
     private static func httpStatus(in text: String) -> Int? {
-        guard let found = text.range(of: #"(?i)\b(error|code|status|http)"?\s*[:=(]?\s*(code\s+)?\d{3}\b"#, options: .regularExpression) else { return nil }
-        return Int(text[found].suffix(3))
+        let pattern = #"(?i)\b(error|code|status|http)"?\s*[:=(]?\s*(code\s+)?\d{3}\b"#
+        var codes: [Int] = []
+        var cursor = text.startIndex
+        while let found = text.range(of: pattern, options: .regularExpression, range: cursor..<text.endIndex) {
+            if let code = Int(text[found].suffix(3)) { codes.append(code) }
+            cursor = found.upperBound
+        }
+        if codes.contains(429) { return 429 }
+        if codes.contains(403) { return 403 }
+        return codes.first { (500...599).contains($0) }
     }
 
     private static func text(of value: Any) -> String {
@@ -160,38 +181,158 @@ enum AntigravityAccount {
         return try? JSONSerialization.jsonObject(with: slice) as? [String: Any]
     }
 
-    /// Runs a short CLI probe while draining output concurrently; on timeout, terminates
-    /// (escalating to SIGKILL after grace) and waits for exit before returning nil so temporary
-    /// directories are never deleted while the child is still running.
-    static func runSubprocess(
+    private nonisolated final class SubprocessState: @unchecked Sendable {
+        private let lock = NSLock()
+        private var data = Data()
+        private var exited = false
+        private var exitCode: Int32 = 0
+        private var timedOut = false
+        private var waiters: [CheckedContinuation<Int32, Never>] = []
+
+        func append(_ chunk: Data) {
+            guard !chunk.isEmpty else { return }
+            lock.lock()
+            data.append(chunk)
+            lock.unlock()
+        }
+
+        func finish(_ status: Int32) {
+            lock.lock()
+            exited = true
+            exitCode = status
+            let pending = waiters
+            waiters.removeAll()
+            lock.unlock()
+            for waiter in pending { waiter.resume(returning: status) }
+        }
+
+        func markTimedOut() {
+            lock.lock()
+            timedOut = true
+            lock.unlock()
+        }
+
+        var didTimeOut: Bool {
+            lock.lock()
+            defer { lock.unlock() }
+            return timedOut
+        }
+
+        var isExited: Bool {
+            lock.lock()
+            defer { lock.unlock() }
+            return exited
+        }
+
+        var snapshot: Data {
+            lock.lock()
+            defer { lock.unlock() }
+            return data
+        }
+
+        func waitExit() async -> Int32 {
+            await withCheckedContinuation { continuation in
+                lock.lock()
+                if exited {
+                    let status = exitCode
+                    lock.unlock()
+                    continuation.resume(returning: status)
+                    return
+                }
+                waiters.append(continuation)
+                lock.unlock()
+            }
+        }
+
+        static func drain(fd: Int32, into state: SubprocessState) -> Bool {
+            var buffer = [UInt8](repeating: 0, count: 4096)
+            while true {
+                let count = Darwin.read(fd, &buffer, buffer.count)
+                if count > 0 {
+                    state.append(Data(buffer[..<count]))
+                } else if count == 0 {
+                    return true
+                } else if errno == EINTR {
+                    continue
+                } else {
+                    return false
+                }
+            }
+        }
+    }
+
+    /// Runs a short CLI probe while draining output asynchronously via a non-blocking read source
+    /// without waiting for grandchild EOF or blocking cooperative pool threads. On timeout,
+    /// escalates to SIGKILL and awaits process exit before returning nil so temporary directories
+    /// are never removed while the child is still alive.
+    nonisolated static func runSubprocess(
         _ program: URL, _ arguments: [String], environment: [String: String], timeout: TimeInterval = 5
     ) async -> (Data, Int32)? {
-        await Task.detached(priority: .utility) { () -> (Data, Int32)? in
-            let process = Process()
-            process.executableURL = program
-            process.arguments = arguments
-            process.environment = environment
-            let output = Pipe()
-            process.standardOutput = output
-            process.standardError = output
-            process.standardInput = FileHandle.nullDevice
-            do { try process.run() } catch { return nil }
-            let reader = output.fileHandleForReading
-            let readTask = Task.detached(priority: .utility) { reader.readDataToEndOfFile() }
-            let deadline = Date().addingTimeInterval(timeout)
-            while process.isRunning, Date() < deadline { try? await Task.sleep(for: .milliseconds(50)) }
-            if process.isRunning {
-                process.terminate()
-                let grace = Date().addingTimeInterval(1)
-                while process.isRunning, Date() < grace { try? await Task.sleep(for: .milliseconds(25)) }
-                if process.isRunning { kill(process.processIdentifier, SIGKILL) }
-                process.waitUntilExit()
-                readTask.cancel()
-                return nil
+        let state = SubprocessState()
+        let process = Process()
+        process.executableURL = program
+        process.arguments = arguments
+        process.environment = environment
+        let output = Pipe()
+        let reader = output.fileHandleForReading
+        let writer = output.fileHandleForWriting
+        process.standardOutput = output
+        process.standardError = output
+        process.standardInput = FileHandle.nullDevice
+        process.terminationHandler = { ended in state.finish(ended.terminationStatus) }
+        do {
+            try process.run()
+        } catch {
+            process.terminationHandler = nil
+            try? writer.close()
+            try? reader.close()
+            return nil
+        }
+        try? writer.close()
+
+        let fd = reader.fileDescriptor
+        let flags = fcntl(fd, F_GETFL)
+        if flags >= 0 { _ = fcntl(fd, F_SETFL, flags | O_NONBLOCK) }
+
+        let readQueue = DispatchQueue(label: "tango.agy.probe.read")
+        let source = DispatchSource.makeReadSource(fileDescriptor: fd, queue: readQueue)
+        source.setEventHandler {
+            let eof = SubprocessState.drain(fd: fd, into: state)
+            if eof || state.didTimeOut { source.cancel() }
+        }
+        source.setCancelHandler { try? reader.close() }
+        source.resume()
+
+        let pid = process.processIdentifier
+        let killer = Task.detached(priority: .utility) {
+            try? await Task.sleep(for: .seconds(timeout))
+            guard !Task.isCancelled, !state.isExited else { return }
+            state.markTimedOut()
+            process.terminate()
+            try? await Task.sleep(for: .seconds(1))
+            guard !Task.isCancelled, !state.isExited else { return }
+            if pid > 0 { kill(pid, SIGKILL) }
+        }
+
+        let status = await state.waitExit()
+        killer.cancel()
+        if state.didTimeOut {
+            await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+                readQueue.async {
+                    source.cancel()
+                    continuation.resume()
+                }
             }
-            process.waitUntilExit()
-            return (await readTask.value, process.terminationStatus)
-        }.value
+            return nil
+        }
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            readQueue.async {
+                if !source.isCancelled { _ = SubprocessState.drain(fd: fd, into: state) }
+                source.cancel()
+                continuation.resume()
+            }
+        }
+        return (state.snapshot, status)
     }
 
     /// Runs `agy usage --json` (and `agy models` when signed in) without opening an ACP probe

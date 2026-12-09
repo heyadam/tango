@@ -456,8 +456,7 @@ public final class AntigravityTransport: AssistantTransport {
             }
             do {
                 let answer = try await self.peer.request("session/prompt", ["sessionId": sessionID, "prompt": blocks])
-                let details = [answer["error"], answer["_meta"]].compactMap { $0 }
-                if let problem = AntigravityAccount.problem(stopReason: answer["stopReason"] as? String, details: details) {
+                if let problem = AntigravityAccount.problem(stopReason: answer["stopReason"] as? String, error: answer["error"], meta: answer["_meta"]) {
                     self.emit(["type": "error", "message": problem])
                 }
             } catch {

@@ -111,6 +111,12 @@ struct AntigravityHardeningTests {
 
         #expect(AntigravityAccount.problem(stopReason: "refusal") == "Antigravity declined to answer this.")
         #expect(AntigravityAccount.problem(stopReason: "refusal", details: [["message": "QUOTA_EXHAUSTED"]]) == AntigravityAccount.quota)
+        #expect(AntigravityAccount.problem(stopReason: "end_turn", error: nil, meta: ["code": 500]) == nil)
+        #expect(AntigravityAccount.problem(stopReason: "cancelled", error: "Error 503", meta: ["code": 500]) == nil)
+        #expect(AntigravityAccount.problem(stopReason: "refusal", error: nil, meta: ["code": 500]) == "Antigravity's service failed (error 500). Try again in a moment.")
+        #expect(AntigravityAccount.problem(stopReason: "end_turn", error: "Error 429", meta: nil) == AntigravityAccount.rateLimited)
+        #expect(AntigravityAccount.words(for: #"{"status": 200} then Error 429"#) == AntigravityAccount.rateLimited)
+        #expect(AntigravityAccount.words(for: "code 404 then Error 503") == "Antigravity's service failed (error 503). Try again in a moment.")
         #expect(AntigravityAccount.words(for: "Error 429, Status: QUOTA_EXHAUSTED") == AntigravityAccount.quota)
         #expect(AntigravityAccount.words(for: "Status: RESOURCE_EXHAUSTED") == AntigravityAccount.rateLimited)
         #expect(AntigravityAccount.words(for: "Status: MODEL_CAPACITY_EXHAUSTED") == AntigravityAccount.capacity)
@@ -235,5 +241,27 @@ struct AntigravityHardeningTests {
         await line.answer("session/new", ["sessionId": "empty-models", "configOptions": [[String: Any]]()])
         #expect(await checkTask.value == .opened)
         #expect(defaults.object(forKey: AntigravityTransport.refreshedKey) == nil)
+
+        // Normal exit with a grandchild still holding the pipe write end returns promptly without blocking for EOF.
+        let gcScript = dir.appendingPathComponent("agy-grandchild")
+        let gcPidFile = dir.appendingPathComponent("gc-pid.txt")
+        defer {
+            if let raw = try? String(contentsOf: gcPidFile, encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines),
+               let gcPid = Int32(raw), gcPid > 0 {
+                kill(gcPid, SIGKILL)
+            }
+        }
+        try """
+        #!/bin/sh
+        sleep 30 &
+        printf '%s' "$!" > "\(gcPidFile.path)"
+        printf '%s\\n' '{"status":"SUCCESS"}'
+        """.write(to: gcScript, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: gcScript.path)
+        let started = ContinuousClock.now
+        let gcResult = try #require(await AntigravityAccount.runSubprocess(gcScript, [], environment: [:], timeout: 5))
+        #expect(ContinuousClock.now - started < .seconds(2))
+        #expect(gcResult.1 == 0)
+        #expect(String(decoding: gcResult.0, as: UTF8.self).contains("SUCCESS"))
     }
 }
