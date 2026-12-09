@@ -19,6 +19,11 @@ export class VideoSync {
     this.shown = new Set();
   }
 
+  /** The elements views showed in the frame being drawn (after `endFrame`, the last one). */
+  get showing(): ReadonlySet<HTMLVideoElement> {
+    return this.shown;
+  }
+
   /** Pauses the videos no view showed this frame. True while one plays, or is still
    * loading or seeking: its picture changes with no new frame from the engine. */
   endFrame(): boolean {

@@ -154,6 +154,7 @@ export class LayerDrawer {
   endFrame(): void {
     for (const key of this.editingSince.keys()) if (!this.editingSeen.has(key)) this.editingSince.delete(key);
     if (this.video.endFrame()) this.state.animating = true;
+    this.providers.videosShown?.(this.video.showing);
   }
 
   dispose(): void {
@@ -413,7 +414,7 @@ export class LayerDrawer {
   private drawVideo(layer: Layer, m: Affine, opacity: number): void {
     this.shape(layer, m, { fill: premultiply(layer.fill, opacity) });
     const part = layer.video;
-    const element = part && part.name !== "" ? (this.providers.video?.(part.name) ?? null) : null;
+    const element = part && part.name !== "" ? (this.providers.video?.(part.name, layer.key) ?? null) : null;
     if (part && element) {
       this.video.follow(element, part);
       if (element.readyState >= 2 && element.videoWidth > 0) {

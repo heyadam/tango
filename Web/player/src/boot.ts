@@ -10,6 +10,7 @@ import { measureText, ownFontFamily, useOwnFontFamily } from "./text.ts";
 import { catalogFamilies, fontAsset } from "./fonts.ts";
 import { own, ownMap } from "./own.ts";
 import { KeptPictures } from "./pictures.ts";
+import { KeptVideos } from "./videos.ts";
 import { DeviceServices } from "./device.ts";
 import { WasmEngine } from "./wasm.ts";
 import { sceneProvider } from "./scene/index.ts";
@@ -102,7 +103,7 @@ export async function boot(element: HTMLElement, options: BootOptions = {}): Pro
       throw new PlayerError(error instanceof Error ? error.message : "The prototype could not be started.");
     }
     if (fonts > 0) engine.fontsChanged();
-    const providers = makeProviders(bundle, assets, pictures, engine, () => host?.wake(false));
+    const providers = makeProviders(bundle, assets, pictures, engine, () => host?.wake(false), (source) => host?.renderer.forget(source));
     try {
       host = new PlayerHost(element, engine as Engine, { providers, device: options.device, margin: options.margin });
     } catch (error) {
@@ -399,7 +400,14 @@ async function loadFonts(doc: Document, bundle: Bundle): Promise<number> {
 
 // MARK: Providers
 
-function makeProviders(bundle: Bundle, assets: Assets, pictures: Pictures, engine: WasmEngine, redraw: () => void): Providers {
+function makeProviders(
+  bundle: Bundle,
+  assets: Assets,
+  pictures: Pictures,
+  engine: WasmEngine,
+  redraw: () => void,
+  forget: (source: TexImageSource) => void,
+): Providers {
   const symbols = ownMap(bundle.symbols);
   let lucide: ReturnType<typeof lucideProvider> | null | undefined;
   const fallbackLucide = (name: string, weight: number): IconGlyph | null => {
@@ -439,14 +447,10 @@ function makeProviders(bundle: Bundle, assets: Assets, pictures: Pictures, engin
     );
   }
 
-  const videos = new Map<string, HTMLVideoElement | null>();
-  return {
-    image: (name) => pictures.picture(name),
-    video: (name) => {
-      if (videos.has(name)) return videos.get(name) ?? null;
+  const videos = new KeptVideos<HTMLVideoElement>(
+    (name) => {
       const url = assets.type(name)?.startsWith("video/") ? assets.url(name) : null;
       if (!url) {
-        videos.set(name, null);
         engine.videoUnplayable(name);
         return null;
       }
@@ -468,13 +472,24 @@ function makeProviders(bundle: Bundle, assets: Assets, pictures: Pictures, engin
       element.addEventListener("loadeddata", redraw);
       element.addEventListener("seeked", redraw);
       element.addEventListener("error", () => {
+        // Not one let go below, whose source was taken away.
+        if (!element.hasAttribute("src")) return;
         engine.videoUnplayable(name);
         engine.onWake?.();
       });
       element.src = url;
-      videos.set(name, element);
       return element;
     },
+    (element) => {
+      forget(element);
+      element.removeAttribute("src");
+      element.load();
+    },
+  );
+  return {
+    image: (name) => pictures.picture(name),
+    video: (name, key) => videos.get(name, key),
+    videosShown: (shown) => videos.frameShowed(shown),
     icons: (name, weight) => {
       const icon = parseIconName(name);
       const symbol = icon?.set === "sf" ? sfSymbol(icon.name) : symbols.get(name.trim());

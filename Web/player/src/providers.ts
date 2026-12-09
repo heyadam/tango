@@ -61,8 +61,11 @@ export type SceneProvider = (
 export interface Providers {
   /** A picture asset by name; null while it is not loaded (call `Renderer.redraw` once it is). */
   image?: (name: string) => TexImageSource | null;
-  /** The element playing a video asset; the renderer drives its playhead. */
-  video?: (name: string) => HTMLVideoElement | null;
+  /** The element playing a video asset for the view `key`; the renderer drives its
+   * playhead. One for each view instance: two views of one asset play apart. */
+  video?: (name: string, key: string) => HTMLVideoElement | null;
+  /** A frame was drawn, showing these video elements: the others may be let go. */
+  videosShown?: (shown: ReadonlySet<HTMLVideoElement>) => void;
   icons?: IconProvider;
   substituteSymbol?: SymbolSubstitute;
   shader?: ShaderProgramProvider;
