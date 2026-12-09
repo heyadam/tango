@@ -54,17 +54,18 @@ func writePNG(_ bitmap: NSBitmapImageRep, to path: String) {
 }
 
 /// The line `papertool assistant` talks over for a model that is not Claude: the key from
-/// the environment, a local server's address from --base-url, or with --account the Codex
-/// or Antigravity signed in on this Mac. Nil leaves Claude's own.
+/// the environment, a local server's address from --base-url, or with --account the Codex,
+/// Antigravity or OpenCode signed in on this Mac. Nil leaves Claude's own.
 func papertoolTransport(for model: AssistantSession.Model, arguments: [String]) -> (() -> AssistantTransport)? {
     guard model.provider != .claude else { return nil }
     // --account answers through the program signed in on this Mac, as Settings can choose:
-    // Codex for OpenAI's models, Antigravity for Gemini's. No key is read.
+    // Codex for OpenAI's models, Antigravity for Gemini's, OpenCode for Go's. No key is read.
     if arguments.contains("--account") {
         switch model.provider {
         case .openAI: return { CodexTransport() }
         case .gemini: return { AntigravityTransport() }
-        default: fail("--account is for openai: models (Codex) and gemini: models (Antigravity)")
+        case .openCode: return { OpenCodeTransport() }
+        default: fail("--account is for openai: models (Codex), gemini: models (Antigravity) and opencode: models (OpenCode)")
         }
     }
     let environment = ProcessInfo.processInfo.environment
@@ -72,12 +73,14 @@ func papertoolTransport(for model: AssistantSession.Model, arguments: [String]) 
     case .openAI: environment["OPENAI_API_KEY"]
     case .gemini: environment["GEMINI_API_KEY"]
     case .openRouter: environment["OPENROUTER_API_KEY"]
+    case .openCode: environment["OPENCODE_API_KEY"]
     default: environment["LOCAL_API_KEY"]
     }
     if model.provider != .local, key == nil {
         let variable = switch model.provider {
         case .openAI: "OPENAI_API_KEY"
         case .openRouter: "OPENROUTER_API_KEY"
+        case .openCode: "OPENCODE_API_KEY"
         default: "GEMINI_API_KEY"
         }
         fail("Set \(variable) to use \(model.provider.name)")
@@ -197,7 +200,7 @@ guard let command = arguments.first else {
       papertool record <document> <out.mov> [--tap x,y] [--seconds t] [--no-touches]
       papertool record <document> out.mov --replay '<steps as JSON>'
       papertool editor <document> out.png --assistant "<request>" [--chat "<earlier chat>"] [--attach picture-or-video,…] [--queue "<request>"] [--agents]
-      papertool assistant <document> "<request>" [--out result.tango] [--model fable|opus|sonnet|haiku|openai:<id>|gemini:<id>|openrouter:<id>|local:<id>] [--account] [--effort low|medium|high|xhigh|max] [--fast] [--agents] [--variations n] [--attach picture-or-video,…] [--log folder]
+      papertool assistant <document> "<request>" [--out result.tango] [--model fable|opus|sonnet|haiku|openai:<id>|gemini:<id>|openrouter:<id>|opencode:<id>|local:<id>] [--account] [--effort low|medium|high|xhigh|max] [--fast] [--agents] [--variations n] [--attach picture-or-video,…] [--log folder]
       papertool editor <document> <out.png> [--width w] [--height h] [--appearance light|dark] [--select-layer name] [--select-patch name] [--canvas] [--agent-mode] [--agent-pane canvas|patches|inspector] [--agent-sidebar viewer|inspector|views] [--viewer-docked|--viewer-floating] [--shader-code] [--quick-prompt] [--tools tools.png]
       papertool preview --list
       papertool preview <out-dir> [scene…] [--appearance dark|light|both] [--scale 1|2] [--files path1,path2,…]
@@ -806,9 +809,10 @@ case "preview":
 case "assistant":
     // One request to the assistant without the app: prints the conversation and, with
     // --out, saves what it built. Claude uses the login on this Mac; --model openai:<id>,
-    // gemini:<id>, openrouter:<id> or local:<id> asks someone else, with the key in
-    // OPENAI_API_KEY, GEMINI_API_KEY or OPENROUTER_API_KEY and, for a local server, its
-    // address in --base-url.
+    // gemini:<id>, openrouter:<id>, opencode:<id> or local:<id> asks someone else, with the
+    // key in OPENAI_API_KEY, GEMINI_API_KEY, OPENROUTER_API_KEY or OPENCODE_API_KEY (or, with
+    // --account, the program signed in on this Mac) and, for a local server, its address in
+    // --base-url.
     guard arguments.count >= 3 else { fail("assistant needs a document and a request") }
     _ = NSApplication.shared
     let store = makeStore(loadDocument(arguments[1]))

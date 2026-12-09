@@ -99,6 +99,11 @@ struct AssistantComposer: View {
     @AppStorage(AssistantSettings.geminiUsesAccountKey) private var geminiUsesAccount = false
     @AppStorage(AssistantSettings.codexModelsKey) private var codexModels = ""
     @AppStorage(AssistantSettings.antigravityModelsKey) private var antigravityModels = ""
+    /// Whether OpenCode Go answers on a key, what `opencode` listed, and Go's catalog (the
+    /// menu on a key, and the models' names and thinking either way).
+    @AppStorage(AssistantSettings.openCodeUsesKeyKey) private var openCodeUsesKey = false
+    @AppStorage(OpenCodeTransport.modelsKey) private var openCodeModels = ""
+    @AppStorage(GoCatalog.catalogKey) private var goCatalog = ""
     /// How much of the graph an agent's new patches may move (`PatchLayoutScope.preferred`),
     /// read from the same defaults so the checkmark follows a change made anywhere.
     @AppStorage(PatchLayoutScope.preferenceKey, store: PatchLayoutScope.defaults)
@@ -320,7 +325,10 @@ struct AssistantComposer: View {
             .layoutPriority(-1)
             .help("Who answers. Changing the model starts a new chat.")
 
-            if AssistantSettings.thinks(session.model, openRouterModels: AssistantSettings.catalog(in: openRouterModels)) {
+            if AssistantSettings.thinks(
+                session.model, openRouterModels: AssistantSettings.catalog(in: openRouterModels),
+                goModels: goCatalog.isEmpty ? [] : GoCatalog.models()
+            ) {
                 Menu {
                     Picker("Thinking", selection: $session.effort) {
                         ForEach(AssistantSession.Effort.allCases) { effort in
@@ -468,8 +476,8 @@ struct AssistantComposer: View {
         case .openRouter:
             AssistantSettings.catalog(in: openRouterModels).map { AssistantSession.Model(.openRouter, $0.id) }
         default:
-            // OpenAI's and Gemini's follow the account settings above, kept in `AppStorage`
-            // so the menu is drawn again when they change.
+            // OpenAI's, Gemini's and OpenCode Go's follow the account settings and lists
+            // above, kept in `AppStorage` so the menu is drawn again when they change.
             AssistantSession.Model.models(for: provider)
         }
         if provider == .local, models.isEmpty {
@@ -478,6 +486,9 @@ struct AssistantComposer: View {
             Button("Add a Key in Settings…", action: showAISettings)
         } else if provider == .openRouter, models.isEmpty {
             Button("Choose OpenRouter Models…", action: showAISettings)
+        } else if provider == .openCode, models.isEmpty {
+            // Neither `opencode` nor Go's catalog has listed any yet: Settings asks both.
+            Button("Set Up OpenCode Go…", action: showAISettings)
         } else {
             ForEach(models) { model in
                 Toggle(model.title, isOn: Binding(
@@ -493,10 +504,10 @@ struct AssistantComposer: View {
     }
 
     /// Whether the menu offers a way to add a key in place of a provider's models: only for
-    /// those that answer on a key, when they have none. On an account (Codex, Antigravity) its
-    /// models are listed as usual.
+    /// those that answer on a key, when they have none. On an account (Codex, Antigravity,
+    /// OpenCode) its models are listed as usual.
     static func needsKey(_ provider: AssistantProvider, usesAccount: Bool, hasKey: Bool) -> Bool {
-        guard [.openAI, .gemini, .openRouter].contains(provider) else { return false }
+        guard [.openAI, .gemini, .openRouter, .openCode].contains(provider) else { return false }
         if provider.hasAccountSignIn, usesAccount { return false }
         return !hasKey
     }
@@ -505,6 +516,7 @@ struct AssistantComposer: View {
         switch provider {
         case .openAI: openAIUsesAccount
         case .gemini: geminiUsesAccount
+        case .openCode: !openCodeUsesKey
         default: AssistantSettings.usesAccount(provider)
         }
     }
