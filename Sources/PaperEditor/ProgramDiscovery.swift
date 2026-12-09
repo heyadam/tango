@@ -52,7 +52,8 @@ extension ProcessTransport {
             "/opt/homebrew/bin/\(name)",
             "/usr/local/bin/\(name)",
         ]
-        candidates += [".volta/bin", ".bun/bin", ".npm-global/bin", ".local/share/mise/shims", ".asdf/shims"]
+        // OpenCode's own installer puts it in a folder of its own.
+        candidates += [".opencode/bin", ".volta/bin",".bun/bin", ".npm-global/bin", ".local/share/mise/shims", ".asdf/shims"]
             .map { home.appendingPathComponent("\($0)/\(name)").path }
         let nvm = home.appendingPathComponent(".nvm/versions/node")
         candidates += newestFirst(listing(nvm)).map { nvm.appendingPathComponent("\($0)/bin/\(name)").path }

@@ -92,6 +92,9 @@ enum AssistantContextWindow {
             return 1_000_000
         case .openRouter:
             return openRouterModels.first { $0.id == model.rawValue }?.contextLength
+        case .openCode:
+            // What Go's catalog says of the model; on the login `opencode` reports it too.
+            return GoCatalog.model(model.rawValue)?.contextLength
         case .local:
             return nil
         }
