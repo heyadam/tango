@@ -115,6 +115,7 @@ public enum AssistantProvider: String, CaseIterable, Identifiable, Sendable {
             sendsFast: model.provider == .openAI || model.provider == .claude, dialect: model.provider.dialect
         )
         if model.provider == .openRouter { config.follow(AssistantSettings.openRouterModel(model.rawValue)) }
+        if model.provider == .openAI { config.efforts = FastWorkerModel.openAIEfforts(for: model.rawValue) }
         return ChatTransport(config)
     }
 
@@ -178,6 +179,7 @@ public enum AssistantProvider: String, CaseIterable, Identifiable, Sendable {
                 sendsEffort: provider != .local, sendsFast: provider == .openAI, dialect: provider.dialect
             )
             if provider == .openRouter { config.follow(AssistantSettings.openRouterModel(model.rawValue, defaults)) }
+            if provider == .openAI { config.efforts = FastWorkerModel.openAIEfforts(for: model.rawValue) }
             let transport = ChatTransport(config, problem: problem)
             transport.currentKey = keyFor
             return transport

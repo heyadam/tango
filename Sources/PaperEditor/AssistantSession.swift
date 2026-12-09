@@ -276,25 +276,7 @@ public final class AssistantSession: Identifiable {
     /// What to tell the person when fast answers were asked for and are not what they get.
     public var fastNotice: String? {
         guard fast else { return nil }
-        switch model.provider {
-        case .gemini: return "Gemini has no fast mode here, so it answers at its usual speed."
-        case .openRouter: return "OpenRouter has no fast mode here, so it answers at its usual speed."
-        case .local: return nil
-        case .claude, .openAI: break
-        }
-        guard let state = fastState, !state.isOn else { return nil }
-        switch state.reason {
-        case "pending": return nil
-        case "model_not_allowed": return "This model has no fast mode, so it answers at its usual speed. Opus and Fable have one."
-        case "extra_usage_disabled": return "Fast mode is billed as extra usage, which is off for this Claude account."
-        case "free": return "Fast mode is not part of this Claude plan."
-        case "cooldown": return "Fast mode is resting after a rate limit. Answers come at the usual speed for now."
-        case "network_error": return "Claude could not check fast mode, so it answers at its usual speed."
-        case let reason? where reason.hasPrefix("tier:"):
-            return "OpenAI answered at its usual speed, not fast."
-        case let reason?: return "Fast mode is not available (\(reason.replacingOccurrences(of: "_", with: " "))), so answers come at the usual speed."
-        case nil: return "Fast mode is not available, so answers come at the usual speed."
-        }
+        return FastWorkerModel.fastNotice(for: model, fastState: fastState, defaults: defaults)
     }
 
     @ObservationIgnored let store: DocumentStore
@@ -398,13 +380,9 @@ public final class AssistantSession: Identifiable {
     /// A conversation set as this one is (its model, how hard it thinks, how fast, the line
     /// it talks over), about another store: an agent's, on its copy of the document.
     func child(store: DocumentStore) -> AssistantSession {
-        let workerModel: Model = fastWorkers && (model == .opus || model == .fable) ? .sonnet : model
+        let workerModel = fastWorkers ? FastWorkerModel.downshifted(from: model, defaults: defaults) : model
         let session = AssistantSession(store: store, model: workerModel, makeTransport: makeTransport, credentials: credentials)
-        if fastWorkers, [.high, .xhigh, .max].contains(effort) {
-            session.effort = .medium
-        } else {
-            session.effort = effort
-        }
+        session.effort = fastWorkers ? FastWorkerModel.workerEffort(from: effort) : effort
         session.fast = fast
         session.defaults = defaults
         session.notesSelection = false
