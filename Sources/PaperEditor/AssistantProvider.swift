@@ -12,14 +12,14 @@ public enum AssistantProvider: String, CaseIterable, Identifiable, Sendable {
     case claude
     case openAI
     case gemini
+    /// OpenCode Go, a subscription at opencode.ai: one allowance across models from many
+    /// makers. Through the `opencode` signed in on this Mac, or on a Go key (`GoCatalog`).
+    case openCode
     /// One key for models from many makers, at openrouter.ai. The person chooses which of
     /// its hundreds the menu offers (`ModelPickerView`).
     case openRouter
     /// A server on this Mac or this network that speaks OpenAI's API: oMLX, Ollama, LM Studio.
     case local
-    /// OpenCode Go, a subscription at opencode.ai: one allowance across models from many
-    /// makers. Through the `opencode` signed in on this Mac, or on a Go key (`GoCatalog`).
-    case openCode
 
     public var id: String { rawValue }
 
