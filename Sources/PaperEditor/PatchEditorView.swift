@@ -1916,8 +1916,11 @@ public final class PatchEditorView: NSView, NSTextFieldDelegate {
                 menu.addAction("Step Into \(layer.name)") { [store] in store.open(layer.id) }
             }
             menu.addAction("Rename…") { [weak self] in self?.beginRename(nodeID) }
-            if let source = store.broadcaster(for: node) {
-                menu.addAction("Go to Broadcast") { [store] in store.show(source.id) }
+            if let source = store.broadcastSource(for: node) {
+                menu.addAction("Go to Broadcast") { [store] in
+                    store.showScope(source.path)
+                    store.revealInGraph(source.node.id)
+                }
             }
             if let definition = store.registry.definition(node.kind), definition.isGeneric {
                 let types = NSMenu()

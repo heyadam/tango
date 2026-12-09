@@ -1169,13 +1169,26 @@ extension DocumentStore {
 
     /// The Broadcast patch a Receive patch listens to, if there is one.
     public func broadcaster(for receiver: PatchNode) -> PatchNode? {
+        broadcastSource(for: receiver)?.node
+    }
+
+    func broadcastSource(for receiver: PatchNode) -> (node: PatchNode, path: [ComponentID])? {
         guard receiver.kind == "receive" else { return nil }
         let name = receiver.inputs["name"]?.textValue ?? "Variable"
         let type = registry.valueType(for: receiver)
-        return document.graph.nodes.first {
-            $0.kind == "broadcast" && ($0.inputs["name"]?.textValue ?? "Variable") == name
-                && registry.valueType(for: $0) == type
+        func match(_ graph: Graph) -> PatchNode? {
+            graph.nodes.first {
+                $0.kind == "broadcast" && ($0.inputs["name"]?.textValue ?? "Variable") == name
+                    && registry.valueType(for: $0) == type
+            }
         }
+        var path = scopePath
+        while let id = path.popLast() {
+            if let graph = fullDocument.component(id)?.graph, let node = match(graph) {
+                return (node, path + [id])
+            }
+        }
+        return match(fullDocument.graph).map { ($0, []) }
     }
 
     // MARK: Inspecting a patch
