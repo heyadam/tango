@@ -480,7 +480,6 @@ private struct WelcomeCarouselCard: View {
     let transform: InfiniteCarouselMath.CardTransform
     let isDragging: Bool
 
-    @Environment(\.isStillCapture) private var isStillCapture
     @State private var isHovering = false
 
     private var cornerRadius: CGFloat { 22 }
@@ -535,13 +534,13 @@ private struct WelcomeCarouselCard: View {
         .contentShape(.rect(cornerRadius: cornerRadius, style: .continuous))
         .scaleEffect(transform.scale * (lifted ? 1.03 : 1.0))
         .rotation3DEffect(
-            .degrees(isStillCapture ? 0 : transform.rotationDegrees),
+            .degrees(transform.rotationDegrees),
             axis: (x: 0, y: 1, z: 0),
-            perspective: isStillCapture ? 0 : 0.52
+            perspective: 0.52
         )
         .offset(x: transform.xOffset, y: transform.yOffset + (lifted ? -4 : 0))
         .opacity(transform.opacity)
-        .blur(radius: isStillCapture ? 0 : transform.blurRadius)
+        .blur(radius: transform.blurRadius)
         .zIndex(transform.zIndex)
         .onHover { hovering in
             withAnimation(.spring(response: 0.28, dampingFraction: 0.78)) {

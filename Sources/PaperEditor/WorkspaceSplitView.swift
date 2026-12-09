@@ -39,7 +39,6 @@ struct WorkspaceSplitView: NSViewControllerRepresentable {
     /// The scene's, handed into every pane as `sceneOpenSettings`: a hosting controller's own
     /// does not reach the scene's Settings, so the composer's "Add a Key in Settings…" did nothing.
     @Environment(\.openSettings) private var openSettings
-    @Environment(\.isStillCapture) private var isStillCapture
 
     func makeNSViewController(context: Context) -> WorkspaceSplitController {
         WorkspaceSplitController(name: name)
@@ -53,7 +52,6 @@ struct WorkspaceSplitView: NSViewControllerRepresentable {
                     .focusedSceneValue(\.documentStore, store)
                     .focusedSceneValue(\.assistantChats, chats)
                     .environment(\.sceneOpenSettings, openSettings)
-                    .environment(\.isStillCapture, isStillCapture)
             )
             return pane
         }, animated: animates)

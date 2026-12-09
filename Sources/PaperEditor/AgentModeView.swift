@@ -1109,7 +1109,6 @@ private struct SurfaceToggleButton: View {
 /// with a floating Liquid Glass control bar of standard controls.
 struct AgentWorkspacePane: View {
     @Bindable var store: DocumentStore
-    @Environment(\.isStillCapture) private var isStillCapture
 
     private var surface: AgentSurface { store.agentPane?.surface ?? .canvas }
     private var title: String { store.agentPane?.title ?? store.document.screen.name }
@@ -1154,47 +1153,39 @@ struct AgentWorkspacePane: View {
     /// The pane's controls, floating over the Canvas or graph as the window's toolbar floats
     /// over its content: standard controls in their glass styles, which also answer Reduce
     /// Transparency and Increase Contrast themselves.
-    @ViewBuilder private var headerBar: some View {
-        if isStillCapture {
-            headerButtons
-        } else {
-            GlassEffectContainer(spacing: 8) {
-                headerButtons
-                    .buttonBorderShape(.circle)
-                    .controlSize(.regular)
+    private var headerBar: some View {
+        GlassEffectContainer(spacing: 8) {
+            HStack(spacing: 8) {
+                // Canvas or Patches is chosen with the toolbar's toggles (Option-Command-C / P).
+                if store.openView != nil {
+                    Button("Step Out", systemImage: "chevron.backward") { store.closeView() }
+                        .buttonStyle(.glass)
+                        .help("Step out to the containing view (Command-Up)")
+                }
+
+                Text(title)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 4)
+                    .glassEffect(.regular, in: .capsule)
+
+                Spacer(minLength: 4)
+
+                Button("Fit", systemImage: "arrow.up.left.and.arrow.down.right") {
+                    if surface == .canvas { store.requestFitCanvas() } else { store.requestFitPatches() }
+                }
+                .help("Fit everything in view")
+                Button("Open in IDE", systemImage: "arrow.up.right.square") { store.setViewMode(.design) }
+                    .help("Switch to the IDE with this selection (Option-Command-1)")
+                Button("Close Pane", systemImage: "xmark") { store.dismissAgentPane() }
+                    .help("Dismiss this pane (Escape)")
             }
+            .labelStyle(.iconOnly)
+            .buttonStyle(.glass)
+            .buttonBorderShape(.circle)
+            .controlSize(.regular)
         }
-    }
-
-    private var headerButtons: some View {
-        HStack(spacing: 8) {
-            // Canvas or Patches is chosen with the toolbar's toggles (Option-Command-C / P).
-            if store.openView != nil {
-                Button("Step Out", systemImage: "chevron.backward") { store.closeView() }
-                    .captureGlassButton(isStillCapture)
-                    .help("Step out to the containing view (Command-Up)")
-            }
-
-            Text(title)
-                .lineLimit(1)
-                .truncationMode(.tail)
-                .padding(.horizontal, 10)
-                .padding(.vertical, 4)
-                .captureGlassPill(isStillCapture)
-
-            Spacer(minLength: 4)
-
-            Button("Fit", systemImage: "arrow.up.left.and.arrow.down.right") {
-                if surface == .canvas { store.requestFitCanvas() } else { store.requestFitPatches() }
-            }
-            .help("Fit everything in view")
-            Button("Open in IDE", systemImage: "arrow.up.right.square") { store.setViewMode(.design) }
-                .help("Switch to the IDE with this selection (Option-Command-1)")
-            Button("Close Pane", systemImage: "xmark") { store.dismissAgentPane() }
-                .help("Dismiss this pane (Escape)")
-        }
-        .labelStyle(.iconOnly)
-        .captureGlassButton(isStillCapture)
     }
 }
 

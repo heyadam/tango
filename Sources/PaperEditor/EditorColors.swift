@@ -117,12 +117,6 @@ enum EditorColors {
             light: { NSColor.tertiarySystemFill },
             dark: { NSColor.labelColor.withAlphaComponent(0.11) }
         )
-
-        /// Opaque floating control surface for offscreen still captures where Liquid Glass drops vibrancy.
-        static let captureChrome = dynamic(
-            light: { NSColor.controlBackgroundColor },
-            dark: { blend(NSColor.windowBackgroundColor, toward: .white, fraction: 0.11) }
-        ).swiftUI
     }
 
     // MARK: - Borders & Dividers
@@ -160,12 +154,6 @@ enum EditorColors {
             light: { NSColor.white.withAlphaComponent(0.60) },
             dark: { NSColor.white.withAlphaComponent(0.10) }
         )
-
-        /// Crisp control outline for floating pills and buttons during offscreen still captures.
-        static let captureChrome = dynamic(
-            light: { NSColor.black.withAlphaComponent(0.12) },
-            dark: { NSColor.white.withAlphaComponent(0.14) }
-        ).swiftUI
     }
 
     // MARK: - Patch Cards, Categories & Ports
@@ -373,60 +361,4 @@ enum EditorColors {
 extension NSColor {
     /// SwiftUI view color backed by this dynamic macOS system color token.
     var swiftUI: Color { Color(nsColor: self) }
-}
-
-extension EnvironmentValues {
-    /// True while rendering offscreen still captures via `papertool preview` or `papertool editor`,
-    /// where `NSHostingView.cacheDisplay` drops window-server vibrancy and 3D layer transforms.
-    @Entry public var isStillCapture = false
-}
-
-/// Opaque circular button chrome for floating pane controls during offscreen still captures.
-struct CaptureGlassButtonStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .font(.system(size: 12, weight: .medium))
-            .foregroundStyle(EditorColors.Text.primary.swiftUI)
-            .frame(width: 26, height: 26)
-            .background(EditorColors.Surface.captureChrome, in: .circle)
-            .overlay {
-                Circle().strokeBorder(EditorColors.Border.captureChrome, lineWidth: 1)
-            }
-    }
-}
-
-extension View {
-    /// Applies explicit primary text styling only during offscreen still capture.
-    @ViewBuilder
-    func capturePrimaryText(_ active: Bool) -> some View {
-        if active {
-            foregroundStyle(EditorColors.Text.primary.swiftUI)
-        } else {
-            self
-        }
-    }
-
-    /// Uses an opaque dynamic capsule in offscreen captures where `.glassEffect` drops vibrancy.
-    @ViewBuilder
-    func captureGlassPill(_ active: Bool) -> some View {
-        if active {
-            foregroundStyle(EditorColors.Text.primary.swiftUI)
-                .background(EditorColors.Surface.captureChrome, in: .capsule)
-                .overlay {
-                    Capsule().strokeBorder(EditorColors.Border.captureChrome, lineWidth: 1)
-                }
-        } else {
-            glassEffect(.regular, in: .capsule)
-        }
-    }
-
-    /// Uses an opaque circular control chrome in offscreen captures where `.buttonStyle(.glass)` washes out.
-    @ViewBuilder
-    func captureGlassButton(_ active: Bool) -> some View {
-        if active {
-            buttonStyle(CaptureGlassButtonStyle())
-        } else {
-            buttonStyle(.glass)
-        }
-    }
 }

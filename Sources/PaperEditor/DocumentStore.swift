@@ -1208,13 +1208,6 @@ public final class DocumentStore {
         requestFitPatches()
     }
 
-    /// Opens the next patch graph fitted whole rather than stopping at readable size.
-    public func openFittedGraph() {
-        revealNode = nil
-        graphOpensFitted = true
-        requestFitPatches()
-    }
-
     @ObservationIgnored private var graphOpensFitted = false
 
     /// For the next patch graph made: whether it opens fitted whole. Answered once.

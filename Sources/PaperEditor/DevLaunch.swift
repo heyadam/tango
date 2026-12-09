@@ -50,7 +50,6 @@ public struct DevLaunch: Equatable, Sendable {
     public var apply: Bool
     public var question: Bool
     public var queue: String?
-    public var fitGraph: Bool
     public var appearance: Appearance?
     public var width: Double?
     public var height: Double?
@@ -75,7 +74,6 @@ public struct DevLaunch: Equatable, Sendable {
         apply: Bool = false,
         question: Bool = false,
         queue: String? = nil,
-        fitGraph: Bool = false,
         appearance: Appearance? = nil,
         width: Double? = nil,
         height: Double? = nil,
@@ -99,7 +97,6 @@ public struct DevLaunch: Equatable, Sendable {
         self.apply = apply
         self.question = question
         self.queue = queue
-        self.fitGraph = fitGraph
         self.appearance = appearance
         self.width = width
         self.height = height
@@ -145,7 +142,7 @@ public struct DevLaunch: Equatable, Sendable {
     private static let booleanFlags: Set<String> = [
         "--agent-mode", "--canvas",
         "--viewer-docked", "--viewer-floating",
-        "--shader-code", "--quick-prompt", "--fit-graph",
+        "--shader-code", "--quick-prompt",
         "--agents", "--apply", "--question",
     ]
 
@@ -257,8 +254,6 @@ public struct DevLaunch: Equatable, Sendable {
                 launch.shaderCode = true
             case "--quick-prompt":
                 launch.quickPrompt = true
-            case "--fit-graph":
-                launch.fitGraph = true
             case "--assistant":
                 launch.assistant = value
             case "--chat":
@@ -477,9 +472,6 @@ public struct DevLaunch: Equatable, Sendable {
                     store.setAgentPaneSurface(paneSurface)
                 }
             }
-        }
-        if fitGraph {
-            store.openFittedGraph()
         }
 
         return (store, chats)

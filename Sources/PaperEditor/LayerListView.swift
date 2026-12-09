@@ -28,20 +28,75 @@ extension ViewType {
 /// are nested and ordered; each row's Touch menu adds an interaction for that view.
 struct LayerSidebar: View {
     @Bindable var store: DocumentStore
-    @Environment(\.isStillCapture) private var isStillCapture
     @State private var renaming: LayerID?
     @State private var rebuilds = 0
 
     var body: some View {
-        // Offscreen `cacheDisplay` skips window-server vibrancy blending on sidebar lists, which
-        // turns unselected labels black in dark mode and turns selected rows solid black. Still
-        // captures are non-interactive, so under `isStillCapture` render without `selection:`
-        // and paint explicit tokens instead.
-        Group {
-            if isStillCapture {
-                List { sidebarSections }
-            } else {
-                List(selection: $store.selectedLayers) { sidebarSections }
+        List(selection: $store.selectedLayers) {
+            // The outline follows the graph, one level at a time: the views directly in the
+            // open view. What is nested in one of them is seen by stepping into it; the
+            // header above goes back out.
+            Section(store.openView == nil ? "Views" : "") {
+                let open = store.openContainer
+                if store.openView == nil {
+                    LayerRow(store: store, layer: open, renaming: $renaming).tag(open.id)
+                }
+                // With screens, what is beside them in the device floats over all of them.
+                let floating = open.children.filter { !$0.isPage }
+                if store.openView != nil, open.children.isEmpty {
+                    VStack(spacing: 6) {
+                        Image(systemName: "square.dashed")
+                            .font(.title3)
+                            .foregroundStyle(.tertiary)
+                        Text("No views inside \(open.name)")
+                            .font(.callout.weight(.medium))
+                            .foregroundStyle(.secondary)
+                        Text("Insert a view or draw on the Canvas while it is open.")
+                            .font(.caption)
+                            .foregroundStyle(.tertiary)
+                            .multilineTextAlignment(.center)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 20)
+                    .padding(.horizontal, 12)
+                    .selectionDisabled()
+                }
+                ForEach(floating.reversed()) { child in
+                    LayerRow(store: store, layer: child, renaming: $renaming).tag(child.id)
+                }
+                // Dragging a row reorders it among its siblings. The list shows the top
+                // view first, so list positions run opposite to the stacking order.
+                .onMove { source, destination in
+                    guard let from = source.first else { return }
+                    let count = floating.count
+                    let moved = floating[count - 1 - from].id
+                    // Before the view that ends up above it, or on top of everything.
+                    let above = count - destination < count ? floating[count - destination].id : nil
+                    let index = above.flatMap { id in open.children.firstIndex { $0.id == id } } ?? open.children.count
+                    store.moveLayer(moved, in: open.id, to: index)
+                }
+            }
+            // The screens, in the order they have on the Canvas: the first is where the
+            // prototype starts. Dragging one changes that order.
+            if store.openView == nil, store.scope == nil, !store.screens.isEmpty {
+                let screens = store.screens
+                Section("Screens") {
+                    ForEach(screens) { screen in
+                        LayerRow(store: store, layer: screen, renaming: $renaming).tag(screen.id)
+                    }
+                    .onMove { source, destination in
+                        guard let from = source.first else { return }
+                        store.moveScreen(screens[from].id, to: destination > from ? destination - 1 : destination)
+                    }
+                }
+            }
+            if !store.fullDocument.components.isEmpty {
+                Section("Components") {
+                    ForEach(store.fullDocument.components) { component in
+                        ComponentRow(store: store, component: component)
+                            .selectionDisabled()
+                    }
+                }
             }
         }
         .listStyle(.sidebar)
@@ -65,88 +120,6 @@ struct LayerSidebar: View {
             if Set(old).symmetricDifference(new).count > 1 { rebuilds += 1 }
         }
         .onDeleteCommand { store.deleteSelectedLayers() }
-    }
-
-    @ViewBuilder private var sidebarSections: some View {
-        // The outline follows the graph, one level at a time: the views directly in the
-        // open view. What is nested in one of them is seen by stepping into it; the
-        // header above goes back out.
-        let viewsTitle = store.openView == nil ? "Views" : ""
-        sidebarSection(viewsTitle) {
-            let open = store.openContainer
-            if store.openView == nil {
-                LayerRow(store: store, layer: open, renaming: $renaming).tag(open.id)
-            }
-            // With screens, what is beside them in the device floats over all of them.
-            let floating = open.children.filter { !$0.isPage }
-            if store.openView != nil, open.children.isEmpty {
-                VStack(spacing: 6) {
-                    Image(systemName: "square.dashed")
-                        .font(.title3)
-                        .foregroundStyle(.tertiary)
-                    Text("No views inside \(open.name)")
-                        .font(.callout.weight(.medium))
-                        .foregroundStyle(.secondary)
-                    Text("Insert a view or draw on the Canvas while it is open.")
-                        .font(.caption)
-                        .foregroundStyle(.tertiary)
-                        .multilineTextAlignment(.center)
-                }
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 20)
-                .padding(.horizontal, 12)
-                .selectionDisabled()
-            }
-            ForEach(floating.reversed()) { child in
-                LayerRow(store: store, layer: child, renaming: $renaming).tag(child.id)
-            }
-            // Dragging a row reorders it among its siblings. The list shows the top
-            // view first, so list positions run opposite to the stacking order.
-            .onMove { source, destination in
-                guard let from = source.first else { return }
-                let count = floating.count
-                let moved = floating[count - 1 - from].id
-                // Before the view that ends up above it, or on top of everything.
-                let above = count - destination < count ? floating[count - destination].id : nil
-                let index = above.flatMap { id in open.children.firstIndex { $0.id == id } } ?? open.children.count
-                store.moveLayer(moved, in: open.id, to: index)
-            }
-        }
-        // The screens, in the order they have on the Canvas: the first is where the
-        // prototype starts. Dragging one changes that order.
-        if store.openView == nil, store.scope == nil, !store.screens.isEmpty {
-            let screens = store.screens
-            sidebarSection("Screens") {
-                ForEach(screens) { screen in
-                    LayerRow(store: store, layer: screen, renaming: $renaming).tag(screen.id)
-                }
-                .onMove { source, destination in
-                    guard let from = source.first else { return }
-                    store.moveScreen(screens[from].id, to: destination > from ? destination - 1 : destination)
-                }
-            }
-        }
-        if !store.fullDocument.components.isEmpty {
-            sidebarSection("Components") {
-                ForEach(store.fullDocument.components) { component in
-                    ComponentRow(store: store, component: component)
-                        .selectionDisabled()
-                }
-            }
-        }
-    }
-
-    @ViewBuilder
-    private func sidebarSection<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
-        if isStillCapture {
-            Section {
-                content()
-            } header: {
-                Text(title).foregroundStyle(EditorColors.Text.secondary.swiftUI)
-            }
-        } else {
-            Section(title, content: content)
-        }
     }
 }
 
@@ -244,7 +217,6 @@ private struct OpenViewBar: View {
 struct ComponentRow: View {
     let store: DocumentStore
     let component: ComponentDefinition
-    @Environment(\.isStillCapture) private var isStillCapture
     @State private var renaming = false
     @State private var draftName = ""
     @State private var isHovered = false
@@ -259,11 +231,7 @@ struct ComponentRow: View {
                 .frame(width: 16)
             Text(component.name)
                 .lineLimit(1)
-                .foregroundStyle(
-                    isEditing
-                        ? AnyShapeStyle(.tint)
-                        : isStillCapture ? AnyShapeStyle(EditorColors.Text.primary.swiftUI) : AnyShapeStyle(.primary)
-                )
+                .foregroundStyle(isEditing ? AnyShapeStyle(.tint) : AnyShapeStyle(.primary))
             Spacer(minLength: 4)
             if uses > 0 {
                 Text("\(uses)")
@@ -313,8 +281,6 @@ struct LayerRow: View {
     let store: DocumentStore
     let layer: Layer
     @Binding var renaming: LayerID?
-    @Environment(\.isStillCapture) private var isStillCapture
-    @Environment(\.colorScheme) private var colorScheme
     @State private var draftName = ""
     @State private var isHovered = false
     @FocusState private var nameFocused: Bool
@@ -338,24 +304,10 @@ struct LayerRow: View {
         return holdsViews ? "folder" : layer.type.symbolName
     }
 
-    private static func selectedPrimary(isStillCapture: Bool) -> AnyShapeStyle {
-        isStillCapture ? AnyShapeStyle(EditorColors.Text.primary.swiftUI) : AnyShapeStyle(.primary)
-    }
-
-    private var selectedPrimaryForeground: AnyShapeStyle {
-        Self.selectedPrimary(isStillCapture: isStillCapture)
-    }
-
-    private var secondaryMetadataForeground: AnyShapeStyle {
-        isSelected && !isStillCapture ? AnyShapeStyle(.secondary) : AnyShapeStyle(EditorColors.Text.tertiary.swiftUI)
-    }
-
     /// Subtle semantic system tint for a view's sidebar icon. Adapts to primary when selected
     /// so icons always keep crisp contrast against the system selection highlight.
-    static func iconColor(for layer: Layer, holdsViews: Bool, isSelected: Bool, isStillCapture: Bool = false) -> AnyShapeStyle {
-        if isSelected {
-            return selectedPrimary(isStillCapture: isStillCapture)
-        }
+    static func iconColor(for layer: Layer, holdsViews: Bool, isSelected: Bool) -> AnyShapeStyle {
+        if isSelected { return AnyShapeStyle(.primary) }
         if layer.isPage || layer.kind == .screen { return AnyShapeStyle(.tint) }
         if layer.component != nil { return AnyShapeStyle(EditorColors.Palette.teal.swiftUI) }
         if layer.type == .shader || layer.type == .scene { return AnyShapeStyle(EditorColors.Palette.indigo.swiftUI) }
@@ -392,11 +344,10 @@ struct LayerRow: View {
                 HStack(spacing: 6) {
                     Image(systemName: symbolName)
                         .font(.system(size: 12, weight: .medium))
-                        .foregroundStyle(Self.iconColor(for: layer, holdsViews: holdsViews, isSelected: isSelected, isStillCapture: isStillCapture))
+                        .foregroundStyle(Self.iconColor(for: layer, holdsViews: holdsViews, isSelected: isSelected))
                         .frame(width: 16)
                     Text(layer.name)
                         .lineLimit(1)
-                        .capturePrimaryText(isStillCapture)
                     if starts {
                         SidebarPill(text: "Start", tint: .accentColor, isSelected: isSelected)
                     } else if previews {
@@ -405,7 +356,7 @@ struct LayerRow: View {
                     if isHidden {
                         Image(systemName: "eye.slash")
                             .font(.system(size: 10))
-                            .foregroundStyle(secondaryMetadataForeground)
+                            .foregroundStyle(isSelected ? AnyShapeStyle(.secondary) : AnyShapeStyle(EditorColors.Text.tertiary.swiftUI))
                             .help("This view is hidden")
                     }
                 }
@@ -417,16 +368,12 @@ struct LayerRow: View {
                 HStack(spacing: 3) {
                     Text("\(layer.children.count)")
                         .font(.caption2.monospacedDigit())
-                        .foregroundStyle(secondaryMetadataForeground)
+                        .foregroundStyle(isSelected ? AnyShapeStyle(.secondary) : AnyShapeStyle(EditorColors.Text.tertiary.swiftUI))
                     Button("Step Into \(layer.name)", systemImage: "chevron.forward") { store.open(layer.id) }
                         .labelStyle(.iconOnly)
                         .buttonStyle(.borderless)
                         .font(.system(size: 10, weight: .semibold))
-                        .foregroundStyle(
-                            isSelected
-                                ? selectedPrimaryForeground
-                                : isHovered ? AnyShapeStyle(EditorColors.Text.primary.swiftUI) : AnyShapeStyle(EditorColors.Text.secondary.swiftUI)
-                        )
+                        .foregroundStyle(isSelected ? AnyShapeStyle(.primary) : isHovered ? AnyShapeStyle(EditorColors.Text.primary.swiftUI) : AnyShapeStyle(EditorColors.Text.secondary.swiftUI))
                         .help("Show the views in \(layer.name)")
                 }
             }
@@ -455,7 +402,7 @@ struct LayerRow: View {
                         .font(.system(size: 11, weight: .medium))
                         .foregroundStyle(
                             isSelected
-                                ? selectedPrimaryForeground
+                                ? AnyShapeStyle(.primary)
                                 : hasInteraction
                                     ? AnyShapeStyle(.tint)
                                     : AnyShapeStyle(EditorColors.Text.secondary.swiftUI)
@@ -471,13 +418,6 @@ struct LayerRow: View {
         }
         .onHover { isHovered = $0 }
         .animation(.easeOut(duration: 0.12), value: isHovered)
-        .listRowBackground(
-            isStillCapture && isSelected
-                ? RoundedRectangle(cornerRadius: 6, style: .continuous)
-                    .fill(Color.primary.opacity(colorScheme == .dark ? 0.14 : 0.10))
-                    .padding(.horizontal, 8)
-                : nil
-        )
         .contextMenu {
             if layer.kind != .screen {
                 Button("Rename") { renaming = layer.id }
