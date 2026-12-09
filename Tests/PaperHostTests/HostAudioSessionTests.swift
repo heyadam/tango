@@ -1,4 +1,3 @@
-import AVFoundation
 import Testing
 @testable import PaperHost
 
@@ -36,26 +35,4 @@ import Testing
         session.release(.playback)
         #expect(activations == [true, false])
     }
-
-    #if os(iOS)
-    @Test func liveSharedSessionSwitchesBetweenPlaybackAndPlayAndRecordOnIOS() throws {
-        let hostSession = HostAudioSession.shared
-        let avSession = AVAudioSession.sharedInstance()
-        try hostSession.acquire(.playback)
-        defer { hostSession.release(.playback) }
-        #expect(avSession.category == .playback)
-
-        try hostSession.acquire(.meter)
-        defer { hostSession.release(.meter) }
-        #expect(avSession.category == .playAndRecord)
-
-        try hostSession.acquire(.recording)
-        #expect(avSession.category == .playAndRecord)
-        hostSession.release(.recording)
-        #expect(avSession.category == .playAndRecord)
-
-        hostSession.release(.meter)
-        #expect(avSession.category == .playback)
-    }
-    #endif
 }

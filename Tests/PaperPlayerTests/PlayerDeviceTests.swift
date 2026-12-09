@@ -1,6 +1,10 @@
+#if os(iOS)
+import AVFoundation
+#endif
 import Foundation
 import Testing
 import PaperEngine
+@testable import PaperHost
 import PaperModel
 import simd
 @testable import PaperPlayer
@@ -186,4 +190,55 @@ import simd
         device.appearanceChanged()
         #expect(heard.values["device.dark"] == .bool(true))
     }
+
+    #if os(iOS)
+    @Test func liveSharedSessionSwitchesBetweenPlaybackAndPlayAndRecordOnIOS() throws {
+        let hostSession = HostAudioSession.shared
+        let avSession = AVAudioSession.sharedInstance()
+        var playbackHeld = false
+        var meterHeld = false
+        var recordingHeld = false
+        defer {
+            if recordingHeld { hostSession.release(.recording) }
+            if meterHeld { hostSession.release(.meter) }
+            if playbackHeld { hostSession.release(.playback) }
+        }
+
+        try hostSession.acquire(.playback)
+        playbackHeld = true
+        #expect(avSession.category == .playback)
+        #expect(avSession.mode == .spokenAudio)
+
+        try hostSession.acquire(.meter)
+        meterHeld = true
+        #expect(avSession.category == .playAndRecord)
+
+        try hostSession.acquire(.recording)
+        recordingHeld = true
+        #expect(avSession.category == .playAndRecord)
+
+        hostSession.release(.recording)
+        recordingHeld = false
+        #expect(avSession.category == .playAndRecord)
+
+        hostSession.release(.meter)
+        meterHeld = false
+        #expect(avSession.category == .playback)
+
+        hostSession.release(.playback)
+        playbackHeld = false
+    }
+
+    @Test func liveHostOnIOSStartsHiddenAndDefersFirstFrameUntilStarted() {
+        let host = PrototypeHost(package: DocumentPackage(document: Document(screen: Layer(name: "Screen", kind: .screen))))
+        #expect(!host.isOnScreen)
+        #expect(host.apple.hidden)
+        host.isOnScreen = true
+        #expect(!host.apple.hidden)
+        host.start()
+        host.step(dt: 1 / 60)
+        host.stop()
+        #expect(host.isStopped)
+    }
+    #endif
 }
