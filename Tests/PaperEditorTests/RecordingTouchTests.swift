@@ -160,7 +160,7 @@ import PaperModel
                 for y in rows {
                     let pixel = try #require(bitmap.colorAt(x: x, y: y)?.usingColorSpace(.sRGB))
                     let basePixel = try #require(baseline.colorAt(x: x, y: y)?.usingColorSpace(.sRGB))
-                    #expect(pixelsMatch(pixel, basePixel))
+                    #expect(pixelsMatch(pixel, basePixel), "badge region pixel (\(x), \(y)) differs from the pre-replay capture")
                 }
             }
             if isTapFrame {
@@ -177,6 +177,8 @@ import PaperModel
             }
         }
 
+        // The empty default document is a static white screen, so nothing under the badge
+        // changes during the replay and the pre-replay capture is a fair baseline.
         for touches in [true, false] {
             let view = viewer()
             let url = movie()
@@ -209,7 +211,8 @@ import PaperModel
                 }
             }
             #expect(!view.isReplaying)
-            #expect(checkedTap && checkedWait)
+            #expect(checkedTap, "no replay frame showed the agent's tap (touches: \(touches))")
+            #expect(checkedWait, "the replay ended less than 0.25 s after the tap (touches: \(touches))")
             #expect(await view.stopRecording() != nil)
         }
     }

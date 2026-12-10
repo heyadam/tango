@@ -1211,6 +1211,13 @@ public final class ViewerView: NSView {
 
     /// Runs `capture` with the Viewer's layer temporarily stripped of display corner masking,
     /// hover cursors, and editor-only overlays, then restores each overlay's previous visibility.
+    ///
+    /// Every recorded frame goes through here, including the first and last. The highlight,
+    /// working overlay, Agent badge and mirrored second finger are always left out. With touch
+    /// recording off, the ghost fingers, pointer ring and agent fingers are left out too; with it
+    /// on, the agent's fingers stay in the movie. Only visibility is saved and restored: capture
+    /// never moves an overlay, so positions need no redraw. `firstFinger` and `recordedTwin` exist
+    /// only for recorded touches and are hidden again afterwards.
     func withCleanCaptureLayer(touches: [RecordedTouch] = [], _ capture: (CALayer) -> Void) {
         guard let layer else { return }
         var savedHidden: [(CALayer, Bool)] = [
