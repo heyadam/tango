@@ -1,4 +1,5 @@
 import CoreGraphics
+import CryptoKit
 import Foundation
 import ImageIO
 import Observation
@@ -13,7 +14,9 @@ import UniformTypeIdentifiers
 ///
 /// Files are written off the main thread, one after another on one queue, so a prototype
 /// with a large video does not stop the phone while it is kept, and two saves of the same
-/// prototype land in the order they were made. `entries` changes at once.
+/// prototype land in the order they were made. `entries` changes at once. A file is read
+/// and checked off the main thread too (`add(fileAt:)`): a `.tangoz`'s checksums over
+/// hundreds of megabytes would otherwise stop the phone.
 @Observable
 public final class PlayerLibrary {
     public struct Entry: Identifiable, Codable, Equatable, Sendable {
@@ -21,6 +24,26 @@ public final class PlayerLibrary {
         public let id: String
         public var name: String
         public var saved: Date
+        /// Whether what it plays may reach this device and others on its network
+        /// (`PrototypeHost.reachesLocalNetwork`): off for a shared `.tangoz`, and once off
+        /// for an id, off until the entry is deleted. Absent from older libraries, where
+        /// every prototype was the person's own.
+        public var reachesLocalNetwork: Bool
+
+        public init(id: String, name: String, saved: Date, reachesLocalNetwork: Bool = true) {
+            self.id = id
+            self.name = name
+            self.saved = saved
+            self.reachesLocalNetwork = reachesLocalNetwork
+        }
+
+        public init(from decoder: Decoder) throws {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            id = try container.decode(String.self, forKey: .id)
+            name = try container.decode(String.self, forKey: .name)
+            saved = try container.decode(Date.self, forKey: .saved)
+            reachesLocalNetwork = try container.decodeIfPresent(Bool.self, forKey: .reachesLocalNetwork) ?? true
+        }
     }
 
     public private(set) var entries: [Entry] = []
@@ -163,14 +186,17 @@ public final class PlayerLibrary {
     /// Keeps a prototype, replacing the one with the same id. The entry is listed at once
     /// and the files follow (`written()`); false only for an id that names no file. A
     /// write that fails takes the entry out again and says so in `problem`.
+    /// `reachesLocalNetwork` off for a shared prototype; an id kept with it off stays off,
+    /// whatever arrives under that id later, until the entry is deleted.
     @discardableResult
     public func save(
         _ package: DocumentPackage, id: String, name: String, at date: Date = Date(),
-        afterWrite: (@MainActor (_ written: Bool) -> Void)? = nil
+        reachesLocalNetwork: Bool = true, afterWrite: (@MainActor (_ written: Bool) -> Void)? = nil
     ) -> Bool {
         guard !safe(id).isEmpty else { return false }
+        let wasShared = entries.contains { $0.id == id && !$0.reachesLocalNetwork }
         entries.removeAll { $0.id == id }
-        entries.insert(Entry(id: id, name: name, saved: date), at: 0)
+        entries.insert(Entry(id: id, name: name, saved: date, reachesLocalNetwork: reachesLocalNetwork && !wasShared), at: 0)
         problem = nil
         let save = (saves[id] ?? 0) + 1
         saves[id] = save
@@ -218,27 +244,67 @@ public final class PlayerLibrary {
         }, then: { _ in })
     }
 
-    /// A `.tango` file opened from Files or AirDrop: a copy is kept, under an id made from
-    /// what is in it, so the same file opened again is the same entry. A copy iOS left in the
-    /// inbox is deleted after the kept one is written (the package reads its files lazily),
-    /// or at once when it could not be read: either way nothing else will open it.
-    public func add(fileAt url: URL) -> Entry? {
+    /// A `.tango` package or a shared `.tangoz` opened from Files or AirDrop: a copy is
+    /// kept, as a package, under an id made from what is in it, so the same file opened again
+    /// is the same entry. A `.tangoz` is what someone else shared, so it plays kept from
+    /// this device's network; a `.tango` package is a person's own, as on the Mac. It is read and checked off the main thread. A copy
+    /// iOS left in the inbox is deleted after the kept one is written (the package reads its
+    /// files lazily), or at once when it could not be read: either way nothing else will open it.
+    public func add(fileAt url: URL) async -> Entry? {
         let scoped = url.startAccessingSecurityScopedResource()
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-        guard let package = read(url) else {
+        let name = url.deletingPathExtension().lastPathComponent
+        let read = await Task.detached(priority: .userInitiated) {
+            Result {
+                let shared = Self.isArchive(url)
+                let (package, id) = try Self.identified(shared ? DocumentPackage(archiveContentsOf: url) : DocumentPackage(contentsOf: url))
+                return (package, id, shared)
+            }
+        }.value
+        switch read {
+        case let .success((package, id, shared)):
+            problem = nil
+            // The inbox copy goes only once the kept one is written: if keeping it fails (the
+            // phone is full), the file that came in is still there to try again.
+            return keep(package, id: id, name: name, reachesLocalNetwork: !shared) { [weak self] written in
+                if written { self?.discardIfInboxCopy(url) }
+            }
+        case let .failure(error):
             // One made with a newer tango is kept, to open once the app is updated; one that
             // cannot be read at all is of no use to anyone.
-            if !lastReadWasNewer { discardIfInboxCopy(url) }
+            if !report(error, name: name) { discardIfInboxCopy(url) }
             return nil
         }
-        let id = "file-" + String(LinkCoding.hash((try? package.document.encoded()) ?? Data(UUID().uuidString.utf8)).prefix(24))
-        // The inbox copy goes only once the kept one is written: if keeping it fails (the
-        // phone is full), the file that came in is still there to try again.
-        let saved = save(package, id: id, name: url.deletingPathExtension().lastPathComponent) { [weak self] written in
-            if written { self?.discardIfInboxCopy(url) }
-        }
-        guard saved else { return nil }
+    }
+
+    /// Keeps a package that came from outside under the id made from what it holds.
+    private func keep(
+        _ package: DocumentPackage, id: String, name: String, reachesLocalNetwork: Bool,
+        afterWrite: (@MainActor (_ written: Bool) -> Void)? = nil
+    ) -> Entry? {
+        guard save(package, id: id, name: name, reachesLocalNetwork: reachesLocalNetwork, afterWrite: afterWrite) else { return nil }
         return entries.first
+    }
+
+    /// A package with the id it is kept under: a hash of everything in it (the document,
+    /// every asset and extension file, by name), so the same prototype from a folder or a
+    /// `.tangoz` is one entry, and one with the same document but other assets is another,
+    /// not a silent replacement. Off the main thread: it reads every byte.
+    nonisolated static func identified(_ package: DocumentPackage) throws -> (DocumentPackage, String) {
+        var hash = SHA256()
+        func add(_ name: String, _ data: Data) {
+            hash.update(data: Data(name.utf8))
+            withUnsafeBytes(of: UInt64(data.count).littleEndian) { hash.update(bufferPointer: $0) }
+            hash.update(data: data)
+        }
+        add(DocumentPackage.documentFileName, try package.document.encoded())
+        for name in package.assets.keys.sorted() { add("assets/" + name, package.assets[name]!) }
+        for id in package.extensions.keys.sorted() {
+            let files = package.extensions[id]!
+            for path in files.keys.sorted() { add("extensions/" + id + "/" + path, files[path]!) }
+        }
+        let hex = hash.finalize().map { String(format: "%02x", $0) }.joined()
+        return (package, "file-" + hex.prefix(24))
     }
 
     /// Whether `url` is inside the inbox; a file opened anywhere else is not this app's to delete.
@@ -265,23 +331,40 @@ public final class PlayerLibrary {
         return read(packageURL(entry.id), name: entry.name)
     }
 
-    /// Whether the last file that could not be read was made with a newer tango.
-    private var lastReadWasNewer = false
-
-    private func read(_ url: URL, name: String? = nil) -> DocumentPackage? {
-        let name = name ?? url.deletingPathExtension().lastPathComponent
-        lastReadWasNewer = false
+    private func read(_ url: URL, name: String) -> DocumentPackage? {
         do {
-            let package = try DocumentPackage(contentsOf: url)
+            let package = try Self.isArchive(url) ? DocumentPackage(archiveContentsOf: url) : DocumentPackage(contentsOf: url)
             problem = nil
             return package
-        } catch Document.LoadError.unsupportedVersion {
-            lastReadWasNewer = true
-            problem = "“\(name)” was made with a newer tango. Update this app to play it."
         } catch {
-            problem = "“\(name)” could not be read."
+            report(error, name: name)
         }
         return nil
+    }
+
+    /// Says why `name` could not be read, in `problem`. True when it was made with a newer tango.
+    @discardableResult
+    private func report(_ error: Error, name: String) -> Bool {
+        if case Document.LoadError.unsupportedVersion = error {
+            problem = "“\(name)” was made with a newer tango. Update this app to play it."
+            return true
+        } else if let error = error as? DocumentPackage.ArchiveError, let reason = error.errorDescription {
+            problem = "“\(name)” could not be read. " + reason
+        } else {
+            problem = "“\(name)” could not be read."
+        }
+        return false
+    }
+
+    /// Whether a file is a shared prototype's one file rather than a package folder: by its
+    /// extension, or by starting as a zip does.
+    nonisolated static func isArchive(_ url: URL) -> Bool {
+        var isFolder: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: url.path, isDirectory: &isFolder), !isFolder.boolValue else { return false }
+        if url.pathExtension.lowercased() == DocumentPackage.archiveFileExtension { return true }
+        guard let handle = try? FileHandle(forReadingFrom: url) else { return false }
+        defer { try? handle.close() }
+        return DocumentPackage.looksLikeArchive((try? handle.read(upToCount: 4)) ?? Data())
     }
 
     public func delete(_ entry: Entry) {

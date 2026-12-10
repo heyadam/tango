@@ -51,3 +51,57 @@ struct KeepsWindowOpener: ViewModifier {
 extension View {
     func keepsWindowOpener() -> some View { modifier(KeepsWindowOpener()) }
 }
+
+/// A shared prototype (`.tangoz`) opens as a gallery example does: a fresh untitled document
+/// named after the file, so editing it never tries to save over the `.tangoz` (which
+/// `PaperDocument.writes(as:)` would refuse) and Save asks where to keep it.
+///
+/// The document scene opens the file itself, in place, whichever way it came (the Finder,
+/// File > Open, a window restored): the app delegate never hears of a document type. So the
+/// window it opened makes the copy and closes (`opensSharedPrototypeAsCopy`).
+@MainActor
+enum SharedPrototypeOpening {
+    static func isSharedPrototype(_ url: URL?) -> Bool {
+        url?.pathExtension.lowercased() == DocumentPackage.archiveFileExtension
+    }
+
+    /// Opens an untitled copy of the prototype in `url`. False, with the error shown, when
+    /// it cannot be read.
+    @discardableResult
+    static func openCopy(of url: URL) -> Bool {
+        let name = url.deletingPathExtension().lastPathComponent
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("Shared-\(UUID().uuidString.prefix(8))")
+        let staged = folder.appendingPathComponent("\(name).\(DocumentPackage.fileExtension)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        do {
+            let package = try DocumentPackage(archiveContentsOf: url)
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            try package.write(to: staged)
+            // Read in whole here, so the staged copy can go at once.
+            _ = try NSDocumentController.shared.duplicateDocument(withContentsOf: staged, copying: false, displayName: name)
+            return true
+        } catch {
+            NSApp.presentError(error)
+            return false
+        }
+    }
+
+}
+
+/// On a document window: one opened from a `.tangoz` gives way to an untitled copy. If the
+/// copy cannot be made the window stays as it opened, and its saves are refused.
+struct OpensSharedPrototypeAsCopy: ViewModifier {
+    let fileURL: URL?
+    @Environment(\.dismiss) private var dismiss
+
+    func body(content: Content) -> some View {
+        content.task(id: fileURL) {
+            guard let fileURL, SharedPrototypeOpening.isSharedPrototype(fileURL) else { return }
+            if SharedPrototypeOpening.openCopy(of: fileURL) { dismiss() }
+        }
+    }
+}
+
+extension View {
+    func opensSharedPrototypeAsCopy(_ fileURL: URL?) -> some View { modifier(OpensSharedPrototypeAsCopy(fileURL: fileURL)) }
+}

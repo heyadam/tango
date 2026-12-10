@@ -144,10 +144,12 @@ import PaperModel
         let file = folder.appendingPathComponent("Incoming/Sunset Scrubber.tango")
         try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
         try Gallery.item("video")!.package().write(to: file)
-        let entry = try #require(library.add(fileAt: file))
+        let entry = try #require(await library.add(fileAt: file))
         #expect(entry.name == "Sunset Scrubber")
+        // A `.tango` package is the person's own: it reaches the local network, as on the Mac.
+        #expect(entry.reachesLocalNetwork)
         // Opened again, the same file is the same entry.
-        #expect(library.add(fileAt: file)?.id == entry.id)
+        #expect(await library.add(fileAt: file)?.id == entry.id)
         #expect(library.entries.count == 1)
         await library.written()
         #expect(library.package(for: entry)?.assets.isEmpty == false)
@@ -155,7 +157,7 @@ import PaperModel
         let newer = folder.appendingPathComponent("Incoming/Future.tango")
         try FileManager.default.createDirectory(at: newer, withIntermediateDirectories: true)
         try Data(#"{"version": 99}"#.utf8).write(to: newer.appendingPathComponent("document.json"))
-        #expect(library.add(fileAt: newer) == nil)
+        #expect(await library.add(fileAt: newer) == nil)
         #expect(library.problem?.contains("newer tango") == true)
         #expect(library.entries.count == 1)
     }
@@ -171,7 +173,7 @@ import PaperModel
         try FileManager.default.createDirectory(at: inbox, withIntermediateDirectories: true)
         let package = Gallery.item("video")!.package()
         try package.write(to: copy)
-        let entry = try #require(library.add(fileAt: copy))
+        let entry = try #require(await library.add(fileAt: copy))
         await library.written()
         #expect(!FileManager.default.fileExists(atPath: copy.path))
         let kept = try #require(library.package(for: entry))
@@ -182,7 +184,7 @@ import PaperModel
         let future = inbox.appendingPathComponent("Future.tango")
         try FileManager.default.createDirectory(at: future, withIntermediateDirectories: true)
         try Data(#"{"version": 99}"#.utf8).write(to: future.appendingPathComponent("document.json"))
-        #expect(library.add(fileAt: future) == nil)
+        #expect(await library.add(fileAt: future) == nil)
         await library.written()
         #expect(FileManager.default.fileExists(atPath: future.path))
 
@@ -190,7 +192,7 @@ import PaperModel
         let broken = inbox.appendingPathComponent("Broken.tango")
         try FileManager.default.createDirectory(at: broken, withIntermediateDirectories: true)
         try Data("not json".utf8).write(to: broken.appendingPathComponent("document.json"))
-        #expect(library.add(fileAt: broken) == nil)
+        #expect(await library.add(fileAt: broken) == nil)
         await library.written()
         #expect(!FileManager.default.fileExists(atPath: broken.path))
 
@@ -198,7 +200,7 @@ import PaperModel
         let elsewhere = root.appendingPathComponent("Documents/Inbox Elsewhere/Card.tango")
         try FileManager.default.createDirectory(at: elsewhere.deletingLastPathComponent(), withIntermediateDirectories: true)
         try Gallery.item("card")!.package().write(to: elsewhere)
-        #expect(library.add(fileAt: elsewhere) != nil)
+        #expect(await library.add(fileAt: elsewhere) != nil)
         await library.written()
         #expect(FileManager.default.fileExists(atPath: elsewhere.path))
     }
