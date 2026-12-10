@@ -211,7 +211,7 @@ final class DeviceServices: NSObject {
 
     private func startMicrophone() {
         meter.start { [weak self] level in
-            if let level { self?.set("microphone.level", .number(level)) }
+            self?.set("microphone.level", .number(level ?? 0))
             self?.set("microphone.available", .bool(level != nil))
         }
     }
