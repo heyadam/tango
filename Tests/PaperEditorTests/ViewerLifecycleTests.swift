@@ -268,4 +268,214 @@ import PaperModel
         // The screen's proportions, 402 × 874.
         #expect(abs(size.width / size.height - 402.0 / 874.0) < 0.01)
     }
+
+    /// Docked, the pane keeps its size and the screen has handles of its own: a drag of an
+    /// edge resizes the screen, centred, as one undo step. Showing it edits nothing.
+    @Test func theDockedScreenIsResizedByItsHandlesInsideThePane() throws {
+        let store = DocumentStore(package: DocumentPackage(document: .blank()))
+        let undo = UndoManager()
+        undo.groupsByEvent = false
+        store.undoManager = undo
+        undo.beginUndoGrouping()
+        store.setResizable()
+        store.resizeScreen(to: Size2(width: 300, height: 500), live: false)
+        undo.endUndoGrouping()
+        let controller = ViewerPanelController(store: store, live: false)
+        defer { controller.close() }
+        controller.viewerView.usesDevice = false
+
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 600, height: 900),
+            styleMask: [.titled], backing: .buffered, defer: false
+        )
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        let stage = DockedViewerStageView(frame: NSRect(x: 0, y: 0, width: 600, height: 900))
+        window.contentView = stage
+        controller.attachDock(stage)
+        controller.update(
+            document: store.runtimeDocument, restartToken: store.restartToken,
+            shown: true, docked: true, dockVisible: true
+        )
+        controller.rowView.layoutSubtreeIfNeeded()
+
+        // At its size in points, centred, with handles on its edges; nothing edited.
+        let handles = controller.rowView.screenHandles
+        #expect(controller.resizesDockedScreen)
+        #expect(!handles.isHidden)
+        #expect(controller.deckView.frame.size == NSSize(width: 300, height: 500))
+        #expect(store.fullDocument.screen.value(.size).sizeValue == Size2(width: 300, height: 500))
+        let screen = handles.screenFrame
+        #expect(handles.convert(screen, to: controller.rowView) == controller.deckView.frame)
+
+        // The right edge dragged 50 to the right: the screen grows by 100, both sides.
+        func event(_ type: NSEvent.EventType, _ point: NSPoint) -> NSEvent {
+            NSEvent.mouseEvent(
+                with: type, location: handles.convert(point, to: nil), modifierFlags: [],
+                timestamp: 0, windowNumber: window.windowNumber, context: nil,
+                eventNumber: 0, clickCount: 1, pressure: 1
+            )!
+        }
+        let grip = NSPoint(x: screen.maxX + 2, y: screen.midY)
+        #expect(handles.edges(at: grip) == .right)
+        #expect(handles.hitTest(handles.convert(grip, to: controller.rowView)) === handles)
+        #expect(handles.hitTest(handles.convert(NSPoint(x: screen.midX, y: screen.midY), to: controller.rowView)) == nil)
+        undo.beginUndoGrouping()
+        handles.mouseDown(with: event(.leftMouseDown, grip))
+        handles.mouseDragged(with: event(.leftMouseDragged, NSPoint(x: grip.x + 25, y: grip.y)))
+        handles.mouseDragged(with: event(.leftMouseDragged, NSPoint(x: grip.x + 50, y: grip.y)))
+        handles.mouseUp(with: event(.leftMouseUp, NSPoint(x: grip.x + 50, y: grip.y)))
+        undo.endUndoGrouping()
+        controller.rowView.layoutSubtreeIfNeeded()
+        #expect(store.fullDocument.screen.value(.size).sizeValue == Size2(width: 400, height: 500))
+        #expect(controller.deckView.frame.size == NSSize(width: 400, height: 500))
+        #expect(stage.frame.size == NSSize(width: 600, height: 900))
+
+        // One step back undoes the whole drag.
+        undo.undo()
+        #expect(store.fullDocument.screen.value(.size).sizeValue == Size2(width: 300, height: 500))
+
+        // Never drawn larger than the stage (in whole points), nor smaller than 200 points.
+        let view = NSSize(width: 300, height: 500), points = Size2(width: 300, height: 500)
+        let limit = NSSize(width: 564.5, height: 868.5)
+        #expect(DockedScreenHandles.size(for: [.right, .top], from: view, size: points, scale: 1,
+                                         dx: 1000, dy: 1000, limit: limit) == Size2(width: 564, height: 868))
+        #expect(DockedScreenHandles.size(for: .left, from: view, size: points, scale: 1,
+                                         dx: 1000, dy: 0, limit: limit) == Size2(width: 200, height: 500))
+        // A side the drag does not move keeps its size, even under the smallest.
+        #expect(DockedScreenHandles.size(for: .bottom, from: NSSize(width: 184, height: 400),
+                                         size: Size2(width: 184, height: 400), scale: 1,
+                                         dx: 30, dy: -10, limit: limit) == Size2(width: 184, height: 420))
+        // Drawn at half its size, a drag of 10 points moves 40 of the screen's.
+        #expect(DockedScreenHandles.size(for: .right, from: NSSize(width: 756, height: 491),
+                                         size: Size2(width: 1512, height: 982), scale: 0.5,
+                                         dx: 10, dy: 50, limit: NSSize(width: 800, height: 600)) == Size2(width: 1552, height: 982))
+
+        // Not in Resizable mode: no handles.
+        undo.beginUndoGrouping()
+        store.setDevice(.iPhone18Pro)
+        undo.endUndoGrouping()
+        controller.update(
+            document: store.runtimeDocument, restartToken: store.restartToken,
+            shown: true, docked: true, dockVisible: true, showsDeviceFrame: false
+        )
+        controller.rowView.layoutSubtreeIfNeeded()
+        #expect(!controller.resizesDockedScreen)
+        #expect(handles.isHidden)
+    }
+
+    /// A screen larger than the pane is drawn smaller. Dragged, it keeps that scale, so every
+    /// step moves the edge with the pointer; the side not dragged keeps its points; and nothing
+    /// jumps when it is let go. A stack cabled from the screen's size follows in the same step.
+    @Test func aScaledDownDockedScreenFollowsThePointerFromTheFirstStep() throws {
+        let store = DocumentStore(package: DocumentPackage(document: .blank()))
+        store.setResizable()
+        store.resizeScreen(to: Size2(width: 402, height: 874), live: false)
+        let layout = try #require(try JSONSerialization.jsonObject(with: Data(AssistantPrompt.layoutExample.utf8)) as? [[String: Any]])
+        #expect(!AssistantToolbox(store: store).call("edit_document", input: ["operations": layout]).isError)
+        let content = try #require(store.document.screen.flattened.first { $0.name == "Content" }).id
+        let controller = ViewerPanelController(store: store, live: false)
+        defer { controller.close() }
+        controller.viewerView.usesDevice = false
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 500, height: 600),
+            styleMask: [.titled], backing: .buffered, defer: false
+        )
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        let stage = DockedViewerStageView(frame: NSRect(x: 0, y: 0, width: 500, height: 600))
+        window.contentView = stage
+        controller.attachDock(stage)
+        controller.update(
+            document: store.runtimeDocument, restartToken: store.restartToken,
+            shown: true, docked: true, dockVisible: true
+        )
+        controller.rowView.layoutSubtreeIfNeeded()
+        let handles = controller.rowView.screenHandles
+        let start = handles.screenFrame
+        // 874 points tall in a stage 568 tall: drawn smaller.
+        let scale = start.height / 874
+        #expect(scale < 1)
+
+        func event(_ type: NSEvent.EventType, _ point: NSPoint) -> NSEvent {
+            NSEvent.mouseEvent(
+                with: type, location: handles.convert(point, to: nil), modifierFlags: [],
+                timestamp: 0, windowNumber: window.windowNumber, context: nil,
+                eventNumber: 0, clickCount: 1, pressure: 1
+            )!
+        }
+        // The bottom edge dragged up, in steps: both edges move by the step, the width is as
+        // drawn, and the screen keeps its 402 points across.
+        let grip = NSPoint(x: start.midX, y: start.minY - 2)
+        #expect(handles.edges(at: grip) == .bottom)
+        handles.mouseDown(with: event(.leftMouseDown, grip))
+        for step in 1...5 {
+            let dy = CGFloat(step) * 10
+            handles.mouseDragged(with: event(.leftMouseDragged, NSPoint(x: grip.x, y: grip.y + dy)))
+            controller.rowView.layoutSubtreeIfNeeded()
+            let frame = handles.screenFrame
+            #expect(abs(frame.height - (start.height - dy * 2)) <= 1)
+            #expect(abs(frame.minY - (start.minY + dy)) <= 1)
+            #expect(abs(frame.width - start.width) <= 1)
+            #expect(store.fullDocument.screen.value(.size).sizeValue.width == 402)
+            // Resolved at once, the stack cabled from the screen's size included.
+            let points = store.fullDocument.screen.value(.size).sizeValue
+            #expect(Double(controller.viewerView.host.screenSize.height) == points.height)
+            #expect(controller.viewerView.host.runtime.resolved.find(content)?.frame.height == CGFloat(points.height))
+        }
+        let before = handles.screenFrame
+        handles.mouseUp(with: event(.leftMouseUp, NSPoint(x: grip.x, y: grip.y + 50)))
+        controller.update(
+            document: store.runtimeDocument, restartToken: store.restartToken,
+            shown: true, docked: true, dockVisible: true
+        )
+        controller.rowView.layoutSubtreeIfNeeded()
+        // Let go, it stays where it is, at the same scale.
+        #expect(abs(handles.screenFrame.height - before.height) <= 1)
+        #expect(abs(handles.screenFrame.width - before.width) <= 1)
+        let size = store.fullDocument.screen.value(.size).sizeValue
+        #expect(size.width == 402)
+        #expect(abs(CGFloat(size.height) - (start.height - 100) / scale) <= 2)
+
+        // The pane made larger: the scale is let go and the screen fitted again.
+        stage.setFrameSize(NSSize(width: 900, height: 1200))
+        controller.rowView.layoutSubtreeIfNeeded()
+        #expect(handles.pinnedScale == nil)
+        #expect(abs(handles.screenFrame.width - 402) <= 1)
+    }
+
+    /// The handles come back when the last variation closes, and when a recording ends.
+    @Test func theDockedHandlesComeBackWhenTheScreenIsAloneAgain() throws {
+        let store = DocumentStore(package: DocumentPackage(document: .blank()))
+        store.setResizable()
+        let controller = ViewerPanelController(store: store, live: false)
+        defer { controller.close() }
+        controller.viewerView.usesDevice = false
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 600, height: 900),
+            styleMask: [.titled], backing: .buffered, defer: false
+        )
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        let stage = DockedViewerStageView(frame: NSRect(x: 0, y: 0, width: 600, height: 900))
+        window.contentView = stage
+        controller.attachDock(stage)
+        store.viewerDeck.add(ViewerSlot(id: "a", title: "A", store: DocumentStore()))
+        controller.update(
+            document: store.runtimeDocument, restartToken: store.restartToken,
+            shown: true, slots: store.viewerDeck.slots, docked: true, dockVisible: true
+        )
+        controller.rowView.layoutSubtreeIfNeeded()
+        #expect(controller.rowView.screenHandles.isHidden)
+
+        // The variation closed: one update brings the handles back.
+        store.viewerDeck.close(id: "a")
+        controller.update(
+            document: store.runtimeDocument, restartToken: store.restartToken,
+            shown: true, slots: store.viewerDeck.slots, docked: true, dockVisible: true
+        )
+        controller.rowView.layoutSubtreeIfNeeded()
+        #expect(controller.rowView.resizesScreen)
+        #expect(!controller.rowView.screenHandles.isHidden)
+    }
 }

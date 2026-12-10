@@ -841,6 +841,11 @@ public final class AgentServer {
                 "screen": ["type": "string", "description": "Start on this screen (its name or id) instead of the first, as if the person had arrived there."],
                 "live": ["type": "boolean", "description": "Capture the exact current interactive frame of the designer's running Viewer instead of starting fresh."],
                 "frames": ["type": "boolean", "description": "Also return resolved screen-space bounding boxes {id, name, x, y, width, height} of visible views."],
+                "size": [
+                    "type": "object",
+                    "properties": ["width": ["type": "number"], "height": ["type": "number"]],
+                    "description": "Draw the prototype with its screen at this size, to check that the layout follows the screen. The document keeps its own size.",
+                ] as [String: Any],
             ],
             readOnly: true
         ),

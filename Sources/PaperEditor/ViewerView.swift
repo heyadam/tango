@@ -514,12 +514,29 @@ public final class ViewerView: NSView {
 
     // MARK: Layout
 
+    /// Set while the docked screen's handles are dragged: like a window's live resize, the
+    /// pixel density stays put until the drag ends.
+    var holdsDensity = false {
+        didSet { if holdsDensity != oldValue, !holdsDensity { needsLayout = true } }
+    }
+
+    /// Resolves an edit now, with no time passing, so the next layout has the new screen's
+    /// size instead of the last frame's (a drag of the docked screen's handles). Two frames: a
+    /// view's frame outputs report the frame before, so a view cabled from the screen's size
+    /// (`frameWidth` into `width`) takes the new size only in the second. Not during a replay,
+    /// whose frames are counted.
+    func resolveNow() {
+        guard !isReplaying else { return }
+        host.tick(frames: 2, of: 0)
+    }
+
     public override func layout() {
         super.layout()
         // While the window is being dragged to a new size the pixel density stays put until
         // the drag ends and the picture is only scaled.
         host.layout(
-            in: bounds, fills: fillsWindow, backingScale: window?.backingScaleFactor ?? 2, keepsDensity: inLiveResize
+            in: bounds, fills: fillsWindow, backingScale: window?.backingScaleFactor ?? 2,
+            keepsDensity: inLiveResize || holdsDensity
         )
         layoutWorkingOverlay()
         placeAgentBadge()

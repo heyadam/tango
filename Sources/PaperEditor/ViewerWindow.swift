@@ -145,6 +145,15 @@ final class ViewerPanelController: NSObject, NSWindowDelegate {
         deck.onClose = { [weak store] id in store?.viewerDeck.close(id: id) }
         deck.onBottomToolsResize = { [weak self] height in self?.resizeBottomTools(to: height) }
         row.onToolsWidthChange = { [weak self] width in self?.resizeSideTools(to: width) }
+        row.screenHandles.onBegin = { [weak self] in
+            self?.store.beginGesture()
+            self?.viewer.holdsDensity = true
+        }
+        row.screenHandles.onResize = { [weak self] size in self?.resizeDockedScreen(to: size) }
+        row.screenHandles.onEnd = { [weak self] in
+            self?.viewer.holdsDensity = false
+            self?.store.endScreenResize()
+        }
 
         // Restart sits in the title bar, as a standard accessory.
         let restart = NSHostingView(rootView: ViewerTitleControls(
@@ -209,7 +218,7 @@ final class ViewerPanelController: NSObject, NSWindowDelegate {
         // Resizable: the window writes the screen's size as it is dragged, and an update
         // can arrive after the next step with a size already passed. The store's document is
         // the latest, so the window never snaps back to an older size mid-drag.
-        let document = isResizable ? store.runtimeDocument : document
+        let document = (isResizable || resizesDockedScreen) ? store.runtimeDocument : document
         viewer.isAgentWorking = isLive && isWorking
         viewer.update(document: document, restartToken: restartToken)
         viewer.highlightedLayers = highlight
@@ -240,6 +249,8 @@ final class ViewerPanelController: NSObject, NSWindowDelegate {
             setSlots(slots)
             applyTools()
         }
+        // After the slots: the last variation closing makes the screen resizable again.
+        syncScreenHandles()
         syncTiltState()
         if dockChanged, !isDocked {
             fit()
@@ -478,6 +489,7 @@ final class ViewerPanelController: NSObject, NSWindowDelegate {
                     self.setSlots(waiting)
                 }
                 self.applyTools()
+                self.syncScreenHandles()
                 // Attached, the prototype held its size for the movie; it fits its pane again.
                 self.row.needsLayout = true
                 guard let movie else {
@@ -493,6 +505,7 @@ final class ViewerPanelController: NSObject, NSWindowDelegate {
                 try viewer.startRecording(to: url)
                 store.isRecording = true
                 syncResizable()
+                syncScreenHandles()
             } catch {
                 Self.alert("Could not start recording", error.localizedDescription)
             }
@@ -618,6 +631,35 @@ final class ViewerPanelController: NSObject, NSWindowDelegate {
     /// is not the screen). A recording keeps the size it began with.
     private var isResizable: Bool {
         store.fullDocument.resizable && !isDocked && store.scope == nil && deck.slotIDs.isEmpty && !viewer.isRecording
+    }
+
+    /// Whether the docked screen has handles to resize it inside its pane: the document is in
+    /// the Viewer's Resizable mode, attached and alone, no component is open and nothing is
+    /// being recorded. The pane keeps its size; only the screen changes.
+    var resizesDockedScreen: Bool {
+        store.fullDocument.resizable && isDocked && store.scope == nil && deck.slotIDs.isEmpty && !viewer.isRecording
+    }
+
+    /// Shows or hides the docked screen's handles. Settled after anything that decides
+    /// `resizesDockedScreen` changes: the deck's slots, a recording starting or ending, an update.
+    private func syncScreenHandles() {
+        row.resizesScreen = resizesDockedScreen
+    }
+
+    /// A drag of the docked screen's handles: the screen takes the size, live, and the drag
+    /// is one undo step (`endScreenResize` when it ends).
+    func resizeDockedScreen(to size: Size2) {
+        guard resizesDockedScreen else { return }
+        store.resizeScreen(to: size, live: true)
+        let whole = store.fullDocument.screen.value(.size).sizeValue
+        guard whole != artboardSize else { return }
+        // Resolved and laid out at its new size in this step: waiting for the next frame would
+        // show the old screen stretched to the new frame first, and the drag would wobble.
+        viewer.update(document: store.runtimeDocument, restartToken: store.restartToken)
+        viewer.resolveNow()
+        artboardSize = whole
+        applyAspect(resize: false)
+        row.layoutSubtreeIfNeeded()
     }
 
     /// The window just became resizable or stopped being: its limits change, and a
@@ -905,6 +947,16 @@ final class ViewerRowView: NSView {
     static let minDockedToolsHeight: CGFloat = 160
 
     var onToolsWidthChange: ((CGFloat) -> Void)?
+    /// The docked screen's edges and corners in Resizable mode (`resizesScreen`).
+    let screenHandles = DockedScreenHandles()
+
+    /// Whether the docked screen shows handles to resize it inside the pane.
+    var resizesScreen = false {
+        didSet {
+            guard resizesScreen != oldValue else { return }
+            place()
+        }
+    }
 
     /// Display corner radius of the active device template in screen points (e.g. 62 pt for
     /// iPhone 18 Pro), scaled proportionally to the docked prototype frame.
@@ -991,6 +1043,7 @@ final class ViewerRowView: NSView {
         }
         addSubview(deckBackdrop)
         addSubview(deck)
+        addSubview(screenHandles)
         addSubview(tools)
         addSubview(divider)
         addSubview(bottomDivider)
@@ -1055,7 +1108,24 @@ final class ViewerRowView: NSView {
                 height: max(stageRect.height - padY * 2, 1)
             )
             var fittedSize: NSSize
-            if deck.slotIDs.isEmpty {
+            // The scale a drag of the screen's handles keeps, while the stage stays the size it
+            // was taken on and the screen still fits it; otherwise the screen is fitted again.
+            let screenPoints = deck.documentViewer.host.screenSize
+            var pinned: NSSize?
+            if resizesScreen, deck.slotIDs.isEmpty, !hasFramed, let scale = screenHandles.pinnedScale {
+                let size = NSSize(width: screenPoints.width * scale, height: screenPoints.height * scale)
+                if screenHandles.pinnedLimit == available.size,
+                   size.width <= available.width + 0.5, size.height <= available.height + 0.5 {
+                    pinned = size
+                } else if !screenHandles.isDragging {
+                    screenHandles.pinnedScale = nil
+                }
+            } else if !screenHandles.isDragging {
+                screenHandles.pinnedScale = nil
+            }
+            if let pinned {
+                fittedSize = pinned
+            } else if deck.slotIDs.isEmpty {
                 let shape = max(deck.documentShape, 0.01)
                 let screenHeight = deck.documentViewer.host.screenSize.height
                 let maxScaleHeight: CGFloat = hasFramed
@@ -1075,9 +1145,13 @@ final class ViewerRowView: NSView {
             if deck.documentViewer.isRecording, deck.frame.width > 1, deck.frame.height > 1 {
                 fittedSize = deck.frame.size
             }
-            let x = stageRect.minX + ((stageRect.width - fittedSize.width) / 2).rounded()
-            let y = stageRect.minY + ((stageRect.height - fittedSize.height) / 2).rounded()
-            let deckFrame = NSRect(x: x, y: y, width: fittedSize.width, height: fittedSize.height)
+            // Centred to the pixel, not the point: a screen resized by its handles grows by one
+            // point at a time, and rounding its half to whole points would shake it sideways.
+            let deckFrame = backingAlignedRect(NSRect(
+                x: stageRect.minX + (stageRect.width - fittedSize.width) / 2,
+                y: stageRect.minY + (stageRect.height - fittedSize.height) / 2,
+                width: fittedSize.width, height: fittedSize.height
+            ), options: .alignAllEdgesNearest)
             deck.frame = deckFrame
             if hasFramed {
                 // Each framed cell renders its own 3D titanium hardware chassis and dynamic shadow.
@@ -1107,11 +1181,21 @@ final class ViewerRowView: NSView {
                 deckBackdrop.isHidden = false
                 updateBackdropAppearance()
             }
+            let handles = resizesScreen && deck.slotIDs.isEmpty && !hasFramed && !deck.documentViewer.isRecording
+            screenHandles.isHidden = !handles
+            if handles {
+                screenHandles.frame = stageRect
+                screenHandles.limit = available.size
+                let screen = deck.documentViewer.host.screenSize
+                screenHandles.screenSize = Size2(width: Double(screen.width), height: Double(screen.height))
+                screenHandles.screenFrame = deckFrame.offsetBy(dx: -stageRect.minX, dy: -stageRect.minY)
+            }
             tools.frame = NSRect(x: 0, y: 0, width: bounds.width, height: bottomHeight)
             bottomDivider.frame = NSRect(x: 0, y: bottomHeight - hit / 2, width: bounds.width, height: hit)
             return
         }
         deck.grid = nil
+        screenHandles.isHidden = true
         deck.layer?.cornerRadius = 0
         deck.layer?.masksToBounds = false
         if !hasFramed { deck.documentViewer.screenCornerRadius = 0 }
