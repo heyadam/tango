@@ -1,4 +1,5 @@
 import AVFoundation
+import os
 
 /// The app has one audio session. A voice ending must leave it active while a meter
 /// or recording still needs it, and a voice starting must leave the input route alone.
@@ -12,6 +13,11 @@ final class HostAudioSession {
     private let setActive: (Bool) throws -> Void
     private var deactivationObserver: (any NSObjectProtocol)?
     private var deactivationHandlers: [UUID: () -> Void] = [:]
+    private nonisolated let activationGeneration = OSAllocatedUnfairLock<UInt64>(initialState: 0)
+
+    nonisolated func currentActivationGeneration() -> UInt64 {
+        activationGeneration.withLock { $0 }
+    }
 
     init(configure: @escaping (Mode) throws -> Void, setActive: @escaping (Bool) throws -> Void) {
         self.configure = configure
@@ -48,9 +54,9 @@ final class HostAudioSession {
             queue: nil
         ) { [weak shared] note in
             let byApp = (note.userInfo?[AVAudioSession.deactivationContextKey] as? AVAudioSession.DeactivationContext)?.source == .app
+            guard !byApp, let generation = shared?.currentActivationGeneration() else { return }
             Task { @MainActor [weak shared] in
-                guard let shared, !byApp else { return }
-                shared.noteDeactivated()
+                shared?.noteDeactivated(ifGeneration: generation)
             }
         }
         return shared
@@ -67,7 +73,8 @@ final class HostAudioSession {
         deactivationHandlers.removeValue(forKey: id)
     }
 
-    func noteDeactivated() {
+    func noteDeactivated(ifGeneration expected: UInt64? = nil) {
+        if let expected, expected != activationGeneration.withLock({ $0 }) { return }
         isActive = false
         for id in Array(deactivationHandlers.keys) {
             deactivationHandlers[id]?()
@@ -109,6 +116,7 @@ final class HostAudioSession {
             mode = nil
             guard isActive else { return }
             isActive = false
+            activationGeneration.withLock { $0 &+= 1 }
             try setActive(false)
             return
         }
@@ -123,6 +131,7 @@ final class HostAudioSession {
             try setActive(true)
             mode = wanted
             isActive = true
+            activationGeneration.withLock { $0 &+= 1 }
             return
         }
         if wanted != mode {

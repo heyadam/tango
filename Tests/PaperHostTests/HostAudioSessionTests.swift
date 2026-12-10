@@ -93,4 +93,25 @@ import Testing
         session.release(.playback)
         #expect(activations == [true, true, true, false])
     }
+
+    @Test func staleDeactivationGenerationNeverInvalidatesNewActivation() throws {
+        var activations: [Bool] = []
+        let session = HostAudioSession(configure: { _ in }, setActive: { activations.append($0) })
+        var callbackCount = 0
+        _ = session.observeDeactivation { callbackCount += 1 }
+
+        try session.acquire(.input)
+        let staleGeneration = session.currentActivationGeneration()
+        session.release(.input)
+        try session.acquire(.playback)
+        #expect(session.isActive)
+
+        // Queued deactivation from the earlier activation must not clear the fresh activation.
+        session.noteDeactivated(ifGeneration: staleGeneration)
+        #expect(session.isActive)
+        #expect(callbackCount == 0)
+
+        session.release(.playback)
+        #expect(activations == [true, false, true, false])
+    }
 }

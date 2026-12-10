@@ -117,4 +117,32 @@ import Testing
         meter.stop()
         #expect(stops == 4)
     }
+
+    @Test func stoppingInsideRestartReportNeverReopensCapture() throws {
+        var event: (@MainActor @Sendable (AudioLevelMeter.CaptureEvent) -> Void)?
+        var captureCalls = 0
+        var stops = 0
+        var meter: AudioLevelMeter!
+        meter = AudioLevelMeter(
+            permission: { $0(true) },
+            capture: { _, onEvent in
+                captureCalls += 1
+                event = onEvent
+                return { stops += 1 }
+            }
+        )
+
+        var sawZero = false
+        meter.start { level in
+            if level == 0 {
+                sawZero = true
+            } else if sawZero, level == nil {
+                meter.stop()
+            }
+        }
+        let activeEvent = try #require(event)
+        activeEvent(.restart)
+        #expect(captureCalls == 1)
+        #expect(stops == 1)
+    }
 }

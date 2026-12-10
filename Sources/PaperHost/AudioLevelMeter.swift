@@ -142,6 +142,7 @@ public final class AudioLevelMeter {
         self.report = report
         isAvailable = false
         report(nil)
+        guard generation == token else { return }
         permission { [weak self] granted in
             guard let self, granted, self.generation == token else { return }
             self.beginCapture(token: token)
@@ -160,6 +161,7 @@ public final class AudioLevelMeter {
     isolated deinit { stop() }
 
     private func beginCapture(token: UUID) {
+        guard generation == token else { return }
         let captureToken = UUID()
         let deliver = self.deliver
         let nextStop = capture(
@@ -187,11 +189,16 @@ public final class AudioLevelMeter {
                 }
             }
         )
+        guard generation == token else {
+            nextStop?()
+            return
+        }
         if let nextStop {
             let previousStop = stopCapture
             captureGeneration = captureToken
             stopCapture = nextStop
             previousStop?()
+            guard generation == token else { return }
             isAvailable = true
             report?(0)
         }
