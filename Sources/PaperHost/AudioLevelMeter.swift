@@ -14,6 +14,7 @@ public final class AudioLevelMeter {
     private final class CaptureSession {
         private let engine: AVAudioEngine
         private var configObserver: (any NSObjectProtocol)?
+        private var hasTap = false
         private var isEngineRunning = true
         private var isStopped = false
 
@@ -31,10 +32,17 @@ public final class AudioLevelMeter {
             }
         }
 
+        func markTapInstalled() {
+            hasTap = true
+        }
+
         private func stopEngine() {
             guard isEngineRunning else { return }
             isEngineRunning = false
-            engine.inputNode.removeTap(onBus: 0)
+            if hasTap {
+                hasTap = false
+                engine.inputNode.removeTap(onBus: 0)
+            }
             engine.stop()
             #if os(iOS)
             HostAudioSession.shared.release(.input)
@@ -238,20 +246,19 @@ public final class AudioLevelMeter {
         guard (try? HostAudioSession.shared.acquire(.input)) != nil else { return nil }
         #endif
         let engine = AVAudioEngine()
+        // Register configuration observer before accessing inputNode/starting so route changes during startup cannot be missed.
+        let session = CaptureSession(engine: engine, onEvent: onEvent)
         let input = engine.inputNode
         let format = input.outputFormat(forBus: 0)
         if format.channelCount > 0, format.sampleRate > 0 {
             installLevelTap(on: input, format: format, report: report)
+            session.markTapInstalled()
             // Engine start can fail when no input hardware is available or the format changed concurrently; return nil so the meter stays unavailable.
             if (try? engine.start()) != nil {
-                let session = CaptureSession(engine: engine, onEvent: onEvent)
                 return { session.stop() }
             }
-            input.removeTap(onBus: 0)
         }
-        #if os(iOS)
-        HostAudioSession.shared.release(.input)
-        #endif
+        session.stop()
         return nil
     }
 
