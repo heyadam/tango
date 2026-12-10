@@ -906,7 +906,14 @@ struct PlayingScreen: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     /// The way out, said where the hint is not: the list's footer.
+    #if targetEnvironment(simulator)
+    static let howToClose = "To close a prototype, shake: Device > Shake, or Control-Command-Z."
+    /// What brings up the menu, as the hint says it.
+    static let menuGesture = "Shake (⌃⌘Z)"
+    #else
     static let howToClose = "To close a prototype, hold three fingers on the screen."
+    static let menuGesture = "Hold three fingers"
+    #endif
     /// Uses of the gesture after which the hint is no longer shown.
     static let learnedAfter = 2
 
@@ -1082,9 +1089,14 @@ struct MenuHint: View {
 
     var body: some View {
         VStack(spacing: 12) {
+            #if targetEnvironment(simulator)
+            Image(systemName: "iphone.radiowaves.left.and.right")
+                .font(.system(size: 44, weight: .medium))
+            #else
             ThreeFingers()
+            #endif
             VStack(spacing: 4) {
-                Text("Hold three fingers")
+                Text(PlayingScreen.menuGesture)
                     .font(.title3.weight(.semibold))
                 Text(canDesign ? "to design, restart, or close" : "to restart or close")
                     .font(.subheadline)
