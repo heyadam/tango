@@ -133,8 +133,9 @@ targets:
         CFBundleShortVersionString: "$(MARKETING_VERSION)"
         CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
         UILaunchScreen: {}
+        # Portrait only, but resizable: an iPhone Duo's inner screen, split view and the
+        # Duo's fold all change the window, and the player fits the prototype to it.
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
-        UIRequiresFullScreen: true
         # Prototypes run at the display's full rate.
         CADisableMinimumFrameDurationOnPhone: true
         NSLocalNetworkUsageDescription: tango looks for your Mac nearby to play the prototypes you make on it.

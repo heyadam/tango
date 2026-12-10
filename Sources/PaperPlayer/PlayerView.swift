@@ -100,6 +100,15 @@ public final class PlayerView: UIView, UIKeyInput {
         }
     }
 
+    #if targetEnvironment(simulator)
+    /// The simulator cannot hold three fingers down (a click is one, Option-click two), so
+    /// there a shake brings up the menu: Device > Shake, Control-Command-Z.
+    public override func motionEnded(_ motion: UIEvent.EventSubtype, with event: UIEvent?) {
+        guard motion == .motionShake, isShowing else { return super.motionEnded(motion, with: event) }
+        onMenu?()
+    }
+    #endif
+
     // MARK: Layout
 
     public override func layoutSubviews() {
