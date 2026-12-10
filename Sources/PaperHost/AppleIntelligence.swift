@@ -432,14 +432,16 @@ public final class AppleIntelligence {
             return
         }
         #if os(iOS)
-        if !activatedAudio {
-            do {
+        do {
+            if !activatedAudio {
                 try HostAudioSession.shared.acquire(.playback)
                 activatedAudio = true
-            } catch {
-                deliver(id, .failed("Could not start on-device speech: \(error.localizedDescription)"))
-                return
+            } else {
+                try HostAudioSession.shared.ensureActive()
             }
+        } catch {
+            deliver(id, .failed("Could not start on-device speech: \(error.localizedDescription)"))
+            return
         }
         #endif
         // Fetched at once: there is nothing to wait for.

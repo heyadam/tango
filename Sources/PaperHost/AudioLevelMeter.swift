@@ -13,8 +13,11 @@ public final class AudioLevelMeter {
 
     private final class CaptureSession {
         private let engine: AVAudioEngine
-        private var configObserver: (any NSObjectProtocol)?
         private var observers: [any NSObjectProtocol] = []
+        #if os(iOS)
+        private var deactivationToken: UUID?
+        private var isInterrupted = false
+        #endif
         private var isEngineRunning = true
         private var isStopped = false
 
@@ -22,27 +25,25 @@ public final class AudioLevelMeter {
             self.engine = engine
             let center = NotificationCenter.default
             // Register on posting queue and hop async to MainActor so AVAudioEngine never stops synchronously inside its notification callback.
-            configObserver = center.addObserver(forName: .AVAudioEngineConfigurationChange, object: engine, queue: nil) { [weak self] _ in
+            observers.append(center.addObserver(forName: .AVAudioEngineConfigurationChange, object: engine, queue: nil) { [weak self] _ in
                 Task { @MainActor [weak self] in
-                    guard let self, !self.isStopped, self.isEngineRunning else { return }
+                    #if os(iOS)
+                    guard let self, !self.isStopped, !self.isInterrupted else { return }
+                    #else
+                    guard let self, !self.isStopped else { return }
+                    #endif
                     self.stopEngine()
                     onEvent(.restart)
                 }
-            }
-            #if os(iOS)
-            observers.append(center.addObserver(
-                forName: AVAudioSession.didBecomeInactiveNotification,
-                object: AVAudioSession.sharedInstance(),
-                queue: nil
-            ) { [weak self] note in
-                let byApp = (note.userInfo?[AVAudioSession.deactivationContextKey] as? AVAudioSession.DeactivationContext)?.source == .app
-                Task { @MainActor [weak self] in
-                    guard let self, !self.isStopped, !byApp else { return }
-                    HostAudioSession.shared.noteDeactivated()
-                    self.stopEngine()
-                    onEvent(.interrupted)
-                }
             })
+            #if os(iOS)
+            // Subscribe via HostAudioSession.shared so one interruption clears isActive synchronously before handlers run.
+            deactivationToken = HostAudioSession.shared.observeDeactivation { [weak self] in
+                guard let self, !self.isStopped else { return }
+                self.isInterrupted = true
+                self.stopEngine()
+                onEvent(.interrupted)
+            }
             observers.append(center.addObserver(
                 forName: AVAudioSession.resumptionRecommendationNotification,
                 object: AVAudioSession.sharedInstance(),
@@ -51,6 +52,7 @@ public final class AudioLevelMeter {
                 let shouldResume = (note.userInfo?[AVAudioSession.resumptionContextKey] as? AVAudioSession.ResumptionContext)?.recommendation != .shouldNotResume
                 Task { @MainActor [weak self] in
                     guard let self, !self.isStopped, !self.isEngineRunning, shouldResume else { return }
+                    self.isInterrupted = false
                     onEvent(.restart)
                 }
             })
@@ -61,6 +63,20 @@ public final class AudioLevelMeter {
             ) { [weak self] _ in
                 Task { @MainActor [weak self] in
                     guard let self, !self.isStopped, !self.isEngineRunning else { return }
+                    self.isInterrupted = false
+                    onEvent(.restart)
+                }
+            })
+            #else
+            // Retry on macOS audio device reconnection after an engine restart failed while no input was available.
+            observers.append(center.addObserver(
+                forName: AVCaptureDevice.wasConnectedNotification,
+                object: nil,
+                queue: nil
+            ) { [weak self] note in
+                let isAudio = (note.object as? AVCaptureDevice)?.hasMediaType(.audio) ?? false
+                Task { @MainActor [weak self] in
+                    guard let self, !self.isStopped, !self.isEngineRunning, isAudio else { return }
                     onEvent(.restart)
                 }
             })
@@ -70,10 +86,6 @@ public final class AudioLevelMeter {
         private func stopEngine() {
             guard isEngineRunning else { return }
             isEngineRunning = false
-            if let configObserver {
-                NotificationCenter.default.removeObserver(configObserver)
-                self.configObserver = nil
-            }
             engine.inputNode.removeTap(onBus: 0)
             engine.stop()
             #if os(iOS)
@@ -85,6 +97,12 @@ public final class AudioLevelMeter {
             guard !isStopped else { return }
             isStopped = true
             stopEngine()
+            #if os(iOS)
+            if let deactivationToken {
+                HostAudioSession.shared.removeDeactivationObserver(deactivationToken)
+                self.deactivationToken = nil
+            }
+            #endif
             for observer in observers {
                 NotificationCenter.default.removeObserver(observer)
             }

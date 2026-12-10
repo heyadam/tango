@@ -61,4 +61,36 @@ import Testing
         session.release(.input)
         #expect(activations == [true, true, false])
     }
+
+    @Test func ensureActiveReactivatesHeldPlaybackAndDeactivationHandlersSeeClearedState() throws {
+        var modes: [HostAudioSession.Mode] = []
+        var activations: [Bool] = []
+        let session = HostAudioSession(configure: { modes.append($0) }, setActive: { activations.append($0) })
+
+        var observedStates: [Bool] = []
+        let observerID = session.observeDeactivation {
+            observedStates.append(session.isActive)
+        }
+
+        try session.acquire(.playback)
+        try session.ensureActive()
+        #expect(activations == [true])
+
+        // System deactivation clears isActive before notifying observers, and ensureActive reactivates without adding a refcount.
+        session.noteDeactivated()
+        #expect(observedStates == [false])
+        try session.ensureActive()
+        #expect(session.isActive)
+        #expect(modes == [.playback])
+        #expect(activations == [true, true])
+
+        // Removing the observer stops further deactivation callbacks; a single release still deactivates.
+        session.removeDeactivationObserver(observerID)
+        session.noteDeactivated()
+        #expect(observedStates == [false])
+
+        try session.ensureActive()
+        session.release(.playback)
+        #expect(activations == [true, true, true, false])
+    }
 }

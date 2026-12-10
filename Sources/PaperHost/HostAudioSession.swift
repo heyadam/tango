@@ -11,6 +11,7 @@ final class HostAudioSession {
     private let configure: (Mode) throws -> Void
     private let setActive: (Bool) throws -> Void
     private var deactivationObserver: (any NSObjectProtocol)?
+    private var deactivationHandlers: [UUID: () -> Void] = [:]
 
     init(configure: @escaping (Mode) throws -> Void, setActive: @escaping (Bool) throws -> Void) {
         self.configure = configure
@@ -56,8 +57,26 @@ final class HostAudioSession {
     }()
     #endif
 
+    func observeDeactivation(_ handler: @escaping () -> Void) -> UUID {
+        let id = UUID()
+        deactivationHandlers[id] = handler
+        return id
+    }
+
+    func removeDeactivationObserver(_ id: UUID) {
+        deactivationHandlers.removeValue(forKey: id)
+    }
+
     func noteDeactivated() {
         isActive = false
+        for id in Array(deactivationHandlers.keys) {
+            deactivationHandlers[id]?()
+        }
+    }
+
+    func ensureActive() throws {
+        guard !counts.isEmpty, !isActive else { return }
+        try apply(activateIfInactive: true)
     }
 
     func acquire(_ mode: Mode) throws {

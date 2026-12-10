@@ -107,7 +107,14 @@ import Testing
         #expect(samples.count == 3)
         #expect(levels == [nil, 0, 0.6, nil, 0, 0.4, nil, 0, nil])
 
-        meter.stop()
+        // A later recovery event restarts capture cleanly using the retained observer.
+        shouldFailNextCapture = false
+        thirdEvent(.restart)
         #expect(stops == 3)
+        #expect(samples.count == 4)
+        #expect(levels == [nil, 0, 0.6, nil, 0, 0.4, nil, 0, nil, 0])
+
+        meter.stop()
+        #expect(stops == 4)
     }
 }
