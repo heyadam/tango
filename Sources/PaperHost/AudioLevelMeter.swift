@@ -1,8 +1,9 @@
 import AVFoundation
 import Foundation
-import os
 #if os(iOS)
 import UIKit
+#else
+import CoreAudio
 #endif
 
 /// A microphone level in 0…1, or nil while the microphone is unavailable.
@@ -15,20 +16,14 @@ public final class AudioLevelMeter {
     private final class CaptureSession {
         private let engine: AVAudioEngine
         private var configObserver: (any NSObjectProtocol)?
-        private let sawConfigChange = OSAllocatedUnfairLock<Bool>(initialState: false)
         private var hasTap = false
         private var isEngineRunning = true
         private var isStopped = false
-
-        var didObserveConfigurationChange: Bool {
-            sawConfigChange.withLock { $0 }
-        }
 
         init(engine: AVAudioEngine, onEvent: @escaping @MainActor @Sendable (CaptureEvent) -> Void) {
             self.engine = engine
             // Register on posting queue and hop async on the serial main queue so AVAudioEngine never stops synchronously inside its callback and notifications preserve posting order.
             configObserver = NotificationCenter.default.addObserver(forName: .AVAudioEngineConfigurationChange, object: engine, queue: nil) { [weak self] _ in
-                self?.sawConfigChange.withLock { $0 = true }
                 DispatchQueue.main.async { [weak self] in
                     MainActor.assumeIsolated {
                         guard let self, !self.isStopped else { return }
@@ -76,6 +71,9 @@ public final class AudioLevelMeter {
     private var systemObservers: [any NSObjectProtocol] = []
     #if os(iOS)
     private var deactivationToken: UUID?
+    private var isInterrupted = false
+    #else
+    private var defaultInputListener: AudioObjectPropertyListenerBlock?
     #endif
     private var generation: UUID?
     private var captureGeneration: UUID?
@@ -105,6 +103,9 @@ public final class AudioLevelMeter {
         generation = token
         self.report = report
         isAvailable = false
+        #if os(iOS)
+        isInterrupted = false
+        #endif
         report(nil)
         guard generation == token else { return }
         permission { [weak self] granted in
@@ -118,6 +119,9 @@ public final class AudioLevelMeter {
         generation = nil
         captureGeneration = nil
         isAvailable = false
+        #if os(iOS)
+        isInterrupted = false
+        #endif
         report = nil
         removeSystemObservers()
         let currentStop = stopCapture
@@ -132,9 +136,10 @@ public final class AudioLevelMeter {
         removeSystemObservers()
         let center = NotificationCenter.default
         #if os(iOS)
-        // Own session deactivation and resumption at the meter level so recovery survives intermediate capture restarts.
+        // Own session deactivation, route changes, and resumption at the meter level so recovery survives failed startups and capture restarts.
         deactivationToken = HostAudioSession.shared.observeDeactivation { [weak self] in
             guard let self, self.generation == token else { return }
+            self.isInterrupted = true
             self.captureGeneration = nil
             let currentStop = self.stopCapture
             self.stopCapture = nil
@@ -152,7 +157,9 @@ public final class AudioLevelMeter {
             let shouldResume = (note.userInfo?[AVAudioSession.resumptionContextKey] as? AVAudioSession.ResumptionContext)?.recommendation != .shouldNotResume
             DispatchQueue.main.async { [weak self] in
                 MainActor.assumeIsolated {
-                    guard let self, self.generation == token, !self.isAvailable, shouldResume else { return }
+                    guard let self, self.generation == token, shouldResume else { return }
+                    self.isInterrupted = false
+                    guard !self.isAvailable else { return }
                     self.beginCapture(token: token)
                 }
             }
@@ -164,13 +171,36 @@ public final class AudioLevelMeter {
         ) { [weak self] _ in
             DispatchQueue.main.async { [weak self] in
                 MainActor.assumeIsolated {
-                    guard let self, self.generation == token, !self.isAvailable else { return }
+                    guard let self, self.generation == token else { return }
+                    self.isInterrupted = false
+                    guard !self.isAvailable else { return }
+                    self.beginCapture(token: token)
+                }
+            }
+        })
+        systemObservers.append(center.addObserver(
+            forName: AVAudioSession.routeChangeNotification,
+            object: AVAudioSession.sharedInstance(),
+            queue: nil
+        ) { [weak self] note in
+            let rawReason = note.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt
+            let reason = rawReason.flatMap(AVAudioSession.RouteChangeReason.init(rawValue:))
+            let shouldRetry: Bool = switch reason {
+            case .newDeviceAvailable, .oldDeviceUnavailable, .routeConfigurationChange, .wakeFromSleep:
+                true
+            default:
+                false
+            }
+            guard shouldRetry else { return }
+            DispatchQueue.main.async { [weak self] in
+                MainActor.assumeIsolated {
+                    guard let self, self.generation == token, !self.isAvailable, !self.isInterrupted else { return }
                     self.beginCapture(token: token)
                 }
             }
         })
         #else
-        // Retry on macOS audio device reconnection when no capture is currently available.
+        // Retry on macOS audio device reconnection or default-input switches when no capture is available.
         systemObservers.append(center.addObserver(
             forName: AVCaptureDevice.wasConnectedNotification,
             object: nil,
@@ -184,6 +214,20 @@ public final class AudioLevelMeter {
                 }
             }
         })
+        var address = AudioObjectPropertyAddress(
+            mSelector: kAudioHardwarePropertyDefaultInputDevice,
+            mScope: kAudioObjectPropertyScopeGlobal,
+            mElement: kAudioObjectPropertyElementMain
+        )
+        let listener: AudioObjectPropertyListenerBlock = { [weak self] _, _ in
+            MainActor.assumeIsolated {
+                guard let self, self.generation == token, !self.isAvailable else { return }
+                self.beginCapture(token: token)
+            }
+        }
+        if AudioObjectAddPropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject), &address, DispatchQueue.main, listener) == noErr {
+            defaultInputListener = listener
+        }
         #endif
     }
 
@@ -192,6 +236,16 @@ public final class AudioLevelMeter {
         if let deactivationToken {
             HostAudioSession.shared.removeDeactivationObserver(deactivationToken)
             self.deactivationToken = nil
+        }
+        #else
+        if let defaultInputListener {
+            var address = AudioObjectPropertyAddress(
+                mSelector: kAudioHardwarePropertyDefaultInputDevice,
+                mScope: kAudioObjectPropertyScopeGlobal,
+                mElement: kAudioObjectPropertyElementMain
+            )
+            AudioObjectRemovePropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject), &address, DispatchQueue.main, defaultInputListener)
+            self.defaultInputListener = nil
         }
         #endif
         for observer in systemObservers {
@@ -248,7 +302,7 @@ public final class AudioLevelMeter {
         report: @escaping @Sendable (Double) -> Void,
         onEvent: @escaping @MainActor @Sendable (CaptureEvent) -> Void
     ) -> (() -> Void)? {
-        for attempt in 0..<3 {
+        for attempt in 0..<2 {
             #if os(iOS)
             // Session activation can fail during an interruption or when another app owns audio; return nil so the meter stays unavailable.
             guard (try? HostAudioSession.shared.acquire(.input)) != nil else { return nil }
@@ -258,17 +312,19 @@ public final class AudioLevelMeter {
             let session = CaptureSession(engine: engine, onEvent: onEvent)
             let input = engine.inputNode
             let format = input.outputFormat(forBus: 0)
-            if format.channelCount > 0, format.sampleRate.isFinite, format.sampleRate > 0,
-               (try? installLevelTap(on: input, format: format, report: report)) != nil {
+            guard format.channelCount > 0, format.sampleRate.isFinite, format.sampleRate > 0 else {
+                session.stop()
+                return nil
+            }
+            if (try? installLevelTap(on: input, format: format, report: report)) != nil {
                 session.markTapInstalled()
-                // Engine start can fail when no input hardware is available or the format changed concurrently; return nil so the meter stays unavailable.
+                // Engine start can fail when no input hardware is available or the format changed concurrently; retry once on a fresh engine.
                 if (try? engine.start()) != nil {
                     return { session.stop() }
                 }
             }
-            let shouldRetry = attempt < 2 && session.didObserveConfigurationChange
             session.stop()
-            if !shouldRetry { return nil }
+            if attempt == 1 { return nil }
         }
         return nil
     }

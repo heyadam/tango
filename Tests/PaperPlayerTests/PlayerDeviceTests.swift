@@ -310,5 +310,79 @@ import simd
         #expect(stops == 2)
         #expect(levels == [nil, 0, nil, 0, nil, 0])
     }
+
+    @Test func routeChangeRecoversAfterFailedRestartWithoutTriggeringOnCategoryChangeOrInterruptionOnIOS() async throws {
+        let hostSession = HostAudioSession.shared
+        let avSession = AVAudioSession.sharedInstance()
+        try hostSession.acquire(.playback)
+        defer { hostSession.release(.playback) }
+
+        var events: [@MainActor @Sendable (AudioLevelMeter.CaptureEvent) -> Void] = []
+        var shouldFailCapture = false
+        var levels: [Double?] = []
+        let meter = AudioLevelMeter(
+            permission: { $0(true) },
+            capture: { _, onEvent in
+                guard !shouldFailCapture else { return nil }
+                events.append(onEvent)
+                return {}
+            },
+            observeSystemEvents: true
+        )
+        defer { meter.stop() }
+
+        meter.start { levels.append($0) }
+        let firstEvent = try #require(events.first)
+
+        // Fail restart so the meter waits in unavailable state for a genuine route change.
+        shouldFailCapture = true
+        firstEvent(.restart)
+        #expect(levels == [nil, 0, nil])
+
+        // .categoryChange must not trigger a retry, while .routeConfigurationChange recovers once hardware is ready.
+        shouldFailCapture = false
+        NotificationCenter.default.post(
+            name: AVAudioSession.routeChangeNotification,
+            object: avSession,
+            userInfo: [AVAudioSessionRouteChangeReasonKey: AVAudioSession.RouteChangeReason.categoryChange.rawValue]
+        )
+        await withCheckedContinuation { continuation in
+            DispatchQueue.main.async { continuation.resume() }
+        }
+        #expect(events.count == 1)
+
+        NotificationCenter.default.post(
+            name: AVAudioSession.routeChangeNotification,
+            object: avSession,
+            userInfo: [AVAudioSessionRouteChangeReasonKey: AVAudioSession.RouteChangeReason.routeConfigurationChange.rawValue]
+        )
+        await withCheckedContinuation { continuation in
+            DispatchQueue.main.async { continuation.resume() }
+        }
+        #expect(events.count == 2)
+
+        // While interrupted, a route change must stay quiet until resumption clears isInterrupted.
+        NotificationCenter.default.post(name: AVAudioSession.didBecomeInactiveNotification, object: avSession)
+        NotificationCenter.default.post(
+            name: AVAudioSession.routeChangeNotification,
+            object: avSession,
+            userInfo: [AVAudioSessionRouteChangeReasonKey: AVAudioSession.RouteChangeReason.newDeviceAvailable.rawValue]
+        )
+        await withCheckedContinuation { continuation in
+            DispatchQueue.main.async { continuation.resume() }
+        }
+        #expect(events.count == 2)
+
+        NotificationCenter.default.post(
+            name: AVAudioSession.resumptionRecommendationNotification,
+            object: avSession,
+            userInfo: [:]
+        )
+        await withCheckedContinuation { continuation in
+            DispatchQueue.main.async { continuation.resume() }
+        }
+        #expect(events.count == 3)
+        #expect(levels == [nil, 0, nil, 0, nil, 0])
+    }
     #endif
 }
