@@ -1,3 +1,4 @@
+import AppKit
 import CoreTransferable
 import Foundation
 import PaperModel
@@ -46,6 +47,7 @@ nonisolated struct SharedPrototypeFile: Transferable {
     }
 
     /// Removes files shared more than a day ago: whatever was sent them has read them.
+    /// Called before each share and when the app starts (`TangoAppDelegate`).
     static func removeOld(in folder: URL, before date: Date = Date().addingTimeInterval(-86_400)) {
         let files = FileManager.default
         guard let kept = try? files.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.contentModificationDateKey]) else { return }
@@ -57,8 +59,28 @@ nonisolated struct SharedPrototypeFile: Transferable {
     }
 }
 
-/// Share in the toolbar and the File menu: the system's share sheet for the prototype's
-/// `.tangoz`.
+/// File > Share…: the same file through AppKit's picker, shown over the document's window.
+/// A `ShareLink` is not dependable inside a menu, so the menu writes the file and asks
+/// AppKit. The name is the one the window gave `OpenDocuments`, which is the toolbar's.
+enum SharePrototypeMenu {
+    static func share(_ store: DocumentStore) {
+        let name = OpenDocuments.shared.all.first { $0.store === store }?.entry.name ?? "Untitled"
+        let file = SharedPrototypeFile(name: name) { [store] in store.package }
+        Task {
+            do {
+                let url = try await file.write()
+                guard let view = (NSApp.mainWindow ?? NSApp.keyWindow)?.contentView else { return }
+                let top = view.isFlipped ? view.bounds.minY : view.bounds.maxY - 1
+                NSSharingServicePicker(items: [url])
+                    .show(relativeTo: NSRect(x: view.bounds.midX, y: top, width: 1, height: 1), of: view, preferredEdge: .minY)
+            } catch {
+                NSApp.presentError(error)
+            }
+        }
+    }
+}
+
+/// Share in the toolbar: the system's share sheet for the prototype's `.tangoz`.
 struct SharePrototypeLink: View {
     let store: DocumentStore
     let name: String

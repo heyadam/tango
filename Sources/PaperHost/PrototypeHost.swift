@@ -267,8 +267,8 @@ public final class PrototypeHost {
         runtime.webSocketHandler = { [weak self] request in
             guard sendsRequests, let self else { return }
             // A shared prototype's socket goes by a request's rules: wss on port 443, not to a
-            // local address or name. A public name that resolves to a local address gets a
-            // TLS hello and no handshake, as a request does. (Its redirects are never followed.)
+            // local address or name, and not to a name that resolves to a local address
+            // (`PrototypeSockets.handle(_:refusesLocal:)`). (Its redirects are never followed.)
             if !reachesLocalNetwork, case let .connect(address, _) = request.action,
                let handshake = PrototypeSockets.handshake(for: address, headers: [:]),
                let refusal = PrototypeNetwork.restrictedRefusal(for: handshake.url) {
@@ -279,7 +279,7 @@ public final class PrototypeHost {
                 }
                 return
             }
-            self.sockets.handle(request)
+            self.sockets.handle(request, refusesLocal: !reachesLocalNetwork)
         }
         if startsAtOnce { start() }
     }

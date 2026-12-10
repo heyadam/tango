@@ -277,6 +277,44 @@ private final class HelloServer: @unchecked Sendable {
 
     /// The host passes the rule on: a linked prototype's request and socket to this
     /// network are answered at once, with nothing left in flight or open.
+    /// A socket streams, so nothing can be withheld once the address it reached is known:
+    /// a shared prototype's socket has its name looked up first, and one that leads to a
+    /// local address (a public name for a device at home, with a certificate of its own) is
+    /// refused before anything is opened.
+    @Test func aSocketToANameThatResolvesLocallyIsRefused() async throws {
+        let sockets = PrototypeSockets()
+        defer { sockets.closeAll() }
+        let heard = Mutex<[UUID: WebSocketEvent]>([:])
+        sockets.report = { id, event in heard.withLock { $0[id] = event } }
+        sockets.resolver = { host in host == "home.example.com" ? ["93.184.216.34", "192.168.1.20"] : ["93.184.216.34"] }
+
+        let inward = UUID()
+        sockets.handle(WebSocketRequest(id: inward, action: .connect(url: "wss://home.example.com/", headers: [:])), refusesLocal: true)
+        sockets.handle(WebSocketRequest(id: inward, action: .send("hello")))
+        #expect(sockets.count == 1)
+        for _ in 0..<200 where heard.withLock({ $0[inward] }) == nil { try await Task.sleep(for: .milliseconds(5)) }
+        #expect(heard.withLock { $0[inward] } == .failed(PrototypeNetwork.localRefusal))
+        #expect(sockets.count == 0)
+
+        // Closed while its name was looked up: never opened.
+        let closed = UUID()
+        sockets.handle(WebSocketRequest(id: closed, action: .connect(url: "wss://example.com/", headers: [:])), refusesLocal: true)
+        sockets.handle(WebSocketRequest(id: closed, action: .close))
+        #expect(sockets.count == 0)
+
+        // A name that leads only to the internet is opened once looked up.
+        let outward = UUID()
+        sockets.handle(WebSocketRequest(id: outward, action: .connect(url: "wss://example.com/", headers: [:])), refusesLocal: true)
+        for _ in 0..<5 { await Task.yield() }
+        try await Task.sleep(for: .milliseconds(20))
+        #expect(sockets.count == 1)
+        #expect(heard.withLock { $0[closed] } == nil)
+
+        // The system's resolver gives numeric addresses, and none for a name there is not.
+        #expect(await PrototypeSockets.addresses(of: "127.0.0.1") == ["127.0.0.1"])
+        #expect(await PrototypeSockets.addresses(of: "no-such-name.invalid").isEmpty)
+    }
+
     @Test func aHostThatMayNotReachTheLocalNetworkRefusesRequestsAndSockets() async throws {
         let package = DocumentPackage(document: Document(screen: Layer(name: "Screen", kind: .screen)))
         let linked = PrototypeHost(package: package, reachesLocalNetwork: false)

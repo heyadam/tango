@@ -883,9 +883,9 @@ struct EditorCommands: Commands {
         }
         CommandGroup(after: .saveItem) {
             Divider()
-            if let store {
-                SharePrototypeLink(store: store, name: OpenDocuments.shared.all.first { $0.store === store }?.entry.name ?? "Untitled")
-            }
+            Button("Share…") { store.map(SharePrototypeMenu.share) }
+                .disabled(store == nil)
+                .help("Share the prototype as one file that opens in tango on a Mac or in tango Player on an iPhone")
             Divider()
             Button("Mark as Starting Point") { store?.markBaseline() }
                 .disabled(store == nil)
