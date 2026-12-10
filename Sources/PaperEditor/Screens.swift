@@ -87,18 +87,26 @@ extension DocumentStore {
         return made.flatMap { document.layer($0) == nil ? nil : $0 }
     }
 
+    /// What a screen takes when the root wraps its content into a first screen, or when a
+    /// pattern brings its root settings onto a new screen: fill and container layout.
+    static let screenProperties: [LayerProperty] = [
+        .fill, .layout, .axis, .columns, .spacing, .alignment, .distribution, .scrolls,
+        .paddingHorizontal, .paddingVertical, .paddingTop, .paddingBottom, .paddingLeft, .paddingRight,
+    ]
+
     /// Moves everything in the root into a new first screen, with the root's fill and
     /// arrangement, and the patches kept at the top with it.
     private func wrapRootInScreen() {
         let root = document.screen
         var first = Layer.newPage(name: uniqueLayerName(root.name == "Screen" ? "Screen 1" : root.name))
         first.children = root.children
-        let carried: [LayerProperty] = [.fill, .layout, .axis, .columns, .spacing, .alignment, .distribution, .scrolls,
-                                        .paddingHorizontal, .paddingVertical, .paddingTop, .paddingBottom, .paddingLeft, .paddingRight]
+        let carried = Self.screenProperties
+        let carriedNames = Set(carried.map(\.rawValue))
         for property in carried {
             if let value = root.properties[property] { first.properties[property] = value }
         }
         apply("Add Screen") { document in
+            let rootNodeID = document.graph.viewNode(layer: document.screen.id)?.id
             document.screen.children = [first]
             // What is left is the device the screens are shown on.
             document.screen.name = "Device"
@@ -109,6 +117,33 @@ extension DocumentStore {
             }
             for index in document.graph.comments.indices where document.graph.comments[index].home == nil {
                 document.graph.comments[index].home = first.id
+            }
+            document.normalize()
+            if let rootNodeID, let firstNodeID = document.graph.viewNode(layer: first.id)?.id {
+                let moving = document.graph.connections.filter {
+                    $0.to.node == rootNodeID && carriedNames.contains($0.to.port)
+                }
+                var movedPorts: [LayerProperty] = []
+                for connection in moving {
+                    guard let property = LayerProperty(rawValue: connection.to.port) else { continue }
+                    document.graph.disconnect(input: connection.to)
+                    document.graph.connect(from: connection.from, to: PortRef(node: firstNodeID, port: connection.to.port))
+                    if !movedPorts.contains(property) { movedPorts.append(property) }
+                }
+                let movedNames = movedPorts.map(\.rawValue)
+                let movedSet = Set(movedNames)
+                let clearedNames = Set(carried.filter { $0 != .fill }.map(\.rawValue))
+                if !movedNames.isEmpty {
+                    document.graph.update(firstNodeID) { node in
+                        if var shown = node.shownPorts {
+                            for name in movedNames where !shown.contains(name) { shown.append(name) }
+                            node.shownPorts = shown
+                        }
+                    }
+                }
+                document.graph.update(rootNodeID) { node in
+                    node.shownPorts?.removeAll { movedSet.contains($0) || clearedNames.contains($0) }
+                }
             }
         }
     }

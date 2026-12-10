@@ -56,6 +56,7 @@ _Part of the guidance for coding agents: [AGENTS.md](../AGENTS.md) has the build
   - Search ranks the name, then the tags, then the text (`LibraryItem.search`).
 - **Tidy Patches** (Patch > Tidy Patches, Control-Option-T, and the graph's context menu) lays out the level the graph shows: only the selected patches when two or more of that level's are selected (the item then says Tidy Selected Patches), else all of it. `store.tidyOpenLevel()` calls `tidyPatches(inLevel: openView, only:)`, one undo step; it is disabled below two patches (`canTidyOpenLevel`). It brings the graph into view (the summoned pane in Agent mode), and a whole level is fitted afterwards as Show All Patches does.
 - **Adding views.** Views are added from the Patch Library (its first section), the toolbar's Insert menu (its Add View submenu) or the menu bar's Insert menu (`store.addView`); the new view goes inside the selected container. Deleting a view's patch deletes the view; renaming it renames the view; editing a value on it is `store.setInput`, the same as the Inspector.
+- **Inserting patterns** (`DocumentStore.insertPattern`, `PatternInsert.swift`; spec 7.11): the Insert menu (`Insert Pattern` submenu) and Gallery cards' context menu ("Open a Copy" and "Insert into \<document\>") add a gallery pattern as fresh screens after existing ones in a single undo step, resolving asset name and `web.` case collisions so undo restores every document reference and file.
 
 ### The store
 

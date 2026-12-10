@@ -67,12 +67,36 @@ struct GalleryView: View {
         .buttonStyle(.plain)
         .accessibilityLabel("\(item.title). \(item.summary)")
         .help("Open a copy of \(item.title)")
+        .contextMenu {
+            Button("Open a Copy") {
+                Self.open(item)
+                dismissWindow(id: Self.windowID)
+            }
+            if item.section == .patterns {
+                let target = OpenDocuments.shared.front
+                Button("Insert into \(target?.entry.name ?? "Current Document")") {
+                    guard let entryID = target?.entry.id,
+                          let match = OpenDocuments.shared.all.first(where: { $0.entry.id == entryID })
+                    else { return }
+                    Self.insert(item, into: match.store)
+                    dismissWindow(id: Self.windowID)
+                }
+                .disabled(target == nil)
+            }
+        }
         .task {
             guard pictures[item.id] == nil else { return }
             // Made once a run and kept, shared with the Welcome window: opening the gallery
             // again does not draw every example again.
             pictures[item.id] = await WelcomeThumbnails.shared.picture(for: .example(item))
         }
+    }
+
+    /// Inserts a pattern into `store` (the document in front when nil) as new screens
+    /// (`insertPattern`).
+    static func insert(_ item: GalleryItem, into store: DocumentStore? = nil) {
+        guard let store = store ?? OpenDocuments.shared.front?.store else { return }
+        do { try store.insertPattern(item) } catch { NSApp.presentError(error) }
     }
 
     /// Opens a fresh copy of a gallery prototype as its own untitled document, named after
@@ -96,7 +120,7 @@ private extension GalleryItem.Section {
     var blurb: String {
         switch self {
         case .showcase: "Finished-looking prototypes: shaders, glass, 3D, AI and motion working together."
-        case .patterns: "One reusable solution each. Copy the views and patches into your own work."
+        case .patterns: "One reusable solution each. Open a copy, or Control-click one to insert it into the document you have open."
         }
     }
 }
