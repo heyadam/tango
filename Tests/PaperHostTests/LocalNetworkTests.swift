@@ -288,7 +288,9 @@ private final class HelloServer: @unchecked Sendable {
         #expect(linked.sockets.count == 0)
         #expect(linked.renderer.videoURL?("http://192.168.1.20/movie.mp4") == nil)
         #expect(linked.renderer.videoURL?("http://example.com/movie.mp4") == nil)
-        #expect(linked.renderer.videoURL?("https://example.com/movie.mp4") != nil)
+        // Nor from https: a playlist's segments and redirects are loaded unchecked.
+        #expect(linked.renderer.videoURL?("https://example.com/movie.mp4") == nil)
+        #expect(linked.renderer.videoURL?("https://example.com/live.m3u8") == nil)
         // Plain http and ws to the internet are refused too, with nothing sent or opened.
         linked.runtime.requestHandler?(NetworkRequest(url: "http://example.com/x"))
         #expect(linked.requestsInFlight == 0)

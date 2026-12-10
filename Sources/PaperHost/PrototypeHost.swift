@@ -108,11 +108,11 @@ public final class PrototypeHost {
         PatchRegistry.standard.adding(ExtensionSet([], unavailable: package.carried))
     }
 
-    /// Whether the prototype's requests, sockets and videos may reach this device or another
+    /// Whether the prototype's requests and sockets may reach this device or another
     /// on its network. Off for a shared one (a `.tangoz`), whose
     /// requests a person did not write and which, being native, no same-origin rule stops
     /// from reaching a router or a NAS: it reaches only https and wss on port 443
-    /// (`PrototypeNetwork.restrictedRefusal(for:)`).
+    /// (`PrototypeNetwork.restrictedRefusal(for:)`), and plays no video from the web at all.
     public let reachesLocalNetwork: Bool
 
     /// `sendsRequests` off makes a host whose Network Request patches send nothing and
@@ -145,9 +145,10 @@ public final class PrototypeHost {
         }
         renderer.videoURL = { [weak self] source in
             let url = VideoFiles.url(for: source, assets: self?.assets ?? [:])
-            // A shared prototype's video from the web is played only by its own rules: https on
-            // port 443, not on this device's network.
-            if !reachesLocalNetwork, let url, !url.isFileURL, PrototypeNetwork.restrictedRefusal(for: url) != nil { return nil }
+            // A shared prototype plays only the videos it carries. One from the web is loaded
+            // by AVFoundation, whose redirects and playlist segments (an HLS playlist names any
+            // address it likes) no check here sees, so it could reach this device's network.
+            if !reachesLocalNetwork, let url, !url.isFileURL { return nil }
             return url
         }
         SceneAssetClient(assets: { [weak self] in self?.assets ?? [:] }, fetches: sendsRequests).attach(to: renderer)
