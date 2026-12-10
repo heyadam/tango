@@ -1,11 +1,15 @@
+#if os(iOS)
+import AVFoundation
+#endif
 import Foundation
 import Testing
 import PaperEngine
+@testable import PaperHost
 import PaperModel
 import simd
 @testable import PaperPlayer
 
-@Suite struct PlayerDeviceTests {
+@Suite(.serialized) struct PlayerDeviceTests {
     final class Heard {
         var values: [String: Value] = [:]
         var haptics: [String] = []
@@ -56,6 +60,41 @@ import simd
         device.stop()
         device.perform(.capturePhoto)
         #expect(heard == ["start", "capture", "stop"])
+    }
+
+    @Test func microphoneAndLocationReportOnlyWhileWanted() throws {
+        var heard: [String: Value] = [:]
+        var readLevel: (@MainActor (Double?) -> Void)?
+        var locate: (((latitude: Double, longitude: Double)?) -> Void)?
+        var stopped: Set<DeviceCapability> = []
+        let device = PlayerDevice(
+            report: { heard[$0] = $1 }, appearance: { ("Test iPhone", false, 3) }, haptic: { _ in }, sound: { _, _ in },
+            microphone: .init(start: { readLevel = $0 }, stop: { stopped.insert(.microphone) }),
+            location: .init(start: { locate = $0 }, stop: { stopped.insert(.location) })
+        )
+        #expect(device.supported.isSuperset(of: [.microphone, .location]))
+        device.sync([.microphone, .location])
+        let level = try #require(readLevel)
+        let location = try #require(locate)
+        level(0.75)
+        location((47.6, -122.3))
+        #expect(heard["microphone.level"] == .number(0.75))
+        #expect(heard["microphone.available"] == .bool(true))
+        #expect(heard["location.latitude"] == .number(47.6))
+        #expect(heard["location.longitude"] == .number(-122.3))
+        #expect(heard["location.available"] == .bool(true))
+
+        device.sync([.location])
+        level(1)
+        #expect(stopped == [.microphone])
+        #expect(heard["microphone.level"] == .number(0))
+        #expect(heard["microphone.available"] == .bool(false))
+        #expect(heard["location.available"] == .bool(true))
+        device.stop()
+        location((40, -120))
+        #expect(stopped == [.microphone, .location])
+        #expect(heard["location.latitude"] == .number(47.6))
+        #expect(heard["location.available"] == .bool(false))
     }
 
     /// A turn as the patch counts it: `Rz(yaw) · Rx(pitch) · Ry(roll)`, right-handed, degrees.
@@ -151,4 +190,203 @@ import simd
         device.appearanceChanged()
         #expect(heard.values["device.dark"] == .bool(true))
     }
+
+    #if os(iOS)
+    @Test func liveSharedSessionSwitchesBetweenPlaybackAndPlayAndRecordOnIOS() async throws {
+        let hostSession = HostAudioSession.shared
+        let avSession = AVAudioSession.sharedInstance()
+        var playbackHeld = false
+        var inputCount = 0
+        defer {
+            while inputCount > 0 {
+                hostSession.release(.input)
+                inputCount -= 1
+            }
+            if playbackHeld { hostSession.release(.playback) }
+        }
+
+        try hostSession.acquire(.playback)
+        playbackHeld = true
+        #expect(hostSession.isActive)
+        #expect(avSession.category == .playback)
+        #expect(avSession.mode == .spokenAudio)
+
+        try hostSession.acquire(.input)
+        inputCount += 1
+        #expect(avSession.category == .playAndRecord)
+
+        // System deactivation resets HostAudioSession.shared.isActive even without an active meter,
+        // and the next acquire reactivates it while already in .input.
+        NotificationCenter.default.post(name: AVAudioSession.didBecomeInactiveNotification, object: avSession)
+        await withCheckedContinuation { continuation in
+            DispatchQueue.main.async { continuation.resume() }
+        }
+        #expect(!hostSession.isActive)
+
+        try hostSession.acquire(.input)
+        inputCount += 1
+        #expect(hostSession.isActive)
+        #expect(avSession.category == .playAndRecord)
+
+        hostSession.release(.input)
+        inputCount -= 1
+        #expect(avSession.category == .playAndRecord)
+
+        hostSession.release(.input)
+        inputCount -= 1
+        #expect(avSession.category == .playback)
+
+        hostSession.release(.playback)
+        playbackHeld = false
+        #expect(!hostSession.isActive)
+    }
+
+    @Test func liveHostOnIOSStartsHiddenAndDefersFirstFrameUntilStarted() {
+        let box = Layer(name: "Box", kind: .view, properties: [.opacity: .number(1)])
+        var screen = Layer(name: "Screen", kind: .screen)
+        screen.children = [box]
+        let viewPatch = PatchNode(kind: PatchKind.view, layerID: box.id)
+        let add = PatchNode(kind: "add", inputs: ["a": .number(0.25), "b": .number(0.5)])
+        var graph = Graph(nodes: [viewPatch, add])
+        graph.connect(from: PortRef(node: add.id, port: "result"), to: PortRef(node: viewPatch.id, port: LayerProperty.opacity.rawValue))
+        let host = PrototypeHost(package: DocumentPackage(document: PaperModel.Document(screen: screen, graph: graph)))
+        #expect(!host.isOnScreen)
+        #expect(host.apple.hidden)
+        #expect(host.runtime.outputValue(PortRef(node: add.id, port: "result")) == .number(0))
+        #expect(host.runtime.resolvedLayer(box.id)?.opacity == 1)
+
+        host.isOnScreen = true
+        #expect(!host.apple.hidden)
+        #expect(host.runtime.outputValue(PortRef(node: add.id, port: "result")) == .number(0))
+        #expect(host.runtime.resolvedLayer(box.id)?.opacity == 1)
+
+        host.start()
+        #expect(host.runtime.outputValue(PortRef(node: add.id, port: "result")) == .number(0.75))
+        #expect(host.runtime.resolvedLayer(box.id)?.opacity == 0.75)
+        host.step(dt: 1 / 60)
+        host.stop()
+        #expect(host.isStopped)
+    }
+
+    @Test func queuedResumptionSurvivesCaptureRestartAndDeactivationOnIOS() async throws {
+        let hostSession = HostAudioSession.shared
+        let avSession = AVAudioSession.sharedInstance()
+        try hostSession.acquire(.playback)
+        defer { hostSession.release(.playback) }
+
+        var events: [@MainActor @Sendable (AudioLevelMeter.CaptureEvent) -> Void] = []
+        var stops = 0
+        var levels: [Double?] = []
+        let meter = AudioLevelMeter(
+            permission: { $0(true) },
+            capture: { _, onEvent in
+                guard (try? hostSession.acquire(.input)) != nil else { return nil }
+                events.append(onEvent)
+                return {
+                    hostSession.release(.input)
+                    stops += 1
+                }
+            },
+            observeSystemEvents: true
+        )
+        defer { meter.stop() }
+
+        meter.start { levels.append($0) }
+        let firstEvent = try #require(events.first)
+
+        // Queue a route restart, a system deactivation, and a resumption in order while playback keeps the session active.
+        DispatchQueue.main.async {
+            MainActor.assumeIsolated {
+                firstEvent(.restart)
+            }
+        }
+        NotificationCenter.default.post(name: AVAudioSession.didBecomeInactiveNotification, object: avSession)
+        NotificationCenter.default.post(
+            name: AVAudioSession.resumptionRecommendationNotification,
+            object: avSession,
+            userInfo: [:]
+        )
+        await withCheckedContinuation { continuation in
+            DispatchQueue.main.async { continuation.resume() }
+        }
+
+        #expect(events.count == 3)
+        #expect(stops == 2)
+        #expect(levels == [nil, 0, nil, 0, nil, 0])
+    }
+
+    @Test func routeChangeRecoversAfterFailedRestartWithoutTriggeringOnCategoryChangeOrInterruptionOnIOS() async throws {
+        let hostSession = HostAudioSession.shared
+        let avSession = AVAudioSession.sharedInstance()
+        try hostSession.acquire(.playback)
+        defer { hostSession.release(.playback) }
+
+        var events: [@MainActor @Sendable (AudioLevelMeter.CaptureEvent) -> Void] = []
+        var shouldFailCapture = false
+        var levels: [Double?] = []
+        let meter = AudioLevelMeter(
+            permission: { $0(true) },
+            capture: { _, onEvent in
+                guard !shouldFailCapture else { return nil }
+                events.append(onEvent)
+                return {}
+            },
+            observeSystemEvents: true
+        )
+        defer { meter.stop() }
+
+        meter.start { levels.append($0) }
+        let firstEvent = try #require(events.first)
+
+        // Fail restart so the meter waits in unavailable state for a genuine route change.
+        shouldFailCapture = true
+        firstEvent(.restart)
+        #expect(levels == [nil, 0, nil])
+
+        // .categoryChange must not trigger a retry, while .routeConfigurationChange recovers once hardware is ready.
+        shouldFailCapture = false
+        NotificationCenter.default.post(
+            name: AVAudioSession.routeChangeNotification,
+            object: avSession,
+            userInfo: [AVAudioSessionRouteChangeReasonKey: AVAudioSession.RouteChangeReason.categoryChange.rawValue]
+        )
+        await withCheckedContinuation { continuation in
+            DispatchQueue.main.async { continuation.resume() }
+        }
+        #expect(events.count == 1)
+
+        NotificationCenter.default.post(
+            name: AVAudioSession.routeChangeNotification,
+            object: avSession,
+            userInfo: [AVAudioSessionRouteChangeReasonKey: AVAudioSession.RouteChangeReason.routeConfigurationChange.rawValue]
+        )
+        await withCheckedContinuation { continuation in
+            DispatchQueue.main.async { continuation.resume() }
+        }
+        #expect(events.count == 2)
+
+        // While interrupted, a route change must stay quiet until resumption clears isInterrupted.
+        NotificationCenter.default.post(name: AVAudioSession.didBecomeInactiveNotification, object: avSession)
+        NotificationCenter.default.post(
+            name: AVAudioSession.routeChangeNotification,
+            object: avSession,
+            userInfo: [AVAudioSessionRouteChangeReasonKey: AVAudioSession.RouteChangeReason.newDeviceAvailable.rawValue]
+        )
+        await withCheckedContinuation { continuation in
+            DispatchQueue.main.async { continuation.resume() }
+        }
+        #expect(events.count == 2)
+
+        NotificationCenter.default.post(
+            name: AVAudioSession.resumptionRecommendationNotification,
+            object: avSession,
+            userInfo: [:]
+        )
+        await withCheckedContinuation { continuation in
+            DispatchQueue.main.async { continuation.resume() }
+        }
+        #expect(events.count == 3)
+        #expect(levels == [nil, 0, nil, 0, nil, 0])
+    }
+    #endif
 }

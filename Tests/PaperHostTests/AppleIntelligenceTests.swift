@@ -59,15 +59,84 @@ import PaperModel
         #expect(!apple.isBusy)
     }
 
-    /// The player has no keys: a cloud model fails with a way out, and Transcribe says it
-    /// does not record here.
     @Test func thePlayerRunsOnlyApplesModels() async throws {
         let (cloud, text) = try await run("aiText", ["prompt": .text("Hi"), "model": .text("claude-haiku-5-5")])
         #expect(cloud.runtime.outputValue(PortRef(node: text, port: "error")) == .text(PrototypeHost.noAI))
         #expect(PrototypeHost.noAI.contains(AIRequest.onDevice))
-        let (listening, transcribe) = try await run("aiTranscribe", ["model": .text(AIRequest.onDevice)], from: "down", to: "record")
-        #expect(listening.runtime.outputValue(PortRef(node: transcribe, port: "error")) == .text(PrototypeHost.noRecording))
-        #expect(!listening.apple.isBusy)
+        let (cloudTranscribe, transcribe) = try await run("aiTranscribe", ["model": .text("whisper-1")], from: "down", to: "record")
+        #expect(cloudTranscribe.runtime.outputValue(PortRef(node: transcribe, port: "error")) == .text(PrototypeHost.noAI))
+        #expect(!cloudTranscribe.apple.isBusy)
+    }
+
+    @Test func thePlayerRecordsAndTranscribesOnDevice() async throws {
+        let (host, transcribe) = transcriptionHost()
+        var capture: URL?
+        host.recorder = AudioRecorder(permission: { $0(true) }, capture: { file in
+            capture = file
+            FileManager.default.createFile(atPath: file.path, contents: Data())
+            return { 1 }
+        })
+        host.apple.wordsInRecording = { file in
+            #expect(file == capture)
+            #expect(FileManager.default.fileExists(atPath: file.path))
+            return "From this device"
+        }
+
+        host.send(.touchDown(Point2(x: 50, y: 50)))
+        host.tick(of: 1 / 60)
+        #expect(host.runtime.outputValue(PortRef(node: transcribe, port: "recording")) == .bool(true))
+        host.send(.touchUp(Point2(x: 50, y: 50)))
+        host.tick(of: 1 / 60)
+        let file = try #require(capture)
+        for _ in 0..<100 where host.apple.isBusy { await Task.yield() }
+        host.tick(of: 1 / 60)
+        #expect(host.runtime.outputValue(PortRef(node: transcribe, port: "text")) == .text("From this device"))
+        #expect(!FileManager.default.fileExists(atPath: file.path))
+    }
+
+    enum EndListening: CaseIterable { case hide, restart, updateRestart, stop }
+
+    @Test(arguments: EndListening.allCases)
+    func thePlayerDiscardsAnUnfinishedHold(_ end: EndListening) throws {
+        let (host, transcribe) = transcriptionHost()
+        var capture: URL?
+        host.recorder = AudioRecorder(permission: { $0(true) }, capture: { file in
+            capture = file
+            FileManager.default.createFile(atPath: file.path, contents: Data())
+            return { 1 }
+        })
+        host.apple.wordsInRecording = { _ in
+            Issue.record("An unfinished recording reached transcription")
+            return ""
+        }
+        host.send(.touchDown(Point2(x: 50, y: 50)))
+        host.tick(of: 1 / 60)
+        #expect(host.runtime.outputValue(PortRef(node: transcribe, port: "recording")) == .bool(true))
+        let file = try #require(capture)
+        switch end {
+        case .hide:
+            host.isOnScreen = false
+            host.tick(of: 1 / 60)
+            #expect(host.runtime.outputValue(PortRef(node: transcribe, port: "recording")) == .bool(false))
+        case .restart: host.restart()
+        case .updateRestart: host.update(document: host.runtime.document, restartToken: 1)
+        case .stop: host.stop()
+        }
+        #expect(!FileManager.default.fileExists(atPath: file.path))
+        #expect(host.recorder.recordingIDs.isEmpty)
+        #expect(!host.apple.isBusy)
+    }
+
+    private func transcriptionHost() -> (PrototypeHost, NodeID) {
+        let card = Layer(name: "Card", kind: .view, properties: [.size: .size(Size2(width: 300, height: 300))])
+        var screen = Layer(name: "Screen", kind: .screen)
+        screen.children = [card]
+        let touch = PatchNode(kind: PatchKind.interaction, layerID: card.id)
+        let transcribe = PatchNode(kind: "aiTranscribe", inputs: ["model": .text(AIRequest.onDevice)])
+        var graph = Graph(nodes: [touch, transcribe])
+        graph.connect(from: PortRef(node: touch.id, port: "down"), to: PortRef(node: transcribe.id, port: "record"))
+        let document = Document(screen: screen, graph: graph)
+        return (PrototypeHost(package: DocumentPackage(document: document)), transcribe.id)
     }
 
     /// A prototype taken off screen falls silent, and one that is shown again speaks:

@@ -10,11 +10,8 @@ import UIKit
 #endif
 
 /// What of the phone a prototype gets: haptics, sound, the clock, the appearance, the
-/// camera and its motion. The Mac's Viewer has its own (`DeviceServices`, which also has the microphone
-/// and location); the player does not yet run those, and their patches say they are
-/// unavailable. The clock and the reporting are here and tested on the Mac; what is iOS's
-/// own (feedback generators, system sounds, the trait collection, the camera) is behind
-/// `canImport(UIKit)` and handed in as closures, which tests replace.
+/// camera, motion, microphone and location. The clock and the reporting are tested on the
+/// Mac. The phone's services are handed in as closures, which tests replace.
 public final class PlayerDevice {
     /// The camera, as what starts it, stops it and takes a photo with it.
     struct Camera {
@@ -31,15 +28,27 @@ public final class PlayerDevice {
         var stop: () -> Void
     }
 
+    struct Microphone {
+        var start: (@escaping @MainActor (Double?) -> Void) -> Void
+        var stop: () -> Void
+    }
+
+    struct Location {
+        var start: (@escaping ((latitude: Double, longitude: Double)?) -> Void) -> Void
+        var stop: () -> Void
+    }
+
     private let assetSounds = AssetSounds()
 
     /// What the player supplies without a camera.
     static let always: Set<DeviceCapability> = [.clock, .appearance]
-    /// What the player can supply: the camera and motion too, where the phone has them.
+    /// What the player can supply with the services it was given.
     public var supported: Set<DeviceCapability> {
         var supported = Self.always
         if camera != nil { supported.insert(.camera) }
         if motion != nil { supported.insert(.motion) }
+        if microphone != nil { supported.insert(.microphone) }
+        if location != nil { supported.insert(.location) }
         return supported
     }
 
@@ -55,6 +64,8 @@ public final class PlayerDevice {
     var sound: (String, Double) -> Void
     var camera: Camera?
     var motion: Motion?
+    private let microphone: Microphone?
+    private let location: Location?
     /// The attitude when motion started: the tilt is counted from how the phone was held then.
     private var motionReference: simd_double3x3?
     /// Whether Core Motion's matrix takes the reference frame's axes to the phone's (rather
@@ -72,7 +83,9 @@ public final class PlayerDevice {
         haptic: @escaping (String) -> Void,
         sound: @escaping (String, Double) -> Void,
         camera: Camera? = nil,
-        motion: Motion? = nil
+        motion: Motion? = nil,
+        microphone: Microphone? = nil,
+        location: Location? = nil
     ) {
         self.report = report
         self.appearance = appearance
@@ -80,6 +93,8 @@ public final class PlayerDevice {
         self.sound = sound
         self.camera = camera
         self.motion = motion
+        self.microphone = microphone
+        self.location = location
     }
 
     isolated deinit {
@@ -92,20 +107,41 @@ public final class PlayerDevice {
         let wanted = wanted.intersection(supported)
         guard wanted != active else { return }
         let started = wanted.subtracting(active)
-        if active.contains(.clock), !wanted.contains(.clock) {
+        let stopped = active.subtracting(wanted)
+        active = wanted
+        if stopped.contains(.clock) {
             clock?.invalidate()
             clock = nil
         }
-        if active.contains(.camera), !wanted.contains(.camera) { camera?.stop() }
-        if active.contains(.motion), !wanted.contains(.motion) {
+        if stopped.contains(.camera) { camera?.stop() }
+        if stopped.contains(.motion) {
             motion?.stop()
             onMotion?(nil)
         }
-        active = wanted
+        if stopped.contains(.microphone) {
+            microphone?.stop()
+            reportMicrophone(nil)
+        }
+        if stopped.contains(.location) {
+            location?.stop()
+            reportLocation(nil)
+        }
         if started.contains(.clock) { startClock() }
         if started.contains(.appearance) { reportAppearance() }
         if started.contains(.camera) { camera?.start() }
         if started.contains(.motion) { startMotion() }
+        if started.contains(.microphone) {
+            microphone?.start { [weak self] level in
+                guard let self, self.active.contains(.microphone) else { return }
+                self.reportMicrophone(level)
+            }
+        }
+        if started.contains(.location) {
+            location?.start { [weak self] coordinates in
+                guard let self, self.active.contains(.location) else { return }
+                self.reportLocation(coordinates)
+            }
+        }
     }
 
     public func stop() {
@@ -137,6 +173,21 @@ public final class PlayerDevice {
         set("device.name", .text(now.name))
         set("device.dark", .bool(now.dark))
         set("device.scale", .number(now.scale))
+        onChange?()
+    }
+
+    private func reportMicrophone(_ level: Double?) {
+        set("microphone.level", .number(level ?? 0))
+        set("microphone.available", .bool(level != nil))
+        onChange?()
+    }
+
+    private func reportLocation(_ coordinates: (latitude: Double, longitude: Double)?) {
+        if let coordinates {
+            set("location.latitude", .number(coordinates.latitude))
+            set("location.longitude", .number(coordinates.longitude))
+        }
+        set("location.available", .bool(coordinates != nil))
         onChange?()
     }
 
@@ -237,6 +288,8 @@ extension PlayerDevice {
     /// `traits` says.
     convenience init(runtime: Runtime, camera: PlayerCamera?, traits: @escaping () -> UITraitCollection) {
         let feedback = Feedback()
+        let meter = AudioLevelMeter()
+        let locator = DeviceLocator()
         self.init(
             report: { [weak runtime] key, value in runtime?.setDevice(key, value) },
             appearance: {
@@ -248,7 +301,9 @@ extension PlayerDevice {
             camera: camera.map { camera in
                 Camera(start: { camera.start() }, stop: { camera.stop() }, capture: { camera.capture() })
             },
-            motion: Self.phoneMotion()
+            motion: Self.phoneMotion(),
+            microphone: Microphone(start: meter.start, stop: meter.stop),
+            location: Location(start: locator.start, stop: locator.stop)
         )
     }
 

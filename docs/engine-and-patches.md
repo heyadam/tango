@@ -182,7 +182,7 @@ The host is `AIService` (PaperEditor), one per Viewer. It:
 
 Waiting and hiding:
 
-- `AIService.waiting` holds requests waiting on the person (the key question, the microphone prompt), so a cancel or a let-go Record reaches them before anything is sent or recorded, and one key question answers every request that waits on it.
+- `AIService.waiting` holds requests waiting on the person for the key question, so a cancel or a let-go Record reaches them before anything is sent or recorded, and one key question answers every request that waits on it; microphone permission waits live in `PaperHost` (`AudioRecorder` and `AudioLevelMeter`).
 - When the Viewer is hidden, `AIService.quiet` ends speech and recording as if they had finished (not a recording still waiting on a prompt, which can itself hide the Viewer), and speech that arrives while hidden is not played.
 
 Keys and models:
@@ -197,11 +197,11 @@ Keys and models:
 Not in the spec. `AIProvider.apple`, chosen by a model name starting `apple` (`AIRequest.onDevice`, "apple-on-device"), runs on the device that plays the prototype with no key, no question and no cost.
 
 - **Generate Text** uses Foundation Models, streamed, with a picture as an `Attachment` (pictures of earlier turns are not shown again). Its conversation is a `Transcript` cut from its oldest exchange until it fits the model's small context (`fitting`, by `tokenCount`, searching the places an exchange starts by halving). On `contextSizeExceeded` it tries one exchange fewer before the first word, and half the chat once it was answering, since the answer counts too. So a long chat with Remember on keeps answering.
-- **Speak** uses the system's voices (`AVSpeechSynthesizer`); **Transcribe** uses SpeechAnalyzer (the Mac records as before and hands the file over).
+- **Speak** uses the system's voices (`AVSpeechSynthesizer`); **Transcribe** uses SpeechAnalyzer (both the Mac and the iPhone player record audio and hand the file over).
 - Two patches run only on it:
   - **Generate Object** (`aiObject`, task `object`; Send empties Object, as it empties Generate Text's Text): guided generation into the fields listed one a line in Fields (`AIField.parse`, pure and tested: `name: kind - what it is`, kinds text, number, whole, yes/no, list, `list of 3 number`, `a | b` choices), which become a `DynamicGenerationSchema` and stream as JSON (`.partial` carries the JSON so far).
   - **Translate** (`aiTranslate`, task `translation`): the Translation framework between installed languages, `NLLanguageRecognizer` for From Detect, languages by name or code (`AIRequest.languageCode`).
-- The host is `AppleIntelligence` (PaperHost), so the Mac (`AIService.apple`, which skips `permitted` for it) and the iPhone player (`PrototypeHost.apple`) run the same code. The player runs only these: a cloud model fails with `PrototypeHost.noAI`, Transcribe with `noRecording`.
+- The host is `AppleIntelligence` (PaperHost), so the Mac (`AIService.apple`, which skips `permitted` for it) and the iPhone player (`PrototypeHost.apple`) run the same code. The player runs only these: a cloud model (including cloud Transcribe) fails with `PrototypeHost.noAI`, while Apple on-device Transcribe records and transcribes locally.
 - Settings' AI pane says whether the model is ready (`AppleIntelligence.status`).
 - Programmatic image making is gone in 27 (`ImageCreator` stops working), so there is no Apple image model. Private Cloud Compute is not offered (it is for App Store apps, and refused this Mac's tools).
 - `AppleIntelligenceTests` runs the real model only with `TANGO_LIVE_AI=1` and when this Mac has it on (seconds each, and its answers vary), and skips otherwise.

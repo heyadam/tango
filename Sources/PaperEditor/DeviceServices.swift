@@ -1,6 +1,5 @@
 import AVFoundation
 import AppKit
-import CoreLocation
 import PaperEngine
 import PaperHost
 import PaperModel
@@ -208,80 +207,37 @@ final class DeviceServices: NSObject {
 
     // MARK: Microphone
 
-    private var audio: AVAudioEngine?
+    private let meter = AudioLevelMeter()
 
     private func startMicrophone() {
-        set("microphone.available", .bool(false))
-        AVCaptureDevice.requestAccess(for: .audio) { [weak self] granted in
-            Task { @MainActor in
-                guard let self, granted, self.active.contains(.microphone), self.audio == nil else { return }
-                let engine = AVAudioEngine()
-                let input = engine.inputNode
-                let format = input.outputFormat(forBus: 0)
-                guard format.channelCount > 0, format.sampleRate > 0 else { return }
-                Self.installLevelTap(on: input, format: format) { [weak self] level in
-                    Task { @MainActor in
-                        // A level measured just before the microphone stopped is not told.
-                        guard let self, self.active.contains(.microphone), self.audio === engine else { return }
-                        self.set("microphone.level", .number(level))
-                    }
-                }
-                do {
-                    try engine.start()
-                    self.audio = engine
-                    self.set("microphone.available", .bool(true))
-                } catch {
-                    input.removeTap(onBus: 0)
-                }
-            }
-        }
-    }
-
-    /// Installs the audio tap from a nonisolated context so the AVFAudio callback closure
-    /// does not inherit `@MainActor` isolation under `defaultIsolation(MainActor.self)`.
-    private nonisolated static func installLevelTap(
-        on input: AVAudioInputNode,
-        format: AVAudioFormat,
-        report: @escaping @Sendable (Double) -> Void
-    ) {
-        input.installTap(onBus: 0, bufferSize: 1024, format: format) { buffer, _ in
-            guard let samples = buffer.floatChannelData?[0], buffer.frameLength > 0 else { return }
-            var sum: Float = 0
-            for index in 0..<Int(buffer.frameLength) { sum += samples[index] * samples[index] }
-            let rms = (sum / Float(buffer.frameLength)).squareRoot()
-            // Map roughly -50 dB…0 dB onto 0…1.
-            let decibels = 20 * log10(max(rms, 0.000_01))
-            let level = Double(min(max((decibels + 50) / 50, 0), 1))
-            report(level)
+        meter.start { [weak self] level in
+            self?.set("microphone.level", .number(level ?? 0))
+            self?.set("microphone.available", .bool(level != nil))
         }
     }
 
     private func stopMicrophone() {
-        audio?.inputNode.removeTap(onBus: 0)
-        audio?.stop()
-        audio = nil
+        meter.stop()
         set("microphone.level", .number(0))
         set("microphone.available", .bool(false))
     }
 
     // MARK: Location
 
-    private var locator: CLLocationManager?
+    private let locator = DeviceLocator()
 
     private func startLocation() {
-        set("location.available", .bool(false))
-        let manager = CLLocationManager()
-        manager.delegate = self
-        manager.desiredAccuracy = kCLLocationAccuracyHundredMeters
-        manager.requestWhenInUseAuthorization()
-        manager.startUpdatingLocation()
-        locator = manager
+        locator.start { [weak self] location in
+            if let location {
+                self?.set("location.latitude", .number(location.latitude))
+                self?.set("location.longitude", .number(location.longitude))
+            }
+            self?.set("location.available", .bool(location != nil))
+        }
     }
 
     private func stopLocation() {
-        locator?.stopUpdatingLocation()
-        locator?.delegate = nil
-        locator = nil
+        locator.stop()
     }
 
     // MARK: Camera
@@ -368,38 +324,6 @@ final class DeviceServices: NSObject {
         runtime?.setDevice("camera.photo", .text(name))
         runtime?.deviceEvent("camera.captured")
         onChange?()
-    }
-}
-
-extension DeviceServices: CLLocationManagerDelegate {
-    nonisolated func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
-        guard let coordinate = locations.last?.coordinate else { return }
-        let latitude = coordinate.latitude
-        let longitude = coordinate.longitude
-        Task { @MainActor [weak self] in
-            self?.set("location.latitude", .number(latitude))
-            self?.set("location.longitude", .number(longitude))
-            self?.set("location.available", .bool(true))
-        }
-    }
-
-    /// Allowed (or refused) after the prompt: updates start then, or the prototype is told
-    /// there is no location.
-    nonisolated func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
-        let status = manager.authorizationStatus
-        let id = ObjectIdentifier(manager)
-        Task { @MainActor [weak self] in
-            guard let self, let locator = self.locator, ObjectIdentifier(locator) == id else { return }
-            switch status {
-            case .authorizedAlways, .authorized: locator.startUpdatingLocation()
-            case .denied, .restricted: self.set("location.available", .bool(false))
-            default: break
-            }
-        }
-    }
-
-    nonisolated func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
-        Task { @MainActor [weak self] in self?.set("location.available", .bool(false)) }
     }
 }
 

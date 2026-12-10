@@ -20,6 +20,7 @@ public final class PrototypeHost {
     public let photoPicker = LibraryPhotoPicker()
     /// Apple's models on this device: the only AI patches that run here.
     public let apple = AppleIntelligence()
+    var recorder = AudioRecorder()
     /// WebSocket patches' sockets.
     public let sockets = PrototypeSockets()
     /// Add this to the view's layer. It holds the renderer's root.
@@ -99,8 +100,6 @@ public final class PrototypeHost {
     /// What AI patches are told when they ask a cloud model, which needs a key this
     /// device does not have.
     public static let noAI = "Only Apple's on-device models run on this device: choose \(AIRequest.onDevice)."
-    /// What Transcribe is told: nothing records here yet.
-    public static let noRecording = "Transcribe does not record on this device yet."
 
     /// The patches a package runs with where no extension is installed: its extensions'
     /// patches keep their ports and cables and run nothing.
@@ -112,7 +111,8 @@ public final class PrototypeHost {
     /// stay loading, and whose WebSocket patches stay connecting, for pictures and tests. `startScreen` starts it on a screen in the
     /// middle of a flow, as Preview from Here does. `startsAtOnce` off waits for `start()`
     /// before the first frame, which may already ask for something, so what the owner sets
-    /// first (`handlesAI`, `forwardsRequest`) hears it.
+    /// first (`handlesAI`, `forwardsRequest`) hears it. On iOS, live hosts wait for their view
+    /// to appear before running the first frame.
     public init(
         package: DocumentPackage, registry: PatchRegistry? = nil, sendsRequests: Bool = true,
         startScreen: LayerID? = nil, restartToken: Int = 0, startsAtOnce: Bool = true
@@ -176,18 +176,9 @@ public final class PrototypeHost {
             self?.onWake?()
         }
         runtime.aiHandler = { [weak self] request in
-            guard sendsRequests, let self else { return }
+            guard sendsRequests, let self, !self.isStopped else { return }
             if let handlesAI = self.handlesAI { return handlesAI(request) }
-            if request.phase == .cancel { return self.apple.cancel(request.id) }
-            if request.task == .transcription {
-                guard request.phase == .startRecording else { return }
-                self.runtime.update(ai: request.id, .failed(Self.noRecording))
-            } else if request.provider == .apple {
-                return self.apple.handle(request)
-            } else if request.phase == .send {
-                self.runtime.update(ai: request.id, .failed(Self.noAI))
-            }
-            self.onWake?()
+            self.handleOnDeviceAI(request)
         }
         runtime.requestHandler = { [weak self] request in
             guard let self else { return }
@@ -250,7 +241,13 @@ public final class PrototypeHost {
             guard sendsRequests else { return }
             self?.sockets.handle(request)
         }
+        #if os(iOS)
+        isOnScreen = !sendsRequests
+        apple.hidden = sendsRequests
+        if startsAtOnce, !sendsRequests { start() }
+        #else
         if startsAtOnce { start() }
+        #endif
     }
 
     /// A request a Poly Haven patch made, as it is sent: to Poly Haven only, read only, and
@@ -288,6 +285,23 @@ public final class PrototypeHost {
     /// when it is made (if it sends requests) until `stop()`.
     public var listensForWebAssets: Bool { arrivalObserver != nil }
 
+    private func handleOnDeviceAI(_ request: AIRequest) {
+        let id = request.id
+        if request.phase == .cancel {
+            recorder.cancel(id)
+            apple.cancel(id)
+        } else if request.provider != .apple {
+            if request.phase != .stopRecording { apple.deliver(id, .failed(Self.noAI)) }
+        } else if request.task != .transcription {
+            apple.handle(request)
+        } else if request.phase == .startRecording {
+            guard isOnScreen else { return apple.deliver(id, .finished(text: "", picture: "")) }
+            recorder.start(id) { [weak self] in self?.apple.deliver(id, $0) }
+        } else if request.phase == .stopRecording, let file = recorder.stop(id, report: { apple.deliver(id, $0) }) {
+            apple.transcribe(file, for: id) { AudioRecorder.discard(file) }
+        }
+    }
+
     /// Whether `stop()` was called.
     public private(set) var isStopped = false
 
@@ -301,8 +315,10 @@ public final class PrototypeHost {
             self.arrivalObserver = nil
         }
         cancelRequests()
+        recorder.cancelAll()
         apple.stopAll()
         playsVideo = false
+        onWake?()
     }
 
     // MARK: The document
@@ -326,8 +342,8 @@ public final class PrototypeHost {
         if let restartToken, restartToken != self.restartToken {
             self.restartToken = restartToken
             runtime.startPage = startScreen
-            cancelRequests()
-            runtime.restart()
+            restart()
+            return
         }
         onWake?()
     }
@@ -342,6 +358,7 @@ public final class PrototypeHost {
     }
 
     public func restart() {
+        recorder.cancelAll()
         apple.stopAll()
         cancelRequests()
         runtime.restart()
@@ -408,7 +425,15 @@ public final class PrototypeHost {
         didSet {
             guard isOnScreen != oldValue else { return }
             playsVideo = isOnScreen
-            if isOnScreen { apple.hidden = false } else { apple.quiet() }
+            if isOnScreen {
+                apple.hidden = false
+            } else {
+                apple.quiet()
+                recorder.cancelAll { id in
+                    apple.deliver(id, .recording(false))
+                    apple.deliver(id, .finished(text: "", picture: ""))
+                }
+            }
             onWake?()
         }
     }

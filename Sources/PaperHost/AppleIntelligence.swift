@@ -392,8 +392,10 @@ public final class AppleIntelligence {
     /// One utterance and the synthesizer saying it.
     private final class Voice: NSObject, AVSpeechSynthesizerDelegate, @unchecked Sendable {
         let synthesizer = AVSpeechSynthesizer()
+        let token: UUID
         let done: () -> Void
-        init(_ done: @escaping () -> Void) {
+        init(token: UUID, _ done: @escaping () -> Void) {
+            self.token = token
             self.done = done
             super.init()
             synthesizer.delegate = self
@@ -418,26 +420,40 @@ public final class AppleIntelligence {
         #if os(iOS)
         guard activatedAudio else { return }
         activatedAudio = false
-        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        HostAudioSession.shared.release(.playback)
         #endif
     }
 
     private func speak(_ request: AIRequest) {
         let id = request.id
+        guard !hidden else {
+            deliver(id, .finished(text: "", picture: ""))
+            deliver(id, .playing(false))
+            return
+        }
+        #if os(iOS)
+        do {
+            if !activatedAudio {
+                try HostAudioSession.shared.acquire(.playback)
+                activatedAudio = true
+            } else {
+                try HostAudioSession.shared.ensureActive()
+            }
+        } catch {
+            deliver(id, .failed("Could not start on-device speech: \(error.localizedDescription)"))
+            return
+        }
+        #endif
         // Fetched at once: there is nothing to wait for.
         deliver(id, .finished(text: "", picture: ""))
-        guard !hidden else { return deliver(id, .playing(false)) }
-        #if os(iOS)
-        // The player's session would follow the ring switch; speech is what was asked for.
-        try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .spokenAudio, options: [.duckOthers])
-        if (try? AVAudioSession.sharedInstance().setActive(true)) != nil { activatedAudio = true }
-        #endif
         let utterance = AVSpeechUtterance(string: request.prompt)
         utterance.voice = Self.voice(named: request.voice)
         // The same id speaking again replaces what it was saying.
         if let earlier = voices.removeValue(forKey: id) { earlier.synthesizer.stopSpeaking(at: .immediate) }
-        let voice = Voice { [weak self] in
-            guard let self, self.voices.removeValue(forKey: id) != nil else { return }
+        let token = UUID()
+        let voice = Voice(token: token) { [weak self] in
+            guard let self, self.voices[id]?.token == token else { return }
+            self.voices[id] = nil
             self.deliver(id, .playing(false))
             self.voicesChanged()
         }
@@ -460,14 +476,18 @@ public final class AppleIntelligence {
 
     // MARK: Transcription
 
+    var wordsInRecording: (URL) async throws -> String = AppleIntelligence.words
+
     /// Turns a finished recording into words on the device, then reports `.finished` (or
     /// `.failed`) for `id` and calls `done` so the host can delete the file.
     public func transcribe(_ file: URL, for id: UUID, done: @escaping () -> Void = {}) {
         let deliver = self.deliver
+        let words = wordsInRecording
         run(id) {
             defer { done() }
             do {
-                let heard = try await Self.words(in: file)
+                try Task.checkCancellation()
+                let heard = try await words(file)
                 if Task.isCancelled { return }
                 deliver(id, .finished(text: heard, picture: ""))
             } catch {
