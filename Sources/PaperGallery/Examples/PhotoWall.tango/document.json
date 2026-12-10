@@ -1,0 +1,968 @@
+{
+  "components": [],
+  "graph": {
+    "connections": [
+      {
+        "from": {
+          "node": "17326DA2-5629-40B4-806B-1D681CE6D785",
+          "port": "tap"
+        },
+        "to": {
+          "node": "C5E68960-8E17-409D-B121-C58BEFD7DABB",
+          "port": "a"
+        }
+      },
+      {
+        "from": {
+          "node": "C5E68960-8E17-409D-B121-C58BEFD7DABB",
+          "port": "pulse"
+        },
+        "to": {
+          "node": "323E7FA9-79F3-493D-9744-B4B67012B5A9",
+          "port": "choose"
+        }
+      },
+      {
+        "from": {
+          "node": "8CDF664F-2514-482D-ABCD-C732E2EEDF86",
+          "port": "E95DF4EC-9116-45F4-B66A-01905E8C97C0"
+        },
+        "to": {
+          "node": "7394F618-C52E-4949-A006-2A98B5048548",
+          "port": "loaded"
+        }
+      },
+      {
+        "from": {
+          "node": "EEB31F27-9BE3-4A72-9485-A2B8D4C29A98",
+          "port": "offset"
+        },
+        "to": {
+          "node": "7394F618-C52E-4949-A006-2A98B5048548",
+          "port": "offset"
+        }
+      },
+      {
+        "from": {
+          "node": "7394F618-C52E-4949-A006-2A98B5048548",
+          "port": "height"
+        },
+        "to": {
+          "node": "C586EA02-AABB-4CE1-8DDF-A639231DF0F5",
+          "port": "height"
+        }
+      },
+      {
+        "from": {
+          "node": "7394F618-C52E-4949-A006-2A98B5048548",
+          "port": "top"
+        },
+        "to": {
+          "node": "3D7CBDEC-7D31-436A-BFEA-C8CB5F95E3E3",
+          "port": "y"
+        }
+      },
+      {
+        "from": {
+          "node": "7394F618-C52E-4949-A006-2A98B5048548",
+          "port": "photos"
+        },
+        "to": {
+          "node": "B03402A7-AE42-4C62-B7CE-6F9BD075A1EC",
+          "port": "array"
+        }
+      },
+      {
+        "from": {
+          "node": "B03402A7-AE42-4C62-B7CE-6F9BD075A1EC",
+          "port": "value"
+        },
+        "to": {
+          "node": "520D72F6-C89F-401D-99C1-62C559E2E055",
+          "port": "image"
+        }
+      }
+    ],
+    "nodes": [
+      {
+        "id": "8FB17D85-96B2-46A0-86C4-B918CE8E9DAB",
+        "inputs": {},
+        "kind": "view",
+        "layerID": "4AEA7D15-3756-479C-8E86-D91C06050AB4",
+        "position": {
+          "x": 48,
+          "y": 48
+        }
+      },
+      {
+        "id": "520D72F6-C89F-401D-99C1-62C559E2E055",
+        "inputs": {},
+        "kind": "view",
+        "layerID": "E8D292FB-99FE-4B5C-98E8-A7050B424F8A",
+        "position": {
+          "x": 1308,
+          "y": 696
+        }
+      },
+      {
+        "id": "8CDF664F-2514-482D-ABCD-C732E2EEDF86",
+        "inputs": {
+          "04746765-379C-4E3A-8810-08726DCC7E6A": {
+            "type": "bool",
+            "value": true
+          }
+        },
+        "kind": "view",
+        "layerID": "A0EF6A6B-8FC4-4F51-8887-751EC702A571",
+        "position": {
+          "x": 48,
+          "y": 504
+        },
+        "published": [
+          {
+            "id": "327D9ED6-1BDD-4835-B35B-8DD6FC1D1ED4",
+            "inner": {
+              "node": "C5E68960-8E17-409D-B121-C58BEFD7DABB",
+              "port": "b"
+            },
+            "isOutput": false,
+            "name": "Choose",
+            "options": [],
+            "type": "pulse"
+          },
+          {
+            "id": "F6316E88-3117-44C0-BE68-514768C6DC9B",
+            "inner": {
+              "node": "323E7FA9-79F3-493D-9744-B4B67012B5A9",
+              "port": "dark"
+            },
+            "isOutput": false,
+            "name": "Dark",
+            "options": [],
+            "type": "bool"
+          },
+          {
+            "id": "04746765-379C-4E3A-8810-08726DCC7E6A",
+            "inner": {
+              "node": "323E7FA9-79F3-493D-9744-B4B67012B5A9",
+              "port": "multiple"
+            },
+            "isOutput": false,
+            "name": "Select Multiple",
+            "options": [],
+            "type": "bool"
+          },
+          {
+            "id": "4B04C3A6-77D1-4DDB-BF04-40FDC67057B1",
+            "inner": {
+              "node": "323E7FA9-79F3-493D-9744-B4B67012B5A9",
+              "port": "previewImages"
+            },
+            "isOutput": false,
+            "name": "Preview Photos",
+            "options": [],
+            "type": "array"
+          },
+          {
+            "id": "E95DF4EC-9116-45F4-B66A-01905E8C97C0",
+            "inner": {
+              "node": "323E7FA9-79F3-493D-9744-B4B67012B5A9",
+              "port": "photos"
+            },
+            "isOutput": true,
+            "name": "Photos",
+            "options": [],
+            "type": "array"
+          },
+          {
+            "id": "C6D4F36C-3B09-45A9-8906-DDF3AA50C76D",
+            "inner": {
+              "node": "323E7FA9-79F3-493D-9744-B4B67012B5A9",
+              "port": "photo"
+            },
+            "isOutput": true,
+            "name": "Photo",
+            "options": [],
+            "type": "text"
+          },
+          {
+            "id": "375F75CB-7D4F-44CA-9778-374FCF9DAEC4",
+            "inner": {
+              "node": "323E7FA9-79F3-493D-9744-B4B67012B5A9",
+              "port": "selected"
+            },
+            "isOutput": true,
+            "name": "Selected",
+            "options": [],
+            "type": "pulse"
+          }
+        ]
+      },
+      {
+        "id": "0770DD9A-CE8B-4D74-BE09-F098AC8EF156",
+        "inputs": {},
+        "kind": "view",
+        "layerID": "9EFDF416-93F5-4523-BC2F-8586CE772D4F",
+        "position": {
+          "x": 72,
+          "y": 72
+        }
+      },
+      {
+        "id": "8E483681-B2BF-408A-9A25-F63F6F330D39",
+        "inputs": {},
+        "kind": "view",
+        "layerID": "2BC440A5-20CC-4494-8086-779FA6EC3952",
+        "position": {
+          "x": 312,
+          "y": 72
+        }
+      },
+      {
+        "id": "17326DA2-5629-40B4-806B-1D681CE6D785",
+        "inputs": {},
+        "kind": "interaction",
+        "layerID": "A0EF6A6B-8FC4-4F51-8887-751EC702A571",
+        "position": {
+          "x": 48,
+          "y": 96
+        }
+      },
+      {
+        "home": "A0EF6A6B-8FC4-4F51-8887-751EC702A571",
+        "id": "C5E68960-8E17-409D-B121-C58BEFD7DABB",
+        "inputs": {},
+        "kind": "eitherPulse",
+        "position": {
+          "x": 336,
+          "y": 96
+        }
+      },
+      {
+        "home": "A0EF6A6B-8FC4-4F51-8887-751EC702A571",
+        "id": "323E7FA9-79F3-493D-9744-B4B67012B5A9",
+        "inputs": {
+          "dark": {
+            "type": "bool",
+            "value": false
+          },
+          "multiple": {
+            "type": "bool",
+            "value": true
+          },
+          "presentation": {
+            "type": "text",
+            "value": "iOS Sheet"
+          }
+        },
+        "kind": "photoLibrary",
+        "position": {
+          "x": 624,
+          "y": 96
+        }
+      },
+      {
+        "id": "EEB31F27-9BE3-4A72-9485-A2B8D4C29A98",
+        "inputs": {},
+        "kind": "view",
+        "layerID": "037B3BDE-1569-4DEE-8F65-5E19D494F3A8",
+        "position": {
+          "x": 576,
+          "y": 540
+        }
+      },
+      {
+        "id": "C586EA02-AABB-4CE1-8DDF-A639231DF0F5",
+        "inputs": {},
+        "kind": "view",
+        "layerID": "B543F061-CA61-4701-B8CA-E317BBB1205A",
+        "position": {
+          "x": 996,
+          "y": 900
+        }
+      },
+      {
+        "id": "3D7CBDEC-7D31-436A-BFEA-C8CB5F95E3E3",
+        "inputs": {},
+        "kind": "view",
+        "layerID": "50C9DD81-5B8C-4859-A546-7E7FC7BF18C0",
+        "position": {
+          "x": 996,
+          "y": 1104
+        }
+      },
+      {
+        "id": "7394F618-C52E-4949-A006-2A98B5048548",
+        "inputs": {},
+        "kind": "javascript",
+        "name": "Visible Photo Rows",
+        "position": {
+          "x": 840,
+          "y": 312
+        },
+        "script": "// Render just the grid rows in and around the viewport.\ninputs = { loaded: [], offset: 0 };\noutputs = { photos: [], top: 0, height: 0 };\n\nfunction evaluate(inputs, outputs) {\n  const photos = inputs.loaded;\n  const columns = 3, rowHeight = 123, viewport = 540;\n  const height = Math.max(0, Math.ceil(photos.length / columns) * rowHeight - 3);\n  const offset = Math.max(0, Math.min(-inputs.offset, height - viewport));\n  const firstRow = Math.max(0, Math.floor(offset / rowHeight) - 1);\n  const lastRow = Math.ceil((offset + viewport) / rowHeight) + 1;\n  outputs.photos = photos.slice(firstRow * columns, lastRow * columns);\n  outputs.top = firstRow * rowHeight;\n  outputs.height = height;\n}"
+      },
+      {
+        "id": "B03402A7-AE42-4C62-B7CE-6F9BD075A1EC",
+        "inputs": {},
+        "kind": "loopOverArray",
+        "position": {
+          "x": 1104,
+          "y": 312
+        },
+        "valueType": "text"
+      },
+      {
+        "id": "D0CFFC45-1496-4B0D-9761-54C692AB8FF6",
+        "inputs": {},
+        "kind": "view",
+        "layerID": "C5411692-C527-4EE3-B6D8-B574E975F33F",
+        "position": {
+          "x": 48,
+          "y": 924
+        }
+      },
+      {
+        "id": "6699AD54-3EF2-4736-BC61-A8E2A7B6C01A",
+        "inputs": {},
+        "kind": "view",
+        "layerID": "46B63143-8FAD-48CB-8781-9D2185C587FD",
+        "position": {
+          "x": 336,
+          "y": 924
+        }
+      },
+      {
+        "id": "C3A12ADA-9BED-46D1-AFDC-8A0F299E5442",
+        "inputs": {},
+        "kind": "view",
+        "layerID": "90964561-C5D3-4C22-8DF9-705C32F98202",
+        "position": {
+          "x": 624,
+          "y": 924
+        }
+      },
+      {
+        "id": "9121DE0C-27BB-44BC-A3AB-BEF099DC7EA9",
+        "inputs": {},
+        "kind": "view",
+        "layerID": "9F72226A-FF37-4F7C-B62B-FEE88B0C0F2B",
+        "position": {
+          "x": 912,
+          "y": 924
+        }
+      },
+      {
+        "id": "FF352E21-47C3-4EEA-B8BA-200A19EFE162",
+        "inputs": {},
+        "kind": "view",
+        "layerID": "F4C46E65-9926-493A-97E6-22FF6E585881",
+        "position": {
+          "x": 1200,
+          "y": 924
+        }
+      },
+      {
+        "id": "F98C8138-7253-4EB3-95A3-7C69EF5EBBB5",
+        "inputs": {},
+        "kind": "view",
+        "layerID": "89491F25-DC92-411A-97C0-0D15F656BEFB",
+        "position": {
+          "x": 1488,
+          "y": 924
+        }
+      }
+    ],
+    "comments": [
+      {
+        "id": "99C07401-36D9-4DFC-BB73-0AB5D8EB69CF",
+        "origin": {
+          "x": 804,
+          "y": 264
+        },
+        "size": {
+          "width": 552,
+          "height": 300
+        },
+        "text": "Display · Repeat visible photos in order"
+      },
+      {
+        "id": "8D0BA6E4-81C6-4766-B34C-5AFF6F01E9C0",
+        "home": "A0EF6A6B-8FC4-4F51-8887-751EC702A571",
+        "origin": {
+          "x": 24,
+          "y": 36
+        },
+        "size": {
+          "width": 840,
+          "height": 408
+        },
+        "text": "Choose · Publish the selection"
+      }
+    ]
+  },
+  "screen": {
+    "children": [
+      {
+        "children": [],
+        "id": "C5411692-C527-4EE3-B6D8-B574E975F33F",
+        "kind": "text",
+        "name": "Kicker",
+        "properties": {
+          "fontSize": {
+            "type": "number",
+            "value": 13
+          },
+          "fontWeight": {
+            "type": "number",
+            "value": 600
+          },
+          "heightMode": {
+            "type": "text",
+            "value": "Auto"
+          },
+          "position": {
+            "type": "point",
+            "value": {
+              "x": 20,
+              "y": 76
+            }
+          },
+          "text": {
+            "type": "text",
+            "value": "PHOTO LIBRARY"
+          },
+          "textColor": {
+            "type": "color",
+            "value": {
+              "alpha": 1,
+              "blue": 0.4588235294117647,
+              "green": 0.4235294117647059,
+              "red": 0.43137254901960786
+            }
+          },
+          "widthMode": {
+            "type": "text",
+            "value": "Auto"
+          }
+        }
+      },
+      {
+        "children": [],
+        "id": "46B63143-8FAD-48CB-8781-9D2185C587FD",
+        "kind": "text",
+        "name": "Title",
+        "properties": {
+          "fontSize": {
+            "type": "number",
+            "value": 34
+          },
+          "fontWeight": {
+            "type": "number",
+            "value": 700
+          },
+          "heightMode": {
+            "type": "text",
+            "value": "Auto"
+          },
+          "position": {
+            "type": "point",
+            "value": {
+              "x": 20,
+              "y": 96
+            }
+          },
+          "text": {
+            "type": "text",
+            "value": "Photo Wall"
+          },
+          "textColor": {
+            "type": "color",
+            "value": {
+              "alpha": 1,
+              "blue": 0.11372549019607843,
+              "green": 0.09411764705882353,
+              "red": 0.09411764705882353
+            }
+          },
+          "widthMode": {
+            "type": "text",
+            "value": "Auto"
+          }
+        }
+      },
+      {
+        "children": [
+          {
+            "children": [
+              {
+                "children": [],
+                "id": "F4C46E65-9926-493A-97E6-22FF6E585881",
+                "kind": "symbol",
+                "name": "Glyph",
+                "properties": {
+                  "fill": {
+                    "type": "color",
+                    "value": {
+                      "alpha": 1,
+                      "blue": 0.9411764705882353,
+                      "green": 0.3607843137254902,
+                      "red": 0.29411764705882354
+                    }
+                  },
+                  "position": {
+                    "type": "point",
+                    "value": {
+                      "x": 0,
+                      "y": 0
+                    }
+                  },
+                  "size": {
+                    "type": "size",
+                    "value": {
+                      "height": 15,
+                      "width": 15
+                    }
+                  },
+                  "symbol": {
+                    "type": "text",
+                    "value": "photo.stack"
+                  }
+                }
+              },
+              {
+                "children": [],
+                "id": "89491F25-DC92-411A-97C0-0D15F656BEFB",
+                "kind": "text",
+                "name": "Words",
+                "properties": {
+                  "fontSize": {
+                    "type": "number",
+                    "value": 14
+                  },
+                  "fontWeight": {
+                    "type": "number",
+                    "value": 600
+                  },
+                  "heightMode": {
+                    "type": "text",
+                    "value": "Auto"
+                  },
+                  "position": {
+                    "type": "point",
+                    "value": {
+                      "x": 0,
+                      "y": 0
+                    }
+                  },
+                  "text": {
+                    "type": "text",
+                    "value": "Choose photos to fill the grid in order"
+                  },
+                  "textColor": {
+                    "type": "color",
+                    "value": {
+                      "alpha": 1,
+                      "blue": 0.11372549019607843,
+                      "green": 0.09411764705882353,
+                      "red": 0.09411764705882353
+                    }
+                  },
+                  "widthMode": {
+                    "type": "text",
+                    "value": "Auto"
+                  }
+                }
+              }
+            ],
+            "id": "9F72226A-FF37-4F7C-B62B-FEE88B0C0F2B",
+            "kind": "view",
+            "name": "Pill",
+            "properties": {
+              "alignment": {
+                "type": "text",
+                "value": "Center"
+              },
+              "axis": {
+                "type": "text",
+                "value": "Horizontal"
+              },
+              "cornerRadius": {
+                "type": "number",
+                "value": 18
+              },
+              "fill": {
+                "type": "color",
+                "value": {
+                  "alpha": 0.92,
+                  "blue": 1,
+                  "green": 1,
+                  "red": 1
+                }
+              },
+              "layout": {
+                "type": "text",
+                "value": "Stack"
+              },
+              "paddingHorizontal": {
+                "type": "number",
+                "value": 16
+              },
+              "paddingVertical": {
+                "type": "number",
+                "value": 0
+              },
+              "shadowColor": {
+                "type": "color",
+                "value": {
+                  "alpha": 0.12,
+                  "blue": 0.2,
+                  "green": 0.08,
+                  "red": 0.1
+                }
+              },
+              "shadowOffset": {
+                "type": "point",
+                "value": {
+                  "x": 0,
+                  "y": 4
+                }
+              },
+              "shadowRadius": {
+                "type": "number",
+                "value": 12
+              },
+              "size": {
+                "type": "size",
+                "value": {
+                  "height": 36,
+                  "width": 100
+                }
+              },
+              "spacing": {
+                "type": "number",
+                "value": 8
+              },
+              "strokeColor": {
+                "type": "color",
+                "value": {
+                  "alpha": 1,
+                  "blue": 0.8549019607843137,
+                  "green": 0.8862745098039215,
+                  "red": 0.9019607843137255
+                }
+              },
+              "strokeWidth": {
+                "type": "number",
+                "value": 1
+              },
+              "widthMode": {
+                "type": "text",
+                "value": "Auto"
+              }
+            }
+          }
+        ],
+        "id": "90964561-C5D3-4C22-8DF9-705C32F98202",
+        "kind": "view",
+        "name": "Hint",
+        "properties": {
+          "alignment": {
+            "type": "text",
+            "value": "Center"
+          },
+          "anchor": {
+            "type": "point",
+            "value": {
+              "x": 0.5,
+              "y": 1
+            }
+          },
+          "axis": {
+            "type": "text",
+            "value": "Horizontal"
+          },
+          "distribution": {
+            "type": "text",
+            "value": "Center"
+          },
+          "layout": {
+            "type": "text",
+            "value": "Stack"
+          },
+          "position": {
+            "type": "point",
+            "value": {
+              "x": 0,
+              "y": -46
+            }
+          },
+          "size": {
+            "type": "size",
+            "value": {
+              "height": 36,
+              "width": 402
+            }
+          }
+        }
+      },
+      {
+        "children": [
+          {
+            "children": [],
+            "id": "9EFDF416-93F5-4523-BC2F-8586CE772D4F",
+            "kind": "symbol",
+            "name": "Photos",
+            "properties": {
+              "fill": {
+                "type": "color",
+                "value": {
+                  "alpha": 1,
+                  "blue": 1,
+                  "green": 1,
+                  "red": 1
+                }
+              },
+              "fontWeight": {
+                "type": "number",
+                "value": 500
+              },
+              "size": {
+                "type": "size",
+                "value": {
+                  "height": 22,
+                  "width": 24
+                }
+              },
+              "symbol": {
+                "type": "text",
+                "value": "photo.on.rectangle"
+              }
+            }
+          },
+          {
+            "children": [],
+            "id": "2BC440A5-20CC-4494-8086-779FA6EC3952",
+            "kind": "text",
+            "name": "Title",
+            "properties": {
+              "fontSize": {
+                "type": "number",
+                "value": 17
+              },
+              "fontWeight": {
+                "type": "number",
+                "value": 550
+              },
+              "heightMode": {
+                "type": "text",
+                "value": "Auto"
+              },
+              "singleLine": {
+                "type": "bool",
+                "value": true
+              },
+              "text": {
+                "type": "text",
+                "value": "Choose Photos"
+              },
+              "textColor": {
+                "type": "color",
+                "value": {
+                  "alpha": 1,
+                  "blue": 1,
+                  "green": 1,
+                  "red": 1
+                }
+              },
+              "widthMode": {
+                "type": "text",
+                "value": "Auto"
+              }
+            }
+          }
+        ],
+        "id": "A0EF6A6B-8FC4-4F51-8887-751EC702A571",
+        "kind": "view",
+        "name": "Choose Photos",
+        "properties": {
+          "alignment": {
+            "type": "text",
+            "value": "Center"
+          },
+          "axis": {
+            "type": "text",
+            "value": "Horizontal"
+          },
+          "cornerRadius": {
+            "type": "number",
+            "value": 24
+          },
+          "distribution": {
+            "type": "text",
+            "value": "Center"
+          },
+          "fill": {
+            "type": "color",
+            "value": {
+              "alpha": 1,
+              "blue": 1,
+              "green": 0.47843137254901963,
+              "red": 0
+            }
+          },
+          "layout": {
+            "type": "text",
+            "value": "Stack"
+          },
+          "position": {
+            "type": "point",
+            "value": {
+              "x": 20,
+              "y": 156
+            }
+          },
+          "size": {
+            "type": "size",
+            "value": {
+              "height": 46,
+              "width": 177
+            }
+          },
+          "spacing": {
+            "type": "number",
+            "value": 8
+          }
+        }
+      },
+      {
+        "children": [
+          {
+            "children": [
+              {
+                "children": [
+                  {
+                    "children": [],
+                    "id": "E8D292FB-99FE-4B5C-98E8-A7050B424F8A",
+                    "kind": "image",
+                    "name": "Selected Photo",
+                    "properties": {
+                      "clips": {
+                        "type": "bool",
+                        "value": true
+                      },
+                      "size": {
+                        "type": "size",
+                        "value": {
+                          "height": 120,
+                          "width": 120
+                        }
+                      }
+                    }
+                  }
+                ],
+                "id": "50C9DD81-5B8C-4859-A546-7E7FC7BF18C0",
+                "kind": "view",
+                "name": "Photo Grid",
+                "properties": {
+                  "columns": {
+                    "type": "number",
+                    "value": 3
+                  },
+                  "heightMode": {
+                    "type": "text",
+                    "value": "Auto"
+                  },
+                  "layout": {
+                    "type": "text",
+                    "value": "Grid"
+                  },
+                  "size": {
+                    "type": "size",
+                    "value": {
+                      "height": 0,
+                      "width": 366
+                    }
+                  },
+                  "spacing": {
+                    "type": "number",
+                    "value": 3
+                  }
+                }
+              }
+            ],
+            "id": "B543F061-CA61-4701-B8CA-E317BBB1205A",
+            "kind": "view",
+            "name": "Photo Rows",
+            "properties": {
+              "size": {
+                "type": "size",
+                "value": {
+                  "height": 0,
+                  "width": 366
+                }
+              }
+            }
+          }
+        ],
+        "id": "037B3BDE-1569-4DEE-8F65-5E19D494F3A8",
+        "kind": "view",
+        "name": "Selected Photos",
+        "properties": {
+          "axis": {
+            "type": "text",
+            "value": "Vertical"
+          },
+          "clips": {
+            "type": "bool",
+            "value": true
+          },
+          "layout": {
+            "type": "text",
+            "value": "Stack"
+          },
+          "position": {
+            "type": "point",
+            "value": {
+              "x": 18,
+              "y": 222
+            }
+          },
+          "scrolls": {
+            "type": "bool",
+            "value": true
+          },
+          "size": {
+            "type": "size",
+            "value": {
+              "width": 366,
+              "height": 540
+            }
+          }
+        }
+      }
+    ],
+    "id": "4AEA7D15-3756-479C-8E86-D91C06050AB4",
+    "kind": "screen",
+    "name": "Photo Wall",
+    "properties": {
+      "fill": {
+        "type": "color",
+        "value": {
+          "alpha": 1,
+          "blue": 0.9333333333333333,
+          "green": 0.9490196078431372,
+          "red": 0.9568627450980393
+        }
+      },
+      "size": {
+        "type": "size",
+        "value": {
+          "height": 874,
+          "width": 402
+        }
+      }
+    }
+  },
+  "version": 5
+}

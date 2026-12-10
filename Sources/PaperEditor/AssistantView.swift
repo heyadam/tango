@@ -10,6 +10,7 @@ struct AssistantView: View {
     @State private var isDropTarget = false
     @State private var pasteMonitor: Any?
     @State private var home = WindowFinder.Found()
+    @State private var suppressFocusOnChatSwitch = false
     @FocusState private var typing: Bool
     @ObserveInjection private var inject
 
@@ -43,8 +44,17 @@ struct AssistantView: View {
                 }
                 AssistantComposer(
                     session: session, draft: Binding(get: { session.draft }, set: { session.draft = $0 }),
-                    typing: $typing, isDropTarget: isDropTarget, changeModel: { chats.setModel($0) },
-                    changeAgents: { chats.setAgents($0) }
+                    typing: $typing, isDropTarget: isDropTarget,
+                    changeModel: {
+                        let previous = chats.currentID
+                        chats.setModel($0)
+                        if chats.currentID != previous { suppressFocusOnChatSwitch = true }
+                    },
+                    changeAgents: {
+                        let previous = chats.currentID
+                        chats.setAgents($0)
+                        if chats.currentID != previous { suppressFocusOnChatSwitch = true }
+                    }, onNewChat: { chats.newChat() }
                 )
             }
             .padding(.horizontal, AssistantStyle.margin)
@@ -75,7 +85,13 @@ struct AssistantView: View {
             pasteMonitor = nil
         }
         .onChange(of: session.store.assistantFocusRequest) { typing = true }
-        .onChange(of: chats.currentID) { typing = true }
+        .onChange(of: chats.currentID) {
+            if suppressFocusOnChatSwitch {
+                suppressFocusOnChatSwitch = false
+            } else {
+                typing = true
+            }
+        }
         .enableInjection()
     }
 
@@ -814,21 +830,19 @@ struct AssistantUserMessage: View {
     }
 }
 
-/// Assistant markdown response with a subtle hover utility bar and optional timing caption.
+/// Assistant markdown response with an always-visible, fixed-height utility bar so the Copy
+/// action is never hidden and hovering never shifts transcript height or scroll position.
 struct AssistantResponseView: View {
     let entry: AssistantSession.Entry
     let isStreaming: Bool
-    @State private var isHovered = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             AssistantMarkdown(text: entry.text)
-            if !isStreaming, entry.timing != nil || isHovered {
+            if !isStreaming {
                 HStack(spacing: 8) {
-                    if isHovered {
-                        AssistantCopyButton(text: entry.text, label: "Copy", iconSize: 10)
-                            .transition(.opacity)
-                    }
+                    AssistantCopyButton(text: entry.text, iconSize: 11, quiet: true)
+                        .padding(.leading, -4)
                     if let timing = entry.timing {
                         HStack(spacing: 4) {
                             Image(systemName: "clock")
@@ -840,12 +854,12 @@ struct AssistantResponseView: View {
                         .foregroundStyle(AssistantStyle.faint)
                         .help("Where the time of this answer went")
                     }
+                    Spacer(minLength: 0)
                 }
-                .padding(.top, 2)
+                .frame(minHeight: 20)
+                .padding(.top, 1)
             }
         }
-        .onHover { isHovered = $0 }
-        .animation(.easeOut(duration: 0.14), value: isHovered)
     }
 }
 

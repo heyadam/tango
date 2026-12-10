@@ -315,6 +315,10 @@ The rules:
 - A child is Fixed, Grow or Auto in each direction, and `absolute` opts it out.
 - Layout overwrites the position of arranged children, so their x and y are shown dimmed (`store.isPlacedByParent`).
 
+## Photo Library
+
+In a running prototype, connect a Tap or Button pulse to the Photo Library patch’s Choose input. The default Mac Presentation is System. The iOS shelf’s Photo Picker sets it to iOS Sheet to preview photos inside the Mac Viewer. The iPhone player presents the system picker in both cases. Connect Photo to an Image view’s Image input. Enable Select Multiple to choose a batch. Photos returns an ordered array of picture names, Photo returns the first, and Selected pulses once for the whole batch. Cancel keeps both outputs. Cable Photos to a second picker’s Preview Photos input to populate the Prototype album in its Mac sheet. The Photos tab browses the Mac Photos library, and Collections shows its accessible albums. The chosen picture belongs to that running prototype; opening the same document on another device uses that device’s library.
+
 ## Copying patches
 
 - Copying a Play Sound patch carries the audio file referenced by its Sound input, including inside copied components. Pasting resolves file name collisions and updates the copied references.

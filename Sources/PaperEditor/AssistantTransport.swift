@@ -199,6 +199,9 @@ public final class ProcessTransport: AssistantTransport {
     private static var running: [Process] = []
     private static var quitObserver: NSObjectProtocol?
 
+    /// Whether an assistant program is still running.
+    public static var programsRunning: Bool { running.contains(where: \.isRunning) }
+
     static func untrack(_ process: Process) {
         running.removeAll { $0 === process }
     }

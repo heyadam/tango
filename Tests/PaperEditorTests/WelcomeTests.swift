@@ -268,6 +268,20 @@ struct WelcomeTests {
         #expect(launch.consume(for: NSObject(), now: 200 + WelcomePromptLaunch.maxAge + 1) == nil)
     }
 
+    /// A prompt a paired phone sent carries its photo, and says where it came from: the
+    /// window opened for it is the one sent to phones.
+    @MainActor @Test func promptLaunchFromAPhoneCarriesItsPhotoAndSaysSo() {
+        let launch = WelcomePromptLaunch()
+        let photo = [AssistantReference(.media(AssistantMedia(name: "Photo", frames: [.init(time: 0, data: Data([1]))], duration: nil, thumbnail: nil)))]
+        launch.enqueue(prompt: "Build a timer", model: .opus, references: photo, fromPhone: true, now: 100)
+        let request = launch.consume(for: NSObject(), now: 101)
+        #expect(request?.references == photo && request?.fromPhone == true)
+        // One typed on the Mac has neither.
+        launch.enqueue(prompt: "Build a timer", model: .opus, now: 200)
+        let typed = launch.consume(for: NSObject(), now: 201)
+        #expect(typed?.references.isEmpty == true && typed?.fromPhone == false)
+    }
+
     /// A window already open when the prompt was sent (a tab brought forward, a restored
     /// window) never takes it; the window opened for it does.
     @MainActor @Test func promptLaunchGoesOnlyToAWindowOpenedAfterIt() {
@@ -285,5 +299,18 @@ struct WelcomeTests {
         #expect(launch.consume(for: opened, now: 201) == nil)
         #expect(launch.consume(for: older, now: 201) == nil)
         #expect(launch.consume(for: NSObject(), now: 202)?.prompt == "Another")
+    }
+
+    /// A phone's prompt is for the new document opened for it: a file the person opens at
+    /// that moment does not take it, and it is still there for the window that should.
+    @MainActor @Test func aPhonesPromptGoesOnlyToAWindowWithNoFile() {
+        let launch = WelcomePromptLaunch()
+        launch.enqueue(prompt: "A timer", model: .opus, fromPhone: true, now: 100)
+        #expect(launch.consume(for: NSObject(), hasFile: true, now: 101) == nil)
+        #expect(launch.isPending(now: 101))
+        #expect(launch.consume(for: NSObject(), hasFile: false, now: 102)?.prompt == "A timer")
+        // The person's own goes to whatever opens next, as before.
+        launch.enqueue(prompt: "Mine", model: .opus, now: 200)
+        #expect(launch.consume(for: NSObject(), hasFile: true, now: 201)?.prompt == "Mine")
     }
 }

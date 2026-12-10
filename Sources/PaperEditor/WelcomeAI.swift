@@ -21,7 +21,7 @@ struct WelcomeAIStatus: Equatable {
         switch provider {
         case .claude: AssistantSession.Model.allCases
         // On an account, what its program listed once it has (`Model.models(for:)`).
-        case .openAI, .gemini: AssistantSession.Model.models(for: provider)
+        case .openAI, .gemini, .openCode: AssistantSession.Model.models(for: provider)
         case .openRouter: openRouterModels.map { AssistantSession.Model(.openRouter, $0) }
         case .local: AssistantSession.Model.models(listed: localModels)
         }
@@ -41,11 +41,14 @@ struct WelcomeAIStatus: Equatable {
         defaults: UserDefaults = .standard
     ) -> WelcomeAIStatus {
         var ready: [AssistantProvider] = []
-        for provider in [AssistantProvider.claude, .openAI, .gemini] {
+        for provider in [AssistantProvider.claude, .openAI, .gemini, .openCode] {
             let isReady = provider.hasAccountSignIn && usesAccount(provider)
                 ? accountReady.contains(provider)
                 : hasKey(provider.keyAccount)
-            if isReady { ready.append(provider) }
+            // OpenCode Go on a key offers what its catalog lists: none until it is fetched.
+            if isReady, provider != .openCode || !AssistantSession.Model.models(for: .openCode, defaults: defaults).isEmpty {
+                ready.append(provider)
+            }
         }
         if hasKey(AssistantProvider.openRouter.keyAccount), !openRouterModels.isEmpty { ready.append(.openRouter) }
         if !localModels.isEmpty { ready.append(.local) }
@@ -61,7 +64,7 @@ struct WelcomeAIStatus: Equatable {
         } else if let first = ready.first {
             switch first {
             case .claude: chosen = .opus
-            case .openAI, .gemini: chosen = AssistantSession.Model.models(for: first, defaults: defaults).first ?? rememberedModel
+            case .openAI, .gemini, .openCode: chosen = AssistantSession.Model.models(for: first, defaults: defaults).first ?? rememberedModel
             case .openRouter: chosen = openRouterModels.first.map { AssistantSession.Model(.openRouter, $0) } ?? rememberedModel
             case .local: chosen = localModels.first.map { AssistantSession.Model(.local, $0) } ?? rememberedModel
             }
@@ -82,7 +85,7 @@ struct WelcomeAIStatus: Equatable {
         guard readyProviders.contains(selected.provider) else { return preferredModel }
         switch selected.provider {
         case .claude: return selected
-        case .openAI, .gemini: return AssistantSettings.offered(selected, defaults)
+        case .openAI, .gemini, .openCode: return AssistantSettings.offered(selected, defaults)
         case .openRouter, .local: return models(for: selected.provider).contains(selected) ? selected : preferredModel
         }
     }
@@ -213,6 +216,47 @@ struct WelcomeAIStatus: Equatable {
     /// and Welcome share `.standard`), which later callers wait on.
     private static var antigravityProbes: [ObjectIdentifier: Task<AccountCheck, Never>] = [:]
 
+    /// Whether OpenCode Go can answer through the `opencode` on this Mac: its own check
+    /// (`OpenCodeTransport.check`), which also keeps the Go models it lists for the menu. A
+    /// ready check in the last hour (`OpenCodeTransport.refreshedKey`) counts without asking
+    /// again while `opencode` can still be found (`readyRecently`), as Antigravity's does.
+    /// Settings and Welcome may ask at once: a second caller waits on the first one's check.
+    static func checkOpenCode(
+        defaults: UserDefaults = .standard,
+        now: Date = Date(),
+        find: @MainActor () async -> URL? = { await ProcessTransport.findProgram("opencode") },
+        check: @escaping @MainActor (UserDefaults) async -> OpenCodeTransport.Check = { await OpenCodeTransport.check(defaults: $0) }
+    ) async -> AccountCheck {
+        let key = ObjectIdentifier(defaults)
+        if let running = openCodeProbes[key] { return await running.value }
+        let refreshed = defaults.double(forKey: OpenCodeTransport.refreshedKey)
+        if refreshed > 0, now.timeIntervalSince1970 - refreshed < 3600, refreshed <= now.timeIntervalSince1970 {
+            if await find() != nil { return .readyRecently }
+            defaults.removeObject(forKey: OpenCodeTransport.refreshedKey)
+            return .missing(.openCode)
+        }
+        // Nothing is awaited between the check above and this, so no second check starts.
+        let task = Task { @MainActor () -> AccountCheck in
+            let answer = await check(defaults)
+            if answer == .ready {
+                // Counted from now, unless the check kept a later time itself.
+                if defaults.double(forKey: OpenCodeTransport.refreshedKey) < now.timeIntervalSince1970 {
+                    defaults.set(now.timeIntervalSince1970, forKey: OpenCodeTransport.refreshedKey)
+                }
+            } else {
+                defaults.removeObject(forKey: OpenCodeTransport.refreshedKey)
+            }
+            return AccountCheck.reading(openCode: answer)
+        }
+        openCodeProbes[key] = task
+        let answer = await task.value
+        openCodeProbes[key] = nil
+        return answer
+    }
+
+    /// The OpenCode checks under way, by the defaults they keep the models in.
+    private static var openCodeProbes: [ObjectIdentifier: Task<AccountCheck, Never>] = [:]
+
     /// What a program printed and how it ended, or nil when it could not start or took over
     /// five seconds. With `withErrors`, its error stream is read with its output.
     static func statusOutput(
@@ -250,6 +294,11 @@ final class WelcomePromptLaunch {
         let prompt: String
         let model: AssistantSession.Model
         let createdAt: TimeInterval
+        /// What goes with the prompt: a photo a paired phone sent with it.
+        var references: [AssistantReference] = []
+        /// A paired phone asked for it (`PhoneDesignRelay.openNewPrototype`): its window is
+        /// the one sent to phones even while tango is not the app in front.
+        var fromPhone = false
     }
 
     static let maxAge: TimeInterval = 15
@@ -266,27 +315,41 @@ final class WelcomePromptLaunch {
     func enqueue(
         prompt: String,
         model: AssistantSession.Model,
+        references: [AssistantReference] = [],
+        fromPhone: Bool = false,
         now: TimeInterval = ProcessInfo.processInfo.systemUptime
     ) {
         let trimmed = prompt.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
         appeared.removeAll { $0.window == nil }
         openBefore = appeared
-        pending = Request(prompt: trimmed, model: model, createdAt: now)
+        // The person's own prompt takes the place of one a phone still waits on: the phone
+        // is told now, not left to wait for a window that will answer someone else.
+        if pending?.fromPhone == true, !fromPhone { PhoneDesignRelay.newPrototypes.replaced() }
+        pending = Request(prompt: trimmed, model: model, createdAt: now, references: references, fromPhone: fromPhone)
     }
 
     /// Called by every editor as it appears, with something that stands for it (its store).
     /// Returns the pending request only to an editor that was not open when it was made.
-    func consume(for window: AnyObject, now: TimeInterval = ProcessInfo.processInfo.systemUptime) -> Request? {
+    /// A phone's goes only to a window with no file (`hasFile`): a document the person
+    /// opened from disk at that moment is not the phone's to change, and is sent to phones
+    /// under another id than a new one's.
+    func consume(for window: AnyObject, hasFile: Bool = false, now: TimeInterval = ProcessInfo.processInfo.systemUptime) -> Request? {
         defer {
             if !appeared.contains(where: { $0.window === window }) { appeared.append(Held(window: window)) }
         }
         guard let request = pending else { return nil }
         guard !openBefore.contains(where: { $0.window === window }) else { return nil }
+        guard !(request.fromPhone && hasFile) else { return nil }
         pending = nil
         openBefore = []
         guard now - request.createdAt <= Self.maxAge else { return nil }
         return request
+    }
+
+    /// Whether a request still waits for its window: another made now would replace it.
+    func isPending(now: TimeInterval = ProcessInfo.processInfo.systemUptime) -> Bool {
+        pending.map { now - $0.createdAt <= Self.maxAge } ?? false
     }
 
     func clear() {
