@@ -1,4 +1,5 @@
 import AVFoundation
+import Dispatch
 import os
 
 /// The app has one audio session. A voice ending must leave it active while a meter
@@ -55,8 +56,10 @@ final class HostAudioSession {
         ) { [weak shared] note in
             let byApp = (note.userInfo?[AVAudioSession.deactivationContextKey] as? AVAudioSession.DeactivationContext)?.source == .app
             guard !byApp, let generation = shared?.currentActivationGeneration() else { return }
-            Task { @MainActor [weak shared] in
-                shared?.noteDeactivated(ifGeneration: generation)
+            DispatchQueue.main.async { [weak shared] in
+                MainActor.assumeIsolated {
+                    shared?.noteDeactivated(ifGeneration: generation)
+                }
             }
         }
         return shared
@@ -128,10 +131,10 @@ final class HostAudioSession {
                 return
             }
             if wanted != mode { try configure(wanted) }
+            activationGeneration.withLock { $0 &+= 1 }
             try setActive(true)
             mode = wanted
             isActive = true
-            activationGeneration.withLock { $0 &+= 1 }
             return
         }
         if wanted != mode {

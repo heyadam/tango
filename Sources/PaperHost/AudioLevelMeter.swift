@@ -24,16 +24,18 @@ public final class AudioLevelMeter {
         init(engine: AVAudioEngine, onEvent: @escaping @MainActor @Sendable (CaptureEvent) -> Void) {
             self.engine = engine
             let center = NotificationCenter.default
-            // Register on posting queue and hop async to MainActor so AVAudioEngine never stops synchronously inside its notification callback.
+            // Register on posting queue and hop async on the serial main queue so AVAudioEngine never stops synchronously inside its callback and notifications preserve posting order.
             observers.append(center.addObserver(forName: .AVAudioEngineConfigurationChange, object: engine, queue: nil) { [weak self] _ in
-                Task { @MainActor [weak self] in
-                    #if os(iOS)
-                    guard let self, !self.isStopped, !self.isInterrupted else { return }
-                    #else
-                    guard let self, !self.isStopped else { return }
-                    #endif
-                    self.stopEngine()
-                    onEvent(.restart)
+                DispatchQueue.main.async { [weak self] in
+                    MainActor.assumeIsolated {
+                        #if os(iOS)
+                        guard let self, !self.isStopped, !self.isInterrupted else { return }
+                        #else
+                        guard let self, !self.isStopped else { return }
+                        #endif
+                        self.stopEngine()
+                        onEvent(.restart)
+                    }
                 }
             })
             #if os(iOS)
@@ -50,10 +52,12 @@ public final class AudioLevelMeter {
                 queue: nil
             ) { [weak self] note in
                 let shouldResume = (note.userInfo?[AVAudioSession.resumptionContextKey] as? AVAudioSession.ResumptionContext)?.recommendation != .shouldNotResume
-                Task { @MainActor [weak self] in
-                    guard let self, !self.isStopped, !self.isEngineRunning, shouldResume else { return }
-                    self.isInterrupted = false
-                    onEvent(.restart)
+                DispatchQueue.main.async { [weak self] in
+                    MainActor.assumeIsolated {
+                        guard let self, !self.isStopped, !self.isEngineRunning, shouldResume else { return }
+                        self.isInterrupted = false
+                        onEvent(.restart)
+                    }
                 }
             })
             observers.append(center.addObserver(
@@ -61,10 +65,12 @@ public final class AudioLevelMeter {
                 object: nil,
                 queue: nil
             ) { [weak self] _ in
-                Task { @MainActor [weak self] in
-                    guard let self, !self.isStopped, !self.isEngineRunning else { return }
-                    self.isInterrupted = false
-                    onEvent(.restart)
+                DispatchQueue.main.async { [weak self] in
+                    MainActor.assumeIsolated {
+                        guard let self, !self.isStopped, !self.isEngineRunning else { return }
+                        self.isInterrupted = false
+                        onEvent(.restart)
+                    }
                 }
             })
             #else
@@ -75,9 +81,11 @@ public final class AudioLevelMeter {
                 queue: nil
             ) { [weak self] note in
                 let isAudio = (note.object as? AVCaptureDevice)?.hasMediaType(.audio) ?? false
-                Task { @MainActor [weak self] in
-                    guard let self, !self.isStopped, !self.isEngineRunning, isAudio else { return }
-                    onEvent(.restart)
+                DispatchQueue.main.async { [weak self] in
+                    MainActor.assumeIsolated {
+                        guard let self, !self.isStopped, !self.isEngineRunning, isAudio else { return }
+                        onEvent(.restart)
+                    }
                 }
             })
             #endif

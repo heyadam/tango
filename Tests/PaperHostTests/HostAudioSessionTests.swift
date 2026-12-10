@@ -114,4 +114,24 @@ import Testing
         session.release(.playback)
         #expect(activations == [true, false, true, false])
     }
+
+    @Test func deactivationDuringSetActiveTrueTargetsTheNewActivation() throws {
+        var capturedGeneration: UInt64?
+        var session: HostAudioSession!
+        session = HostAudioSession(
+            configure: { _ in },
+            setActive: { active in
+                if active {
+                    capturedGeneration = session.currentActivationGeneration()
+                }
+            }
+        )
+
+        try session.acquire(.playback)
+        let captured = try #require(capturedGeneration)
+        session.noteDeactivated(ifGeneration: captured)
+        #expect(!session.isActive)
+
+        session.release(.playback)
+    }
 }

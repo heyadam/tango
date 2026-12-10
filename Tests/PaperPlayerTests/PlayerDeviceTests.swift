@@ -218,7 +218,9 @@ import simd
         // System deactivation resets HostAudioSession.shared.isActive even without an active meter,
         // and the next acquire reactivates it while already in .input.
         NotificationCenter.default.post(name: AVAudioSession.didBecomeInactiveNotification, object: avSession)
-        for _ in 0..<100 where hostSession.isActive { await Task.yield() }
+        await withCheckedContinuation { continuation in
+            DispatchQueue.main.async { continuation.resume() }
+        }
         #expect(!hostSession.isActive)
 
         try hostSession.acquire(.input)
