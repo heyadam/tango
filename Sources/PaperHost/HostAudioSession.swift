@@ -7,6 +7,11 @@ import os
 final class HostAudioSession {
     enum Mode { case playback, input }
 
+    private struct ActivationState {
+        var attempt: UInt64 = 0
+        var lastSucceeded: UInt64 = 0
+    }
+
     private var counts: [Mode: Int] = [:]
     private var mode: Mode?
     private(set) var isActive = false
@@ -14,10 +19,10 @@ final class HostAudioSession {
     private let setActive: (Bool) throws -> Void
     private var deactivationObserver: (any NSObjectProtocol)?
     private var deactivationHandlers: [UUID: () -> Void] = [:]
-    private nonisolated let activationGeneration = OSAllocatedUnfairLock<UInt64>(initialState: 0)
+    private nonisolated let activationState = OSAllocatedUnfairLock(initialState: ActivationState())
 
     nonisolated func currentActivationGeneration() -> UInt64 {
-        activationGeneration.withLock { $0 }
+        activationState.withLock { $0.attempt }
     }
 
     init(configure: @escaping (Mode) throws -> Void, setActive: @escaping (Bool) throws -> Void) {
@@ -77,7 +82,7 @@ final class HostAudioSession {
     }
 
     func noteDeactivated(ifGeneration expected: UInt64? = nil) {
-        if let expected, expected != activationGeneration.withLock({ $0 }) { return }
+        if let expected, expected < activationState.withLock({ $0.lastSucceeded }) { return }
         isActive = false
         for id in Array(deactivationHandlers.keys) {
             deactivationHandlers[id]?()
@@ -119,7 +124,6 @@ final class HostAudioSession {
             mode = nil
             guard isActive else { return }
             isActive = false
-            activationGeneration.withLock { $0 &+= 1 }
             try setActive(false)
             return
         }
@@ -134,8 +138,12 @@ final class HostAudioSession {
                 try configure(wanted)
                 mode = wanted
             }
-            activationGeneration.withLock { $0 &+= 1 }
+            let attempt = activationState.withLock { state -> UInt64 in
+                state.attempt += 1
+                return state.attempt
+            }
             try setActive(true)
+            activationState.withLock { $0.lastSucceeded = attempt }
             isActive = true
             return
         }

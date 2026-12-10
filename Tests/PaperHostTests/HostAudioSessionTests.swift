@@ -161,4 +161,28 @@ import Testing
         session.release(.playback)
         #expect(activations == [true, true, false])
     }
+
+    @Test func queuedDeactivationStillFiresAfterReleaseAndFailedReacquire() throws {
+        struct Unavailable: Error {}
+        var shouldFailActivation = false
+        let session = HostAudioSession(
+            configure: { _ in },
+            setActive: { active in
+                if active, shouldFailActivation { throw Unavailable() }
+            }
+        )
+        var callbackCount = 0
+        _ = session.observeDeactivation { callbackCount += 1 }
+
+        try session.acquire(.input)
+        let queued = session.currentActivationGeneration()
+        session.release(.input)
+
+        shouldFailActivation = true
+        #expect(throws: Unavailable.self) { try session.acquire(.input) }
+
+        // A failed re-acquire did not activate a newer session, so an earlier queued deactivation must still run.
+        session.noteDeactivated(ifGeneration: queued)
+        #expect(callbackCount == 1)
+    }
 }

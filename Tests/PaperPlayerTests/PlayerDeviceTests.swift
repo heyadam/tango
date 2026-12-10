@@ -280,8 +280,12 @@ import simd
         let meter = AudioLevelMeter(
             permission: { $0(true) },
             capture: { _, onEvent in
+                guard (try? hostSession.acquire(.input)) != nil else { return nil }
                 events.append(onEvent)
-                return { stops += 1 }
+                return {
+                    hostSession.release(.input)
+                    stops += 1
+                }
             },
             observeSystemEvents: true
         )
