@@ -199,6 +199,7 @@ public final class DeviceLink {
     @ObservationIgnored private var selectionHosts: [String: () -> PrototypeHost?] = [:]
     private var selectionPeers = Set<Int>()
     private var selectionRoute: (prototype: String, request: UUID, sender: Int?)?
+    private var receivingSelectionFrom: Int?
     private var selectionTask: Task<Void, Never>?
 
     func playPhotoSheet(for prototype: String, host: (() -> PrototypeHost?)? = nil, with handler: ((PhotoSheetEvent) -> Void)?) {
@@ -236,6 +237,7 @@ public final class DeviceLink {
     private func clearSelectionRoute() {
         selectionTask?.cancel()
         selectionTask = nil
+        receivingSelectionFrom = nil
         selectionRoute = nil
         selectionPeers.removeAll()
     }
@@ -243,6 +245,7 @@ public final class DeviceLink {
     func sendPhotoSelection(_ request: UUID, names: [String], prototype: String, host: PrototypeHost) {
         guard let route = selectionRoute, route.prototype == prototype, route.request == request,
               route.sender == nil, !selectionPeers.isEmpty else { return }
+        selectionTask?.cancel()
         selectionTask = Task {
             do {
                 let payload = try await host.photoSelectionPayload(names)
@@ -262,6 +265,8 @@ public final class DeviceLink {
         let frame = LinkFrame(.photoSelection(prototype: prototype, request: request), payload: payload)
         for id in selectionPeers where id != phone { peers[id]?.connection.send(frame) }
         if phone != nil, let host = selectionHosts[prototype]?() {
+            selectionTask?.cancel()
+            receivingSelectionFrom = phone
             selectionTask = Task {
                 do { try await host.receivePhotoSelection(request, payload: payload) }
                 catch { if !Task.isCancelled { problem = "The selected photos could not be opened in the Mac viewer." } }
@@ -394,13 +399,20 @@ public final class DeviceLink {
 
     // MARK: Phones
 
+    static func incomingPayloadLimit(after hello: LinkMessage.Hello?, photoLimit: Int = LinkedPhotoSelection.maxBytes) -> Int {
+        guard let hello, hello.link == LinkMessage.version, hello.offers(LinkMessage.Feature.photoSelection) else {
+            return DesignRequest.largestPicture
+        }
+        return max(DesignRequest.largestPicture, photoLimit)
+    }
+
     private func accept(_ connection: LinkConnection) {
         // Anything can open a connection; only one with the key gets past the handshake.
         // So they are few, and one that has not said hello in time is dropped.
         guard peers.count < Self.mostPeers else { return connection.close() }
         // Bound incoming frames before hello. Only a paired photo-capable player
         // needs room for an entire confirmed selection.
-        connection.largestPayload = DesignRequest.largestPicture
+        connection.largestPayload = Self.incomingPayloadLimit(after: nil)
         let id = nextPeer
         nextPeer += 1
         peers[id] = (connection, LinkOutbox())
@@ -417,7 +429,7 @@ public final class DeviceLink {
             case .closed:
                 if self.activeSheet?.phone == id { self.endPhotoSheet() }
                 self.selectionPeers.remove(id)
-                if self.selectionRoute?.sender == id { self.clearSelectionRoute() }
+                if self.selectionRoute?.sender == id || self.receivingSelectionFrom == id { self.clearSelectionRoute() }
                 self.peers[id] = nil
                 self.phones.removeAll { $0.id == id }
                 if self.motionPhone == id { self.phoneMotion = nil; self.motionPhone = nil }
@@ -434,8 +446,7 @@ public final class DeviceLink {
         case let .hello(hello):
             guard hello.link == LinkMessage.version else { return peer.connection.close() }
             let receivesSelections = hello.offers(LinkMessage.Feature.photoSelection)
-            peer.connection.largestPayload = receivesSelections
-                ? max(DesignRequest.largestPicture, LinkedPhotoSelection.maxBytes) : DesignRequest.largestPicture
+            peer.connection.largestPayload = Self.incomingPayloadLimit(after: hello)
             phones.removeAll { $0.id == id }
             phones.append(Phone(
                 id: id, name: hello.name,
@@ -528,7 +539,7 @@ public final class DeviceLink {
         guard isEnabled else { return }
         let other = self.source?.prototype != source.prototype
         if let old = self.source, other { close(old.prototype) }
-        if self.source?.restartToken != source.restartToken { clearSelectionRoute() }
+        if self.source?.restartToken != source.restartToken { endPhotoSheet() }
         self.source = source
         snapshot = nil
         build()

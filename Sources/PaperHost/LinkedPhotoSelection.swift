@@ -9,9 +9,9 @@ public nonisolated enum LinkedPhotoSelection {
     public static let maxBytes = 8 << 20
     private static let maxSide = 1600
 
-    @concurrent static func preview(file: URL?, image: CGImage?, budget: Int) async throws -> Data {
+    @concurrent static func preview(file: URL?, image: CGImage?, budget: Int, sideLimit: Int = maxSide) async throws -> Data {
         let source = file.flatMap { CGImageSourceCreateWithURL($0 as CFURL, nil) }
-        var side = maxSide
+        var side = sideLimit
         while side > 0 {
             try Task.checkCancellation()
             let data: Data? = autoreleasepool {

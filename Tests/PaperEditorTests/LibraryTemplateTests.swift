@@ -175,14 +175,18 @@ import PaperRender
                 }
                 return snapshot
             }
-            source.sheetOpened()
-            source.sheetOpened()
+            let first = UUID(), second = UUID()
+            source.sheetClosed(UUID())
+            source.sheetOpened(first)
+            source.sheetOpened(first)
+            source.sheetOpened(second)
             let opening = Task { await source.open(collections: false) }
             for await _ in started.stream { break }
-            source.sheetClosed()
+            source.sheetClosed(first)
+            source.sheetClosed(first)
             #expect(source.revision == 0 && source.snapshots[.firstPage] != nil)
             if invalidate { source.invalidate() }
-            source.sheetClosed()
+            source.sheetClosed(second)
             await opening.value
             #expect(source.snapshots[.photos] == nil)
             #expect((source.snapshots[.firstPage] == nil) == invalidate)
@@ -259,7 +263,7 @@ import PaperRender
         let multiple = try #require(store.visiblePorts(for: patch).inputs.first { $0.name == "Select Multiple" })
         store.setLiteral(.bool(true), node: patch.id, port: multiple.id)
         let view = ViewerView(store: store)
-        let pixels = try #require(NSImage(systemSymbolName: "photo", accessibilityDescription: nil)?.tiffRepresentation)
+        let pixels = try #require(NSImage(systemSymbolName: "photo", accessibilityDescription: nil)?.cgImage(forProposedRect: nil, context: nil, hints: nil))
         let picture = try await view.host.photoPicker.keepLibraryImage(pixels)
         let fixture = PreviewPhoto(title: "Test photo", album: "Test", source: .reference(picture, { [weak view] size in
             view?.host.photoPicker.image(named: picture, maxPixels: size)
@@ -338,7 +342,7 @@ import PaperRender
             let model = picker.rootView
             for (suffix, collections) in [("collections", true), ("selected", false)] {
                 let capture = NSHostingView(rootView: ViewerPhotoPicker(photos: model.photos, screenWidth: model.screenWidth,
-                    dark: false, multiple: true, close: {}, choose: { _ in }, source: view.macPickerSource,
+                    dark: false, multiple: true, close: {}, choose: { _, _ in }, source: view.macPickerSource,
                     importPhotos: { _, _ in }, collections: collections, selection: collections ? [] : Array(pictures.prefix(2))))
                 capture.frame = picker.frame
                 view.addSubview(capture)
@@ -370,7 +374,7 @@ import PaperRender
         // The viewport extends under the header. Its initial top spacing scrolls with the photos.
         let viewport = scroll.convert(scroll.bounds, to: picker)
         #expect(viewport.height > picker.bounds.height * 0.90)
-        try await picker.rootView.choose([fixture])
+        try await picker.rootView.choose([fixture]) { _ in }
         #expect(picker.rootView.presentation.dismissing)
         for _ in 0..<60 where sheet() != nil { try await Task.sleep(for: .milliseconds(20)) }
         view.advance(by: 1 / 60)

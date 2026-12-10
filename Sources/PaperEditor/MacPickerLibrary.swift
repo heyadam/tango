@@ -1,5 +1,6 @@
 import AppKit
 import Photos
+import PaperHost
 import Observation
 
 /// A snapshot of the Photos library visible to Tango when the viewer sheet opens.
@@ -72,8 +73,10 @@ nonisolated struct MacPickerLibrary {
             try Task.checkCancellation()
             dates.append(dateAt(index))
         }
+        var comparisons = 0
         return try dates.indices.sorted { lhs, rhs in
-            try Task.checkCancellation()
+            if comparisons.isMultiple(of: 1024) { try Task.checkCancellation() }
+            comparisons += 1
             return dates[lhs] > dates[rhs]
         }
     }
@@ -97,7 +100,8 @@ nonisolated struct MacPickerLibrary {
         }
         switch part {
         case .firstPage:
-            // Bound the first fetch independently of the size of the user's library.
+            // A provisional page bounds startup work: PhotoKit can limit by capture date,
+            // but not by date added. The full date-added index replaces this page.
             options.fetchLimit = 60
             let recent = PHAssetCollection.fetchAssetCollections(with: .smartAlbum, subtype: .smartAlbumRecentlyAdded, options: nil)
             if let album = recent.firstObject {
@@ -179,7 +183,7 @@ nonisolated struct MacPickerLibrary {
     private let systemLibrary: (() -> PHPhotoLibrary)?
     @ObservationIgnored private var loads: [MacPickerLibrary.Part: Task<Void, Never>] = [:]
     @ObservationIgnored private var observing = false
-    @ObservationIgnored private var openSheets = 0
+    @ObservationIgnored private var openSheets = Set<UUID>()
     private var status: PHAuthorizationStatus?
     private(set) var revision = 0
     private(set) var collectionsComplete = false
@@ -192,11 +196,11 @@ nonisolated struct MacPickerLibrary {
         self.systemLibrary = systemLibrary
     }
 
-    func sheetOpened() { openSheets += 1 }
+    func sheetOpened(_ id: UUID) { openSheets.insert(id) }
 
-    func sheetClosed() {
-        openSheets -= 1
-        if openSheets == 0 && !loads.isEmpty {
+    func sheetClosed(_ id: UUID) {
+        guard openSheets.remove(id) != nil else { return }
+        if openSheets.isEmpty && !loads.isEmpty {
             cancelLoads()
             revision += 1
         }
@@ -326,18 +330,32 @@ nonisolated final class MacPickerThumbnails: @unchecked Sendable {
 }
 
 nonisolated enum MacPickerImage {
-    static func data(_ asset: PHAsset) async -> Data? {
-        let results = AsyncStream<Data> { stream in
+    @concurrent static func inaccessibleIDs(_ ids: Set<String>) async -> Set<String> {
+        guard !ids.isEmpty, !Task.isCancelled else { return [] }
+        let assets = PHAsset.fetchAssets(withLocalIdentifiers: Array(ids), options: nil)
+        var missing = ids
+        for index in 0..<assets.count {
+            guard !Task.isCancelled else { return [] }
+            missing.remove(assets.object(at: index).localIdentifier)
+        }
+        return missing
+    }
+
+    static func preview(_ asset: PHAsset) async -> CGImage? {
+        let results = AsyncStream<CGImage>(bufferingPolicy: .bufferingNewest(1)) { stream in
             let options = PHImageRequestOptions()
             options.isNetworkAccessAllowed = true
             options.deliveryMode = .highQualityFormat
-            let id = PHImageManager.default().requestImageDataAndOrientation(for: asset, options: options) { @Sendable data, _, _, _ in
-                if let data { stream.yield(data) }
+            options.resizeMode = .exact
+            let size = CGSize(width: LibraryPhotoPicker.previewSide, height: LibraryPhotoPicker.previewSide)
+            let id = PHImageManager.default().requestImage(for: asset, targetSize: size, contentMode: .aspectFit, options: options) { @Sendable image, info in
+                if info?[PHImageResultIsDegradedKey] as? Bool == true { return }
+                if let image = image?.cgImage(forProposedRect: nil, context: nil, hints: nil) { stream.yield(image) }
                 stream.finish()
             }
             stream.onTermination = { @Sendable _ in PHImageManager.default().cancelImageRequest(id) }
         }
-        for await data in results { return data }
+        for await image in results { return image }
         return nil
     }
 }

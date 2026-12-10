@@ -423,20 +423,26 @@ public final class ViewerView: NSView {
         let picker = ViewerPhotoPicker(
             photos: photos.filter { seen.insert($0.id).inserted }, screenWidth: max(1, host.screenSize.width), dark: dark, multiple: options.multiple,
             close: { [weak self] in self?.dismissPhotoSheet() },
-            choose: { [weak self] selected in
+            choose: { [weak self] selected, progress in
                 guard let self, photoSheetRequest == request else { return }
                 var names: [String] = []
+                var uncommitted: [String] = []
+                defer { host.photoPicker.discardLibraryImages(uncommitted) }
                 for photo in selected {
                     try Task.checkCancellation()
                     switch photo.source {
                     case let .reference(name, _): names.append(name)
                     case let .library(asset):
-                        guard let data = await MacPickerImage.data(asset) else { throw CocoaError(.fileReadUnknown) }
+                        guard let image = await MacPickerImage.preview(asset) else { throw CocoaError(.fileReadUnknown) }
                         try Task.checkCancellation()
-                        names.append(try await host.photoPicker.keepLibraryImage(data))
+                        let name = try await host.photoPicker.keepLibraryImage(image)
+                        uncommitted.append(name)
+                        names.append(name)
                     }
+                    progress(names.count)
                 }
                 guard !Task.isCancelled, photoSheetRequest == request else { return }
+                uncommitted.removeAll()
                 dismissPhotoSheet(names: names)
             },
             source: macPickerSource,

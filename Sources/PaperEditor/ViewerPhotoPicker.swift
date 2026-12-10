@@ -93,7 +93,7 @@ struct ViewerPhotoPicker: View {
     let dark: Bool
     let multiple: Bool
     let close: () -> Void
-    let choose: ([PreviewPhoto]) async throws -> Void
+    let choose: @MainActor ([PreviewPhoto], @MainActor (Int) -> Void) async throws -> Void
     var source = MacPickerSource.shared
     let importPhotos: (Bool, @escaping ([PreviewPhoto]) -> Void) -> Void
 
@@ -110,6 +110,9 @@ struct ViewerPhotoPicker: View {
         let revision: Int
     }
     private var snapshot: MacPickerLibrary? { source.snapshots[.collections] }
+    @State private var sheetID = UUID()
+    @State private var total = 0
+    @State private var completed = 0
     @State private var saving: Task<Void, Never>?
     @State private var failed = false
     @State private var search: String?
@@ -147,9 +150,11 @@ struct ViewerPhotoPicker: View {
     }
     private func submit(_ selected: [PreviewPhoto]) {
         guard !selected.isEmpty, saving == nil else { return }
+        total = selected.count
+        completed = 0
         saving = Task {
             defer { saving = nil }
-            do { try await choose(selected) } catch { if !Task.isCancelled { failed = true } }
+            do { try await choose(selected) { completed = $0 } } catch { if !Task.isCancelled { failed = true } }
         }
     }
     // The compact sheet is drawn in the same coordinate space as the reference iPhone Air,
@@ -205,29 +210,32 @@ struct ViewerPhotoPicker: View {
         }
         .onChange(of: album) { visibleCount = 90 }
         .onChange(of: search) { visibleCount = 90 }
-        .onChange(of: source.revision) {
-            let ids = selection.compactMap { photo -> String? in
+        .task(id: source.revision) {
+            let ids = Set(selection.compactMap { photo -> String? in
                 if case .library = photo.source { return photo.id }
                 return nil
-            }
+            })
             guard !ids.isEmpty else { return }
-            var accessible = Set<String>()
-            if !source.denied {
-                let assets = PHAsset.fetchAssets(withLocalIdentifiers: ids, options: nil)
-                for index in 0..<assets.count { accessible.insert(assets.object(at: index).localIdentifier) }
-            }
+            let missing = source.denied ? ids : await MacPickerImage.inaccessibleIDs(ids)
+            guard !Task.isCancelled else { return }
             selection.removeAll { photo in
-                if case .library = photo.source { return !accessible.contains(photo.id) }
+                if case .library = photo.source { return missing.contains(photo.id) }
                 return false
             }
             if selection.isEmpty { reviewingSelection = false }
         }
-        .onAppear { source.sheetOpened() }
+        .onAppear { source.sheetOpened(sheetID) }
         .onDisappear {
             saving?.cancel()
-            source.sheetClosed()
+            source.sheetClosed(sheetID)
         }
-        .overlay { if saving != nil { ProgressView("Loading selection…").padding().background(.regularMaterial, in: Capsule()) } }
+        .overlay {
+            if saving != nil {
+                ProgressView(value: Double(completed), total: Double(total)) {
+                    Text("Loading photos · \(completed) of \(total)")
+                }.frame(width: 180).padding().background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16))
+            }
+        }
         .alert("Couldn’t load the selected photos", isPresented: $failed) {
             Button("OK") {}
         } message: { Text("Check your connection if the photos are in iCloud, then try again.") }

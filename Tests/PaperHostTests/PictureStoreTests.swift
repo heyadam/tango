@@ -27,6 +27,20 @@ private func picture() -> CGImage {
 }
 
 @Suite struct PictureStoreTests {
+    #if os(macOS)
+    @Test func inFramePhotoPickerStoresBoundedPreviews() async throws {
+        let picker = LibraryPhotoPicker()
+        let original = try #require(PictureStore.decode(png(width: 5000, height: 100)))
+        let name = try await picker.keepLibraryImage(original)
+        let url = try #require(picker.files[name])
+        let data = try Data(contentsOf: url)
+        #expect(data.count <= LibraryPhotoPicker.previewBytes)
+        let stored = try #require(PictureStore.decode(data))
+        #expect(stored.width == LibraryPhotoPicker.previewSide)
+        #expect(abs(stored.height - 82) <= 1)
+    }
+    #endif
+
     @Test func photosAreKeptByNameAndTheOldestGoesFirst() {
         let store = PictureStore()
         let names = (0..<(PictureStore.mostPhotos + 1)).map { _ in store.keepPhoto(picture()) }

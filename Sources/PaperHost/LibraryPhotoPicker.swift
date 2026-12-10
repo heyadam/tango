@@ -40,14 +40,25 @@ public final class LibraryPhotoPicker: NSObject, PHPickerViewControllerDelegate 
     }
 
     #if os(macOS)
+    public nonisolated static let previewSide = 4096
+    nonisolated static let previewBytes = 16 << 20
+
     /// Keep only the pictures confirmed in the in-frame Mac Photos sheet.
-    public func keepLibraryImage(_ data: Data) async throws -> String {
+    public func keepLibraryImage(_ image: CGImage) async throws -> String {
         let id = UUID().uuidString
         let file = folder.appendingPathComponent(id)
+        let data = try await LinkedPhotoSelection.preview(file: nil, image: image, budget: Self.previewBytes, sideLimit: Self.previewSide)
+        try Task.checkCancellation()
         try await Self.write(data, to: file)
         let name = "library:" + id
         files[name] = file
         return name
+    }
+
+    public func discardLibraryImages(_ names: [String]) {
+        for name in names {
+            if let url = files.removeValue(forKey: name) { try? FileManager.default.removeItem(at: url) }
+        }
     }
 
     @concurrent private static func write(_ data: Data, to url: URL) async throws {
