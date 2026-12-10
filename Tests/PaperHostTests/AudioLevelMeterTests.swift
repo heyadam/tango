@@ -145,4 +145,14 @@ import Testing
         #expect(captureCalls == 1)
         #expect(stops == 1)
     }
+
+    @Test func tapBufferSizeTargetsSupportedDurationWindow() {
+        for sampleRate in [8_000.0, 16_000, 44_100, 48_000, 96_000, 192_000] {
+            let frames = AudioLevelMeter.tapBufferSize(for: sampleRate)
+            let duration = Double(frames) / sampleRate
+            #expect(duration >= 0.1 && duration <= 0.4)
+        }
+        #expect(AudioLevelMeter.tapBufferSize(for: 0) == 4_800)
+        #expect(AudioLevelMeter.tapBufferSize(for: .nan) == 4_800)
+    }
 }

@@ -1,5 +1,6 @@
 import AVFoundation
 import Foundation
+import os
 #if os(iOS)
 import UIKit
 #endif
@@ -14,14 +15,20 @@ public final class AudioLevelMeter {
     private final class CaptureSession {
         private let engine: AVAudioEngine
         private var configObserver: (any NSObjectProtocol)?
+        private let sawConfigChange = OSAllocatedUnfairLock<Bool>(initialState: false)
         private var hasTap = false
         private var isEngineRunning = true
         private var isStopped = false
+
+        var didObserveConfigurationChange: Bool {
+            sawConfigChange.withLock { $0 }
+        }
 
         init(engine: AVAudioEngine, onEvent: @escaping @MainActor @Sendable (CaptureEvent) -> Void) {
             self.engine = engine
             // Register on posting queue and hop async on the serial main queue so AVAudioEngine never stops synchronously inside its callback and notifications preserve posting order.
             configObserver = NotificationCenter.default.addObserver(forName: .AVAudioEngineConfigurationChange, object: engine, queue: nil) { [weak self] _ in
+                self?.sawConfigChange.withLock { $0 = true }
                 DispatchQueue.main.async { [weak self] in
                     MainActor.assumeIsolated {
                         guard let self, !self.isStopped else { return }
@@ -241,32 +248,42 @@ public final class AudioLevelMeter {
         report: @escaping @Sendable (Double) -> Void,
         onEvent: @escaping @MainActor @Sendable (CaptureEvent) -> Void
     ) -> (() -> Void)? {
-        #if os(iOS)
-        // Session activation can fail during an interruption or when another app owns audio; return nil so the meter stays unavailable.
-        guard (try? HostAudioSession.shared.acquire(.input)) != nil else { return nil }
-        #endif
-        let engine = AVAudioEngine()
-        // Register configuration observer before accessing inputNode/starting so route changes during startup cannot be missed.
-        let session = CaptureSession(engine: engine, onEvent: onEvent)
-        let input = engine.inputNode
-        let format = input.outputFormat(forBus: 0)
-        if format.channelCount > 0, format.sampleRate > 0,
-           (try? installLevelTap(on: input, format: format, report: report)) != nil {
-            session.markTapInstalled()
-            // Engine start can fail when no input hardware is available or the format changed concurrently; return nil so the meter stays unavailable.
-            if (try? engine.start()) != nil {
-                return { session.stop() }
+        for attempt in 0..<3 {
+            #if os(iOS)
+            // Session activation can fail during an interruption or when another app owns audio; return nil so the meter stays unavailable.
+            guard (try? HostAudioSession.shared.acquire(.input)) != nil else { return nil }
+            #endif
+            let engine = AVAudioEngine()
+            // Register configuration observer before accessing inputNode/starting so route changes during startup are observed.
+            let session = CaptureSession(engine: engine, onEvent: onEvent)
+            let input = engine.inputNode
+            let format = input.outputFormat(forBus: 0)
+            if format.channelCount > 0, format.sampleRate.isFinite, format.sampleRate > 0,
+               (try? installLevelTap(on: input, format: format, report: report)) != nil {
+                session.markTapInstalled()
+                // Engine start can fail when no input hardware is available or the format changed concurrently; return nil so the meter stays unavailable.
+                if (try? engine.start()) != nil {
+                    return { session.stop() }
+                }
             }
+            let shouldRetry = attempt < 2 && session.didObserveConfigurationChange
+            session.stop()
+            if !shouldRetry { return nil }
         }
-        session.stop()
         return nil
+    }
+
+    nonisolated static func tapBufferSize(for sampleRate: Double) -> AVAudioFrameCount {
+        // installAudioTap supports buffer durations in [100, 400] ms.
+        guard sampleRate.isFinite, sampleRate > 0 else { return 4_800 }
+        return AVAudioFrameCount(min(max((sampleRate * 0.1).rounded(.up), 1), 192_000))
     }
 
     /// The tap runs on an audio thread, so it must not inherit the main actor.
     private nonisolated static func installLevelTap(
         on input: AVAudioInputNode, format: AVAudioFormat, report: @escaping @Sendable (Double) -> Void
     ) throws {
-        try input.installAudioTap(onBus: 0, bufferSize: 1024, format: format) { buffer, _ in
+        try input.installAudioTap(onBus: 0, bufferSize: tapBufferSize(for: format.sampleRate), format: format) { buffer, _ in
             guard buffer.format.channelCount > 0, buffer.frameLength > 0,
                   case .float(let samples) = buffer.channelData(0), !samples.isEmpty else { return }
             let stride = max(buffer.stride, 1)
