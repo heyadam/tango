@@ -61,6 +61,7 @@ public final class PictureStore {
     /// Photos the Camera patch took (`capture:N`) that the host's device services keep
     /// themselves (the Mac's `DeviceServices`). A host can keep them here instead
     /// (`keepPhoto`), so they last as long as the prototype rather than the view showing it.
+    public var libraryPhoto: ((String) -> CGImage?)?
     public var captured: ((String) -> CGImage?)?
 
     /// How many photos are kept; past it the oldest goes.
@@ -87,6 +88,12 @@ public final class PictureStore {
         if name.hasPrefix("capture:") { return photos[name] ?? captured?(name) }
         // So do pictures a Network Request fetched or an AI patch made.
         if name.hasPrefix("fetched:") || name.hasPrefix("ai:") { return kept(named: name) }
+        if name.hasPrefix("library:") {
+            if let cached = kept(named: name) { return cached }
+            guard let image = libraryPhoto?(name) else { return nil }
+            keep(image, named: name)
+            return image
+        }
         // A picture a view of an extension draws is one of the extension's own files.
         if let image = ExtensionImages.image(name, in: registry) { return image }
         return asset(named: name, in: assets)

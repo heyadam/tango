@@ -69,7 +69,7 @@ import PaperModel
     @Test func anAppFromBeforeDesigningSaysNothingOfItAndIsNotReady() async throws {
         let (mac, phone) = try await connected(advertisesDesign: false)
         defer { mac.stop(); phone.unpair() }
-        #expect(mac.heard.contains { if case let .hello(hello) = $0 { hello.features == nil } else { false } })
+        #expect(mac.heard.contains { if case let .hello(hello) = $0 { !hello.offers(LinkMessage.Feature.design) } else { false } })
         #expect(phone.design.availability == .macWithoutDesign)
     }
 

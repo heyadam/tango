@@ -1,4 +1,5 @@
 import AppKit
+import PaperHost
 import PaperEngine
 import PaperModel
 import PaperRender
@@ -13,6 +14,9 @@ import SwiftUI
 final class ViewerPanelController: NSObject, NSWindowDelegate {
     private let store: DocumentStore
     private let isLive: Bool
+    var photoSelectionHost: PrototypeHost { viewer.host }
+    func receivePhotoSheet(_ event: PhotoSheetEvent) { viewer.runtime.receivePhotoSheet(event) }
+
     private let viewer: ViewerView
     /// The row the window shows: the document's Viewer, and one for each slot of its deck.
     private let deck: ViewerDeckView

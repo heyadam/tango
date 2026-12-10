@@ -1214,6 +1214,19 @@ public struct PatchGuide: Sendable {
     ]
 
     static let device: [String: PatchGuide] = [
+        "photoLibrary": PatchGuide(
+            "Choose one or more pictures from the device’s photo library.",
+            tip: "Connect a Tap pulse to Choose and Photo to an Image view’s Image input.",
+            inputs: [
+                "choose": "Opens the photo picker.",
+                "presentation": "System opens Mac Photos. iOS Sheet previews the picker inside the Mac Viewer. The iPhone always uses Photos.",
+                "dark": "Shows the simulated sheet in dark appearance.",
+                "multiple": "Allows ordered selection of several photos.",
+                "previewImages": "Pictures for the Prototype album in the Mac sheet’s Collections tab. Connect another Photo Library patch’s Photos output.",
+            ],
+            outputs: ["photo": "The first picture in the selection.", "photos": "Every selected picture, in order.", "selected": "Pulses once when the selection is ready."],
+            tags: ["camera roll", "photos", "album", "image picker"]
+        ),
         "camera": PatchGuide(
             "Takes a photo with the camera a Camera view is showing. The photo comes out as a picture any Image view can show.",
             tip: "A shutter button's Tap into Capture, and Photo into an Image view, for a camera screen.",
