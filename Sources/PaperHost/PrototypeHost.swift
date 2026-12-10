@@ -17,6 +17,7 @@ public final class PrototypeHost {
     public let runtime: Runtime
     public let renderer = LayerRenderer()
     public let pictures = PictureStore()
+    public let photoPicker = LibraryPhotoPicker()
     /// Apple's models on this device: the only AI patches that run here.
     public let apple = AppleIntelligence()
     /// WebSocket patches' sockets.
@@ -73,6 +74,7 @@ public final class PrototypeHost {
     }
 
     private func cancelRequests() {
+        photoPicker.cancel()
         for task in inFlight.values { task.cancel() }
         inFlight.removeAll()
         sockets.closeAll()
@@ -128,6 +130,7 @@ public final class PrototypeHost {
         layer.addSublayer(renderer.rootLayer)
         // A press of a Tools button reaches the runtime, not the host: it wakes the host too.
         runtime.onWake = { [weak self] in self?.onWake?() }
+        pictures.libraryPhoto = { [photoPicker] name in photoPicker.image(named: name) }
         renderer.imageProvider = { [weak self, pictures] name in
             pictures.picture(named: name, assets: self?.assets ?? [:], registry: self?.registry)
         }

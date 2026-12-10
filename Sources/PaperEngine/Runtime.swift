@@ -166,6 +166,103 @@ public final class Runtime {
     private var deviceEvents: Set<String> = []
     private var effects: [DeviceEffect] = []
 
+    /// The visible player presents the system picker and answers with the selected picture's name.
+    public var pickPhoto: ((UUID) -> Void)?
+    /// Mac Viewer presentation for the iOS shelf. Players without it use their native picker.
+    public var previewPhotoSheet: ((UUID, Bool) -> Void)?
+    public func isPickingPhoto(_ request: UUID) -> Bool { photoRequests.values.contains(request) }
+
+    private var photoRequests: [NodeID: UUID] = [:]
+    public struct PhotoOptions {
+        public var multiple = false
+        public var previewImages: [String] = []
+    }
+    private var photoOptions: [UUID: PhotoOptions] = [:]
+    public func optionsForPhotoRequest(_ request: UUID) -> PhotoOptions { photoOptions[request] ?? PhotoOptions() }
+    /// The link carries the lifetime of a visible iOS sheet, including interactive dismissal.
+    public var onPhotoSheet: ((PhotoSheetEvent) -> Void)?
+    /// A confirmed local selection. Names only have meaning on the host that produced them.
+    public var onPhotoSelection: ((UUID, [String]) -> Void)?
+    private var lastPhotoSheet: (request: UUID, node: NodeID)?
+    public func acceptsPhotoSelection(_ request: UUID) -> Bool { lastPhotoSheet?.request == request }
+
+    public func forgetPhotoSelection() { lastPhotoSheet = nil }
+
+    /// A remote result may arrive after the mirrored dismissal finished its local request.
+    public func receivePhotoSelection(_ request: UUID, names: [String]) {
+        guard let sheet = lastPhotoSheet, sheet.request == request, !names.isEmpty else { return }
+        lastPhotoSheet = nil
+        publishPickedPhotos(names, node: sheet.node)
+    }
+
+    public var dismissPhotoSheet: ((UUID) -> Void)?
+    public private(set) var applyingPhotoSheet = false
+    public private(set) var visiblePhotoSheet: UUID?
+    public private(set) var mirroredPhotoSheet: UUID?
+
+    public func photoSheetDidPresent(_ request: UUID, dark: Bool) {
+        guard let node = photoRequests.first(where: { $0.value == request })?.key else { return }
+        lastPhotoSheet = (request, node)
+        visiblePhotoSheet = request
+        if applyingPhotoSheet { mirroredPhotoSheet = request }
+        else { onPhotoSheet?(.present(request: request, node: node, multiple: optionsForPhotoRequest(request).multiple, dark: dark)) }
+    }
+
+    public func photoSheetDidDismiss(_ request: UUID) {
+        guard visiblePhotoSheet == request else { return }
+        visiblePhotoSheet = nil
+        mirroredPhotoSheet = nil
+        if !applyingPhotoSheet { onPhotoSheet?(.dismiss(request: request)) }
+    }
+
+    public func receivePhotoSheet(_ event: PhotoSheetEvent) {
+        applyingPhotoSheet = true
+        defer { applyingPhotoSheet = false }
+        switch event {
+        case let .present(request, node, multiple, dark):
+            guard visiblePhotoSheet == nil, photoRequests.isEmpty,
+                  let index = indexByID[node], case .photoLibrary = nodes[index].role,
+                  let previewPhotoSheet else { return }
+            let inputs = gatherInputs(for: nodes[index])
+            guard inputs[1].first?.textValue == "iOS Sheet" else { return }
+            let preview = inputs[4].first?.arrayValue.compactMap { value -> String? in
+                if case let .text(name) = value { return name }
+                return nil
+            } ?? []
+            photoRequests[node] = request
+            photoOptions[request] = PhotoOptions(multiple: multiple, previewImages: preview)
+            previewPhotoSheet(request, dark)
+        case let .dismiss(request):
+            guard visiblePhotoSheet == request else { return }
+            photoSheetDidDismiss(request)
+            dismissPhotoSheet?(request)
+        }
+    }
+
+    private var pickedPhotos: [NodeID: [String]] = [:]
+
+    public func finishPickingPhoto(_ request: UUID, name: String?) {
+        finishPickingPhotos(request, names: name.map { [$0] } ?? [])
+    }
+
+    public func finishPickingPhotos(_ request: UUID, names: [String]) {
+        guard let node = photoRequests.first(where: { $0.value == request })?.key else { return }
+        photoRequests[node] = nil
+        photoOptions[request] = nil
+        guard !names.isEmpty else { return }
+        if lastPhotoSheet?.request == request {
+            lastPhotoSheet = nil
+            onPhotoSelection?(request, names)
+        }
+        publishPickedPhotos(names, node: node)
+    }
+
+    private func publishPickedPhotos(_ names: [String], node: NodeID) {
+        pickedPhotos[node] = names
+        needsFrame = true
+        onWake?()
+    }
+
     /// Supplies a value from the player's hardware, such as "microphone.level".
     public func setDevice(_ key: String, _ value: Value) {
         guard device[key] != value else { return }
@@ -331,6 +428,7 @@ public final class Runtime {
         case navigateBack
         /// Outputs come from the player's hardware; the definition may also ask for effects.
         case device(PatchDefinition, keys: [String])
+        case photoLibrary
         case network
         case webSocket
         /// An AI patch: the host makes the call (`aiHandler`) and reports back.
@@ -738,6 +836,8 @@ public final class Runtime {
                 role = .rotation(layer)
             } else if node.kind == "hover", let layer = node.layerID {
                 role = .hover(layer)
+            } else if node.kind == "photoLibrary" {
+                role = .photoLibrary
             } else if node.kind == "networkRequest" {
                 role = .network
             } else if node.kind == StandardPatches.webSocket.kind {
@@ -866,6 +966,15 @@ public final class Runtime {
         }
         // A script that starts over is not waiting for what its old self asked.
         forgetScriptRequests { !kept.contains($0.node) }
+        if let lastPhotoSheet, !kept.contains(lastPhotoSheet.node) { self.lastPhotoSheet = nil }
+        photoRequests = photoRequests.filter { kept.contains($0.key) }
+        let activePhotoRequests = Set(photoRequests.values)
+        if let visiblePhotoSheet, !activePhotoRequests.contains(visiblePhotoSheet) {
+            photoSheetDidDismiss(visiblePhotoSheet)
+            dismissPhotoSheet?(visiblePhotoSheet)
+        }
+        photoOptions = photoOptions.filter { activePhotoRequests.contains($0.key) }
+        pickedPhotos = pickedPhotos.filter { kept.contains($0.key) }
         // Nor is an AI patch that was deleted or replaced: what it asked for is stopped (a
         // voice speaking, a microphone recording, a stream still coming), as the task it
         // is. A Network Request's answer, when it comes, is let go rather than kept for ever.
@@ -1420,6 +1529,26 @@ public final class Runtime {
                     }
                 }
                 outputs[index] = [row]
+            case .photoLibrary:
+                if inputs[0].contains(where: \.pulseValue), photoRequests[node.id] == nil {
+                    let request = UUID()
+                    photoRequests[node.id] = request
+                    photoOptions[request] = PhotoOptions(multiple: inputs[3].first?.boolValue ?? false,
+                        previewImages: inputs[4].first?.arrayValue.compactMap { value in
+                            if case let .text(name) = value { return name }
+                            return nil
+                        } ?? [])
+                    if inputs[1].first?.textValue == "iOS Sheet", let previewPhotoSheet {
+                        previewPhotoSheet(request, inputs[2].first?.boolValue ?? false)
+                    } else if let pickPhoto {
+                        pickPhoto(request)
+                    } else {
+                        finishPickingPhotos(request, names: [])
+                    }
+                }
+                if let names = pickedPhotos.removeValue(forKey: node.id), let first = names.first {
+                    outputs[index][0] = [.text(first), .pulse(true), .array(names.map(Value.text))]
+                }
             case .network:
                 let single = zip(inputs, node.ports.inputs).map { $0.first ?? $1.defaultValue }
                 if evaluateNetwork(at: index, inputs: single) { stillActive = true }

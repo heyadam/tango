@@ -78,6 +78,10 @@ public final class PlayerStore {
     /// list, after a longer wait.
     private var failures = 0
     private var greeted = false
+    private var mirrorsPhotoSheets = false
+    private var mirrorsPhotoSelections = false
+    private var selectionTask: Task<Void, Never>?
+    private var sendingSelection: UUID?
 
     public init(
         keys: any LinkKeyStore, deviceName: String, screen: CGSize, sendsRequests: Bool = true, advertisesDesign: Bool = true
@@ -186,9 +190,10 @@ public final class PlayerStore {
                 self.link = .connected(name)
                 connection.send(.hello(.init(
                     kinds: PrototypeHost.kinds, name: self.deviceName, width: self.screen.width, height: self.screen.height,
-                    features: self.advertisesDesign ? [LinkMessage.Feature.design] : nil
+                    features: [LinkMessage.Feature.photoSheet, LinkMessage.Feature.photoSelection] + (self.advertisesDesign ? [LinkMessage.Feature.design] : [])
                 )))
             case .closed:
+                self.endPhotoMirroring()
                 self.connection = nil
                 self.inbox = LinkInbox()
                 self.design.disconnected()
@@ -215,7 +220,19 @@ public final class PlayerStore {
         min(pow(2, Double(max(failures - 1, 0))), 15)
     }
 
+    private func endPhotoMirroring() {
+        selectionTask?.cancel()
+        sendingSelection = nil
+        live?.host.runtime.forgetPhotoSelection()
+        mirrorsPhotoSelections = false
+        mirrorsPhotoSheets = false
+        if let runtime = live?.host.runtime, let request = runtime.mirroredPhotoSheet {
+            runtime.receivePhotoSheet(.dismiss(request: request))
+        }
+    }
+
     private func drop() {
+        endPhotoMirroring()
         let old = connection
         connection = nil
         old?.close()
@@ -240,6 +257,8 @@ public final class PlayerStore {
                 notice = hello.kinds == PrototypeHost.kinds
                     ? nil : "tango on \(hello.name) is a different version from this app. Some things may not look right."
             }
+            mirrorsPhotoSelections = hello.offers(LinkMessage.Feature.photoSelection)
+            mirrorsPhotoSheets = hello.offers(LinkMessage.Feature.photoSheet)
             greeted = true
             failures = 0
             // Said again by the Mac when designing is turned on or off there.
@@ -276,6 +295,19 @@ public final class PlayerStore {
             if live?.id == prototype { live = nil }
         case let .recenterMotion(prototype):
             if live?.id == prototype { live?.host.onRecenterMotion?() }
+        case let .photoSelection(prototype, request):
+            guard mirrorsPhotoSelections, let live, live.id == prototype, live.host.runtime.acceptsPhotoSelection(request),
+                  sendingSelection != request, frame.payload.count <= LinkedPhotoSelection.maxBytes else { break }
+            selectionTask?.cancel()
+            selectionTask = Task {
+                do { try await live.host.receivePhotoSelection(request, payload: frame.payload) }
+                catch { if !Task.isCancelled { notice = "The selected photos could not be opened on this device." } }
+            }
+        case let .photoSheet(prototype, event):
+            if mirrorsPhotoSheets, let live, live.id == prototype {
+                if case .present = event { sendingSelection = nil; selectionTask?.cancel() }
+                live.host.runtime.receivePhotoSheet(event)
+            }
         case let .chat(chat):
             design.received(chat)
         case let .designAck(request, problem, prototype):
@@ -302,6 +334,24 @@ public final class PlayerStore {
                 package: package, sendsRequests: sendsRequests, startScreen: start, restartToken: update.restartToken
             )
             let prototype = update.prototype
+            host.runtime.onPhotoSheet = { [weak self, weak host] event in
+                guard let self, mirrorsPhotoSheets, live?.host === host else { return }
+                selectionTask?.cancel()
+                if case .dismiss = event { sendingSelection = event.request } else { sendingSelection = nil }
+                self.connection?.send(.photoSheet(prototype: prototype, event: event))
+            }
+            host.runtime.onPhotoSelection = { [weak self, weak host] request, names in
+                guard let self, let host, live?.host === host, mirrorsPhotoSelections, sendingSelection == request else { return }
+                selectionTask = Task {
+                    do {
+                        let payload = try await host.photoSelectionPayload(names)
+                        guard !Task.isCancelled, self.live?.host === host, self.sendingSelection == request else { return }
+                        self.connection?.send(LinkFrame(.photoSelection(prototype: prototype, request: request), payload: payload))
+                    } catch {
+                        if !Task.isCancelled { self.notice = "The selected photos could not be sent to the Mac." }
+                    }
+                }
+            }
             host.onMotion = { [weak self] angles in self?.sendMotion(prototype: prototype, angles) }
             host.onInput = { [weak self, weak host] event in
                 guard let host else { return }

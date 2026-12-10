@@ -67,6 +67,8 @@
 	<string>A prototype you are running uses your location.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>A prototype you are running reacts to how loud it is, or listens to what you say.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Tango shows your Mac photo library in the viewer so you can choose photos for a prototype.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
 	<string>A prototype you are running turns what you say into text, on this Mac.</string>
 	<key>SUEnableAutomaticChecks</key>

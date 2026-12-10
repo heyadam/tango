@@ -31,6 +31,9 @@ public enum LinkMessage: Codable, Equatable, Sendable {
     /// From the phone: a touch or a key on the Mac's prototype there, for the Mac's Viewer
     /// to play into its own copy, with its fingers shown.
     case input(Input)
+    case photoSheet(prototype: String, event: PhotoSheetEvent)
+    /// One complete, ordered batch of preview images in the payload.
+    case photoSelection(prototype: String, request: UUID)
     /// From the Mac: count the tilt of this prototype from how the phone is held now, as
     /// when it began (the person holds it another way).
     case recenterMotion(prototype: String)
@@ -51,6 +54,8 @@ public enum LinkMessage: Codable, Equatable, Sendable {
     public enum Feature {
         /// Designing from the phone: `design`, `designAck` and `chat`.
         public static let design = "design"
+        public static let photoSheet = "photoSheet"
+        public static let photoSelection = "photoSelection"
     }
 
     public struct Hello: Codable, Equatable, Sendable {
