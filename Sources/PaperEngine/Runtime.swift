@@ -220,11 +220,16 @@ public final class Runtime {
         defer { applyingPhotoSheet = false }
         switch event {
         case let .present(request, node, multiple, dark):
-            guard visiblePhotoSheet == nil, photoRequests.isEmpty,
-                  let index = indexByID[node], case .photoLibrary = nodes[index].role,
+            guard let index = indexByID[node], case .photoLibrary = nodes[index].role,
                   let previewPhotoSheet else { return }
             let inputs = gatherInputs(for: nodes[index])
             guard inputs[1].first?.textValue == "iOS Sheet" else { return }
+            // The coordinator accepted this presentation. If both devices opened at once,
+            // our local sheet will be dismissed; still route the winner's result to its patch.
+            guard visiblePhotoSheet == nil, photoRequests.isEmpty else {
+                lastPhotoSheet = (request, node)
+                return
+            }
             let preview = inputs[4].first?.arrayValue.compactMap { value -> String? in
                 if case let .text(name) = value { return name }
                 return nil

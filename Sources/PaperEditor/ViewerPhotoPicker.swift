@@ -222,7 +222,11 @@ struct ViewerPhotoPicker: View {
             }
             if selection.isEmpty { reviewingSelection = false }
         }
-        .onDisappear { saving?.cancel() }
+        .onAppear { source.sheetOpened() }
+        .onDisappear {
+            saving?.cancel()
+            source.sheetClosed()
+        }
         .overlay { if saving != nil { ProgressView("Loading selection…").padding().background(.regularMaterial, in: Capsule()) } }
         .alert("Couldn’t load the selected photos", isPresented: $failed) {
             Button("OK") {}

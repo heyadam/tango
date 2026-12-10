@@ -63,6 +63,21 @@ nonisolated struct MacPickerLibrary {
 
     typealias Publish = @MainActor @Sendable (Self) -> Void
 
+    /// Read each asset date once and keep only indices in the cached result. Both
+    /// materializing PhotoKit objects and sorting a large library can outlive the sheet.
+    static func newestFirst(count: Int, dateAt: (Int) -> Date) throws -> [Int] {
+        var dates: [Date] = []
+        dates.reserveCapacity(count)
+        for index in 0..<count {
+            try Task.checkCancellation()
+            dates.append(dateAt(index))
+        }
+        return try dates.indices.sorted { lhs, rhs in
+            try Task.checkCancellation()
+            return dates[lhs] > dates[rhs]
+        }
+    }
+
     @concurrent static func fetch(_ part: Part, publish: Publish) async -> Self {
         let options = PHFetchOptions()
         options.predicate = NSPredicate(format: "mediaType == %d", PHAssetMediaType.image.rawValue)
@@ -70,11 +85,11 @@ nonisolated struct MacPickerLibrary {
         // PhotoKit exposes addedDate on each asset, but not as a supported fetch sort key.
         // Sort lightweight indices off the main actor and keep thumbnail loading lazy.
         func recentFirst(_ assets: PHFetchResult<PHAsset>) -> Photos {
-            let dates = (0..<assets.count).map { index in
+            let indices = try? newestFirst(count: assets.count) { index in
                 let asset = assets.object(at: index)
                 return asset.addedDate ?? asset.creationDate ?? .distantPast
             }
-            return .recentlySaved(assets, indices: dates.indices.sorted { dates[$0] > dates[$1] })
+            return .recentlySaved(assets, indices: indices ?? [])
         }
         func collections(_ type: PHAssetCollectionType, _ subtype: PHAssetCollectionSubtype) -> [PHAssetCollection] {
             let result = PHAssetCollection.fetchAssetCollections(with: type, subtype: subtype, options: nil)
@@ -164,6 +179,7 @@ nonisolated struct MacPickerLibrary {
     private let systemLibrary: (() -> PHPhotoLibrary)?
     @ObservationIgnored private var loads: [MacPickerLibrary.Part: Task<Void, Never>] = [:]
     @ObservationIgnored private var observing = false
+    @ObservationIgnored private var openSheets = 0
     private var status: PHAuthorizationStatus?
     private(set) var revision = 0
     private(set) var collectionsComplete = false
@@ -174,6 +190,24 @@ nonisolated struct MacPickerLibrary {
     init(fetch: @escaping (MacPickerLibrary.Part, MacPickerLibrary.Publish) async -> MacPickerLibrary, systemLibrary: (() -> PHPhotoLibrary)? = nil) {
         self.fetch = fetch
         self.systemLibrary = systemLibrary
+    }
+
+    func sheetOpened() { openSheets += 1 }
+
+    func sheetClosed() {
+        openSheets -= 1
+        if openSheets == 0 && !loads.isEmpty {
+            cancelLoads()
+            revision += 1
+        }
+    }
+
+    private func cancelLoads() {
+        for (part, task) in loads {
+            task.cancel()
+            snapshots[part] = nil // A partially published collection list is not a complete cache entry.
+        }
+        loads.removeAll()
     }
 
     func checkPermission() {
@@ -193,6 +227,7 @@ nonisolated struct MacPickerLibrary {
             guard status == .authorized || status == .limited else { return }
             if !observing { systemLibrary().register(self); observing = true }
         }
+        guard !Task.isCancelled else { return }
         if collections {
             async let pinned: Void = load(.pinned)
             await load(.collections)
@@ -200,7 +235,7 @@ nonisolated struct MacPickerLibrary {
         } else if snapshots[.photos] == nil {
             let version = revision
             await load(.firstPage)
-            guard revision == version else { return }
+            guard revision == version, !Task.isCancelled else { return }
             async let pinned: Void = load(.pinned)
             await load(.photos)
             await pinned
@@ -220,12 +255,13 @@ nonisolated struct MacPickerLibrary {
     }
 
     private func load(_ part: MacPickerLibrary.Part) async {
+        guard !Task.isCancelled else { return }
         if let task = loads[part] { await task.value; return }
         if snapshots[part] != nil { return }
         let version = revision
         let task = Task {
             let result = await fetch(part) { [weak self] partial in
-                guard let self, revision == version else { return }
+                guard let self, revision == version, !Task.isCancelled else { return }
                 snapshots[part] = partial
             }
             guard !Task.isCancelled else { return }
@@ -242,8 +278,7 @@ nonisolated struct MacPickerLibrary {
     }
 
     func invalidate() {
-        for task in loads.values { task.cancel() }
-        loads.removeAll()
+        cancelLoads()
         snapshots.removeAll()
         collectionsComplete = false
         thumbnails = MacPickerThumbnails()

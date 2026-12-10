@@ -143,6 +143,52 @@ import PaperRender
         #expect(calls.count == 7 && Set(calls.suffix(3)) == [.firstPage, .pinned, .photos])
     }
 
+    @Test func dateIndexStopsReadingAssetsWhenCancelled() async throws {
+        let order = try MacPickerLibrary.newestFirst(count: 3) { Date(timeIntervalSince1970: [2, 4, 1][$0]) }
+        #expect(order == [1, 0, 2])
+        let reads = await Task {
+            var count = 0
+            do {
+                _ = try MacPickerLibrary.newestFirst(count: 1_000) { index in
+                    count += 1
+                    if index == 3 { withUnsafeCurrentTask { $0?.cancel() } }
+                    return .distantPast
+                }
+                Issue.record("A cancelled date index finished")
+            } catch { #expect(error is CancellationError) }
+            return count
+        }.value
+        #expect(reads == 4)
+    }
+
+    @Test func lastSheetClosingOrLibraryChangingCancelsPendingIndex() async {
+        for invalidate in [false, true] {
+            let started = AsyncStream<Void>.makeStream()
+            let pending = AsyncStream<Void>.makeStream()
+            let source = MacPickerSource { part, publish in
+                let snapshot = MacPickerLibrary(photos: .pictures([]))
+                if part == .photos {
+                    started.continuation.yield(())
+                    for await _ in pending.stream { break }
+                    #expect(Task.isCancelled)
+                    publish(snapshot)
+                }
+                return snapshot
+            }
+            source.sheetOpened()
+            source.sheetOpened()
+            let opening = Task { await source.open(collections: false) }
+            for await _ in started.stream { break }
+            source.sheetClosed()
+            #expect(source.revision == 0 && source.snapshots[.firstPage] != nil)
+            if invalidate { source.invalidate() }
+            source.sheetClosed()
+            await opening.value
+            #expect(source.snapshots[.photos] == nil)
+            #expect((source.snapshots[.firstPage] == nil) == invalidate)
+        }
+    }
+
     @Test func recentlySavedReusesTheKnownNewestPhotoOnlyWhenItBelongsToTheAlbum() async {
         let photo = PreviewPhoto(title: "New", album: "Photos", source: .reference("new", { _ in nil }))
         let recent = MacPickerLibrary.Album(id: "recent", name: "Recently Saved", pictures: [photo])

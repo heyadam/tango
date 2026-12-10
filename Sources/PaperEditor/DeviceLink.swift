@@ -213,12 +213,10 @@ public final class DeviceLink {
         case .present:
             if let activeSheet {
                 guard event.request != activeSheet.open.request else { return }
-                // Simultaneous, independent opens have different tokens. Cancel both
-                // presentations so neither device keeps a sheet its peer cannot dismiss.
+                // Keep the first presentation and reject the competing request at its source.
                 let cancelled = PhotoSheetEvent.dismiss(request: event.request)
                 if let phone { peers[phone]?.connection.send(.photoSheet(prototype: prototype, event: cancelled)) }
                 else { sheetHandlers[prototype]?(cancelled) }
-                endPhotoSheet()
                 return
             }
             clearSelectionRoute()
@@ -256,7 +254,7 @@ public final class DeviceLink {
         }
     }
 
-    private func deliverPhotoSelection(_ request: UUID, payload: Data, prototype: String, from phone: Int?) {
+    func deliverPhotoSelection(_ request: UUID, payload: Data, prototype: String, from phone: Int?) {
         guard let route = selectionRoute, route.request == request, route.prototype == prototype, source?.prototype == prototype,
               route.sender == phone, !payload.isEmpty, payload.count <= LinkedPhotoSelection.maxBytes else { return }
         if let phone, !selectionPeers.contains(phone) { return }
@@ -400,7 +398,9 @@ public final class DeviceLink {
         // Anything can open a connection; only one with the key gets past the handshake.
         // So they are few, and one that has not said hello in time is dropped.
         guard peers.count < Self.mostPeers else { return connection.close() }
-        connection.largestPayload = max(DesignRequest.largestPicture, LinkedPhotoSelection.maxBytes)
+        // Bound incoming frames before hello. Only a paired photo-capable player
+        // needs room for an entire confirmed selection.
+        connection.largestPayload = DesignRequest.largestPicture
         let id = nextPeer
         nextPeer += 1
         peers[id] = (connection, LinkOutbox())
@@ -433,12 +433,15 @@ public final class DeviceLink {
         switch frame.message {
         case let .hello(hello):
             guard hello.link == LinkMessage.version else { return peer.connection.close() }
+            let receivesSelections = hello.offers(LinkMessage.Feature.photoSelection)
+            peer.connection.largestPayload = receivesSelections
+                ? max(DesignRequest.largestPicture, LinkedPhotoSelection.maxBytes) : DesignRequest.largestPicture
             phones.removeAll { $0.id == id }
             phones.append(Phone(
                 id: id, name: hello.name,
                 notice: hello.kinds == PrototypeHost.kinds ? nil : "Its app is a different version from this tango.",
                 designs: hello.offers(LinkMessage.Feature.design), mirrorsPhotoSheets: hello.offers(LinkMessage.Feature.photoSheet),
-                mirrorsPhotoSelections: hello.offers(LinkMessage.Feature.photoSelection)
+                mirrorsPhotoSelections: receivesSelections
             ))
             sendChat(to: id)
             // It gets the prototype as it is now.
