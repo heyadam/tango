@@ -608,6 +608,7 @@ final class ViewerDeckCell: NSView {
         layer?.masksToBounds = false
         screenMount.addSubview(viewer)
         addSubview(screenMount)
+        viewer.onPhotoSheetChanged = { [weak self] in self?.syncPhoneFrame() }
     }
 
     @available(*, unavailable)
@@ -758,6 +759,8 @@ final class ViewerDeckCell: NSView {
         guard frameKind == .iPhone18Pro, currentStageRect.contains(local) else {
             return super.hitTest(point)
         }
+        // The sheet contains AppKit/SwiftUI controls with their own click and scroll tracking.
+        if viewer.hasPhotoSheet { return super.hitTest(point) }
         // In 3D mode a drag turns the phone, unless a view is being picked for the assistant.
         if isTiltMode, !viewer.isPickingView() { return self }
         if let projection = currentProjection, projection.isFrontFacing {
@@ -1009,7 +1012,10 @@ final class ViewerDeckCell: NSView {
         let stageRect = currentStageRect
         guard frameKind == .iPhone18Pro, stageRect.width >= 2, stageRect.height >= 2 else { return }
         ensurePhoneFrameViews()
-        let projection = PhoneFrameProjection(stageSize: stageRect.size, orientation: orientation)
+        // AppKit tracks the sheet in window coordinates. Display it straight on for its
+        // lifetime, then resume the current orbit or live device tilt.
+        let drawnOrientation: DeviceOrientation3D = viewer.hasPhotoSheet ? .identity : orientation
+        let projection = PhoneFrameProjection(stageSize: stageRect.size, orientation: drawnOrientation)
         currentProjection = projection
 
         // The screen straight on: the same whatever the angle.
@@ -1048,7 +1054,7 @@ final class ViewerDeckCell: NSView {
         phoneSurface?.draw(
             size: stageRect.size,
             scale: backing,
-            orientation: orientation,
+            orientation: drawnOrientation,
             finish: currentFinish,
             showsDynamicIsland: showsDynamicIsland
         )

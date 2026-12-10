@@ -111,27 +111,69 @@ struct PlayerRoot: View {
                 Section {
                     LinkRow(store: store) { pairs = true }
                     if let live = store.live {
-                        Button("Play “\(live.name)”", systemImage: "play.fill") { play(live) }
-                    }
-                    if store.design.availability == .ready {
-                        if let live = store.live {
-                            Button("Design “\(live.name)”", systemImage: "wand.and.stars") {
+                        LivePrototypeCard(
+                            live: live,
+                            picture: library.pictures[live.id],
+                            canDesign: store.design.availability == .ready,
+                            chat: store.design.chat(for: live.id),
+                            onPlay: { play(live) },
+                            onDesign: {
                                 play(live)
                                 designs = true
                             }
-                        }
+                        )
+                        .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
+                    }
+                    if store.design.availability == .ready {
                         if store.design.isStartingNew {
-                            Label { Text("Starting a prototype on your Mac…") } icon: { ProgressView() }
+                            HStack(spacing: 12) {
+                                ProgressView()
+                                    .frame(width: 32, height: 32)
+                                Text("Starting a prototype on your Mac…")
+                                    .font(.subheadline)
+                                    .foregroundStyle(.secondary)
+                            }
                         } else {
-                            Button("New Prototype from a Prompt…", systemImage: "plus.bubble") { startsNew = true }
+                            Button {
+                                startsNew = true
+                            } label: {
+                                HStack(spacing: 12) {
+                                    Image(systemName: "plus.bubble")
+                                        .font(.subheadline.weight(.semibold))
+                                        .foregroundStyle(.tint)
+                                        .frame(width: 32, height: 32)
+                                        .background(.tint.opacity(0.14), in: .rect(cornerRadius: 8, style: .continuous))
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text("New Prototype from a Prompt…")
+                                            .font(.body.weight(.medium))
+                                            .foregroundStyle(Color.primary)
+                                        Text("Build something new on your Mac")
+                                            .font(.caption)
+                                            .foregroundStyle(Color.secondary)
+                                    }
+                                    Spacer(minLength: 4)
+                                    Image(systemName: "chevron.right")
+                                        .font(.caption.weight(.semibold))
+                                        .foregroundStyle(Color(.tertiaryLabel))
+                                }
+                            }
+                        }
+                    }
+                    if let notice = store.notice {
+                        HomeProblemRow(text: notice, dismiss: nil)
+                    }
+                    if let problem = library.problem {
+                        HomeProblemRow(text: problem, dismiss: nil)
+                    }
+                    if let problem = store.design.problem {
+                        HomeProblemRow(text: problem) {
+                            store.design.clearProblem()
                         }
                     }
                 } header: {
                     Text("Your Mac")
                 } footer: {
-                    // Both: a notice from the link does not hide that a prototype could not be kept or read.
-                    let notes = [store.notice, library.problem, store.design.problem].compactMap { $0 } + [PlayingScreen.howToClose]
-                    Text(notes.joined(separator: "\n\n"))
+                    Text(PlayingScreen.howToClose)
                 }
                 if !library.entries.isEmpty {
                     Section("On This iPhone") {
@@ -139,7 +181,15 @@ struct PlayerRoot: View {
                             Button {
                                 play(entry)
                             } label: {
-                                LibraryRow(entry: entry, picture: library.pictures[entry.id])
+                                LibraryRow(
+                                    entry: entry,
+                                    picture: library.pictures[entry.id],
+                                    isLive: store.live?.id == entry.id
+                                )
+                            }
+                            .contextMenu {
+                                Button("Play", systemImage: "play.fill") { play(entry) }
+                                Button("Delete", systemImage: "trash", role: .destructive) { library.delete(entry) }
                             }
                         }
                         .onDelete { offsets in
@@ -153,10 +203,7 @@ struct PlayerRoot: View {
                             Button {
                                 play(item)
                             } label: {
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(item.title).foregroundStyle(Color.primary)
-                                    Text(item.summary).font(.footnote).foregroundStyle(Color.secondary).lineLimit(2)
-                                }
+                                GalleryRow(item: item)
                             }
                         }
                     }
@@ -179,6 +226,7 @@ struct PlayerRoot: View {
         .sheet(isPresented: $startsNew, onDismiss: sheetGone) {
             NewPrototypeSheet(design: store.design)
                 .presentationDetents([.medium, .large])
+                .presentationDragIndicator(.visible)
                 .onAppear { sheetUp = true }
         }
         .fullScreenCover(item: Binding(get: { playing }, set: { show($0) })) { playing in
@@ -264,12 +312,16 @@ struct PlayerRoot: View {
 
     /// Designing with no finger, for the simulator, where `simctl` can send no touch:
     /// `-design "<prompt>"` asks the Mac for a new prototype, `-designsend "<text>"` sends
-    /// the live prototype's chat a message, and `-designopen 1` only opens that chat.
-    /// `-designpicture test` attaches a picture drawn here to whichever is sent.
+    /// the live prototype's chat a message, `-designopen 1` only opens that chat,
+    /// `-designhome 1` returns to the home list after connecting, and `-designnew 1` opens
+    /// the New Prototype sheet. `-designpicture test` attaches a picture drawn here.
     private func designIfAsked() async {
         let defaults = UserDefaults.standard
         let prompt = defaults.string(forKey: "design"), message = defaults.string(forKey: "designsend")
-        guard prompt != nil || message != nil || defaults.bool(forKey: "designopen") else { return }
+        let openChat = defaults.bool(forKey: "designopen")
+        let openHome = defaults.bool(forKey: "designhome")
+        let openNew = defaults.bool(forKey: "designnew")
+        guard prompt != nil || message != nil || openChat || openHome || openNew else { return }
         let photo = defaults.string(forKey: "designpicture") == "test" ? DesignTestCard.make() : nil
         func wait(until done: () -> Bool) async -> Bool {
             for _ in 0..<600 where !done() { try? await Task.sleep(for: .milliseconds(100)) }
@@ -278,6 +330,16 @@ struct PlayerRoot: View {
         guard await wait(until: { store.design.availability == .ready }) else { return }
         if let prompt {
             store.design.newPrototype(prompt, picture: photo)
+            return
+        }
+        if openHome || openNew {
+            _ = await wait(until: { store.live != nil })
+            try? await Task.sleep(for: .milliseconds(250))
+            show(nil)
+            if openNew {
+                try? await Task.sleep(for: .milliseconds(350))
+                startsNew = true
+            }
             return
         }
         guard await wait(until: { store.live != nil && playing?.source == .live }), let live = store.live else { return }
@@ -335,54 +397,359 @@ final class BackgroundTask {
     }
 }
 
+/// Hero card for the prototype currently live from the Mac: framed preview thumbnail,
+/// live status, and instant side-by-side Play and Design with AI actions.
+private struct LivePrototypeCard: View {
+    let live: PlayerStore.Live
+    let picture: CGImage?
+    let canDesign: Bool
+    let chat: DesignChat?
+    let onPlay: () -> Void
+    let onDesign: () -> Void
+
+    private var statusText: String {
+        if chat?.question != nil { return "Question waiting for your answer" }
+        if chat?.isWorking == true {
+            return chat?.status.isEmpty == false ? chat!.status : "Assistant is working…"
+        }
+        return canDesign ? "Synced live · Ready to design" : "Synced live with your Mac"
+    }
+
+    var body: some View {
+        HStack(alignment: .center, spacing: 14) {
+            Button(action: onPlay) {
+                Group {
+                    if let picture {
+                        Image(decorative: picture, scale: 1)
+                            .resizable()
+                            .scaledToFill()
+                    } else {
+                        ZStack {
+                            Color(.tertiarySystemFill)
+                            Image(systemName: "iphone")
+                                .font(.title3)
+                                .foregroundStyle(.tertiary)
+                        }
+                    }
+                }
+                .frame(width: 54, height: 112)
+                .background(Color(.tertiarySystemFill))
+                .clipShape(.rect(cornerRadius: 11, style: .continuous))
+                .overlay {
+                    RoundedRectangle(cornerRadius: 11, style: .continuous)
+                        .strokeBorder(Color.primary.opacity(0.12), lineWidth: 0.75)
+                }
+                .shadow(color: .black.opacity(0.08), radius: 4, y: 2)
+            }
+            .buttonStyle(.borderless)
+            .accessibilityLabel("Play \(live.name)")
+
+            VStack(alignment: .leading, spacing: 10) {
+                VStack(alignment: .leading, spacing: 3) {
+                    HStack(spacing: 6) {
+                        Circle()
+                            .fill(.green)
+                            .frame(width: 7, height: 7)
+                        Text("LIVE ON MAC")
+                            .font(.caption2.weight(.bold))
+                            .foregroundStyle(.green)
+                            .tracking(0.4)
+                    }
+                    Text(live.name)
+                        .font(.headline)
+                        .foregroundStyle(Color.primary)
+                        .lineLimit(1)
+                    HStack(spacing: 5) {
+                        if chat?.isWorking == true, chat?.question == nil {
+                            ProgressView().controlSize(.mini)
+                        }
+                        Text(statusText)
+                            .font(.caption)
+                            .foregroundStyle(chat?.question != nil ? AnyShapeStyle(.tint) : AnyShapeStyle(Color.secondary))
+                            .lineLimit(1)
+                    }
+                }
+
+                HStack(spacing: 8) {
+                    Button(action: onPlay) {
+                        Label("Play", systemImage: "play.fill")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(canDesign ? Color.primary : Color.white)
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 8)
+                            .frame(maxWidth: canDesign ? nil : .infinity)
+                            .background(
+                                canDesign ? AnyShapeStyle(Color(.tertiarySystemFill)) : AnyShapeStyle(.tint),
+                                in: .capsule
+                            )
+                    }
+                    .buttonStyle(.borderless)
+
+                    if canDesign {
+                        Button(action: onDesign) {
+                            Label(
+                                chat?.question != nil ? "Answer" : "Design",
+                                systemImage: chat?.question != nil ? "questionmark.bubble.fill" : "sparkles"
+                            )
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 8)
+                            .frame(maxWidth: .infinity)
+                            .background(.tint, in: .capsule)
+                        }
+                        .buttonStyle(.borderless)
+                    }
+                }
+            }
+        }
+        .padding(.vertical, 4)
+    }
+}
+
 struct LibraryRow: View {
     let entry: PlayerLibrary.Entry
     /// Decoded once by the library, never read from disk here.
     let picture: CGImage?
+    var isLive = false
 
     var body: some View {
         HStack(spacing: 12) {
             Group {
                 if let picture {
-                    Image(decorative: picture, scale: 1).resizable().scaledToFill()
+                    Image(decorative: picture, scale: 1)
+                        .resizable()
+                        .scaledToFill()
                 } else {
-                    Color(.secondarySystemFill)
+                    ZStack {
+                        Color(.tertiarySystemFill)
+                        Image(systemName: "iphone")
+                            .font(.caption)
+                            .foregroundStyle(.tertiary)
+                    }
                 }
             }
-            .frame(width: 44, height: 96)
-            .clipShape(.rect(cornerRadius: 8))
-            VStack(alignment: .leading, spacing: 2) {
-                Text(entry.name).foregroundStyle(Color.primary)
-                Text(entry.saved, format: .relative(presentation: .named)).font(.footnote).foregroundStyle(Color.secondary)
+            .frame(width: 44, height: 94)
+            .background(Color(.tertiarySystemFill))
+            .clipShape(.rect(cornerRadius: 9, style: .continuous))
+            .overlay {
+                RoundedRectangle(cornerRadius: 9, style: .continuous)
+                    .strokeBorder(Color.primary.opacity(0.1), lineWidth: 0.75)
             }
+            .shadow(color: .black.opacity(0.06), radius: 3, y: 1)
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(spacing: 6) {
+                    Text(entry.name)
+                        .font(.body.weight(.medium))
+                        .foregroundStyle(Color.primary)
+                        .lineLimit(1)
+                    if isLive {
+                        Text("Live")
+                            .font(.caption2.weight(.semibold))
+                            .foregroundStyle(.green)
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 2)
+                            .background(Color.green.opacity(0.14), in: .capsule)
+                    }
+                }
+                Text(entry.saved, format: .relative(presentation: .named))
+                    .font(.footnote)
+                    .foregroundStyle(Color.secondary)
+            }
+            Spacer(minLength: 4)
+            Image(systemName: "chevron.right")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(Color(.tertiaryLabel))
         }
+        .padding(.vertical, 2)
     }
 }
 
-/// Where the link to the Mac stands, and the way to pair.
+/// Inline warning row in the Home list for link, library, or assistant notices.
+private struct HomeProblemRow: View {
+    let text: String
+    let dismiss: (() -> Void)?
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 10) {
+            Image(systemName: "exclamationmark.triangle.fill")
+                .font(.subheadline)
+                .foregroundStyle(.orange)
+                .padding(.top, 1)
+            Text(text)
+                .font(.footnote)
+                .foregroundStyle(Color.primary)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 4)
+            if let dismiss {
+                Button("Dismiss", systemImage: "xmark", action: dismiss)
+                    .labelStyle(.iconOnly)
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(Color.secondary)
+                    .buttonStyle(.plain)
+            }
+        }
+        .padding(.vertical, 2)
+    }
+}
+
+/// A bundled gallery example row with a curated semantic SF Symbol badge.
+private struct GalleryRow: View {
+    let item: GalleryItem
+
+    private var accent: Color {
+        switch DesignModeHelpers.galleryTone(for: item.id) {
+        case .indigo: .indigo
+        case .purple: .purple
+        case .pink: .pink
+        case .orange: .orange
+        case .cyan: .cyan
+        case .blue: .blue
+        case .teal: .teal
+        case .green: .green
+        }
+    }
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Image(systemName: DesignModeHelpers.gallerySymbol(for: item.id))
+                .font(.system(size: 16, weight: .medium))
+                .foregroundStyle(accent)
+                .frame(width: 36, height: 36)
+                .background(accent.opacity(0.14), in: .rect(cornerRadius: 9, style: .continuous))
+            VStack(alignment: .leading, spacing: 2) {
+                Text(item.title)
+                    .font(.body.weight(.medium))
+                    .foregroundStyle(Color.primary)
+                Text(item.summary)
+                    .font(.footnote)
+                    .foregroundStyle(Color.secondary)
+                    .lineLimit(2)
+            }
+            Spacer(minLength: 4)
+            Image(systemName: "chevron.right")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(Color(.tertiaryLabel))
+        }
+        .padding(.vertical, 2)
+    }
+}
+
+/// Where the link to the Mac stands, and the way to pair or manage the pairing.
 struct LinkRow: View {
     let store: PlayerStore
     let pair: () -> Void
+    @State private var confirmsForget = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        switch store.link {
-        case .unpaired:
-            Button("Pair with a Mac", systemImage: "qrcode.viewfinder", action: pair)
-        case .searching:
-            Label("Looking for your Mac…", systemImage: "wifi")
-            Text("Turn on Play on iPhone in tango on the Mac, from the toolbar.").font(.footnote).foregroundStyle(.secondary)
-            Button("Scan Another Code", systemImage: "qrcode.viewfinder", action: pair)
-        case let .connecting(name):
-            Label("Connecting to \(name)…", systemImage: "wifi")
-        case let .connected(name):
-            Label("Connected to \(name)", systemImage: "checkmark.circle.fill")
-            Text("The prototype in tango's front window plays here.").font(.footnote).foregroundStyle(.secondary)
-            Button("Forget This Mac", role: .destructive) { store.unpair() }
+        Group {
+            switch store.link {
+            case .unpaired:
+                Button(action: pair) {
+                    HStack(spacing: 12) {
+                        Image(systemName: "qrcode.viewfinder")
+                            .font(.system(size: 18, weight: .medium))
+                            .foregroundStyle(.white)
+                            .frame(width: 36, height: 36)
+                            .background(.tint, in: .rect(cornerRadius: 9, style: .continuous))
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Pair with a Mac")
+                                .font(.body.weight(.semibold))
+                                .foregroundStyle(Color.primary)
+                            Text("Mirror prototypes and design with AI live.")
+                                .font(.caption)
+                                .foregroundStyle(Color.secondary)
+                        }
+                        Spacer(minLength: 4)
+                        Image(systemName: "chevron.right")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(Color(.tertiaryLabel))
+                    }
+                    .padding(.vertical, 2)
+                }
+            case .searching:
+                statusRow(
+                    title: "Looking for your Mac…",
+                    subtitle: "Turn on Play on iPhone in tango’s toolbar on your Mac.",
+                    icon: {
+                        Image(systemName: "wifi")
+                            .font(.system(size: 16, weight: .medium))
+                            .foregroundStyle(.tint)
+                            .symbolEffect(.variableColor.iterative, isActive: !reduceMotion)
+                            .frame(width: 32, height: 32)
+                            .background(.tint.opacity(0.14), in: .rect(cornerRadius: 8, style: .continuous))
+                    }
+                )
+            case let .connecting(name):
+                statusRow(
+                    title: "Connecting to \(name)…",
+                    subtitle: "Establishing encrypted link",
+                    icon: {
+                        ProgressView()
+                            .frame(width: 32, height: 32)
+                            .background(Color(.tertiarySystemFill), in: .rect(cornerRadius: 8, style: .continuous))
+                    }
+                )
+            case let .connected(name):
+                statusRow(
+                    title: "Connected to \(name)",
+                    subtitle: store.design.availability == .ready
+                        ? "Live mirroring and AI design ready"
+                        : "Turn on Design from iPhone on your Mac to use AI here.",
+                    icon: {
+                        Image(systemName: "checkmark.circle.fill")
+                            .font(.system(size: 17, weight: .semibold))
+                            .foregroundStyle(.green)
+                            .frame(width: 32, height: 32)
+                            .background(Color.green.opacity(0.14), in: .rect(cornerRadius: 8, style: .continuous))
+                    }
+                )
+            }
         }
+        .confirmationDialog("Forget This Mac?", isPresented: $confirmsForget, titleVisibility: .visible) {
+            Button("Forget This Mac", role: .destructive) { store.unpair() }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("You will need to scan the QR code in tango on your Mac to pair again.")
+        }
+    }
+
+    private func statusRow<Icon: View>(title: String, subtitle: String, @ViewBuilder icon: () -> Icon) -> some View {
+        HStack(spacing: 12) {
+            icon()
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                    .font(.body.weight(.medium))
+                    .foregroundStyle(.primary)
+                Text(subtitle)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 4)
+            Menu {
+                Button("Scan Another Code", systemImage: "qrcode.viewfinder", action: pair)
+                Divider()
+                Button("Forget This Mac", systemImage: "trash", role: .destructive) {
+                    confirmsForget = true
+                }
+            } label: {
+                Image(systemName: "ellipsis.circle")
+                    .font(.title3)
+                    .foregroundStyle(.secondary)
+                    .frame(width: 30, height: 30)
+                    .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Mac Connection Options")
+        }
+        .padding(.vertical, 2)
     }
 }
 
-/// Scans the code a Mac shows. Where there is no camera to scan with, its text can be pasted.
+/// Scans the code a Mac shows. Where there is no camera to scan with, or when the person
+/// prefers pasting, its text can be pasted directly.
 struct PairingSheet: View {
     let paired: (LinkKey) -> Void
     @State private var text = ""
@@ -390,25 +757,38 @@ struct PairingSheet: View {
     @State private var camera: Bool?
     /// Why the scanner stopped, when it did: the code's text can be pasted instead.
     @State private var scanProblem: String?
+    /// Manual paste escape hatch even when the camera is available.
+    @State private var manualEntry = false
     /// A code was taken: one seen again before the sheet closes is not paired twice.
     @State private var pairedOnce = false
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
 
+    private var showsScanner: Bool { camera == true && scanProblem == nil && !manualEntry }
+
     var body: some View {
         NavigationStack {
             Group {
-                if camera == true, scanProblem == nil {
+                if showsScanner {
                     CodeScanner(found: { found in
                         guard !pairedOnce, let key = LinkKey(text: found) else { return }
                         pairedOnce = true
+                        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
                         paired(key)
                     }, failed: { scanProblem = $0 })
                     .ignoresSafeArea(edges: .bottom)
+                    .overlay {
+                        ScannerVignette()
+                            .allowsHitTesting(false)
+                    }
                     .overlay(alignment: .bottom) {
-                        Text("In tango on the Mac, click the iPhone button in the toolbar and point the camera at the code.")
-                            .font(.callout).multilineTextAlignment(.center).padding()
-                            .background(.regularMaterial, in: .rect(cornerRadius: 16)).padding()
+                        Text("In tango on your Mac, click the iPhone button in the toolbar and point the camera at the QR code.")
+                            .font(.callout)
+                            .multilineTextAlignment(.center)
+                            .padding(.horizontal, 18)
+                            .padding(.vertical, 14)
+                            .glassEffect(.regular, in: .rect(cornerRadius: 18, style: .continuous))
+                            .padding()
                     }
                 } else if camera == nil {
                     ProgressView()
@@ -422,11 +802,20 @@ struct PairingSheet: View {
                             }
                         }
                         Section {
-                            TextField("tango-link:…", text: $text).textInputAutocapitalization(.never).autocorrectionDisabled()
+                            TextField("tango-link:…", text: $text)
+                                .textInputAutocapitalization(.never)
+                                .autocorrectionDisabled()
+                            Button("Paste from Clipboard", systemImage: "doc.on.clipboard") {
+                                if let pasted = UIPasteboard.general.string {
+                                    text = pasted.trimmingCharacters(in: .whitespacesAndNewlines)
+                                }
+                            }
                             Button("Pair") { if let key = LinkKey(text: text) { paired(key) } }
                                 .disabled(LinkKey(text: text) == nil)
                         } footer: {
-                            Text(scanProblem.map { "\($0) Paste the text of the code here." }
+                            Text(manualEntry
+                                ? "Paste the tango-link code from your Mac."
+                                : scanProblem.map { "\($0) Paste the text of the code here." }
                                 ?? "tango may not use the camera, so it cannot scan the code. Allow the camera in Settings, or paste the text of the code here.")
                         }
                     }
@@ -438,8 +827,46 @@ struct PairingSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                if camera == true, scanProblem == nil {
+                    ToolbarItem(placement: .primaryAction) {
+                        Button(manualEntry ? "Scan" : "Paste Code") {
+                            manualEntry.toggle()
+                        }
+                    }
+                }
             }
         }
+    }
+}
+
+/// Dimmed camera overlay with a rounded viewfinder cutout framing the QR scan area.
+private struct ScannerVignette: View {
+    private let windowSize: CGFloat = 236
+    private let cornerRadius: CGFloat = 26
+
+    var body: some View {
+        GeometryReader { proxy in
+            let rect = CGRect(
+                x: (proxy.size.width - windowSize) / 2,
+                y: (proxy.size.height - windowSize) / 2 - 24,
+                width: windowSize,
+                height: windowSize
+            )
+            ZStack {
+                Path { path in
+                    path.addRect(CGRect(origin: .zero, size: proxy.size))
+                    path.addRoundedRect(in: rect, cornerSize: CGSize(width: cornerRadius, height: cornerRadius), style: .continuous)
+                }
+                .fill(.black.opacity(0.42), style: FillStyle(eoFill: true))
+
+                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                    .strokeBorder(.white.opacity(0.85), lineWidth: 2.5)
+                    .frame(width: windowSize, height: windowSize)
+                    .position(x: rect.midX, y: rect.midY)
+                    .shadow(color: .black.opacity(0.35), radius: 10)
+            }
+        }
+        .ignoresSafeArea()
     }
 }
 
@@ -464,7 +891,14 @@ struct PlayingScreen: View {
     @State private var menuAfterChat = false
     /// Counted up when the chat goes, so the prototype takes the keys back from its field.
     @State private var keyClaim = 0
-    @State private var chatHeight = PresentationDetent.fraction(0.4)
+    @State private var chatHeight = UserDefaults.standard.bool(forKey: "designpeek")
+        ? DesignSheet.peekDetent : DesignSheet.splitDetent
+    /// Brief confirmation pill when an assistant turn finishes editing while the sheet is closed.
+    @State private var showsUpdatedToast = false
+    /// The undoable changes entry id before the current turn started, so non-editing turns
+    /// (plain answers, failures, stopped runs) never trigger "Prototype updated".
+    @State private var undoBeforeTurn: String?
+    @State private var toastTask: Task<Void, Never>?
     /// Whether the hint that says how to leave is showing.
     @State private var showsHint = false
     /// How many times the person has brought up the menu: after a few, they know the way out.
@@ -472,9 +906,22 @@ struct PlayingScreen: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     /// The way out, said where the hint is not: the list's footer.
+    #if targetEnvironment(simulator)
+    static let howToClose = "To close a prototype, shake: Device > Shake, or Control-Command-Z."
+    /// What brings up the menu, as the hint says it.
+    static let menuGesture = "Shake (⌃⌘Z)"
+    #else
     static let howToClose = "To close a prototype, hold three fingers on the screen."
+    static let menuGesture = "Hold three fingers"
+    #endif
     /// Uses of the gesture after which the hint is no longer shown.
     static let learnedAfter = 2
+
+    private var canDesign: Bool { design?.availability == .ready && prototype != nil }
+    private var liveChat: DesignChat? {
+        guard let design, let prototype else { return nil }
+        return design.chat(for: prototype)
+    }
 
     var body: some View {
         PlayerSurface(host: host, isActive: isActive, keyClaim: keyClaim) {
@@ -497,20 +944,92 @@ struct PlayingScreen: View {
                 if showsHint {
                     ZStack {
                         Color.black.opacity(0.3).ignoresSafeArea()
-                        MenuHint()
+                        MenuHint(canDesign: canDesign)
                             .transition(reduceMotion ? .opacity : .scale(scale: 0.92).combined(with: .opacity))
                     }
                     .allowsHitTesting(false)
                     .transition(.opacity)
                 }
             }
+            // When the design sheet is closed while the assistant is actively working or
+            // asking a question, a subtle floating glass pill lets the person jump back in.
+            // When an edit finishes while closed, a brief confirmation toast offers one-tap Undo.
+            .overlay(alignment: .bottom) {
+                if DesignModeHelpers.shouldShowActivePill(isSheetOpen: designs.wrappedValue, chat: liveChat),
+                   let liveChat {
+                    DesignActivePill(chat: liveChat) {
+                        openDesignSheet()
+                    }
+                    .padding(.bottom, 18)
+                    .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
+                } else if showsUpdatedToast, !designs.wrappedValue, let design, let prototype {
+                    DesignUpdatedPill(
+                        canUndo: liveChat?.undo != nil && liveChat?.isWorking == false,
+                        open: {
+                            dismissUpdatedToast()
+                            openDesignSheet()
+                        },
+                        undo: {
+                            dismissUpdatedToast()
+                            design.undo(prototype)
+                        }
+                    )
+                    .padding(.bottom, 18)
+                    .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
+                }
+            }
+            .animation(reduceMotion ? nil : .snappy(duration: 0.25), value: DesignModeHelpers.shouldShowActivePill(isSheetOpen: designs.wrappedValue, chat: liveChat))
+            .animation(reduceMotion ? nil : .snappy(duration: 0.25), value: showsUpdatedToast)
+            // Dismiss overlays immediately when the design sheet opens.
+            .onChange(of: designs.wrappedValue) { _, isOpen in
+                if isOpen {
+                    if showsHint { withAnimation(.smooth) { showsHint = false } }
+                    dismissUpdatedToast()
+                }
+            }
+            // Show a brief confirmation pill only when a completed turn produced a new
+            // undoable change while the person is playing full-screen with the sheet closed.
+            .onChange(of: liveChat?.isWorking, initial: true) { wasWorking, isWorking in
+                if isWorking == true, wasWorking != true {
+                    undoBeforeTurn = liveChat?.undo
+                    return
+                }
+                guard DesignModeHelpers.shouldShowUpdatedToast(
+                    wasWorking: wasWorking == true,
+                    isWorking: isWorking == true,
+                    isSheetOpen: designs.wrappedValue,
+                    hasQuestion: liveChat?.question != nil,
+                    previousUndo: undoBeforeTurn,
+                    currentUndo: liveChat?.undo
+                ) else { return }
+                undoBeforeTurn = liveChat?.undo
+                toastTask?.cancel()
+                showsUpdatedToast = true
+                toastTask = Task {
+                    try? await Task.sleep(for: .seconds(3.5))
+                    guard !Task.isCancelled else { return }
+                    showsUpdatedToast = false
+                }
+            }
+            .onChange(of: liveChat?.chat) { _, _ in
+                undoBeforeTurn = liveChat?.undo
+                dismissUpdatedToast()
+            }
+            .onDisappear { toastTask?.cancel() }
             // Each prototype that opens says it once, a moment after it appears, and the
-            // hint goes by itself: it never takes a touch from the prototype.
+            // hint goes by itself: it never takes a touch from the prototype. Never shown
+            // over an open design sheet or in `-example` captures.
             .task(id: ObjectIdentifier(host)) {
-                // Not in the pictures `player-shots.sh` takes with `-example`.
-                guard menuGestureUses < Self.learnedAfter, UserDefaults.standard.string(forKey: "example") == nil else { return }
+                let isExample = UserDefaults.standard.string(forKey: "example") != nil
+                guard DesignModeHelpers.shouldShowMenuHint(
+                    isDesignSheetOpen: designs.wrappedValue, showsMenu: showsMenu,
+                    menuGestureUses: menuGestureUses, learnedAfter: Self.learnedAfter, isExampleLaunch: isExample
+                ) else { return }
                 try? await Task.sleep(for: .seconds(0.8))
-                guard !Task.isCancelled, !showsMenu else { return }
+                guard !Task.isCancelled, DesignModeHelpers.shouldShowMenuHint(
+                    isDesignSheetOpen: designs.wrappedValue, showsMenu: showsMenu,
+                    menuGestureUses: menuGestureUses, learnedAfter: Self.learnedAfter, isExampleLaunch: isExample
+                ) else { return }
                 withAnimation(.smooth) { showsHint = true }
                 try? await Task.sleep(for: .seconds(3))
                 withAnimation(.smooth) { showsHint = false }
@@ -520,39 +1039,66 @@ struct PlayingScreen: View {
             // The prototype's own swipe from an edge comes before the system's.
             .defersSystemGestures(on: .all)
             .confirmationDialog(title, isPresented: $showsMenu, titleVisibility: .visible) {
-                if design?.availability == .ready, prototype != nil {
-                    Button("Design…") { designs.wrappedValue = true }
+                if canDesign {
+                    Button("Design…") { openDesignSheet() }
                 }
                 Button("Restart") { host.restart() }
                 Button("Close") { close() }
                 Button("Keep Playing", role: .cancel) {}
             }
-            // Low by default, with the prototype showing above it and still taking touches:
-            // the person watches it change as the assistant works.
+            // Split by default, with a compact peek detent for full-screen interaction and
+            // a large detent for reading and answering questions.
             .sheet(isPresented: designs, onDismiss: {
                 keyClaim += 1
                 if menuAfterChat { menuAfterChat = false; showsMenu = true }
             }) {
                 if let design, let prototype {
-                    DesignSheet(design: design, prototype: prototype, title: title)
-                        .presentationDetents([.fraction(0.4), .large], selection: $chatHeight)
-                        .presentationBackgroundInteraction(.enabled(upThrough: .fraction(0.4)))
-                        .presentationDragIndicator(.visible)
+                    DesignSheet(
+                        design: design,
+                        prototype: prototype,
+                        title: title,
+                        detent: $chatHeight,
+                        onRestart: { host.restart() },
+                        onClosePrototype: close
+                    )
+                    .presentationDetents(DesignSheet.detents, selection: $chatHeight)
+                    .presentationBackgroundInteraction(.enabled(upThrough: DesignSheet.splitDetent))
+                    .presentationDragIndicator(.visible)
                 }
             }
+    }
+
+    private func openDesignSheet() {
+        if chatHeight == DesignSheet.peekDetent {
+            chatHeight = DesignSheet.splitDetent
+        }
+        designs.wrappedValue = true
+    }
+
+    private func dismissUpdatedToast() {
+        toastTask?.cancel()
+        toastTask = nil
+        showsUpdatedToast = false
     }
 }
 
 /// A card in the middle of a prototype that says how to leave it. Dark glass, whatever
 /// the prototype is: it has to read over any picture.
 struct MenuHint: View {
+    var canDesign = false
+
     var body: some View {
         VStack(spacing: 12) {
+            #if targetEnvironment(simulator)
+            Image(systemName: "iphone.radiowaves.left.and.right")
+                .font(.system(size: 44, weight: .medium))
+            #else
             ThreeFingers()
+            #endif
             VStack(spacing: 4) {
-                Text("Hold three fingers")
+                Text(PlayingScreen.menuGesture)
                     .font(.title3.weight(.semibold))
-                Text("to close, or restart")
+                Text(canDesign ? "to design, restart, or close" : "to restart or close")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
             }

@@ -57,6 +57,86 @@ import PaperFixtures
         #expect(!runtime.needsAnotherFrame)
     }
 
+    @Test func multiPhotoPickerPublishesAnOrderedArrayAndPopulatesAnotherPicker() throws {
+        var b = SampleDocuments.Builder(screen: Layer(kind: .screen))
+        let pick = b.add(PatchKind.button, at: .zero)
+        let show = b.add(PatchKind.button, at: .zero)
+        let source = b.add("photoLibrary", at: .zero, inputs: ["multiple": .bool(true)])
+        let sheet = b.add("photoLibrary", at: .zero, inputs: ["presentation": .text("iOS Sheet")])
+        b.connect(pick, "pressed", to: source, "choose")
+        b.connect(show, "pressed", to: sheet, "choose")
+        b.connect(source, "photos", to: sheet, "previewImages")
+        let runtime = Runtime(document: b.document)
+        var native: [UUID] = [], previews: [UUID] = []
+        runtime.pickPhoto = { native.append($0) }
+        runtime.previewPhotoSheet = { id, _ in previews.append(id) }
+        func press(_ id: NodeID) {
+            runtime.press(control: id)
+            runtime.tick(dt: 1 / 60)
+        }
+        runtime.tick(dt: 0)
+        press(pick)
+        let first = try #require(native.last)
+        #expect(runtime.optionsForPhotoRequest(first).multiple)
+        let names = ["library:b", "library:a", "library:c"]
+        runtime.finishPickingPhotos(first, names: names)
+        runtime.tick(dt: 1 / 60)
+        func value(_ port: String) -> Value? { runtime.outputValue(PortRef(node: source, port: port)) }
+        #expect(value("photo") == .text(names[0]))
+        #expect(value("photos") == .array(names.map(Value.text)))
+        #expect(value("selected") == .pulse(true))
+        press(show)
+        let second = try #require(previews.last)
+        #expect(runtime.optionsForPhotoRequest(second).previewImages == names)
+        #expect(!runtime.optionsForPhotoRequest(second).multiple)
+        press(pick)
+        runtime.finishPickingPhotos(try #require(native.last), names: [])
+        runtime.tick(dt: 1 / 60)
+        #expect(value("photos") == .array(names.map(Value.text)) && value("selected") == .pulse(false))
+    }
+
+    @Test func photoLibraryUsesOnlyTheChosenPhotoInTheRequestingPatch() throws {
+        let image = Layer(name: "Chosen photo", kind: .image)
+        var b = SampleDocuments.Builder(screen: Layer(kind: .screen, children: [image]))
+        let button = b.add(PatchKind.button, at: .zero)
+        let picker = b.add("photoLibrary", at: .zero)
+        let other = b.add("photoLibrary", at: .zero)
+        b.connect(button, "pressed", to: picker, "choose")
+        b.connect(picker, "photo", to: b.property(.image, of: image.id, at: .zero), "value")
+        let runtime = Runtime(document: b.document)
+        var requests: [UUID] = []
+        runtime.pickPhoto = { requests.append($0) }
+        func press() {
+            runtime.press(control: button)
+            runtime.tick(dt: 1 / 60)
+        }
+
+        runtime.tick(dt: 0)
+        #expect(requests.isEmpty)
+        press()
+        let first = try #require(requests.first)
+        press()
+        #expect(requests == [first])
+        runtime.finishPickingPhoto(first, name: "library:test")
+        runtime.tick(dt: 1 / 60)
+        #expect(runtime.resolved.find(image.id)?.value(.image) == .text("library:test"))
+        #expect(runtime.outputValue(PortRef(node: picker, port: "selected")) == .pulse(true))
+        #expect(runtime.outputValue(PortRef(node: other, port: "photo")) == .text(""))
+        press()
+        let second = try #require(requests.last)
+        #expect(second != first)
+        runtime.finishPickingPhoto(second, name: nil)
+        runtime.tick(dt: 1 / 60)
+        #expect(runtime.outputValue(PortRef(node: picker, port: "selected")) == .pulse(false))
+        #expect(runtime.resolved.find(image.id)?.value(.image) == .text("library:test"))
+        press()
+        let abandoned = try #require(requests.last)
+        runtime.restart()
+        runtime.finishPickingPhoto(abandoned, name: "library:late")
+        runtime.tick(dt: 1 / 60)
+        #expect(runtime.outputValue(PortRef(node: picker, port: "photo")) == .text(""))
+    }
+
     @Test func deviceValuesFlowIntoTheGraph() {
         let bar = Layer(name: "Meter", kind: .view)
         var b = SampleDocuments.Builder(screen: Layer(kind: .screen, children: [bar]))
