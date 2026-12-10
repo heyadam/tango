@@ -130,6 +130,38 @@ import PaperModel
         await relaunched.written()
     }
 
+    /// The phone reads a `.tangoz` with a limit of its own, under the Mac's: one whose files
+    /// say they come to more is refused before anything is copied.
+    @Test func aSharedFileIsReadWithThePhonesLimit() async throws {
+        #expect(PlayerLibrary.mostArchiveBytes < DocumentPackage.archiveMostBytes)
+        let root = folder()
+        defer { try? FileManager.default.removeItem(at: root) }
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        let library = PlayerLibrary(folder: root.appendingPathComponent("Prototypes"), inbox: nil) { _, _ in }
+        var package = DocumentPackage()
+        package.assets["a.bin"] = Data(count: 10)
+        var data = try package.archived()
+        // Declare the asset as larger than the phone takes, in the directory.
+        func u16(_ at: Int) -> Int { Int(data[at]) | Int(data[at + 1]) << 8 }
+        let end = data.count - 22
+        var cursor = u16(end + 16) | u16(end + 18) << 16
+        for _ in 0..<u16(end + 10) {
+            let name = String(decoding: data[(cursor + 46)..<(cursor + 46 + u16(cursor + 28))], as: UTF8.self)
+            if name == "assets/a.bin" {
+                let size = PlayerLibrary.mostArchiveBytes + 1
+                for offset in [20, 24] {
+                    for byte in 0..<4 { data[cursor + offset + byte] = UInt8(size >> (8 * byte) & 0xFF) }
+                }
+            }
+            cursor += 46 + u16(cursor + 28) + u16(cursor + 30) + u16(cursor + 32)
+        }
+        let file = root.appendingPathComponent("Big.tangoz")
+        try data.write(to: file)
+        #expect(await library.add(fileAt: file) == nil)
+        #expect(library.problem?.contains("too large") == true)
+        #expect(library.entries.isEmpty)
+    }
+
     /// Two prototypes with the same document and other assets are two entries: the second
     /// does not quietly replace what the first kept.
     @Test func theSameDocumentWithOtherAssetsIsAnotherEntry() async throws {

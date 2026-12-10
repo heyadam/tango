@@ -257,7 +257,9 @@ public final class PlayerLibrary {
         let name = url.deletingPathExtension().lastPathComponent
         let read = await Task.detached(priority: .userInitiated) {
             Result {
-                try Self.identified(Self.isArchive(url) ? DocumentPackage(archiveContentsOf: url) : DocumentPackage(contentsOf: url))
+                try Self.identified(
+                    Self.isArchive(url) ? DocumentPackage(archiveContentsOf: url, mostBytes: Self.mostArchiveBytes) : DocumentPackage(contentsOf: url)
+                )
             }
         }.value
         switch read {
@@ -275,6 +277,11 @@ public final class PlayerLibrary {
             return nil
         }
     }
+
+    /// The most a `.tangoz` opened on the phone may hold (256 MB), well under the Mac's
+    /// ceiling: reading one holds the file and a copy of each entry at once, and iOS ends
+    /// an app that takes much more.
+    public nonisolated static let mostArchiveBytes = 256 << 20
 
     /// Keeps a package that came from outside under the id made from what it holds.
     private func keep(

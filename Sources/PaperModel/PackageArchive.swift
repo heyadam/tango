@@ -43,6 +43,9 @@ extension DocumentPackage {
         /// A name that could leave the folder it is written to, or that no file could have.
         case unsafeName(String)
         case duplicateName(String)
+        /// Two of a package's own files have names that differ only in their capitals, which
+        /// one folder on a Mac holds as one file: said when writing, so the person can rename one.
+        case namesDifferOnlyByCase(String, String)
         /// An entry's bytes are not where, or not as long as, the zip says.
         case damaged(String)
         /// An entry's bytes are not what its checksum says.
@@ -58,6 +61,7 @@ extension DocumentPackage {
             case .zip64: "This prototype uses a zip format tango does not read."
             case let .unsafeName(name): "This prototype holds a file with a name tango will not open (“\(name)”)."
             case let .duplicateName(name): "This prototype holds “\(name)” twice."
+            case let .namesDifferOnlyByCase(one, other): "This prototype has two files whose names differ only in their capitals: “\(one)” and “\(other)”."
             case let .damaged(name): "This prototype is damaged (“\(name)”)."
             case let .checksumMismatch(name): "This prototype is damaged: “\(name)” is not what it should be."
             case .tooManyFiles: "This prototype holds more than \(DocumentPackage.archiveMostFiles) files."
@@ -68,6 +72,7 @@ extension DocumentPackage {
         public var recoverySuggestion: String? {
             switch self {
             case .compressed: "Share it again from tango, which writes prototypes it can open."
+            case .namesDifferOnlyByCase: "Rename one of them, then share again."
             default: "Ask for the prototype again, or download it again."
             }
         }
@@ -90,6 +95,14 @@ extension DocumentPackage {
         }
         guard entries.count - 1 <= DocumentPackage.archiveMostFiles else { throw ArchiveError.tooManyFiles }
         guard entries.reduce(0, { $0 + $1.data.count }) <= DocumentPackage.archiveMostBytes else { throw ArchiveError.tooLarge }
+        // Reading refuses two names that differ only in their capitals. Say which here, where
+        // the person can still rename one.
+        var seen: [String: String] = [:]
+        for entry in entries {
+            if let other = seen.updateValue(entry.name, forKey: entry.name.lowercased()) {
+                throw ArchiveError.namesDifferOnlyByCase(other, entry.name)
+            }
+        }
         return try StoredZip.write(entries)
     }
 

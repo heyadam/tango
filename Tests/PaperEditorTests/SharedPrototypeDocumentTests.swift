@@ -50,6 +50,27 @@ import PaperModel
         try PaperDocument.writes(as: .tango)
     }
 
+    /// Opening a `.tangoz` stages it as a package in a temporary folder that is removed as
+    /// soon as the copy's document is made: the document holds every byte by then, a large
+    /// asset's too, so nothing is read from the folder afterwards.
+    @Test func aStagedCopyKeepsItsAssetsOnceItsFolderIsGone() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("tango-staged-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        var package = try Gallery.item("card")!.load()
+        let large = Data((0..<8_000_000).map { UInt8(truncatingIfNeeded: $0 &* 31) })
+        package.assets["large.bin"] = large
+        let shared = root.appendingPathComponent("Card.tangoz")
+        try package.writeArchive(to: shared)
+
+        let staged = root.appendingPathComponent("staged/Card.tango")
+        try await SharedPrototypeOpening.stage(shared, at: staged)
+        let read = try PaperDocument.package(from: FileWrapper(url: staged, options: []), contentType: .tango)
+        try FileManager.default.removeItem(at: staged.deletingLastPathComponent())
+        #expect(read.assets["large.bin"] == large)
+        #expect(read.document == package.document)
+    }
+
     /// Share writes the document as it is, as `<name>.tangoz`, which reads back whole.
     @Test func shareWritesThePrototypeAsOneFile() async throws {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("tango-share-\(UUID().uuidString)", isDirectory: true)
