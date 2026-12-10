@@ -843,8 +843,12 @@ public final class AgentServer {
                 "frames": ["type": "boolean", "description": "Also return resolved screen-space bounding boxes {id, name, x, y, width, height} of visible views."],
                 "size": [
                     "type": "object",
-                    "properties": ["width": ["type": "number"], "height": ["type": "number"]],
-                    "description": "Draw the prototype with its screen at this size, to check that the layout follows the screen. The document keeps its own size.",
+                    "properties": [
+                        "width": ["type": "number", "minimum": 1, "maximum": 3000],
+                        "height": ["type": "number", "minimum": 1, "maximum": 3000],
+                    ],
+                    "required": ["width", "height"],
+                    "description": "Draw the prototype with its screen at this size (each side 1 to 3000 points), to check that the layout follows the screen. The document keeps its own size. Starts fresh: with `live` it draws a fresh run at this size, not the live Viewer.",
                 ] as [String: Any],
             ],
             readOnly: true
