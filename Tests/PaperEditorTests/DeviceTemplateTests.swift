@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import PaperEngine
 import Testing
@@ -132,6 +133,32 @@ import PaperModel
         ]])
         #expect(!res.isError, "\(res.text)")
         #expect(store.fullDocument.resizable)
+    }
+
+    /// An agent is told what the screen is sized for, so it knows when the person drags it.
+    @Test func anAgentIsToldTheDevice() throws {
+        let store = DocumentStore(package: DocumentPackage(document: .blank()))
+        let toolbox = AssistantToolbox(store: store)
+        #expect((toolbox.describe()["device"] as? String)?.hasPrefix("iPhone 18 Pro, ") == true)
+        store.setResizable()
+        let resizable = try #require(toolbox.describe()["device"] as? String)
+        #expect(resizable.hasPrefix("Resizable"))
+        #expect(resizable.contains("any size"))
+    }
+
+    /// `view_prototype` with a size draws the screen at that size and leaves the document alone.
+    @Test func anAgentLooksAtAnotherSizeWithoutChangingIt() {
+        let store = DocumentStore(package: DocumentPackage(document: .blank()))
+        let before = store.fullDocument
+        let toolbox = AssistantToolbox(store: store)
+        let look = toolbox.call("view_prototype", input: ["size": ["width": 700, "height": 500]])
+        #expect(!look.isError, "\(look.text)")
+        #expect(look.text.contains("700 × 500"))
+        #expect(look.image.flatMap { NSBitmapImageRep(data: $0) }.map { NSSize(width: $0.pixelsWide, height: $0.pixelsHigh) } == NSSize(width: 700, height: 500))
+        #expect(store.fullDocument == before)
+        #expect(toolbox.call("view_prototype", input: ["size": ["width": 0, "height": 500]]).isError)
+        #expect(toolbox.call("view_prototype", input: ["size": ["width": 3001, "height": 500]]).isError)
+        #expect(toolbox.call("view_prototype", input: ["size": "large"]).isError)
     }
 
     @Test func choosingADeviceSizesTheScreenAsOneUndoStep() {
