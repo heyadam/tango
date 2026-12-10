@@ -10,17 +10,13 @@
 
 <p>
   <a href="https://github.com/heyadam/tango/releases/latest">
-    <picture>
-      <source media="(prefers-color-scheme: dark)" srcset="docs/assets/download-dark.svg">
-      <source media="(prefers-color-scheme: light)" srcset="docs/assets/download-light.svg">
-      <img alt="Download for macOS" src="docs/assets/download-light.svg" width="232">
-    </picture>
+    <img alt="Download for macOS" src="docs/assets/download.svg" width="232">
   </a>
 </p>
 
 <p>
   <sub>
-    macOS 27
+    Requires macOS 27+
     &nbsp;&middot;&nbsp;
     Signed &amp; Notarized
     &nbsp;&middot;&nbsp;
@@ -70,18 +66,19 @@ Lay out a screen, cable a tap to a state, the state to a spring, and the spring 
 
 ## Download
 
+Requires **macOS 27 or later**.
+
 1. **Download the latest `.dmg`** — Go to the [**Latest Release**](https://github.com/heyadam/tango/releases/latest) page and download **`Tango-<version>.dmg`** under **Assets** *(every version and changelog is on the [Releases page](https://github.com/heyadam/tango/releases))*.
 2. **Install** — Open the downloaded `.dmg` and drag **Tango** into your **Applications** folder.
 3. **Stay up to date** — Signed and notarized by Apple with automatic updates via **Tango › Check for Updates…**.
 
 <details>
-<summary>System requirements &amp; AI provider setup</summary>
+<summary>AI provider setup</summary>
 
 <br>
 
-| | Requirements |
+| | Setup |
 |---|---|
-| **macOS** | **macOS 27** |
 | **API keys** | Claude, OpenAI, Gemini, OpenRouter, and OpenCode Go run natively with your key in **Settings › AI** |
 | **Account sign-in** | Claude account requires **Node.js 18.14+**; Codex, Antigravity, and OpenCode sign-ins use their locally installed CLIs |
 | **Local models** | Any OpenAI-compatible server (Ollama, oMLX, LM Studio): start the server, choose its preset or enter its address in **Settings › AI › Local Models**, and click **Connect** |
