@@ -25,9 +25,9 @@ public final class PlayerLibrary {
         public var name: String
         public var saved: Date
         /// Whether what it plays may reach this device and others on its network
-        /// (`PrototypeHost.reachesLocalNetwork`): off for a shared `.tangoz`, and once off
-        /// for an id, off until the entry is deleted. Absent from older libraries, where
-        /// every prototype was the person's own.
+        /// (`PrototypeHost.reachesLocalNetwork`): off for a file opened from Files or AirDrop,
+        /// a `.tangoz` or a `.tango`, and once off for an id, off until the entry is deleted.
+        /// On for what the paired Mac sends. Absent from older libraries, which read as on.
         public var reachesLocalNetwork: Bool
 
         public init(id: String, name: String, saved: Date, reachesLocalNetwork: Bool = true) {
@@ -246,8 +246,9 @@ public final class PlayerLibrary {
 
     /// A `.tango` package or a shared `.tangoz` opened from Files or AirDrop: a copy is
     /// kept, as a package, under an id made from what is in it, so the same file opened again
-    /// is the same entry. A `.tangoz` is what someone else shared, so it plays kept from
-    /// this device's network; a `.tango` package is a person's own, as on the Mac. It is read and checked off the main thread. A copy
+    /// is the same entry. Either may be someone else's (a `.tango` package arrives zipped in
+    /// a message as easily as a `.tangoz` does), so it plays kept from this device's network;
+    /// only what the paired Mac sends is the person's own. It is read and checked off the main thread. A copy
     /// iOS left in the inbox is deleted after the kept one is written (the package reads its
     /// files lazily), or at once when it could not be read: either way nothing else will open it.
     public func add(fileAt url: URL) async -> Entry? {
@@ -256,17 +257,15 @@ public final class PlayerLibrary {
         let name = url.deletingPathExtension().lastPathComponent
         let read = await Task.detached(priority: .userInitiated) {
             Result {
-                let shared = Self.isArchive(url)
-                let (package, id) = try Self.identified(shared ? DocumentPackage(archiveContentsOf: url) : DocumentPackage(contentsOf: url))
-                return (package, id, shared)
+                try Self.identified(Self.isArchive(url) ? DocumentPackage(archiveContentsOf: url) : DocumentPackage(contentsOf: url))
             }
         }.value
         switch read {
-        case let .success((package, id, shared)):
+        case let .success((package, id)):
             problem = nil
             // The inbox copy goes only once the kept one is written: if keeping it fails (the
             // phone is full), the file that came in is still there to try again.
-            return keep(package, id: id, name: name, reachesLocalNetwork: !shared) { [weak self] written in
+            return keep(package, id: id, name: name, reachesLocalNetwork: false) { [weak self] written in
                 if written { self?.discardIfInboxCopy(url) }
             }
         case let .failure(error):

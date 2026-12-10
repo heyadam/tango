@@ -136,10 +136,12 @@ extension DocumentPackage {
     /// Reads a `.tangoz` file, refusing one larger than an archive may be before reading it.
     public init(archiveContentsOf url: URL, mostBytes: Int = DocumentPackage.archiveMostBytes) throws {
         let size = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
-        guard size <= DocumentPackage.mostArchiveFileSize(holding: min(mostBytes, DocumentPackage.archiveMostBytes)) else {
-            throw ArchiveError.tooLarge
-        }
-        try self.init(archive: Data(contentsOf: url, options: .mappedIfSafe), mostBytes: mostBytes)
+        let limit = DocumentPackage.mostArchiveFileSize(holding: min(mostBytes, DocumentPackage.archiveMostBytes))
+        guard size <= limit else { throw ArchiveError.tooLarge }
+        // Mapped, not read; and counted, for a file whose size could not be asked.
+        let data = try Data(contentsOf: url, options: .mappedIfSafe)
+        guard data.count <= limit else { throw ArchiveError.tooLarge }
+        try self.init(archive: data, mostBytes: mostBytes)
     }
 
     /// Writes the package as a `.tangoz` file.

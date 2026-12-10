@@ -310,6 +310,23 @@ private final class HelloServer: @unchecked Sendable {
         #expect(sockets.count == 1)
         #expect(heard.withLock { $0[closed] } == nil)
 
+        // A name that cannot be looked up is refused too: the connection would look it up
+        // again, where no check sees the answer.
+        #expect(PrototypeNetwork.lookupRefusal([]) != nil)
+        #expect(PrototypeNetwork.lookupRefusal(["93.184.216.34", "10.0.0.2"]) == PrototypeNetwork.localRefusal)
+        #expect(PrototypeNetwork.lookupRefusal(["93.184.216.34", "2606:2800:220:1::1"]) == nil)
+
+        // A shared prototype's request goes the same way: nothing is sent to a name that
+        // leads to this network.
+        let package = DocumentPackage(document: Document(screen: Layer(name: "Screen", kind: .screen)))
+        let host = PrototypeHost(package: package, reachesLocalNetwork: false)
+        defer { host.stop() }
+        host.sockets.resolver = { _ in ["192.168.1.20"] }
+        host.runtime.requestHandler?(NetworkRequest(url: "https://home.example.com/api"))
+        #expect(host.requestsInFlight == 1)
+        for _ in 0..<200 where host.requestsInFlight != 0 { try await Task.sleep(for: .milliseconds(5)) }
+        #expect(host.requestsInFlight == 0)
+
         // The system's resolver gives numeric addresses, and none for a name there is not.
         #expect(await PrototypeSockets.addresses(of: "127.0.0.1") == ["127.0.0.1"])
         #expect(await PrototypeSockets.addresses(of: "no-such-name.invalid").isEmpty)

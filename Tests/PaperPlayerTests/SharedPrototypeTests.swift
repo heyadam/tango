@@ -85,8 +85,7 @@ import PaperModel
     /// The iPhone's own share flow: the `.tangoz` arrives in Files (a download, AirDrop, a
     /// message) and the person opens it from there. It plays kept from this device's network, after a relaunch
     /// too, and opening the same prototype again, as a `.tangoz` or a `.tango`, or a save from
-    /// the library's own `save`, never gives it the network back. Deleted and opened again
-    /// as a `.tango`, it is a person's own.
+    /// the library's own `save`, never gives it the network back.
     @Test func aSharedFileFromFilesStaysKeptFromTheNetwork() async throws {
         let root = folder()
         defer { try? FileManager.default.removeItem(at: root) }
@@ -119,10 +118,15 @@ import PaperModel
         await relaunched.written()
         #expect(PlayerLibrary(folder: prototypes, inbox: nil) { _, _ in }.entries.first?.reachesLocalNetwork == false)
 
-        // A `.tango` package from Files is a person's own, as on the Mac, once the shared one is gone.
+        // Deleted and opened again as a `.tango` package (a zip in a message expands to one):
+        // a file from Files is kept from the network whatever its form.
         relaunched.delete(reopened)
-        let own = try #require(await relaunched.add(fileAt: folderCopy))
-        #expect(own.id == entry.id && own.reachesLocalNetwork)
+        let again = try #require(await relaunched.add(fileAt: folderCopy))
+        #expect(again.id == entry.id && !again.reachesLocalNetwork)
+        await relaunched.written()
+        // What the paired Mac sends is the person's own.
+        #expect(relaunched.save(package, id: "mac-1", name: "From the Mac"))
+        #expect(relaunched.entries.first?.reachesLocalNetwork == true)
         await relaunched.written()
     }
 

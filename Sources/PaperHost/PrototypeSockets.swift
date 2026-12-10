@@ -48,8 +48,8 @@ public final class PrototypeSockets {
     }
 
     /// `refusesLocal` is for a shared prototype, which may not reach this device's network:
-    /// the name is looked up first, and a socket to one that leads to a local address is
-    /// refused. A socket streams, and the address its connection reached is known only once
+    /// the name is looked up first, and a socket to one that leads to a local address, or
+    /// to none that could be found, is refused (`PrototypeNetwork.lookupRefusal`). A socket streams, and the address its connection reached is known only once
     /// it has ended, so unlike a request's answer nothing could be withheld afterwards. This
     /// is what stops a public name that points at a local device holding a certificate for
     /// it; a name that changes its answer after the lookup is stopped by TLS, as a request is.
@@ -92,8 +92,8 @@ public final class PrototypeSockets {
             guard let self, self.resolving[id] == attempt else { return }
             self.resolving[id] = nil
             let sent = self.waiting.removeValue(forKey: id) ?? []
-            if found.contains(where: { PrototypeNetwork.isLocalDestination(host: $0) }) {
-                self.report?(id, .failed(PrototypeNetwork.localRefusal))
+            if let refusal = PrototypeNetwork.lookupRefusal(found) {
+                self.report?(id, .failed(refusal))
                 return
             }
             self.connect(id, to: address, headers: headers)

@@ -82,6 +82,8 @@ enum SharedPrototypeOpening {
         defer { try? FileManager.default.removeItem(at: folder) }
         do {
             try await stage(url, at: staged)
+            // The window was closed while the file was read: the person no longer wants it.
+            guard !Task.isCancelled else { return false }
             // Read in whole here, so the staged copy can go at once.
             _ = try NSDocumentController.shared.duplicateDocument(withContentsOf: staged, copying: false, displayName: name)
             return true
