@@ -13,82 +13,22 @@ public final class AudioLevelMeter {
 
     private final class CaptureSession {
         private let engine: AVAudioEngine
-        private var observers: [any NSObjectProtocol] = []
-        #if os(iOS)
-        private var deactivationToken: UUID?
-        private var isInterrupted = false
-        #endif
+        private var configObserver: (any NSObjectProtocol)?
         private var isEngineRunning = true
         private var isStopped = false
 
         init(engine: AVAudioEngine, onEvent: @escaping @MainActor @Sendable (CaptureEvent) -> Void) {
             self.engine = engine
-            let center = NotificationCenter.default
             // Register on posting queue and hop async on the serial main queue so AVAudioEngine never stops synchronously inside its callback and notifications preserve posting order.
-            observers.append(center.addObserver(forName: .AVAudioEngineConfigurationChange, object: engine, queue: nil) { [weak self] _ in
+            configObserver = NotificationCenter.default.addObserver(forName: .AVAudioEngineConfigurationChange, object: engine, queue: nil) { [weak self] _ in
                 DispatchQueue.main.async { [weak self] in
                     MainActor.assumeIsolated {
-                        #if os(iOS)
-                        guard let self, !self.isStopped, !self.isInterrupted else { return }
-                        #else
                         guard let self, !self.isStopped else { return }
-                        #endif
                         self.stopEngine()
                         onEvent(.restart)
                     }
                 }
-            })
-            #if os(iOS)
-            // Subscribe via HostAudioSession.shared so one interruption clears isActive synchronously before handlers run.
-            deactivationToken = HostAudioSession.shared.observeDeactivation { [weak self] in
-                guard let self, !self.isStopped else { return }
-                self.isInterrupted = true
-                self.stopEngine()
-                onEvent(.interrupted)
             }
-            observers.append(center.addObserver(
-                forName: AVAudioSession.resumptionRecommendationNotification,
-                object: AVAudioSession.sharedInstance(),
-                queue: nil
-            ) { [weak self] note in
-                let shouldResume = (note.userInfo?[AVAudioSession.resumptionContextKey] as? AVAudioSession.ResumptionContext)?.recommendation != .shouldNotResume
-                DispatchQueue.main.async { [weak self] in
-                    MainActor.assumeIsolated {
-                        guard let self, !self.isStopped, !self.isEngineRunning, shouldResume else { return }
-                        self.isInterrupted = false
-                        onEvent(.restart)
-                    }
-                }
-            })
-            observers.append(center.addObserver(
-                forName: UIApplication.didBecomeActiveNotification,
-                object: nil,
-                queue: nil
-            ) { [weak self] _ in
-                DispatchQueue.main.async { [weak self] in
-                    MainActor.assumeIsolated {
-                        guard let self, !self.isStopped, !self.isEngineRunning else { return }
-                        self.isInterrupted = false
-                        onEvent(.restart)
-                    }
-                }
-            })
-            #else
-            // Retry on macOS audio device reconnection after an engine restart failed while no input was available.
-            observers.append(center.addObserver(
-                forName: AVCaptureDevice.wasConnectedNotification,
-                object: nil,
-                queue: nil
-            ) { [weak self] note in
-                let isAudio = (note.object as? AVCaptureDevice)?.hasMediaType(.audio) ?? false
-                DispatchQueue.main.async { [weak self] in
-                    MainActor.assumeIsolated {
-                        guard let self, !self.isStopped, !self.isEngineRunning, isAudio else { return }
-                        onEvent(.restart)
-                    }
-                }
-            })
-            #endif
         }
 
         private func stopEngine() {
@@ -105,16 +45,10 @@ public final class AudioLevelMeter {
             guard !isStopped else { return }
             isStopped = true
             stopEngine()
-            #if os(iOS)
-            if let deactivationToken {
-                HostAudioSession.shared.removeDeactivationObserver(deactivationToken)
-                self.deactivationToken = nil
+            if let configObserver {
+                NotificationCenter.default.removeObserver(configObserver)
+                self.configObserver = nil
             }
-            #endif
-            for observer in observers {
-                NotificationCenter.default.removeObserver(observer)
-            }
-            observers.removeAll()
         }
 
         isolated deinit { stop() }
@@ -123,6 +57,11 @@ public final class AudioLevelMeter {
     private let permission: MicrophonePermission
     private let capture: (@escaping @Sendable (Double) -> Void, @escaping @MainActor @Sendable (CaptureEvent) -> Void) -> (() -> Void)?
     private let deliver: @Sendable (@escaping @MainActor @Sendable () -> Void) -> Void
+    private let observeSystemEvents: Bool
+    private var systemObservers: [any NSObjectProtocol] = []
+    #if os(iOS)
+    private var deactivationToken: UUID?
+    #endif
     private var generation: UUID?
     private var captureGeneration: UUID?
     private var stopCapture: (() -> Void)?
@@ -130,17 +69,19 @@ public final class AudioLevelMeter {
     private var isAvailable = false
 
     public convenience init() {
-        self.init(permission: requestMicrophone, capture: Self.startCapture)
+        self.init(permission: requestMicrophone, capture: Self.startCapture, observeSystemEvents: true)
     }
 
     init(
         permission: @escaping MicrophonePermission,
         capture: @escaping (@escaping @Sendable (Double) -> Void, @escaping @MainActor @Sendable (CaptureEvent) -> Void) -> (() -> Void)?,
-        deliver: @escaping @Sendable (@escaping @MainActor @Sendable () -> Void) -> Void = { work in Task { @MainActor in work() } }
+        deliver: @escaping @Sendable (@escaping @MainActor @Sendable () -> Void) -> Void = { work in Task { @MainActor in work() } },
+        observeSystemEvents: Bool = false
     ) {
         self.permission = permission
         self.capture = capture
         self.deliver = deliver
+        self.observeSystemEvents = observeSystemEvents
     }
 
     public func start(report: @escaping @MainActor (Double?) -> Void) {
@@ -153,6 +94,7 @@ public final class AudioLevelMeter {
         guard generation == token else { return }
         permission { [weak self] granted in
             guard let self, granted, self.generation == token else { return }
+            self.installSystemObservers(token: token)
             self.beginCapture(token: token)
         }
     }
@@ -162,11 +104,86 @@ public final class AudioLevelMeter {
         captureGeneration = nil
         isAvailable = false
         report = nil
-        stopCapture?()
+        removeSystemObservers()
+        let currentStop = stopCapture
         stopCapture = nil
+        currentStop?()
     }
 
     isolated deinit { stop() }
+
+    private func installSystemObservers(token: UUID) {
+        guard observeSystemEvents else { return }
+        removeSystemObservers()
+        let center = NotificationCenter.default
+        #if os(iOS)
+        // Own session deactivation and resumption at the meter level so recovery survives intermediate capture restarts.
+        deactivationToken = HostAudioSession.shared.observeDeactivation { [weak self] in
+            guard let self, self.generation == token else { return }
+            self.captureGeneration = nil
+            let currentStop = self.stopCapture
+            self.stopCapture = nil
+            currentStop?()
+            if self.isAvailable {
+                self.isAvailable = false
+                self.report?(nil)
+            }
+        }
+        systemObservers.append(center.addObserver(
+            forName: AVAudioSession.resumptionRecommendationNotification,
+            object: AVAudioSession.sharedInstance(),
+            queue: nil
+        ) { [weak self] note in
+            let shouldResume = (note.userInfo?[AVAudioSession.resumptionContextKey] as? AVAudioSession.ResumptionContext)?.recommendation != .shouldNotResume
+            DispatchQueue.main.async { [weak self] in
+                MainActor.assumeIsolated {
+                    guard let self, self.generation == token, !self.isAvailable, shouldResume else { return }
+                    self.beginCapture(token: token)
+                }
+            }
+        })
+        systemObservers.append(center.addObserver(
+            forName: UIApplication.didBecomeActiveNotification,
+            object: nil,
+            queue: nil
+        ) { [weak self] _ in
+            DispatchQueue.main.async { [weak self] in
+                MainActor.assumeIsolated {
+                    guard let self, self.generation == token, !self.isAvailable else { return }
+                    self.beginCapture(token: token)
+                }
+            }
+        })
+        #else
+        // Retry on macOS audio device reconnection when no capture is currently available.
+        systemObservers.append(center.addObserver(
+            forName: AVCaptureDevice.wasConnectedNotification,
+            object: nil,
+            queue: nil
+        ) { [weak self] note in
+            let isAudio = (note.object as? AVCaptureDevice)?.hasMediaType(.audio) ?? false
+            DispatchQueue.main.async { [weak self] in
+                MainActor.assumeIsolated {
+                    guard let self, self.generation == token, !self.isAvailable, isAudio else { return }
+                    self.beginCapture(token: token)
+                }
+            }
+        })
+        #endif
+    }
+
+    private func removeSystemObservers() {
+        #if os(iOS)
+        if let deactivationToken {
+            HostAudioSession.shared.removeDeactivationObserver(deactivationToken)
+            self.deactivationToken = nil
+        }
+        #endif
+        for observer in systemObservers {
+            NotificationCenter.default.removeObserver(observer)
+        }
+        systemObservers.removeAll()
+    }
 
     private func beginCapture(token: UUID) {
         guard generation == token else { return }

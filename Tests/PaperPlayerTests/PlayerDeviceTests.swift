@@ -9,7 +9,7 @@ import PaperModel
 import simd
 @testable import PaperPlayer
 
-@Suite struct PlayerDeviceTests {
+@Suite(.serialized) struct PlayerDeviceTests {
     final class Heard {
         var values: [String: Value] = [:]
         var haptics: [String] = []
@@ -266,6 +266,49 @@ import simd
         host.step(dt: 1 / 60)
         host.stop()
         #expect(host.isStopped)
+    }
+
+    @Test func queuedResumptionSurvivesCaptureRestartAndDeactivationOnIOS() async throws {
+        let hostSession = HostAudioSession.shared
+        let avSession = AVAudioSession.sharedInstance()
+        try hostSession.acquire(.playback)
+        defer { hostSession.release(.playback) }
+
+        var events: [@MainActor @Sendable (AudioLevelMeter.CaptureEvent) -> Void] = []
+        var stops = 0
+        var levels: [Double?] = []
+        let meter = AudioLevelMeter(
+            permission: { $0(true) },
+            capture: { _, onEvent in
+                events.append(onEvent)
+                return { stops += 1 }
+            },
+            observeSystemEvents: true
+        )
+        defer { meter.stop() }
+
+        meter.start { levels.append($0) }
+        let firstEvent = try #require(events.first)
+
+        // Queue a route restart, a system deactivation, and a resumption in order while playback keeps the session active.
+        DispatchQueue.main.async {
+            MainActor.assumeIsolated {
+                firstEvent(.restart)
+            }
+        }
+        NotificationCenter.default.post(name: AVAudioSession.didBecomeInactiveNotification, object: avSession)
+        NotificationCenter.default.post(
+            name: AVAudioSession.resumptionRecommendationNotification,
+            object: avSession,
+            userInfo: [:]
+        )
+        await withCheckedContinuation { continuation in
+            DispatchQueue.main.async { continuation.resume() }
+        }
+
+        #expect(events.count == 3)
+        #expect(stops == 2)
+        #expect(levels == [nil, 0, nil, 0, nil, 0])
     }
     #endif
 }
