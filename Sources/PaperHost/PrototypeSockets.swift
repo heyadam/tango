@@ -20,6 +20,11 @@ public final class PrototypeSockets {
     /// attempt's token, and what was sent on each meanwhile.
     private var resolving: [UUID: UUID] = [:]
     private var waiting: [UUID: [String]] = [:]
+    /// The most that may wait on one socket while its name is looked up, which can take the
+    /// resolver many seconds: a prototype that sends every frame would otherwise queue
+    /// without end. Past either, the socket fails.
+    static let mostWaiting = 64
+    static let mostWaitingBytes = largestMessage
     /// The addresses a name leads to. Replaced in tests.
     var resolver: @Sendable (String) async -> [String] = PrototypeSockets.addresses(of:)
 
@@ -63,7 +68,16 @@ public final class PrototypeSockets {
             }
         case let .send(text):
             if resolving[request.id] != nil {
-                waiting[request.id, default: []].append(text)
+                let id = request.id
+                let held = waiting[id] ?? []
+                if held.count >= Self.mostWaiting || held.reduce(text.utf8.count, { $0 + $1.utf8.count }) > Self.mostWaitingBytes {
+                    resolving[id] = nil
+                    waiting[id] = nil
+                    // Told after the runtime's own call has returned, as every other report is.
+                    Task { [weak self] in self?.report?(id, .failed("Too much was sent before the connection opened.")) }
+                } else {
+                    waiting[id] = held + [text]
+                }
             } else {
                 send(text, on: request.id)
             }

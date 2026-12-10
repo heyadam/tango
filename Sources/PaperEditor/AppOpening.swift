@@ -101,8 +101,9 @@ enum SharedPrototypeOpening {
     }
 }
 
-/// On a document window: one opened from a `.tangoz` gives way to an untitled copy. If the
-/// copy cannot be made the window stays as it opened, and its saves are refused.
+/// On a document window: one opened from a `.tangoz` gives way to an untitled copy. The
+/// window holds an empty stand-in (`PaperDocument.package(from:contentType:)`), so it
+/// closes whether or not the copy could be made; why it could not is shown first.
 struct OpensSharedPrototypeAsCopy: ViewModifier {
     let fileURL: URL?
     @Environment(\.dismiss) private var dismiss
@@ -110,7 +111,8 @@ struct OpensSharedPrototypeAsCopy: ViewModifier {
     func body(content: Content) -> some View {
         content.task(id: fileURL) {
             guard let fileURL, SharedPrototypeOpening.isSharedPrototype(fileURL) else { return }
-            if await SharedPrototypeOpening.openCopy(of: fileURL) { dismiss() }
+            await SharedPrototypeOpening.openCopy(of: fileURL)
+            if !Task.isCancelled { dismiss() }
         }
     }
 }

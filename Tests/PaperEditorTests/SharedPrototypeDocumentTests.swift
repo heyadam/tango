@@ -7,38 +7,38 @@ import PaperModel
 
 /// A shared `.tangoz` opens on the Mac as a document of its own, saved as a `.tango`.
 @Suite struct SharedPrototypeDocumentTests {
-    @Test func aSharedPrototypeOpensAndIsSavedAsAPackage() throws {
+    @Test func aSharedPrototypeOpensAndIsSavedAsAPackage() async throws {
         #expect(PaperDocument.readableContentTypes.contains(.tangoPrototype))
         #expect(PaperDocument.writableContentTypes == [.tango])
         // What the type conforms to and its extension come from the app's Info.plist
         // (project.yml), which a test process does not have.
         #expect(UTType.tangoPrototype.identifier == "com.tango.prototype")
 
+        // The document the scene makes for a `.tangoz` is an empty stand-in: nothing of the
+        // file is read on the main thread, whatever it holds.
         let package = try Gallery.item("card")!.load()
         let file = FileWrapper(regularFileWithContents: try package.archived())
-        let read = try PaperDocument.package(from: file, contentType: .tangoPrototype)
-        #expect(read.document == package.document)
-        #expect(read.assets == package.assets)
+        #expect(try PaperDocument.package(from: file, contentType: .tangoPrototype).assets.isEmpty)
+        #expect(try PaperDocument.package(from: FileWrapper(regularFileWithContents: Data("nope".utf8)), contentType: .tangoPrototype).assets.isEmpty)
         // A package folder still reads as one.
         let folder = try PaperDocument.package(from: try package.fileWrapper(), contentType: .tango)
         #expect(folder.document == package.document)
-        // A damaged one says why.
-        #expect(throws: DocumentPackage.ArchiveError.notAnArchive) {
-            try PaperDocument.package(from: FileWrapper(regularFileWithContents: Data("nope".utf8)), contentType: .tangoPrototype)
-        }
-    }
 
-    /// A file larger than an archive may be is refused by the size the file says it is,
-    /// before its contents are read, as the phone's `init(archiveContentsOf:)` does.
-    @Test func aSharedPrototypeTooLargeIsRefusedBeforeItIsRead() throws {
-        let file = FileWrapper(regularFileWithContents: try Gallery.item("card")!.load().archived())
-        var attributes = file.fileAttributes
-        attributes[FileAttributeKey.type.rawValue] = FileAttributeType.typeRegular.rawValue
-        attributes[FileAttributeKey.posixPermissions.rawValue] = NSNumber(value: 0o644)
-        attributes[FileAttributeKey.size.rawValue] = NSNumber(value: DocumentPackage.mostArchiveFileSize() + 1)
-        file.fileAttributes = attributes
-        #expect(throws: DocumentPackage.ArchiveError.tooLarge) {
-            try PaperDocument.package(from: file, contentType: .tangoPrototype)
+        // The copy is what reads the file, off the main actor, and says what is wrong with one.
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("tango-open-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        let shared = root.appendingPathComponent("Card.tangoz")
+        try package.writeArchive(to: shared)
+        let staged = root.appendingPathComponent("staged/Card.tango")
+        try await SharedPrototypeOpening.stage(shared, at: staged)
+        let read = try DocumentPackage(contentsOf: staged)
+        #expect(read.document == package.document)
+        #expect(read.assets == package.assets)
+        let damaged = root.appendingPathComponent("Damaged.tangoz")
+        try Data("nope".utf8).write(to: damaged)
+        await #expect(throws: DocumentPackage.ArchiveError.notAnArchive) {
+            try await SharedPrototypeOpening.stage(damaged, at: root.appendingPathComponent("staged2/Damaged.tango"))
         }
     }
 

@@ -310,6 +310,30 @@ private final class HelloServer: @unchecked Sendable {
         #expect(sockets.count == 1)
         #expect(heard.withLock { $0[closed] } == nil)
 
+        // What is sent while a name is looked up waits, up to a limit: past it the socket
+        // fails, so a prototype sending every frame cannot queue without end.
+        let slow = PrototypeSockets()
+        defer { slow.closeAll() }
+        let failed = Mutex<[UUID: WebSocketEvent]>([:])
+        slow.report = { id, event in failed.withLock { $0[id] = event } }
+        slow.resolver = { _ in
+            try? await Task.sleep(for: .seconds(30))
+            return ["93.184.216.34"]
+        }
+        let flooded = UUID()
+        slow.handle(WebSocketRequest(id: flooded, action: .connect(url: "wss://example.com/", headers: [:])), refusesLocal: true)
+        for _ in 0..<PrototypeSockets.mostWaiting { slow.handle(WebSocketRequest(id: flooded, action: .send("x"))) }
+        #expect(slow.count == 1)
+        slow.handle(WebSocketRequest(id: flooded, action: .send("x")))
+        #expect(slow.count == 0)
+        for _ in 0..<200 where failed.withLock({ $0[flooded] }) == nil { try await Task.sleep(for: .milliseconds(5)) }
+        #expect(failed.withLock { $0[flooded] } == .failed("Too much was sent before the connection opened."))
+        // By bytes too: one message over the limit.
+        let heavy = UUID()
+        slow.handle(WebSocketRequest(id: heavy, action: .connect(url: "wss://example.com/", headers: [:])), refusesLocal: true)
+        slow.handle(WebSocketRequest(id: heavy, action: .send(String(repeating: "x", count: PrototypeSockets.mostWaitingBytes + 1))))
+        #expect(slow.count == 0)
+
         // A name that cannot be looked up is refused too: the connection would look it up
         // again, where no check sees the answer.
         #expect(PrototypeNetwork.lookupRefusal([]) != nil)
