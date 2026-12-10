@@ -283,17 +283,12 @@ extension DocumentStore {
     @discardableResult
     func copyToPasteboard(_ fragment: DocumentFragment) -> Bool {
         guard !fragment.isEmpty, let data = try? JSONEncoder().encode(fragment) else { return false }
-        var jsonFragment = fragment
-        jsonFragment.assets = nil
-        let jsonEncoder = JSONEncoder()
-        jsonEncoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         let pasteboard = self.pasteboard
         pasteboard.clearContents()
         pasteboard.setData(data, forType: Self.pasteboardType)
-        // Best-effort plain-text fallback: the primary com.tango.fragment item already succeeded above.
-        if let jsonData = try? jsonEncoder.encode(jsonFragment),
-           let jsonText = String(data: jsonData, encoding: .utf8) {
-            pasteboard.setString(jsonText, forType: .string)
+        // Best-effort plain-text copy: the com.tango.fragment item above is what Paste reads.
+        if let text = DocumentFragment.plainText(of: fragment) {
+            pasteboard.setString(text, forType: .string)
         }
         return true
     }
@@ -341,3 +336,45 @@ extension DocumentStore {
         }
     }
 }
+
+
+extension DocumentFragment {
+    /// The largest plain-text copy written beside the fragment. A bigger selection is copied
+    /// for Paste only, so Copy stays quick and clipboard history stays small.
+    static let plainTextLimit = 1 << 20
+
+    /// What a redacted input reads in the plain-text copy.
+    static let redacted = Value.text("<redacted>")
+
+    /// Pretty-printed JSON of `fragment` for text editors and prompts: no assets, and no
+    /// input that usually carries a key (`isSecretInput`), since every app and clipboard
+    /// history can read plain text. Nil when it would pass `plainTextLimit`.
+    static func plainText(of fragment: DocumentFragment) -> String? {
+        var shown = fragment
+        shown.assets = nil
+        for index in shown.nodes.indices {
+            for (port, value) in shown.nodes[index].inputs {
+                guard case let .text(text) = value, !text.isEmpty else { continue }
+                if isSecretInput(port) {
+                    shown.nodes[index].inputs[port] = redacted
+                } else if port == "url", let query = text.firstIndex(of: "?") {
+                    shown.nodes[index].inputs[port] = .text(text[..<query] + "?<redacted>")
+                }
+            }
+        }
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        guard let data = try? encoder.encode(shown), data.count <= plainTextLimit else { return nil }
+        return String(data: data, encoding: .utf8)
+    }
+
+    /// Inputs left out of the plain-text copy: a Network Request's headers and query, and
+    /// any input whose name says it holds a credential. A plain `key` (Key Press's key, an
+    /// object's key) is not one.
+    static func isSecretInput(_ port: String) -> Bool {
+        let name = port.lowercased().filter { $0.isLetter }
+        if name == "headers" || name == "query" { return true }
+        return ["apikey", "accesskey", "token", "secret", "password", "authorization"].contains { name.contains($0) }
+    }
+}
+

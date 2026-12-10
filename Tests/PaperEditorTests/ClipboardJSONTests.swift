@@ -36,13 +36,12 @@ struct ClipboardJSONTests {
         #expect(Set(patchFragment.nodes.map(\.id)) == Set([viewPatch, addPatch]))
 
         let jsonString = try #require(pasteboard.string(forType: .string))
-        #expect(jsonString.contains("\n  \""))
-        let connectionsIndex = try #require(jsonString.range(of: "\"connections\" :")).lowerBound
-        let layersIndex = try #require(jsonString.range(of: "\"layers\" :")).lowerBound
-        let nodesIndex = try #require(jsonString.range(of: "\"nodes\" :")).lowerBound
-        #expect(connectionsIndex < layersIndex && layersIndex < nodesIndex)
-
         let decodedJSON = try JSONDecoder().decode(DocumentFragment.self, from: try #require(jsonString.data(using: .utf8)))
+        // Pretty-printed with sorted keys: re-encoding what was read that way gives the same text.
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        #expect(String(data: try encoder.encode(decodedJSON), encoding: .utf8) == jsonString)
+        #expect(jsonString.contains("\n"))
         #expect(decodedJSON.assets == nil)
         #expect(decodedJSON.layers.map(\.id) == [view])
         #expect(Set(decodedJSON.nodes.map(\.id)) == Set([viewPatch, addPatch]))
@@ -68,5 +67,34 @@ struct ClipboardJSONTests {
         #expect(target.document.screen.children.isEmpty)
         #expect(!PatchEditorView(store: target).validateMenuItem(NSMenuItem(title: "Paste", action: #selector(PatchEditorView.paste(_:)), keyEquivalent: "")))
         #expect(!CanvasView(store: target).validateMenuItem(NSMenuItem(title: "Paste", action: #selector(CanvasView.paste(_:)), keyEquivalent: "")))
+    }
+
+    @Test func plainTextCopyRedactsCredentialInputsButFragmentKeepsThem() throws {
+        let store = DocumentStore()
+        let pasteboard = Self.makePasteboard()
+        defer { pasteboard.releaseGlobally() }
+        store.pasteboard = pasteboard
+
+        let request = store.addPatch("networkRequest")
+        store.setLiteral(.text("https://api.example.com/v1/items?api_key=url-secret"), node: request, port: "url")
+        store.setLiteral(.text("Authorization: Bearer header-secret"), node: request, port: "headers")
+        store.setLiteral(.text("token=query-secret"), node: request, port: "query")
+        let keyPress = store.addPatch("keyboard")
+        store.selectedNodes = [request, keyPress]
+        #expect(store.copyToPasteboard(store.fragmentOfSelectedPatches()))
+
+        let text = try #require(pasteboard.string(forType: .string))
+        for secret in ["url-secret", "header-secret", "query-secret"] { #expect(!text.contains(secret)) }
+        let shown = try JSONDecoder().decode(DocumentFragment.self, from: try #require(text.data(using: .utf8)))
+        let shownRequest = try #require(shown.nodes.first { $0.id == request })
+        #expect(shownRequest.inputs["url"] == .text("https://api.example.com/v1/items?<redacted>"))
+        #expect(shownRequest.inputs["headers"] == DocumentFragment.redacted)
+        #expect(!DocumentFragment.isSecretInput("key"))
+
+        let full = try JSONDecoder().decode(
+            DocumentFragment.self, from: try #require(pasteboard.data(forType: DocumentStore.pasteboardType))
+        )
+        let fullRequest = try #require(full.nodes.first { $0.id == request })
+        #expect(fullRequest.inputs["headers"] == .text("Authorization: Bearer header-secret"))
     }
 }
