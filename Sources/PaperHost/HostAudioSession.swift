@@ -130,10 +130,12 @@ final class HostAudioSession {
                 if wanted != mode { mode = nil }
                 return
             }
-            if wanted != mode { try configure(wanted) }
+            if wanted != mode {
+                try configure(wanted)
+                mode = wanted
+            }
             activationGeneration.withLock { $0 &+= 1 }
             try setActive(true)
-            mode = wanted
             isActive = true
             return
         }

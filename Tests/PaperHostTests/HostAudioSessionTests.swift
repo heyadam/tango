@@ -134,4 +134,31 @@ import Testing
 
         session.release(.playback)
     }
+
+    @Test func failedActivationAfterCategorySwitchStillRestoresPlaybackOnRetry() throws {
+        struct Unavailable: Error {}
+        var modes: [HostAudioSession.Mode] = []
+        var activations: [Bool] = []
+        var shouldFailActivation = false
+        let session = HostAudioSession(
+            configure: { modes.append($0) },
+            setActive: { active in
+                if active, shouldFailActivation { throw Unavailable() }
+                activations.append(active)
+            }
+        )
+
+        try session.acquire(.playback)
+        session.noteDeactivated()
+        shouldFailActivation = true
+        #expect(throws: Unavailable.self) { try session.acquire(.input) }
+
+        shouldFailActivation = false
+        try session.ensureActive()
+        #expect(session.isActive)
+        #expect(modes == [.playback, .input, .playback])
+
+        session.release(.playback)
+        #expect(activations == [true, true, false])
+    }
 }
