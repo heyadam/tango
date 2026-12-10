@@ -250,8 +250,8 @@ public final class AudioLevelMeter {
         let session = CaptureSession(engine: engine, onEvent: onEvent)
         let input = engine.inputNode
         let format = input.outputFormat(forBus: 0)
-        if format.channelCount > 0, format.sampleRate > 0 {
-            installLevelTap(on: input, format: format, report: report)
+        if format.channelCount > 0, format.sampleRate > 0,
+           (try? installLevelTap(on: input, format: format, report: report)) != nil {
             session.markTapInstalled()
             // Engine start can fail when no input hardware is available or the format changed concurrently; return nil so the meter stays unavailable.
             if (try? engine.start()) != nil {
@@ -265,12 +265,18 @@ public final class AudioLevelMeter {
     /// The tap runs on an audio thread, so it must not inherit the main actor.
     private nonisolated static func installLevelTap(
         on input: AVAudioInputNode, format: AVAudioFormat, report: @escaping @Sendable (Double) -> Void
-    ) {
-        input.installTap(onBus: 0, bufferSize: 1024, format: format) { buffer, _ in
-            guard let samples = buffer.floatChannelData?[0], buffer.frameLength > 0 else { return }
+    ) throws {
+        try input.installAudioTap(onBus: 0, bufferSize: 1024, format: format) { buffer, _ in
+            guard buffer.format.channelCount > 0, buffer.frameLength > 0,
+                  case .float(let samples) = buffer.channelData(0), !samples.isEmpty else { return }
+            let stride = max(buffer.stride, 1)
+            let count = min(buffer.frameLength, (samples.count + stride - 1) / stride)
             var sum: Float = 0
-            for index in 0..<Int(buffer.frameLength) { sum += samples[index] * samples[index] }
-            let rms = (sum / Float(buffer.frameLength)).squareRoot()
+            for index in 0..<count {
+                let sample = samples[index * stride]
+                sum += sample * sample
+            }
+            let rms = (sum / Float(count)).squareRoot()
             // Map roughly -50 dB…0 dB onto 0…1.
             let decibels = 20 * log10(max(rms, 0.000_01))
             report(Double(min(max((decibels + 50) / 50, 0), 1)))
