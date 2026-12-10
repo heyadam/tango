@@ -335,6 +335,25 @@ import PaperModel
         undo.undo()
         #expect(store.fullDocument.screen.value(.size).sizeValue == Size2(width: 300, height: 500))
 
+        // Hidden mid-drag (a recording began), the drag ends: its edit is ended and a later
+        // drag of the mouse changes nothing.
+        var ended = 0
+        let end = handles.onEnd
+        handles.onEnd = { ended += 1; end?() }
+        undo.beginUndoGrouping()
+        handles.mouseDown(with: event(.leftMouseDown, NSPoint(x: handles.screenFrame.maxX + 2, y: handles.screenFrame.midY)))
+        #expect(handles.isDragging)
+        handles.isHidden = true
+        #expect(!handles.isDragging)
+        #expect(ended == 1)
+        let held = store.fullDocument.screen.value(.size).sizeValue
+        handles.mouseDragged(with: event(.leftMouseDragged, NSPoint(x: handles.screenFrame.maxX + 40, y: handles.screenFrame.midY)))
+        #expect(store.fullDocument.screen.value(.size).sizeValue == held)
+        undo.endUndoGrouping()
+        handles.onEnd = end
+        handles.isHidden = false
+
+
         // Never drawn larger than the stage (in whole points), nor smaller than 200 points.
         let view = NSSize(width: 300, height: 500), points = Size2(width: 300, height: 500)
         let limit = NSSize(width: 564.5, height: 868.5)
@@ -346,6 +365,10 @@ import PaperModel
         #expect(DockedScreenHandles.size(for: .bottom, from: NSSize(width: 184, height: 400),
                                          size: Size2(width: 184, height: 400), scale: 1,
                                          dx: 30, dy: -10, limit: limit) == Size2(width: 184, height: 420))
+        // Drawn at half its size, the smallest is 200 of the screen's points (100 drawn).
+        #expect(DockedScreenHandles.size(for: .right, from: NSSize(width: 756, height: 491),
+                                         size: Size2(width: 1512, height: 982), scale: 0.5,
+                                         dx: -1000, dy: 0, limit: NSSize(width: 800, height: 600)) == Size2(width: 200, height: 982))
         // Drawn at half its size, a drag of 10 points moves 40 of the screen's.
         #expect(DockedScreenHandles.size(for: .right, from: NSSize(width: 756, height: 491),
                                          size: Size2(width: 1512, height: 982), scale: 0.5,

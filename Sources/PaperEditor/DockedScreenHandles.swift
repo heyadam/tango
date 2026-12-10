@@ -170,12 +170,31 @@ final class DockedScreenHandles: NSView {
 
     override func mouseUp(with event: NSEvent) {
         guard drag != nil else { return }
+        endDrag()
+        hovered = edges(at: convert(event.locationInWindow, from: nil))
+    }
+
+    /// Ends a drag under way: the cursor it pushed is popped and the edit it began is ended.
+    private func endDrag() {
+        guard drag != nil else { return }
         drag = nil
         NSCursor.pop()
-        let point = convert(event.locationInWindow, from: nil)
-        hovered = edges(at: point)
         needsDisplay = true
         onEnd?()
+    }
+
+    // Hidden (a recording began, a variation came) or taken out of its window mid-drag, the
+    // mouse-up may never come here: the drag ends now, so the cursor, the held pixel density and
+    // the open edit are not left behind.
+    override func viewDidHide() {
+        super.viewDidHide()
+        endDrag()
+        hovered = []
+    }
+
+    override func viewWillMove(toWindow newWindow: NSWindow?) {
+        super.viewWillMove(toWindow: newWindow)
+        if newWindow == nil { endDrag() }
     }
 
     /// The screen's size for a drag of `edges` by (`dx`, `dy`) from a screen `size` points large,
