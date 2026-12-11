@@ -21,6 +21,28 @@ import Testing
         undo.endUndoGrouping()
     }
 
+    @Test func workspaceTogglesFollowTheActiveMode() {
+        let store = DocumentStore()
+        store.setShowsCanvasForThisWindow(true)
+        store.setShowsPatchesForThisWindow(true)
+        #expect(store[surface: .canvas] && store[surface: .patches])
+
+        store.setViewMode(.agent)
+        #expect(!store[surface: .canvas] && !store[surface: .patches])
+        store[surface: .canvas].toggle()
+        #expect(store.agentPane?.surface == .canvas)
+        store[surface: .patches].toggle()
+        #expect(!store[surface: .canvas] && store[surface: .patches])
+        store[surface: .canvas] = false
+        #expect(store.agentPane?.surface == .patches)
+
+        store.setViewMode(.design)
+        #expect(store[surface: .canvas] && store[surface: .patches])
+        store.setViewMode(.agent)
+        store[surface: .patches].toggle()
+        #expect(store.agentPane == nil)
+    }
+
     @Test func defaultModeIsDesignAndSwitchingPreservesEverything() {
         let (store, undo) = makeStore()
         #expect(store.viewMode == .design)
