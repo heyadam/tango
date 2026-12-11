@@ -88,8 +88,13 @@ import Testing
         defer { try? FileManager.default.removeItem(at: file) }
         try Self.redOverBlue.write(to: file)
         let handle = try FileHandle(forWritingTo: file)
-        defer { try? handle.close() }
-        try handle.truncate(atOffset: 128 * 1024 * 1024 + 1)
+        do {
+            try handle.truncate(atOffset: UInt64(SceneEnvironments.mostBytes + 1))
+            try handle.close()
+        } catch {
+            try? handle.close()
+            throw error
+        }
 
         switch SceneEnvironments.prepare(file) {
         case .success: Issue.record("The oversized HDRI was decoded.")
@@ -106,8 +111,13 @@ import Testing
         let file = directory.appendingPathComponent("sky.hdr")
         try Self.redOverBlue.write(to: file)
         let handle = try FileHandle(forWritingTo: file)
-        defer { try? handle.close() }
-        try handle.truncate(atOffset: 128 * 1024 * 1024 + 1)
+        do {
+            try handle.truncate(atOffset: UInt64(SceneEnvironments.mostBytes + 1))
+            try handle.close()
+        } catch {
+            try? handle.close()
+            throw error
+        }
         let link = directory.appendingPathComponent("link.hdr")
         try files.createSymbolicLink(at: link, withDestinationURL: file)
 
@@ -229,5 +239,27 @@ import Testing
         // The same picture every time.
         let again = ViewerSnapshot.bitmap(of: document, assets: ["sky.hdr": Self.redOverBlue])
         #expect(picture?.tiffRepresentation == again?.tiffRepresentation)
+    }
+
+    @Test func eightKHeaderHeadroomPassesSizeCheck() throws {
+        // Past raw 128 MiB pixels and up to the exact 64 KiB header headroom: prepare must
+        // reach decoding rather than failing the pre-read size cap.
+        #expect(SceneEnvironments.mostBytes >= RadianceHDR.mostPixels * 4 + 64 * 1024)
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("tango-sky-8k-\(UUID().uuidString).hdr")
+        defer { try? FileManager.default.removeItem(at: file) }
+        #expect(FileManager.default.createFile(atPath: file.path, contents: nil))
+        let handle = try FileHandle(forWritingTo: file)
+        do {
+            try handle.truncate(atOffset: UInt64(SceneEnvironments.mostBytes))
+            try handle.close()
+        } catch {
+            try? handle.close()
+            throw error
+        }
+
+        switch SceneEnvironments.prepare(file) {
+        case .success: Issue.record("An empty 8K-headroom file should fail magic header decoding.")
+        case .failure(let problem): #expect(problem.message == "The file is not a Radiance HDR picture.")
+        }
     }
 }
