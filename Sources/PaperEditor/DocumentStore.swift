@@ -508,6 +508,8 @@ public final class DocumentStore {
     public var showsAgentSidebar = false
     /// Whether the floating Cmd-K Quick-Prompt HUD is visible over the workspace.
     public var showsQuickPrompt = false
+    /// Whether File > Share as HTML…'s sheet is open (`ShareSheetView`).
+    public var showsShareSheet = false
     /// Whether the Inspector, on the trailing edge, is open.
     public var showsInspector = true
     /// What the person has pointed the assistant at for their next message: views, patches,

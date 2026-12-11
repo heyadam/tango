@@ -299,6 +299,9 @@ public struct EditorView: View {
         .sheet(item: $extensionReview) { review in
             ExtensionReviewSheet(review: review, extensions: extensions)
         }
+        .sheet(isPresented: $store.showsShareSheet) {
+            ShareSheetView(store: store, name: documentName)
+        }
         // Installing, updating or switching off an extension reaches every open document.
         .onAppear { useInstalledExtensions() }
         .onChange(of: extensions.revision) { useInstalledExtensions() }
@@ -886,6 +889,10 @@ struct EditorCommands: Commands {
             Button("Share…") { store.map(SharePrototypeMenu.share) }
                 .disabled(store == nil)
                 .help("Share the prototype as one file that opens in tango on a Mac or in tango Player on an iPhone")
+            Button("Share as HTML (Beta)…") { store?.showsShareSheet = true }
+                .keyboardShortcut("s", modifiers: [.command, .option])
+                .disabled(store == nil)
+                .help("The prototype as one web page that runs in any browser")
             Divider()
             Button("Mark as Starting Point") { store?.markBaseline() }
                 .disabled(store == nil)

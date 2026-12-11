@@ -1,4 +1,9 @@
+#if os(WASI)
+import FoundationEssentials
+import WASILibc
+#else
 import Foundation
+#endif
 import PaperModel
 
 // The WebSocket patch (spec 7.6). Like Network Request, the runtime does no I/O: the patch

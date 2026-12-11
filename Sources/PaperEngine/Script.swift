@@ -1,14 +1,10 @@
+#if os(WASI)
+import FoundationEssentials
+import WASILibc
+#else
 import Foundation
-import JavaScriptCore
+#endif
 import PaperModel
-
-// JavaScriptCore's own limit on how long a script may run. It is part of the framework's
-// C interface but not of the headers Swift sees.
-@_silgen_name("JSContextGroupSetExecutionTimeLimit")
-private func JSContextGroupSetExecutionTimeLimit(
-    _ group: JSContextGroupRef, _ limit: Double,
-    _ callback: (@convention(c) (JSContextRef?, UnsafeMutableRawPointer?) -> Bool)?, _ context: UnsafeMutableRawPointer?
-)
 import Synchronization
 
 /// A web request a script asked for with `paper.fetch`. The token is the script's own
@@ -75,6 +71,8 @@ public enum Script {
         if let known = cache.withLock({ $0[source] }) { return known }
         let instance = Instance(source: source)
         let found = instance.interface
+        // An engine installed later gets to read it.
+        if found.error == Script.unavailable { return found }
         cache.withLock { cache in
             if cache.count > 200 { cache.removeAll() }
             cache[source] = found
@@ -95,11 +93,10 @@ public enum Script {
     /// One running copy of a script. Each loop index of a patch has its own, so a script
     /// can keep state in its own variables.
     final class Instance: @unchecked Sendable {
-        private let context: JSContext
-        private let watchdog: Watchdog
-        private let objectKeys: JSValue?
-        private var evaluate: JSValue?
-        private let outputsObject: JSValue?
+        /// Nil where JavaScript cannot be run: the script then does nothing and says why.
+        private let context: (any ScriptContext)?
+        private var evaluate: (any ScriptValue)?
+        private let outputsObject: (any ScriptValue)?
         private(set) var interface = Interface()
         private var inputKeys: [String] = []
         private var outputKeys: [String] = []
@@ -110,7 +107,7 @@ public enum Script {
         typealias Report = @Sendable (_ message: String, _ isError: Bool) -> Void
         /// The two functions behind `paper`, for a script that has it: one hands over the
         /// requests and log lines since the last run, the other settles a request.
-        private var host: (take: JSValue, settle: JSValue)?
+        private var host: (take: any ScriptValue, settle: any ScriptValue)?
 
         static let prelude = """
         function point(x, y) { return { x: x || 0, y: y || 0, __type: "point" }; }
@@ -120,10 +117,8 @@ public enum Script {
         var inputs = {}, outputs = {}, everyFrame = false;
         """
 
-        static func describe(_ exception: JSValue?) -> String {
-            let line = exception?.objectForKeyedSubscript("line")
-            let where_ = line?.isNumber == true ? " (line \(line!.toInt32()))" : ""
-            return (exception?.toString() ?? "The script failed.") + where_
+        static func describe(_ exception: ScriptException) -> String {
+            exception.message + (exception.line.map { " (line \($0))" } ?? "")
         }
 
         /// A script that declares its own ports: a JavaScript patch.
@@ -140,61 +135,66 @@ public enum Script {
 
         private init(source: String, declared: NodePorts?, report: Report?) {
             self.report = report
-            let context = JSContext()!
+            guard let context = ScriptEngines.makeContext() else {
+                context = nil
+                outputsObject = nil
+                inputKeys = declared?.inputs.map(\.id) ?? []
+                outputKeys = declared?.outputs.map(\.id) ?? []
+                interface.ports = declared ?? NodePorts(inputs: [], outputs: [])
+                interface.error = Script.unavailable
+                report?(Script.unavailable, true)
+                return
+            }
             self.context = context
-            self.watchdog = Watchdog(context)
-            self.objectKeys = context.objectForKeyedSubscript("Object")?.objectForKeyedSubscript("keys")
             var failure: String?
-            context.exceptionHandler = { _, exception in failure = Instance.describe(exception) }
-            context.evaluateScript(Instance.prelude)
+            context.exceptionHandler = { exception in failure = Instance.describe(exception) }
+            context.evaluate(Instance.prelude)
             if let declared {
                 for (name, ports) in [("inputs", declared.inputs), ("outputs", declared.outputs)] {
-                    let object = JSValue(newObjectIn: context)!
+                    let object = context.makeObject()
                     for port in ports {
-                        object.setObject(Instance.object(from: port.defaultValue, in: context), forKeyedSubscript: port.id as NSString)
+                        context.set(port.id, of: object, to: port.defaultValue)
                     }
-                    context.setObject(object, forKeyedSubscript: name as NSString)
+                    context.setGlobal(name, to: object)
                 }
-                if let functions = context.evaluateScript(Instance.hostPrelude), functions.isArray,
-                   let take = functions.objectAtIndexedSubscript(0), let settle = functions.objectAtIndexedSubscript(1) {
+                if let functions = context.evaluate(Instance.hostPrelude), functions.isArray,
+                   let take = functions.element(0), let settle = functions.element(1) {
                     host = (take, settle)
                 }
             }
             // A script that never ends would stop the whole app, which runs it between
-            // frames. JavaScriptCore ends one that runs past the limit. One cut off at its
+            // frames. The engine ends one that runs past the limit. One cut off at its
             // top is never entered again: a function it declared may be there, half set up.
-            var cutOff = watchdog.run({ context.evaluateScript(source) })
+            var cutOff = context.runWithTimeLimit { context.evaluate(source) }
 
             // Reading what it declared runs its code too (a getter, a Proxy), so that has
             // the time limit as well.
-            var function: JSValue?
-            var declaredOutputs: JSValue?
+            var function: (any ScriptValue)?
+            var declaredOutputs: (any ScriptValue)?
             var keys: (inputs: [String], outputs: [String]) = ([], [])
             var found = NodePorts(inputs: [], outputs: [])
             var everyFrame = false
-            let capturedObjectKeys = self.objectKeys
-            func ports(_ object: JSValue?) -> ([String], [Port]) {
-                guard let object, object.isObject,
-                      let keys = capturedObjectKeys?.call(withArguments: [object])?.toArray() as? [String]
-                else { return ([], []) }
+            func ports(_ object: (any ScriptValue)?) -> ([String], [Port]) {
+                guard let object, object.isObject else { return ([], []) }
+                let keys = context.keys(of: object)
                 let ports = keys.map { key -> Port in
-                    let value = Instance.value(from: object.objectForKeyedSubscript(key), objectKeys: capturedObjectKeys)
+                    let value = Instance.value(from: object.property(key), in: context)
                     return Port(id: key, name: Script.title(key), type: value.type, defaultValue: value)
                 }
                 return (keys, ports)
             }
             if !cutOff {
-                cutOff = watchdog.run {
-                    let declaredInputs = context.objectForKeyedSubscript("inputs")
-                    declaredOutputs = context.objectForKeyedSubscript("outputs")
-                    function = context.objectForKeyedSubscript("evaluate")
+                cutOff = context.runWithTimeLimit {
+                    let declaredInputs = context.global("inputs")
+                    declaredOutputs = context.global("outputs")
+                    function = context.global("evaluate")
                     if declared == nil {
                         let (inKeys, inPorts) = ports(declaredInputs)
                         let (outKeys, outPorts) = ports(declaredOutputs)
                         keys = (inKeys, outKeys)
                         found = NodePorts(inputs: inPorts, outputs: outPorts)
                     }
-                    everyFrame = context.objectForKeyedSubscript("everyFrame")?.toBool() ?? false
+                    everyFrame = context.global("everyFrame")?.toBool() ?? false
                 }
             }
             // A script whose top threw is half set up: its function is not run either.
@@ -207,7 +207,7 @@ public enum Script {
                 keys = ([], [])
             }
             evaluate = function?.isObject == true ? function : nil
-            outputsObject = declaredOutputs?.isObject == true ? declaredOutputs : JSValue(newObjectIn: context)
+            outputsObject = declaredOutputs?.isObject == true ? declaredOutputs : context.makeObject()
 
             if let declared {
                 inputKeys = declared.inputs.map(\.id)
@@ -222,7 +222,7 @@ public enum Script {
             if failure == nil, evaluate == nil { failure = "The script needs a function named evaluate." }
             interface.error = failure
             if let failure { report?(failure, true) }
-            context.exceptionHandler = { _, exception in report?(Instance.describe(exception), true) }
+            context.exceptionHandler = { exception in report?(Instance.describe(exception), true) }
         }
 
         /// Runs the script's function. Outputs it does not set keep their previous values.
@@ -235,24 +235,24 @@ public enum Script {
         /// this call and nowhere else, so it writes the same outputs the function does,
         /// and a pulse it sets lasts the one frame a pulse should.
         func step(inputs: [Value], outputs: [Value], time: Double, replies: [ScriptReply] = []) -> (outputs: [Value], requests: [ScriptRequest]) {
-            guard let evaluate, let outputsObject else { return (outputs, []) }
-            let arguments = JSValue(newObjectIn: context)!
+            guard let context, let evaluate, let outputsObject else { return (outputs, []) }
+            let arguments = context.makeObject()
             for (key, value) in zip(inputKeys, inputs) {
-                arguments.setObject(Instance.object(from: value, in: context), forKeyedSubscript: key as NSString)
+                context.set(key, of: arguments, to: value)
             }
             // Each entry into the script has the time limit to itself. One that was cut
             // off leaves the script in no state to go on: it is not entered again.
             var cutOff = false
             func enter(_ body: () -> Void) {
                 guard !cutOff else { return }
-                if watchdog.run(body) { cutOff = true }
+                if context.runWithTimeLimit(body) { cutOff = true }
             }
             // Writing the outputs back can run the script too (a setter, a Proxy).
             enter {
                 for (key, value) in zip(outputKeys, outputs) {
                     // Pulses start each run off; everything else starts where it was.
                     let start = value.type == .pulse ? Value.pulse(false) : value
-                    outputsObject.setObject(Instance.object(from: start, in: context), forKeyedSubscript: key as NSString)
+                    context.set(key, of: outputsObject, to: start)
                 }
             }
             if let host {
@@ -260,20 +260,30 @@ public enum Script {
                     let response = reply.response
                     let text = String(decoding: response.body, as: UTF8.self)
                     enter {
-                        host.settle.call(withArguments: [
-                            reply.token, response.status, response.headers, text, response.error as Any? ?? NSNull(),
+                        context.call(host.settle, [
+                            .plain(.number(Double(reply.token))), .plain(.number(Double(response.status))),
+                            .plain(.object(response.headers.mapValues { .text($0) })), .plain(.text(text)),
+                            response.error.map { .plain(.text($0)) } ?? .null,
                         ])
+                        // What awaited this answer carries on now, before the function
+                        // runs: JavaScriptCore has already done it, another engine may not.
+                        context.drainJobs()
                     }
                 }
             }
-            enter { evaluate.call(withArguments: [arguments, outputsObject, time]) }
+            enter {
+                context.call(evaluate, [.value(arguments), .value(outputsObject), .plain(.number(time))])
+                // An async function, or a promise the function settled, finishes inside
+                // this turn, so what it writes is read back below.
+                context.drainJobs()
+            }
             var taken: String?
-            if let host { enter { taken = host.take.call(withArguments: [])?.toString() } }
+            if let host { enter { taken = context.call(host.take, [])?.toString() } }
             // Reading the outputs back can run the script's code (a getter, a Proxy).
             var produced: [Value] = []
             enter {
                 produced = zip(outputKeys, interface.ports.outputs).enumerated().map { index, pair in
-                    let value = Instance.value(from: outputsObject.objectForKeyedSubscript(pair.0), objectKeys: objectKeys)
+                    let value = Instance.value(from: outputsObject.property(pair.0), in: context)
                     let fallback = index < outputs.count ? outputs[index] : pair.1.defaultValue
                     return value.coerced(to: pair.1.type) ?? value.converted(to: pair.1.type, fallback: fallback)
                 }
@@ -289,14 +299,16 @@ public enum Script {
             }
 
             var requests: [ScriptRequest] = []
-            if let taken, let parsed = try? JSONSerialization.jsonObject(with: Data(taken.utf8)) as? [String: Any] {
-                for line in parsed["logs"] as? [String] ?? [] { report?(line, false) }
-                for item in parsed["requests"] as? [[String: Any]] ?? [] {
-                    guard let token = item["token"] as? Int, let url = item["url"] as? String else { continue }
+            if let taken, let parsed = JSONValue.parse(taken), parsed.object != nil {
+                for line in parsed["logs"]?.strings ?? [] { report?(line, false) }
+                // As a list of objects, or not at all.
+                let items = parsed["requests"]?.array ?? []
+                for item in items.allSatisfy({ $0.object != nil }) ? items : [] {
+                    guard let token = item["token"]?.int, let url = item["url"]?.string else { continue }
                     requests.append(ScriptRequest(
-                        token: token, url: url, method: item["method"] as? String ?? "GET",
-                        headers: item["headers"] as? [String: String] ?? [:], body: item["body"] as? String ?? "",
-                        timeout: (item["timeout"] as? Double).flatMap { $0.isFinite ? $0 : nil } ?? 0
+                        token: token, url: url, method: item["method"]?.string ?? "GET",
+                        headers: item["headers"]?.stringFields ?? [:], body: item["body"]?.string ?? "",
+                        timeout: item["timeout"]?.double.flatMap { $0.isFinite ? $0 : nil } ?? 0
                     ))
                 }
             }
@@ -407,17 +419,19 @@ public enum Script {
         static let maxDepth = 32
         static let maxValueNodes = 50_000
 
-        static func value(from js: JSValue?, objectKeys: JSValue? = nil) -> Value {
-            var visiting: Set<OpaquePointer> = []
+        /// A value a script handed back, read as a `Value`: cycles, depth, array lengths
+        /// and the number of values read are all kept within bounds.
+        static func value(from js: (any ScriptValue)?, in context: any ScriptContext) -> Value {
+            var visiting: Set<Int> = []
             var budget = maxValueNodes
-            return value(from: js, objectKeys: objectKeys, depth: 0, visiting: &visiting, budget: &budget)
+            return value(from: js, in: context, depth: 0, visiting: &visiting, budget: &budget)
         }
 
         private static func value(
-            from js: JSValue?,
-            objectKeys: JSValue?,
+            from js: (any ScriptValue)?,
+            in context: any ScriptContext,
             depth: Int,
-            visiting: inout Set<OpaquePointer>,
+            visiting: inout Set<Int>,
             budget: inout Int
         ) -> Value {
             guard budget > 0 else { return .number(0) }
@@ -430,12 +444,12 @@ public enum Script {
             }
             if js.isString { return .text(js.toString() ?? "") }
             if js.isArray || js.isObject {
-                guard depth < maxDepth, let ref = js.jsValueRef, visiting.insert(ref).inserted else {
+                guard depth < maxDepth, let ref = js.scriptIdentity, visiting.insert(ref).inserted else {
                     return .number(0)
                 }
                 defer { visiting.remove(ref) }
                 if js.isArray {
-                    let rawLength = js.objectForKeyedSubscript("length")?.toDouble() ?? 0
+                    let rawLength = js.property("length")?.toDouble() ?? 0
                     guard rawLength.isFinite, rawLength >= 1 else { return .array([]) }
                     let count = rawLength >= Double(maxArrayLength) ? maxArrayLength : Int(rawLength)
                     var items: [Value] = []
@@ -443,8 +457,8 @@ public enum Script {
                     for index in 0..<count {
                         guard budget > 0 else { break }
                         items.append(value(
-                            from: js.objectAtIndexedSubscript(index),
-                            objectKeys: objectKeys,
+                            from: js.element(index),
+                            in: context,
                             depth: depth + 1,
                             visiting: &visiting,
                             budget: &budget
@@ -453,24 +467,23 @@ public enum Script {
                     return .array(items)
                 }
                 func number(_ key: String) -> Double {
-                    let read = js.objectForKeyedSubscript(key)?.toDouble() ?? 0
+                    let read = js.property(key)?.toDouble() ?? 0
                     return read.isFinite ? read : 0
                 }
-                switch js.objectForKeyedSubscript("__type")?.toString() {
+                switch js.property("__type")?.toString() {
                 case "point": return .point(Point2(x: number("x"), y: number("y")))
                 case "size": return .size(Size2(width: number("width"), height: number("height")))
                 case "color":
-                    return .color(ColorValue(hex: js.objectForKeyedSubscript("hex")?.toString() ?? "") ?? .black)
-                case "pulse": return .pulse(js.objectForKeyedSubscript("on")?.toBool() ?? false)
+                    return .color(ColorValue(hex: js.property("hex")?.toString() ?? "") ?? .black)
+                case "pulse": return .pulse(js.property("on")?.toBool() ?? false)
                 default:
                     var fields: [String: Value] = [:]
-                    let keysFunc = objectKeys ?? js.context?.objectForKeyedSubscript("Object")?.objectForKeyedSubscript("keys")
-                    let keys = keysFunc?.call(withArguments: [js])?.toArray() as? [String] ?? []
+                    let keys = context.keys(of: js)
                     for key in keys.prefix(maxArrayLength) {
                         guard budget > 0 else { break }
                         fields[key] = value(
-                            from: js.objectForKeyedSubscript(key),
-                            objectKeys: objectKeys,
+                            from: js.property(key),
+                            in: context,
                             depth: depth + 1,
                             visiting: &visiting,
                             budget: &budget
@@ -481,61 +494,13 @@ public enum Script {
             }
             return .number(0)
         }
-
-        static func object(from value: Value, in context: JSContext) -> Any {
-            switch value {
-            case let .number(number): return number
-            case let .bool(flag): return flag
-            case let .pulse(on): return on
-            case let .text(text): return text
-            case let .color(color): return ["hex": color.hex, "__type": "color"]
-            case let .point(point): return ["x": point.x, "y": point.y, "__type": "point"]
-            case let .size(size): return ["width": size.width, "height": size.height, "__type": "size"]
-            case let .array(items): return items.map { object(from: $0, in: context) }
-            case let .object(fields): return fields.mapValues { object(from: $0, in: context) }
-            }
-        }
-    }
-
-    /// Attaches JavaScriptCore's execution time limit to a context and records when JSC
-    /// actually terminates a runaway script, avoiding wall-clock `Date()` false positives.
-    final class Watchdog {
-        private let context: JSContext
-        private let timedOut: UnsafeMutablePointer<Bool>
-
-        init(_ context: JSContext) {
-            self.context = context
-            self.timedOut = .allocate(capacity: 1)
-            self.timedOut.initialize(to: false)
-            JSContextGroupSetExecutionTimeLimit(
-                JSContextGetGroup(context.jsGlobalContextRef),
-                Script.timeLimit,
-                { _, pointer in
-                    pointer?.assumingMemoryBound(to: Bool.self).pointee = true
-                    return true
-                },
-                timedOut
-            )
-        }
-
-        /// Runs `body` and returns true if JavaScriptCore terminated execution for exceeding `timeLimit`.
-        @discardableResult
-        func run(_ body: () -> Void) -> Bool {
-            timedOut.pointee = false
-            body()
-            return timedOut.pointee
-        }
-
-        deinit {
-            JSContextGroupSetExecutionTimeLimit(JSContextGetGroup(context.jsGlobalContextRef), Script.timeLimit, nil, nil)
-            timedOut.deinitialize(count: 1)
-            timedOut.deallocate()
-        }
     }
 
     /// How long one run of a script may take, in seconds.
-    static let timeLimit = 0.25
+    public static let timeLimit = 0.25
     static let tooLong = "The script ran too long and was stopped. Check its loops."
+    /// What a script says where there is nothing to run it in.
+    static let unavailable = "JavaScript is not available here."
     /// How many requests one running script may have waiting for an answer.
     static let mostRequests = 8
     /// What `paper.secret("id")` gives a script in place of a key: these around the id.

@@ -1,4 +1,9 @@
+#if os(WASI)
+import FoundationEssentials
+import WASILibc
+#else
 import Foundation
+#endif
 import PaperModel
 
 // AI patches: text from Claude, OpenAI or Apple's on-device model, pictures from OpenAI,

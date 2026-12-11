@@ -1,4 +1,9 @@
+#if os(WASI)
+import FoundationEssentials
+import WASILibc
+#else
 import Foundation
+#endif
 
 /// A prototype: its visible layers and the graph that gives them behavior.
 public struct Document: Codable, Hashable, Sendable {

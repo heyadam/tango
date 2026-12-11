@@ -1,4 +1,8 @@
+#if os(WASI)
+import FoundationEssentials
+#else
 import Foundation
+#endif
 
 /// A presentation in one running prototype. Each host reads its own photos.
 public enum PhotoSheetEvent: Codable, Equatable, Sendable {

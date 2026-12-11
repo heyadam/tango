@@ -1,4 +1,9 @@
+#if os(WASI)
+import FoundationEssentials
+import WASILibc
+#else
 import Foundation
+#endif
 import PaperModel
 import Synchronization
 
@@ -121,11 +126,11 @@ public enum ShaderSource {
                 result.error = "Inputs is empty. Give it a member, or leave the struct out."
             }
         }
-        if result.error == nil, plain.range(of: #"\bshader\s*\("#, options: .regularExpression) == nil {
+        if result.error == nil, Portable.firstMatch([.boundary, .text("shader"), .spaces, .text("(")], in: plain) == nil {
             result.error = "The shader needs a function: float4 shader(Frame frame, Inputs in)."
         }
-        result.animates = plain.range(of: #"\btime\b"#, options: .regularExpression) != nil
-        result.readsBehind = plain.range(of: #"\bbehind\s*\("#, options: .regularExpression) != nil
+        result.animates = Portable.firstMatch([.boundary, .text("time"), .boundary], in: plain) != nil
+        result.readsBehind = Portable.firstMatch([.boundary, .text("behind"), .spaces, .text("(")], in: plain) != nil
         result.compilable = String(text)
         return result
     }
@@ -164,28 +169,60 @@ public enum ShaderSource {
     /// Where the members of `struct Inputs { … }` are.
     private static func inputsBody(in text: [Character]) -> Range<Int>? {
         let plain = String(text)
-        guard let match = plain.range(of: #"\bstruct\s+Inputs\s*\{"#, options: .regularExpression) else { return nil }
+        guard let match = Portable.firstMatch([.boundary, .text("struct"), .someSpaces, .text("Inputs"), .spaces, .text("{")], in: plain) else { return nil }
         let open = plain.distance(from: plain.startIndex, to: match.upperBound)
         guard let close = text[open...].firstIndex(of: "}") else { return nil }
         return open..<close
     }
 
-    /// One member of `Inputs`: its type, its name and what follows `=`. Made once, not for
-    /// every member read.
-    private static let member = try? NSRegularExpression(
-        pattern: #"^(float[234]?|int|bool)\s+([A-Za-z_][A-Za-z0-9_]*)\s*(?:=\s*([\s\S]+))?$"#
-    )
-
+    /// One member of `Inputs`: its type, its name and what follows `=`, as
+    /// `^(float[234]?|int|bool)\s+([A-Za-z_][A-Za-z0-9_]*)\s*(?:=\s*([\s\S]+))?$` reads it.
     private static func uniform(from declaration: String) -> Uniform? {
-        guard let regex = member,
-              let match = regex.firstMatch(in: declaration, range: NSRange(declaration.startIndex..., in: declaration)),
-              let kindRange = Range(match.range(at: 1), in: declaration),
-              let nameRange = Range(match.range(at: 2), in: declaration),
-              let kind = Kind(rawValue: String(declaration[kindRange]))
-        else { return nil }
-        let start = Range(match.range(at: 3), in: declaration).map { String(declaration[$0]) }
+        let scalars = Array(declaration.unicodeScalars)
+        var at = 0
+        func take(_ word: String) -> Bool {
+            let word = Array(word.unicodeScalars)
+            guard at + word.count <= scalars.count, scalars[at..<at + word.count].elementsEqual(word) else { return false }
+            at += word.count
+            return true
+        }
+        func spaces() -> Int {
+            let start = at
+            while at < scalars.count, Portable.isPatternSpace(scalars[at]) { at += 1 }
+            return at - start
+        }
+        func isASCIILetter(_ s: Unicode.Scalar) -> Bool { (s >= "A" && s <= "Z") || (s >= "a" && s <= "z") }
+        let typeName: String
+        if take("float") {
+            if at < scalars.count, ("2"..."4").contains(scalars[at]) {
+                typeName = "float" + String(scalars[at])
+                at += 1
+            } else {
+                typeName = "float"
+            }
+        } else if take("int") {
+            typeName = "int"
+        } else if take("bool") {
+            typeName = "bool"
+        } else {
+            return nil
+        }
+        guard let kind = Kind(rawValue: typeName), spaces() > 0,
+              at < scalars.count, isASCIILetter(scalars[at]) || scalars[at] == "_" else { return nil }
+        let nameStart = at
+        while at < scalars.count, isASCIILetter(scalars[at]) || scalars[at] == "_" || ("0"..."9").contains(scalars[at]) { at += 1 }
+        let name = String(String.UnicodeScalarView(scalars[nameStart..<at]))
+        _ = spaces()
+        var start: String?
+        if at < scalars.count {
+            guard scalars[at] == "=" else { return nil }
+            at += 1
+            _ = spaces()
+            guard at < scalars.count else { return nil }
+            start = String(String.UnicodeScalarView(scalars[at...]))
+        }
         guard let value = startingValue(start, as: kind) else { return nil }
-        return Uniform(name: String(declaration[nameRange]), kind: kind, defaultValue: value)
+        return Uniform(name: name, kind: kind, defaultValue: value)
     }
 
     /// The value written after `=`: a number, true or false, or `floatN(…)`.

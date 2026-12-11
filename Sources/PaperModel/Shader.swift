@@ -1,4 +1,9 @@
+#if os(WASI)
+import FoundationEssentials
+import WASILibc
+#else
 import Foundation
+#endif
 
 /// What makes a view a shader view: Metal source that draws it, and the values of the
 /// inputs that source declares. The view is drawn as usual (its fill, the views in it) into
@@ -43,15 +48,51 @@ public struct ShaderUse: Codable, Hashable, Sendable {
     }
 
     private static func memberNames(in source: String) -> [String] {
-        let plain = source
-            .replacingOccurrences(of: #"//[^\r\n]*"#, with: "", options: .regularExpression)
-            .replacingOccurrences(of: #"/\*[\s\S]*?\*/"#, with: "", options: .regularExpression)
-        guard let open = plain.range(of: #"\bstruct\s+Inputs\s*\{"#, options: .regularExpression),
+        let plain = withoutBlockComments(withoutLineComments(source))
+        guard let open = Portable.firstMatch([.boundary, .text("struct"), .someSpaces, .text("Inputs"), .spaces, .text("{")], in: plain),
               let close = plain[open.upperBound...].firstIndex(of: "}") else { return [] }
         return plain[open.upperBound..<close].split(separator: ";").compactMap { member in
             let declaration = member.split(separator: "=").first ?? member
             return declaration.split(whereSeparator: { $0.isWhitespace }).last.map(String.init)
         }
+    }
+
+    /// The source with each `//` to the end of its line taken out (`//[^\r\n]*`).
+    static func withoutLineComments(_ source: String) -> String {
+        var out = String.UnicodeScalarView()
+        var scalars = source.unicodeScalars.makeIterator()
+        var pending: Unicode.Scalar?
+        while let scalar = pending ?? scalars.next() {
+            pending = nil
+            guard scalar == "/" else { out.append(scalar); continue }
+            guard let next = scalars.next() else { out.append(scalar); break }
+            guard next == "/" else { out.append(scalar); pending = next; continue }
+            while let skipped = scalars.next() {
+                if skipped == "\n" || skipped == "\r" { pending = skipped; break }
+            }
+        }
+        return String(out)
+    }
+
+    /// The source with each `/* … */` taken out, the shortest that closes (`/\*[\s\S]*?\*/`).
+    /// One that never closes stays.
+    static func withoutBlockComments(_ source: String) -> String {
+        let scalars = Array(source.unicodeScalars)
+        var out = String.UnicodeScalarView()
+        var index = 0
+        while index < scalars.count {
+            if scalars[index] == "/", index + 1 < scalars.count, scalars[index + 1] == "*" {
+                var end = index + 2
+                while end + 1 < scalars.count, !(scalars[end] == "*" && scalars[end + 1] == "/") { end += 1 }
+                if end + 1 < scalars.count {
+                    index = end + 2
+                    continue
+                }
+            }
+            out.append(scalars[index])
+            index += 1
+        }
+        return String(out)
     }
 
     /// What a new shader view starts with.

@@ -1,6 +1,12 @@
 // swift-tools-version: 6.4
 import PackageDescription
 
+// Set by `scripts/build-web.sh`, which builds PaperModel and PaperEngine for WebAssembly
+// (`Web/Package.swift`). There is no resource bundle there: a resource would make SwiftPM
+// write a `Bundle.module` that needs all of Foundation, and the page hands the engine its
+// catalogs itself (`Catalogs.provide`). Every other build, Xcode's included, is unchanged.
+let webAssembly = Context.environment["TANGO_WASM"] != nil
+
 let package = Package(
     name: "TangoKit",
     platforms: [.macOS(.v27), .iOS(.v27)],
@@ -20,7 +26,8 @@ let package = Package(
             name: "PaperEngine",
             dependencies: ["PaperModel"],
             // The catalogs of icons and fonts (`scripts/update-catalogs.py`).
-            resources: [.copy("Catalogs")]
+            exclude: webAssembly ? ["Catalogs"] : [],
+            resources: webAssembly ? [] : [.copy("Catalogs")]
         ),
         // The gallery's examples and the iOS shelf. Isolation-free like the engine; the
         // renderer and the host never see it.
@@ -49,7 +56,9 @@ let package = Package(
             dependencies: ["PaperModel", "PaperEngine", "PaperGallery", "PaperRender", "PaperHost", "PaperLink"],
             // The assistant's Node program, installed in Application Support on first use.
             // And elkjs, the engine that lays out patches agents add and Tidy (`ElkLayout`).
-            resources: [.copy("Assistant"), .copy("Elk")],
+            // And the web player a shared page inlines, which `scripts/build-web.sh` copies
+            // into WebPlayer/ (`SharePage`).
+            resources: [.copy("Assistant"), .copy("Elk"), .copy("WebPlayer")],
             swiftSettings: [.defaultIsolation(MainActor.self)]
         ),
         // The iOS player. Its views are iOS only; the Mac builds what is left, for tests.

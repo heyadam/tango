@@ -54,6 +54,31 @@ jobs:
       - name: Install XcodeGen
         run: brew install xcodegen
 
+      # The web player File > Share as HTML… inlines (scripts/build-web.sh, which release.sh runs):
+      # Node for the player, and the swift.org toolchain with its WebAssembly SDK for the engine.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: Web/player/package-lock.json
+
+      # As ci.yml: swiftly's records, the toolchain (~/Library/Developer/Toolchains) and the
+      # SDK. web-toolchain.sh runs the toolchain to check it and installs it again if a cache
+      # restored only part of it.
+      - name: Cache the WebAssembly toolchain
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.swiftly
+            ~/Library/Developer/Toolchains/swift-6.4.3-RELEASE.xctoolchain
+            ~/Library/org.swift.swiftpm/swift-sdks
+          key: web-toolchain-${{ runner.os }}-${{ hashFiles('scripts/web-toolchain.sh') }}
+
+      - name: WebAssembly toolchain
+        run: scripts/web-toolchain.sh
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: "1"
+
       - name: Put the Developer ID certificate in a keychain of its own
         env:
           CERT_P12: ${{ secrets.DEVELOPER_ID_CERT_P12 }}
