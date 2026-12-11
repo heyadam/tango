@@ -119,6 +119,7 @@ Each subsystem is written up in `docs/`. Read the file before changing what it c
 | [rendering](docs/rendering.md) | shader and scene views, icons, fonts and photos, video, background blur |
 | [ios-shelf-and-player](docs/ios-shelf-and-player.md) | the iOS shelf and glass, the SwiftUI reference rig, the iPhone player, Play on iPhone, designing from the phone |
 | [editor-and-assistant](docs/editor-and-assistant.md) | the editor window, Inspector, patch graph, Viewer; the assistant; the MCP server; sketching from code |
+| [provider-maintenance](docs/provider-maintenance.md) | tested assistant CLI/SDK baselines, `scripts/codex-schema-projection.json`, and `./scripts/provider-drift.sh` |
 | [tools](docs/tools.md) | design tools: control patches, `Graph.tools`, the Tools column beside the Viewer, the `*_design_tool` operations, the quick update for stored values |
 | [extensions](docs/extensions.md) | extensions, their scripts, requests, keys and drawn views |
 | [authoring-examples](docs/authoring-examples.md) | making or changing a gallery example in Tango, and the tests that reach it |
