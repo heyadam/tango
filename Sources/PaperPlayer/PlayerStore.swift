@@ -33,6 +33,7 @@ public final class PlayerStore {
     /// speech and video end, so nothing the person can no longer see keeps running.
     public private(set) var live: Live? {
         didSet {
+            if oldValue?.id != live?.id { cancelPendingMotion() }
             if let old = oldValue, old.id != live?.id {
                 design.clearDraft(for: old.id)
             }
@@ -98,6 +99,10 @@ public final class PlayerStore {
             guard let self, self.greeted, let connection = self.connection else { return false }
             return connection.send(frame) == nil
         }
+    }
+
+    isolated deinit {
+        motionFlushTask?.cancel()
     }
 
     public var isPaired: Bool { key != nil }
@@ -196,6 +201,7 @@ public final class PlayerStore {
                 self.endPhotoMirroring()
                 self.connection = nil
                 self.inbox = LinkInbox()
+                self.cancelPendingMotion()
                 self.design.disconnected()
                 self.link = self.key == nil ? .unpaired : .searching
                 self.failures = self.greeted ? 0 : self.failures + 1
@@ -237,6 +243,7 @@ public final class PlayerStore {
         connection = nil
         old?.close()
         inbox = LinkInbox()
+        cancelPendingMotion()
         design.disconnected()
     }
 
@@ -365,19 +372,58 @@ public final class PlayerStore {
 
     /// When the tilt was last sent, so the Mac gets it at most thirty times a second.
     private var motionSent: TimeInterval = -.infinity
+    /// Trailing motion reading held during a throttle window so the final angle is not lost.
+    private var pendingMotion: (prototype: String, angles: (pitch: Double, roll: Double, yaw: Double), now: TimeInterval)?
+    private var motionFlushTask: Task<Void, Never>?
+    var motionSleep: @MainActor (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
     /// How often the tilt goes to the Mac: the 3D iPhone there springs between readings.
     static let motionInterval: TimeInterval = 1 / 30
+
+    private func cancelPendingMotion() {
+        motionFlushTask?.cancel()
+        motionFlushTask = nil
+        pendingMotion = nil
+    }
+
+    private func flushPendingMotion(due: TimeInterval) {
+        motionFlushTask = nil
+        guard let pending = pendingMotion else { return }
+        pendingMotion = nil
+        guard greeted, let connection, live?.id == pending.prototype else { return }
+        // Never move motionSent backwards past the latest queued sample's timestamp.
+        motionSent = max(due, pending.now)
+        connection.send(.motion(.init(
+            prototype: pending.prototype,
+            angles: .init(pitch: pending.angles.pitch, roll: pending.angles.roll, yaw: pending.angles.yaw)
+        )))
+    }
 
     /// The live prototype's tilt, for the Mac's Viewer; nil, that it stopped, always goes.
     func sendMotion(prototype: String, _ angles: (pitch: Double, roll: Double, yaw: Double)?, now: TimeInterval = ProcessInfo.processInfo.systemUptime) {
         // The stop goes even once the prototype is no longer the live one: its sensors stop
         // after it was closed or replaced.
         guard greeted, let connection, angles == nil || live?.id == prototype else { return }
-        if angles != nil {
-            guard now - motionSent >= Self.motionInterval else { return }
+        if let angles {
+            let elapsed = now - motionSent
+            guard elapsed >= Self.motionInterval else {
+                pendingMotion = (prototype, angles, now)
+                if motionFlushTask == nil {
+                    let due = motionSent + Self.motionInterval
+                    let delay = max(0, Self.motionInterval - elapsed)
+                    motionFlushTask = Task { @MainActor [weak self] in
+                        guard let self else { return }
+                        try? await self.motionSleep(.seconds(delay))
+                        guard !Task.isCancelled else { return }
+                        self.flushPendingMotion(due: due)
+                    }
+                }
+                return
+            }
+            cancelPendingMotion()
             motionSent = now
         } else {
-            motionSent = -.infinity
+            if pendingMotion?.prototype == prototype { cancelPendingMotion() }
+            if live?.id == prototype { motionSent = -.infinity }
         }
         connection.send(.motion(.init(
             prototype: prototype,

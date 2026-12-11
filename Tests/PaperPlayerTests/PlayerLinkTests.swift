@@ -237,4 +237,150 @@ final class FakeMac {
             mac.heard.contains { if case let .hello(hello) = $0 { hello.width == 440 && hello.height == 956 } else { false } }
         }
     }
+
+    @MainActor
+    private final class MotionSleepGate {
+        private(set) var sleepCount = 0
+        private(set) var cancelledCount = 0
+        private var waiting: CheckedContinuation<Void, Never>?
+        private var gate: CheckedContinuation<Void, any Error>?
+
+        func sleep(_ duration: Duration) async throws {
+            sleepCount += 1
+            waiting?.resume()
+            waiting = nil
+            try await withTaskCancellationHandler {
+                try await withCheckedThrowingContinuation { cont in
+                    gate = cont
+                }
+            } onCancel: {
+                Task { @MainActor in
+                    self.cancelledCount += 1
+                    self.gate?.resume(throwing: CancellationError())
+                    self.gate = nil
+                }
+            }
+        }
+
+        func waitUntilWaiting() async {
+            if gate != nil { return }
+            await withCheckedContinuation { waiting = $0 }
+        }
+
+        func flush() {
+            gate?.resume()
+            gate = nil
+        }
+    }
+
+    private func startMotionHarness() async throws -> (
+        mac: FakeMac, phone: PlayerStore, gate: MotionSleepGate, motions: @MainActor () -> [LinkMessage.Motion]
+    ) {
+        let gate = MotionSleepGate()
+        let (mac, phone, endpoint) = try await start()
+        phone.motionSleep = { try await gate.sleep($0) }
+        phone.connect(to: endpoint, name: "Mac")
+        try await wait("the hello") { phone.link == .connected("Mac") && mac.heard.contains { if case .hello = $0 { true } else { false } } }
+        try mac.offer(Gallery.item("card")!.package(), prototype: "doc", name: "Card", revision: 1)
+        try await wait("the prototype") { phone.live?.id == "doc" }
+        let motions: @MainActor () -> [LinkMessage.Motion] = {
+            mac.heard.compactMap {
+                if case let .motion(m) = $0 { return m }
+                return nil
+            }
+        }
+        return (mac, phone, gate, motions)
+    }
+
+    @Test func throttledMotionCoalescesTrailingAngleAndUpdatesSchedule() async throws {
+        let (mac, phone, gate, motions) = try await startMotionHarness()
+        defer { mac.stop(); phone.unpair() }
+
+        // First sample sends immediately; second and third inside motionInterval coalesce so
+        // only the trailing angle (pitch 25) flushes once released.
+        phone.sendMotion(prototype: "doc", (pitch: 10, roll: 0, yaw: 0), now: 100.0)
+        try await wait("first motion") { motions().count == 1 }
+        phone.sendMotion(prototype: "doc", (pitch: 15, roll: 0, yaw: 0), now: 100.01)
+        phone.sendMotion(prototype: "doc", (pitch: 25, roll: 1, yaw: 2), now: 100.02)
+        await gate.waitUntilWaiting()
+        #expect(motions().count == 1)
+        gate.flush()
+        try await wait("trailing coalesced motion") { motions().count == 2 }
+        #expect(motions()[1].angles?.pitch == 25)
+        #expect(motions()[1].angles?.roll == 1)
+
+        // A sample inside the next interval after flush (due ~= 100.0333 -> 100.04) is throttled,
+        // whereas one past a full interval after the flushed schedule (100.11) sends immediately.
+        phone.sendMotion(prototype: "doc", (pitch: 28, roll: 0, yaw: 0), now: 100.04)
+        await gate.waitUntilWaiting()
+        #expect(gate.sleepCount == 2)
+        gate.flush()
+        try await wait("second coalesced flush") { motions().count == 3 }
+        #expect(motions()[2].angles?.pitch == 28)
+
+        phone.sendMotion(prototype: "doc", (pitch: 30, roll: 0, yaw: 0), now: 100.11)
+        try await wait("immediate window motion") { motions().count == 4 }
+        #expect(motions()[3].angles?.pitch == 30)
+        #expect(gate.sleepCount == 2)
+    }
+
+    @Test func stoppingSensorsCancelsPendingTrailingMotion() async throws {
+        let (mac, phone, gate, motions) = try await startMotionHarness()
+        defer { mac.stop(); phone.unpair() }
+
+        phone.sendMotion(prototype: "doc", (pitch: 40, roll: 0, yaw: 0), now: 100.0)
+        try await wait("first motion") { motions().count == 1 }
+        phone.sendMotion(prototype: "doc", (pitch: 45, roll: 0, yaw: 0), now: 100.01)
+        await gate.waitUntilWaiting()
+
+        phone.sendMotion(prototype: "doc", nil, now: 100.02)
+        try await wait("nil stop motion") { motions().count == 2 && gate.cancelledCount == 1 }
+        #expect(motions().last?.angles == nil)
+    }
+
+    @Test func nonLivePrototypeNilStopPreservesLivePendingMotion() async throws {
+        let (mac, phone, gate, motions) = try await startMotionHarness()
+        defer { mac.stop(); phone.unpair() }
+
+        phone.sendMotion(prototype: "doc", (pitch: 50, roll: 0, yaw: 0), now: 100.0)
+        try await wait("first motion") { motions().count == 1 }
+        phone.sendMotion(prototype: "doc", (pitch: 60, roll: 0, yaw: 0), now: 100.01)
+        await gate.waitUntilWaiting()
+
+        phone.sendMotion(prototype: "old", nil, now: 100.015)
+        try await wait("nil stop for old prototype") { motions().count == 2 }
+        #expect(gate.cancelledCount == 0)
+        gate.flush()
+        try await wait("flushed live motion") { motions().count == 3 }
+        #expect(motions()[1].prototype == "old" && motions()[1].angles == nil)
+        #expect(motions()[2].prototype == "doc" && motions()[2].angles?.pitch == 60)
+    }
+
+    @Test func closingLivePrototypeCancelsPendingTrailingMotion() async throws {
+        let (mac, phone, gate, motions) = try await startMotionHarness()
+        defer { mac.stop(); phone.unpair() }
+
+        phone.sendMotion(prototype: "doc", (pitch: 70, roll: 0, yaw: 0), now: 100.0)
+        try await wait("live motion before close") { motions().count == 1 }
+        phone.sendMotion(prototype: "doc", (pitch: 75, roll: 0, yaw: 0), now: 100.01)
+        await gate.waitUntilWaiting()
+
+        phone.closeLive()
+        try await wait("pending flush cancelled on closeLive") { gate.cancelledCount == 1 }
+        #expect(motions().count == 1)
+    }
+
+    @Test func disconnectCancelsPendingTrailingMotion() async throws {
+        let (mac, phone, gate, motions) = try await startMotionHarness()
+        defer { mac.stop(); phone.unpair() }
+
+        phone.sendMotion(prototype: "doc", (pitch: 80, roll: 0, yaw: 0), now: 100.0)
+        try await wait("first motion before disconnect") { motions().count == 1 }
+        phone.sendMotion(prototype: "doc", (pitch: 85, roll: 0, yaw: 0), now: 100.01)
+        await gate.waitUntilWaiting()
+
+        mac.stop()
+        try await wait("disconnect and flush cancel") { phone.link != .connected("Mac") && gate.cancelledCount == 1 }
+        #expect(motions().count == 1)
+    }
 }

@@ -30,6 +30,10 @@ struct PhoneInputs {
     /// may be from it: anything past these is not a phone.
     static let largestScreen = 100_000.0
     static let farthestPoint = 1_000_000.0
+    /// Caps on keys a paired phone can hold at once, and key/text UTF-8 byte lengths.
+    static let maxHeldKeys = 64
+    static let maxKeyBytes = 64
+    static let maxTextBytes = 4096
 
     /// The id a phone's finger has on the Mac.
     static func finger(_ id: Int, phone: Int) -> Int {
@@ -57,9 +61,9 @@ struct PhoneInputs {
         case .touchChanged: guard let finger, let point else { return nil }; return .touchChanged(id: finger, point)
         case .touchEnded: guard let finger, let point else { return nil }; return .touchEnded(id: finger, point)
         case .touchCancelled: return finger.map { .touchCancelled(id: $0) }
-        case .keyDown: return input.text.map { .keyDown($0) }
-        case .keyUp: return input.text.map { .keyUp($0) }
-        case .text: return input.text.map { .text($0) }
+        case .keyDown: return input.text.flatMap { $0.utf8.count <= maxKeyBytes ? .keyDown($0) : nil }
+        case .keyUp: return input.text.flatMap { $0.utf8.count <= maxKeyBytes ? .keyUp($0) : nil }
+        case .text: return input.text.flatMap { $0.utf8.count <= maxTextBytes ? .text($0) : nil }
         case .deleteBackward: return .deleteBackward
         case .submit: return .submit
         }
@@ -87,8 +91,8 @@ struct PhoneInputs {
             guard now.fingers.remove(id) != nil else { return nil }
             return .touchCancelled(id: mac(id))
         case let .keyDown(key):
-            // Held already (a key repeating): it is not pressed again.
-            guard now.keys.insert(key).inserted else { return nil }
+            // Held already (a key repeating) or past the held-key cap: it is not pressed again.
+            guard now.keys.count < Self.maxHeldKeys, now.keys.insert(key).inserted else { return nil }
             return event
         case let .keyUp(key):
             guard now.keys.remove(key) != nil else { return nil }
