@@ -543,7 +543,7 @@ To try it by hand: `curl -s http://127.0.0.1:47821/mcp -H 'Content-Type: applica
 
 ### Tools, resources and prompts
 
-- **Tools:** `get_reference`, `list_documents`, `new_document` (opens a blank or gallery document), `get_document`, `edit_document`, `view_prototype`, `interact_prototype`, `create_variation`, `apply_variation`, `clear_variations`, `set_window`, `undo`, `redo`, and for sketches of code `mark_baseline`, `get_changes`, `compare_prototype`. All document edits go through `AssistantToolbox` as the undo step "Agent Edit".
+- **Tools:** `get_reference`, `list_documents`, `new_document` (opens a blank or gallery document), `get_document`, `edit_document`, `view_prototype`, `interact_prototype`, `create_variation`, `apply_variation`, `clear_variations`, `set_window`, `undo`, `redo`, and for sketches of code `mark_baseline`, `get_changes`, `compare_prototype`. All document edits go through `AssistantToolbox` as the undo step "Agent Edit". Every tool advertises `additionalProperties: false` in `tools/list` and refuses undeclared top-level arguments.
 - **`get_reference`** takes `topics` (`core`, `patches`, `components`, `tools`, `shaders`, `scenes`, `assets`, `sketch`, `all`). By default it returns `pacingGuide` + core + a topic index, to save tokens; `["all"]` returns everything.
 - **Resources:** `tango://documents`, `tango://document/front`, `tango://reference/core` and `tango://reference/{topic}`.
 - **Prompts:** `sketch_from_code`, `apply_changes`, `ideate_variations` and `add_design_tools`.

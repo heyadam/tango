@@ -309,7 +309,7 @@ Pass any `.tango` path, `empty`, or gallery ID (`chat`, `recipe`, `player`, `hol
 
 ## Architecture
 
-One Swift package, `TangoKit`, wrapped by two thin app targets (arrows point from dependencies to dependents; `papertool` and test-only `PaperFixtures` omitted):
+One Swift package, `TangoKit`, wrapped by two thin app targets (arrows point from dependencies to dependents; the diagram shows the main dependency edges only, with `papertool` and test-only `PaperFixtures` omitted):
 
 ```mermaid
 flowchart LR
