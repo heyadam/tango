@@ -505,6 +505,7 @@ public enum PreviewRenderer {
                     extensions: extensions,
                     restoresWindowState: false
                 )
+                .background(.windowBackground)
                 .preferredColorScheme(resolvedAppearance.colorScheme)
             )
         case .welcome:

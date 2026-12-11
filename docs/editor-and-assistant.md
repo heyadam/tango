@@ -154,6 +154,7 @@ Touches are mirrored across the row (`TouchMirror`, the deck's).
   - It makes its host with `startsAtOnce: false` and calls `start()` once those are set, so the first frame's requests reach them.
   - A new restart token stops what AI patches were doing (`ai.stopAll()`), and each frame fits the screen again if its size changed (`PrototypeHost.step`).
 - **Recordings show touches by default.** For each recorded picture `ViewerView.recordedTouches` says which fingers are down (or just lifted and fading for `touchLinger` seconds, so a quick tap is visible), and they are drawn as layers for that one picture only; a resting pointer and an Option finger that is not pressing are left out.
+  - `ViewerView.withCleanCaptureLayer` leaves the Agent activity badge (`agentBadge`) out of every recorded picture, and when touches are off (`--no-touches` or `recordsTouches` off), leaves the agent's replay fingers (`agentFingers`, `agentRest`) out alongside mirrored fingers.
   - The switch is Prototype > Show Touches in Recordings and Settings (`recordsTouches` in the defaults); `startRecording(touches:)` and `papertool record --no-touches` override it.
   - A tap that does not come from the mouse should go through `ViewerView.tap(at:)` so it shows too; its finger is down for one frame and lifts on the next, as a `ViewerSnapshot` tap is.
 

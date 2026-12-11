@@ -782,6 +782,7 @@ case "editor":
     let scheme: ColorScheme = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? .dark : .light
     let host = NSHostingView(
         rootView: EditorView(store: store, assistant: chats, extensions: installedExtensions, restoresWindowState: false)
+            .background(.windowBackground)
             .preferredColorScheme(scheme)
     )
     host.frame = CGRect(x: 0, y: 0, width: width, height: height)
