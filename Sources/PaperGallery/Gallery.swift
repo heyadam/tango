@@ -52,6 +52,10 @@ public struct GalleryItem: Identifiable, Sendable {
 
 public enum Gallery {
     public static let items: [GalleryItem] = [
+        GalleryItem(id: "tahoe", title: "Tahoe Drive", summary: "Drive from sunset to moonlight along Lake Tahoe. Tilt the phone to look around, tap Snow FX for flurries or compare recorded weather reports.",
+                    section: .showcase, fileName: "TahoeDrive"),
+        GalleryItem(id: "snow", title: "Tahoe Snow", summary: "Tap between the gondola, lake and forest to compare 24-hour snowfall at three Tahoe resorts during an archived storm.",
+                    section: .showcase, fileName: "TahoeSnow"),
         GalleryItem(id: "chat", title: "On-Device Chat", summary: "A chat answered by Apple's model on this device: answers stream in, the chat is kept, and the composer glows while it thinks.",
                     section: .showcase, fileName: "OnDeviceChat"),
         GalleryItem(id: "recipe", title: "Recipe from What You Have", summary: "Type ingredients or tap a chip: Apple's on-device model streams a structured recipe card with cook time, ingredients and steps.",
