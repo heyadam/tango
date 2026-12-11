@@ -274,4 +274,71 @@ import Testing
         let localBody = try #require(try JSONSerialization.jsonObject(with: localRequest.httpBody ?? Data()) as? [String: Any])
         #expect(localBody["stream_options"] == nil)
     }
+
+    // MARK: - AssistantMotion & Reduce Motion Gating
+
+    @Test func assistantMotionResolvesSpringsAndHonorsReduceMotion() {
+        #expect(AssistantMotion.resolve(AssistantMotion.hover, reduceMotion: false) == AssistantMotion.hover)
+        #expect(AssistantMotion.resolve(AssistantMotion.hover, reduceMotion: true) == nil)
+        #expect(AssistantMotion.resolve(AssistantMotion.segment, reduceMotion: false) == AssistantMotion.segment)
+        #expect(AssistantMotion.resolve(AssistantMotion.segment, reduceMotion: true) == nil)
+
+        var count = 0
+        let normalResult = AssistantMotion.animate(AssistantMotion.control, reduceMotion: false) {
+            count += 1
+            return "animated"
+        }
+        let reducedResult = AssistantMotion.animate(AssistantMotion.control, reduceMotion: true) {
+            count += 1
+            return "reduced"
+        }
+        #expect(normalResult == "animated")
+        #expect(reducedResult == "reduced")
+        #expect(count == 2)
+    }
+
+    @Test func sendNowPromotesAndDispatchesQueuedMessageWhileWorkingOrHeld() async throws {
+        let store = DocumentStore()
+        let transport = ScriptedTransport()
+        let session = AssistantSession(store: store, model: .opus) { transport }
+
+        await session.send("First turn")
+        await session.send("Second queued")
+        await session.send("Third queued")
+        #expect(session.isWorking)
+        #expect(session.queued.map(\.text) == ["Second queued", "Third queued"])
+
+        // Promoting the second queued message interrupts the live turn and moves it to the front.
+        let thirdID = try #require(session.queued.last?.id)
+        await session.sendNow(thirdID)
+        #expect(session.queued.map(\.text) == ["Third queued", "Second queued"])
+        #expect(session.status == AssistantSession.redirecting)
+        #expect(transport.sent.contains { $0["type"] as? String == "interrupt" })
+
+        // Once the interrupted turn settles, the promoted message dispatches automatically.
+        transport.onMessage?(["type": "done"])
+        await eventually { session.entries.last?.text == "Third queued" }
+        #expect(session.isWorking)
+        #expect(session.queued.map(\.text) == ["Second queued"])
+
+        // Manually stopping holds the remaining queue until Send Now dispatches it while idle.
+        session.stop()
+        transport.onMessage?(["type": "done"])
+        await eventually { !session.isWorking }
+        #expect(session.queued.map(\.text) == ["Second queued"])
+
+        let secondID = try #require(session.queued.first?.id)
+        await session.sendNow(secondID)
+        #expect(session.isWorking)
+        #expect(session.queued.isEmpty)
+        #expect(session.entries.last?.text == "Second queued")
+    }
+
+    @Test func relativeTimestampFormatsShortRelativeStrings() {
+        let now = Date(timeIntervalSince1970: 1_000_000)
+        #expect(UserMessageHoverTrayModifier.relativeTime(from: now.addingTimeInterval(-12), now: now) == "Just now")
+        #expect(UserMessageHoverTrayModifier.relativeTime(from: now.addingTimeInterval(-180), now: now) == "3m ago")
+        #expect(UserMessageHoverTrayModifier.relativeTime(from: now.addingTimeInterval(-7_200), now: now) == "2h ago")
+        #expect(UserMessageHoverTrayModifier.relativeTime(from: now.addingTimeInterval(-172_800), now: now) == "2d ago")
+    }
 }

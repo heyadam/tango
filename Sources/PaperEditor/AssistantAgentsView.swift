@@ -187,7 +187,7 @@ private struct AgentCard: View {
         }
         .shadow(color: AssistantStyle.shadow.opacity(isHovered ? 0.8 : 0.35), radius: isHovered ? 6 : 2, y: isHovered ? 2 : 1)
         .onHover { isHovered = $0 }
-        .animation(.easeOut(duration: 0.14), value: isHovered)
+        .assistantAnimation(AssistantMotion.hover, value: isHovered)
     }
 
     @ViewBuilder private var actionBar: some View {

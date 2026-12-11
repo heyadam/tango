@@ -290,11 +290,11 @@ public struct EditorView: View {
                     QuickPromptHUD(store: store, chats: assistant)
                         .padding(.horizontal, 16)
                         .padding(.bottom, 16)
-                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                        .transition(AssistantMotion.lift(reduceMotion: reduceMotion))
                 }
             }
-            .animation(reduceMotion ? nil : .snappy(duration: 0.2), value: store.showsQuickPrompt)
-            .animation(reduceMotion ? nil : .snappy(duration: 0.2), value: AgentService.shared.activeTool != nil)
+            .assistantAnimation(AssistantMotion.reveal, value: store.showsQuickPrompt)
+            .assistantAnimation(AssistantMotion.reveal, value: AgentService.shared.activeTool != nil)
         }
         .sheet(item: $extensionReview) { review in
             ExtensionReviewSheet(review: review, extensions: extensions)

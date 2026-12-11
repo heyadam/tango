@@ -108,6 +108,7 @@ struct AssistantComposer: View {
     @State private var showsModelPicker = false
     /// Whether the Context Window detail popover is open.
     @State private var showsContextPopover = false
+    @Namespace private var mentionHighlightNamespace
 
     private var store: DocumentStore { session.store }
 
@@ -125,10 +126,11 @@ struct AssistantComposer: View {
 
     var body: some View {
         let candidates = self.candidates
+        let showsContextWarning = session.contextUsage?.shouldWarn == true && !session.dismissedContextWarning
         VStack(alignment: .leading, spacing: AssistantStyle.lineSpacing) {
             if mentionQuery != nil {
                 suggestions(candidates)
-                    .transition(.opacity.combined(with: .move(edge: .bottom)))
+                    .transition(AssistantMotion.lift(reduceMotion: reduceMotion))
             }
             if let notice = session.composerNotice {
                 HStack(spacing: 8) {
@@ -146,6 +148,7 @@ struct AssistantComposer: View {
                     RoundedRectangle(cornerRadius: AssistantStyle.radius, style: .continuous)
                         .strokeBorder(Color.orange.opacity(0.25), lineWidth: 1)
                 }
+                .transition(AssistantMotion.lift(reduceMotion: reduceMotion))
             }
             if let notice = session.fastNotice {
                 AssistantRow(symbol: "bolt.slash", color: AssistantStyle.dim) {
@@ -159,10 +162,11 @@ struct AssistantComposer: View {
                     RoundedRectangle(cornerRadius: AssistantStyle.radius, style: .continuous)
                         .strokeBorder(AssistantStyle.subtleLine, lineWidth: 1)
                 }
+                .transition(AssistantMotion.lift(reduceMotion: reduceMotion))
             }
-            if let usage = session.contextUsage, usage.shouldWarn, !session.dismissedContextWarning {
+            if let usage = session.contextUsage, showsContextWarning {
                 contextWarningBanner(usage)
-                    .transition(.opacity.combined(with: .move(edge: .bottom)))
+                    .transition(AssistantMotion.lift(reduceMotion: reduceMotion))
             }
             VStack(alignment: .leading, spacing: prominent ? 12 : 9) {
                 chips
@@ -175,13 +179,8 @@ struct AssistantComposer: View {
                     .onKeyPress(.downArrow) { move(1, among: candidates) }
                     .onKeyPress(.upArrow) { move(-1, among: candidates) }
                     .onKeyPress(.tab) { pickHighlighted(candidates) }
-                    .onKeyPress(keys: [.return]) { event in
-                        if pickHighlighted(candidates) == .handled { return .handled }
-                        if session.isWorking, canSend, event.modifiers.contains(.option) {
-                            steer()
-                            return .handled
-                        }
-                        return .ignored
+                    .onKeyPress(keys: [.return]) { _ in
+                        pickHighlighted(candidates)
                     }
                     .onKeyPress(.escape) {
                         if mentionQuery != nil {
@@ -214,13 +213,20 @@ struct AssistantComposer: View {
         } message: {
             Text("Fast answers are billed at a premium, about twice the usual price where a model has them. Multi-Agent runs several agents at once, each using as much as a chat of its own.")
         }
-        .animation(reduceMotion ? nil : .snappy(duration: 0.2), value: store.assistantReferences.map(\.id))
-        .animation(reduceMotion ? nil : .snappy(duration: 0.18), value: mentionQuery != nil)
-        .animation(reduceMotion ? nil : .snappy(duration: 0.18), value: canSend)
-        .animation(reduceMotion ? nil : .snappy(duration: 0.18), value: session.isWorking)
-        .animation(reduceMotion ? nil : .snappy(duration: 0.18), value: session.agents)
-        .animation(reduceMotion ? nil : .snappy(duration: 0.18), value: session.variations)
-        .animation(reduceMotion ? nil : .snappy(duration: 0.18), value: store.isPickingViewerView)
+        .assistantAnimation(AssistantMotion.control, value: store.assistantReferences.map(\.id))
+        .assistantAnimation(AssistantMotion.reveal, value: mentionQuery != nil)
+        .assistantAnimation(AssistantMotion.reveal, value: session.composerNotice)
+        .assistantAnimation(AssistantMotion.reveal, value: session.fastNotice)
+        .assistantAnimation(AssistantMotion.reveal, value: showsContextWarning)
+        .assistantAnimation(AssistantMotion.control, value: selectionTitle)
+        .assistantAnimation(AssistantMotion.control, value: session.attaching > 0)
+        .assistantAnimation(AssistantMotion.control, value: canSend)
+        .assistantAnimation(AssistantMotion.control, value: session.isWorking)
+        .assistantAnimation(AssistantMotion.control, value: session.agents)
+        .assistantAnimation(AssistantMotion.control, value: session.fastWorkers)
+        .assistantAnimation(AssistantMotion.control, value: session.variations)
+        .assistantAnimation(AssistantMotion.control, value: store.isPickingViewerView)
+        .assistantAnimation(AssistantMotion.control, value: session.waitingQuestion != nil)
         .enableInjection()
     }
 
@@ -248,6 +254,7 @@ struct AssistantComposer: View {
 
     @ViewBuilder private var chips: some View {
         let held = store.assistantReferences.compactMap { $0.chip(in: store) }
+        let chipTransition = AssistantMotion.pop(reduceMotion: reduceMotion, scale: 0.90)
         if !held.isEmpty || selectionTitle != nil || session.attaching > 0 || hasActiveModePills {
             FlowLayout(spacing: 5) {
                 if store.isPickingViewerView {
@@ -255,10 +262,12 @@ struct AssistantComposer: View {
                         symbol: "scope",
                         title: "Click in Viewer…",
                         tint: .accentColor,
+                        pulsesIcon: true,
                         help: "Click any view in the Viewer to reference it here, or press Escape to cancel"
                     ) {
                         store.isPickingViewerView = false
                     }
+                    .transition(chipTransition)
                 }
                 if session.variations > 1 {
                     VariationsModePill(
@@ -266,6 +275,7 @@ struct AssistantComposer: View {
                         onChoose: { chooseVariations($0) },
                         onClear: { session.variations = 0 }
                     )
+                    .transition(chipTransition)
                 } else if session.agents {
                     ComposerModePill(
                         symbol: "person.2",
@@ -275,14 +285,17 @@ struct AssistantComposer: View {
                     ) {
                         agentsBinding.wrappedValue = false
                     }
+                    .transition(chipTransition)
                 }
                 if let title = selectionTitle {
                     SelectionChip(title: title) { store.addToAssistant() }
+                        .transition(chipTransition)
                 }
                 ForEach(held) { chip in
                     AssistantChip(chip: chip, store: store) {
                         store.assistantReferences.removeAll { $0.id == chip.id }
                     }
+                    .transition(chipTransition)
                 }
                 if session.attaching > 0 {
                     HStack(spacing: 5) {
@@ -292,8 +305,10 @@ struct AssistantComposer: View {
                     .padding(.horizontal, 8)
                     .frame(height: AssistantStyle.chipHeight)
                     .background(AssistantStyle.fill, in: .rect(cornerRadius: AssistantStyle.smallRadius, style: .continuous))
+                    .transition(chipTransition)
                 }
             }
+            .transition(AssistantMotion.pop(reduceMotion: reduceMotion, scale: 0.96))
         }
     }
 
@@ -316,7 +331,8 @@ struct AssistantComposer: View {
             }
 
             HStack(spacing: 5) {
-                // Stop stays in reach while a follow-up is typed; Queue sits beside it then.
+                let actionTransition = AssistantMotion.pop(reduceMotion: reduceMotion, scale: 0.82)
+                // Stop stays in reach while a follow-up is typed; Send queues it beside it.
                 if session.isWorking {
                     ComposerActionButton(
                         title: "Stop", symbol: "stop.fill", iconSize: 9, isOn: true,
@@ -325,17 +341,7 @@ struct AssistantComposer: View {
                         action: { session.stop() }
                     )
                     .help(session.status == AssistantSession.stopping ? "Stop now, ending the conversation's line" : "Stop the answer in progress")
-                    .transition(.scale(scale: 0.85).combined(with: .opacity))
-                }
-                if session.isWorking, canSend {
-                    ComposerActionButton(
-                        title: "Steer", symbol: "arrow.turn.down.right", iconSize: 11,
-                        isOn: true, fill: AnyShapeStyle(Color.orange), iconColor: .white, action: steer
-                    )
-                    .help(session.waitingQuestion != nil
-                        ? "Set the question aside, interrupt the current turn and redirect it with this message (Option-Return)"
-                        : "Interrupt the current turn and redirect it with this message (Option-Return)")
-                    .transition(.scale(scale: 0.85).combined(with: .opacity))
+                    .transition(actionTransition)
                 }
                 if !session.isWorking || canSend {
                     ComposerActionButton(
@@ -344,7 +350,7 @@ struct AssistantComposer: View {
                     )
                     .disabled(!canSend)
                     .help(sendHelp)
-                    .transition(.scale(scale: 0.85).combined(with: .opacity))
+                    .transition(actionTransition)
                 }
             }
             .padding(.leading, 2)
@@ -361,6 +367,7 @@ struct AssistantComposer: View {
         } label: {
             Image(systemName: "plus")
                 .font(.system(size: 13.5, weight: .medium))
+                .rotationEffect(.degrees(showsAddPopover && !reduceMotion ? 45 : 0))
                 .foregroundStyle(showsAddPopover ? AnyShapeStyle(.tint) : AnyShapeStyle(AssistantStyle.dim))
                 .frame(width: AssistantStyle.control, height: AssistantStyle.control)
                 .background(
@@ -368,6 +375,7 @@ struct AssistantComposer: View {
                     in: .rect(cornerRadius: AssistantStyle.smallRadius, style: .continuous)
                 )
                 .contentShape(.rect)
+                .assistantAnimation(AssistantMotion.control, value: showsAddPopover)
         }
         .buttonStyle(AssistantSubtlePillButtonStyle(compact: true))
         .fixedSize()
@@ -418,6 +426,8 @@ struct AssistantComposer: View {
                         Image(systemName: boltUnavailable ? "bolt.slash" : "bolt.fill")
                             .font(.system(size: 10, weight: .semibold))
                             .foregroundStyle(boltUnavailable ? AnyShapeStyle(AssistantStyle.faint) : AnyShapeStyle(.orange))
+                            .contentTransition(reduceMotion ? .identity : .symbolEffect(.replace))
+                            .transition(AssistantMotion.pop(reduceMotion: reduceMotion, scale: 0.78))
                     }
                     ViewThatFits(in: .horizontal) {
                         if thinks {
@@ -442,8 +452,12 @@ struct AssistantComposer: View {
                     }
                     Image(systemName: "chevron.down")
                         .font(.system(size: 8, weight: .semibold))
+                        .rotationEffect(.degrees(showsModelPicker && !reduceMotion ? 180 : 0))
                         .opacity(0.75)
                 }
+                .assistantAnimation(AssistantMotion.control, value: showsBolt)
+                .assistantAnimation(AssistantMotion.control, value: boltUnavailable)
+                .assistantAnimation(AssistantMotion.control, value: showsModelPicker)
             }
         }
         .buttonStyle(.plain)
@@ -543,7 +557,7 @@ struct AssistantComposer: View {
 
     private var sendHelp: String {
         if session.waitingQuestion != nil { return "Answer the question with this, and the answer goes on (Return)" }
-        return session.isWorking ? "Send when the answer in progress is finished (Return)" : "Send (Return)"
+        return session.isWorking ? "Queue this follow-up (Return). Click Send Now under it to send immediately." : "Send (Return)"
     }
 
     /// A switch for something that costs more: remembered for new chats and windows, and
@@ -617,10 +631,13 @@ struct AssistantComposer: View {
                         .padding(.horizontal, 8)
                         .frame(height: 27)
                         .foregroundStyle(isOn ? AnyShapeStyle(.white) : AnyShapeStyle(AssistantStyle.text))
-                        .background(
-                            isOn ? AnyShapeStyle(.tint) : AnyShapeStyle(.clear),
-                            in: .rect(cornerRadius: AssistantStyle.smallRadius, style: .continuous)
-                        )
+                        .background {
+                            if isOn {
+                                RoundedRectangle(cornerRadius: AssistantStyle.smallRadius, style: .continuous)
+                                    .fill(.tint)
+                                    .matchedGeometryEffect(id: "mention-highlight", in: mentionHighlightNamespace)
+                            }
+                        }
                         .contentShape(.rect)
                     }
                     .buttonStyle(.plain)
@@ -628,6 +645,8 @@ struct AssistantComposer: View {
                 }
             }
             .padding(4)
+            .assistantAnimation(AssistantMotion.segment, value: highlighted)
+            .assistantAnimation(AssistantMotion.reveal, value: candidates.map(\.id))
 
             if !candidates.isEmpty {
                 HStack(spacing: 10) {
@@ -687,13 +706,6 @@ struct AssistantComposer: View {
         Task { await session.send(text) }
     }
 
-    private func steer() {
-        guard canSend else { return }
-        let text = draft
-        draft = ""
-        Task { await session.steer(text) }
-    }
-
     private func chooseFiles() {
         let panel = NSOpenPanel()
         panel.allowedContentTypes = AssistantMediaLoader.fileTypes
@@ -736,6 +748,8 @@ private struct AssistantAddPopover: View {
     let onTogglePickViewer: () -> Void
     let onChooseVariations: (Int) -> Void
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             // Add Context
@@ -773,36 +787,17 @@ private struct AssistantAddPopover: View {
                         Text(variations > 1 ? "\(variations) side by side" : "Off")
                             .font(AssistantStyle.micro)
                             .foregroundStyle(AssistantStyle.faint)
+                            .contentTransition(.numericText())
                     }
 
-                    HStack(spacing: 2) {
-                        ForEach([0, 2, 3, 4, 6], id: \.self) { count in
-                            let selected = variations == count
-                            Button {
-                                onChooseVariations(count)
-                            } label: {
-                                Text(count == 0 ? "Off" : "\(count)")
-                                    .font(AssistantStyle.micro.weight(selected ? .semibold : .medium).monospacedDigit())
-                                    .foregroundStyle(selected ? AnyShapeStyle(.tint) : AnyShapeStyle(AssistantStyle.dim))
-                                    .frame(maxWidth: .infinity)
-                                    .frame(height: 23)
-                                    .background(
-                                        selected ? AssistantStyle.cardFill : .clear,
-                                        in: .rect(cornerRadius: 6, style: .continuous)
-                                    )
-                                    .overlay {
-                                        if selected {
-                                            RoundedRectangle(cornerRadius: 6, style: .continuous)
-                                                .strokeBorder(Color.accentColor.opacity(0.32), lineWidth: 0.75)
-                                        }
-                                    }
-                                    .contentShape(.rect)
-                            }
-                            .buttonStyle(.plain)
-                        }
-                    }
-                    .padding(2)
-                    .background(AssistantStyle.fill, in: .rect(cornerRadius: 8, style: .continuous))
+                    AssistantSegmentedStrip(
+                        options: [0, 2, 3, 4, 6],
+                        selection: variations,
+                        title: { $0 == 0 ? "Off" : "\($0)" },
+                        monospacedDigits: true,
+                        help: { $0 == 0 ? "Turn off variations" : "Generate \($0) side-by-side variations" },
+                        onSelect: onChooseVariations
+                    )
                 }
                 .padding(.horizontal, 8)
 
@@ -822,9 +817,13 @@ private struct AssistantAddPopover: View {
                         isOn: fastWorkers
                     )
                     .padding(.horizontal, 8)
+                    .transition(reduceMotion ? .opacity : .move(edge: .top).combined(with: .opacity))
                 }
             }
             .padding(6)
+            .clipped()
+            .assistantAnimation(AssistantMotion.reveal, value: agents.wrappedValue)
+            .assistantAnimation(AssistantMotion.control, value: variations)
 
             Divider().opacity(0.6)
 
@@ -834,7 +833,9 @@ private struct AssistantAddPopover: View {
                 ForEach(PatchLayoutScope.menuOrder, id: \.self) { scope in
                     let selected = layoutScope.wrappedValue == scope
                     Button {
-                        layoutScope.wrappedValue = scope
+                        AssistantMotion.animate(AssistantMotion.control, reduceMotion: reduceMotion) {
+                            layoutScope.wrappedValue = scope
+                        }
                     } label: {
                         HStack(alignment: .top, spacing: 8) {
                             Image(systemName: symbol(for: scope))
@@ -858,6 +859,7 @@ private struct AssistantAddPopover: View {
                                     .font(.system(size: 10, weight: .bold))
                                     .foregroundStyle(.tint)
                                     .padding(.top, 3)
+                                    .transition(AssistantMotion.pop(reduceMotion: reduceMotion, scale: 0.7))
                             }
                         }
                         .padding(.horizontal, 8)
@@ -868,6 +870,7 @@ private struct AssistantAddPopover: View {
                 }
             }
             .padding(6)
+            .assistantAnimation(AssistantMotion.control, value: layoutScope.wrappedValue)
         }
         .frame(width: 292)
     }
@@ -954,14 +957,19 @@ private struct ComposerModePill: View {
     let symbol: String
     let title: String
     let tint: Color
+    var pulsesIcon: Bool = false
     let help: String
     let onClear: () -> Void
+
+    @State private var isHovered = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         HStack(spacing: 4) {
             Image(systemName: symbol)
                 .font(.system(size: 10, weight: .semibold))
                 .foregroundStyle(tint)
+                .symbolEffect(.pulse, isActive: pulsesIcon && !reduceMotion)
             Text(title)
                 .font(AssistantStyle.tiny.weight(.medium))
                 .foregroundStyle(tint)
@@ -972,11 +980,16 @@ private struct ComposerModePill: View {
         }
         .padding(.horizontal, 8)
         .frame(height: AssistantStyle.chipHeight)
-        .background(tint.opacity(0.12), in: .rect(cornerRadius: AssistantStyle.smallRadius, style: .continuous))
+        .background(
+            tint.opacity(isHovered ? 0.17 : 0.12),
+            in: .rect(cornerRadius: AssistantStyle.smallRadius, style: .continuous)
+        )
         .overlay {
             RoundedRectangle(cornerRadius: AssistantStyle.smallRadius, style: .continuous)
-                .strokeBorder(tint.opacity(0.28), lineWidth: 1)
+                .strokeBorder(tint.opacity(isHovered ? 0.42 : 0.28), lineWidth: 1)
         }
+        .onHover { isHovered = $0 }
+        .assistantAnimation(AssistantMotion.hover, value: isHovered)
         .help(help)
     }
 }
@@ -986,6 +999,8 @@ private struct VariationsModePill: View {
     let count: Int
     let onChoose: (Int) -> Void
     let onClear: () -> Void
+
+    @State private var isHovered = false
 
     var body: some View {
         HStack(spacing: 3) {
@@ -1005,6 +1020,7 @@ private struct VariationsModePill: View {
                     Text("\(count) Variations")
                         .font(AssistantStyle.tiny.weight(.medium))
                         .monospacedDigit()
+                        .contentTransition(.numericText())
                     Image(systemName: "chevron.down")
                         .font(.system(size: 7.5, weight: .semibold))
                         .opacity(0.75)
@@ -1022,11 +1038,17 @@ private struct VariationsModePill: View {
         }
         .padding(.horizontal, 8)
         .frame(height: AssistantStyle.chipHeight)
-        .background(AssistantStyle.accentSoft, in: .rect(cornerRadius: AssistantStyle.smallRadius, style: .continuous))
+        .background(
+            Color.accentColor.opacity(isHovered ? 0.17 : 0.12),
+            in: .rect(cornerRadius: AssistantStyle.smallRadius, style: .continuous)
+        )
         .overlay {
             RoundedRectangle(cornerRadius: AssistantStyle.smallRadius, style: .continuous)
-                .strokeBorder(Color.accentColor.opacity(0.3), lineWidth: 1)
+                .strokeBorder(Color.accentColor.opacity(isHovered ? 0.44 : 0.3), lineWidth: 1)
         }
+        .onHover { isHovered = $0 }
+        .assistantAnimation(AssistantMotion.hover, value: isHovered)
+        .assistantAnimation(AssistantMotion.control, value: count)
         .help("Your next message will generate \(count) side-by-side variations. Click to change count or × to clear.")
     }
 }
@@ -1040,7 +1062,6 @@ private struct ContextWindowRing: View {
     let onNewChat: () -> Void
 
     @State private var isHovered = false
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var ringColor: Color {
         guard let usage else { return AssistantStyle.dim }
@@ -1082,7 +1103,8 @@ private struct ContextWindowRing: View {
                     .trim(from: 0, to: fillFraction)
                     .stroke(ringColor, style: StrokeStyle(lineWidth: 2, lineCap: .round))
                     .rotationEffect(.degrees(-90))
-                    .animation(reduceMotion ? nil : .easeOut(duration: 0.35), value: fillFraction)
+                    .assistantAnimation(AssistantMotion.gauge, value: fillFraction)
+                    .assistantAnimation(AssistantMotion.control, value: ringColor)
             }
             .frame(width: 14, height: 14)
             .frame(width: AssistantStyle.control, height: AssistantStyle.control)
@@ -1094,6 +1116,7 @@ private struct ContextWindowRing: View {
         }
         .buttonStyle(.plain)
         .onHover { isHovered = $0 }
+        .assistantAnimation(AssistantMotion.hover, value: isHovered || isPresented)
         .accessibilityLabel(tooltip)
         .help(tooltip)
         .popover(isPresented: $isPresented, arrowEdge: .top) {
@@ -1112,10 +1135,12 @@ private struct ContextWindowRing: View {
                     Text("\(percent)%")
                         .font(AssistantStyle.small.weight(.semibold).monospacedDigit())
                         .foregroundStyle(usage?.severity == .normal ? AssistantStyle.text : ringColor)
+                        .contentTransition(.numericText())
                 } else if let used = usage?.used {
                     Text(AssistantContextWindow.format(used))
                         .font(AssistantStyle.small.weight(.semibold).monospacedDigit())
                         .foregroundStyle(AssistantStyle.text)
+                        .contentTransition(.numericText())
                 }
             }
 
@@ -1127,6 +1152,7 @@ private struct ContextWindowRing: View {
                             Capsule()
                                 .fill(usage.severity == .normal ? AnyShapeStyle(.tint) : AnyShapeStyle(ringColor))
                                 .frame(width: usage.used > 0 ? max(4, proxy.size.width * CGFloat(fraction)) : 0)
+                                .assistantAnimation(AssistantMotion.gauge, value: fraction)
                         }
                     }
                     .frame(height: 5)
@@ -1206,6 +1232,7 @@ private struct SelectionChip: View {
     let title: String
     let action: () -> Void
     @State private var isHovered = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         Button(action: action) {
@@ -1213,6 +1240,7 @@ private struct SelectionChip: View {
                 Image(systemName: isHovered ? "plus.circle" : "scope")
                     .font(AssistantStyle.rowIcon)
                     .foregroundStyle(isHovered ? AnyShapeStyle(.tint) : AnyShapeStyle(AssistantStyle.dim))
+                    .contentTransition(reduceMotion ? .identity : .symbolEffect(.replace))
                 Text(title)
                     .lineLimit(1)
                     .truncationMode(.middle)
@@ -1235,14 +1263,14 @@ private struct SelectionChip: View {
             .frame(maxWidth: 175)
             .contentShape(.rect)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(AssistantTactilePressStyle(pressedScale: 0.96))
         .onHover { isHovered = $0 }
-        .animation(.easeOut(duration: 0.12), value: isHovered)
+        .assistantAnimation(AssistantMotion.hover, value: isHovered)
         .help("What is selected goes with your message. Click to keep it attached while you select something else (Command-L).")
     }
 }
 
-/// The circular Send, Queue, or Stop button in the composer with crisp tactile feedback.
+/// The circular Send, Queue, or Stop button in the composer with spring press and hover feedback.
 private struct ComposerActionButton: View {
     let title: String
     let symbol: String
@@ -1252,23 +1280,61 @@ private struct ComposerActionButton: View {
     let iconColor: Color
     let action: () -> Void
 
-    @State private var isHovered = false
-
     var body: some View {
         Button(action: action) {
             Image(systemName: symbol)
                 .font(.system(size: iconSize, weight: .bold))
+        }
+        .buttonStyle(ComposerActionButtonStyle(
+            isOn: isOn,
+            fill: fill,
+            iconColor: iconColor
+        ))
+        .accessibilityLabel(title)
+    }
+}
+
+private struct ComposerActionButtonStyle: ButtonStyle {
+    let isOn: Bool
+    let fill: AnyShapeStyle
+    let iconColor: Color
+
+    func makeBody(configuration: Configuration) -> some View {
+        Face(configuration: configuration, isOn: isOn, fill: fill, iconColor: iconColor)
+    }
+
+    private struct Face: View {
+        let configuration: Configuration
+        let isOn: Bool
+        let fill: AnyShapeStyle
+        let iconColor: Color
+
+        @State private var isHovered = false
+        @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+        private var scale: CGFloat {
+            guard isOn, !reduceMotion else { return 1 }
+            if configuration.isPressed { return 0.91 }
+            if isHovered { return 1.04 }
+            return 1
+        }
+
+        var body: some View {
+            configuration.label
                 .foregroundStyle(isOn ? iconColor : AssistantStyle.faint)
                 .frame(width: AssistantStyle.control, height: AssistantStyle.control)
-                .background(isOn ? fill : AnyShapeStyle(AssistantStyle.raised), in: .circle)
-                .brightness(isOn && isHovered ? 0.06 : 0)
-                .scaleEffect(isOn && isHovered ? 1.04 : 1)
+                .background(
+                    isOn ? fill : AnyShapeStyle(AssistantStyle.raised),
+                    in: .circle
+                )
+                .brightness(isOn && isHovered && !configuration.isPressed ? 0.06 : 0)
+                .scaleEffect(scale)
                 .contentShape(.circle)
+                .onHover { isHovered = $0 }
+                .assistantAnimation(AssistantMotion.hover, value: isHovered)
+                .assistantAnimation(AssistantMotion.press, value: configuration.isPressed)
+                .assistantAnimation(AssistantMotion.control, value: isOn)
         }
-        .buttonStyle(.plain)
-        .onHover { isHovered = $0 }
-        .animation(.easeOut(duration: 0.12), value: isHovered)
-        .accessibilityLabel(title)
     }
 }
 
@@ -1313,7 +1379,7 @@ struct AssistantChip: View {
                 }
                 .contentShape(.rect)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(AssistantTactilePressStyle(pressedScale: 0.96))
             if let remove {
                 Button("Remove", systemImage: "xmark", action: remove)
                     .buttonStyle(AssistantIconButtonStyle(size: 16, iconSize: 8))
@@ -1334,7 +1400,7 @@ struct AssistantChip: View {
         }
         .frame(maxWidth: 196)
         .onHover { isHovered = $0 }
-        .animation(.easeOut(duration: 0.12), value: isHovered)
+        .assistantAnimation(AssistantMotion.hover, value: isHovered)
         .help(help)
         .popover(isPresented: $showsPreview, arrowEdge: .leading) {
             if case let .media(media) = chip.target { AssistantMediaPreview(media: media) }

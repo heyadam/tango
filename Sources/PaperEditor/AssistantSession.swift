@@ -29,6 +29,8 @@ public final class AssistantSession: Identifiable {
         }
 
         public let id = UUID()
+        /// When this entry was created, shown in the hover tray under user messages.
+        public let timestamp = Date()
         public var kind: Kind
         public var text: String
         /// What the person attached to a message of theirs.
@@ -1018,6 +1020,27 @@ public final class AssistantSession: Identifiable {
     /// Takes a waiting message back out of the queue.
     public func unqueue(_ id: Queued.ID) {
         queued.removeAll { $0.id == id }
+    }
+
+    /// Dispatches a queued message immediately. When an answer is in progress, interrupts it
+    /// (keeping live edits built so far) and promotes the chosen message to go out next.
+    public func sendNow(_ id: Queued.ID) async {
+        guard let index = queued.firstIndex(where: { $0.id == id }) else { return }
+        if index != 0 {
+            let item = queued.remove(at: index)
+            queued.insert(item, at: 0)
+        }
+        if !isWorking {
+            await sendNext()
+            return
+        }
+        stop()
+        holdsQueue = false
+        if !isWorking {
+            await sendNext()
+        } else {
+            status = Self.redirecting
+        }
     }
 
     /// Reads pictures and videos and holds them for the next message.

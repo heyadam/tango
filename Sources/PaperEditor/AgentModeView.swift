@@ -92,7 +92,7 @@ private struct AgentChatSidebarRow: View {
         .padding(.vertical, 3)
         .contentShape(.rect)
         .onHover { isHovered = $0 }
-        .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: isHovered)
+        .assistantAnimation(AssistantMotion.hover, value: isHovered)
     }
 }
 
@@ -109,13 +109,12 @@ struct AgentChatSurface: View {
     @State private var home = WindowFinder.Found()
     @State private var suppressFocusOnChatSwitch = false
     @FocusState private var typing: Bool
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @ObserveInjection private var inject
 
     var body: some View {
         VStack(spacing: 0) {
             Group {
-                if session.entries.isEmpty {
+                if session.entries.isEmpty && session.queued.isEmpty {
                     let viewCount = max(store.document.screen.flattened.count - 1, 0)
                     let patchCount = store.document.graph.patches.count
                     AgentEmptyState(
@@ -134,47 +133,36 @@ struct AgentChatSurface: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
 
             // Prominent, centered composer docked cleanly at the bottom.
-            VStack(alignment: .leading, spacing: AssistantStyle.lineSpacing) {
-                if !session.queued.isEmpty {
-                    VStack(spacing: 4) {
-                        ForEach(session.queued) { message in
-                            QueuedRow(message: message, session: session)
-                        }
+            AssistantComposer(
+                session: session,
+                draft: Binding(get: { session.draft }, set: { session.draft = $0 }),
+                typing: $typing,
+                isDropTarget: isDropTarget,
+                changeModel: {
+                    let previous = chats.currentID
+                    chats.setModel($0)
+                    if chats.currentID != previous { suppressFocusOnChatSwitch = true }
+                },
+                changeAgents: {
+                    let previous = chats.currentID
+                    chats.setAgents($0)
+                    if chats.currentID != previous { suppressFocusOnChatSwitch = true }
+                },
+                onNewChat: { chats.newChat() },
+                prominent: true,
+                onEscape: {
+                    if store.agentPane != nil {
+                        store.dismissAgentPane()
+                        return true
                     }
-                    .transition(.opacity.combined(with: .move(edge: .bottom)))
+                    return false
                 }
-                AssistantComposer(
-                    session: session,
-                    draft: Binding(get: { session.draft }, set: { session.draft = $0 }),
-                    typing: $typing,
-                    isDropTarget: isDropTarget,
-                    changeModel: {
-                        let previous = chats.currentID
-                        chats.setModel($0)
-                        if chats.currentID != previous { suppressFocusOnChatSwitch = true }
-                    },
-                    changeAgents: {
-                        let previous = chats.currentID
-                        chats.setAgents($0)
-                        if chats.currentID != previous { suppressFocusOnChatSwitch = true }
-                    },
-                    onNewChat: { chats.newChat() },
-                    prominent: true,
-                    onEscape: {
-                        if store.agentPane != nil {
-                            store.dismissAgentPane()
-                            return true
-                        }
-                        return false
-                    }
-                )
-            }
+            )
             .frame(maxWidth: AssistantStyle.agentColumnMaxWidth)
             .padding(.horizontal, 24)
             .padding(.top, 8)
             .padding(.bottom, 18)
             .frame(maxWidth: .infinity)
-            .animation(reduceMotion ? nil : .snappy(duration: 0.2), value: session.queued.map(\.id))
         }
         .background(Color(nsColor: .windowBackgroundColor))
         .background(WindowFinder(found: home))
@@ -185,7 +173,7 @@ struct AgentChatSurface: View {
                     .transition(.opacity)
             }
         }
-        .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: isDropTarget)
+        .assistantAnimation(AssistantMotion.hover, value: isDropTarget)
         .dropDestination(for: URL.self) { urls, _ in
             Task { await session.attach(urls) }
             return true
@@ -462,7 +450,7 @@ private struct AgentStarterCard: View {
         }
         .buttonStyle(.plain)
         .onHover { isHovered = $0 }
-        .animation(reduceMotion ? nil : .easeOut(duration: 0.14), value: isHovered)
+        .assistantAnimation(AssistantMotion.hover, value: isHovered)
     }
 }
 
@@ -542,14 +530,20 @@ private struct AgentTranscript: View {
                         }
                     }
 
+                    ForEach(session.queued) { message in
+                        QueuedMessageBubble(message: message, session: session, alignedTrailing: true)
+                            .transition(AssistantMotion.lift(reduceMotion: reduceMotion))
+                    }
+
                     Color.clear
                         .frame(height: 1)
                         .id(Self.bottomAnchor)
                 }
+                .assistantAnimation(AssistantMotion.reveal, value: session.queued.map(\.id))
                 .frame(maxWidth: AssistantStyle.agentColumnMaxWidth, alignment: .leading)
                 .padding(.horizontal, 24)
                 .padding(.top, 26)
-                .padding(.bottom, 16)
+                .padding(.bottom, 26)
                 .frame(maxWidth: .infinity)
             }
             // A conversation opens at its latest message; one shorter than the view sits at the
@@ -558,7 +552,13 @@ private struct AgentTranscript: View {
             .defaultScrollAnchor(.top, for: .alignment)
             .onChange(of: session.entries.count) {
                 guard !isScrolledUp else { return }
-                withAnimation(reduceMotion ? nil : .snappy(duration: 0.22)) {
+                AssistantMotion.animate(AssistantMotion.scroll, reduceMotion: reduceMotion) {
+                    proxy.scrollTo(Self.bottomAnchor, anchor: .bottom)
+                }
+            }
+            .onChange(of: session.queued.map(\.id)) { oldIDs, newIDs in
+                guard newIDs.count > oldIDs.count else { return }
+                AssistantMotion.animate(AssistantMotion.scroll, reduceMotion: reduceMotion) {
                     proxy.scrollTo(Self.bottomAnchor, anchor: .bottom)
                 }
             }
@@ -571,13 +571,15 @@ private struct AgentTranscript: View {
                 return distanceFromBottom > 72
             } action: { _, scrolledUp in
                 if isScrolledUp != scrolledUp {
-                    withAnimation(reduceMotion ? nil : .snappy(duration: 0.2)) { isScrolledUp = scrolledUp }
+                    AssistantMotion.animate(AssistantMotion.control, reduceMotion: reduceMotion) {
+                        isScrolledUp = scrolledUp
+                    }
                 }
             }
             .overlay(alignment: .bottom) {
                 if isScrolledUp {
                     Button {
-                        withAnimation(reduceMotion ? nil : .snappy(duration: 0.25)) {
+                        AssistantMotion.animate(AssistantMotion.scroll, reduceMotion: reduceMotion) {
                             proxy.scrollTo(Self.bottomAnchor, anchor: .bottom)
                         }
                     } label: {
@@ -592,7 +594,7 @@ private struct AgentTranscript: View {
                     .padding(.bottom, 10)
                     .accessibilityLabel("Scroll to Bottom")
                     .help("Jump to the latest message")
-                    .transition(.scale(scale: 0.85).combined(with: .opacity))
+                    .transition(AssistantMotion.pop(reduceMotion: reduceMotion, scale: 0.85))
                 }
             }
         }
@@ -670,8 +672,6 @@ private struct AgentEntryRow: View {
 private struct AgentUserMessage: View {
     let entry: AssistantSession.Entry
     let store: DocumentStore
-    @State private var isHovered = false
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         HStack(alignment: .top, spacing: 0) {
@@ -701,15 +701,7 @@ private struct AgentUserMessage: View {
                     .strokeBorder(AssistantStyle.bubbleBorder, lineWidth: 1)
             }
             .shadow(color: AssistantStyle.shadow.opacity(0.45), radius: 3, y: 1)
-            .overlay(alignment: .topTrailing) {
-                if isHovered {
-                    AssistantCopyButton(text: entry.text, iconSize: 10)
-                        .padding(6)
-                        .transition(.opacity)
-                }
-            }
-            .onHover { isHovered = $0 }
-            .animation(reduceMotion ? nil : .easeOut(duration: 0.14), value: isHovered)
+            .modifier(UserMessageHoverTrayModifier(text: entry.text, timestamp: entry.timestamp, trailingInset: 4))
         }
     }
 }
@@ -738,7 +730,6 @@ private struct AgentToolChip: View {
 
     @State private var isHovered = false
     @State private var showsPopover = false
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var isProblem: Bool { entry.kind == .problem }
     private var isEditSummonable: Bool { entry.editSummary != nil && entry.editSummary?.isEmpty == false }
@@ -804,7 +795,7 @@ private struct AgentToolChip: View {
         .buttonStyle(.plain)
         .disabled(!isInteractive)
         .onHover { isHovered = $0 }
-        .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: isHovered)
+        .assistantAnimation(AssistantMotion.hover, value: isHovered)
         .help(helpText)
         .popover(isPresented: $showsPopover, arrowEdge: .bottom) {
             if let data = entry.picture, let image = AssistantImageCache.image(for: data) {
@@ -882,7 +873,6 @@ struct AgentEditSummaryCard: View {
     let session: AssistantSession
 
     @State private var isHovered = false
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var summary: AssistantSession.EditSummary? { entry.changes?.summary }
     private var isCanvasActive: Bool {
@@ -1022,7 +1012,7 @@ struct AgentEditSummaryCard: View {
         }
         .shadow(color: AssistantStyle.shadow.opacity(isAnyActive ? 0.5 : 0.25), radius: isAnyActive ? 8 : 3, y: 2)
         .onHover { isHovered = $0 }
-        .animation(reduceMotion ? nil : .easeOut(duration: 0.14), value: isHovered)
+        .assistantAnimation(AssistantMotion.hover, value: isHovered)
     }
 
     private func summonItem(_ item: AssistantSession.EditSummary.Item) {
@@ -1045,7 +1035,6 @@ private struct AgentEntityPill: View {
     let item: AssistantSession.EditSummary.Item
     let action: () -> Void
     @State private var isHovered = false
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         Button(action: action) {
@@ -1068,7 +1057,7 @@ private struct AgentEntityPill: View {
         }
         .buttonStyle(.plain)
         .onHover { isHovered = $0 }
-        .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: isHovered)
+        .assistantAnimation(AssistantMotion.hover, value: isHovered)
         .help(item.isView ? "Inspect \(item.name) on the Canvas" : "Inspect \(item.name) in Patches")
     }
 }
@@ -1087,7 +1076,6 @@ private struct SurfaceToggleButton: View {
     let action: () -> Void
 
     @State private var isHovered = false
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         Button(action: action) {
@@ -1114,7 +1102,7 @@ private struct SurfaceToggleButton: View {
         }
         .buttonStyle(.plain)
         .onHover { isHovered = $0 }
-        .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: isHovered)
+        .assistantAnimation(AssistantMotion.hover, value: isHovered)
     }
 }
 
