@@ -76,7 +76,72 @@ enum AssistantStyle {
     static let rowIcon = Font.system(size: 11, weight: .medium)
 }
 
+/// Shared motion tokens for every AI assistant surface so micro-interactions, springs, and
+/// transitions speak one cohesive language and strictly respect Reduce Motion.
+enum AssistantMotion {
+    /// Crisp, critically damped spring for hover color/fill/lift (buttons, pills, cards, rows).
+    static let hover = Animation.spring(duration: 0.20, bounce: 0.0)
+    /// Tactile spring with subtle rebound for button presses and releases.
+    static let press = Animation.spring(duration: 0.22, bounce: 0.12)
+    /// Critically damped spring for composer focus ring, elevation, and search focus.
+    static let focus = Animation.spring(duration: 0.24, bounce: 0.0)
+    /// Snappy spring for compact control state changes (Send/Stop/Steer buttons, chips, toggles).
+    static let control = Animation.spring(duration: 0.25, bounce: 0.14)
+    /// Lively spring for sliding segmented thumbs (`matchedGeometryEffect`) and mention highlight glide.
+    static let segment = Animation.spring(duration: 0.26, bounce: 0.16)
+    /// Balanced spring for popups, banners, queued rows, cards, and disclosures.
+    static let reveal = Animation.spring(duration: 0.28, bounce: 0.08)
+    /// Critically damped spring for scroll-to-bottom jumps and transcript auto-scroll.
+    static let scroll = Animation.spring(duration: 0.32, bounce: 0.0)
+    /// Smooth spring for gauge fills (context window ring and progress bar).
+    static let gauge = Animation.spring(duration: 0.38, bounce: 0.05)
+
+    /// Returns `animation` normally, or `nil` when Reduce Motion is enabled.
+    static func resolve(_ animation: Animation, reduceMotion: Bool) -> Animation? {
+        reduceMotion ? nil : animation
+    }
+
+    /// Runs `body` inside `withAnimation` unless Reduce Motion is enabled.
+    @MainActor
+    static func animate<Result>(
+        _ animation: Animation,
+        reduceMotion: Bool,
+        _ body: () throws -> Result
+    ) rethrows -> Result {
+        if reduceMotion {
+            return try body()
+        }
+        return try withAnimation(animation, body)
+    }
+
+    /// Scale + opacity transition for chips, action buttons, and compact badges;
+    /// degrades to pure opacity under Reduce Motion.
+    static func pop(reduceMotion: Bool, scale: CGFloat = 0.88) -> AnyTransition {
+        reduceMotion ? .opacity : .scale(scale: scale).combined(with: .opacity)
+    }
+
+    /// Upward slide + fade for popups, queued rows, and composer banners;
+    /// degrades to pure opacity under Reduce Motion.
+    static func lift(reduceMotion: Bool) -> AnyTransition {
+        reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity)
+    }
+}
+
+private struct ReduceMotionAnimationModifier<V: Equatable>: ViewModifier {
+    let animation: Animation
+    let value: V
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func body(content: Content) -> some View {
+        content.animation(AssistantMotion.resolve(animation, reduceMotion: reduceMotion), value: value)
+    }
+}
+
 extension View {
+    /// Applies `animation` to changes of `value`, automatically disabled under Reduce Motion.
+    func assistantAnimation<V: Equatable>(_ animation: Animation, value: V) -> some View {
+        modifier(ReduceMotionAnimationModifier(animation: animation, value: value))
+    }
     /// Elevated card styling for user message bubbles.
     func assistantUserBubble() -> some View {
         padding(.horizontal, 12)
@@ -103,12 +168,19 @@ extension View {
                         dropTargeted
                             ? AnyShapeStyle(.tint)
                             : focused
-                                ? AnyShapeStyle(Color.accentColor.opacity(0.36))
+                                ? AnyShapeStyle(Color.accentColor.opacity(0.38))
                                 : AnyShapeStyle(AssistantStyle.composerBorder),
                         lineWidth: dropTargeted ? 1.75 : 1
                     )
             }
-            .shadow(color: AssistantStyle.shadow, radius: focused ? 8 : 4, y: focused ? 3 : 2)
+            .shadow(
+                color: focused ? Color.accentColor.opacity(0.08) : AssistantStyle.shadow,
+                radius: focused ? 9 : 4,
+                y: focused ? 3 : 2
+            )
+            .shadow(color: AssistantStyle.shadow, radius: focused ? 7 : 3, y: focused ? 3 : 1.5)
+            .assistantAnimation(AssistantMotion.focus, value: focused)
+            .assistantAnimation(AssistantMotion.hover, value: dropTargeted)
     }
 
     /// Larger, prominent composer surface for chat-first Agent mode, adapting to Reduce Transparency.
@@ -127,17 +199,19 @@ extension View {
                     dropTargeted
                         ? AnyShapeStyle(.tint)
                         : focused
-                            ? AnyShapeStyle(Color.accentColor.opacity(0.28))
+                            ? AnyShapeStyle(Color.accentColor.opacity(0.32))
                             : AnyShapeStyle(AssistantStyle.composerBorder),
                     lineWidth: dropTargeted ? 1.75 : 1
                 )
             }
             .shadow(
-                color: focused ? Color.accentColor.opacity(0.08) : AssistantStyle.shadow,
-                radius: focused ? 14 : 8,
+                color: focused ? Color.accentColor.opacity(0.09) : AssistantStyle.shadow,
+                radius: focused ? 15 : 8,
                 y: focused ? 4 : 3
             )
             .shadow(color: AssistantStyle.shadow, radius: focused ? 10 : 4, y: focused ? 4 : 2)
+            .assistantAnimation(AssistantMotion.focus, value: focused)
+            .assistantAnimation(AssistantMotion.hover, value: dropTargeted)
     }
 
     /// Standard Liquid Glass container that falls back to an opaque semantic surface when
@@ -234,13 +308,14 @@ struct AssistantCopyButton: View {
     @State private var copied = false
     @State private var isHovered = false
     @State private var resetTask: Task<Void, Never>?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         Button(action: copy) {
             HStack(spacing: 4) {
                 Image(systemName: copied ? "checkmark" : "doc.on.doc")
                     .font(.system(size: iconSize, weight: .medium))
-                    .contentTransition(.symbolEffect(.replace))
+                    .contentTransition(reduceMotion ? .identity : .symbolEffect(.replace))
                 if let label {
                     Text(copied ? "Copied" : label)
                         .font(AssistantStyle.tiny)
@@ -259,6 +334,7 @@ struct AssistantCopyButton: View {
         }
         .buttonStyle(AssistantSubtlePillButtonStyle(compact: label == nil))
         .onHover { isHovered = $0 }
+        .assistantAnimation(AssistantMotion.hover, value: isHovered)
         .help(copied ? "Copied to clipboard" : "Copy")
         .onDisappear { resetTask?.cancel() }
     }
@@ -266,12 +342,12 @@ struct AssistantCopyButton: View {
     private func copy() {
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(text, forType: .string)
-        withAnimation(.snappy(duration: 0.2)) { copied = true }
+        AssistantMotion.animate(AssistantMotion.control, reduceMotion: reduceMotion) { copied = true }
         resetTask?.cancel()
         resetTask = Task {
             try? await Task.sleep(for: .seconds(1.5))
             guard !Task.isCancelled else { return }
-            withAnimation(.snappy(duration: 0.2)) { copied = false }
+            AssistantMotion.animate(AssistantMotion.control, reduceMotion: reduceMotion) { copied = false }
         }
     }
 }
@@ -288,6 +364,7 @@ struct AssistantSubtlePillButtonStyle: ButtonStyle {
         let configuration: Configuration
         let compact: Bool
         @State private var isHovered = false
+        @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
         var body: some View {
             configuration.label
@@ -295,9 +372,11 @@ struct AssistantSubtlePillButtonStyle: ButtonStyle {
                     isHovered ? AssistantStyle.raised : .clear,
                     in: .rect(cornerRadius: compact ? AssistantStyle.smallRadius : 6, style: .continuous)
                 )
-                .opacity(configuration.isPressed ? 0.65 : 1)
+                .opacity(configuration.isPressed ? 0.72 : 1)
+                .scaleEffect(configuration.isPressed && !reduceMotion ? 0.97 : 1)
                 .onHover { isHovered = $0 }
-                .animation(.easeOut(duration: 0.12), value: isHovered)
+                .assistantAnimation(AssistantMotion.hover, value: isHovered)
+                .assistantAnimation(AssistantMotion.press, value: configuration.isPressed)
         }
     }
 }
@@ -317,6 +396,7 @@ struct AssistantIconButtonStyle: ButtonStyle {
         let iconSize: CGFloat
         @State private var isHovered = false
         @Environment(\.isEnabled) private var isEnabled
+        @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
         var body: some View {
             configuration.label
@@ -328,10 +408,32 @@ struct AssistantIconButtonStyle: ButtonStyle {
                     isHovered && isEnabled ? AssistantStyle.raised : .clear,
                     in: .rect(cornerRadius: AssistantStyle.smallRadius, style: .continuous)
                 )
-                .scaleEffect(configuration.isPressed ? 0.94 : 1)
+                .scaleEffect(configuration.isPressed && !reduceMotion ? 0.93 : 1)
                 .contentShape(.rect)
                 .onHover { isHovered = $0 }
-                .animation(.easeOut(duration: 0.12), value: isHovered)
+                .assistantAnimation(AssistantMotion.hover, value: isHovered)
+                .assistantAnimation(AssistantMotion.press, value: configuration.isPressed)
+        }
+    }
+}
+
+/// Lightweight tactile press-scale button style for chips and pills.
+struct AssistantTactilePressStyle: ButtonStyle {
+    var pressedScale: CGFloat = 0.95
+
+    func makeBody(configuration: Configuration) -> some View {
+        Face(configuration: configuration, pressedScale: pressedScale)
+    }
+
+    private struct Face: View {
+        let configuration: Configuration
+        let pressedScale: CGFloat
+        @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+        var body: some View {
+            configuration.label
+                .scaleEffect(configuration.isPressed && !reduceMotion ? pressedScale : 1)
+                .assistantAnimation(AssistantMotion.press, value: configuration.isPressed)
         }
     }
 }
@@ -360,7 +462,80 @@ struct AssistantMenuPill<Content: View>: View {
             )
             .contentShape(.rect)
             .onHover { isHovered = $0 }
-            .animation(.easeOut(duration: 0.12), value: isHovered)
+            .assistantAnimation(AssistantMotion.hover, value: isHovered)
+            .assistantAnimation(AssistantMotion.control, value: active)
+    }
+}
+
+/// Compact segmented strip with a sliding spring thumb (`matchedGeometryEffect`),
+/// hover highlights on inactive options, and strict Reduce Motion support.
+struct AssistantSegmentedStrip<Option: Hashable>: View {
+    let options: [Option]
+    let selection: Option
+    let title: (Option) -> String
+    var monospacedDigits: Bool = false
+    var help: ((Option) -> String)? = nil
+    let onSelect: (Option) -> Void
+
+    @Namespace private var thumbNamespace
+    @State private var hovered: Option?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        HStack(spacing: 2) {
+            ForEach(options, id: \.self) { option in
+                let isSelected = selection == option
+                let isHovered = hovered == option && !isSelected
+                Button {
+                    AssistantMotion.animate(AssistantMotion.segment, reduceMotion: reduceMotion) {
+                        onSelect(option)
+                    }
+                } label: {
+                    Text(title(option))
+                        .font(
+                            monospacedDigits
+                                ? AssistantStyle.micro.weight(isSelected ? .semibold : .medium).monospacedDigit()
+                                : AssistantStyle.micro.weight(isSelected ? .semibold : .medium)
+                        )
+                        .foregroundStyle(
+                            isSelected
+                                ? AnyShapeStyle(.tint)
+                                : isHovered ? AnyShapeStyle(AssistantStyle.text) : AnyShapeStyle(AssistantStyle.dim)
+                        )
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 23)
+                        .background {
+                            if isSelected {
+                                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                    .fill(AssistantStyle.cardFill)
+                                    .overlay {
+                                        RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                            .strokeBorder(Color.accentColor.opacity(0.32), lineWidth: 0.75)
+                                    }
+                                    .shadow(color: AssistantStyle.shadow.opacity(0.45), radius: 2, y: 1)
+                                    .matchedGeometryEffect(id: "assistant-segment-thumb", in: thumbNamespace)
+                            } else if isHovered {
+                                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                    .fill(AssistantStyle.raised.opacity(0.7))
+                            }
+                        }
+                        .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .onHover { hovering in
+                    if hovering {
+                        hovered = option
+                    } else if hovered == option {
+                        hovered = nil
+                    }
+                }
+                .help(help?(option) ?? "")
+            }
+        }
+        .padding(2)
+        .background(AssistantStyle.fill, in: .rect(cornerRadius: 8, style: .continuous))
+        .assistantAnimation(AssistantMotion.segment, value: selection)
+        .assistantAnimation(AssistantMotion.hover, value: hovered)
     }
 }
 
@@ -376,6 +551,7 @@ struct AssistantStarterButtonStyle: ButtonStyle {
         let configuration: Configuration
         let symbol: String
         @State private var isHovered = false
+        @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
         var body: some View {
             HStack(spacing: 10) {
@@ -396,6 +572,7 @@ struct AssistantStarterButtonStyle: ButtonStyle {
                     .font(.system(size: 10, weight: .semibold))
                     .foregroundStyle(isHovered ? AnyShapeStyle(.tint) : AnyShapeStyle(AssistantStyle.faint))
                     .opacity(isHovered ? 1 : 0.55)
+                    .offset(x: isHovered && !reduceMotion ? 1.5 : 0, y: isHovered && !reduceMotion ? -1.5 : 0)
             }
             .padding(.horizontal, 10)
             .padding(.vertical, 8)
@@ -407,10 +584,11 @@ struct AssistantStarterButtonStyle: ButtonStyle {
                 RoundedRectangle(cornerRadius: AssistantStyle.radius, style: .continuous)
                     .strokeBorder(isHovered ? AssistantStyle.bubbleBorder : AssistantStyle.subtleLine, lineWidth: 1)
             }
-            .scaleEffect(configuration.isPressed ? 0.985 : 1)
+            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.985 : 1)
             .contentShape(.rect)
             .onHover { isHovered = $0 }
-            .animation(.easeOut(duration: 0.14), value: isHovered)
+            .assistantAnimation(AssistantMotion.hover, value: isHovered)
+            .assistantAnimation(AssistantMotion.press, value: configuration.isPressed)
         }
     }
 }

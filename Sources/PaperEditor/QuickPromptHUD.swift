@@ -101,7 +101,7 @@ struct QuickPromptHUD: View {
 
                 TextField(
                     session.waitingQuestion != nil ? "Type your answer…"
-                        : session.isWorking ? "Steer or queue a follow-up…" : "Ask Tango to tweak or build…",
+                        : session.isWorking ? "Add a follow-up…" : "Ask Tango to tweak or build…",
                     text: $draft
                 )
                 .textFieldStyle(.plain)
@@ -141,20 +141,6 @@ struct QuickPromptHUD: View {
                 .buttonStyle(AssistantIconButtonStyle(size: 24, iconSize: 12))
                 .help("Open in the Agent sidebar")
 
-                if session.isWorking, canSend {
-                    Button(action: steer) {
-                        Image(systemName: "arrow.turn.down.right")
-                            .font(.system(size: 11, weight: .bold))
-                            .foregroundStyle(.white)
-                            .frame(width: 24, height: 24)
-                            .background(.orange, in: .circle)
-                    }
-                    .buttonStyle(.plain)
-                    .help(session.waitingQuestion != nil
-                        ? "Steer: set the question aside, interrupt and redirect the current turn"
-                        : "Steer: interrupt and redirect the current turn")
-                }
-
                 Button(action: submit) {
                     Image(systemName: "arrow.up")
                         .font(.system(size: 11, weight: .bold))
@@ -191,13 +177,6 @@ struct QuickPromptHUD: View {
         let text = draft
         draft = ""
         Task { await session.send(text) }
-    }
-
-    private func steer() {
-        guard canSend else { return }
-        let text = draft
-        draft = ""
-        Task { await session.steer(text) }
     }
 
     private func dismiss() {

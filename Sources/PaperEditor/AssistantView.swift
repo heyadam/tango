@@ -17,7 +17,7 @@ struct AssistantView: View {
     var body: some View {
         VStack(spacing: 0) {
             Group {
-                if session.entries.isEmpty {
+                if session.entries.isEmpty && session.queued.isEmpty {
                     AssistantEmptyState(hasContent: !session.store.document.screen.children.isEmpty) { starter in
                         Task { await session.send(starter) }
                     }
@@ -33,34 +33,23 @@ struct AssistantView: View {
                 }
             }
 
-            VStack(alignment: .leading, spacing: AssistantStyle.lineSpacing) {
-                if !session.queued.isEmpty {
-                    VStack(spacing: 4) {
-                        ForEach(session.queued) { message in
-                            QueuedRow(message: message, session: session)
-                        }
-                    }
-                    .transition(.opacity.combined(with: .move(edge: .bottom)))
-                }
-                AssistantComposer(
-                    session: session, draft: Binding(get: { session.draft }, set: { session.draft = $0 }),
-                    typing: $typing, isDropTarget: isDropTarget,
-                    changeModel: {
-                        let previous = chats.currentID
-                        chats.setModel($0)
-                        if chats.currentID != previous { suppressFocusOnChatSwitch = true }
-                    },
-                    changeAgents: {
-                        let previous = chats.currentID
-                        chats.setAgents($0)
-                        if chats.currentID != previous { suppressFocusOnChatSwitch = true }
-                    }, onNewChat: { chats.newChat() }
-                )
-            }
+            AssistantComposer(
+                session: session, draft: Binding(get: { session.draft }, set: { session.draft = $0 }),
+                typing: $typing, isDropTarget: isDropTarget,
+                changeModel: {
+                    let previous = chats.currentID
+                    chats.setModel($0)
+                    if chats.currentID != previous { suppressFocusOnChatSwitch = true }
+                },
+                changeAgents: {
+                    let previous = chats.currentID
+                    chats.setAgents($0)
+                    if chats.currentID != previous { suppressFocusOnChatSwitch = true }
+                }, onNewChat: { chats.newChat() }
+            )
             .padding(.horizontal, AssistantStyle.margin)
             .padding(.bottom, AssistantStyle.margin)
             .padding(.top, 6)
-            .animation(.snappy(duration: 0.2), value: session.queued.map(\.id))
         }
         .foregroundStyle(AssistantStyle.text)
         .background(WindowFinder(found: home))
@@ -70,7 +59,7 @@ struct AssistantView: View {
                     .transition(.opacity)
             }
         }
-        .animation(.easeOut(duration: 0.15), value: isDropTarget)
+        .assistantAnimation(AssistantMotion.hover, value: isDropTarget)
         .dropDestination(for: URL.self) { urls, _ in
             Task { await session.attach(urls) }
             return true
@@ -267,6 +256,7 @@ private struct AssistantTranscript: View {
     @State private var isScrolledUp = false
     /// Whether the chat keeps to its end as an answer is written.
     @State private var following = true
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private static let bottomAnchor = "assistant-transcript-bottom"
 
@@ -296,14 +286,19 @@ private struct AssistantTranscript: View {
                     if session.isWorking, !Self.isThinking(blocks) {
                         AssistantWorkingRow(status: session.status)
                     }
+                    ForEach(session.queued) { message in
+                        QueuedMessageBubble(message: message, session: session, alignedTrailing: false)
+                            .transition(AssistantMotion.lift(reduceMotion: reduceMotion))
+                    }
                     Color.clear
                         .frame(height: 1)
                         .id(Self.bottomAnchor)
                 }
+                .assistantAnimation(AssistantMotion.reveal, value: session.queued.map(\.id))
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, AssistantStyle.margin)
                 .padding(.top, 6)
-                .padding(.bottom, 8)
+                .padding(.bottom, 26)
             }
             // A chat opens at its end. After that it follows what is written only while the
             // person is at the end: scrolling up stops it, coming back down or sending starts it
@@ -325,20 +320,31 @@ private struct AssistantTranscript: View {
             }
             .onChange(of: Self.lastMessage(session.entries)) {
                 following = true
-                withAnimation(.snappy(duration: 0.25)) { proxy.scrollTo(Self.bottomAnchor, anchor: .bottom) }
+                AssistantMotion.animate(AssistantMotion.scroll, reduceMotion: reduceMotion) {
+                    proxy.scrollTo(Self.bottomAnchor, anchor: .bottom)
+                }
+            }
+            .onChange(of: session.queued.map(\.id)) { oldIDs, newIDs in
+                guard newIDs.count > oldIDs.count else { return }
+                following = true
+                AssistantMotion.animate(AssistantMotion.scroll, reduceMotion: reduceMotion) {
+                    proxy.scrollTo(Self.bottomAnchor, anchor: .bottom)
+                }
             }
             .onScrollGeometryChange(for: Bool.self) { geometry in
                 Self.distanceFromBottom(geometry) > 72
             } action: { _, scrolledUp in
                 if isScrolledUp != scrolledUp {
-                    withAnimation(.snappy(duration: 0.2)) { isScrolledUp = scrolledUp }
+                    AssistantMotion.animate(AssistantMotion.control, reduceMotion: reduceMotion) {
+                        isScrolledUp = scrolledUp
+                    }
                 }
             }
             .overlay(alignment: .bottomTrailing) {
                 if isScrolledUp {
                     Button {
                         following = true
-                        withAnimation(.snappy(duration: 0.25)) {
+                        AssistantMotion.animate(AssistantMotion.scroll, reduceMotion: reduceMotion) {
                             proxy.scrollTo(Self.bottomAnchor, anchor: .bottom)
                         }
                     } label: {
@@ -356,7 +362,7 @@ private struct AssistantTranscript: View {
                     .padding(.bottom, 8)
                     .accessibilityLabel("Scroll to Bottom")
                     .help("Jump to the latest message")
-                    .transition(.scale(scale: 0.85).combined(with: .opacity))
+                    .transition(AssistantMotion.pop(reduceMotion: reduceMotion, scale: 0.85))
                 }
             }
         }
@@ -385,6 +391,7 @@ extension AssistantTranscript {
 /// whose menu lists every chat with the same icons; then a glass button that deletes it.
 private struct AssistantChatHeader: View {
     let chats: AssistantChats
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         let shown = chats.current
@@ -399,7 +406,7 @@ private struct AssistantChatHeader: View {
                     HStack(spacing: 6) {
                         Image(systemName: answering > 0 ? "ellipsis.bubble" : unseen > 0 ? "bubble.left.fill" : "bubble.left")
                             .font(.system(size: 11, weight: .medium))
-                            .symbolEffect(.variableColor.iterative, isActive: answering > 0)
+                            .symbolEffect(.variableColor.iterative, isActive: answering > 0 && !reduceMotion)
                             .foregroundStyle(unseen > 0 && answering == 0 ? AnyShapeStyle(.tint) : AnyShapeStyle(.primary))
                         Text(shown.title)
                             .lineLimit(1)
@@ -521,51 +528,129 @@ struct AssistantWorkingRow: View {
     }
 }
 
-/// A message waiting for the answer in progress: docked cleanly above the composer.
-struct QueuedRow: View {
+/// A message waiting for the answer in progress: shown as a queued user bubble in the
+/// transcript with a "Send Now" affordance directly underneath.
+struct QueuedMessageBubble: View {
     let message: AssistantSession.Queued
     let session: AssistantSession
+    var alignedTrailing: Bool = false
+
+    @State private var sendNowHovered = false
+
+    private var isSendingNow: Bool {
+        session.isWorking
+            && session.status == AssistantSession.redirecting
+            && session.queued.first?.id == message.id
+    }
 
     var body: some View {
-        HStack(spacing: 7) {
-            Image(systemName: "clock")
-                .font(.system(size: 10.5, weight: .medium))
-                .foregroundStyle(AssistantStyle.dim)
-            Text("Queued")
-                .font(AssistantStyle.micro.weight(.medium))
-                .foregroundStyle(AssistantStyle.dim)
-                .padding(.horizontal, 5)
-                .padding(.vertical, 1.5)
-                .background(AssistantStyle.raised, in: .capsule)
-            Text(message.text)
-                .font(AssistantStyle.small)
-                .foregroundStyle(AssistantStyle.text)
-                .lineLimit(1)
-                .truncationMode(.tail)
+        if alignedTrailing {
+            HStack(alignment: .top, spacing: 0) {
+                Spacer(minLength: 72)
+                VStack(alignment: .trailing, spacing: 5) {
+                    bubble(cornerRadius: 16, horizontalPadding: 14, fullWidth: false)
+                    footer
+                }
+            }
+        } else {
+            VStack(alignment: .leading, spacing: 5) {
+                bubble(cornerRadius: AssistantStyle.bubbleRadius, horizontalPadding: 12, fullWidth: true)
+                footer
+            }
+        }
+    }
+
+    private func bubble(cornerRadius: CGFloat, horizontalPadding: CGFloat, fullWidth: Bool) -> some View {
+        VStack(alignment: .leading, spacing: AssistantStyle.iconGap) {
             if !message.chips.isEmpty {
-                Text("+\(message.chips.count)")
-                    .font(AssistantStyle.micro.monospacedDigit())
-                    .foregroundStyle(AssistantStyle.dim)
-                    .layoutPriority(1)
+                FlowLayout(spacing: 5) {
+                    ForEach(message.chips) { chip in
+                        AssistantChip(chip: chip, store: session.store)
+                    }
+                }
             }
-            Spacer(minLength: 0)
-            if !session.isWorking, session.queued.first?.id == message.id {
-                Button("Send Now", systemImage: "arrow.up") { Task { await session.sendNext() } }
-                    .buttonStyle(AssistantIconButtonStyle(size: 19, iconSize: 10))
-                    .help("Send this message now")
-            }
-            Button("Remove", systemImage: "xmark") { session.unqueue(message.id) }
-                .buttonStyle(AssistantIconButtonStyle(size: 19, iconSize: 9))
-                .help("Do not send this message")
+            Text(message.text)
+                .font(AssistantStyle.body)
+                .foregroundStyle(AssistantStyle.text.opacity(0.86))
+                .lineSpacing(2)
+                .textSelection(.enabled)
+                .fixedSize(horizontal: false, vertical: true)
         }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 6)
-        .background(AssistantStyle.fill, in: .rect(cornerRadius: AssistantStyle.radius, style: .continuous))
+        .padding(.horizontal, horizontalPadding)
+        .padding(.vertical, 10)
+        .frame(maxWidth: fullWidth ? .infinity : nil, alignment: .leading)
+        .background(
+            AssistantStyle.bubbleFill.opacity(0.68),
+            in: .rect(cornerRadius: cornerRadius, style: .continuous)
+        )
         .overlay {
-            RoundedRectangle(cornerRadius: AssistantStyle.radius, style: .continuous)
-                .strokeBorder(AssistantStyle.subtleLine, lineWidth: 1)
+            RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                .strokeBorder(
+                    AssistantStyle.bubbleBorder,
+                    style: StrokeStyle(lineWidth: 1, dash: [4, 3])
+                )
         }
-        .help("Waiting for the answer in progress: \(message.text)")
+    }
+
+    private var footer: some View {
+        HStack(spacing: 6) {
+            if isSendingNow {
+                ProgressView()
+                    .controlSize(.mini)
+                Text("Sending now…")
+                    .font(AssistantStyle.tiny)
+                    .foregroundStyle(AssistantStyle.dim)
+            } else {
+                HStack(spacing: 4) {
+                    Image(systemName: "clock")
+                        .font(.system(size: 9.5, weight: .medium))
+                    Text("Queued")
+                        .font(AssistantStyle.tiny)
+                }
+                .foregroundStyle(AssistantStyle.faint)
+
+                Text("·")
+                    .font(AssistantStyle.tiny)
+                    .foregroundStyle(AssistantStyle.faint)
+
+                Button {
+                    Task { await session.sendNow(message.id) }
+                } label: {
+                    HStack(spacing: 3.5) {
+                        Image(systemName: "arrow.up")
+                            .font(.system(size: 9, weight: .bold))
+                        Text("Send Now")
+                            .font(AssistantStyle.tiny.weight(.medium))
+                    }
+                    .foregroundStyle(sendNowHovered ? AnyShapeStyle(.tint) : AnyShapeStyle(AssistantStyle.dim))
+                    .padding(.horizontal, 7)
+                    .padding(.vertical, 2.5)
+                    .background(
+                        sendNowHovered ? AssistantStyle.accentSoft : AssistantStyle.fill,
+                        in: .capsule
+                    )
+                    .overlay {
+                        Capsule().strokeBorder(
+                            sendNowHovered ? Color.accentColor.opacity(0.32) : AssistantStyle.subtleLine,
+                            lineWidth: 0.75
+                        )
+                    }
+                    .contentShape(.capsule)
+                }
+                .buttonStyle(AssistantTactilePressStyle(pressedScale: 0.95))
+                .onHover { sendNowHovered = $0 }
+                .assistantAnimation(AssistantMotion.hover, value: sendNowHovered)
+                .help(session.isWorking
+                    ? "Stop the current turn and send this message right away"
+                    : "Send this message now")
+
+                Button("Remove", systemImage: "xmark") { session.unqueue(message.id) }
+                    .buttonStyle(AssistantIconButtonStyle(size: 18, iconSize: 8.5))
+                    .help("Remove this queued message")
+            }
+        }
+        .padding(.horizontal, 2)
+        .assistantAnimation(AssistantMotion.control, value: isSendingNow)
     }
 }
 
@@ -575,6 +660,7 @@ struct AssistantSteps: View {
     var isActive: Bool = false
 
     @State private var userExpanded: Bool?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var isExpanded: Bool {
         if let userExpanded { return userExpanded }
@@ -600,7 +686,7 @@ struct AssistantSteps: View {
         VStack(alignment: .leading, spacing: 6) {
             if entries.count > 1 {
                 Button {
-                    withAnimation(.snappy(duration: 0.2)) {
+                    AssistantMotion.animate(AssistantMotion.reveal, reduceMotion: reduceMotion) {
                         userExpanded = !isExpanded
                     }
                 } label: {
@@ -745,7 +831,9 @@ struct AssistantThought: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             Button {
-                withAnimation(.snappy(duration: 0.2)) { userExpanded = !isExpanded }
+                AssistantMotion.animate(AssistantMotion.reveal, reduceMotion: reduceMotion) {
+                    userExpanded = !isExpanded
+                }
             } label: {
                 HStack(spacing: AssistantStyle.iconGap) {
                     Image(systemName: isLive ? "sparkles" : "brain")
@@ -796,11 +884,10 @@ struct AssistantThought: View {
     }
 }
 
-/// Elevated user message card with attached reference chips and a hover Copy button.
+/// Elevated user message card with attached reference chips and a hover-only bottom tray.
 struct AssistantUserMessage: View {
     let entry: AssistantSession.Entry
     let store: DocumentStore
-    @State private var isHovered = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: AssistantStyle.iconGap) {
@@ -818,15 +905,80 @@ struct AssistantUserMessage: View {
                 .fixedSize(horizontal: false, vertical: true)
         }
         .assistantUserBubble()
-        .overlay(alignment: .topTrailing) {
-            if isHovered {
-                AssistantCopyButton(text: entry.text, iconSize: 10)
-                    .padding(6)
-                    .transition(.opacity)
+        .modifier(UserMessageHoverTrayModifier(text: entry.text, timestamp: entry.timestamp))
+    }
+}
+
+/// Attaches a hover-only bottom tray (relative timestamp + Copy) directly below a user chat
+/// bubble without shifting layout height. Bridges hover seamlessly between the bubble and tray.
+struct UserMessageHoverTrayModifier: ViewModifier {
+    let text: String
+    let timestamp: Date
+    var trailingInset: CGFloat = 2
+
+    @State private var bubbleHovered = false
+    @State private var trayHovered = false
+    @State private var showsTray = false
+    @State private var hideTask: Task<Void, Never>?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func body(content: Content) -> some View {
+        content
+            .contentShape(.rect)
+            .onHover { hovering in
+                bubbleHovered = hovering
+                syncVisibility()
+            }
+            .overlay(alignment: .bottomTrailing) {
+                HStack(spacing: 6) {
+                    Text(Self.relativeTime(from: timestamp))
+                        .font(AssistantStyle.tiny)
+                        .foregroundStyle(AssistantStyle.dim)
+                        .monospacedDigit()
+                    AssistantCopyButton(text: text, iconSize: 10.5)
+                }
+                .fixedSize()
+                // Overlap the bubble's bottom padding by 2pt so the pointer crosses into the tray
+                // without leaving a dead hover zone, while keeping a crisp 4pt visual gap.
+                .padding(.top, 6)
+                .padding(.trailing, trailingInset)
+                .contentShape(.rect)
+                .onHover { hovering in
+                    trayHovered = hovering
+                    syncVisibility()
+                }
+                .opacity(showsTray ? 1 : 0)
+                .offset(y: showsTray || reduceMotion ? 0 : -3)
+                .allowsHitTesting(showsTray)
+                .assistantAnimation(AssistantMotion.hover, value: showsTray)
+                .alignmentGuide(.bottom) { $0[.top] + 2 }
+            }
+            .zIndex(showsTray ? 1 : 0)
+            .onDisappear { hideTask?.cancel() }
+    }
+
+    private func syncVisibility() {
+        hideTask?.cancel()
+        if bubbleHovered || trayHovered {
+            if !showsTray { showsTray = true }
+        } else {
+            hideTask = Task {
+                try? await Task.sleep(for: .milliseconds(80))
+                guard !Task.isCancelled, !bubbleHovered, !trayHovered else { return }
+                showsTray = false
             }
         }
-        .onHover { isHovered = $0 }
-        .animation(.easeOut(duration: 0.14), value: isHovered)
+    }
+
+    static func relativeTime(from date: Date, now: Date = Date()) -> String {
+        let seconds = max(0, Int(now.timeIntervalSince(date)))
+        if seconds < 60 { return "Just now" }
+        let minutes = seconds / 60
+        if minutes < 60 { return "\(minutes)m ago" }
+        let hours = minutes / 60
+        if hours < 24 { return "\(hours)h ago" }
+        let days = hours / 24
+        return "\(days)d ago"
     }
 }
 
@@ -951,7 +1103,7 @@ struct AssistantLook: View {
         }
         .buttonStyle(.plain)
         .onHover { isHovered = $0 }
-        .animation(.easeOut(duration: 0.14), value: isHovered)
+        .assistantAnimation(AssistantMotion.hover, value: isHovered)
         .help("What the agent saw. Click to enlarge.")
         .popover(isPresented: $isEnlarged, arrowEdge: .trailing) {
             VStack(alignment: .leading, spacing: 8) {
