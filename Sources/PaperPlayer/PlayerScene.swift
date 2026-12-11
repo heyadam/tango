@@ -85,7 +85,9 @@ struct PlayerRoot: View {
 
     private func play(_ entry: PlayerLibrary.Entry) {
         guard let package = library.package(for: entry) else { return }
-        show(Playing(id: "kept:\(entry.id)", title: entry.name, host: PrototypeHost(package: package), source: .kept))
+        // A shared one (a `.tangoz`) may not reach this device's network.
+        let host = PrototypeHost(package: package, reachesLocalNetwork: entry.reachesLocalNetwork)
+        show(Playing(id: "kept:\(entry.id)", title: entry.name, host: host, source: .kept))
     }
 
     private func play(_ live: PlayerStore.Live) {
@@ -273,12 +275,15 @@ struct PlayerRoot: View {
             play(live)
             designs = true
         }
-        // A .tango file from Files or AirDrop is kept, and played.
+        // A .tango or .tangoz file from Files or AirDrop is kept, and played.
         .onOpenURL { url in
-            if let entry = library.add(fileAt: url) {
-                play(entry)
-            } else {
-                openProblem = library.problem ?? "“\(url.deletingPathExtension().lastPathComponent)” could not be read."
+            // Read and checked off the main thread; it plays once kept.
+            Task {
+                if let entry = await library.add(fileAt: url) {
+                    play(entry)
+                } else {
+                    openProblem = library.problem ?? "“\(url.deletingPathExtension().lastPathComponent)” could not be read."
+                }
             }
         }
         .onChange(of: scenePhase) { _, phase in

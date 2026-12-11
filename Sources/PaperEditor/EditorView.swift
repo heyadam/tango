@@ -21,6 +21,7 @@ public struct EditorScene: Scene {
                 // (canvas, graph, Viewer, assistant) is made again for it.
                 .id(ObjectIdentifier(file.document.store))
                 .keepsWindowOpener()
+                .opensSharedPrototypeAsCopy(file.fileURL)
         }
         .defaultSize(width: 1440, height: 900)
         .commands { EditorCommands() }
@@ -405,6 +406,7 @@ public struct EditorView: View {
                 }
                 .help("Restart the prototype in the Viewer (Command-R)")
                 DeviceLinkButton(link: .shared)
+                SharePrototypeLink(store: store, name: documentName)
             }
             ToolbarItem(placement: .primaryAction) {
                 Picker("View Mode", selection: Binding(
@@ -880,6 +882,10 @@ struct EditorCommands: Commands {
                 .keyboardShortcut("n", modifiers: [.command, .shift])
         }
         CommandGroup(after: .saveItem) {
+            Divider()
+            Button("Share…") { store.map(SharePrototypeMenu.share) }
+                .disabled(store == nil)
+                .help("Share the prototype as one file that opens in tango on a Mac or in tango Player on an iPhone")
             Divider()
             Button("Mark as Starting Point") { store?.markBaseline() }
                 .disabled(store == nil)
