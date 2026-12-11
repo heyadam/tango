@@ -66,7 +66,7 @@ import PaperModel
     }
 
     @Test func anOpenAIRequestUsesTheResponsesAPI() {
-        let ask = AIRequest(task: .text, model: "gpt-6.2-astra", prompt: "What is this?", instructions: "Answer in one line.",
+        let ask = AIRequest(task: .text, model: "gpt-6.3-astra", prompt: "What is this?", instructions: "Answer in one line.",
                             conversation: [AITurn(.user, "Hi"), AITurn(.assistant, "Hello")])
         let request = AIService.textRequest(ask, key: "sk-oa", picture: Data([9]), history: ask.conversation.map { ($0, nil) })
         #expect(request.url?.absoluteString == "https://api.openai.com/v1/responses")
