@@ -25,7 +25,7 @@ import Testing
         #expect(AssistantContextWindow.limit(for: .opus) == 200_000)
         #expect(AssistantContextWindow.limit(for: .standard, answeringModel: "claude-opus-5-5[1m]") == 1_000_000)
         // OpenAI and Gemini built-in limits.
-        #expect(AssistantContextWindow.limit(for: .init(.openAI, "gpt-6.2-astra")) == 400_000)
+        #expect(AssistantContextWindow.limit(for: .init(.openAI, "gpt-6.3-astra")) == 400_000)
         #expect(AssistantContextWindow.limit(for: .init(.gemini, "gemini-4-argon")) == 1_000_000)
         // OpenRouter reads catalog metadata; unknown local models return nil rather than guessing.
         #expect(AssistantContextWindow.limit(for: .init(.openRouter, "z-ai/glm-5.4"), openRouterModels: [orModel]) == 131_072)

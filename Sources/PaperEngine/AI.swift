@@ -146,7 +146,7 @@ extension AIRequest {
     public static let claudeSonnet = "claude-sonnet-5-5"
     public static let claudeHaiku = "claude-haiku-5-5"
     public static let claudeTextModels = [claudeOpus, claudeSonnet, claudeHaiku]
-    public static let openAITextModels = ["gpt-6.2-astra", "gpt-6.2-sol", "gpt-6-luna"]
+    public static let openAITextModels = ["gpt-6.3-astra", "gpt-6.2-sol", "gpt-6-luna"]
     public static let textModels = claudeTextModels + openAITextModels + [onDevice]
     public static let objectModels = [onDevice]
     public static let imageModels = ["gpt-image-2.6-flare", "gpt-image-2.6-sunburst"]

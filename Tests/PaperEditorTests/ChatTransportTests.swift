@@ -571,12 +571,12 @@ import PaperModel
 
     @Test func modelsAreNamedByProvider() {
         typealias Model = AssistantSession.Model
-        #expect(Model(named: "openai:gpt-6.2-astra") == Model(.openAI, "gpt-6.2-astra"))
+        #expect(Model(named: "openai:gpt-6.3-astra") == Model(.openAI, "gpt-6.3-astra"))
         #expect(Model(named: "gemini:gemini-4-argon")?.provider == .gemini)
         #expect(Model(named: "local:mlx-community/Qwen3-Coder")?.rawValue == "mlx-community/Qwen3-Coder")
         #expect(Model(named: "claude:opus") == .opus && Model(named: "openai:") == nil && Model(named: "nobody:x") == nil)
-        #expect(Model(.openAI, "gpt-6.2-astra").title == "gpt-6.2-astra")
-        #expect(Model.name(of: "gpt-6.2-astra") == "gpt-6.2-astra")
+        #expect(Model(.openAI, "gpt-6.3-astra").title == "gpt-6.3-astra")
+        #expect(Model.name(of: "gpt-6.3-astra") == "gpt-6.3-astra")
         // What the defaults keep reads back, Claude's Default included.
         for model in [Model.standard, .opus, Model(.local, "a:b"), Model(.gemini, "gemini-4-argon")] {
             #expect(Model(stored: model.id) == model)
