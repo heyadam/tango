@@ -1,4 +1,5 @@
 import Foundation
+import PaperEngine
 import PaperHost
 import PaperModel
 
@@ -651,6 +652,11 @@ enum ChatRequest {
 
     /// The assistant's thinking levels, least first, as OpenRouter names them too.
     static let efforts = ["minimal", "low", "medium", "high", "xhigh", "max"]
+
+    /// Thinking levels accepted by OpenAI's shipped text models (`AIRequest.openAITextModels`).
+    static func openAIEfforts(for modelID: String) -> [String]? {
+        AIRequest.openAITextModels.contains(modelID) ? ["low", "medium", "high", "xhigh", "max"] : nil
+    }
 
     /// The assistant's thinking levels as these APIs name them: they stop at high, unless the
     /// model said which it takes.

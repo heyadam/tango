@@ -188,6 +188,7 @@ AssistantView  <->  AssistantSession  <-- JSON lines on stdin/stdout -->  Assist
 - **Requests.** `ChatRequest` builds what is sent as plain functions. The six built-in tools come from `AgentServer.tools`, without `document`/`variation` and without a list of choices on a number, which Gemini refuses. `lines` is replaceable, and `ChatTransportTests` plays a server through it.
 - **Retries.** Transient HTTP 429/500/502/503/529 and network errors retry with bounded exponential backoff (`sendWithRetry`).
 - **Old pictures.** Tool-result screenshots older than the latest two picture-carrying turns are replaced by a short placeholder (`prunedMessages`), so a long chat's prompt does not keep growing.
+- **OpenAI API effort.** OpenAI's shipped text models (`AIRequest.openAITextModels`) advertise `low`, `medium`, `high`, `xhigh`, and `max` via `ChatRequest.openAIEfforts(for:)`.
 - **Pictures on OpenAI and Gemini.** A tool's pictures follow its answer as a user message, since a tool message carries none; a model that is not shown pictures is told there was one.
 - **Calls.** A call's extra fields are sent back as they came (Gemini's thought signature). A call whose arguments are not JSON is answered as an error and what streamed from it is taken back (`tool_abandoned`).
 - **Safety.** Requests go through `PrototypeNetwork.session` and `guarded`, so a local address typed in Settings cannot drive the app's own agent port.
