@@ -285,6 +285,66 @@ import PaperModel
         #expect(AssistantPrompt.system(registry: .standard, components: []).hasSuffix(shared))
     }
 
+    @Test func sketchReferenceCoversSwiftUIReactNativeAndWeb() throws {
+        let sketch = try call(server(), "get_reference", ["topics": ["sketch"]])
+        #expect(!sketch.isError)
+        for phrase in [
+            "The app never reads the code: you are the bridge.",
+            "SwiftUI to tango:",
+            "React Native to tango:",
+            "Pressable",
+            "borderRadius",
+            "flexDirection",
+        ] {
+            #expect(sketch.text.contains(phrase), "\(phrase)")
+        }
+        let webStart = try #require(sketch.text.range(of: "Web (HTML/CSS/React) to tango:")).lowerBound
+        let webSection = String(sketch.text[webStart...])
+        for phrase in [
+            "display: flex",
+            "Horizontal",
+            "display: grid",
+            "scrollView",
+            "single-line `textField` approximation",
+            "backgroundBlur",
+            "optionSwitch",
+            "hover",
+            "pulse",
+            "turnedOn",
+            "turnedOff",
+            "@keyframes",
+            "cubic-bezier(0.25, 0.1, 0.25, 1)",
+            "steps(...)",
+            "macbook-pro",
+            "2π·√(mass/stiffness)",
+        ] {
+            #expect(webSection.contains(phrase), "\(phrase)")
+        }
+        #expect(!sketch.text.contains("—"))
+
+        // Verify the engine patches, layer properties, and device template named in the guide exist.
+        let registry = PatchRegistry.standard
+        let pulse = try #require(registry.definition("pulse"))
+        #expect(pulse.outputs.map(\.id).contains("turnedOn"))
+        #expect(pulse.outputs.map(\.id).contains("turnedOff"))
+        let hover = try #require(registry.definition("hover"))
+        #expect(hover.outputs.map(\.id).contains("hovering"))
+        let interaction = try #require(registry.definition("interaction"))
+        #expect(interaction.outputs.map(\.id).contains("down"))
+        #expect(registry.definition("optionSwitch") != nil)
+        #expect(registry.definition("easing") != nil)
+        #expect(registry.definition("spring") != nil)
+
+        let viewProperties = LayerProperty.properties(for: ViewType.view)
+        #expect(viewProperties.contains(.backgroundBlur))
+        #expect(viewProperties.contains(.strokeWidth))
+        #expect(viewProperties.contains(.strokeColor))
+        #expect(LayerProperty.properties(for: ViewType.grid).contains(.columns))
+        #expect(LayerProperty.properties(for: LayerKind.view).contains(.scrolls))
+        let macbook = try #require(DeviceTemplate.named("macbook-pro"))
+        #expect(DeviceTemplate.named("MacBook Pro")?.id == macbook.id)
+    }
+
     @Test func touchesInARowGiveAPictureAtEachLook() throws {
         let store = DocumentStore(package: DocumentPackage(document: Fixtures.scrollingList().document))
         let server = server(("List", store))
