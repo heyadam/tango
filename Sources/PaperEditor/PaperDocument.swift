@@ -13,8 +13,9 @@ extension UTType {
 /// Bridges a `DocumentStore` to SwiftUI's document system.
 public nonisolated final class PaperDocument: ReferenceFileDocument {
     /// A shared `.tangoz` opens too, and only as a `.tango` is it saved (`writes(as:)`). Its
-    /// window gives way to an untitled copy at once (`opensSharedPrototypeAsCopy`), so what
-    /// follows is the guard under that, for a window that stayed.
+    /// window gives way to an untitled copy at once (`opensSharedPrototypeAsCopy`), which is
+    /// what reads the file, off the main actor; this document is an empty stand-in until
+    /// then (`package(from:contentType:)`). What follows is the guard under that.
     /// AppKit does not treat it as an import: it autosaves an edited one in place, and ⌘S
     /// saves it there, asking for the `.tangoz` type, which would put a package folder where
     /// the file was. Those writes are refused, so the `.tangoz` stays as it came and the
@@ -69,18 +70,14 @@ public nonisolated final class PaperDocument: ReferenceFileDocument {
         }
     }
 
-    /// What a file holds: a package folder, or a shared prototype's one file.
+    /// What a file holds: a package folder's document, or for a shared prototype's one file
+    /// an empty stand-in. SwiftUI makes a document on the main thread, where reading and
+    /// checking up to a gigabyte would stop the app, and the window this document gets is
+    /// only there to open the untitled copy, which reads the file off the main actor
+    /// (`SharedPrototypeOpening.openCopy`) and says what is wrong with it. Nothing of the
+    /// file is read here, not even its size.
     static func package(from file: FileWrapper, contentType: UTType) throws -> DocumentPackage {
-        if contentType.conforms(to: .tangoPrototype) || file.isRegularFile {
-            // Refused by its size before it is read, as `DocumentPackage(archiveContentsOf:)` does.
-            let limit = DocumentPackage.mostArchiveFileSize()
-            if let size = (file.fileAttributes[FileAttributeKey.size.rawValue] as? NSNumber)?.intValue, size > limit {
-                throw DocumentPackage.ArchiveError.tooLarge
-            }
-            guard let data = file.regularFileContents else { throw DocumentPackage.PackageError.missingDocument }
-            guard data.count <= limit else { throw DocumentPackage.ArchiveError.tooLarge }
-            return try DocumentPackage(archive: data)
-        }
+        if contentType.conforms(to: .tangoPrototype) || file.isRegularFile { return DocumentPackage() }
         return try DocumentPackage(fileWrapper: file)
     }
 

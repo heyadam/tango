@@ -10,11 +10,11 @@ import Foundation
 /// compressed, so any unzip tool reads it and reading it needs no inflate. A package is a
 /// folder, which does not travel well as a download or over AirDrop; this does.
 ///
-/// The file is untrusted: it comes from a link or another person. Reading it refuses
+/// The file is untrusted: it comes from another person. Reading it refuses
 /// anything but a plain stored zip (compressed, encrypted or zip64 entries), names that
 /// could leave a folder, the same name twice, sizes that do not fit the file, more files
 /// than the link takes (`mostFiles`), files whose bytes overlap, and more bytes than the
-/// caller allows (`mostBytes`: the Mac's ceiling, or less for a download on the phone),
+/// caller allows (`mostBytes`: at most the ceiling, `archiveMostBytes`),
 /// added up from the directory before anything is copied; it checks every entry's CRC-32.
 /// The document is decoded as a package's is.
 extension DocumentPackage {
@@ -43,6 +43,9 @@ extension DocumentPackage {
         /// A name that could leave the folder it is written to, or that no file could have.
         case unsafeName(String)
         case duplicateName(String)
+        /// Two of a package's own files have names that differ only in their capitals, which
+        /// one folder on a Mac holds as one file: said when writing, so the person can rename one.
+        case namesDifferOnlyByCase(String, String)
         /// An entry's bytes are not where, or not as long as, the zip says.
         case damaged(String)
         /// An entry's bytes are not what its checksum says.
@@ -58,6 +61,7 @@ extension DocumentPackage {
             case .zip64: "This prototype uses a zip format tango does not read."
             case let .unsafeName(name): "This prototype holds a file with a name tango will not open (“\(name)”)."
             case let .duplicateName(name): "This prototype holds “\(name)” twice."
+            case let .namesDifferOnlyByCase(one, other): "This prototype has two files whose names differ only in their capitals: “\(one)” and “\(other)”."
             case let .damaged(name): "This prototype is damaged (“\(name)”)."
             case let .checksumMismatch(name): "This prototype is damaged: “\(name)” is not what it should be."
             case .tooManyFiles: "This prototype holds more than \(DocumentPackage.archiveMostFiles) files."
@@ -68,6 +72,7 @@ extension DocumentPackage {
         public var recoverySuggestion: String? {
             switch self {
             case .compressed: "Share it again from tango, which writes prototypes it can open."
+            case .namesDifferOnlyByCase: "Rename one of them, then share again."
             default: "Ask for the prototype again, or download it again."
             }
         }
@@ -90,6 +95,14 @@ extension DocumentPackage {
         }
         guard entries.count - 1 <= DocumentPackage.archiveMostFiles else { throw ArchiveError.tooManyFiles }
         guard entries.reduce(0, { $0 + $1.data.count }) <= DocumentPackage.archiveMostBytes else { throw ArchiveError.tooLarge }
+        // Reading refuses two names that differ only in their capitals. Say which here, where
+        // the person can still rename one.
+        var seen: [String: String] = [:]
+        for entry in entries {
+            if let other = seen.updateValue(entry.name, forKey: entry.name.lowercased()) {
+                throw ArchiveError.namesDifferOnlyByCase(other, entry.name)
+            }
+        }
         return try StoredZip.write(entries)
     }
 
@@ -136,10 +149,12 @@ extension DocumentPackage {
     /// Reads a `.tangoz` file, refusing one larger than an archive may be before reading it.
     public init(archiveContentsOf url: URL, mostBytes: Int = DocumentPackage.archiveMostBytes) throws {
         let size = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
-        guard size <= DocumentPackage.mostArchiveFileSize(holding: min(mostBytes, DocumentPackage.archiveMostBytes)) else {
-            throw ArchiveError.tooLarge
-        }
-        try self.init(archive: Data(contentsOf: url, options: .mappedIfSafe), mostBytes: mostBytes)
+        let limit = DocumentPackage.mostArchiveFileSize(holding: min(mostBytes, DocumentPackage.archiveMostBytes))
+        guard size <= limit else { throw ArchiveError.tooLarge }
+        // Mapped, not read; and counted, for a file whose size could not be asked.
+        let data = try Data(contentsOf: url, options: .mappedIfSafe)
+        guard data.count <= limit else { throw ArchiveError.tooLarge }
+        try self.init(archive: data, mostBytes: mostBytes)
     }
 
     /// Writes the package as a `.tangoz` file.

@@ -197,7 +197,7 @@ nonisolated final class StubProtocol: URLProtocol, @unchecked Sendable {
     }
 
     /// A `.tangoz` from Files or AirDrop is kept as a `.tango` is, and its inbox copy goes.
-    /// It is what a shared page's Open in tango saves, so it may not reach this device's network.
+    /// It is what someone else shared, so it may not reach this device's network.
     @Test func aSharedFileIsKeptAndItsInboxCopyDeleted() async throws {
         let root = folder()
         defer { try? FileManager.default.removeItem(at: root) }
@@ -284,11 +284,10 @@ nonisolated final class StubProtocol: URLProtocol, @unchecked Sendable {
         #expect(written == shared && written.link == nil && !written.reachesLocalNetwork)
     }
 
-    /// The iPhone's own share flow: a page's Open in tango saves the `.tangoz` to Files and the
-    /// person opens it from there. It plays kept from this device's network, after a relaunch
+    /// The iPhone's own share flow: the `.tangoz` arrives in Files (a download, AirDrop, a
+    /// message) and the person opens it from there. It plays kept from this device's network, after a relaunch
     /// too, and opening the same prototype again, as a `.tangoz` or a `.tango`, or a save from
-    /// the library's own `save`, never gives it the network back. Deleted and opened again
-    /// as a `.tango`, it is a person's own.
+    /// the library's own `save`, never gives it the network back.
     @Test func aSharedFileFromFilesStaysKeptFromTheNetwork() async throws {
         let root = folder()
         defer { try? FileManager.default.removeItem(at: root) }
@@ -321,32 +320,80 @@ nonisolated final class StubProtocol: URLProtocol, @unchecked Sendable {
         await relaunched.written()
         #expect(PlayerLibrary(folder: prototypes, inbox: nil) { _, _ in }.entries.first?.reachesLocalNetwork == false)
 
-        // A `.tango` package from Files is a person's own, as on the Mac, once the shared one is gone.
+        // Deleted and opened again as a `.tango` package (a zip in a message expands to one):
+        // a file from Files is kept from the network whatever its form.
         relaunched.delete(reopened)
-        let own = try #require(await relaunched.add(fileAt: folderCopy))
-        #expect(own.id == entry.id && own.reachesLocalNetwork)
+        let again = try #require(await relaunched.add(fileAt: folderCopy))
+        #expect(again.id == entry.id && !again.reachesLocalNetwork)
         await relaunched.written()
+        // What the paired Mac sends is the person's own.
+        #expect(relaunched.save(package, id: "mac-1", name: "From the Mac"))
+        #expect(relaunched.entries.first?.reachesLocalNetwork == true)
+        await relaunched.written()
+    }
+
+    /// The phone reads a `.tangoz` with a limit of its own, under the Mac's: one whose files
+    /// say they come to more is refused before anything is copied.
+    @Test func aSharedFileIsReadWithThePhonesLimit() async throws {
+        #expect(PlayerLibrary.mostArchiveBytes < DocumentPackage.archiveMostBytes)
+        let root = folder()
+        defer { try? FileManager.default.removeItem(at: root) }
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        let library = PlayerLibrary(folder: root.appendingPathComponent("Prototypes"), inbox: nil) { _, _ in }
+        var package = DocumentPackage()
+        package.assets["a.bin"] = Data(count: 10)
+        var data = try package.archived()
+        // Declare the asset as larger than the phone takes, in the directory.
+        func u16(_ at: Int) -> Int { Int(data[at]) | Int(data[at + 1]) << 8 }
+        let end = data.count - 22
+        var cursor = u16(end + 16) | u16(end + 18) << 16
+        for _ in 0..<u16(end + 10) {
+            let name = String(decoding: data[(cursor + 46)..<(cursor + 46 + u16(cursor + 28))], as: UTF8.self)
+            if name == "assets/a.bin" {
+                let size = PlayerLibrary.mostArchiveBytes + 1
+                for offset in [20, 24] {
+                    for byte in 0..<4 { data[cursor + offset + byte] = UInt8(size >> (8 * byte) & 0xFF) }
+                }
+            }
+            cursor += 46 + u16(cursor + 28) + u16(cursor + 30) + u16(cursor + 32)
+        }
+        let file = root.appendingPathComponent("Big.tangoz")
+        try data.write(to: file)
+        #expect(await library.add(fileAt: file) == nil)
+        #expect(library.problem?.contains("too large") == true)
+        #expect(library.entries.isEmpty)
     }
 
     /// Two prototypes with the same document and other assets are two entries: the second
     /// does not quietly replace what the first kept.
     @Test func theSameDocumentWithOtherAssetsIsAnotherEntry() async throws {
-        let folder = folder()
-        defer { try? FileManager.default.removeItem(at: folder) }
-        let library = PlayerLibrary(folder: folder) { _, _ in }
+        let root = folder()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let files = root.appendingPathComponent("Files", isDirectory: true)
+        try FileManager.default.createDirectory(at: files, withIntermediateDirectories: true)
+        let library = PlayerLibrary(folder: root.appendingPathComponent("Prototypes"), inbox: nil) { _, _ in }
         var first = Gallery.item("card")!.package()
         first.assets["extra.png"] = Data([1, 2, 3])
         var second = first
         second.assets["extra.png"] = Data([4, 5, 6])
-        let one = try #require(await library.add(archive: try first.archived(), name: "One"))
-        let two = try #require(await library.add(archive: try second.archived(), name: "Two"))
-        // Bytes of a `.tangoz` with no link named are a shared prototype still.
-        #expect(!one.reachesLocalNetwork && !two.reachesLocalNetwork)
+        try first.writeArchive(to: files.appendingPathComponent("One.tangoz"))
+        try second.writeArchive(to: files.appendingPathComponent("Two.tangoz"))
+        let one = try #require(await library.add(fileAt: files.appendingPathComponent("One.tangoz")))
+        let two = try #require(await library.add(fileAt: files.appendingPathComponent("Two.tangoz")))
         #expect(one.id != two.id)
         #expect(library.entries.count == 2)
-        // The same bytes again are the same entry.
-        #expect(await library.add(archive: try first.archived(), name: "One")?.id == one.id)
+        // The same file again is the same entry.
+        #expect(await library.add(fileAt: files.appendingPathComponent("One.tangoz"))?.id == one.id)
         #expect(library.entries.count == 2)
+    }
+
+    /// Bytes of a `.tangoz` with no link named are a shared prototype still.
+    @Test func archiveBytesWithNoLinkAreKeptFromTheNetwork() async throws {
+        let folder = folder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let library = PlayerLibrary(folder: folder) { _, _ in }
+        let entry = try #require(await library.add(archive: try Gallery.item("card")!.package().archived(), name: "One"))
+        #expect(entry.link == nil && !entry.reachesLocalNetwork)
     }
 
     /// A download is read with the download's limit, not the Mac's: the zip bomb whose

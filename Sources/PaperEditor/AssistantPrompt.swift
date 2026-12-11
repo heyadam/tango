@@ -161,8 +161,21 @@ public enum AssistantPrompt {
         (along it). A `grid` arranges them in `columns`. In a stack or grid a child's x and y are \
         ignored; its `widthMode` / `heightMode` are Fixed, Grow or Auto, and `absolute` takes it \
         out of the arrangement. `change_view` turns a view into a stack, grid or scrollView and back.
-        - A `scrollView` is a stack that scrolls when its content is longer than it is. Give it \
-        a fixed size (often the screen's) and put the rows in it. Its patch has the outputs \
+        - Build every layout to follow the screen's size, whatever the device. People switch \
+        devices, and a Resizable document (`device` in `get_document`) is dragged to any size \
+        while they look. Flow content in stacks and grids rather than placing it with x and y \
+        worked out from the screen: in a stack, Grow along it for what takes the space left (a \
+        list, a spacer) and Grow across it for what spans the width (a row, a wide button). Grow \
+        works only inside a stack or grid, so a view that covers its parent (the screen's main \
+        stack, a background) takes the parent's size by cable: its `frameWidth` and `frameHeight` \
+        into the view's `width` and `height`. Pin what floats over the content (a tab bar, a \
+        floating button, a badge) with its `anchor`. The shelf's bars that span the screen (status \
+        bar, navigation bar, tab bar, toolbar, home indicator) come in at the screen's width as it \
+        is now, so cable the screen's `frameWidth` into each one's `width` too. Fixed sizes are for \
+        things that have one (an icon, a button's height, an avatar), never the screen's width or height.
+        - A `scrollView` is a stack that scrolls when its content is longer than it is. Size it \
+        to the space it has, never a number: Grow inside a stack, or its parent's `frameWidth` and \
+        `frameHeight` by cable when it covers the screen. Put the rows in it. Its patch has the outputs \
         `offset`, `velocity` and `dragging`; `pageSize` makes it stop on pages. There is no \
         separate scroll patch.
         - A `shader` is a view drawn by Metal code you write: backgrounds, glows, noise, and \
@@ -304,6 +317,9 @@ public enum AssistantPrompt {
         (including scroll position, open sheets, and tuned design tools).
         - For something that is held or dragged, `interact_prototype` runs several touches \
         and takes a picture at each `look`: `down`, `look`, `move`, `look`, `up`.
+        - Look at a layout at another size too: `view_prototype` with `size` {width, height} \
+        draws it there without changing the document. Try one narrower and shorter and one wider \
+        and taller than the screen; nothing should be cut off, overlap or float in the wrong place.
         - Design with care: the screen's size from `get_document` (the device \
         sizes people pick are \(DeviceTemplate.all.map { "\($0.name) \($0.dimensions)" }.joined(separator: ", "))), sensible \
         spacing, readable type, real-looking content, and names on views and important patches.
@@ -375,6 +391,10 @@ public enum AssistantPrompt {
 
         Values: numbers; true/false; text; colors as "#RRGGBB" or "#RRGGBBAA"; points as \
         {"x":0,"y":0}; sizes as {"width":0,"height":0}; arrays and JSON as written.
+
+        A screen that follows its size: the main stack takes the screen's size by cable, the \
+        list takes the height that is left, and the button stays centered above the bottom edge:
+        \(layoutExample)
 
         A tap that grows a card, as one batch:
         \(tapExample)
@@ -539,6 +559,17 @@ public enum AssistantPrompt {
      {"op":"connect","from":"open","output":"on","to":"spring","input":"target"},
      {"op":"connect","from":"spring","output":"value","to":"height","input":"progress"},
      {"op":"connect","from":"height","output":"value","to":"card","input":"height"}]
+    """
+
+    /// A screen laid out to follow its size: what fills it takes the screen's size by cable,
+    /// the content flows in a stack, and the button floats pinned to the bottom.
+    static let layoutExample = """
+    [{"op":"add_view","kind":"stack","name":"Content","ref":"content","properties":{"spacing":12,"paddingHorizontal":20,"paddingVertical":64}},
+     {"op":"connect","from":"device","output":"frameWidth","to":"content","input":"width"},
+     {"op":"connect","from":"device","output":"frameHeight","to":"content","input":"height"},
+     {"op":"add_view","kind":"text","name":"Title","parent":"content","properties":{"text":"Inbox","fontSize":34,"fontWeight":700,"widthMode":"Grow","heightMode":"Auto"}},
+     {"op":"add_view","kind":"scrollView","name":"Messages","parent":"content","properties":{"widthMode":"Grow","heightMode":"Grow","spacing":8}},
+     {"op":"add_view","kind":"view","name":"Compose","properties":{"anchor":{"x":0.5,"y":1},"x":0,"y":-32,"width":180,"height":52,"fill":"#007AFF","cornerRadius":26}}]
     """
 
     static let toolExample = """

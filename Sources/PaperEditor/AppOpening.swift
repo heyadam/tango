@@ -6,6 +6,12 @@ import SwiftUI
 /// the Dock icon). A prototype opens as a document, as it would without this; an extension
 /// opens the Extensions window, which asks before installing it.
 public final class TangoAppDelegate: NSObject, NSApplicationDelegate {
+    /// Files shared in an earlier session are removed once a day old: a prototype with video
+    /// is hundreds of megabytes, and the next share may be a long way off.
+    public func applicationDidFinishLaunching(_ notification: Notification) {
+        Task.detached(priority: .utility) { SharedPrototypeFile.removeOld(in: SharedPrototypeFile.folder) }
+    }
+
     public func application(_ application: NSApplication, open urls: [URL]) {
         for url in urls {
             if PaperExtension.isPackage(url) {
@@ -66,17 +72,18 @@ enum SharedPrototypeOpening {
     }
 
     /// Opens an untitled copy of the prototype in `url`. False, with the error shown, when
-    /// it cannot be read.
+    /// it cannot be read. The file is read, checked and staged off the main actor: one with
+    /// video is hundreds of megabytes.
     @discardableResult
-    static func openCopy(of url: URL) -> Bool {
+    static func openCopy(of url: URL) async -> Bool {
         let name = url.deletingPathExtension().lastPathComponent
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("Shared-\(UUID().uuidString.prefix(8))")
         let staged = folder.appendingPathComponent("\(name).\(DocumentPackage.fileExtension)")
         defer { try? FileManager.default.removeItem(at: folder) }
         do {
-            let package = try DocumentPackage(archiveContentsOf: url)
-            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-            try package.write(to: staged)
+            try await stage(url, at: staged)
+            // The window was closed while the file was read: the person no longer wants it.
+            guard !Task.isCancelled else { return false }
             // Read in whole here, so the staged copy can go at once.
             _ = try NSDocumentController.shared.duplicateDocument(withContentsOf: staged, copying: false, displayName: name)
             return true
@@ -86,10 +93,17 @@ enum SharedPrototypeOpening {
         }
     }
 
+    /// Reads the `.tangoz` at `url` and writes it as a package at `staged`.
+    @concurrent nonisolated static func stage(_ url: URL, at staged: URL) async throws {
+        let package = try DocumentPackage(archiveContentsOf: url)
+        try FileManager.default.createDirectory(at: staged.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try package.write(to: staged)
+    }
 }
 
-/// On a document window: one opened from a `.tangoz` gives way to an untitled copy. If the
-/// copy cannot be made the window stays as it opened, and its saves are refused.
+/// On a document window: one opened from a `.tangoz` gives way to an untitled copy. The
+/// window holds an empty stand-in (`PaperDocument.package(from:contentType:)`), so it
+/// closes whether or not the copy could be made; why it could not is shown first.
 struct OpensSharedPrototypeAsCopy: ViewModifier {
     let fileURL: URL?
     @Environment(\.dismiss) private var dismiss
@@ -97,7 +111,8 @@ struct OpensSharedPrototypeAsCopy: ViewModifier {
     func body(content: Content) -> some View {
         content.task(id: fileURL) {
             guard let fileURL, SharedPrototypeOpening.isSharedPrototype(fileURL) else { return }
-            if SharedPrototypeOpening.openCopy(of: fileURL) { dismiss() }
+            await SharedPrototypeOpening.openCopy(of: fileURL)
+            if !Task.isCancelled { dismiss() }
         }
     }
 }

@@ -128,6 +128,14 @@ public struct AssistantToolbox {
         // The level of the graph the person is looking at, when it is not the screen's.
         if let open = store.openView { out["open_view"] = Self.short(open) }
         if let sketch = store.fullDocument.sketch { out["sketch_of"] = sketch.source ?? "code" }
+        // What the screen is sized for, so an agent knows when the person drags it to any size.
+        let size = store.fullDocument.screen.value(.size).sizeValue
+        let dimensions = "\(Value.format(size.width)) × \(Value.format(size.height))"
+        out["device"] = switch ViewerMode(store.fullDocument) {
+        case .resizable: "Resizable, now \(dimensions): the person drags the screen to any size"
+        case .device(let template): "\(template.name), \(dimensions)"
+        case .custom: "Custom, \(dimensions)"
+        }
         out["views"] = describe(document.screen, in: document)
         out["patches"] = document.graph.patches.map { node -> [String: Any] in
             var patch: [String: Any] = [
@@ -303,13 +311,24 @@ public struct AssistantToolbox {
         }
         let seconds = Self.number(input["seconds"]) ?? 0
         let wantFrames = input["frames"] as? Bool == true
+        // Drawn at another size, to check the layout follows it; the document keeps its own.
+        var resized: Size2?
+        if let asked = input["size"] {
+            guard let at = asked as? [String: Any], let width = Self.number(at["width"]), let height = Self.number(at["height"]),
+                  width.isFinite, height.isFinite, (1...3000).contains(width), (1...3000).contains(height) else {
+                // Drawn one pixel a point on the main actor: larger would stall the app for a
+                // picture the model is shown smaller anyway.
+                return AssistantToolResult(text: "`size` needs a width and a height, each from 1 to 3000 points.", isError: true, summary: "Could not look at the prototype")
+            }
+            resized = Size2(width: width.rounded(), height: height.rounded())
+        }
         let start: LayerID?
         do { start = try startScreen(input) } catch {
             return AssistantToolResult(text: "\(error)", isError: true, summary: "Could not look at the prototype")
         }
         // `live: true` captures the exact current frame of the designer's running Viewer
         // (including their scroll position, open sheets, loaded photos, and tuned tools).
-        if input["live"] as? Bool == true, tap == nil, targetView == nil, seconds == 0, start == nil,
+        if input["live"] as? Bool == true, tap == nil, targetView == nil, seconds == 0, start == nil, resized == nil,
            let viewer = store.runningViewers.last,
            let cgImage = viewer.host.picture(scale: 1),
            let image = ViewerSnapshot.jpeg(from: NSBitmapImageRep(cgImage: cgImage)) {
@@ -320,7 +339,10 @@ public struct AssistantToolbox {
             }
             return AssistantToolResult(text: text, image: image, summary: "Looked at the live Viewer")
         }
-        let document = store.runtimeDocument
+        var document = store.runtimeDocument
+        if let resized { document.screen.set(.size, .size(resized)) }
+        // The person's Viewer shows the document's size: a look at another size is not replayed there.
+        let replays = resized == nil
         let image: Data?
         var resolvedFrames: [[String: Any]]?
         var tappedDescription = ""
@@ -336,7 +358,7 @@ public struct AssistantToolbox {
             }
             image = run.bitmaps.first.flatMap { ViewerSnapshot.jpeg(from: $0) }
             resolvedFrames = run.frames
-            store.replayInViewer(run.resolvedSteps, from: start)
+            if replays { store.replayInViewer(run.resolvedSteps, from: start) }
             if let firstTap = run.resolvedSteps.first, case let .tap(pt) = firstTap {
                 let name = store.document.layer(targetView)?.name ?? "view"
                 tappedDescription = ", tapped \"\(name)\" at \(Value.format(pt.x)), \(Value.format(pt.y))"
@@ -351,16 +373,18 @@ public struct AssistantToolbox {
             )
             image = run.bitmaps.first.flatMap { ViewerSnapshot.jpeg(from: $0) }
             resolvedFrames = run.frames
-            if let tap { store.replayInViewer([.tap(tap), .wait(seconds), .look], from: start) }
+            if let tap, replays { store.replayInViewer([.tap(tap), .wait(seconds), .look], from: start) }
         } else {
             image = ViewerSnapshot.jpeg(of: document, assets: store.assets, registry: store.runtimeRegistry, tap: tap, seconds: seconds, startScreen: start)
-            if let tap { store.replayInViewer([.tap(tap), .wait(seconds), .look], from: start) }
+            if let tap, replays { store.replayInViewer([.tap(tap), .wait(seconds), .look], from: start) }
         }
         guard let image else {
             return AssistantToolResult(text: "Could not draw the prototype.", isError: true, summary: "Could not look at the prototype")
         }
         let size = document.screen.value(.size).sizeValue
-        var text = "The prototype, \(Value.format(size.width)) × \(Value.format(size.height)) points, started fresh"
+        var text = "The prototype, \(Value.format(size.width)) × \(Value.format(size.height)) points"
+            + (resized == nil ? "" : " (drawn at this size to check its layout; the document keeps its own)")
+            + ", started fresh"
             + (start.flatMap { store.document.layer($0)?.name }.map { " on the screen \($0)" } ?? "")
         if !tappedDescription.isEmpty {
             text += tappedDescription

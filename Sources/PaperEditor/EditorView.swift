@@ -409,12 +409,7 @@ public struct EditorView: View {
                 }
                 .help("Restart the prototype in the Viewer (Command-R)")
                 DeviceLinkButton(link: .shared)
-                Button {
-                    store.showsShareSheet = true
-                } label: {
-                    Label("Share as HTML", systemImage: "square.and.arrow.up")
-                }
-                .help("Share the prototype as a web page that runs in any browser (beta, Option-Command-S)")
+                SharePrototypeLink(store: store, name: documentName)
             }
             ToolbarItem(placement: .primaryAction) {
                 Picker("View Mode", selection: Binding(
@@ -891,6 +886,9 @@ struct EditorCommands: Commands {
         }
         CommandGroup(after: .saveItem) {
             Divider()
+            Button("Share…") { store.map(SharePrototypeMenu.share) }
+                .disabled(store == nil)
+                .help("Share the prototype as one file that opens in tango on a Mac or in tango Player on an iPhone")
             Button("Share as HTML (Beta)…") { store?.showsShareSheet = true }
                 .keyboardShortcut("s", modifiers: [.command, .option])
                 .disabled(store == nil)

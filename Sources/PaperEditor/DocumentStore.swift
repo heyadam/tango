@@ -1,6 +1,7 @@
 import AppKit
 import Foundation
 import Observation
+import PaperHost
 import PaperEngine
 import PaperModel
 
@@ -557,6 +558,8 @@ public final class DocumentStore {
     /// when it closes, the one before takes over, so a second Viewer never leaves the first
     /// cut off. Every one hears of new patch definitions.
     @ObservationIgnored private var viewers: [(id: ObjectIdentifier, view: WeakViewer)] = []
+    @ObservationIgnored var sendPhotoSelection: ((UUID, [String], PrototypeHost) -> Void)?
+    @ObservationIgnored var sendPhotoSheet: ((PhotoSheetEvent) -> Void)?
     struct WeakViewer { weak var view: ViewerView? }
 
     /// A Viewer started running this document.

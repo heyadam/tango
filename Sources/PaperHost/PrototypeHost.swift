@@ -17,6 +17,7 @@ public final class PrototypeHost {
     public let runtime: Runtime
     public let renderer = LayerRenderer()
     public let pictures = PictureStore()
+    public let photoPicker = LibraryPhotoPicker()
     /// Apple's models on this device: the only AI patches that run here.
     public let apple = AppleIntelligence()
     /// WebSocket patches' sockets.
@@ -65,6 +66,8 @@ public final class PrototypeHost {
     /// host going away cancels them, and closes the sockets, so nothing answers a prototype
     /// that started over.
     private var inFlight: [UUID: URLSessionDataTask] = [:]
+    /// A shared prototype's requests whose names are being looked up before they are sent.
+    private var lookups: [UUID: Task<Void, Never>] = [:]
 
     isolated deinit {
         if let arrivalObserver { NotificationCenter.default.removeObserver(arrivalObserver) }
@@ -73,8 +76,11 @@ public final class PrototypeHost {
     }
 
     private func cancelRequests() {
+        photoPicker.cancel()
         for task in inFlight.values { task.cancel() }
         inFlight.removeAll()
+        for lookup in lookups.values { lookup.cancel() }
+        lookups.removeAll()
         sockets.closeAll()
     }
     /// What the screen was last fitted into, and its size then.
@@ -106,11 +112,11 @@ public final class PrototypeHost {
         PatchRegistry.standard.adding(ExtensionSet([], unavailable: package.carried))
     }
 
-    /// Whether the prototype's requests, sockets and videos may reach this device or another
-    /// on its network. Off for a shared one (a `.tangoz`, from a link or a file), whose
+    /// Whether the prototype's requests and sockets may reach this device or another
+    /// on its network. Off for a shared one (a `.tangoz`), whose
     /// requests a person did not write and which, being native, no same-origin rule stops
     /// from reaching a router or a NAS: it reaches only https and wss on port 443
-    /// (`PrototypeNetwork.restrictedRefusal(for:)`).
+    /// (`PrototypeNetwork.restrictedRefusal(for:)`), and plays no video from the web at all.
     public let reachesLocalNetwork: Bool
 
     /// `sendsRequests` off makes a host whose Network Request patches send nothing and
@@ -137,14 +143,16 @@ public final class PrototypeHost {
         layer.addSublayer(renderer.rootLayer)
         // A press of a Tools button reaches the runtime, not the host: it wakes the host too.
         runtime.onWake = { [weak self] in self?.onWake?() }
+        pictures.libraryPhoto = { [photoPicker] name in photoPicker.image(named: name) }
         renderer.imageProvider = { [weak self, pictures] name in
             pictures.picture(named: name, assets: self?.assets ?? [:], registry: self?.registry)
         }
         renderer.videoURL = { [weak self] source in
             let url = VideoFiles.url(for: source, assets: self?.assets ?? [:])
-            // A shared prototype's video from the web is played only by its own rules: https on
-            // port 443, not on this device's network.
-            if !reachesLocalNetwork, let url, !url.isFileURL, PrototypeNetwork.restrictedRefusal(for: url) != nil { return nil }
+            // A shared prototype plays only the videos it carries. One from the web is loaded
+            // by AVFoundation, whose redirects and playlist segments (an HLS playlist names any
+            // address it likes) no check here sees, so it could reach this device's network.
+            if !reachesLocalNetwork, let url, !url.isFileURL { return nil }
             return url
         }
         SceneAssetClient(assets: { [weak self] in self?.assets ?? [:] }, fetches: sendsRequests).attach(to: renderer)
@@ -244,16 +252,38 @@ public final class PrototypeHost {
                 }
             }
             let id = request.id
-            let task = PrototypeNetwork.send(
-                request, userAgent: userAgent, redirectsTo: allows, reachesLocalNetwork: reachesLocalNetwork
-            ) { [weak self] answer in
-                // A listing that came back is kept on this device for the editor to copy in.
-                if let listing, answer.status == 200, answer.error == nil { PolyHavenFiles.shared.keepListing(answer.body, of: listing) }
-                // A rejected address is answered at once, before there is a task to keep.
-                // One cancelled by a restart is answered too, and the runtime ignores it.
-                self?.answer(id, with: answer)
+            let asked = request
+            let send = { [weak self] in
+                guard let self else { return }
+                let task = PrototypeNetwork.send(
+                    asked, userAgent: userAgent, redirectsTo: allows, reachesLocalNetwork: reachesLocalNetwork
+                ) { [weak self] answer in
+                    // A listing that came back is kept on this device for the editor to copy in.
+                    if let listing, answer.status == 200, answer.error == nil { PolyHavenFiles.shared.keepListing(answer.body, of: listing) }
+                    // A rejected address is answered at once, before there is a task to keep.
+                    // One cancelled by a restart is answered too, and the runtime ignores it.
+                    self?.answer(id, with: answer)
+                }
+                if let task { self.inFlight[id] = task }
             }
-            if let task { self.inFlight[id] = task }
+            // A shared prototype's request to a name that passes the rules has the name
+            // looked up first, as its sockets do (`PrototypeNetwork.lookupRefusal`): the
+            // connection's own check withholds only the answer, after the request was read.
+            if !reachesLocalNetwork, let url = URL(string: asked.url), PrototypeNetwork.restrictedRefusal(for: url) == nil,
+               let host = url.host(percentEncoded: false) {
+                let resolver = self.sockets.resolver
+                self.lookups[id] = Task { [weak self] in
+                    let found = await resolver(host)
+                    guard let self, !Task.isCancelled, self.lookups.removeValue(forKey: id) != nil else { return }
+                    if let refusal = PrototypeNetwork.lookupRefusal(found) {
+                        self.answer(id, with: NetworkResponse(status: 0, error: refusal))
+                    } else {
+                        send()
+                    }
+                }
+            } else {
+                send()
+            }
         }
         sockets.report = { [weak self] id, event in
             self?.runtime.update(webSocket: id, event)
@@ -263,8 +293,8 @@ public final class PrototypeHost {
         runtime.webSocketHandler = { [weak self] request in
             guard sendsRequests, let self else { return }
             // A shared prototype's socket goes by a request's rules: wss on port 443, not to a
-            // local address or name. A public name that resolves to a local address gets a
-            // TLS hello and no handshake, as a request does. (Its redirects are never followed.)
+            // local address or name, and not to a name that resolves to a local address
+            // (`PrototypeSockets.handle(_:refusesLocal:)`). (Its redirects are never followed.)
             if !reachesLocalNetwork, case let .connect(address, _) = request.action,
                let handshake = PrototypeSockets.handshake(for: address, headers: [:]),
                let refusal = PrototypeNetwork.restrictedRefusal(for: handshake.url) {
@@ -275,7 +305,7 @@ public final class PrototypeHost {
                 }
                 return
             }
-            self.sockets.handle(request)
+            self.sockets.handle(request, refusesLocal: !reachesLocalNetwork)
         }
         if startsAtOnce { start() }
     }
@@ -309,7 +339,7 @@ public final class PrototypeHost {
     }
 
     /// How many Network Request patches' requests are on their way.
-    public var requestsInFlight: Int { inFlight.count }
+    public var requestsInFlight: Int { inFlight.count + lookups.count }
 
     /// Whether the host hears about fonts and icons that were fetched, which it does from
     /// when it is made (if it sends requests) until `stop()`.

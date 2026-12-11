@@ -60,6 +60,18 @@ public final class PlayerView: UIView, UIKeyInput {
         device.onMotion = { [weak host] in host?.onMotion?($0) }
         host.onRecenterMotion = { [weak device] in device?.recenterMotion() }
         self.device = device
+        host.runtime.pickPhoto = { [weak self, weak host] request in
+            guard let self, self.isShowing else {
+                host?.runtime.finishPickingPhoto(request, name: nil)
+                return
+            }
+            self.host.choosePhoto(from: self, request: request)
+        }
+        runtime.previewPhotoSheet = { [weak self, weak runtime] request, dark in
+            guard let self, isShowing else { runtime?.finishPickingPhotos(request, names: []); return }
+            self.host.choosePhoto(from: self, request: request, sheetDark: dark)
+        }
+        runtime.dismissPhotoSheet = { [weak host] _ in host?.photoPicker.cancel() }
         host.onEffect = { [weak self] effect in
             guard let self, self.isShowing else { return }
             self.device?.perform(effect, assets: self.host.assets)
@@ -82,8 +94,20 @@ public final class PlayerView: UIView, UIKeyInput {
     }
 
     @objc private func menuPressed(_ recognizer: UILongPressGestureRecognizer) {
-        if recognizer.state == .began { onMenu?() }
+        if recognizer.state == .began {
+            UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+            onMenu?()
+        }
     }
+
+    #if targetEnvironment(simulator)
+    /// The simulator cannot hold three fingers down (a click is one, Option-click two), so
+    /// there a shake brings up the menu: Device > Shake, Control-Command-Z.
+    public override func motionEnded(_ motion: UIEvent.EventSubtype, with event: UIEvent?) {
+        guard motion == .motionShake, isShowing else { return super.motionEnded(motion, with: event) }
+        onMenu?()
+    }
+    #endif
 
     // MARK: Layout
 
@@ -111,6 +135,7 @@ public final class PlayerView: UIView, UIKeyInput {
             device?.stop()
             link?.isPaused = true
             if window == nil {
+                host.photoPicker.cancel()
                 link?.invalidate()
                 link = nil
             }

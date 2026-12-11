@@ -382,6 +382,30 @@ extension ComponentLibrary {
 
     // MARK: Sheet
 
+    /// A ready-to-use trigger with the picker’s result published for other patches.
+    static let photoPicker: ViewTemplate = {
+        let label = text("Title", "Choose Photo", size: 17, weight: 550, color: .white)
+        let root = group("Photo Picker", [
+            .size: size(172, 48), .layout: .text("Stack"), .axis: .text("Horizontal"),
+            .alignment: .text("Center"), .distribution: .text("Center"), .spacing: .number(8),
+            .fill: .color(blue), .cornerRadius: .number(24),
+        ], [symbol("Photos", "photo.on.rectangle", width: 24, height: 22, color: .white), label])
+        return template("Photo Picker", "Choose a photo in an iOS sheet. Browse Mac Photos in the viewer and use the native Photos picker on iPhone.", root: root, content: root.name) { b in
+            let tap = b.interaction(on: root.id, at: at(0, 0))
+            let choose = b.add("eitherPulse", at: at(1, 0))
+            let photo = b.add("photoLibrary", at: at(2, 0), inputs: ["presentation": .text("iOS Sheet")])
+            b.connect(tap, "tap", to: choose, "a")
+            b.connect(choose, "pulse", to: photo, "choose")
+            b.publish("Choose", PortRef(node: choose, port: "b"), on: root.id, output: false, type: .pulse)
+            b.publish("Dark", PortRef(node: photo, port: "dark"), on: root.id, output: false, type: .bool)
+            b.publish("Select Multiple", PortRef(node: photo, port: "multiple"), on: root.id, output: false, type: .bool)
+            b.publish("Preview Photos", PortRef(node: photo, port: "previewImages"), on: root.id, output: false, type: .array)
+            b.publish("Photos", PortRef(node: photo, port: "photos"), on: root.id, output: true, type: .array)
+            b.publish("Photo", PortRef(node: photo, port: "photo"), on: root.id, output: true, type: .text)
+            b.publish("Selected", PortRef(node: photo, port: "selected"), on: root.id, output: true, type: .pulse)
+        }
+    }()
+
     /// A sheet that comes up over the screen and is dragged down to dismiss, with a view
     /// for a person's own content.
     static let sheet: ViewTemplate = {

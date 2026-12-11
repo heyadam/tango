@@ -161,6 +161,17 @@ public nonisolated enum PrototypeNetwork {
         return isLocalDestination(host: host)
     }
 
+    /// Why a shared prototype may not connect to a name, from the addresses it was looked up
+    /// to (`PrototypeSockets.addresses(of:)`): one of them is on this device's network, or
+    /// there are none, when the connection would look the name up again unseen. Nil when
+    /// every address is on the internet. This is what stops a public name that points at a
+    /// local device holding a certificate for it, which would otherwise be handed a whole
+    /// request; a name that changes its answer after the lookup is stopped by TLS.
+    public static func lookupRefusal(_ addresses: [String]) -> String? {
+        if addresses.isEmpty { return "The server could not be found." }
+        return addresses.contains(where: { isLocalDestination(host: $0) }) ? localRefusal : nil
+    }
+
     /// Whether a finished request's connection reached an address on this device's network:
     /// what a name that looked public resolved to. A proxy's address is the proxy's, so it
     /// says nothing.
@@ -273,7 +284,7 @@ public nonisolated enum PrototypeNetwork {
         private let maxBytes: Int
         /// Where a redirect may go: any web address, or (a service's request) only its hosts.
         private let allows: @Sendable (URL?) -> Bool
-        /// Whether this request may not reach this device's network: its prototype came from a link.
+        /// Whether this request may not reach this device's network: its prototype is a shared one.
         private let refusesLocal: Bool
 
         init(

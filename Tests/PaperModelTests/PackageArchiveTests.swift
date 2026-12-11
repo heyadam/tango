@@ -337,6 +337,19 @@ import Testing
         #expect(DocumentPackage.mostArchiveFileSize(holding: 100) < DocumentPackage.mostArchiveFileSize())
     }
 
+    /// A package may hold two assets whose names differ only in their capitals (made on a
+    /// case-sensitive volume). Reading would refuse them as one name twice, so writing says
+    /// which two, while the person can still rename one.
+    @Test func namesThatDifferOnlyInCapitalsAreNamedWhenWriting() throws {
+        var package = DocumentPackage()
+        package.assets["Photo.png"] = Data([1])
+        package.assets["photo.png"] = Data([2])
+        #expect(throws: DocumentPackage.ArchiveError.namesDifferOnlyByCase("assets/Photo.png", "assets/photo.png")) {
+            try package.archived()
+        }
+        #expect(DocumentPackage.ArchiveError.namesDifferOnlyByCase("a", "A").recoverySuggestion?.contains("Rename") == true)
+    }
+
     @Test func crcMatchesTheStandard() {
         #expect(StoredZip.crc32(Data("123456789".utf8)) == 0xCBF4_3926)
         #expect(StoredZip.crc32(Data()) == 0)

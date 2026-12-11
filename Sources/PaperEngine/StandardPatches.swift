@@ -1010,6 +1010,18 @@ enum StandardPatches {
             if ctx.pulse(0) { ctx.effects.append(.capturePhoto) }
         }.device(.camera, outputs: ["camera.photo", "camera.captured", "camera.available"]),
         PatchDefinition(
+            kind: "photoLibrary", name: "Photo Library", category: .device,
+            summary: "Opens the system photo picker. Connect Photo to an Image view to show the chosen picture.",
+            inputs: [
+                PortSpec("choose", "Choose", .pulse),
+                PortSpec("presentation", "Mac Presentation", .text, .text("System"), options: ["System", "iOS Sheet"]),
+                PortSpec("dark", "Dark Preview", .bool),
+                PortSpec("multiple", "Select Multiple", .bool),
+                PortSpec("previewImages", "Preview Photos", .array),
+            ],
+            outputs: [PortSpec("photo", "Photo", .text), PortSpec("selected", "Selected", .pulse), PortSpec("photos", "Photos", .array)]
+        ),
+        PatchDefinition(
             kind: "hapticFeedback",
             name: "Haptic Feedback",
             category: .device,
