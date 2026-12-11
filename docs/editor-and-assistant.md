@@ -169,9 +169,9 @@ AssistantView  <->  AssistantSession  <-- JSON lines on stdin/stdout -->  Assist
 
 ### Providers and lines
 
-- **Who answers is a provider** (`AssistantProvider`: Claude, OpenAI, Gemini, Local), and a model is a provider and an id (`AssistantSession.Model`, a struct; the lists per provider are in `AssistantProvider.swift`, OpenAI's being the Generate Text patch's).
+- **Who answers is a provider** (`AssistantProvider`: Claude, OpenAI, Gemini, xAI, Local), and a model is a provider and an id (`AssistantSession.Model`, a struct; the lists per provider are in `AssistantProvider.swift`, OpenAI's being the Generate Text patch's).
 - **`AssistantProvider.transport(for:)` picks the line:**
-  - `ChatTransport` for Claude with a saved API key (`assistantClaudeUsesKey` on: native Swift on Anthropic's Messages API, with no Node to start), OpenAI, Gemini and Local;
+  - `ChatTransport` for Claude with a saved API key (`assistantClaudeUsesKey` on: native Swift on Anthropic's Messages API, with no Node to start), OpenAI, Gemini, xAI and Local;
   - `ProcessTransport` (the Node program and the Agent SDK, with cached `findNode` and `prewarmSetup()`) only for Claude signed in with this Mac's Claude account.
 
   A session or `AssistantChats` given a `makeTransport` uses that instead, which is what tests do.
@@ -183,7 +183,7 @@ AssistantView  <->  AssistantSession  <-- JSON lines on stdin/stdout -->  Assist
 - **Three dialects** (`ChatTransport.Dialect`, from `AssistantProvider.dialect`):
   - `anthropic`: Claude's `/v1/messages`, with `cache_control: ["type": "ephemeral"]` breakpoints on the system prompt, the tools and the latest user turn; `output_config.effort`; native `tool_result` inline images; thinking signatures kept.
   - `completions`: OpenAI's Chat Completions, which Gemini at `generativelanguage.googleapis.com/v1beta/openai`, OpenRouter at `openrouter.ai/api/v1` and local servers such as oMLX, Ollama and LM Studio speak.
-  - `responses`: OpenAI itself, since its newer models refuse function tools on Chat Completions. Sent with `store: false` and `include: reasoning.encrypted_content`, every output item sent back as it came, tools not `strict`.
+  - `responses`: OpenAI and xAI, since OpenAI's newer models refuse function tools on Chat Completions. Sent with `store: false` and `include: reasoning.encrypted_content`, every output item sent back as it came, tools not `strict`.
 - **One loop.** Everything that differs between the three is in `ChatRequest` and `ChatStream`. `ChatStream` reads the stream, and `ItemScanner` (the sidecar's, in Swift) finds each operation of a call while it is written, so these models build live too.
 - **Requests.** `ChatRequest` builds what is sent as plain functions. The six built-in tools come from `AgentServer.tools`, without `document`/`variation` and without a list of choices on a number, which Gemini refuses. `lines` is replaceable, and `ChatTransportTests` plays a server through it.
 - **Retries.** Transient HTTP 429/500/502/503/529 and network errors retry with bounded exponential backoff (`sendWithRetry`).
@@ -195,7 +195,7 @@ AssistantView  <->  AssistantSession  <-- JSON lines on stdin/stdout -->  Assist
 
 ### Keys and the AI pane
 
-- **Keys are the AI patches' keys** (`AIKeys`, by account name: `anthropic`, `openAI`, `gemini`, `openrouter`, `opencode`, `local`, plus `unsplash` for the photo patches; the `AIProvider` calls forward).
+- **Keys are the AI patches' keys** (`AIKeys` in `AIKeys.swift`, by account name: `anthropic`, `openAI`, `gemini`, `xai`, `openrouter`, `opencode`, `local`, plus `unsplash` for the photo patches; the `AIProvider` calls forward).
 - **Settings' AI pane** (`AISettingsPane`) has a section per provider, each with its status beside its name, its key (`APIKeyRow`) and a footer saying what it answers in.
 - **OpenCode Go** (`AssistantProvider.openCode`) is a subscription to models from many makers, and answers either way too: on a Go key from the OpenCode console (the default; `ChatTransport`, set up by `GoCatalog.config`) or through the `opencode` signed in on this Mac (`assistantOpenCodeUsesAccount`, off unless chosen, as Codex's and Antigravity's; `OpenCodeTransport`), so nothing runs `opencode` on a Mac whose person has not asked for it. Its section has the same picker, the key row only while on a key, and a footer saying that Extra Usage, if turned on in the console, bills past the allowance. It stays in the account warning: its terms are not confirmed for this use (see "Account sign-in" below). Its menu lists what `opencode` said the account offers (`OpenCodeTransport.modelsKey`), or Go's public catalog (`GoCatalog`, refreshed when Settings or Welcome appears) on a key and until `opencode` has been asked; an empty menu offers "Set Up OpenCode Go…".
 - **Claude, OpenAI and Gemini** each say whether the agent signs in with the account an agent program is signed in to on this Mac or with the saved key (`Picker("Agent signs in with")`; `AssistantSettings.usesAccount`): Claude Code for Claude (the default, `assistantClaudeUsesKey` off), Codex for OpenAI (`assistantOpenAIUsesAccount`) and Antigravity for Gemini (`assistantGeminiUsesAccount`), the last two off unless chosen. The AI patches use the keys either way, so each key row stays.
@@ -230,11 +230,12 @@ AssistantView  <->  AssistantSession  <-- JSON lines on stdin/stdout -->  Assist
 ### The model menu, auth and setup
 
 - **The model menu** is `AssistantSession.Model`: full model ids, Claude's shown by name and version ("Opus 5.5"), others as their ids.
-  - Claude's and OpenAI's ids are `AIRequest`'s (Fable, which the assistant alone offers, and Gemini's are in `AssistantProvider.swift`); update them there when a new generation ships.
+  - Claude's and OpenAI's ids are `AIRequest`'s (Fable, which the assistant alone offers, Gemini's, and xAI's are in `AssistantProvider.swift`); update them there when a new generation ships.
   - "Default" sends no model and shows the one Claude reports back (on the saved key, it asks for Opus).
   - The same menu has Thinking (`AssistantSession.Effort`, the Agent SDK's effort levels): it goes out in `start`, and a change mid-conversation is an `effort` message the sidecar applies with `applyFlagSettings`, so it needs no new chat.
   - The app's session starts on the last model chosen, or Opus (`AssistantSettings.model`).
-- **Auth for Claude:** by default the SDK uses the Claude login on this Mac (`claude auth login`). That is for personal testing; Anthropic does not allow shipping claude.ai login in a third-party product, so a distributed build should answer on the saved key (the Settings choice above). `papertool assistant` reads other providers' keys from `OPENAI_API_KEY`, `GEMINI_API_KEY`, `OPENROUTER_API_KEY`, `OPENCODE_API_KEY` and, for a local server that wants one, `LOCAL_API_KEY`; with `--account` an `openai:` model goes through Codex, a `gemini:` model through Antigravity and an `opencode:` model through OpenCode, with no key. On a key, an `opencode:` model has Go's catalog fetched first, so it is asked over its own API.
+- **Auth for Claude:** by default the SDK uses the Claude login on this Mac (`claude auth login`). That is for personal testing; Anthropic does not allow shipping claude.ai login in a third-party product, so a distributed build should answer on the saved key (the Settings choice above). `papertool assistant` reads other providers' keys from `OPENAI_API_KEY`, `GEMINI_API_KEY`, `XAI_API_KEY`, `OPENROUTER_API_KEY`, `OPENCODE_API_KEY` and, for a local server that wants one, `LOCAL_API_KEY`; with `--account` an `openai:` model goes through Codex, a `gemini:` model through Antigravity and an `opencode:` model through OpenCode, with no key. On a key, an `opencode:` model has Go's catalog fetched first, so it is asked over its own API.
+- **xAI direct API** (`AISettingsPane`, `AIKeys.xai`): speaks `https://api.x.ai/v1/responses` through the shared `.responses` dialect (`instructions` at the top level since `store: false` and `previous_response_id` is omitted, without `service_tier`) and per-model `AssistantProvider.xaiEfforts`.
 - **The sidecar's install.** `sidecar.mjs`, `package.json` and `package-lock.json` are SwiftPM resources. On first use `ProcessTransport` copies them to `~/Library/Application Support/Tango/Assistant/` and runs `npm ci` there (about 370 MB, it includes a Claude Code binary; the lockfile pins what was tested). Never run `npm install` inside `Sources/`: the whole folder is copied into the app.
 
 ### Account sign-in: Codex, Antigravity and OpenCode
