@@ -309,7 +309,7 @@ guard let command = arguments.first else {
       papertool record <document> out.mov --replay '<steps as JSON>'
       papertool editor <document> out.png --assistant "<request>" [--chat "<earlier chat>"] [--attach picture-or-video,…] [--queue "<request>"] [--agents]
       papertool assistant <document> "<request>" [--out result.tango] [--model fable|opus|sonnet|haiku|openai:<id>|gemini:<id>|openrouter:<id>|opencode:<id>|local:<id>] [--account] [--effort low|medium|high|xhigh|max] [--fast] [--agents] [--variations n] [--attach picture-or-video,…] [--log folder]
-      papertool editor <document> <out.png> [--width w] [--height h] [--appearance light|dark] [--select-layer name] [--select-patch name] [--canvas] [--agent-mode] [--agent-pane canvas|patches|inspector] [--agent-sidebar viewer|inspector|views] [--viewer-docked|--viewer-floating] [--shader-code] [--quick-prompt] [--tools tools.png]
+      papertool editor <document> <out.png> [--width w] [--height h] [--appearance light|dark] [--select-layer name] [--select-patch name] [--canvas] [--agent-mode] [--agent-pane canvas|patches|inspector] [--agent-sidebar viewer|inspector|views] [--viewer-docked|--viewer-floating] [--shader-code] [--quick-prompt] [--fit-graph] [--tools tools.png]
       papertool preview --list
       papertool preview <out-dir> [scene…] [--appearance dark|light|both] [--scale 1|2] [--files path1,path2,…]
       papertool extension validate <folder> | install <folder> | list | uninstall <id>
@@ -772,6 +772,7 @@ case "editor":
             store.setAgentPaneSurface(surface)
         }
     }
+    if arguments.contains("--fit-graph") { store.openFittedGraph() }
     DeviceLink.replacement = DeviceLink(keys: MemoryLinkKeyStore(), advertises: false)
     #endif
     let window = NSWindow(
