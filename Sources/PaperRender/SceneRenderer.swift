@@ -71,7 +71,7 @@ final class SceneRendering {
     /// views, screens and windows show it.
     private(set) lazy var models = SceneModels(device: compiler.device)
     /// Materials' maps, read once for every renderer.
-    private(set) lazy var textures = SceneTextures(device: compiler.device)
+    var textures: SceneTextures { compiler.textures }
     /// HDRIs, read and blurred once for every renderer.
     private(set) lazy var environments = SceneEnvironments(compiler: compiler, library: library)
     /// The surroundings drawn behind everything (`backdrop`).
@@ -567,6 +567,7 @@ struct ScenePart {
 final class SceneSurface {
     /// Shows the scene. Its contents are the last picture drawn.
     let display = CALayer()
+    var latest: Any? { ring.latest }
 
     private let rendering: SceneRendering
     /// The results, drawn into in turn and shown once finished, as a shader view's are.
@@ -609,7 +610,7 @@ final class SceneSurface {
     /// `synchronous` waits for the GPU to finish (see `ShaderCompiler.submit`).
     func draw(
         _ scene: SceneUse, size: CGSize, scale: CGFloat, models: Int = 0, synchronous: Bool = true,
-        environment: SceneEnvironment? = nil,
+        timing: GPUTimingSample? = nil, environment: SceneEnvironment? = nil,
         maps: (SceneObject) -> SceneMaterialMaps? = { _ in nil },
         parts: (SceneObject) -> [ScenePart] = { _ in [] }
     ) {
@@ -897,6 +898,7 @@ final class SceneSurface {
         }
         // Pictures and recordings are taken right after a frame, so then the result has to be there.
         submitted = true
+        timing?.track(buffer, name: display.name ?? "Scene")
         ring.submit(buffer, synchronous: synchronous)
         shown = (scene, size, scale, models)
     }

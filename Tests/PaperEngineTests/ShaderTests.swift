@@ -90,6 +90,21 @@ import PaperFixtures
         #expect(bare.error == nil && bare.uniforms.isEmpty && !bare.declaresInputs)
     }
 
+    @Test func textureInputsAreNamedTextPortsWithALimit() {
+        let source = """
+        struct Inputs { texture earth; /* texture old; */ float zoom = 2; texture lights; };
+        float4 shader(Frame f, Inputs i) { return sampleTexture(f, i.earth, f.uv); }
+        """
+        let parsed = ShaderSource.interface(of: source)
+        #expect(parsed.error == nil)
+        #expect(parsed.ports.map(\.type) == [.text, .number, .text])
+        #expect(parsed.uniforms[0].defaultValue == .text(""))
+        #expect(parsed.compilable.contains("uint   "))
+        #expect(!parsed.readsContent)
+        let excess = (0...ShaderSource.maximumTextures).map { "texture t\($0);" }.joined()
+        #expect(ShaderSource.interface(of: source.replacingOccurrences(of: "texture earth;", with: excess)).error != nil)
+    }
+
     func shaderView(_ source: String, inputs: [String: Value] = [:]) -> Layer {
         var view = Layer.new(.shader, name: "Effect")
         view.shader = ShaderUse(source: source, inputs: inputs)

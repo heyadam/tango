@@ -506,6 +506,10 @@ public enum AssistantPrompt {
         after `=`. Each one is an input of the view: set it with `set_shader` inputs, or \
         `connect` to it by its name. Give anything a person might tune an input instead of a \
         constant in the code.
+        - For up to eight local texture maps declare `texture atlas;` in `Inputs` without a \
+        default. Set it to a document image asset name (text). `sampleTexture(frame, in.atlas, frame.uv)` \
+        reads RGBA in stored color values, top left (0,0) to bottom right (1,1), with linear mipmap \
+        filtering and clamped edges. An optional fourth argument specifies the mip level. Missing maps are clear.
         - `frame.position` and `frame.size` are in points with the origin at the view's top \
         left and y down, like every view. There is no touch position built in: cable an \
         `interaction` patch into a `float2` input.

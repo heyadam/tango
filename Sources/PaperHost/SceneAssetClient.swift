@@ -46,6 +46,7 @@ public struct SceneAssetClient {
         let client = self
         renderer.modelURL = { client.model($0) }
         renderer.environmentURL = { client.environment($0) }
+        renderer.shaderTextureURL = { VideoFiles.assetURL(for: $0, assets: client.assets()) }
         renderer.textureFiles = { client.texture($0) }
         renderer.modelMaps = { client.modelMaps($0) }
     }

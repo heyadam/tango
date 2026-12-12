@@ -56,6 +56,8 @@ public enum Gallery {
                     section: .showcase, fileName: "TahoeDrive"),
         GalleryItem(id: "snow", title: "Tahoe Snow", summary: "Tap between the gondola, lake and forest to compare 24-hour snowfall at three Tahoe resorts during an archived storm.",
                     section: .showcase, fileName: "TahoeSnow"),
+        GalleryItem(id: "flight", title: "Flight Tracker", summary: "Follow a jet through sunrise from San Francisco to Geneva via Lisbon. Drag to orbit or scrub the route.",
+                    section: .showcase, fileName: "FlightTracker"),
         GalleryItem(id: "chat", title: "On-Device Chat", summary: "A chat answered by Apple's model on this device: answers stream in, the chat is kept, and the composer glows while it thinks.",
                     section: .showcase, fileName: "OnDeviceChat"),
         GalleryItem(id: "recipe", title: "Recipe from What You Have", summary: "Type ingredients or tap a chip: Apple's on-device model streams a structured recipe card with cook time, ingredients and steps.",

@@ -33,16 +33,32 @@ Spec 7.8. A view drawn through Metal code the person (usually an agent) writes.
   - `normalize` mirrors it to `PatchNode.arrivingScript`; `Document.forgetUncabledShaderCode` drops it once nothing is cabled into Code. Only the last arriving code is remembered.
 - **At run time** the cabled inputs of a view patch that start with `shader.` go to `ResolvedLayer.shader` (`ResolvedShader`: source, values, time) through `setShaderInputs`. A shader whose source mentions `time` keeps `needsAnotherFrame` true; any other costs nothing while idle.
 
+### Local texture inputs
+
+A shader can use up to eight named, mipmapped 2D textures. Declare each as a `texture` in `Inputs` without a default. Choose the image file in the Inspector, set the input to the name of an existing document asset in `set_shader`, or cable in that name as text.
+
+```metal
+struct Inputs { texture atlas; };
+float4 shader(Frame frame, Inputs in) {
+    return sampleTexture(frame, in.atlas, frame.uv);
+}
+```
+
+- UV runs from (0, 0) at the top left to (1, 1) at the bottom right. Edges clamp. Filtering is linear within and between mip levels. An optional fourth argument sets a specific level (0 for full resolution).
+- The shader reads the stored channels without sRGB decoding, useful for data maps. `SceneAssetClient` looks up document assets only. A missing or unreadable texture samples transparent black.
+- `ShaderSource` substitutes an integer slot for each texture declaration. The Metal wrapper binds the maps after content and behind. Shaders and scenes share the device's `SceneTextures` cache. Flight Tracker uses one texture for land, population and coastal water.
+
 ### Drawing
 
 - **How a frame is drawn** (`LayerRenderer.sync`, `ShaderSurface.draw`): the view's fill and children go into a layer that is not on screen, which `CARenderer` draws into a Metal texture. The shader reads that as `content` and writes an IOSurface, which is the `contents` of a layer inside the view's own.
   - Corner radius, border, shadow, opacity and transforms stay Core Animation's.
+  - The renderer skips drawing content when the shader does not sample it or the content is empty and clear.
   - Shader views are drawn after the frame's transaction is committed, innermost first.
   - An IOSurface shows up in `CALayer.render(in:)`, so snapshots, recordings and thumbnails need nothing special.
 - **Waiting for the GPU is opt-out, for frames that are only shown** (`LayerRenderer.waitsForGPU`, on by default).
   - Snapshots, papertool, recordings, thumbnails and tests wait until each scene and shader view is drawn (`ShaderCompiler.submit`).
   - The Viewer's display link (unless it records) and the player's (`PrototypeHost.step(dt:waits: false)`) wait only until the GPU has the work scheduled, which is enough for Core Animation to show the IOSurface.
-  - Whatever reads pixels back on the CPU in the same frame (Background Blur, a shader that reads `behind`, every glass but the last) still makes what it reads wait. After a frame that did not wait, call `finishGPUWork()` before `render(in:)` (`PrototypeHost.picture` does).
+  - Background Blur still reads back on the CPU and makes earlier passes wait. Glass uses the same Metal queue and can read a submitted surface before it is displayed. After a frame that did not wait, call `finishGPUWork()` before `render(in:)` (`PrototypeHost.picture` does).
 - **Compiled shaders and failures are cached apart** (`ShaderCompiler.programs`, `failures`), so a person typing never pushes out a pipeline that draws. A shader reading `behind` with no picture of it reads a clear pixel, not its own content.
 - While the source does not compile, the view keeps drawing with the last source that did (or shows what is in it, unchanged). With no Metal device it is an ordinary view.
 
@@ -50,8 +66,12 @@ Spec 7.8. A view drawn through Metal code the person (usually an agent) writes.
 
 - **A shader can read what is behind its view**: `behind(frame, point)`, in the view's own coordinates and up to `LayerRenderer.behindMargin` (32) points outside it. `ShaderSource.Interface.readsBehind` says whether the source calls it.
 - Such a view is drawn after the others, back to front in one pass with the blurring views (`LayerRenderer.backToFront`, by the order `sync` visits the tree), so a blur or a pane of glass in front of another sees this frame's picture of it.
-  - `LayerRenderer.picture(behind:)` takes the picture the way Background Blur does (the root's `render(in:)` with the view and everything painted after it hidden), and `ShaderCompiler.texture(from:)` hands it to Metal. It is taken again on every frame that is drawn.
+  - `GlassBackdrop` mirrors the visible layers up to the pane, crops to the sample region and composites them into a private Metal texture with `CARenderer`. It keeps the layer copies and target across frames. The visible tree stays attached to its window. `SurfaceRing.latest` gives the mirror this frame's IOSurface for earlier scenes and shaders. The bitmap path remains a fallback if the Metal target cannot be made. Compare the two with `SCENE_PERF=1 swift test --filter flightTrackerGlass`.
   - `BackgroundBlurTests` checks it pixel for pixel with a shader that only returns `behind`.
+
+### GPU timing
+
+When `LayerRenderer.onGPUTiming` is set, it samples at most four frames a second. `GPUTimingSample` listens for completion of each submitted scene and shader command buffer without waiting or requesting more frames. GPU time is the union of those execution intervals. The readout lists the three longest passes. Unavailable timestamps show as n/a. This excludes CPU work, Core Animation's own buffers (including backdrop composition), the phone frame and display latency. A cached scene submits no new pass.
 
 ### Editing and agents
 

@@ -19,12 +19,17 @@ public struct DocumentFragment: Codable, Sendable {
     /// happens to read `photo.png` is words, not a reference.
     static let assetProperties: [LayerProperty] = [.image, .video]
 
-    /// The asset names `layers` refer to: a picture or movie property, or a scene's model.
+    /// The asset names `layers` refer to: a picture or movie property, a shader texture or a scene model.
     static func assetNames(in layers: [Layer], among names: Set<String>) -> Set<String> {
         var found: Set<String> = []
         func visit(_ layer: Layer) {
             for property in assetProperties {
                 if case let .text(text)? = layer.properties[property], names.contains(text) { found.insert(text) }
+            }
+            if let shader = layer.shader {
+                for input in ShaderSource.uniforms(of: shader) where input.kind == .texture {
+                    if case let .text(name)? = shader.inputs[input.name], names.contains(name) { found.insert(name) }
+                }
             }
             for object in layer.scene?.objects ?? [] {
                 if let model = object.model, names.contains(model) { found.insert(model) }
@@ -47,6 +52,14 @@ public struct DocumentFragment: Codable, Sendable {
         var copy = layer
         for property in assetProperties {
             if case let .text(text)? = copy.properties[property], let new = renamed[text] { copy.properties[property] = .text(new) }
+        }
+        if var shader = copy.shader {
+            for input in ShaderSource.uniforms(of: shader) where input.kind == .texture {
+                if case let .text(name)? = shader.inputs[input.name], let new = renamed[name] {
+                    shader.inputs[input.name] = .text(new)
+                }
+            }
+            copy.shader = shader
         }
         if var scene = copy.scene {
             for index in scene.objects.indices {

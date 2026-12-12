@@ -48,6 +48,45 @@ public final class ViewerView: NSView {
     private var handlingMirroredInput = false
     /// The glow and sweep over the screen while an agent changes this prototype.
     private let workingOverlay = ViewerWorkingOverlay()
+
+    private var timingBadge: CALayer?
+    var showsGPUTiming = false {
+        didSet {
+            guard oldValue != showsGPUTiming else { return }
+            timingBadge?.removeFromSuperlayer()
+            timingBadge = nil
+            guard showsGPUTiming else { host.showGPUTiming(nil); return }
+            let badge = CALayer()
+            let label = CATextLayer()
+            badge.addSublayer(label)
+            badge.zPosition = 12
+            label.contentsScale = window?.backingScaleFactor ?? 2
+            badge.backgroundColor = NSColor.black.withAlphaComponent(0.8).cgColor
+            badge.cornerRadius = 7
+            layer?.addSublayer(badge)
+            timingBadge = badge
+            host.showGPUTiming { [weak self, weak badge, weak label] text in
+                guard let self, let badge, let label else { return }
+                let title = NSAttributedString(string: text, attributes: [
+                    .font: NSFont.monospacedSystemFont(ofSize: 11, weight: .medium),
+                    .foregroundColor: NSColor.white,
+                ])
+                CATransaction.begin()
+                CATransaction.setDisableActions(true)
+                label.string = title
+                label.frame = CGRect(x: 7, y: 5, width: ceil(title.size().width), height: ceil(title.size().height) + 2)
+                badge.bounds = label.frame.insetBy(dx: -7, dy: -5)
+                self.placeTimingBadge()
+                CATransaction.commit()
+            }
+        }
+    }
+
+    private func placeTimingBadge() {
+        guard let badge = timingBadge else { return }
+        badge.position = CGPoint(x: bounds.midX, y: bounds.height - 46 - badge.bounds.height / 2)
+    }
+
     /// Makes the calls of AI patches with the person's keys. Apple's models are the host's.
     let ai: AIService
 
@@ -539,6 +578,7 @@ public final class ViewerView: NSView {
             keepsDensity: inLiveResize || holdsDensity
         )
         layoutWorkingOverlay()
+        placeTimingBadge()
         placeAgentBadge()
     }
 
@@ -746,6 +786,7 @@ public final class ViewerView: NSView {
             secondFinger.isHidden = true
             // What the Tools panel lights up and the working overlay are the editor's, not the prototype's.
             highlightLayer.isHidden = true
+            timingBadge?.isHidden = true
             workingOverlay.setHiddenForCapture(true)
             // Mirrored fingers are touches too: a movie without touches shows none of them.
             if !recordsTouches {
@@ -768,6 +809,7 @@ public final class ViewerView: NSView {
             recordedTwin.isHidden = true
             secondFinger.isHidden = !twinShown
             highlightLayer.isHidden = false
+            timingBadge?.isHidden = false
             workingOverlay.setHiddenForCapture(false)
             CATransaction.commit()
             if !recordsTouches { drawGhosts() }
@@ -1421,6 +1463,7 @@ public final class ViewerView: NSView {
         layer.cornerRadius = 0
         layer.masksToBounds = false
         highlightLayer.isHidden = true
+        timingBadge?.isHidden = true
         workingOverlay.setHiddenForCapture(true)
         CATransaction.commit()
         recorder.append(layer, at: seconds)
@@ -1429,6 +1472,7 @@ public final class ViewerView: NSView {
         layer.cornerRadius = savedCornerRadius
         layer.masksToBounds = savedMasksToBounds
         highlightLayer.isHidden = false
+        timingBadge?.isHidden = false
         workingOverlay.setHiddenForCapture(false)
         CATransaction.commit()
     }

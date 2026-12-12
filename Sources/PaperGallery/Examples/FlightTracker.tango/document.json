@@ -1,0 +1,3291 @@
+{
+  "components" : [
+
+  ],
+  "graph" : {
+    "comments" : [
+      {
+        "home" : "6F8F6DB9-EA5D-4354-AAEC-D5BF1C768EC4",
+        "id" : "83F2EEDF-289E-42D4-8FA7-A2D5AEB89125",
+        "origin" : {
+          "x" : 24,
+          "y" : 48
+        },
+        "size" : {
+          "height" : 480,
+          "width" : 552
+        },
+        "text" : "Replay · Fly, connect and land"
+      },
+      {
+        "home" : "90F8D8DB-67A8-4AFB-89D5-DC74D3017AF3",
+        "id" : "2F3C30EE-3B3B-4E36-8236-584E86EEA797",
+        "origin" : {
+          "x" : 24,
+          "y" : 48
+        },
+        "size" : {
+          "height" : 288,
+          "width" : 840
+        },
+        "text" : "Focus · Move in on the jet"
+      },
+      {
+        "id" : "226AF828-43DF-4AD5-B4E3-6E0C0EA3F202",
+        "origin" : {
+          "x" : 312,
+          "y" : 336
+        },
+        "size" : {
+          "height" : 792,
+          "width" : 552
+        },
+        "text" : "Orbit · Track the aircraft and airports"
+      },
+      {
+        "id" : "1B7D362F-50AC-4153-B774-FD6F130783FC",
+        "origin" : {
+          "x" : 24,
+          "y" : 1212
+        },
+        "size" : {
+          "height" : 228,
+          "width" : 816
+        },
+        "text" : "Expand · Tap for an unobstructed view"
+      }
+    ],
+    "connections" : [
+      {
+        "from" : {
+          "node" : "289EFBEE-72E4-4C84-9ECD-DE3ABA409387",
+          "port" : "down"
+        },
+        "to" : {
+          "node" : "E6BABFFC-9007-4E1F-8662-423481494350",
+          "port" : "scrubbing"
+        }
+      },
+      {
+        "from" : {
+          "node" : "289EFBEE-72E4-4C84-9ECD-DE3ABA409387",
+          "port" : "position"
+        },
+        "to" : {
+          "node" : "E6BABFFC-9007-4E1F-8662-423481494350",
+          "port" : "finger"
+        }
+      },
+      {
+        "from" : {
+          "node" : "54BE3D4F-3846-465A-A56F-ADC0258EDEE2",
+          "port" : "tapped"
+        },
+        "to" : {
+          "node" : "E6BABFFC-9007-4E1F-8662-423481494350",
+          "port" : "play"
+        }
+      },
+      {
+        "from" : {
+          "node" : "E6BABFFC-9007-4E1F-8662-423481494350",
+          "port" : "action"
+        },
+        "to" : {
+          "node" : "5B03F690-F824-448D-9EC8-5DDFBE242144",
+          "port" : "symbol"
+        }
+      },
+      {
+        "from" : {
+          "node" : "E6BABFFC-9007-4E1F-8662-423481494350",
+          "port" : "remaining"
+        },
+        "to" : {
+          "node" : "2B4D7A03-8CC7-4E48-B9D7-D330740971B7",
+          "port" : "text"
+        }
+      },
+      {
+        "from" : {
+          "node" : "E6BABFFC-9007-4E1F-8662-423481494350",
+          "port" : "status"
+        },
+        "to" : {
+          "node" : "BD9A2523-D924-48C9-AE75-FFB161D920D5",
+          "port" : "text"
+        }
+      },
+      {
+        "from" : {
+          "node" : "E6BABFFC-9007-4E1F-8662-423481494350",
+          "port" : "altitude"
+        },
+        "to" : {
+          "node" : "5F266CD8-89A6-405C-8B51-5617B938A361",
+          "port" : "text"
+        }
+      },
+      {
+        "from" : {
+          "node" : "E6BABFFC-9007-4E1F-8662-423481494350",
+          "port" : "speed"
+        },
+        "to" : {
+          "node" : "CE7093F6-E9ED-4FBC-95F5-5370607F3C8B",
+          "port" : "text"
+        }
+      },
+      {
+        "from" : {
+          "node" : "E6BABFFC-9007-4E1F-8662-423481494350",
+          "port" : "distance"
+        },
+        "to" : {
+          "node" : "3163DA16-53A4-47EE-9E76-38AECFCC5CFD",
+          "port" : "text"
+        }
+      },
+      {
+        "from" : {
+          "node" : "E6BABFFC-9007-4E1F-8662-423481494350",
+          "port" : "progress"
+        },
+        "to" : {
+          "node" : "BDCCD3A6-DFE0-4583-A822-77B469D090FE",
+          "port" : "shader.progress"
+        }
+      },
+      {
+        "from" : {
+          "node" : "AC805906-5735-405C-B323-18F5EDB2012B",
+          "port" : "tapped"
+        },
+        "to" : {
+          "node" : "9DC5436B-88AD-4160-8676-CE60E938E85C",
+          "port" : "flip"
+        }
+      },
+      {
+        "from" : {
+          "node" : "9DC5436B-88AD-4160-8676-CE60E938E85C",
+          "port" : "on"
+        },
+        "to" : {
+          "node" : "F6C48545-476D-4F96-AC2E-E94DB9B3ABCF",
+          "port" : "target"
+        }
+      },
+      {
+        "from" : {
+          "node" : "88EBC774-7363-411C-AD64-16DF1385A74E",
+          "port" : "panning"
+        },
+        "to" : {
+          "node" : "533B8B0C-9E69-4A83-A257-BE493822025D",
+          "port" : "down"
+        }
+      },
+      {
+        "from" : {
+          "node" : "88EBC774-7363-411C-AD64-16DF1385A74E",
+          "port" : "translation"
+        },
+        "to" : {
+          "node" : "533B8B0C-9E69-4A83-A257-BE493822025D",
+          "port" : "drag"
+        }
+      },
+      {
+        "from" : {
+          "node" : "EEF07EF2-B458-470D-B229-54C8F2E8D6B3",
+          "port" : "pinching"
+        },
+        "to" : {
+          "node" : "533B8B0C-9E69-4A83-A257-BE493822025D",
+          "port" : "pinching"
+        }
+      },
+      {
+        "from" : {
+          "node" : "EEF07EF2-B458-470D-B229-54C8F2E8D6B3",
+          "port" : "scale"
+        },
+        "to" : {
+          "node" : "533B8B0C-9E69-4A83-A257-BE493822025D",
+          "port" : "scale"
+        }
+      },
+      {
+        "from" : {
+          "node" : "93EA4DCF-61A2-402D-AB8D-2E64C064438F",
+          "port" : "yaw"
+        },
+        "to" : {
+          "node" : "533B8B0C-9E69-4A83-A257-BE493822025D",
+          "port" : "yaw"
+        }
+      },
+      {
+        "from" : {
+          "node" : "93EA4DCF-61A2-402D-AB8D-2E64C064438F",
+          "port" : "pitch"
+        },
+        "to" : {
+          "node" : "533B8B0C-9E69-4A83-A257-BE493822025D",
+          "port" : "pitch"
+        }
+      },
+      {
+        "from" : {
+          "node" : "CF7F5D47-F221-4746-8965-5503EEF7D23A",
+          "port" : "0ED3AB8D-9F3C-4FA8-A5D7-D9618BF86878"
+        },
+        "to" : {
+          "node" : "533B8B0C-9E69-4A83-A257-BE493822025D",
+          "port" : "progress"
+        }
+      },
+      {
+        "from" : {
+          "node" : "1B8CABB7-E61B-4616-8A64-1E8BC2CB6F4F",
+          "port" : "C1379192-DFA7-4C95-946A-2315A53EB0A8"
+        },
+        "to" : {
+          "node" : "533B8B0C-9E69-4A83-A257-BE493822025D",
+          "port" : "zoom"
+        }
+      },
+      {
+        "from" : {
+          "node" : "CF7F5D47-F221-4746-8965-5503EEF7D23A",
+          "port" : "0ED3AB8D-9F3C-4FA8-A5D7-D9618BF86878"
+        },
+        "to" : {
+          "node" : "58ED0DE8-50ED-4FEB-9F00-E2F8E8AC2C14",
+          "port" : "shader.progress"
+        }
+      },
+      {
+        "from" : {
+          "node" : "533B8B0C-9E69-4A83-A257-BE493822025D",
+          "port" : "radius"
+        },
+        "to" : {
+          "node" : "58ED0DE8-50ED-4FEB-9F00-E2F8E8AC2C14",
+          "port" : "shader.radius"
+        }
+      },
+      {
+        "from" : {
+          "node" : "533B8B0C-9E69-4A83-A257-BE493822025D",
+          "port" : "center"
+        },
+        "to" : {
+          "node" : "58ED0DE8-50ED-4FEB-9F00-E2F8E8AC2C14",
+          "port" : "shader.center"
+        }
+      },
+      {
+        "from" : {
+          "node" : "533B8B0C-9E69-4A83-A257-BE493822025D",
+          "port" : "west"
+        },
+        "to" : {
+          "node" : "CE8C6D8E-C6D3-40BF-ADBF-1145EF5F04DA",
+          "port" : "position"
+        }
+      },
+      {
+        "from" : {
+          "node" : "533B8B0C-9E69-4A83-A257-BE493822025D",
+          "port" : "westAlpha"
+        },
+        "to" : {
+          "node" : "CE8C6D8E-C6D3-40BF-ADBF-1145EF5F04DA",
+          "port" : "opacity"
+        }
+      },
+      {
+        "from" : {
+          "node" : "533B8B0C-9E69-4A83-A257-BE493822025D",
+          "port" : "stop"
+        },
+        "to" : {
+          "node" : "D1359C1B-D8F1-4DD4-9E0F-66D1E16FB734",
+          "port" : "position"
+        }
+      },
+      {
+        "from" : {
+          "node" : "533B8B0C-9E69-4A83-A257-BE493822025D",
+          "port" : "stopAlpha"
+        },
+        "to" : {
+          "node" : "D1359C1B-D8F1-4DD4-9E0F-66D1E16FB734",
+          "port" : "opacity"
+        }
+      },
+      {
+        "from" : {
+          "node" : "533B8B0C-9E69-4A83-A257-BE493822025D",
+          "port" : "east"
+        },
+        "to" : {
+          "node" : "5631644F-05B8-46EF-AD7F-14027D69A6F6",
+          "port" : "position"
+        }
+      },
+      {
+        "from" : {
+          "node" : "533B8B0C-9E69-4A83-A257-BE493822025D",
+          "port" : "eastAlpha"
+        },
+        "to" : {
+          "node" : "5631644F-05B8-46EF-AD7F-14027D69A6F6",
+          "port" : "opacity"
+        }
+      },
+      {
+        "from" : {
+          "node" : "533B8B0C-9E69-4A83-A257-BE493822025D",
+          "port" : "action"
+        },
+        "to" : {
+          "node" : "5A2A6C2E-CC21-40FF-88C6-47DBC46DB5AE",
+          "port" : "text"
+        }
+      },
+      {
+        "from" : {
+          "node" : "533B8B0C-9E69-4A83-A257-BE493822025D",
+          "port" : "symbol"
+        },
+        "to" : {
+          "node" : "A0FECDDE-DB10-488D-806E-66089D5DF4F7",
+          "port" : "symbol"
+        }
+      },
+      {
+        "from" : {
+          "node" : "CF7F5D47-F221-4746-8965-5503EEF7D23A",
+          "port" : "AA7B99CA-4A40-4096-A379-A6661278CC12"
+        },
+        "to" : {
+          "node" : "1B8CABB7-E61B-4616-8A64-1E8BC2CB6F4F",
+          "port" : "9A39CA30-E7AE-4202-9C0F-410275E9F303"
+        }
+      },
+      {
+        "from" : {
+          "node" : "533B8B0C-9E69-4A83-A257-BE493822025D",
+          "port" : "shot"
+        },
+        "to" : {
+          "node" : "58ED0DE8-50ED-4FEB-9F00-E2F8E8AC2C14",
+          "port" : "shader.closeup"
+        }
+      },
+      {
+        "from" : {
+          "node" : "533B8B0C-9E69-4A83-A257-BE493822025D",
+          "port" : "orbit"
+        },
+        "to" : {
+          "node" : "58ED0DE8-50ED-4FEB-9F00-E2F8E8AC2C14",
+          "port" : "shader.orbit"
+        }
+      },
+      {
+        "from" : {
+          "node" : "93EA4DCF-61A2-402D-AB8D-2E64C064438F",
+          "port" : "roll"
+        },
+        "to" : {
+          "node" : "533B8B0C-9E69-4A83-A257-BE493822025D",
+          "port" : "roll"
+        }
+      },
+      {
+        "from" : {
+          "node" : "533B8B0C-9E69-4A83-A257-BE493822025D",
+          "port" : "instruments"
+        },
+        "to" : {
+          "node" : "8F98C2EE-3CF7-4B8E-9926-68C9A0235FB8",
+          "port" : "opacity"
+        }
+      },
+      {
+        "from" : {
+          "node" : "533B8B0C-9E69-4A83-A257-BE493822025D",
+          "port" : "instruments"
+        },
+        "to" : {
+          "node" : "1B8CABB7-E61B-4616-8A64-1E8BC2CB6F4F",
+          "port" : "opacity"
+        }
+      },
+      {
+        "from" : {
+          "node" : "533B8B0C-9E69-4A83-A257-BE493822025D",
+          "port" : "instruments"
+        },
+        "to" : {
+          "node" : "CF7F5D47-F221-4746-8965-5503EEF7D23A",
+          "port" : "opacity"
+        }
+      },
+      {
+        "from" : {
+          "node" : "04D2AC49-C182-4033-8A87-DB44F4972223",
+          "port" : "tapped"
+        },
+        "to" : {
+          "node" : "C2B8C0CD-B067-449C-AB78-5A375F43D218",
+          "port" : "flip"
+        }
+      },
+      {
+        "from" : {
+          "node" : "C2B8C0CD-B067-449C-AB78-5A375F43D218",
+          "port" : "on"
+        },
+        "to" : {
+          "node" : "F63EA0E9-A40F-494A-835A-63CD91090074",
+          "port" : "target"
+        }
+      },
+      {
+        "from" : {
+          "node" : "F63EA0E9-A40F-494A-835A-63CD91090074",
+          "port" : "value"
+        },
+        "to" : {
+          "node" : "58ED0DE8-50ED-4FEB-9F00-E2F8E8AC2C14",
+          "port" : "shader.cinema"
+        }
+      },
+      {
+        "from" : {
+          "node" : "F63EA0E9-A40F-494A-835A-63CD91090074",
+          "port" : "value"
+        },
+        "to" : {
+          "node" : "533B8B0C-9E69-4A83-A257-BE493822025D",
+          "port" : "cinema"
+        }
+      }
+    ],
+    "nodes" : [
+      {
+        "id" : "25226F70-62D9-46C5-85E8-FE65D12A34DB",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "3FB15ACB-9868-4F3A-8284-4B37EC4A1BA3",
+        "position" : {
+          "x" : 48,
+          "y" : 756
+        }
+      },
+      {
+        "id" : "58ED0DE8-50ED-4FEB-9F00-E2F8E8AC2C14",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "9F158F61-D115-48E4-845B-B80C76206B0A",
+        "position" : {
+          "x" : 912,
+          "y" : 48
+        },
+        "script" : "\/\/ Earth from orbit. All geometry, weather, lights and optics are local.\nstruct Inputs {\n    \/\/ Natural Earth 1:50m. Red is land, green is population around cities\n    \/\/ and blue is the coastal shelf. The other details are procedural.\n    texture geography;\n    float2 center = float2(-60,38);\n    float radius = 179;\n    float progress = 0.52;\n    float closeup = 0;\n    float cinema = 0;\n    float2 orbit = float2(0,0);\n};\n\nfloat rnd(float2 p) {\n    float3 v = fract(p.xyx * float3(.1031,.1030,.0973));\n    v += dot(v, v.yzx + 33.33);\n    return fract((v.x+v.y)*v.z);\n}\nfloat noiseAt(float2 p) {\n    float2 i=floor(p), f=fract(p);\n    f=f*f*(3.-2.*f);\n    return mix(mix(rnd(i),rnd(i+float2(1,0)),f.x),\n               mix(rnd(i+float2(0,1)),rnd(i+1.),f.x),f.y);\n}\nfloat fbm(float2 p) {\n    float v=0., k=.5;\n    for(int i=0;i<5;i++) {\n        v+=k*noiseAt(p);\n        p=float2(1.62*p.x+1.23*p.y,-1.23*p.x+1.62*p.y)+5.1;\n        k*=.51;\n    }\n    return v+.012;\n}\nfloat3 starField(float2 p,float grid,float brightness,float seconds) {\n    float2 cell=floor(p\/grid);\n    float h=rnd(cell);\n    float2 offset=float2(rnd(cell+23.),rnd(cell-7.));\n    float2 q=(fract(p\/grid)-.12-.76*offset)*grid;\n    float r=length(q);\n    float power=pow(h,5.)*(.86+.14*sin(seconds*1.8+offset.x*30.));\n    float light=exp(-r*r\/(.065+.26*h))*1.9+exp(-r*1.45)*.46;\n    if (grid>25.) light+=.33*exp(-min(abs(q.x),abs(q.y))*6.-r*.45);\n    return mix(float3(.45,.69,1.),float3(1.,.87,.7),offset.y)*brightness*power*light;\n}\nfloat3 cosmos(float2 p,float seconds) {\n    float2 uv=p*.008;\n    float dust=fbm(uv*1.7);\n    float band=exp(-abs(.72*uv.x+uv.y+.15+(dust-.5)*1.34));\n    float haze=band*band*pow(fbm(uv*3.+dust),2.);\n    float3 sky=float3(.009,.021,.058)+float3(.024,.044,.091)*dust;\n    sky+=haze*float3(.22,.26,.43)+pow(haze,2.)*float3(.44,.21,.16);\n    return sky+starField(p,5.,.45,seconds)+starField(p,14.,1.03,seconds)\n              +starField(p,39.,1.7,seconds);\n}\n\n\/\/ Camera basis. x is right, y is down, z faces the viewer. First\n\/\/ rotate into the heading of the plane and then tip up to the horizon.\nstruct Camera {\n    float2 spin, tilt, origin, sun;\n    float follow, altitude;\n};\nfloat2 rotate2(float2 p,float2 cs) {\n    return float2(dot(p,float2(cs.x,-cs.y)),dot(p,cs.yx));\n}\nfloat3 toEye(float3 p,Camera cam) {\n    p.xy=rotate2(p.xy,cam.spin);\n    p.yz=rotate2(p.yz,cam.tilt);\n    return p;\n}\nfloat3 fromEye(float3 p,Camera cam) {\n    p.yz=rotate2(p.yz,cam.tilt*float2(1,-1));\n    p.xy=rotate2(p.xy,cam.spin*float2(1,-1));\n    return p;\n}\nfloat3 projectAirport(float2 ll,float2 look);\nCamera pursuit(Inputs in,float seconds,float3 a,float3 b,float3 c) {\n    float z=saturate(in.closeup);\n    \/\/ Scale, pitch and yaw share the dolly. Roll the sphere around\n    \/\/ the aircraft progressively so the horizon stays in the shot.\n    float follow=z*z*(3.-2.*z);\n    float f=fract(in.progress);\n    float3 start=in.progress<1. ? a:b, end=in.progress<1. ? b:c;\n    float theta=acos(clamp(dot(start,end),-1.,1.));\n    float3 direction=end*cos(f*theta)-start*cos((1.-f)*theta);\n    float heading=atan2(direction.y,direction.x);\n    \/\/ Offset the camera toward the port wing, drifting aft in cruise.\n    float orbit=-1.03-.315*sin(f*6.28-.54)+.117*sin(seconds*.39)+in.orbit.x;\n    float spin=(orbit-heading)*smoothstep(.11,1.,z);\n    float r=in.radius;\n    float pitch=clamp(in.orbit.y-.008*follow*sin(seconds*.46),0.,1.394);\n    Camera cam;\n    cam.spin=float2(cos(spin),sin(spin));\n    cam.tilt=float2(cos(pitch),sin(pitch));\n    cam.altitude=34.*follow;\n    cam.origin=float2(-22.*cos(orbit)*follow,(r+cam.altitude)*sin(pitch)+follow*(13.+4.*sin(seconds*.77)));\n    cam.follow=follow;\n    \/\/ Leave North America in twilight, cross the terminator over the\n    \/\/ Atlantic, then rise into clean daylight on the European leg.\n    float elevationOfSun=mix(6.,49.,smoothstep(.26,.54,in.progress))+54.*smoothstep(.64,1.16,in.progress);\n    \/\/ The same disk stays just above the curved limb as the camera tips.\n    float sunX=mix(117.75,94.+212.*sin(orbit+1.08),follow);\n    float dx=sunX-cam.origin.x;\n    float edge=cam.origin.y-sqrt(max(0.,r*r-dx*dx));\n    cam.sun=float2(sunX,edge-mix(12.5,elevationOfSun-8.*cos(seconds*.26),follow));\n    return cam;\n}\n\n\/\/ The broad coverage map is shared by the clouds and their shadows.\n\/\/ A single slowly evolving flow curls around the North Atlantic low.\nfloat weather(float2 ll,float seconds) {\n    float2 q=ll*float2(.105,.14);\n    q.x-=seconds*.009;\n    float2 d=q-float2(-4.6,5.5);\n    float angle=(3.75+.38*sin(.23*seconds))*exp(-.48*dot(d,d));\n    q+=rotate2(d,float2(cos(angle),sin(angle)))-d;\n    q.y+=.47*sin(q.x*1.25+q.y*.5)+.24*sin(q.x*2.+q.y*1.3);\n    q+=.69*float2(fbm(q+seconds*.006),fbm(q+73.-seconds*.008));\n    return fbm(q*float2(1.4,2.6))*.73+fbm(q*.65)*.27;\n}\nfloat2 coordinates(float3 n,float2 center) {\n    float2 look=center*.017453293;\n    float3 world=float3(n.x,n.y*cos(look.y)+n.z*sin(look.y),\n                           -n.y*sin(look.y)+n.z*cos(look.y));\n    float lon=atan2(world.x,world.z)+look.x;\n    return 57.29578*float2(atan2(sin(lon),cos(lon)),asin(clamp(world.y,-1.,1.)));\n}\nfloat3 spherical(float2 p,float r) {\n    return float3(p.x,p.y,sqrt(max(0.,r*r-dot(p,p))))\/r;\n}\nfloat3 surface(float3 map,float2 ll,float daylight,float seconds,float detailView) {\n    float day=smoothstep(-.21,.47,daylight);\n    float2 q=ll*float2(.8,1.);\n    float detail=fbm(q*1.53), terrain=fbm(q*.23);\n    float land=smoothstep(.15,.85,map.r);\n    float ice=smoothstep(64.,77.,abs(ll.y)+10.*(terrain-.48)+\n                         12.*float(ll.x > -65. && ll.x < -20. && ll.y>58.));\n    float arid=smoothstep(7.,0.,abs(ll.y-24.)-6.+(terrain-.5)*17.)*\n               smoothstep(-32.,-10.,ll.x);\n    float3 rock=mix(float3(.155,.286,.228),float3(.48,.41,.28),terrain);\n    rock=mix(rock,float3(.84,.66,.44),arid);\n    rock*=.48+detail*.94+.32*terrain;\n    rock=mix(rock,float3(.84,.92,1.),ice);\n    float3 sea=mix(float3(.021,.142,.34),float3(.018,.326,.59),terrain*detail*1.25);\n    sea+=float3(.02,.316,.255)*map.b;\n    float3 ground=mix(sea,rock,land);\n    float3 dusk=float3(.93,.52,.29)*exp(-abs(daylight)*7.);\n    float3 lit=mix(float3(.07,.134,.28),float3(1.17,1.1,1.),day)+dusk;\n    \/\/ Cloud shadows fall onto the land, with a slightly longer offset at dusk.\n    float shadow=weather(ll+float2(.58,.21),seconds);\n    float shade=smoothstep(.445,.677,shadow);\n    ground=ground*lit*(1.-.54*shade)+float3(.009,.024,.068);\n    float density=pow(map.g,.59)+.064*smoothstep(.31,.67,terrain);\n    float lights=pow(noiseAt(q*5.),6.)*7.+pow(detail,8.)*6.;\n    \/\/ Resolve pools of city light into smaller clusters in pursuit.\n    float blocks=noiseAt(q*24.);\n    float settlement=mix(1.,.26+1.49*blocks*blocks,detailView);\n    ground+=float3(1.,.578,.204)*((lights+.19)*density*land+map.g*map.g*.85)*(1.-day)*settlement;\n    return ground;\n}\n\n\/\/ Interpolate adjacent slices of a 3D lattice with one vector hash.\nfloat vaporNoise(float3 p) {\n    float3 cell=floor(p), w=fract(p);\n    w=w*w*(3.-2.*w);\n    uint3 c=as_type<uint3>(int3(cell));\n    uint seed=c.x+157u*c.y+113u*c.z;\n    uint4 lower=seed+uint4(0,1,157,158);\n    uint4 upper=lower+113u;\n    lower=(lower^(lower>>16u))*0x7feb352du;\n    upper=(upper^(upper>>16u))*0x7feb352du;\n    lower=(lower^(lower>>15u))*0x846ca68bu;\n    upper=(upper^(upper>>15u))*0x846ca68bu;\n    float4 v=mix(float4(lower),float4(upper),w.z)*2.3283064e-10;\n    return mix(mix(v.x,v.y,w.x),mix(v.z,v.w,w.x),w.y);\n}\nfloat mass(float3 p) {\n    return .62*vaporNoise(p)+.27*vaporNoise(p*2.07+11.)+.11*vaporNoise(p*4.17-13.);\n}\n\/\/ Rotate the eye ray into Earth-fixed coordinates. Every sample along\n\/\/ the ray moves with this same sphere, including during a camera orbit.\nfloat3 earthFixed(float3 v,float2 look) {\n    v.y=-v.y;\n    v.yz=rotate2(v.yz,float2(cos(look.y),-sin(look.y)));\n    v.xz=rotate2(v.xz,float2(cos(look.x),-sin(look.x)));\n    return v;\n}\n\n\/\/ Integrate a single spherical weather layer from the top down. The\n\/\/ large shapes seen in orbit control coverage in the close-up too.\nfloat4 cloudBank(float2 pixel,float radius,float deck,Camera cam,float2 center,float field,\n                 float sunX,float daylight,float seconds) {\n    float r2=dot(pixel,pixel);\n    float outer=radius+deck, inner=radius+deck*.36;\n    float top=sqrt(max(0.,outer*outer-r2));\n    float bottom=sqrt(max(0.,inner*inner-r2));\n    float2 look=center*.017453293;\n    float3 here=earthFixed(fromEye(float3(pixel,top),cam),look);\n    float3 stepRay=earthFixed(fromEye(float3(0,0,bottom-top),cam),look);\n    float3 light=normalize(earthFixed(fromEye(float3(sunX\/340.,-.47,-.72),cam),look));\n    \/\/ Hold the sampling pattern fixed in height. Screen-space jitter\n    \/\/ would crawl across the aircraft's path.\n    float3 q0=here*(48.\/radius)+float3(-.009,.003,.005)*seconds;\n    float3 travel=stepRay*(48.\/radius);\n    float3 sum=float3(0.);\n    float visibility=1.;\n    float detail=smoothstep(.16,.49,top\/radius);\n    float coverage=clamp((field-.48)*.58,-.115,.14);\n    float3 key=mix(float3(1.05,.586,.326),float3(1.04,.954,.89),daylight);\n    for(int i=0;i<12;i++) {\n        float f=(float(i)+.5)\/12.;\n        float3 q=q0+travel*f;\n        float cut=.475-coverage+.64*(f-.55)*(f-.55);\n        float core=mass(q)-cut;\n        if(core<-.079) continue;\n        float billow=vaporNoise(q*6.1+3.)-.5;\n        float fine=vaporNoise(q*10.7)-.5;\n        float density=core+(.054*billow+.02*fine)*detail;\n        if(density<=0.) continue;\n        float shadow=mass(q+light*.29)-cut-.035;\n        float edge=saturate(.51+2.85*(density-shadow)+.31*billow);\n        float scatter=exp(-7.*max(0.,shadow));\n        float3 ambient=mix(float3(.084,.148,.258),float3(.332,.426,.578),1.-f);\n        float3 lit=ambient+key*(.096+.725*edge)*(.30+.70*scatter);\n        \/\/ Warm light scattered through the thin crest of the cloud.\n        lit+=key*(.16*scatter*edge*smoothstep(.42,.07,f));\n        lit+=(.092*billow+.046*fine)*detail;\n        float opacity=1.-exp(-density*4.3);\n        sum+=visibility*opacity*lit;\n        visibility*=1.-opacity;\n        if(visibility<.012) break;\n    }\n    return float4(sum,1.-visibility);\n}\nfloat3 globe(Frame frame,float2 p,Inputs in,Camera cam,float seconds) {\n    float radius=in.radius;\n    float2 pixel=p-cam.origin;\n    float r=length(pixel), height=r-radius;\n    float sky=smoothstep(.11,.86,in.closeup);\n    float2 dawn=float2(.623,-.782);\n    float rim=pow(saturate(dot(pixel\/max(1.,r),dawn)),9.);\n    float2 sun=cam.sun;\n    float sunX=sun.x;\n    float sunlight=exp(-abs(p.x-sunX)*.007);\n    float warmth=smoothstep(.09,.81,in.progress);\n    float3 gold=float3(1.,.48,.185);\n    float3 horizon=mix(float3(.18,.44,.82),float3(1.,.57,.29),.27+sunlight*.69);\n    float night=1.-smoothstep(.21,.51,in.progress);\n    float noon=smoothstep(.64,1.14,in.progress);\n    horizon=mix(horizon,float3(.334,.622,.876)+float3(.426,.198,.065)*sunlight,noon);\n    \/\/ Pinching scales Earth, but the chase camera holds the jet at a\n    \/\/ fixed altitude. Keep the entire cloud volume below it in Follow.\n    float orbitalDeck=radius*.014;\n    float deck=mix(orbitalDeck,min(orbitalDeck,cam.altitude*.68),smoothstep(.15,.6,in.closeup));\n    float3 color=float3(0.);\n    if(height>0.) {\n        if(sky<1.) {\n            color=cosmos(p+float2(-60.,38.)-in.center-cam.spin*36.+float2(36,0),seconds);\n            color+=float3(.07,.32,.88)*exp(-height*.153)*(.58+rim);\n            color+=float3(.07,.19,.48)*exp(-height*.041)*(.38+rim);\n        }\n        if(sky>0.) {\n            float h=max(0.,height-deck);\n            float3 strato=mix(float3(.021,.076,.192),float3(.081,.34,.69),exp(-h*.011));\n            strato=mix(strato,horizon,exp(-h*.029));\n            \/\/ Distant stars emerge above the blue hour gradient.\n            if(night>0. && h>60.) strato+=starField(p+cam.spin*36.,16.,.78,seconds)*night*smoothstep(60.,245.,h);\n            color=mix(color,strato,sky);\n        }\n    } else {\n        float3 n=fromEye(spherical(pixel,radius),cam)*float3(1,-1,1);\n        float2 ll=coordinates(n,in.center);\n        float3 light=projectAirport(float2(49.,12.),in.center)*float3(1.,-1.,1.);\n        float daylight=dot(n,light);\n        float day=smoothstep(-.21,.47,daylight);\n        float3 map=sampleTexture(frame,in.geography,ll\/float2(360.,-180.)+.5).rgb;\n        color=surface(map,ll,daylight,seconds,sky);\n        \/\/ At altitude the ground is seen through the full air column.\n        color=mix(color,float3(.105,.207,.358),sky*(.31-.13*day));\n        float spec=pow(saturate(dot(n,normalize(light+float3(0,0,1)))),145.);\n        color+=float3(1.,.81,.54)*spec*.42*(1.-map.r);\n        \/\/ Sun glitter reflected off broken water under the aircraft.\n        float glint=pow(sunlight,3.)*exp(height*.008)*sky*(1.-map.r);\n        color+=float3(1.23,.81,.47)*glint*(.55+.5*noiseAt(ll*float2(4.,12.)));\n        float limb=pow(1.-sqrt(saturate(1.-r*r\/(radius*radius))),2.);\n        color+=float3(.065,.241,.54)*(.12+limb)*(day+.19)*(1.-sky);\n        color+=float3(.12,.51,1.)*(.17+rim)*exp(height*.10)*(1.-sky);\n    }\n    float cloudR=radius+deck;\n    if(r<cloudR) {\n        float3 n=fromEye(spherical(pixel,cloudR),cam)*float3(1,-1,1);\n        float2 ll=coordinates(n,in.center);\n        float daylight=dot(n,projectAirport(float2(49.,12.),in.center)*float3(1.,-1.,1.));\n        float day=smoothstep(-.21,.47,daylight);\n        float field=weather(ll,seconds);\n        float polar=smoothstep(89.,74.,abs(ll.y));\n        float3 dusk=float3(.96,.46,.21)*exp(-abs(daylight)*6.);\n        float depth=cloudR-r;\n        float close=smoothstep(.17,.84,in.closeup)*smoothstep(16.,84.,depth);\n        float4 clouds=float4(0.);\n        if(close<1.) {\n            float edge=weather(ll+float2(.26,.12),seconds);\n            float veil=smoothstep(.428,.725,field)*.97;\n            float3 vapor=mix(float3(.068,.136,.268),float3(.98,.99,1.),day)+dusk*.7;\n            vapor*=.83+clamp((field-edge)*3.4,-.39,.28)+.19*veil;\n            clouds=float4(vapor*veil,veil);\n        }\n        if(close>0.) {\n            float4 bank=cloudBank(pixel,radius,deck,cam,in.center,field,sunX,warmth,seconds);\n            clouds=mix(clouds,bank,close);\n        }\n        clouds*=polar*smoothstep(0.,min(deck,4.),depth);\n        color=color*(1.-clouds.a)+clouds.rgb;\n    }\n    color+=float3(.29,.69,1.)*exp(-abs(height)*.71)*(.68+rim)*(1.-sky);\n    \/\/ Optical depth is highest at the tangent. Carry the same haze\n    \/\/ across the ground and the edge of the cloud volume.\n    float below=max(0.,-height);\n    float fog=sky*exp(-below*below*.012\/(below+24.)-max(0.,height-deck)*.035);\n    float3 haze=horizon+float3(.26,.14,.06)*sunlight*(1.-noon);\n    color=mix(color,haze,fog);\n    color*=mix(float3(1.),float3(.158,.246,.473),sky*night);\n    color+=float3(1.,.283,.061)*sky*night*exp(-abs(height-deck-1.)*.043)*(.24+sunlight*.72);\n    float orbital=smoothstep(302.,179.,radius*pow(179.\/1840.,in.closeup));\n    float exposure=mix(max(orbital,.64*smoothstep(0.,.32,in.closeup)),\n                       (.66+.34*warmth)*(1.-.977*night),sky);\n    color+=sky*sunlight*exp(-abs(height-deck-11.)*.023)*gold*(.19-.14*noon);\n    float spark=length(p-sun);\n    float rays=noiseAt(float2(atan2(p.y-sun.y,p.x-sun.x)*42.,seconds*.12));\n    color+=exposure*(gold*(1.08*exp(-spark*.038)+.28*exp(-spark*.011))+\n        float3(1.,.84,.55)*((2.3+rays)*exp(-spark*.134)+\n        .54*exp(-abs(p.y-sun.y)*1.67-spark*.024)+\n        1.45*smoothstep(7.,5.5,spark)));\n    return color;\n}\n\/\/ Rotate a unit vector to screen space. Positive z faces the camera.\nfloat3 projectAirport(float2 ll,float2 look) {\n    float2 a=(ll-float2(look.x,0.))*.017453293;\n    float b=look.y*.017453293;\n    float z=cos(a.x)*cos(a.y);\n    return float3(sin(a.x)*cos(a.y),sin(b)*z-cos(b)*sin(a.y),cos(b)*z+sin(b)*sin(a.y));\n}\nfloat3 path(float3 a,float3 b,float theta,float t,float lift) {\n    float3 offset=float3(0.,-lift*sin(t*3.14159265),0.);\n    return offset+(a*sin((1.-t)*theta)+b*sin(t*theta))\/sin(theta);\n}\nfloat3 leg(float3 color,float2 p,float3 a,float3 b,float fraction,float radius,int count,float lift) {\n    float theta=acos(clamp(dot(a,b),-1.,1.));\n    float3 last=a;\n    float d=1e5, along=0.;\n    for(int j=1;j<=count;j++) {\n        float3 next=path(a,b,theta,float(j)\/float(count),lift);\n        float2 edge=(next.xy-last.xy)*radius;\n        float2 q=p-last.xy*radius;\n        float u=saturate(dot(q,edge)\/max(.0001,dot(edge,edge)));\n        float2 v=q-u*edge;\n        float dist=dot(v,v);\n        if(dist<d && mix(last.z,next.z,u)>0.) {\n            along=(float(j-1)+u)\/float(count);\n            d=dist;\n        }\n        last=next;\n    }\n    d=sqrt(d);\n    float remaining=step(fraction,along);\n    float dash=1.-smoothstep(.28,.36,abs(fract(along*theta*radius*.119)-.5));\n    float ink=mix(1.,dash,remaining);\n    float3 line=mix(float3(1.,.715,.222),float3(.97,.99,1.),remaining);\n    color*=1.-.75*exp(-d*d*.17);\n    color+=float3(1.,.46,.04)*.66*exp(-d*.27)*(1.-remaining);\n    return mix(color,line,ink*smoothstep(1.65,.55,d+remaining*.27));\n}\nfloat3 pin(float3 col,float2 p,float3 airport,float radius,float arrived,float seconds) {\n    if(airport.z<=0.) return col;\n    float d=length(p-airport.xy*radius);\n    float3 ink=mix(float3(.92,.986,1.),float3(1.,.715,.222),arrived);\n    float t=fract(.49*seconds);\n    col+=ink*.36*exp(-d*.117);\n    col=mix(col,ink,.51*(1.-t)*smoothstep(1.,.15,abs(d-6.-t*12.)));\n    col=mix(col,float3(.016,.038,.095),smoothstep(7.,5.6,d));\n    return mix(col,ink,smoothstep(5.6,4.6,d)*smoothstep(2.,3.,d));\n}\n\n\/\/ Distance to a twin-engine jet in nose \/ span \/ up coordinates. Each\n\/\/ part also returns its material, used for paint, windows and metal.\nfloat2 airframe(float3 p) {\n    float s=abs(p.y);\n    float taper=1.-.77*smoothstep(.38,1.05,-p.x);\n    float3 body=float3(p.x-clamp(p.x,-.956,.746),p.y,p.z+.063*(taper-1.));\n    float2 hit=float2((length(body*float3(.44,1.,1.))-.107*taper),1.);\n    float span=saturate(s\/1.015);\n    \/\/ Taper the airfoil from the root through the raked, upward-flexing tip.\n    float chord=.194-.145*span;\n    float along=p.x+.512*s-.071+.072*span*span*span;\n    float camber=.029*span+.093*span*span*span;\n    float section=along\/chord;\n    float thickness=(.026-.018*span)*(.93+.28*section-.57*section*section);\n    float top=p.z+.039-camber-.009*section;\n    float wing=max(max(abs(along)-chord,s-1.015),abs(top)-max(.003,thickness));\n    if(wing<hit.x) hit=float2(wing,2.);\n    float tailX=p.x+.76+.45*s;\n    float tail=max(max(abs(tailX)-(.102-.216*s),s-.357),abs(p.z-.049-.061*s)-.010);\n    if(tail<hit.x) hit=float2(tail,3.);\n    float fin=max(max(abs(p.x+.741+.667*p.z)-(.155-.373*p.z),p.z-.32),max(abs(p.y)-.015,-p.z));\n    if(fin<hit.x) hit=float2(fin,4.);\n    float lift=p.z-.079;\n    float tip=max(max(abs(p.x+.52+.53*lift)-(.049-.24*lift),abs(s-1.008-.36*lift)-.006),abs(lift-.056)-.058);\n    if(tip<hit.x) hit=float2(tip,6.);\n    \/\/ Nacelles, swept pylons, dark fan disks and the tapered exhaust.\n    float duct=length(float2(s-.36,p.z+.122));\n    float engine=max(duct-.081+.012*smoothstep(.045,-.058,p.x),abs(p.x-.087)-.146);\n    engine=max(engine,.063-duct);\n    float fan=max(duct-.063,abs(p.x-.067)-.113);\n    float cone=max(duct-.034-.212*(p.x+.059),abs(p.x+.083)-.054);\n    float pylon=max(max(abs(s-.36)-.013,abs(p.z+.058)-.045),abs(p.x-.024+1.6*p.z)-.112);\n    if(pylon<hit.x) hit=float2(pylon,2.);\n    if(engine<hit.x) hit=float2(engine,5.);\n    if(fan<hit.x) hit=float2(fan,7.);\n    if(cone<hit.x) hit=float2(cone,8.);\n    return hit;\n}\n\/\/ One perspective ray in the aircraft's local axes.\nfloat3 paintJet(float3 bg,float2 uv,float3 nose,float3 wing,float3 up,\n                float3 light,float follow,float night,float beacon) {\n    float3 center=float3(dot(uv,nose.xy),dot(uv,wing.xy),dot(uv,up.xy));\n    float3 ray=normalize(-float3(nose.z,wing.z,up.z)+center*follow*.25);\n    float3 start=center-1.47*ray;\n    float t=0.;\n    float2 h;\n    float3 q;\n    for(int stepIndex=0;stepIndex<68;stepIndex++) {\n        q=start+t*ray;\n        h=airframe(q);\n        if(h.x<.0016 || t>2.94) break;\n        t+=h.x*.84;\n    }\n    if(h.x>.0016) return bg;\n    float2 e=float2(.0035,0.);\n    float3 normal=normalize(float3(airframe(q+e.xyy).x-airframe(q-e.xyy).x,\n                                   airframe(q+e.yxy).x-airframe(q-e.yxy).x,\n                                   airframe(q+e.yyx).x-airframe(q-e.yyx).x));\n    float3 paint=float3(1.,.988,.95);\n    float cabin=0.;\n    float3 navy=float3(.025,.083,.17), orange=float3(1.,.505,.045);\n    if(h.y==2.) {\n        float chord=q.x+.512*abs(q.y)-.071+.072*pow(abs(q.y)\/1.015,3.);\n        float span=abs(q.y);\n        float edge=chord\/(.194-.145*min(1.,span));\n        paint=mix(float3(.56,.61,.72),float3(.93,.967,.978),smoothstep(-1.,.82,edge));\n        \/\/ Leading-edge slats, spoiler panels and flap track seams.\n        if(edge<-.28) paint*=.84+.14*smoothstep(.0,.07,fract(span*7.));\n        paint*=.9+.1*smoothstep(.0,.06,fract(span*11.));\n        paint*=1.-.31*smoothstep(.037,.0,abs(edge-.71));\n        if(abs(edge+.28)<.023 || edge>.92) paint*=.62;\n        if(span>.925) paint=orange;\n    }\n    if(h.y==3.) paint=float3(.69,.73,.82)*(q.x+.45*abs(q.y)<-.79 ? .72:1.);\n    if(h.y==4. || h.y==6.) {\n        paint=orange;\n        if(h.y==4. && q.x+.95*q.z<-.724) paint=navy;\n        if(h.y==4. && abs(q.x+.95*q.z+.68)<.015) paint=float3(1.);\n    }\n    if(h.y==1.) {\n        float stripe=q.z-.18*max(-q.x-.39,0.);\n        if(stripe<-.038) paint=navy;\n        if(abs(stripe+.031)<.007 || q.x<-.64-.65*q.z) paint=orange;\n        if(q.x>-.54 && q.x<.69) {\n            float row=fract(q.x*30.);\n            float pane=length(float2((row-.5)*.036,q.z-.024));\n            float door=min(abs(q.x-.623),min(abs(q.x+.46),abs(q.x-.142)));\n            if(door>.027) {\n                cabin=smoothstep(.0115,.005,pane);\n                paint=mix(paint,navy,cabin);\n            }\n            else if(abs(max(door-.019,abs(q.z-.012)-.044))<.0022) paint*=.67;\n        }\n        \/\/ Faceted, swept cockpit glass with a narrow windscreen spar.\n        float glass=q.x+.45*abs(q.y);\n        if(abs(q.z-.029)<.021 && q.x>.805 && glass<.958 && abs(glass-.914)>.004)\n            paint=float3(.041,.123,.197)+.22*smoothstep(.008,.05,q.z);\n        if(q.x<-.95) paint*=.59;\n    }\n    if(h.y==5.) paint=q.x>.20 ? float3(.83,.9,.95):navy;\n    if(h.y==7.) {\n        float2 fan=float2(abs(q.y)-.36,q.z+.122);\n        float rings=length(fan);\n        paint=float3(.019,.042,.073)+.076*smoothstep(.015,.05,rings);\n        if(rings<.018) paint=float3(.26,.30,.36);\n    }\n    if(h.y==8.) paint=float3(.20,.245,.325);\n    \/\/ Enamel reflects the blue sky above and warm clouds below. Carry\n    \/\/ the same sun direction into the local frame as the camera turns.\n    float3 reflection=reflect(ray,normal);\n    float upper=smoothstep(-.75,.85,normal.z);\n    float diffuse=saturate(dot(normal,light));\n    float rim=pow(1.-saturate(dot(normal,-ray)),3.);\n    float lobe=saturate(dot(light,reflection));\n    float3 sun=mix(float3(1.,.782,.545),float3(1.,.408,.115),night);\n    float3 fill=mix(float3(.323,.364,.456),float3(.635,.725,.812),upper);\n    float3 lit=paint*(fill*(1.-night*.57)+sun*diffuse*.42);\n    float3 sky=mix(float3(.89,.621,.441),float3(.259,.51,.96),smoothstep(-.42,.21,reflection.z));\n    lit+=sky*(.036+.36*rim)*(1.-.68*night);\n    lit+=sun*(.41*pow(lobe,14.)+1.12*pow(lobe,98.));\n    if(h.y==1.) {\n        \/\/ A fine clear-coat stripe and the reflected cloud horizon.\n        float band=smoothstep(.17,.0,abs(reflection.z-.045));\n        lit+=sun*band*.084+sun*.15*pow(saturate(normal.z),84.)+float3(.089,.112,.16)*smoothstep(.056,.101,q.z)*(1.-night);\n        lit+=float3(1.2,.775,.362)*cabin*night;\n        float lamp=length(q-float3(.115,0.,.108));\n        lit+=float3(1.65,.046,.011)*beacon*(exp(-lamp*23.)+smoothstep(.016,.004,lamp));\n    }\n    if(h.y==2. || h.y==3.) {\n        lit*=.52+.48*smoothstep(.078,.26,abs(q.y));\n        lit+=sun*.31*smoothstep(.7,1.,abs(q.y));\n    }\n    if(h.y==5. && q.x>.2) lit+=sky*.24;\n    \/\/ Roll off highlights without clipping the sunward side to white.\n    float3 highlights=max(lit-.77,0.);\n    lit=min(lit,.77)+.25*highlights\/(highlights+.25);\n    \/\/ Keep the small aircraft legible against the ocean at globe scale.\n    return mix(paint*(.64+.49*upper),lit,follow);\n}\n\n\/\/ Conservative distance to a projected part's centerline. Reject empty\n\/\/ space before tracing any subpixel samples.\nfloat segment(float2 p,float3 a,float3 b,float lens) {\n    float2 v=a.xy\/(1.-lens*a.z);\n    float2 d=b.xy\/(1.-lens*b.z)-v;\n    return length(p-v-d*saturate(dot(p-v,d)\/max(dot(d,d),.00001)));\n}\nfloat3 aircraft(float3 bg,float2 uv,float3 nose,float3 wing,float3 up,\n                float seconds,float follow,float night,float2 sun,float pixel,float density) {\n    float lens=follow*.25;\n    float2 wakeDir=nose.xy\/max(.001,length(nose.xy));\n    float2 across=float2(-wakeDir.y,wakeDir.x);\n    for(int j=-1;j<=1;j+=2) {\n        float side=float(j);\n        float3 trail=-.128*nose+side*.36*wing-.122*up;\n        float2 v=uv-trail.xy\/(1.-lens*trail.z);\n        float aft=-dot(v,wakeDir)\/max(.36,length(nose.xy));\n        if(aft>0. && follow>0.) {\n            float seed=side*33.+aft*2.2-seconds*1.95;\n            float eddy=noiseAt(float2(seed,seconds*.42))-.5;\n            float d=dot(v,across)+aft*(side*.026+.07*eddy);\n            float w=.014+aft*.054;\n            float turb=noiseAt(float2(seed*4.,d*47.));\n            float plume=exp(-d*d\/(w*w))*smoothstep(.22,.91,aft)*exp(-aft*.53)*follow;\n            bg=mix(bg,float3(.87,.91,1.),plume*(.54+.32*turb));\n        }\n        float3 winglet=-.58*nose+1.048*side*wing+.19*up;\n        float2 tip=winglet.xy\/(1.-lens*winglet.z);\n        float cycle=seconds*5.45;\n        float blink=pow(max(0.,max(cos(cycle),cos(cycle-.64))),104.);\n        float3 nav=side<0. ? float3(1.,.05,.018):float3(.025,1.,.48);\n        float r=distance(uv,tip);\n        bg+=(nav*1.4+blink*2.1)*exp(-r*54.)+blink*.29*exp(-r*13.);\n    }\n    if(max(abs(uv.x),abs(uv.y))>1.65) return bg;\n    float3 tail=-.79*nose+.06*up;\n    float bound=min(segment(uv,-nose,nose,lens)-.19,\n                    segment(uv,tail,-.96*nose+.32*up,lens)-.24);\n    for(int side=-1;side<=1;side+=2) {\n        float3 span=float(side)*wing;\n        bound=min(bound,segment(uv,.06*nose-.04*up,-.54*nose+1.03*span+.12*up,lens)-.33);\n        bound=min(bound,segment(uv,tail,tail+.36*span-.13*nose,lens)-.18);\n        bound=min(bound,segment(uv,.22*nose+.36*span-.12*up,.36*span-.12*up-.12*nose,lens)-.16);\n    }\n    if(bound>pixel) return bg;\n    float beacon=pow(saturate(cos(seconds*5.45-3.)),46.);\n    float3 key=normalize(float3(sun.x*.003,-.53,-.85));\n    float3 light=float3(dot(nose,key),dot(wing,key),dot(up,key));\n    \/\/ Rotated sample grid, halved at 3×. Only the airframe needs extra rays.\n    float3 sum=0.;\n    int samples=density>=2.5 ? 2:4;\n    float2 offset=(samples==2 ? float2(.25,.25):float2(.125,.375))*pixel;\n    for(int i=0;i<samples;i++) {\n        sum+=paintJet(bg,uv+offset,nose,wing,up,light,follow,night,beacon);\n        offset=samples==2 ? -offset:float2(-offset.y,offset.x);\n    }\n    return sum\/float(samples);\n}\n\nfloat3 flight(float3 color,float2 p,float density,Inputs in,Camera cam,float seconds,float3 a,float3 b,float3 c) {\n    float r=in.radius;\n    float t=in.progress;\n    float lift=.154*(1.-in.closeup)*min(1.,179.\/r)*smoothstep(.0,.5,min(a.z,b.z));\n    float mapFade=1.-smoothstep(.1,.38,in.closeup);\n    if(mapFade>0.) {\n        float3 map=color;\n        float2 screen=p-cam.origin;\n        float3 A=toEye(a,cam), B=toEye(b,cam), C=toEye(c,cam);\n\n        map=leg(map,screen,A,B,t,r,24,lift);\n        map=leg(map,screen,B,C,t-1.,r,6,0.);\n        map=pin(map,screen,A,r,1.,seconds);\n        map=pin(map,screen,B,r,step(1.,t),seconds);\n        map=pin(map,screen,C,r,step(2.,t),seconds);\n        color=mix(color,map,mapFade);\n    }\n    if(t<=0. || t==1. || t>=2.) return color;\n    if(t>=1.) { a=b; b=c; t-=1.; lift=0.; }\n    float theta=acos(clamp(dot(a,b),-1.,1.));\n    float3 here=path(a,b,theta,t,0.);\n    float3 jet=toEye(here,cam);\n    jet.y-=lift*sin(t*3.14159265);\n    if(jet.z<.015) return color;\n    float3 heading=normalize(b*cos(t*theta)-a*cos((1.-t)*theta)-float3(0.,lift*3.141593*cos(t*3.141593)*sin(theta)\/theta,0.));\n    float3 nose=normalize(mix(normalize(float3(heading.xy,.0)),heading,cam.follow));\n    float3 up=normalize(mix(float3(0,0,1),here,cam.follow));\n    float3 wing=normalize(cross(up,nose));\n    up=cross(nose,wing);\n    float bank=.115*sin(seconds*.72)+.12*sin(6.28*t)+.08*sin(in.orbit.x);\n    float3 span=wing*cos(bank)+up*sin(bank);\n    up=up*cos(bank)-wing*sin(bank);\n    float scale=mix(24.,133.,in.closeup)*(.56+.44*smoothstep(.0,.10,min(t,1.-t)));\n    scale*=smoothstep(.0,.029,min(t,1.-t));\n    if(scale<.25) return color;\n    float2 uv=(p-cam.origin-(r+cam.altitude)*jet.xy)\/scale;\n    color*=1.-mix(.71,.17,cam.follow)*exp(-dot(uv,uv)*1.65);\n    return aircraft(color,uv,toEye(nose,cam),toEye(span,cam),toEye(up,cam),seconds,cam.follow,1.-smoothstep(.24,.48,in.progress),\n                    cam.sun,1.\/(density*scale),density);\n}\n\nfloat4 shader(Frame frame, Inputs in) {\n    \/\/ Keep the aircraft centered as the instruments dissolve. All\n    \/\/ geometry and lens effects move through the same optical center.\n    float full=saturate(in.cinema);\n    float2 p=frame.position-float2(201.,357.+80.*full);\n    float3 a=projectAirport(float2(-122.375,37.619),in.center);\n    float3 b=projectAirport(float2(-9.136,38.774),in.center);\n    float3 c=projectAirport(float2(6.109,46.238),in.center);\n    Camera cam=pursuit(in,frame.time,a,b,c);\n    \/\/ Skip the part of the globe concealed by the instruments.\n    float3 night=float3(.012,.026,.069);\n    float cutoff=277.+254.*full;\n    if(p.y>cutoff) return float4(night,1.);\n    float3 col=globe(frame,p,in,cam,frame.time);\n    float flightFade=smoothstep(236.+234.*full,183.+210.*full,abs(p.y));\n    if(flightFade>0.) col=mix(col,flight(col,p,frame.scale,in,cam,frame.time,a,b,c),flightFade);\n    col*=1.-mix(.66,.15,full)*smoothstep(210.,430.,abs(p.y));\n    float fade=mix(smoothstep(121.,227.,abs(p.y)),smoothstep(155.,220.,-p.y),cam.follow*step(p.y,0.));\n    col*=1.-smoothstep(188.,276.,in.radius)*.86*fade*(1.-full);\n    \/\/ Soft lens ghosts on the axis opposite the sun.\n    if(cam.follow>.91) {\n        float2 sun=cam.sun;\n        float d=length(p+sun*.58);\n        float lens=exp(-abs(d-14.)*.74)*.12+smoothstep(17.,11.,d)*.08;\n        lens+=.24*exp(-length(p+sun*.85)*.33)+.14*exp(-length(p+sun*1.03)*.34);\n        col+=float3(.16,.69,1.)*lens*smoothstep(.91,1.,cam.follow)*smoothstep(203.,135.,abs(sun.x))*smoothstep(.24,.48,in.progress);\n    }\n    col+=(rnd(frame.position*3.3)-.5)*.012;\n    return float4(mix(col,night,smoothstep(cutoff-82.,cutoff,p.y)),1.);\n}\n"
+      },
+      {
+        "id" : "8F98C2EE-3CF7-4B8E-9926-68C9A0235FB8",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "4AE76180-BF5F-4FA1-860E-A72D78063AD0",
+        "position" : {
+          "x" : 48,
+          "y" : 984
+        }
+      },
+      {
+        "id" : "EB841EA0-B83D-4A11-B1BB-48E197232132",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "E09672F5-3DCE-4079-906F-D81AD6B55D98",
+        "position" : {
+          "x" : 48,
+          "y" : 48
+        }
+      },
+      {
+        "id" : "6EEA8BCA-93CA-4229-BD35-E177CFFEB950",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "D4779DA9-81C1-4AEE-9E94-26379364D767",
+        "position" : {
+          "x" : 48,
+          "y" : 192
+        }
+      },
+      {
+        "id" : "7AF77138-E02C-436E-970E-DABF8B21A4F2",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "0B7C52F4-C954-44D0-BA65-A3DABD0F091A",
+        "position" : {
+          "x" : 48,
+          "y" : 336
+        }
+      },
+      {
+        "id" : "A7CD91E0-0F00-42D6-BE57-0E72A1914BFB",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "4A563B19-D0CC-4143-8BD3-AA59DE915E93",
+        "position" : {
+          "x" : 48,
+          "y" : 480
+        }
+      },
+      {
+        "id" : "CE8C6D8E-C6D3-40BF-ADBF-1145EF5F04DA",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "A079B9CC-9713-412A-9635-52C3E7A86439",
+        "position" : {
+          "x" : 912,
+          "y" : 540
+        }
+      },
+      {
+        "id" : "0B19A93C-AC5C-4494-A447-7991C5FB3CFE",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "47135D17-97BF-47BC-907D-073E94191686",
+        "position" : {
+          "x" : 48,
+          "y" : 48
+        }
+      },
+      {
+        "id" : "D1359C1B-D8F1-4DD4-9E0F-66D1E16FB734",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "0D12BA52-F2B9-4604-B715-65E08380A4D8",
+        "position" : {
+          "x" : 912,
+          "y" : 768
+        }
+      },
+      {
+        "id" : "84AC0733-82D7-42B0-B3C7-31B7039A9AC7",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "2333DEB4-AB53-4389-B5D4-F657D7F0B241",
+        "position" : {
+          "x" : 48,
+          "y" : 48
+        }
+      },
+      {
+        "id" : "5631644F-05B8-46EF-AD7F-14027D69A6F6",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "7FAA20E9-2E19-45B7-82FA-FF33F0949E50",
+        "position" : {
+          "x" : 912,
+          "y" : 996
+        }
+      },
+      {
+        "id" : "1BCB2106-623C-4F0E-8E57-4AB40FC09DDD",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "04051FAE-408B-4197-B7E2-7B2902812396",
+        "position" : {
+          "x" : 48,
+          "y" : 48
+        }
+      },
+      {
+        "id" : "1B8CABB7-E61B-4616-8A64-1E8BC2CB6F4F",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "90F8D8DB-67A8-4AFB-89D5-DC74D3017AF3",
+        "position" : {
+          "x" : 336,
+          "y" : 48
+        },
+        "published" : [
+          {
+            "id" : "C1379192-DFA7-4C95-946A-2315A53EB0A8",
+            "inner" : {
+              "node" : "F6C48545-476D-4F96-AC2E-E94DB9B3ABCF",
+              "port" : "value"
+            },
+            "isOutput" : true,
+            "name" : "Zoom",
+            "options" : [
+
+            ],
+            "type" : "number"
+          },
+          {
+            "id" : "9A39CA30-E7AE-4202-9C0F-410275E9F303",
+            "inner" : {
+              "node" : "9DC5436B-88AD-4160-8676-CE60E938E85C",
+              "port" : "turnOn"
+            },
+            "isOutput" : false,
+            "name" : "Chase",
+            "options" : [
+
+            ],
+            "type" : "pulse"
+          }
+        ]
+      },
+      {
+        "id" : "23DCCD8A-5DA1-4E0C-8764-630FB3DD12F2",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "2B5ED773-4C74-435C-9E84-68D2E653A8DB",
+        "position" : {
+          "x" : 912,
+          "y" : 396
+        }
+      },
+      {
+        "id" : "7ECBE754-5B13-4479-A743-9B31D8937EF0",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "05CE4B8F-C84F-4202-86C1-9F17FC68B215",
+        "position" : {
+          "x" : 48,
+          "y" : 48
+        }
+      },
+      {
+        "id" : "F51608D0-4618-4D1E-952F-A732CF287380",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "E3EAF1BC-D463-42CF-AE3F-E4CE1BA2681C",
+        "position" : {
+          "x" : 48,
+          "y" : 192
+        }
+      },
+      {
+        "id" : "CD2DB78B-A69F-4864-AA5B-C7970B1DBD96",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "8C9CA9F2-CB67-49FD-94C4-4F2143371A2C",
+        "position" : {
+          "x" : 48,
+          "y" : 396
+        },
+        "script" : "\/\/ Liquid Glass: what is behind the view, mostly blurred away under a light veil, a\n\/\/ little of it still sharp and more vivid than it was, and at the rim a lens that bends\n\/\/ it. Light catches the edge. The views inside are drawn over it.\n\/\/ Its numbers were fitted to iOS 26's own glass in the simulator (Reference\/run.sh).\nstruct Inputs {\n    float radius = 28;\n    float blur = 24;\n    float detail = 0.3;\n    float refraction = 25.0;\n    float rim = 19;\n    float4 tint = float4(1, 1, 1, 0.275);\n    float vibrancy = 2;\n    float shine = 0.03;\n};\n\n\/\/ How far a point is from the edge of the rounded shape: below zero inside it.\nfloat glass_edge(float2 p, float2 mid, float r) {\n    float2 q = abs(p) - mid + r;\n    return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;\n}\n\n\/\/ Light adds up in linear terms, not in the numbers a picture stores.\nfloat3 glass_linear(float3 c) { return pow(max(c, 0.0), float3(2.2)); }\nfloat3 glass_stored(float3 c) { return pow(max(c, 0.0), float3(1.0 \/ 2.2)); }\n\nfloat4 shader(Frame frame, Inputs in) {\n    float2 mid = frame.size * 0.5;\n    float r = min(max(in.radius, 0.0), min(mid.x, mid.y));\n    float2 p = frame.position - mid;\n    float d = glass_edge(p, mid, r);\n    float2 slope = float2(\n        glass_edge(p + float2(1, 0), mid, r) - glass_edge(p - float2(1, 0), mid, r),\n        glass_edge(p + float2(0, 1), mid, r) - glass_edge(p - float2(0, 1), mid, r));\n    float2 outward = normalize(slope + 0.00001);\n\n    \/\/ The rim is a lens: near the edge it shows what is further in.\n    float depth = saturate(-d \/ max(in.rim, 1.0));\n    float bend = (1 - depth) * (1 - depth);\n    float2 seen = frame.position - outward * in.refraction * bend;\n\n    \/\/ Mostly blurred away: samples on a spiral, evenly over a wide disc. Past the edge\n    \/\/ of the screen there is nothing behind, and nothing is what those samples count for.\n    float4 sum = float4(0);\n    for (int i = 0; i < 48; i++) {\n        float turn = 2.39996323 * float(i);\n        float reach = in.blur * sqrt((float(i) + 0.5) \/ 48.0);\n        float4 found = behind(frame, seen + float2(cos(turn), sin(turn)) * reach);\n        sum += float4(glass_linear(found.rgb) * found.a, found.a);\n    }\n    float3 tint = glass_linear(in.tint.rgb);\n    float3 wide = sum.a > 0.001 ? sum.rgb \/ sum.a : tint;\n    \/\/ A little of it stays sharp.\n    float4 near = behind(frame, seen);\n    float3 sharp = near.a > 0.001 ? glass_linear(near.rgb) : wide;\n    float3 color = mix(wide, sharp, saturate(in.detail));\n\n    \/\/ The veil, and then more vivid than that, so color comes through it.\n    color = glass_stored(mix(color, tint, saturate(in.tint.a)));\n    float grey = dot(color, float3(0.2126, 0.7152, 0.0722));\n    color = saturate(mix(float3(grey), color, in.vibrancy));\n\n    \/\/ Light on the rim, brightest toward the top left and the bottom right.\n    float line = smoothstep(1.5, 0.0, abs(d + 0.9));\n    float facing = 0.25 + 0.75 * abs(dot(outward, float2(-0.7071, -0.7071)));\n    color += in.shine * (0.6 * line * facing + 0.07 * bend);\n\n    \/\/ Broad sky reflection above the bevel, with a thin inner shadow below it.\n    float top = saturate(-outward.y);\n    float glint = pow(max(0.0, 1.0 - frame.uv.x), 2.0);\n    color += in.shine * (0.10 + 0.15*glint) * top * exp(-abs(d+2.0)*0.19);\n    color *= 1.0 - in.shine * 0.16 * saturate(outward.y) * exp(-abs(d+4.0)*0.24);\n    float4 inside = content(frame, frame.position);\n    color = mix(color, inside.rgb, inside.a);\n    return float4(color, saturate(0.5 - d));\n}"
+      },
+      {
+        "id" : "A0FECDDE-DB10-488D-806E-66089D5DF4F7",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "CA9F0FC0-465E-47ED-9582-F2D976B4C07E",
+        "position" : {
+          "x" : 336,
+          "y" : 396
+        }
+      },
+      {
+        "id" : "5A2A6C2E-CC21-40FF-88C6-47DBC46DB5AE",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "2843865F-A8B7-401C-A564-B2D3DC14EEFA",
+        "position" : {
+          "x" : 624,
+          "y" : 396
+        }
+      },
+      {
+        "id" : "CF7F5D47-F221-4746-8965-5503EEF7D23A",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "6F8F6DB9-EA5D-4354-AAEC-D5BF1C768EC4",
+        "position" : {
+          "x" : 48,
+          "y" : 240
+        },
+        "published" : [
+          {
+            "id" : "0ED3AB8D-9F3C-4FA8-A5D7-D9618BF86878",
+            "inner" : {
+              "node" : "E6BABFFC-9007-4E1F-8662-423481494350",
+              "port" : "progress"
+            },
+            "isOutput" : true,
+            "name" : "Route",
+            "options" : [
+
+            ],
+            "type" : "number"
+          },
+          {
+            "id" : "AA7B99CA-4A40-4096-A379-A6661278CC12",
+            "inner" : {
+              "node" : "E6BABFFC-9007-4E1F-8662-423481494350",
+              "port" : "chase"
+            },
+            "isOutput" : true,
+            "name" : "Chase",
+            "options" : [
+
+            ],
+            "type" : "pulse"
+          }
+        ]
+      },
+      {
+        "id" : "9A0A5D55-36F9-4F22-A224-7C7D393ECB9A",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "40FEA726-D4B6-469B-942B-6D6E07F6355A",
+        "position" : {
+          "x" : 48,
+          "y" : 600
+        },
+        "script" : "\/\/ Liquid Glass: what is behind the view, mostly blurred away under a light veil, a\n\/\/ little of it still sharp and more vivid than it was, and at the rim a lens that bends\n\/\/ it. Light catches the edge. The views inside are drawn over it.\n\/\/ Its numbers were fitted to iOS 26's own glass in the simulator (Reference\/run.sh).\nstruct Inputs {\n    float radius = 28;\n    float blur = 24;\n    float detail = 0.3;\n    float refraction = 25.0;\n    float rim = 19;\n    float4 tint = float4(1, 1, 1, 0.275);\n    float vibrancy = 2;\n    float shine = 0.03;\n};\n\n\/\/ How far a point is from the edge of the rounded shape: below zero inside it.\nfloat glass_edge(float2 p, float2 mid, float r) {\n    float2 q = abs(p) - mid + r;\n    return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;\n}\n\n\/\/ Light adds up in linear terms, not in the numbers a picture stores.\nfloat3 glass_linear(float3 c) { return pow(max(c, 0.0), float3(2.2)); }\nfloat3 glass_stored(float3 c) { return pow(max(c, 0.0), float3(1.0 \/ 2.2)); }\n\nfloat4 shader(Frame frame, Inputs in) {\n    float2 mid = frame.size * 0.5;\n    float r = min(max(in.radius, 0.0), min(mid.x, mid.y));\n    float2 p = frame.position - mid;\n    float d = glass_edge(p, mid, r);\n    float2 slope = float2(\n        glass_edge(p + float2(1, 0), mid, r) - glass_edge(p - float2(1, 0), mid, r),\n        glass_edge(p + float2(0, 1), mid, r) - glass_edge(p - float2(0, 1), mid, r));\n    float2 outward = normalize(slope + 0.00001);\n\n    \/\/ The rim is a lens: near the edge it shows what is further in.\n    float depth = saturate(-d \/ max(in.rim, 1.0));\n    float bend = (1 - depth) * (1 - depth);\n    float2 seen = frame.position - outward * in.refraction * bend;\n\n    \/\/ Mostly blurred away: samples on a spiral, evenly over a wide disc. Past the edge\n    \/\/ of the screen there is nothing behind, and nothing is what those samples count for.\n    float4 sum = float4(0);\n    for (int i = 0; i < 48; i++) {\n        float turn = 2.39996323 * float(i);\n        float reach = in.blur * sqrt((float(i) + 0.5) \/ 48.0);\n        float4 found = behind(frame, seen + float2(cos(turn), sin(turn)) * reach);\n        sum += float4(glass_linear(found.rgb) * found.a, found.a);\n    }\n    float3 tint = glass_linear(in.tint.rgb);\n    float3 wide = sum.a > 0.001 ? sum.rgb \/ sum.a : tint;\n    \/\/ A little of it stays sharp.\n    float4 near = behind(frame, seen);\n    float3 sharp = near.a > 0.001 ? glass_linear(near.rgb) : wide;\n    float3 color = mix(wide, sharp, saturate(in.detail));\n\n    \/\/ The veil, and then more vivid than that, so color comes through it.\n    color = glass_stored(mix(color, tint, saturate(in.tint.a)));\n    float grey = dot(color, float3(0.2126, 0.7152, 0.0722));\n    color = saturate(mix(float3(grey), color, in.vibrancy));\n\n    \/\/ Light on the rim, brightest toward the top left and the bottom right.\n    float line = smoothstep(1.5, 0.0, abs(d + 0.9));\n    float facing = 0.25 + 0.75 * abs(dot(outward, float2(-0.7071, -0.7071)));\n    color += in.shine * (0.6 * line * facing + 0.07 * bend);\n\n    \/\/ Broad sky reflection above the bevel, with a thin inner shadow below it.\n    float top = saturate(-outward.y);\n    float glint = pow(max(0.0, 1.0 - frame.uv.x), 2.0);\n    color += in.shine * (0.10 + 0.15*glint) * top * exp(-abs(d+2.0)*0.19);\n    color *= 1.0 - in.shine * 0.16 * saturate(outward.y) * exp(-abs(d+4.0)*0.24);\n    float4 inside = content(frame, frame.position);\n    color = mix(color, inside.rgb, inside.a);\n    return float4(color, saturate(0.5 - d));\n}"
+      },
+      {
+        "id" : "CF45309A-6B51-4A87-A783-BC374BC3DFEF",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "1063AD62-62B3-4CB9-BA68-ED5E56880CD8",
+        "position" : {
+          "x" : 336,
+          "y" : 600
+        }
+      },
+      {
+        "id" : "BD9A2523-D924-48C9-AE75-FFB161D920D5",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "6205C7E8-C83E-4538-9A99-89A98BA07402",
+        "position" : {
+          "x" : 624,
+          "y" : 300
+        }
+      },
+      {
+        "id" : "2B4D7A03-8CC7-4E48-B9D7-D330740971B7",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "8DF4D813-D3E3-4BED-88C5-859E2D956E92",
+        "position" : {
+          "x" : 624,
+          "y" : 528
+        }
+      },
+      {
+        "id" : "05E884FD-6FDD-45AE-89BB-1D8C98589812",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "96AAA5B4-0149-47DA-8F73-CB1C2E0A13AC",
+        "position" : {
+          "x" : 48,
+          "y" : 1104
+        }
+      },
+      {
+        "id" : "5B03F690-F824-448D-9EC8-5DDFBE242144",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "F0803CCF-094E-42FA-888D-D853D5002456",
+        "position" : {
+          "x" : 60,
+          "y" : 60
+        }
+      },
+      {
+        "id" : "BDCCD3A6-DFE0-4583-A822-77B469D090FE",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "6D3E5236-0335-4A3F-B95C-DCA04856766F",
+        "position" : {
+          "x" : 624,
+          "y" : 72
+        },
+        "script" : "\/\/ Scrubber in points. The central ring marks the change of aircraft.\nstruct Inputs {\n    float progress = 0;\n};\nfloat4 shader(Frame frame, Inputs in) {\n    float2 p=frame.position-float2(34.,16.);\n    float x=196.*saturate(in.progress)+98.*saturate(in.progress-1.);\n    float3 amber=float3(1.,.741,.286);\n    float3 color=p.x<x ? amber : float3(.32,.39,.50);\n    float a=1.-smoothstep(1.,2.,length(p-float2(clamp(p.x,0.,294.),0.)));\n    for(int i=0;i<3;i++) {\n        float u=i==0?0.:i==1?196.:294.;\n        float d=length(p-float2(u,0.));\n        if(d<5.8) {\n            color=mix(float3(.05,.094,.17),x>=u ? amber : float3(.74,.82,.94),smoothstep(2.,3.,d));\n            a=smoothstep(5.8,4.7,d);\n        }\n    }\n    float d=length(p-float2(x,0.));\n    \/\/ Keep the soft halo inside the 32-point track and tint it\n    \/\/ consistently over both the completed and remaining segments.\n    float halo=exp(-d*d*.009)*smoothstep(16.,10.,d)*.54;\n    color=mix(amber,color,a);\n    a+=halo*(1.-a);\n    if(d<8.) {\n        color=mix(amber,float3(1.),smoothstep(5.3,6.4,d));\n        a=smoothstep(8.,7.,d);\n    }\n    return float4(color,a);\n}\n"
+      },
+      {
+        "id" : "6B415B38-B25F-413F-8B9B-F4C6BC524481",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "075A47B4-3A7B-4479-AAE1-EE06AF669202",
+        "position" : {
+          "x" : 48,
+          "y" : 1344
+        }
+      },
+      {
+        "id" : "5D1FAD39-4CF9-40AC-AFF0-2528F262E745",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "E0C327E9-1251-4FF5-BB7E-50A94C3BCDBA",
+        "position" : {
+          "x" : 336,
+          "y" : 1344
+        }
+      },
+      {
+        "id" : "195215E0-557C-4CAC-B1D6-CFBB2CA674AB",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "0AE239B5-12BC-475D-AC29-00454FE464EE",
+        "position" : {
+          "x" : 48,
+          "y" : 1584
+        }
+      },
+      {
+        "id" : "56F8E78C-88C2-4A1C-91EE-5EBD6387DA24",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "CDB9C7E7-A302-4473-9470-F77E6FA72C15",
+        "position" : {
+          "x" : 336,
+          "y" : 1584
+        }
+      },
+      {
+        "id" : "222C903F-061A-4F9E-971C-5DE73243D555",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "5EBEBC1D-04EC-4D49-B385-2D1043086F2F",
+        "position" : {
+          "x" : 48,
+          "y" : 1824
+        }
+      },
+      {
+        "id" : "BCF4E973-D2A5-458B-AE77-4F0D9AA22A2F",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "024A5949-B506-4B2B-9C2D-B5289E067574",
+        "position" : {
+          "x" : 336,
+          "y" : 1824
+        }
+      },
+      {
+        "id" : "9E8A303E-0FC2-4155-A5E8-6A1C262FFC24",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "716B668A-FE47-40F0-8C43-2258AF17C2E2",
+        "position" : {
+          "x" : 336,
+          "y" : 1104
+        }
+      },
+      {
+        "id" : "6450190F-E173-428E-BCF4-2F79F4FD6211",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "1560EA32-37EB-4ABA-88AD-2E0C809692B8",
+        "position" : {
+          "x" : 48,
+          "y" : 2064
+        }
+      },
+      {
+        "id" : "EBE659E5-FC9B-4E82-B4E8-263D0CEC943D",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "BC57CBFF-EB67-430B-9FA0-2BE9F3673AC8",
+        "position" : {
+          "x" : 336,
+          "y" : 2064
+        }
+      },
+      {
+        "id" : "5F266CD8-89A6-405C-8B51-5617B938A361",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "B91E27F1-5D84-48F3-A45B-49CD24C65300",
+        "position" : {
+          "x" : 624,
+          "y" : 756
+        }
+      },
+      {
+        "id" : "15916197-183E-4C49-B4DB-1DDFEDA184E9",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "B2A9935B-4AC8-45E5-B9EE-B9DC5971A71C",
+        "position" : {
+          "x" : 48,
+          "y" : 2304
+        }
+      },
+      {
+        "id" : "CE7093F6-E9ED-4FBC-95F5-5370607F3C8B",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "73029AA8-CF42-4839-A993-4EA608B3A43B",
+        "position" : {
+          "x" : 624,
+          "y" : 984
+        }
+      },
+      {
+        "id" : "B8FFEB6D-7DBD-482E-BFB4-9D92663FA7B8",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "08349ED3-39A5-4210-89C3-C3239DF9BA88",
+        "position" : {
+          "x" : 336,
+          "y" : 2304
+        }
+      },
+      {
+        "id" : "3163DA16-53A4-47EE-9E76-38AECFCC5CFD",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "58781BAF-B984-412F-B311-B808A526D06C",
+        "position" : {
+          "x" : 624,
+          "y" : 1212
+        }
+      },
+      {
+        "id" : "289EFBEE-72E4-4C84-9ECD-DE3ABA409387",
+        "inputs" : {
+
+        },
+        "kind" : "interaction",
+        "layerID" : "716B668A-FE47-40F0-8C43-2258AF17C2E2",
+        "name" : "Drag timeline",
+        "position" : {
+          "x" : 48,
+          "y" : 240
+        }
+      },
+      {
+        "id" : "54BE3D4F-3846-465A-A56F-ADC0258EDEE2",
+        "inputs" : {
+
+        },
+        "kind" : "tap",
+        "layerID" : "96AAA5B4-0149-47DA-8F73-CB1C2E0A13AC",
+        "name" : "Play or pause",
+        "position" : {
+          "x" : 48,
+          "y" : 96
+        }
+      },
+      {
+        "home" : "6F8F6DB9-EA5D-4354-AAEC-D5BF1C768EC4",
+        "id" : "E6BABFFC-9007-4E1F-8662-423481494350",
+        "inputs" : {
+
+        },
+        "kind" : "javascript",
+        "name" : "Replay clock",
+        "position" : {
+          "x" : 336,
+          "y" : 120
+        },
+        "script" : "\/\/ A 30 second replay. Reserve three seconds for the Lisbon connection.\n\/\/ The two legs have separate scales so the short hop is easy to scrub.\ninputs = { play:pulse(), scrubbing:false, finger:point() };\noutputs = { progress:0, action:\"\", status:\"\", remaining:\"\", altitude:\"\", speed:\"\", distance:\"\", chase:pulse() };\neveryFrame = true;\nlet elapsed=10.4, playing=false, last=0, intro=true;\nfunction evaluate(i,o,seconds) {\n    const clamp=t=>Math.min(1,Math.max(0,t));\n    \/\/ Start in pursuit once per replay. Respect a manual return to the\n    \/\/ globe across pauses and the Lisbon transfer.\n    o.chase=i.play && !playing && (intro || elapsed>=30);\n    if(i.play) {\n        intro=false;\n        if(elapsed>=30) elapsed=0;\n        playing=!playing;\n    }\n    if(i.scrubbing) {\n        playing=false;\n        let x=i.finger.x;\n        elapsed=x<240 ? 20*clamp((x-54)\/196) : x<=260 ? 20 : 23+7*clamp((x-250)\/98);\n        if(x>339) elapsed=30;\n        if(x<63) elapsed=0;\n    } else if(playing) {\n        elapsed=Math.min(30,elapsed+Math.max(0,seconds-last));\n        if(elapsed>=30) playing=false;\n    }\n    last=seconds;\n    const first=elapsed<20, stop=!first && elapsed<23, arrived=elapsed>=30;\n    const f=first ? elapsed\/20 : clamp((elapsed-23)\/7);\n    o.progress=first ? f : 1+f;\n    o.action=arrived ? \"arrow.counterclockwise\" : playing ? \"pause.fill\" : \"play.fill\";\n    const minutes=Math.ceil((1-f)*(first?655:135));\n    const duration=m=>m%60===0 ? m\/60+\"h\" : (m>=60 ? Math.floor(m\/60)+\"h \" : \"\")+m%60+\"m\";\n    o.status=arrived ? \"TP 942   \/   LANDED\" : stop ? \"LIS   \/   CONNECTION\" :\n             (first?\"TP 236\":\"TP 942\")+\"   \/   \"+(f===0?\"AT GATE\":f<.09?\"CLIMBING\":f>.91?\"DESCENDING\":\"IN FLIGHT\");\n    o.remaining=arrived ? \"Arrived in Geneva\" : stop ? duration(Math.ceil((23-elapsed)*40))+\" in Lisbon\" :\n                duration(minutes)+(first?\" to Lisbon\":\" to Geneva\");\n    const cruise=clamp(Math.min(f,1-f)*(first?16:6));\n    const number=n=>String(Math.round(n)).replace(\/(\\d)(?=(\\d{3})+$)\/g,\"$1,\");\n    o.altitude=number(Math.round((first?370:330)*cruise)*100)+\" ft\";\n    o.speed=number((first?865:735)*Math.sqrt(cruise))+\" km\/h\";\n    o.distance=number(first ? 9120*(1-f)+1505 : 1505*(1-f))+\" km\";\n}\n"
+      },
+      {
+        "id" : "AC805906-5735-405C-B323-18F5EDB2012B",
+        "inputs" : {
+
+        },
+        "kind" : "tap",
+        "layerID" : "8C9CA9F2-CB67-49FD-94C4-4F2143371A2C",
+        "name" : "Switch view",
+        "position" : {
+          "x" : 48,
+          "y" : 96
+        }
+      },
+      {
+        "home" : "90F8D8DB-67A8-4AFB-89D5-DC74D3017AF3",
+        "id" : "9DC5436B-88AD-4160-8676-CE60E938E85C",
+        "inputs" : {
+
+        },
+        "kind" : "switch",
+        "name" : "Following",
+        "position" : {
+          "x" : 336,
+          "y" : 96
+        }
+      },
+      {
+        "home" : "90F8D8DB-67A8-4AFB-89D5-DC74D3017AF3",
+        "id" : "F6C48545-476D-4F96-AC2E-E94DB9B3ABCF",
+        "inputs" : {
+          "damping" : {
+            "type" : "number",
+            "value" : 0.84
+          },
+          "response" : {
+            "type" : "number",
+            "value" : 2.32
+          }
+        },
+        "kind" : "spring",
+        "name" : "Dolly",
+        "position" : {
+          "x" : 624,
+          "y" : 96
+        }
+      },
+      {
+        "id" : "88EBC774-7363-411C-AD64-16DF1385A74E",
+        "inputs" : {
+
+        },
+        "kind" : "pan",
+        "layerID" : "9F158F61-D115-48E4-845B-B80C76206B0A",
+        "name" : "Orbit globe",
+        "position" : {
+          "x" : 336,
+          "y" : 456
+        }
+      },
+      {
+        "id" : "EEF07EF2-B458-470D-B229-54C8F2E8D6B3",
+        "inputs" : {
+
+        },
+        "kind" : "pinch",
+        "layerID" : "9F158F61-D115-48E4-845B-B80C76206B0A",
+        "name" : "Zoom globe",
+        "position" : {
+          "x" : 336,
+          "y" : 732
+        }
+      },
+      {
+        "id" : "93EA4DCF-61A2-402D-AB8D-2E64C064438F",
+        "inputs" : {
+
+        },
+        "kind" : "deviceMotion",
+        "name" : "Tilt",
+        "position" : {
+          "x" : 336,
+          "y" : 972
+        }
+      },
+      {
+        "id" : "533B8B0C-9E69-4A83-A257-BE493822025D",
+        "inputs" : {
+
+        },
+        "kind" : "javascript",
+        "name" : "Orbital camera",
+        "position" : {
+          "x" : 624,
+          "y" : 384
+        },
+        "script" : "\/\/ Follow the same spherical arcs as the Metal view. Ease back from a\n\/\/ drag or pinch, keeping airport captions attached to the surface.\ninputs={ progress:0, zoom:0, down:false, drag:point(), pinching:false, scale:1, yaw:0, pitch:0, roll:0, cinema:0 };\noutputs={ center:point(), radius:0, shot:0, orbit:point(), action:\"\", symbol:\"\", instruments:1,\n          west:point(), stop:point(), east:point(), westAlpha:0, stopAlpha:0, eastAlpha:0 };\neveryFrame=true;\nconst rad=Math.PI\/180, clamp=t=>Math.max(0,Math.min(1,t));\nfunction vec(lon,lat) {\n    return [Math.sin(lon*rad)*Math.cos(lat*rad),Math.sin(lat*rad),Math.cos(lon*rad)*Math.cos(lat*rad)];\n}\nconst airports=[vec(-122.375,37.619),vec(-9.136,38.774),vec(6.109,46.238)];\nlet dx=0, dy=0, pinch=1, last=0, tx=0, ty=0;\nlet wasDown=false, wasPinching=false, baseX=0, baseY=0, basePinch=1;\nfunction evaluate(i,o,seconds) {\n    const dt=Math.max(0,seconds-last), decay=Math.exp(-dt*4.3);\n    last=seconds;\n    \/\/ Device Motion is relative to the initial grip. Ignore the first\n    \/\/ half degree and soften larger turns, including the ±180° wrap.\n    const lean=angle=>{\n        const v=Math.sin(angle*rad);\n        return Math.sign(v)*Math.max(0,Math.abs(v)-.009);\n    };\n    const response=1-Math.exp(-dt*11);\n    tx+=(Math.tanh(3.6*lean(i.roll)+1.2*lean(i.yaw))-tx)*response;\n    ty+=(Math.tanh(3.3*lean(i.pitch))-ty)*response;\n    \/\/ A new gesture picks up the remaining offset of the previous one.\n    if(i.down && !wasDown) { baseX=dx; baseY=dy; }\n    if(i.pinching && !wasPinching) basePinch=pinch;\n    dx=i.down ? baseX+i.drag.x : dx*decay;\n    dy=i.down ? baseY+i.drag.y : dy*decay;\n    pinch=i.pinching ? Math.min(3,Math.max(.86,basePinch*i.scale)) : 1+(pinch-1)*decay;\n    wasDown=i.down; wasPinching=i.pinching;\n    const follow=clamp(i.zoom), k=i.progress<1?0:1, t=i.progress-k;\n    \/\/ Return to the airport map at the gates. Both legs have their own\n    \/\/ climb and descent so the layover can never trigger a camera spin.\n    const u=clamp(Math.min(t,1-t)\/(k ? .298 : .137));\n    \/\/ Combine the climb and dolly limits without stacking two easing\n    \/\/ curves. Each can reverse smoothly, including on the first Play.\n    const climb=u*u*(3-2*u);\n    const z=clamp(climb*follow\/Math.max(1e-8,climb+follow-climb*follow));\n    o.shot=z;\n    \/\/ Dissolve the instruments first. Keep the airport labels on the\n    \/\/ globe until they disappear into the unobstructed view.\n    const full=clamp(i.cinema);\n    o.instruments=clamp(1-1.6*full);\n    const a=airports[k], b=airports[k+1];\n    const angle=Math.acos(a.reduce((sum,x,j)=>sum+x*b[j],0));\n    const [x,y,w]=a.map((v,j)=>(v*Math.sin((1-t)*angle)+b[j]*Math.sin(t*angle))\/Math.sin(angle));\n    \/\/ The two European airports are close. Frame both on the approach.\n    const sequence=clamp((i.progress-.77)\/.23);\n    const europe=sequence*sequence*(3-2*sequence);\n    \/\/ Interpolate magnification in stops. Compensate the pan by the\n    \/\/ same factor so the aircraft never races past the focus point.\n    const gate=follow*(1-climb)*europe;\n    const base=179+295*europe+gate*136;\n    const magnification=Math.pow(1840\/base,z);\n    const radius=base*magnification*pinch;\n    const wide=(1-z)*(1-.56*gate)\/magnification;\n    const lon=(-60+58*europe+(tx*2350-dx*72)\/(base*pinch))*wide+Math.atan2(x,w)\/rad*(1-wide);\n    const lat=Math.max(-86,Math.min(86,(38+4*europe+(dy*57+ty*1580)\/(base*pinch))*wide+Math.asin(y)\/rad*(1-wide)));\n    o.center=point(lon,lat);\n    o.radius=radius;\n    \/\/ Solve pitch from the desired screen-space horizon. The jet is\n    \/\/ 34 points above the ground and framed 13 points below center.\n    const ease=z*z*(3-2*z);\n    const horizon=base*pinch*(1-ease)+88*ease;\n    const tilt=Math.asin(clamp((radius-horizon-13*ease)\/(radius+34*ease)));\n    const lookUp=.31*Math.tanh(dy\/105)+ty*.123;\n    o.orbit=point(2.7*Math.tanh(dx\/200)+tx*.84,tilt-lookUp*ease);\n    o.action=follow<.5?\"Follow\":\"Globe\";\n    o.symbol=follow<.5?\"location.fill\":\"globe.americas.fill\";\n    const north=vec(lon,lat+90), right=vec(lon+90,0), forward=vec(lon,lat);\n    airports.forEach((p,j)=>{\n        const dot=v=>p.reduce((sum,c,k)=>sum+c*v[k],0);\n        const x=201+radius*dot(right), y=357+80*full-radius*dot(north)+(j===2?-26:26);\n        const key=[\"west\",\"stop\",\"east\"][j];\n        o[key]=point(x-22,y-12);\n        o[key+\"Alpha\"]=o.instruments*clamp(dot(forward)*9)*clamp((Math.min(x,402-x)-23)\/12)*\n                       clamp((Math.min(y-155,540-y))\/22)*(1-clamp(z*6));\n    });\n}\n"
+      },
+      {
+        "id" : "04D2AC49-C182-4033-8A87-DB44F4972223",
+        "inputs" : {
+
+        },
+        "kind" : "tap",
+        "layerID" : "9F158F61-D115-48E4-845B-B80C76206B0A",
+        "name" : "Tap sky",
+        "position" : {
+          "x" : 48,
+          "y" : 1260
+        }
+      },
+      {
+        "id" : "C2B8C0CD-B067-449C-AB78-5A375F43D218",
+        "inputs" : {
+
+        },
+        "kind" : "switch",
+        "name" : "Full view",
+        "position" : {
+          "x" : 336,
+          "y" : 1260
+        }
+      },
+      {
+        "id" : "F63EA0E9-A40F-494A-835A-63CD91090074",
+        "inputs" : {
+          "damping" : {
+            "type" : "number",
+            "value" : 1
+          },
+          "response" : {
+            "type" : "number",
+            "value" : 0.72
+          }
+        },
+        "kind" : "spring",
+        "name" : "Reframe",
+        "position" : {
+          "x" : 624,
+          "y" : 1260
+        }
+      }
+    ]
+  },
+  "screen" : {
+    "children" : [
+      {
+        "children" : [
+
+        ],
+        "id" : "9F158F61-D115-48E4-845B-B80C76206B0A",
+        "kind" : "view",
+        "name" : "Earth",
+        "properties" : {
+          "anchor" : {
+            "type" : "point",
+            "value" : {
+              "x" : 0.5,
+              "y" : 0.5
+            }
+          },
+          "position" : {
+            "type" : "point",
+            "value" : {
+              "x" : 0,
+              "y" : 0
+            }
+          },
+          "size" : {
+            "type" : "size",
+            "value" : {
+              "height" : 874,
+              "width" : 402
+            }
+          }
+        },
+        "shader" : {
+          "inputs" : {
+            "geography" : {
+              "type" : "text",
+              "value" : "Geography.png"
+            }
+          },
+          "source" : "\/\/ Earth from orbit. All geometry, weather, lights and optics are local.\nstruct Inputs {\n    \/\/ Natural Earth 1:50m. Red is land, green is population around cities\n    \/\/ and blue is the coastal shelf. The other details are procedural.\n    texture geography;\n    float2 center = float2(-60,38);\n    float radius = 179;\n    float progress = 0.52;\n    float closeup = 0;\n    float cinema = 0;\n    float2 orbit = float2(0,0);\n};\n\nfloat rnd(float2 p) {\n    float3 v = fract(p.xyx * float3(.1031,.1030,.0973));\n    v += dot(v, v.yzx + 33.33);\n    return fract((v.x+v.y)*v.z);\n}\nfloat noiseAt(float2 p) {\n    float2 i=floor(p), f=fract(p);\n    f=f*f*(3.-2.*f);\n    return mix(mix(rnd(i),rnd(i+float2(1,0)),f.x),\n               mix(rnd(i+float2(0,1)),rnd(i+1.),f.x),f.y);\n}\nfloat fbm(float2 p) {\n    float v=0., k=.5;\n    for(int i=0;i<5;i++) {\n        v+=k*noiseAt(p);\n        p=float2(1.62*p.x+1.23*p.y,-1.23*p.x+1.62*p.y)+5.1;\n        k*=.51;\n    }\n    return v+.012;\n}\nfloat3 starField(float2 p,float grid,float brightness,float seconds) {\n    float2 cell=floor(p\/grid);\n    float h=rnd(cell);\n    float2 offset=float2(rnd(cell+23.),rnd(cell-7.));\n    float2 q=(fract(p\/grid)-.12-.76*offset)*grid;\n    float r=length(q);\n    float power=pow(h,5.)*(.86+.14*sin(seconds*1.8+offset.x*30.));\n    float light=exp(-r*r\/(.065+.26*h))*1.9+exp(-r*1.45)*.46;\n    if (grid>25.) light+=.33*exp(-min(abs(q.x),abs(q.y))*6.-r*.45);\n    return mix(float3(.45,.69,1.),float3(1.,.87,.7),offset.y)*brightness*power*light;\n}\nfloat3 cosmos(float2 p,float seconds) {\n    float2 uv=p*.008;\n    float dust=fbm(uv*1.7);\n    float band=exp(-abs(.72*uv.x+uv.y+.15+(dust-.5)*1.34));\n    float haze=band*band*pow(fbm(uv*3.+dust),2.);\n    float3 sky=float3(.009,.021,.058)+float3(.024,.044,.091)*dust;\n    sky+=haze*float3(.22,.26,.43)+pow(haze,2.)*float3(.44,.21,.16);\n    return sky+starField(p,5.,.45,seconds)+starField(p,14.,1.03,seconds)\n              +starField(p,39.,1.7,seconds);\n}\n\n\/\/ Camera basis. x is right, y is down, z faces the viewer. First\n\/\/ rotate into the heading of the plane and then tip up to the horizon.\nstruct Camera {\n    float2 spin, tilt, origin, sun;\n    float follow, altitude;\n};\nfloat2 rotate2(float2 p,float2 cs) {\n    return float2(dot(p,float2(cs.x,-cs.y)),dot(p,cs.yx));\n}\nfloat3 toEye(float3 p,Camera cam) {\n    p.xy=rotate2(p.xy,cam.spin);\n    p.yz=rotate2(p.yz,cam.tilt);\n    return p;\n}\nfloat3 fromEye(float3 p,Camera cam) {\n    p.yz=rotate2(p.yz,cam.tilt*float2(1,-1));\n    p.xy=rotate2(p.xy,cam.spin*float2(1,-1));\n    return p;\n}\nfloat3 projectAirport(float2 ll,float2 look);\nCamera pursuit(Inputs in,float seconds,float3 a,float3 b,float3 c) {\n    float z=saturate(in.closeup);\n    \/\/ Scale, pitch and yaw share the dolly. Roll the sphere around\n    \/\/ the aircraft progressively so the horizon stays in the shot.\n    float follow=z*z*(3.-2.*z);\n    float f=fract(in.progress);\n    float3 start=in.progress<1. ? a:b, end=in.progress<1. ? b:c;\n    float theta=acos(clamp(dot(start,end),-1.,1.));\n    float3 direction=end*cos(f*theta)-start*cos((1.-f)*theta);\n    float heading=atan2(direction.y,direction.x);\n    \/\/ Offset the camera toward the port wing, drifting aft in cruise.\n    float orbit=-1.03-.315*sin(f*6.28-.54)+.117*sin(seconds*.39)+in.orbit.x;\n    float spin=(orbit-heading)*smoothstep(.11,1.,z);\n    float r=in.radius;\n    float pitch=clamp(in.orbit.y-.008*follow*sin(seconds*.46),0.,1.394);\n    Camera cam;\n    cam.spin=float2(cos(spin),sin(spin));\n    cam.tilt=float2(cos(pitch),sin(pitch));\n    cam.altitude=34.*follow;\n    cam.origin=float2(-22.*cos(orbit)*follow,(r+cam.altitude)*sin(pitch)+follow*(13.+4.*sin(seconds*.77)));\n    cam.follow=follow;\n    \/\/ Leave North America in twilight, cross the terminator over the\n    \/\/ Atlantic, then rise into clean daylight on the European leg.\n    float elevationOfSun=mix(6.,49.,smoothstep(.26,.54,in.progress))+54.*smoothstep(.64,1.16,in.progress);\n    \/\/ The same disk stays just above the curved limb as the camera tips.\n    float sunX=mix(117.75,94.+212.*sin(orbit+1.08),follow);\n    float dx=sunX-cam.origin.x;\n    float edge=cam.origin.y-sqrt(max(0.,r*r-dx*dx));\n    cam.sun=float2(sunX,edge-mix(12.5,elevationOfSun-8.*cos(seconds*.26),follow));\n    return cam;\n}\n\n\/\/ The broad coverage map is shared by the clouds and their shadows.\n\/\/ A single slowly evolving flow curls around the North Atlantic low.\nfloat weather(float2 ll,float seconds) {\n    float2 q=ll*float2(.105,.14);\n    q.x-=seconds*.009;\n    float2 d=q-float2(-4.6,5.5);\n    float angle=(3.75+.38*sin(.23*seconds))*exp(-.48*dot(d,d));\n    q+=rotate2(d,float2(cos(angle),sin(angle)))-d;\n    q.y+=.47*sin(q.x*1.25+q.y*.5)+.24*sin(q.x*2.+q.y*1.3);\n    q+=.69*float2(fbm(q+seconds*.006),fbm(q+73.-seconds*.008));\n    return fbm(q*float2(1.4,2.6))*.73+fbm(q*.65)*.27;\n}\nfloat2 coordinates(float3 n,float2 center) {\n    float2 look=center*.017453293;\n    float3 world=float3(n.x,n.y*cos(look.y)+n.z*sin(look.y),\n                           -n.y*sin(look.y)+n.z*cos(look.y));\n    float lon=atan2(world.x,world.z)+look.x;\n    return 57.29578*float2(atan2(sin(lon),cos(lon)),asin(clamp(world.y,-1.,1.)));\n}\nfloat3 spherical(float2 p,float r) {\n    return float3(p.x,p.y,sqrt(max(0.,r*r-dot(p,p))))\/r;\n}\nfloat3 surface(float3 map,float2 ll,float daylight,float seconds,float detailView) {\n    float day=smoothstep(-.21,.47,daylight);\n    float2 q=ll*float2(.8,1.);\n    float detail=fbm(q*1.53), terrain=fbm(q*.23);\n    float land=smoothstep(.15,.85,map.r);\n    float ice=smoothstep(64.,77.,abs(ll.y)+10.*(terrain-.48)+\n                         12.*float(ll.x > -65. && ll.x < -20. && ll.y>58.));\n    float arid=smoothstep(7.,0.,abs(ll.y-24.)-6.+(terrain-.5)*17.)*\n               smoothstep(-32.,-10.,ll.x);\n    float3 rock=mix(float3(.155,.286,.228),float3(.48,.41,.28),terrain);\n    rock=mix(rock,float3(.84,.66,.44),arid);\n    rock*=.48+detail*.94+.32*terrain;\n    rock=mix(rock,float3(.84,.92,1.),ice);\n    float3 sea=mix(float3(.021,.142,.34),float3(.018,.326,.59),terrain*detail*1.25);\n    sea+=float3(.02,.316,.255)*map.b;\n    float3 ground=mix(sea,rock,land);\n    float3 dusk=float3(.93,.52,.29)*exp(-abs(daylight)*7.);\n    float3 lit=mix(float3(.07,.134,.28),float3(1.17,1.1,1.),day)+dusk;\n    \/\/ Cloud shadows fall onto the land, with a slightly longer offset at dusk.\n    float shadow=weather(ll+float2(.58,.21),seconds);\n    float shade=smoothstep(.445,.677,shadow);\n    ground=ground*lit*(1.-.54*shade)+float3(.009,.024,.068);\n    float density=pow(map.g,.59)+.064*smoothstep(.31,.67,terrain);\n    float lights=pow(noiseAt(q*5.),6.)*7.+pow(detail,8.)*6.;\n    \/\/ Resolve pools of city light into smaller clusters in pursuit.\n    float blocks=noiseAt(q*24.);\n    float settlement=mix(1.,.26+1.49*blocks*blocks,detailView);\n    ground+=float3(1.,.578,.204)*((lights+.19)*density*land+map.g*map.g*.85)*(1.-day)*settlement;\n    return ground;\n}\n\n\/\/ Interpolate adjacent slices of a 3D lattice with one vector hash.\nfloat vaporNoise(float3 p) {\n    float3 cell=floor(p), w=fract(p);\n    w=w*w*(3.-2.*w);\n    uint3 c=as_type<uint3>(int3(cell));\n    uint seed=c.x+157u*c.y+113u*c.z;\n    uint4 lower=seed+uint4(0,1,157,158);\n    uint4 upper=lower+113u;\n    lower=(lower^(lower>>16u))*0x7feb352du;\n    upper=(upper^(upper>>16u))*0x7feb352du;\n    lower=(lower^(lower>>15u))*0x846ca68bu;\n    upper=(upper^(upper>>15u))*0x846ca68bu;\n    float4 v=mix(float4(lower),float4(upper),w.z)*2.3283064e-10;\n    return mix(mix(v.x,v.y,w.x),mix(v.z,v.w,w.x),w.y);\n}\nfloat mass(float3 p) {\n    return .62*vaporNoise(p)+.27*vaporNoise(p*2.07+11.)+.11*vaporNoise(p*4.17-13.);\n}\n\/\/ Rotate the eye ray into Earth-fixed coordinates. Every sample along\n\/\/ the ray moves with this same sphere, including during a camera orbit.\nfloat3 earthFixed(float3 v,float2 look) {\n    v.y=-v.y;\n    v.yz=rotate2(v.yz,float2(cos(look.y),-sin(look.y)));\n    v.xz=rotate2(v.xz,float2(cos(look.x),-sin(look.x)));\n    return v;\n}\n\n\/\/ Integrate a single spherical weather layer from the top down. The\n\/\/ large shapes seen in orbit control coverage in the close-up too.\nfloat4 cloudBank(float2 pixel,float radius,float deck,Camera cam,float2 center,float field,\n                 float sunX,float daylight,float seconds) {\n    float r2=dot(pixel,pixel);\n    float outer=radius+deck, inner=radius+deck*.36;\n    float top=sqrt(max(0.,outer*outer-r2));\n    float bottom=sqrt(max(0.,inner*inner-r2));\n    float2 look=center*.017453293;\n    float3 here=earthFixed(fromEye(float3(pixel,top),cam),look);\n    float3 stepRay=earthFixed(fromEye(float3(0,0,bottom-top),cam),look);\n    float3 light=normalize(earthFixed(fromEye(float3(sunX\/340.,-.47,-.72),cam),look));\n    \/\/ Hold the sampling pattern fixed in height. Screen-space jitter\n    \/\/ would crawl across the aircraft's path.\n    float3 q0=here*(48.\/radius)+float3(-.009,.003,.005)*seconds;\n    float3 travel=stepRay*(48.\/radius);\n    float3 sum=float3(0.);\n    float visibility=1.;\n    float detail=smoothstep(.16,.49,top\/radius);\n    float coverage=clamp((field-.48)*.58,-.115,.14);\n    float3 key=mix(float3(1.05,.586,.326),float3(1.04,.954,.89),daylight);\n    for(int i=0;i<12;i++) {\n        float f=(float(i)+.5)\/12.;\n        float3 q=q0+travel*f;\n        float cut=.475-coverage+.64*(f-.55)*(f-.55);\n        float core=mass(q)-cut;\n        if(core<-.079) continue;\n        float billow=vaporNoise(q*6.1+3.)-.5;\n        float fine=vaporNoise(q*10.7)-.5;\n        float density=core+(.054*billow+.02*fine)*detail;\n        if(density<=0.) continue;\n        float shadow=mass(q+light*.29)-cut-.035;\n        float edge=saturate(.51+2.85*(density-shadow)+.31*billow);\n        float scatter=exp(-7.*max(0.,shadow));\n        float3 ambient=mix(float3(.084,.148,.258),float3(.332,.426,.578),1.-f);\n        float3 lit=ambient+key*(.096+.725*edge)*(.30+.70*scatter);\n        \/\/ Warm light scattered through the thin crest of the cloud.\n        lit+=key*(.16*scatter*edge*smoothstep(.42,.07,f));\n        lit+=(.092*billow+.046*fine)*detail;\n        float opacity=1.-exp(-density*4.3);\n        sum+=visibility*opacity*lit;\n        visibility*=1.-opacity;\n        if(visibility<.012) break;\n    }\n    return float4(sum,1.-visibility);\n}\nfloat3 globe(Frame frame,float2 p,Inputs in,Camera cam,float seconds) {\n    float radius=in.radius;\n    float2 pixel=p-cam.origin;\n    float r=length(pixel), height=r-radius;\n    float sky=smoothstep(.11,.86,in.closeup);\n    float2 dawn=float2(.623,-.782);\n    float rim=pow(saturate(dot(pixel\/max(1.,r),dawn)),9.);\n    float2 sun=cam.sun;\n    float sunX=sun.x;\n    float sunlight=exp(-abs(p.x-sunX)*.007);\n    float warmth=smoothstep(.09,.81,in.progress);\n    float3 gold=float3(1.,.48,.185);\n    float3 horizon=mix(float3(.18,.44,.82),float3(1.,.57,.29),.27+sunlight*.69);\n    float night=1.-smoothstep(.21,.51,in.progress);\n    float noon=smoothstep(.64,1.14,in.progress);\n    horizon=mix(horizon,float3(.334,.622,.876)+float3(.426,.198,.065)*sunlight,noon);\n    \/\/ Pinching scales Earth, but the chase camera holds the jet at a\n    \/\/ fixed altitude. Keep the entire cloud volume below it in Follow.\n    float orbitalDeck=radius*.014;\n    float deck=mix(orbitalDeck,min(orbitalDeck,cam.altitude*.68),smoothstep(.15,.6,in.closeup));\n    float3 color=float3(0.);\n    if(height>0.) {\n        if(sky<1.) {\n            color=cosmos(p+float2(-60.,38.)-in.center-cam.spin*36.+float2(36,0),seconds);\n            color+=float3(.07,.32,.88)*exp(-height*.153)*(.58+rim);\n            color+=float3(.07,.19,.48)*exp(-height*.041)*(.38+rim);\n        }\n        if(sky>0.) {\n            float h=max(0.,height-deck);\n            float3 strato=mix(float3(.021,.076,.192),float3(.081,.34,.69),exp(-h*.011));\n            strato=mix(strato,horizon,exp(-h*.029));\n            \/\/ Distant stars emerge above the blue hour gradient.\n            if(night>0. && h>60.) strato+=starField(p+cam.spin*36.,16.,.78,seconds)*night*smoothstep(60.,245.,h);\n            color=mix(color,strato,sky);\n        }\n    } else {\n        float3 n=fromEye(spherical(pixel,radius),cam)*float3(1,-1,1);\n        float2 ll=coordinates(n,in.center);\n        float3 light=projectAirport(float2(49.,12.),in.center)*float3(1.,-1.,1.);\n        float daylight=dot(n,light);\n        float day=smoothstep(-.21,.47,daylight);\n        float3 map=sampleTexture(frame,in.geography,ll\/float2(360.,-180.)+.5).rgb;\n        color=surface(map,ll,daylight,seconds,sky);\n        \/\/ At altitude the ground is seen through the full air column.\n        color=mix(color,float3(.105,.207,.358),sky*(.31-.13*day));\n        float spec=pow(saturate(dot(n,normalize(light+float3(0,0,1)))),145.);\n        color+=float3(1.,.81,.54)*spec*.42*(1.-map.r);\n        \/\/ Sun glitter reflected off broken water under the aircraft.\n        float glint=pow(sunlight,3.)*exp(height*.008)*sky*(1.-map.r);\n        color+=float3(1.23,.81,.47)*glint*(.55+.5*noiseAt(ll*float2(4.,12.)));\n        float limb=pow(1.-sqrt(saturate(1.-r*r\/(radius*radius))),2.);\n        color+=float3(.065,.241,.54)*(.12+limb)*(day+.19)*(1.-sky);\n        color+=float3(.12,.51,1.)*(.17+rim)*exp(height*.10)*(1.-sky);\n    }\n    float cloudR=radius+deck;\n    if(r<cloudR) {\n        float3 n=fromEye(spherical(pixel,cloudR),cam)*float3(1,-1,1);\n        float2 ll=coordinates(n,in.center);\n        float daylight=dot(n,projectAirport(float2(49.,12.),in.center)*float3(1.,-1.,1.));\n        float day=smoothstep(-.21,.47,daylight);\n        float field=weather(ll,seconds);\n        float polar=smoothstep(89.,74.,abs(ll.y));\n        float3 dusk=float3(.96,.46,.21)*exp(-abs(daylight)*6.);\n        float depth=cloudR-r;\n        float close=smoothstep(.17,.84,in.closeup)*smoothstep(16.,84.,depth);\n        float4 clouds=float4(0.);\n        if(close<1.) {\n            float edge=weather(ll+float2(.26,.12),seconds);\n            float veil=smoothstep(.428,.725,field)*.97;\n            float3 vapor=mix(float3(.068,.136,.268),float3(.98,.99,1.),day)+dusk*.7;\n            vapor*=.83+clamp((field-edge)*3.4,-.39,.28)+.19*veil;\n            clouds=float4(vapor*veil,veil);\n        }\n        if(close>0.) {\n            float4 bank=cloudBank(pixel,radius,deck,cam,in.center,field,sunX,warmth,seconds);\n            clouds=mix(clouds,bank,close);\n        }\n        clouds*=polar*smoothstep(0.,min(deck,4.),depth);\n        color=color*(1.-clouds.a)+clouds.rgb;\n    }\n    color+=float3(.29,.69,1.)*exp(-abs(height)*.71)*(.68+rim)*(1.-sky);\n    \/\/ Optical depth is highest at the tangent. Carry the same haze\n    \/\/ across the ground and the edge of the cloud volume.\n    float below=max(0.,-height);\n    float fog=sky*exp(-below*below*.012\/(below+24.)-max(0.,height-deck)*.035);\n    float3 haze=horizon+float3(.26,.14,.06)*sunlight*(1.-noon);\n    color=mix(color,haze,fog);\n    color*=mix(float3(1.),float3(.158,.246,.473),sky*night);\n    color+=float3(1.,.283,.061)*sky*night*exp(-abs(height-deck-1.)*.043)*(.24+sunlight*.72);\n    float orbital=smoothstep(302.,179.,radius*pow(179.\/1840.,in.closeup));\n    float exposure=mix(max(orbital,.64*smoothstep(0.,.32,in.closeup)),\n                       (.66+.34*warmth)*(1.-.977*night),sky);\n    color+=sky*sunlight*exp(-abs(height-deck-11.)*.023)*gold*(.19-.14*noon);\n    float spark=length(p-sun);\n    float rays=noiseAt(float2(atan2(p.y-sun.y,p.x-sun.x)*42.,seconds*.12));\n    color+=exposure*(gold*(1.08*exp(-spark*.038)+.28*exp(-spark*.011))+\n        float3(1.,.84,.55)*((2.3+rays)*exp(-spark*.134)+\n        .54*exp(-abs(p.y-sun.y)*1.67-spark*.024)+\n        1.45*smoothstep(7.,5.5,spark)));\n    return color;\n}\n\/\/ Rotate a unit vector to screen space. Positive z faces the camera.\nfloat3 projectAirport(float2 ll,float2 look) {\n    float2 a=(ll-float2(look.x,0.))*.017453293;\n    float b=look.y*.017453293;\n    float z=cos(a.x)*cos(a.y);\n    return float3(sin(a.x)*cos(a.y),sin(b)*z-cos(b)*sin(a.y),cos(b)*z+sin(b)*sin(a.y));\n}\nfloat3 path(float3 a,float3 b,float theta,float t,float lift) {\n    float3 offset=float3(0.,-lift*sin(t*3.14159265),0.);\n    return offset+(a*sin((1.-t)*theta)+b*sin(t*theta))\/sin(theta);\n}\nfloat3 leg(float3 color,float2 p,float3 a,float3 b,float fraction,float radius,int count,float lift) {\n    float theta=acos(clamp(dot(a,b),-1.,1.));\n    float3 last=a;\n    float d=1e5, along=0.;\n    for(int j=1;j<=count;j++) {\n        float3 next=path(a,b,theta,float(j)\/float(count),lift);\n        float2 edge=(next.xy-last.xy)*radius;\n        float2 q=p-last.xy*radius;\n        float u=saturate(dot(q,edge)\/max(.0001,dot(edge,edge)));\n        float2 v=q-u*edge;\n        float dist=dot(v,v);\n        if(dist<d && mix(last.z,next.z,u)>0.) {\n            along=(float(j-1)+u)\/float(count);\n            d=dist;\n        }\n        last=next;\n    }\n    d=sqrt(d);\n    float remaining=step(fraction,along);\n    float dash=1.-smoothstep(.28,.36,abs(fract(along*theta*radius*.119)-.5));\n    float ink=mix(1.,dash,remaining);\n    float3 line=mix(float3(1.,.715,.222),float3(.97,.99,1.),remaining);\n    color*=1.-.75*exp(-d*d*.17);\n    color+=float3(1.,.46,.04)*.66*exp(-d*.27)*(1.-remaining);\n    return mix(color,line,ink*smoothstep(1.65,.55,d+remaining*.27));\n}\nfloat3 pin(float3 col,float2 p,float3 airport,float radius,float arrived,float seconds) {\n    if(airport.z<=0.) return col;\n    float d=length(p-airport.xy*radius);\n    float3 ink=mix(float3(.92,.986,1.),float3(1.,.715,.222),arrived);\n    float t=fract(.49*seconds);\n    col+=ink*.36*exp(-d*.117);\n    col=mix(col,ink,.51*(1.-t)*smoothstep(1.,.15,abs(d-6.-t*12.)));\n    col=mix(col,float3(.016,.038,.095),smoothstep(7.,5.6,d));\n    return mix(col,ink,smoothstep(5.6,4.6,d)*smoothstep(2.,3.,d));\n}\n\n\/\/ Distance to a twin-engine jet in nose \/ span \/ up coordinates. Each\n\/\/ part also returns its material, used for paint, windows and metal.\nfloat2 airframe(float3 p) {\n    float s=abs(p.y);\n    float taper=1.-.77*smoothstep(.38,1.05,-p.x);\n    float3 body=float3(p.x-clamp(p.x,-.956,.746),p.y,p.z+.063*(taper-1.));\n    float2 hit=float2((length(body*float3(.44,1.,1.))-.107*taper),1.);\n    float span=saturate(s\/1.015);\n    \/\/ Taper the airfoil from the root through the raked, upward-flexing tip.\n    float chord=.194-.145*span;\n    float along=p.x+.512*s-.071+.072*span*span*span;\n    float camber=.029*span+.093*span*span*span;\n    float section=along\/chord;\n    float thickness=(.026-.018*span)*(.93+.28*section-.57*section*section);\n    float top=p.z+.039-camber-.009*section;\n    float wing=max(max(abs(along)-chord,s-1.015),abs(top)-max(.003,thickness));\n    if(wing<hit.x) hit=float2(wing,2.);\n    float tailX=p.x+.76+.45*s;\n    float tail=max(max(abs(tailX)-(.102-.216*s),s-.357),abs(p.z-.049-.061*s)-.010);\n    if(tail<hit.x) hit=float2(tail,3.);\n    float fin=max(max(abs(p.x+.741+.667*p.z)-(.155-.373*p.z),p.z-.32),max(abs(p.y)-.015,-p.z));\n    if(fin<hit.x) hit=float2(fin,4.);\n    float lift=p.z-.079;\n    float tip=max(max(abs(p.x+.52+.53*lift)-(.049-.24*lift),abs(s-1.008-.36*lift)-.006),abs(lift-.056)-.058);\n    if(tip<hit.x) hit=float2(tip,6.);\n    \/\/ Nacelles, swept pylons, dark fan disks and the tapered exhaust.\n    float duct=length(float2(s-.36,p.z+.122));\n    float engine=max(duct-.081+.012*smoothstep(.045,-.058,p.x),abs(p.x-.087)-.146);\n    engine=max(engine,.063-duct);\n    float fan=max(duct-.063,abs(p.x-.067)-.113);\n    float cone=max(duct-.034-.212*(p.x+.059),abs(p.x+.083)-.054);\n    float pylon=max(max(abs(s-.36)-.013,abs(p.z+.058)-.045),abs(p.x-.024+1.6*p.z)-.112);\n    if(pylon<hit.x) hit=float2(pylon,2.);\n    if(engine<hit.x) hit=float2(engine,5.);\n    if(fan<hit.x) hit=float2(fan,7.);\n    if(cone<hit.x) hit=float2(cone,8.);\n    return hit;\n}\n\/\/ One perspective ray in the aircraft's local axes.\nfloat3 paintJet(float3 bg,float2 uv,float3 nose,float3 wing,float3 up,\n                float3 light,float follow,float night,float beacon) {\n    float3 center=float3(dot(uv,nose.xy),dot(uv,wing.xy),dot(uv,up.xy));\n    float3 ray=normalize(-float3(nose.z,wing.z,up.z)+center*follow*.25);\n    float3 start=center-1.47*ray;\n    float t=0.;\n    float2 h;\n    float3 q;\n    for(int stepIndex=0;stepIndex<68;stepIndex++) {\n        q=start+t*ray;\n        h=airframe(q);\n        if(h.x<.0016 || t>2.94) break;\n        t+=h.x*.84;\n    }\n    if(h.x>.0016) return bg;\n    float2 e=float2(.0035,0.);\n    float3 normal=normalize(float3(airframe(q+e.xyy).x-airframe(q-e.xyy).x,\n                                   airframe(q+e.yxy).x-airframe(q-e.yxy).x,\n                                   airframe(q+e.yyx).x-airframe(q-e.yyx).x));\n    float3 paint=float3(1.,.988,.95);\n    float cabin=0.;\n    float3 navy=float3(.025,.083,.17), orange=float3(1.,.505,.045);\n    if(h.y==2.) {\n        float chord=q.x+.512*abs(q.y)-.071+.072*pow(abs(q.y)\/1.015,3.);\n        float span=abs(q.y);\n        float edge=chord\/(.194-.145*min(1.,span));\n        paint=mix(float3(.56,.61,.72),float3(.93,.967,.978),smoothstep(-1.,.82,edge));\n        \/\/ Leading-edge slats, spoiler panels and flap track seams.\n        if(edge<-.28) paint*=.84+.14*smoothstep(.0,.07,fract(span*7.));\n        paint*=.9+.1*smoothstep(.0,.06,fract(span*11.));\n        paint*=1.-.31*smoothstep(.037,.0,abs(edge-.71));\n        if(abs(edge+.28)<.023 || edge>.92) paint*=.62;\n        if(span>.925) paint=orange;\n    }\n    if(h.y==3.) paint=float3(.69,.73,.82)*(q.x+.45*abs(q.y)<-.79 ? .72:1.);\n    if(h.y==4. || h.y==6.) {\n        paint=orange;\n        if(h.y==4. && q.x+.95*q.z<-.724) paint=navy;\n        if(h.y==4. && abs(q.x+.95*q.z+.68)<.015) paint=float3(1.);\n    }\n    if(h.y==1.) {\n        float stripe=q.z-.18*max(-q.x-.39,0.);\n        if(stripe<-.038) paint=navy;\n        if(abs(stripe+.031)<.007 || q.x<-.64-.65*q.z) paint=orange;\n        if(q.x>-.54 && q.x<.69) {\n            float row=fract(q.x*30.);\n            float pane=length(float2((row-.5)*.036,q.z-.024));\n            float door=min(abs(q.x-.623),min(abs(q.x+.46),abs(q.x-.142)));\n            if(door>.027) {\n                cabin=smoothstep(.0115,.005,pane);\n                paint=mix(paint,navy,cabin);\n            }\n            else if(abs(max(door-.019,abs(q.z-.012)-.044))<.0022) paint*=.67;\n        }\n        \/\/ Faceted, swept cockpit glass with a narrow windscreen spar.\n        float glass=q.x+.45*abs(q.y);\n        if(abs(q.z-.029)<.021 && q.x>.805 && glass<.958 && abs(glass-.914)>.004)\n            paint=float3(.041,.123,.197)+.22*smoothstep(.008,.05,q.z);\n        if(q.x<-.95) paint*=.59;\n    }\n    if(h.y==5.) paint=q.x>.20 ? float3(.83,.9,.95):navy;\n    if(h.y==7.) {\n        float2 fan=float2(abs(q.y)-.36,q.z+.122);\n        float rings=length(fan);\n        paint=float3(.019,.042,.073)+.076*smoothstep(.015,.05,rings);\n        if(rings<.018) paint=float3(.26,.30,.36);\n    }\n    if(h.y==8.) paint=float3(.20,.245,.325);\n    \/\/ Enamel reflects the blue sky above and warm clouds below. Carry\n    \/\/ the same sun direction into the local frame as the camera turns.\n    float3 reflection=reflect(ray,normal);\n    float upper=smoothstep(-.75,.85,normal.z);\n    float diffuse=saturate(dot(normal,light));\n    float rim=pow(1.-saturate(dot(normal,-ray)),3.);\n    float lobe=saturate(dot(light,reflection));\n    float3 sun=mix(float3(1.,.782,.545),float3(1.,.408,.115),night);\n    float3 fill=mix(float3(.323,.364,.456),float3(.635,.725,.812),upper);\n    float3 lit=paint*(fill*(1.-night*.57)+sun*diffuse*.42);\n    float3 sky=mix(float3(.89,.621,.441),float3(.259,.51,.96),smoothstep(-.42,.21,reflection.z));\n    lit+=sky*(.036+.36*rim)*(1.-.68*night);\n    lit+=sun*(.41*pow(lobe,14.)+1.12*pow(lobe,98.));\n    if(h.y==1.) {\n        \/\/ A fine clear-coat stripe and the reflected cloud horizon.\n        float band=smoothstep(.17,.0,abs(reflection.z-.045));\n        lit+=sun*band*.084+sun*.15*pow(saturate(normal.z),84.)+float3(.089,.112,.16)*smoothstep(.056,.101,q.z)*(1.-night);\n        lit+=float3(1.2,.775,.362)*cabin*night;\n        float lamp=length(q-float3(.115,0.,.108));\n        lit+=float3(1.65,.046,.011)*beacon*(exp(-lamp*23.)+smoothstep(.016,.004,lamp));\n    }\n    if(h.y==2. || h.y==3.) {\n        lit*=.52+.48*smoothstep(.078,.26,abs(q.y));\n        lit+=sun*.31*smoothstep(.7,1.,abs(q.y));\n    }\n    if(h.y==5. && q.x>.2) lit+=sky*.24;\n    \/\/ Roll off highlights without clipping the sunward side to white.\n    float3 highlights=max(lit-.77,0.);\n    lit=min(lit,.77)+.25*highlights\/(highlights+.25);\n    \/\/ Keep the small aircraft legible against the ocean at globe scale.\n    return mix(paint*(.64+.49*upper),lit,follow);\n}\n\n\/\/ Conservative distance to a projected part's centerline. Reject empty\n\/\/ space before tracing any subpixel samples.\nfloat segment(float2 p,float3 a,float3 b,float lens) {\n    float2 v=a.xy\/(1.-lens*a.z);\n    float2 d=b.xy\/(1.-lens*b.z)-v;\n    return length(p-v-d*saturate(dot(p-v,d)\/max(dot(d,d),.00001)));\n}\nfloat3 aircraft(float3 bg,float2 uv,float3 nose,float3 wing,float3 up,\n                float seconds,float follow,float night,float2 sun,float pixel,float density) {\n    float lens=follow*.25;\n    float2 wakeDir=nose.xy\/max(.001,length(nose.xy));\n    float2 across=float2(-wakeDir.y,wakeDir.x);\n    for(int j=-1;j<=1;j+=2) {\n        float side=float(j);\n        float3 trail=-.128*nose+side*.36*wing-.122*up;\n        float2 v=uv-trail.xy\/(1.-lens*trail.z);\n        float aft=-dot(v,wakeDir)\/max(.36,length(nose.xy));\n        if(aft>0. && follow>0.) {\n            float seed=side*33.+aft*2.2-seconds*1.95;\n            float eddy=noiseAt(float2(seed,seconds*.42))-.5;\n            float d=dot(v,across)+aft*(side*.026+.07*eddy);\n            float w=.014+aft*.054;\n            float turb=noiseAt(float2(seed*4.,d*47.));\n            float plume=exp(-d*d\/(w*w))*smoothstep(.22,.91,aft)*exp(-aft*.53)*follow;\n            bg=mix(bg,float3(.87,.91,1.),plume*(.54+.32*turb));\n        }\n        float3 winglet=-.58*nose+1.048*side*wing+.19*up;\n        float2 tip=winglet.xy\/(1.-lens*winglet.z);\n        float cycle=seconds*5.45;\n        float blink=pow(max(0.,max(cos(cycle),cos(cycle-.64))),104.);\n        float3 nav=side<0. ? float3(1.,.05,.018):float3(.025,1.,.48);\n        float r=distance(uv,tip);\n        bg+=(nav*1.4+blink*2.1)*exp(-r*54.)+blink*.29*exp(-r*13.);\n    }\n    if(max(abs(uv.x),abs(uv.y))>1.65) return bg;\n    float3 tail=-.79*nose+.06*up;\n    float bound=min(segment(uv,-nose,nose,lens)-.19,\n                    segment(uv,tail,-.96*nose+.32*up,lens)-.24);\n    for(int side=-1;side<=1;side+=2) {\n        float3 span=float(side)*wing;\n        bound=min(bound,segment(uv,.06*nose-.04*up,-.54*nose+1.03*span+.12*up,lens)-.33);\n        bound=min(bound,segment(uv,tail,tail+.36*span-.13*nose,lens)-.18);\n        bound=min(bound,segment(uv,.22*nose+.36*span-.12*up,.36*span-.12*up-.12*nose,lens)-.16);\n    }\n    if(bound>pixel) return bg;\n    float beacon=pow(saturate(cos(seconds*5.45-3.)),46.);\n    float3 key=normalize(float3(sun.x*.003,-.53,-.85));\n    float3 light=float3(dot(nose,key),dot(wing,key),dot(up,key));\n    \/\/ Rotated sample grid, halved at 3×. Only the airframe needs extra rays.\n    float3 sum=0.;\n    int samples=density>=2.5 ? 2:4;\n    float2 offset=(samples==2 ? float2(.25,.25):float2(.125,.375))*pixel;\n    for(int i=0;i<samples;i++) {\n        sum+=paintJet(bg,uv+offset,nose,wing,up,light,follow,night,beacon);\n        offset=samples==2 ? -offset:float2(-offset.y,offset.x);\n    }\n    return sum\/float(samples);\n}\n\nfloat3 flight(float3 color,float2 p,float density,Inputs in,Camera cam,float seconds,float3 a,float3 b,float3 c) {\n    float r=in.radius;\n    float t=in.progress;\n    float lift=.154*(1.-in.closeup)*min(1.,179.\/r)*smoothstep(.0,.5,min(a.z,b.z));\n    float mapFade=1.-smoothstep(.1,.38,in.closeup);\n    if(mapFade>0.) {\n        float3 map=color;\n        float2 screen=p-cam.origin;\n        float3 A=toEye(a,cam), B=toEye(b,cam), C=toEye(c,cam);\n\n        map=leg(map,screen,A,B,t,r,24,lift);\n        map=leg(map,screen,B,C,t-1.,r,6,0.);\n        map=pin(map,screen,A,r,1.,seconds);\n        map=pin(map,screen,B,r,step(1.,t),seconds);\n        map=pin(map,screen,C,r,step(2.,t),seconds);\n        color=mix(color,map,mapFade);\n    }\n    if(t<=0. || t==1. || t>=2.) return color;\n    if(t>=1.) { a=b; b=c; t-=1.; lift=0.; }\n    float theta=acos(clamp(dot(a,b),-1.,1.));\n    float3 here=path(a,b,theta,t,0.);\n    float3 jet=toEye(here,cam);\n    jet.y-=lift*sin(t*3.14159265);\n    if(jet.z<.015) return color;\n    float3 heading=normalize(b*cos(t*theta)-a*cos((1.-t)*theta)-float3(0.,lift*3.141593*cos(t*3.141593)*sin(theta)\/theta,0.));\n    float3 nose=normalize(mix(normalize(float3(heading.xy,.0)),heading,cam.follow));\n    float3 up=normalize(mix(float3(0,0,1),here,cam.follow));\n    float3 wing=normalize(cross(up,nose));\n    up=cross(nose,wing);\n    float bank=.115*sin(seconds*.72)+.12*sin(6.28*t)+.08*sin(in.orbit.x);\n    float3 span=wing*cos(bank)+up*sin(bank);\n    up=up*cos(bank)-wing*sin(bank);\n    float scale=mix(24.,133.,in.closeup)*(.56+.44*smoothstep(.0,.10,min(t,1.-t)));\n    scale*=smoothstep(.0,.029,min(t,1.-t));\n    if(scale<.25) return color;\n    float2 uv=(p-cam.origin-(r+cam.altitude)*jet.xy)\/scale;\n    color*=1.-mix(.71,.17,cam.follow)*exp(-dot(uv,uv)*1.65);\n    return aircraft(color,uv,toEye(nose,cam),toEye(span,cam),toEye(up,cam),seconds,cam.follow,1.-smoothstep(.24,.48,in.progress),\n                    cam.sun,1.\/(density*scale),density);\n}\n\nfloat4 shader(Frame frame, Inputs in) {\n    \/\/ Keep the aircraft centered as the instruments dissolve. All\n    \/\/ geometry and lens effects move through the same optical center.\n    float full=saturate(in.cinema);\n    float2 p=frame.position-float2(201.,357.+80.*full);\n    float3 a=projectAirport(float2(-122.375,37.619),in.center);\n    float3 b=projectAirport(float2(-9.136,38.774),in.center);\n    float3 c=projectAirport(float2(6.109,46.238),in.center);\n    Camera cam=pursuit(in,frame.time,a,b,c);\n    \/\/ Skip the part of the globe concealed by the instruments.\n    float3 night=float3(.012,.026,.069);\n    float cutoff=277.+254.*full;\n    if(p.y>cutoff) return float4(night,1.);\n    float3 col=globe(frame,p,in,cam,frame.time);\n    float flightFade=smoothstep(236.+234.*full,183.+210.*full,abs(p.y));\n    if(flightFade>0.) col=mix(col,flight(col,p,frame.scale,in,cam,frame.time,a,b,c),flightFade);\n    col*=1.-mix(.66,.15,full)*smoothstep(210.,430.,abs(p.y));\n    float fade=mix(smoothstep(121.,227.,abs(p.y)),smoothstep(155.,220.,-p.y),cam.follow*step(p.y,0.));\n    col*=1.-smoothstep(188.,276.,in.radius)*.86*fade*(1.-full);\n    \/\/ Soft lens ghosts on the axis opposite the sun.\n    if(cam.follow>.91) {\n        float2 sun=cam.sun;\n        float d=length(p+sun*.58);\n        float lens=exp(-abs(d-14.)*.74)*.12+smoothstep(17.,11.,d)*.08;\n        lens+=.24*exp(-length(p+sun*.85)*.33)+.14*exp(-length(p+sun*1.03)*.34);\n        col+=float3(.16,.69,1.)*lens*smoothstep(.91,1.,cam.follow)*smoothstep(203.,135.,abs(sun.x))*smoothstep(.24,.48,in.progress);\n    }\n    col+=(rnd(frame.position*3.3)-.5)*.012;\n    return float4(mix(col,night,smoothstep(cutoff-82.,cutoff,p.y)),1.);\n}\n"
+        }
+      },
+      {
+        "children" : [
+          {
+            "children" : [
+
+            ],
+            "id" : "E09672F5-3DCE-4079-906F-D81AD6B55D98",
+            "kind" : "symbol",
+            "name" : "Departure",
+            "properties" : {
+              "fill" : {
+                "type" : "color",
+                "value" : {
+                  "alpha" : 1,
+                  "blue" : 0.3137254901960784,
+                  "green" : 0.7490196078431373,
+                  "red" : 1
+                }
+              },
+              "fontWeight" : {
+                "type" : "number",
+                "value" : 600
+              },
+              "position" : {
+                "type" : "point",
+                "value" : {
+                  "x" : 1,
+                  "y" : 0
+                }
+              },
+              "size" : {
+                "type" : "size",
+                "value" : {
+                  "height" : 17,
+                  "width" : 17
+                }
+              },
+              "symbol" : {
+                "type" : "text",
+                "value" : "airplane.departure"
+              }
+            }
+          },
+          {
+            "children" : [
+
+            ],
+            "id" : "D4779DA9-81C1-4AEE-9E94-26379364D767",
+            "kind" : "text",
+            "name" : "Kicker",
+            "properties" : {
+              "fontSize" : {
+                "type" : "number",
+                "value" : 12
+              },
+              "fontWeight" : {
+                "type" : "number",
+                "value" : 700
+              },
+              "position" : {
+                "type" : "point",
+                "value" : {
+                  "x" : 26,
+                  "y" : 0
+                }
+              },
+              "singleLine" : {
+                "type" : "bool",
+                "value" : true
+              },
+              "size" : {
+                "type" : "size",
+                "value" : {
+                  "height" : 20,
+                  "width" : 230
+                }
+              },
+              "text" : {
+                "type" : "text",
+                "value" : "F L I G H T   R E P L A Y"
+              },
+              "textAlignment" : {
+                "type" : "text",
+                "value" : "Left"
+              },
+              "textColor" : {
+                "type" : "color",
+                "value" : {
+                  "alpha" : 1,
+                  "blue" : 0.3137254901960784,
+                  "green" : 0.7490196078431373,
+                  "red" : 1
+                }
+              }
+            }
+          },
+          {
+            "children" : [
+
+            ],
+            "id" : "0B7C52F4-C954-44D0-BA65-A3DABD0F091A",
+            "kind" : "text",
+            "name" : "Itinerary",
+            "properties" : {
+              "fontSize" : {
+                "type" : "number",
+                "value" : 29
+              },
+              "fontWeight" : {
+                "type" : "number",
+                "value" : 670
+              },
+              "position" : {
+                "type" : "point",
+                "value" : {
+                  "x" : 0,
+                  "y" : 22
+                }
+              },
+              "singleLine" : {
+                "type" : "bool",
+                "value" : true
+              },
+              "size" : {
+                "type" : "size",
+                "value" : {
+                  "height" : 38,
+                  "width" : 362
+                }
+              },
+              "text" : {
+                "type" : "text",
+                "value" : "San Francisco → Geneva"
+              },
+              "textAlignment" : {
+                "type" : "text",
+                "value" : "Left"
+              },
+              "textColor" : {
+                "type" : "color",
+                "value" : {
+                  "alpha" : 1,
+                  "blue" : 1,
+                  "green" : 0.9803921568627451,
+                  "red" : 0.9725490196078431
+                }
+              }
+            }
+          },
+          {
+            "children" : [
+
+            ],
+            "id" : "4A563B19-D0CC-4143-8BD3-AA59DE915E93",
+            "kind" : "text",
+            "name" : "Connection",
+            "properties" : {
+              "fontSize" : {
+                "type" : "number",
+                "value" : 15
+              },
+              "fontWeight" : {
+                "type" : "number",
+                "value" : 475
+              },
+              "position" : {
+                "type" : "point",
+                "value" : {
+                  "x" : 1,
+                  "y" : 62
+                }
+              },
+              "singleLine" : {
+                "type" : "bool",
+                "value" : true
+              },
+              "size" : {
+                "type" : "size",
+                "value" : {
+                  "height" : 23,
+                  "width" : 332
+                }
+              },
+              "text" : {
+                "type" : "text",
+                "value" : "1 stop in Lisbon   ·   15h 10m"
+              },
+              "textAlignment" : {
+                "type" : "text",
+                "value" : "Left"
+              },
+              "textColor" : {
+                "type" : "color",
+                "value" : {
+                  "alpha" : 1,
+                  "blue" : 0.8549019607843137,
+                  "green" : 0.7725490196078432,
+                  "red" : 0.7137254901960784
+                }
+              }
+            }
+          }
+        ],
+        "id" : "4AE76180-BF5F-4FA1-860E-A72D78063AD0",
+        "kind" : "view",
+        "name" : "Journey",
+        "properties" : {
+          "anchor" : {
+            "type" : "point",
+            "value" : {
+              "x" : 0.5,
+              "y" : 0
+            }
+          },
+          "cornerRadius" : {
+            "type" : "number",
+            "value" : 0
+          },
+          "enabled" : {
+            "type" : "bool",
+            "value" : false
+          },
+          "fill" : {
+            "type" : "color",
+            "value" : {
+              "alpha" : 0,
+              "blue" : 0,
+              "green" : 0,
+              "red" : 0
+            }
+          },
+          "position" : {
+            "type" : "point",
+            "value" : {
+              "x" : 0,
+              "y" : 65
+            }
+          },
+          "size" : {
+            "type" : "size",
+            "value" : {
+              "height" : 91,
+              "width" : 362
+            }
+          }
+        }
+      },
+      {
+        "children" : [
+          {
+            "children" : [
+
+            ],
+            "id" : "47135D17-97BF-47BC-907D-073E94191686",
+            "kind" : "text",
+            "name" : "SFO tag",
+            "properties" : {
+              "fontSize" : {
+                "type" : "number",
+                "value" : 12
+              },
+              "fontWeight" : {
+                "type" : "number",
+                "value" : 740
+              },
+              "position" : {
+                "type" : "point",
+                "value" : {
+                  "x" : 0,
+                  "y" : 4
+                }
+              },
+              "singleLine" : {
+                "type" : "bool",
+                "value" : true
+              },
+              "size" : {
+                "type" : "size",
+                "value" : {
+                  "height" : 17,
+                  "width" : 44
+                }
+              },
+              "text" : {
+                "type" : "text",
+                "value" : "SFO"
+              },
+              "textAlignment" : {
+                "type" : "text",
+                "value" : "Center"
+              },
+              "textColor" : {
+                "type" : "color",
+                "value" : {
+                  "alpha" : 1,
+                  "blue" : 1,
+                  "green" : 0.9803921568627451,
+                  "red" : 0.9725490196078431
+                }
+              }
+            }
+          }
+        ],
+        "id" : "A079B9CC-9713-412A-9635-52C3E7A86439",
+        "kind" : "view",
+        "name" : "SFO",
+        "properties" : {
+          "cornerRadius" : {
+            "type" : "number",
+            "value" : 9
+          },
+          "enabled" : {
+            "type" : "bool",
+            "value" : false
+          },
+          "fill" : {
+            "type" : "color",
+            "value" : {
+              "alpha" : 0.9098039215686274,
+              "blue" : 0.11764705882352941,
+              "green" : 0.043137254901960784,
+              "red" : 0.01568627450980392
+            }
+          },
+          "position" : {
+            "type" : "point",
+            "value" : {
+              "x" : 0,
+              "y" : 0
+            }
+          },
+          "size" : {
+            "type" : "size",
+            "value" : {
+              "height" : 24,
+              "width" : 44
+            }
+          },
+          "strokeColor" : {
+            "type" : "color",
+            "value" : {
+              "alpha" : 0.3333333333333333,
+              "blue" : 0.996078431372549,
+              "green" : 0.9686274509803922,
+              "red" : 0.9529411764705882
+            }
+          },
+          "strokeWidth" : {
+            "type" : "number",
+            "value" : 0.8
+          }
+        }
+      },
+      {
+        "children" : [
+          {
+            "children" : [
+
+            ],
+            "id" : "2333DEB4-AB53-4389-B5D4-F657D7F0B241",
+            "kind" : "text",
+            "name" : "LIS tag",
+            "properties" : {
+              "fontSize" : {
+                "type" : "number",
+                "value" : 12
+              },
+              "fontWeight" : {
+                "type" : "number",
+                "value" : 740
+              },
+              "position" : {
+                "type" : "point",
+                "value" : {
+                  "x" : 0,
+                  "y" : 4
+                }
+              },
+              "singleLine" : {
+                "type" : "bool",
+                "value" : true
+              },
+              "size" : {
+                "type" : "size",
+                "value" : {
+                  "height" : 17,
+                  "width" : 44
+                }
+              },
+              "text" : {
+                "type" : "text",
+                "value" : "LIS"
+              },
+              "textAlignment" : {
+                "type" : "text",
+                "value" : "Center"
+              },
+              "textColor" : {
+                "type" : "color",
+                "value" : {
+                  "alpha" : 1,
+                  "blue" : 1,
+                  "green" : 0.9803921568627451,
+                  "red" : 0.9725490196078431
+                }
+              }
+            }
+          }
+        ],
+        "id" : "0D12BA52-F2B9-4604-B715-65E08380A4D8",
+        "kind" : "view",
+        "name" : "LIS",
+        "properties" : {
+          "cornerRadius" : {
+            "type" : "number",
+            "value" : 9
+          },
+          "enabled" : {
+            "type" : "bool",
+            "value" : false
+          },
+          "fill" : {
+            "type" : "color",
+            "value" : {
+              "alpha" : 0.9098039215686274,
+              "blue" : 0.11764705882352941,
+              "green" : 0.043137254901960784,
+              "red" : 0.01568627450980392
+            }
+          },
+          "position" : {
+            "type" : "point",
+            "value" : {
+              "x" : 0,
+              "y" : 0
+            }
+          },
+          "size" : {
+            "type" : "size",
+            "value" : {
+              "height" : 24,
+              "width" : 44
+            }
+          },
+          "strokeColor" : {
+            "type" : "color",
+            "value" : {
+              "alpha" : 0.3333333333333333,
+              "blue" : 0.996078431372549,
+              "green" : 0.9686274509803922,
+              "red" : 0.9529411764705882
+            }
+          },
+          "strokeWidth" : {
+            "type" : "number",
+            "value" : 0.8
+          }
+        }
+      },
+      {
+        "children" : [
+          {
+            "children" : [
+
+            ],
+            "id" : "04051FAE-408B-4197-B7E2-7B2902812396",
+            "kind" : "text",
+            "name" : "GVA tag",
+            "properties" : {
+              "fontSize" : {
+                "type" : "number",
+                "value" : 12
+              },
+              "fontWeight" : {
+                "type" : "number",
+                "value" : 740
+              },
+              "position" : {
+                "type" : "point",
+                "value" : {
+                  "x" : 0,
+                  "y" : 4
+                }
+              },
+              "singleLine" : {
+                "type" : "bool",
+                "value" : true
+              },
+              "size" : {
+                "type" : "size",
+                "value" : {
+                  "height" : 17,
+                  "width" : 44
+                }
+              },
+              "text" : {
+                "type" : "text",
+                "value" : "GVA"
+              },
+              "textAlignment" : {
+                "type" : "text",
+                "value" : "Center"
+              },
+              "textColor" : {
+                "type" : "color",
+                "value" : {
+                  "alpha" : 1,
+                  "blue" : 1,
+                  "green" : 0.9803921568627451,
+                  "red" : 0.9725490196078431
+                }
+              }
+            }
+          }
+        ],
+        "id" : "7FAA20E9-2E19-45B7-82FA-FF33F0949E50",
+        "kind" : "view",
+        "name" : "GVA",
+        "properties" : {
+          "cornerRadius" : {
+            "type" : "number",
+            "value" : 9
+          },
+          "enabled" : {
+            "type" : "bool",
+            "value" : false
+          },
+          "fill" : {
+            "type" : "color",
+            "value" : {
+              "alpha" : 0.9098039215686274,
+              "blue" : 0.11764705882352941,
+              "green" : 0.043137254901960784,
+              "red" : 0.01568627450980392
+            }
+          },
+          "position" : {
+            "type" : "point",
+            "value" : {
+              "x" : 0,
+              "y" : 0
+            }
+          },
+          "size" : {
+            "type" : "size",
+            "value" : {
+              "height" : 24,
+              "width" : 44
+            }
+          },
+          "strokeColor" : {
+            "type" : "color",
+            "value" : {
+              "alpha" : 0.3333333333333333,
+              "blue" : 0.996078431372549,
+              "green" : 0.9686274509803922,
+              "red" : 0.9529411764705882
+            }
+          },
+          "strokeWidth" : {
+            "type" : "number",
+            "value" : 0.8
+          }
+        }
+      },
+      {
+        "children" : [
+          {
+            "children" : [
+              {
+                "children" : [
+
+                ],
+                "id" : "05CE4B8F-C84F-4202-86C1-9F17FC68B215",
+                "kind" : "symbol",
+                "name" : "Orbit cue",
+                "properties" : {
+                  "fill" : {
+                    "type" : "color",
+                    "value" : {
+                      "alpha" : 1,
+                      "blue" : 0.8549019607843137,
+                      "green" : 0.7725490196078432,
+                      "red" : 0.7137254901960784
+                    }
+                  },
+                  "fontWeight" : {
+                    "type" : "number",
+                    "value" : 600
+                  },
+                  "position" : {
+                    "type" : "point",
+                    "value" : {
+                      "x" : 13,
+                      "y" : 8
+                    }
+                  },
+                  "size" : {
+                    "type" : "size",
+                    "value" : {
+                      "height" : 17,
+                      "width" : 17
+                    }
+                  },
+                  "symbol" : {
+                    "type" : "text",
+                    "value" : "hand.draw"
+                  }
+                }
+              },
+              {
+                "children" : [
+
+                ],
+                "id" : "E3EAF1BC-D463-42CF-AE3F-E4CE1BA2681C",
+                "kind" : "text",
+                "name" : "Gesture",
+                "properties" : {
+                  "fontSize" : {
+                    "type" : "number",
+                    "value" : 13
+                  },
+                  "fontWeight" : {
+                    "type" : "number",
+                    "value" : 510
+                  },
+                  "position" : {
+                    "type" : "point",
+                    "value" : {
+                      "x" : 36,
+                      "y" : 8
+                    }
+                  },
+                  "singleLine" : {
+                    "type" : "bool",
+                    "value" : true
+                  },
+                  "size" : {
+                    "type" : "size",
+                    "value" : {
+                      "height" : 19,
+                      "width" : 190
+                    }
+                  },
+                  "text" : {
+                    "type" : "text",
+                    "value" : "Tilt to orbit  ·  Tap for full view"
+                  },
+                  "textAlignment" : {
+                    "type" : "text",
+                    "value" : "Left"
+                  },
+                  "textColor" : {
+                    "type" : "color",
+                    "value" : {
+                      "alpha" : 1,
+                      "blue" : 0.8549019607843137,
+                      "green" : 0.7725490196078432,
+                      "red" : 0.7137254901960784
+                    }
+                  }
+                }
+              }
+            ],
+            "id" : "2B5ED773-4C74-435C-9E84-68D2E653A8DB",
+            "kind" : "view",
+            "name" : "Hint",
+            "properties" : {
+              "cornerRadius" : {
+                "type" : "number",
+                "value" : 17
+              },
+              "enabled" : {
+                "type" : "bool",
+                "value" : false
+              },
+              "fill" : {
+                "type" : "color",
+                "value" : {
+                  "alpha" : 0.6745098039215687,
+                  "blue" : 0.21568627450980393,
+                  "green" : 0.11372549019607843,
+                  "red" : 0.06274509803921569
+                }
+              },
+              "position" : {
+                "type" : "point",
+                "value" : {
+                  "x" : 0,
+                  "y" : 6
+                }
+              },
+              "size" : {
+                "type" : "size",
+                "value" : {
+                  "height" : 34,
+                  "width" : 230
+                }
+              }
+            }
+          },
+          {
+            "children" : [
+
+            ],
+            "id" : "8C9CA9F2-CB67-49FD-94C4-4F2143371A2C",
+            "kind" : "view",
+            "name" : "Focus",
+            "properties" : {
+              "position" : {
+                "type" : "point",
+                "value" : {
+                  "x" : 250,
+                  "y" : 1
+                }
+              },
+              "size" : {
+                "type" : "size",
+                "value" : {
+                  "height" : 44,
+                  "width" : 112
+                }
+              }
+            },
+            "shader" : {
+              "inputs" : {
+                "blur" : {
+                  "type" : "number",
+                  "value" : 22
+                },
+                "detail" : {
+                  "type" : "number",
+                  "value" : 0.13
+                },
+                "radius" : {
+                  "type" : "number",
+                  "value" : 22
+                },
+                "refraction" : {
+                  "type" : "number",
+                  "value" : 18
+                },
+                "rim" : {
+                  "type" : "number",
+                  "value" : 15
+                },
+                "shine" : {
+                  "type" : "number",
+                  "value" : 0.64
+                },
+                "tint" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 0.7333333333333333,
+                    "blue" : 0.25098039215686274,
+                    "green" : 0.13725490196078433,
+                    "red" : 0.07450980392156863
+                  }
+                },
+                "vibrancy" : {
+                  "type" : "number",
+                  "value" : 1.16
+                }
+              },
+              "source" : "\/\/ Liquid Glass: what is behind the view, mostly blurred away under a light veil, a\n\/\/ little of it still sharp and more vivid than it was, and at the rim a lens that bends\n\/\/ it. Light catches the edge. The views inside are drawn over it.\n\/\/ Its numbers were fitted to iOS 26's own glass in the simulator (Reference\/run.sh).\nstruct Inputs {\n    float radius = 28;\n    float blur = 24;\n    float detail = 0.3;\n    float refraction = 25.0;\n    float rim = 19;\n    float4 tint = float4(1, 1, 1, 0.275);\n    float vibrancy = 2;\n    float shine = 0.03;\n};\n\n\/\/ How far a point is from the edge of the rounded shape: below zero inside it.\nfloat glass_edge(float2 p, float2 mid, float r) {\n    float2 q = abs(p) - mid + r;\n    return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;\n}\n\n\/\/ Light adds up in linear terms, not in the numbers a picture stores.\nfloat3 glass_linear(float3 c) { return pow(max(c, 0.0), float3(2.2)); }\nfloat3 glass_stored(float3 c) { return pow(max(c, 0.0), float3(1.0 \/ 2.2)); }\n\nfloat4 shader(Frame frame, Inputs in) {\n    float2 mid = frame.size * 0.5;\n    float r = min(max(in.radius, 0.0), min(mid.x, mid.y));\n    float2 p = frame.position - mid;\n    float d = glass_edge(p, mid, r);\n    float2 slope = float2(\n        glass_edge(p + float2(1, 0), mid, r) - glass_edge(p - float2(1, 0), mid, r),\n        glass_edge(p + float2(0, 1), mid, r) - glass_edge(p - float2(0, 1), mid, r));\n    float2 outward = normalize(slope + 0.00001);\n\n    \/\/ The rim is a lens: near the edge it shows what is further in.\n    float depth = saturate(-d \/ max(in.rim, 1.0));\n    float bend = (1 - depth) * (1 - depth);\n    float2 seen = frame.position - outward * in.refraction * bend;\n\n    \/\/ Mostly blurred away: samples on a spiral, evenly over a wide disc. Past the edge\n    \/\/ of the screen there is nothing behind, and nothing is what those samples count for.\n    float4 sum = float4(0);\n    for (int i = 0; i < 48; i++) {\n        float turn = 2.39996323 * float(i);\n        float reach = in.blur * sqrt((float(i) + 0.5) \/ 48.0);\n        float4 found = behind(frame, seen + float2(cos(turn), sin(turn)) * reach);\n        sum += float4(glass_linear(found.rgb) * found.a, found.a);\n    }\n    float3 tint = glass_linear(in.tint.rgb);\n    float3 wide = sum.a > 0.001 ? sum.rgb \/ sum.a : tint;\n    \/\/ A little of it stays sharp.\n    float4 near = behind(frame, seen);\n    float3 sharp = near.a > 0.001 ? glass_linear(near.rgb) : wide;\n    float3 color = mix(wide, sharp, saturate(in.detail));\n\n    \/\/ The veil, and then more vivid than that, so color comes through it.\n    color = glass_stored(mix(color, tint, saturate(in.tint.a)));\n    float grey = dot(color, float3(0.2126, 0.7152, 0.0722));\n    color = saturate(mix(float3(grey), color, in.vibrancy));\n\n    \/\/ Light on the rim, brightest toward the top left and the bottom right.\n    float line = smoothstep(1.5, 0.0, abs(d + 0.9));\n    float facing = 0.25 + 0.75 * abs(dot(outward, float2(-0.7071, -0.7071)));\n    color += in.shine * (0.6 * line * facing + 0.07 * bend);\n\n    \/\/ Broad sky reflection above the bevel, with a thin inner shadow below it.\n    float top = saturate(-outward.y);\n    float glint = pow(max(0.0, 1.0 - frame.uv.x), 2.0);\n    color += in.shine * (0.10 + 0.15*glint) * top * exp(-abs(d+2.0)*0.19);\n    color *= 1.0 - in.shine * 0.16 * saturate(outward.y) * exp(-abs(d+4.0)*0.24);\n    float4 inside = content(frame, frame.position);\n    color = mix(color, inside.rgb, inside.a);\n    return float4(color, saturate(0.5 - d));\n}"
+            }
+          },
+          {
+            "children" : [
+
+            ],
+            "id" : "CA9F0FC0-465E-47ED-9582-F2D976B4C07E",
+            "kind" : "symbol",
+            "name" : "Lens",
+            "properties" : {
+              "fill" : {
+                "type" : "color",
+                "value" : {
+                  "alpha" : 1,
+                  "blue" : 1,
+                  "green" : 0.9803921568627451,
+                  "red" : 0.9725490196078431
+                }
+              },
+              "fontWeight" : {
+                "type" : "number",
+                "value" : 600
+              },
+              "position" : {
+                "type" : "point",
+                "value" : {
+                  "x" : 268,
+                  "y" : 15
+                }
+              },
+              "size" : {
+                "type" : "size",
+                "value" : {
+                  "height" : 15,
+                  "width" : 15
+                }
+              },
+              "symbol" : {
+                "type" : "text",
+                "value" : "location.fill"
+              }
+            }
+          },
+          {
+            "children" : [
+
+            ],
+            "id" : "2843865F-A8B7-401C-A564-B2D3DC14EEFA",
+            "kind" : "text",
+            "name" : "View mode",
+            "properties" : {
+              "fontSize" : {
+                "type" : "number",
+                "value" : 15
+              },
+              "fontWeight" : {
+                "type" : "number",
+                "value" : 650
+              },
+              "position" : {
+                "type" : "point",
+                "value" : {
+                  "x" : 288,
+                  "y" : 13
+                }
+              },
+              "singleLine" : {
+                "type" : "bool",
+                "value" : true
+              },
+              "size" : {
+                "type" : "size",
+                "value" : {
+                  "height" : 22,
+                  "width" : 61
+                }
+              },
+              "text" : {
+                "type" : "text",
+                "value" : "Follow"
+              },
+              "textAlignment" : {
+                "type" : "text",
+                "value" : "Center"
+              },
+              "textColor" : {
+                "type" : "color",
+                "value" : {
+                  "alpha" : 1,
+                  "blue" : 1,
+                  "green" : 0.9803921568627451,
+                  "red" : 0.9725490196078431
+                }
+              }
+            }
+          }
+        ],
+        "id" : "90F8D8DB-67A8-4AFB-89D5-DC74D3017AF3",
+        "kind" : "view",
+        "name" : "Controls",
+        "properties" : {
+          "anchor" : {
+            "type" : "point",
+            "value" : {
+              "x" : 0.5,
+              "y" : 1
+            }
+          },
+          "cornerRadius" : {
+            "type" : "number",
+            "value" : 0
+          },
+          "fill" : {
+            "type" : "color",
+            "value" : {
+              "alpha" : 0,
+              "blue" : 0,
+              "green" : 0,
+              "red" : 0
+            }
+          },
+          "position" : {
+            "type" : "point",
+            "value" : {
+              "x" : 0,
+              "y" : -277
+            }
+          },
+          "size" : {
+            "type" : "size",
+            "value" : {
+              "height" : 46,
+              "width" : 362
+            }
+          }
+        }
+      },
+      {
+        "children" : [
+          {
+            "children" : [
+
+            ],
+            "id" : "40FEA726-D4B6-469B-942B-6D6E07F6355A",
+            "kind" : "view",
+            "name" : "Cabin glass",
+            "properties" : {
+              "position" : {
+                "type" : "point",
+                "value" : {
+                  "x" : 0,
+                  "y" : 0
+                }
+              },
+              "size" : {
+                "type" : "size",
+                "value" : {
+                  "height" : 229,
+                  "width" : 362
+                }
+              }
+            },
+            "shader" : {
+              "inputs" : {
+                "blur" : {
+                  "type" : "number",
+                  "value" : 22
+                },
+                "detail" : {
+                  "type" : "number",
+                  "value" : 0.13
+                },
+                "radius" : {
+                  "type" : "number",
+                  "value" : 32
+                },
+                "refraction" : {
+                  "type" : "number",
+                  "value" : 18
+                },
+                "rim" : {
+                  "type" : "number",
+                  "value" : 15
+                },
+                "shine" : {
+                  "type" : "number",
+                  "value" : 0.64
+                },
+                "tint" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 0.7333333333333333,
+                    "blue" : 0.25098039215686274,
+                    "green" : 0.13725490196078433,
+                    "red" : 0.07450980392156863
+                  }
+                },
+                "vibrancy" : {
+                  "type" : "number",
+                  "value" : 1.16
+                }
+              },
+              "source" : "\/\/ Liquid Glass: what is behind the view, mostly blurred away under a light veil, a\n\/\/ little of it still sharp and more vivid than it was, and at the rim a lens that bends\n\/\/ it. Light catches the edge. The views inside are drawn over it.\n\/\/ Its numbers were fitted to iOS 26's own glass in the simulator (Reference\/run.sh).\nstruct Inputs {\n    float radius = 28;\n    float blur = 24;\n    float detail = 0.3;\n    float refraction = 25.0;\n    float rim = 19;\n    float4 tint = float4(1, 1, 1, 0.275);\n    float vibrancy = 2;\n    float shine = 0.03;\n};\n\n\/\/ How far a point is from the edge of the rounded shape: below zero inside it.\nfloat glass_edge(float2 p, float2 mid, float r) {\n    float2 q = abs(p) - mid + r;\n    return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;\n}\n\n\/\/ Light adds up in linear terms, not in the numbers a picture stores.\nfloat3 glass_linear(float3 c) { return pow(max(c, 0.0), float3(2.2)); }\nfloat3 glass_stored(float3 c) { return pow(max(c, 0.0), float3(1.0 \/ 2.2)); }\n\nfloat4 shader(Frame frame, Inputs in) {\n    float2 mid = frame.size * 0.5;\n    float r = min(max(in.radius, 0.0), min(mid.x, mid.y));\n    float2 p = frame.position - mid;\n    float d = glass_edge(p, mid, r);\n    float2 slope = float2(\n        glass_edge(p + float2(1, 0), mid, r) - glass_edge(p - float2(1, 0), mid, r),\n        glass_edge(p + float2(0, 1), mid, r) - glass_edge(p - float2(0, 1), mid, r));\n    float2 outward = normalize(slope + 0.00001);\n\n    \/\/ The rim is a lens: near the edge it shows what is further in.\n    float depth = saturate(-d \/ max(in.rim, 1.0));\n    float bend = (1 - depth) * (1 - depth);\n    float2 seen = frame.position - outward * in.refraction * bend;\n\n    \/\/ Mostly blurred away: samples on a spiral, evenly over a wide disc. Past the edge\n    \/\/ of the screen there is nothing behind, and nothing is what those samples count for.\n    float4 sum = float4(0);\n    for (int i = 0; i < 48; i++) {\n        float turn = 2.39996323 * float(i);\n        float reach = in.blur * sqrt((float(i) + 0.5) \/ 48.0);\n        float4 found = behind(frame, seen + float2(cos(turn), sin(turn)) * reach);\n        sum += float4(glass_linear(found.rgb) * found.a, found.a);\n    }\n    float3 tint = glass_linear(in.tint.rgb);\n    float3 wide = sum.a > 0.001 ? sum.rgb \/ sum.a : tint;\n    \/\/ A little of it stays sharp.\n    float4 near = behind(frame, seen);\n    float3 sharp = near.a > 0.001 ? glass_linear(near.rgb) : wide;\n    float3 color = mix(wide, sharp, saturate(in.detail));\n\n    \/\/ The veil, and then more vivid than that, so color comes through it.\n    color = glass_stored(mix(color, tint, saturate(in.tint.a)));\n    float grey = dot(color, float3(0.2126, 0.7152, 0.0722));\n    color = saturate(mix(float3(grey), color, in.vibrancy));\n\n    \/\/ Light on the rim, brightest toward the top left and the bottom right.\n    float line = smoothstep(1.5, 0.0, abs(d + 0.9));\n    float facing = 0.25 + 0.75 * abs(dot(outward, float2(-0.7071, -0.7071)));\n    color += in.shine * (0.6 * line * facing + 0.07 * bend);\n\n    \/\/ Broad sky reflection above the bevel, with a thin inner shadow below it.\n    float top = saturate(-outward.y);\n    float glint = pow(max(0.0, 1.0 - frame.uv.x), 2.0);\n    color += in.shine * (0.10 + 0.15*glint) * top * exp(-abs(d+2.0)*0.19);\n    color *= 1.0 - in.shine * 0.16 * saturate(outward.y) * exp(-abs(d+4.0)*0.24);\n    float4 inside = content(frame, frame.position);\n    color = mix(color, inside.rgb, inside.a);\n    return float4(color, saturate(0.5 - d));\n}"
+            }
+          },
+          {
+            "children" : [
+
+            ],
+            "id" : "1063AD62-62B3-4CB9-BA68-ED5E56880CD8",
+            "kind" : "view",
+            "name" : "Indicator",
+            "properties" : {
+              "cornerRadius" : {
+                "type" : "number",
+                "value" : 3.5
+              },
+              "fill" : {
+                "type" : "color",
+                "value" : {
+                  "alpha" : 1,
+                  "blue" : 0.3137254901960784,
+                  "green" : 0.7490196078431373,
+                  "red" : 1
+                }
+              },
+              "position" : {
+                "type" : "point",
+                "value" : {
+                  "x" : 21,
+                  "y" : 24
+                }
+              },
+              "shadowColor" : {
+                "type" : "color",
+                "value" : {
+                  "alpha" : 0.7333333333333333,
+                  "blue" : 0.23921568627450981,
+                  "green" : 0.6941176470588235,
+                  "red" : 1
+                }
+              },
+              "shadowRadius" : {
+                "type" : "number",
+                "value" : 5
+              },
+              "size" : {
+                "type" : "size",
+                "value" : {
+                  "height" : 7,
+                  "width" : 7
+                }
+              }
+            }
+          },
+          {
+            "children" : [
+
+            ],
+            "id" : "6205C7E8-C83E-4538-9A99-89A98BA07402",
+            "kind" : "text",
+            "name" : "Flight number",
+            "properties" : {
+              "fontSize" : {
+                "type" : "number",
+                "value" : 12
+              },
+              "fontWeight" : {
+                "type" : "number",
+                "value" : 700
+              },
+              "position" : {
+                "type" : "point",
+                "value" : {
+                  "x" : 36,
+                  "y" : 18
+                }
+              },
+              "singleLine" : {
+                "type" : "bool",
+                "value" : true
+              },
+              "size" : {
+                "type" : "size",
+                "value" : {
+                  "height" : 19,
+                  "width" : 233
+                }
+              },
+              "text" : {
+                "type" : "text",
+                "value" : "TP 236"
+              },
+              "textAlignment" : {
+                "type" : "text",
+                "value" : "Left"
+              },
+              "textColor" : {
+                "type" : "color",
+                "value" : {
+                  "alpha" : 1,
+                  "blue" : 0.3137254901960784,
+                  "green" : 0.7490196078431373,
+                  "red" : 1
+                }
+              }
+            }
+          },
+          {
+            "children" : [
+
+            ],
+            "id" : "8DF4D813-D3E3-4BED-88C5-859E2D956E92",
+            "kind" : "text",
+            "name" : "Countdown",
+            "properties" : {
+              "fontSize" : {
+                "type" : "number",
+                "value" : 25
+              },
+              "fontWeight" : {
+                "type" : "number",
+                "value" : 640
+              },
+              "position" : {
+                "type" : "point",
+                "value" : {
+                  "x" : 20,
+                  "y" : 38
+                }
+              },
+              "singleLine" : {
+                "type" : "bool",
+                "value" : true
+              },
+              "size" : {
+                "type" : "size",
+                "value" : {
+                  "height" : 34,
+                  "width" : 268
+                }
+              },
+              "text" : {
+                "type" : "text",
+                "value" : "5h 15m to Lisbon"
+              },
+              "textAlignment" : {
+                "type" : "text",
+                "value" : "Left"
+              },
+              "textColor" : {
+                "type" : "color",
+                "value" : {
+                  "alpha" : 1,
+                  "blue" : 1,
+                  "green" : 0.9803921568627451,
+                  "red" : 0.9725490196078431
+                }
+              }
+            }
+          },
+          {
+            "children" : [
+              {
+                "children" : [
+
+                ],
+                "id" : "F0803CCF-094E-42FA-888D-D853D5002456",
+                "kind" : "symbol",
+                "name" : "Transport",
+                "properties" : {
+                  "fill" : {
+                    "type" : "color",
+                    "value" : {
+                      "alpha" : 1,
+                      "blue" : 0.16862745098039217,
+                      "green" : 0.09411764705882353,
+                      "red" : 0.06666666666666667
+                    }
+                  },
+                  "fontWeight" : {
+                    "type" : "number",
+                    "value" : 600
+                  },
+                  "position" : {
+                    "type" : "point",
+                    "value" : {
+                      "x" : 15,
+                      "y" : 14
+                    }
+                  },
+                  "size" : {
+                    "type" : "size",
+                    "value" : {
+                      "height" : 21,
+                      "width" : 21
+                    }
+                  },
+                  "symbol" : {
+                    "type" : "text",
+                    "value" : "play.fill"
+                  }
+                }
+              }
+            ],
+            "id" : "96AAA5B4-0149-47DA-8F73-CB1C2E0A13AC",
+            "kind" : "view",
+            "name" : "Playback",
+            "properties" : {
+              "cornerRadius" : {
+                "type" : "number",
+                "value" : 25
+              },
+              "fill" : {
+                "type" : "color",
+                "value" : {
+                  "alpha" : 1,
+                  "blue" : 0.3137254901960784,
+                  "green" : 0.7490196078431373,
+                  "red" : 1
+                }
+              },
+              "position" : {
+                "type" : "point",
+                "value" : {
+                  "x" : 293,
+                  "y" : 17
+                }
+              },
+              "shadowColor" : {
+                "type" : "color",
+                "value" : {
+                  "alpha" : 0.1843137254901961,
+                  "blue" : 0.25882352941176473,
+                  "green" : 0.6666666666666666,
+                  "red" : 1
+                }
+              },
+              "shadowRadius" : {
+                "type" : "number",
+                "value" : 10
+              },
+              "size" : {
+                "type" : "size",
+                "value" : {
+                  "height" : 50,
+                  "width" : 50
+                }
+              }
+            }
+          },
+          {
+            "children" : [
+
+            ],
+            "id" : "6D3E5236-0335-4A3F-B95C-DCA04856766F",
+            "kind" : "view",
+            "name" : "Timeline",
+            "properties" : {
+              "position" : {
+                "type" : "point",
+                "value" : {
+                  "x" : 0,
+                  "y" : 76
+                }
+              },
+              "size" : {
+                "type" : "size",
+                "value" : {
+                  "height" : 32,
+                  "width" : 362
+                }
+              }
+            },
+            "shader" : {
+              "inputs" : {
+
+              },
+              "source" : "\/\/ Scrubber in points. The central ring marks the change of aircraft.\nstruct Inputs {\n    float progress = 0;\n};\nfloat4 shader(Frame frame, Inputs in) {\n    float2 p=frame.position-float2(34.,16.);\n    float x=196.*saturate(in.progress)+98.*saturate(in.progress-1.);\n    float3 amber=float3(1.,.741,.286);\n    float3 color=p.x<x ? amber : float3(.32,.39,.50);\n    float a=1.-smoothstep(1.,2.,length(p-float2(clamp(p.x,0.,294.),0.)));\n    for(int i=0;i<3;i++) {\n        float u=i==0?0.:i==1?196.:294.;\n        float d=length(p-float2(u,0.));\n        if(d<5.8) {\n            color=mix(float3(.05,.094,.17),x>=u ? amber : float3(.74,.82,.94),smoothstep(2.,3.,d));\n            a=smoothstep(5.8,4.7,d);\n        }\n    }\n    float d=length(p-float2(x,0.));\n    \/\/ Keep the soft halo inside the 32-point track and tint it\n    \/\/ consistently over both the completed and remaining segments.\n    float halo=exp(-d*d*.009)*smoothstep(16.,10.,d)*.54;\n    color=mix(amber,color,a);\n    a+=halo*(1.-a);\n    if(d<8.) {\n        color=mix(amber,float3(1.),smoothstep(5.3,6.4,d));\n        a=smoothstep(8.,7.,d);\n    }\n    return float4(color,a);\n}\n"
+            }
+          },
+          {
+            "children" : [
+
+            ],
+            "id" : "075A47B4-3A7B-4479-AAE1-EE06AF669202",
+            "kind" : "text",
+            "name" : "Origin",
+            "properties" : {
+              "fontSize" : {
+                "type" : "number",
+                "value" : 16
+              },
+              "fontWeight" : {
+                "type" : "number",
+                "value" : 700
+              },
+              "position" : {
+                "type" : "point",
+                "value" : {
+                  "x" : 3,
+                  "y" : 108
+                }
+              },
+              "singleLine" : {
+                "type" : "bool",
+                "value" : true
+              },
+              "size" : {
+                "type" : "size",
+                "value" : {
+                  "height" : 21,
+                  "width" : 62
+                }
+              },
+              "text" : {
+                "type" : "text",
+                "value" : "SFO"
+              },
+              "textAlignment" : {
+                "type" : "text",
+                "value" : "Center"
+              },
+              "textColor" : {
+                "type" : "color",
+                "value" : {
+                  "alpha" : 1,
+                  "blue" : 1,
+                  "green" : 0.9803921568627451,
+                  "red" : 0.9725490196078431
+                }
+              }
+            }
+          },
+          {
+            "children" : [
+
+            ],
+            "id" : "E0C327E9-1251-4FF5-BB7E-50A94C3BCDBA",
+            "kind" : "text",
+            "name" : "Transfer",
+            "properties" : {
+              "fontSize" : {
+                "type" : "number",
+                "value" : 16
+              },
+              "fontWeight" : {
+                "type" : "number",
+                "value" : 700
+              },
+              "position" : {
+                "type" : "point",
+                "value" : {
+                  "x" : 199,
+                  "y" : 108
+                }
+              },
+              "singleLine" : {
+                "type" : "bool",
+                "value" : true
+              },
+              "size" : {
+                "type" : "size",
+                "value" : {
+                  "height" : 21,
+                  "width" : 62
+                }
+              },
+              "text" : {
+                "type" : "text",
+                "value" : "LIS"
+              },
+              "textAlignment" : {
+                "type" : "text",
+                "value" : "Center"
+              },
+              "textColor" : {
+                "type" : "color",
+                "value" : {
+                  "alpha" : 1,
+                  "blue" : 1,
+                  "green" : 0.9803921568627451,
+                  "red" : 0.9725490196078431
+                }
+              }
+            }
+          },
+          {
+            "children" : [
+
+            ],
+            "id" : "0AE239B5-12BC-475D-AC29-00454FE464EE",
+            "kind" : "text",
+            "name" : "Destination",
+            "properties" : {
+              "fontSize" : {
+                "type" : "number",
+                "value" : 16
+              },
+              "fontWeight" : {
+                "type" : "number",
+                "value" : 700
+              },
+              "position" : {
+                "type" : "point",
+                "value" : {
+                  "x" : 297,
+                  "y" : 108
+                }
+              },
+              "singleLine" : {
+                "type" : "bool",
+                "value" : true
+              },
+              "size" : {
+                "type" : "size",
+                "value" : {
+                  "height" : 21,
+                  "width" : 62
+                }
+              },
+              "text" : {
+                "type" : "text",
+                "value" : "GVA"
+              },
+              "textAlignment" : {
+                "type" : "text",
+                "value" : "Center"
+              },
+              "textColor" : {
+                "type" : "color",
+                "value" : {
+                  "alpha" : 1,
+                  "blue" : 1,
+                  "green" : 0.9803921568627451,
+                  "red" : 0.9725490196078431
+                }
+              }
+            }
+          },
+          {
+            "children" : [
+
+            ],
+            "id" : "CDB9C7E7-A302-4473-9470-F77E6FA72C15",
+            "kind" : "text",
+            "name" : "Departure time",
+            "properties" : {
+              "fontSize" : {
+                "type" : "number",
+                "value" : 13
+              },
+              "fontWeight" : {
+                "type" : "number",
+                "value" : 500
+              },
+              "position" : {
+                "type" : "point",
+                "value" : {
+                  "x" : 3,
+                  "y" : 129
+                }
+              },
+              "singleLine" : {
+                "type" : "bool",
+                "value" : true
+              },
+              "size" : {
+                "type" : "size",
+                "value" : {
+                  "height" : 18,
+                  "width" : 62
+                }
+              },
+              "text" : {
+                "type" : "text",
+                "value" : "16:30"
+              },
+              "textAlignment" : {
+                "type" : "text",
+                "value" : "Center"
+              },
+              "textColor" : {
+                "type" : "color",
+                "value" : {
+                  "alpha" : 1,
+                  "blue" : 0.8549019607843137,
+                  "green" : 0.7725490196078432,
+                  "red" : 0.7137254901960784
+                }
+              }
+            }
+          },
+          {
+            "children" : [
+
+            ],
+            "id" : "5EBEBC1D-04EC-4D49-B385-2D1043086F2F",
+            "kind" : "text",
+            "name" : "Lisbon arrival",
+            "properties" : {
+              "fontSize" : {
+                "type" : "number",
+                "value" : 13
+              },
+              "fontWeight" : {
+                "type" : "number",
+                "value" : 500
+              },
+              "position" : {
+                "type" : "point",
+                "value" : {
+                  "x" : 199,
+                  "y" : 129
+                }
+              },
+              "singleLine" : {
+                "type" : "bool",
+                "value" : true
+              },
+              "size" : {
+                "type" : "size",
+                "value" : {
+                  "height" : 18,
+                  "width" : 62
+                }
+              },
+              "text" : {
+                "type" : "text",
+                "value" : "11:25"
+              },
+              "textAlignment" : {
+                "type" : "text",
+                "value" : "Center"
+              },
+              "textColor" : {
+                "type" : "color",
+                "value" : {
+                  "alpha" : 1,
+                  "blue" : 0.8549019607843137,
+                  "green" : 0.7725490196078432,
+                  "red" : 0.7137254901960784
+                }
+              }
+            }
+          },
+          {
+            "children" : [
+
+            ],
+            "id" : "024A5949-B506-4B2B-9C2D-B5289E067574",
+            "kind" : "text",
+            "name" : "Geneva arrival",
+            "properties" : {
+              "fontSize" : {
+                "type" : "number",
+                "value" : 13
+              },
+              "fontWeight" : {
+                "type" : "number",
+                "value" : 500
+              },
+              "position" : {
+                "type" : "point",
+                "value" : {
+                  "x" : 297,
+                  "y" : 129
+                }
+              },
+              "singleLine" : {
+                "type" : "bool",
+                "value" : true
+              },
+              "size" : {
+                "type" : "size",
+                "value" : {
+                  "height" : 18,
+                  "width" : 62
+                }
+              },
+              "text" : {
+                "type" : "text",
+                "value" : "16:40"
+              },
+              "textAlignment" : {
+                "type" : "text",
+                "value" : "Center"
+              },
+              "textColor" : {
+                "type" : "color",
+                "value" : {
+                  "alpha" : 1,
+                  "blue" : 0.8549019607843137,
+                  "green" : 0.7725490196078432,
+                  "red" : 0.7137254901960784
+                }
+              }
+            }
+          },
+          {
+            "children" : [
+
+            ],
+            "id" : "716B668A-FE47-40F0-8C43-2258AF17C2E2",
+            "kind" : "view",
+            "name" : "Seek",
+            "properties" : {
+              "cornerRadius" : {
+                "type" : "number",
+                "value" : 0
+              },
+              "fill" : {
+                "type" : "color",
+                "value" : {
+                  "alpha" : 0,
+                  "blue" : 0,
+                  "green" : 0,
+                  "red" : 0
+                }
+              },
+              "position" : {
+                "type" : "point",
+                "value" : {
+                  "x" : 0,
+                  "y" : 73
+                }
+              },
+              "size" : {
+                "type" : "size",
+                "value" : {
+                  "height" : 79,
+                  "width" : 362
+                }
+              }
+            }
+          },
+          {
+            "children" : [
+
+            ],
+            "id" : "1560EA32-37EB-4ABA-88AD-2E0C809692B8",
+            "kind" : "view",
+            "name" : "Rule",
+            "properties" : {
+              "cornerRadius" : {
+                "type" : "number",
+                "value" : 0
+              },
+              "fill" : {
+                "type" : "color",
+                "value" : {
+                  "alpha" : 0.1568627450980392,
+                  "blue" : 1,
+                  "green" : 0.9647058823529412,
+                  "red" : 0.9372549019607843
+                }
+              },
+              "position" : {
+                "type" : "point",
+                "value" : {
+                  "x" : 21,
+                  "y" : 158
+                }
+              },
+              "size" : {
+                "type" : "size",
+                "value" : {
+                  "height" : 1,
+                  "width" : 320
+                }
+              }
+            }
+          },
+          {
+            "children" : [
+
+            ],
+            "id" : "BC57CBFF-EB67-430B-9FA0-2BE9F3673AC8",
+            "kind" : "text",
+            "name" : "Altitude label",
+            "properties" : {
+              "fontSize" : {
+                "type" : "number",
+                "value" : 13
+              },
+              "fontWeight" : {
+                "type" : "number",
+                "value" : 500
+              },
+              "position" : {
+                "type" : "point",
+                "value" : {
+                  "x" : 21,
+                  "y" : 171
+                }
+              },
+              "singleLine" : {
+                "type" : "bool",
+                "value" : true
+              },
+              "size" : {
+                "type" : "size",
+                "value" : {
+                  "height" : 19,
+                  "width" : 99
+                }
+              },
+              "text" : {
+                "type" : "text",
+                "value" : "Altitude"
+              },
+              "textAlignment" : {
+                "type" : "text",
+                "value" : "Left"
+              },
+              "textColor" : {
+                "type" : "color",
+                "value" : {
+                  "alpha" : 1,
+                  "blue" : 0.8549019607843137,
+                  "green" : 0.7725490196078432,
+                  "red" : 0.7137254901960784
+                }
+              }
+            }
+          },
+          {
+            "children" : [
+
+            ],
+            "id" : "B91E27F1-5D84-48F3-A45B-49CD24C65300",
+            "kind" : "text",
+            "name" : "Altitude",
+            "properties" : {
+              "fontSize" : {
+                "type" : "number",
+                "value" : 16
+              },
+              "fontWeight" : {
+                "type" : "number",
+                "value" : 620
+              },
+              "position" : {
+                "type" : "point",
+                "value" : {
+                  "x" : 21,
+                  "y" : 191
+                }
+              },
+              "singleLine" : {
+                "type" : "bool",
+                "value" : true
+              },
+              "size" : {
+                "type" : "size",
+                "value" : {
+                  "height" : 23,
+                  "width" : 99
+                }
+              },
+              "text" : {
+                "type" : "text",
+                "value" : "—"
+              },
+              "textAlignment" : {
+                "type" : "text",
+                "value" : "Left"
+              },
+              "textColor" : {
+                "type" : "color",
+                "value" : {
+                  "alpha" : 1,
+                  "blue" : 1,
+                  "green" : 0.9803921568627451,
+                  "red" : 0.9725490196078431
+                }
+              }
+            }
+          },
+          {
+            "children" : [
+
+            ],
+            "id" : "B2A9935B-4AC8-45E5-B9EE-B9DC5971A71C",
+            "kind" : "text",
+            "name" : "Speed label",
+            "properties" : {
+              "fontSize" : {
+                "type" : "number",
+                "value" : 13
+              },
+              "fontWeight" : {
+                "type" : "number",
+                "value" : 500
+              },
+              "position" : {
+                "type" : "point",
+                "value" : {
+                  "x" : 137,
+                  "y" : 171
+                }
+              },
+              "singleLine" : {
+                "type" : "bool",
+                "value" : true
+              },
+              "size" : {
+                "type" : "size",
+                "value" : {
+                  "height" : 19,
+                  "width" : 92
+                }
+              },
+              "text" : {
+                "type" : "text",
+                "value" : "Speed"
+              },
+              "textAlignment" : {
+                "type" : "text",
+                "value" : "Left"
+              },
+              "textColor" : {
+                "type" : "color",
+                "value" : {
+                  "alpha" : 1,
+                  "blue" : 0.8549019607843137,
+                  "green" : 0.7725490196078432,
+                  "red" : 0.7137254901960784
+                }
+              }
+            }
+          },
+          {
+            "children" : [
+
+            ],
+            "id" : "73029AA8-CF42-4839-A993-4EA608B3A43B",
+            "kind" : "text",
+            "name" : "Speed",
+            "properties" : {
+              "fontSize" : {
+                "type" : "number",
+                "value" : 16
+              },
+              "fontWeight" : {
+                "type" : "number",
+                "value" : 620
+              },
+              "position" : {
+                "type" : "point",
+                "value" : {
+                  "x" : 137,
+                  "y" : 191
+                }
+              },
+              "singleLine" : {
+                "type" : "bool",
+                "value" : true
+              },
+              "size" : {
+                "type" : "size",
+                "value" : {
+                  "height" : 23,
+                  "width" : 92
+                }
+              },
+              "text" : {
+                "type" : "text",
+                "value" : "—"
+              },
+              "textAlignment" : {
+                "type" : "text",
+                "value" : "Left"
+              },
+              "textColor" : {
+                "type" : "color",
+                "value" : {
+                  "alpha" : 1,
+                  "blue" : 1,
+                  "green" : 0.9803921568627451,
+                  "red" : 0.9725490196078431
+                }
+              }
+            }
+          },
+          {
+            "children" : [
+
+            ],
+            "id" : "08349ED3-39A5-4210-89C3-C3239DF9BA88",
+            "kind" : "text",
+            "name" : "Distance label",
+            "properties" : {
+              "fontSize" : {
+                "type" : "number",
+                "value" : 13
+              },
+              "fontWeight" : {
+                "type" : "number",
+                "value" : 500
+              },
+              "position" : {
+                "type" : "point",
+                "value" : {
+                  "x" : 239,
+                  "y" : 171
+                }
+              },
+              "singleLine" : {
+                "type" : "bool",
+                "value" : true
+              },
+              "size" : {
+                "type" : "size",
+                "value" : {
+                  "height" : 19,
+                  "width" : 112
+                }
+              },
+              "text" : {
+                "type" : "text",
+                "value" : "To Geneva"
+              },
+              "textAlignment" : {
+                "type" : "text",
+                "value" : "Left"
+              },
+              "textColor" : {
+                "type" : "color",
+                "value" : {
+                  "alpha" : 1,
+                  "blue" : 0.8549019607843137,
+                  "green" : 0.7725490196078432,
+                  "red" : 0.7137254901960784
+                }
+              }
+            }
+          },
+          {
+            "children" : [
+
+            ],
+            "id" : "58781BAF-B984-412F-B311-B808A526D06C",
+            "kind" : "text",
+            "name" : "Distance",
+            "properties" : {
+              "fontSize" : {
+                "type" : "number",
+                "value" : 16
+              },
+              "fontWeight" : {
+                "type" : "number",
+                "value" : 620
+              },
+              "position" : {
+                "type" : "point",
+                "value" : {
+                  "x" : 239,
+                  "y" : 191
+                }
+              },
+              "singleLine" : {
+                "type" : "bool",
+                "value" : true
+              },
+              "size" : {
+                "type" : "size",
+                "value" : {
+                  "height" : 23,
+                  "width" : 112
+                }
+              },
+              "text" : {
+                "type" : "text",
+                "value" : "—"
+              },
+              "textAlignment" : {
+                "type" : "text",
+                "value" : "Left"
+              },
+              "textColor" : {
+                "type" : "color",
+                "value" : {
+                  "alpha" : 1,
+                  "blue" : 1,
+                  "green" : 0.9803921568627451,
+                  "red" : 0.9725490196078431
+                }
+              }
+            }
+          }
+        ],
+        "id" : "6F8F6DB9-EA5D-4354-AAEC-D5BF1C768EC4",
+        "kind" : "view",
+        "name" : "Flight deck",
+        "properties" : {
+          "anchor" : {
+            "type" : "point",
+            "value" : {
+              "x" : 0.5,
+              "y" : 1
+            }
+          },
+          "cornerRadius" : {
+            "type" : "number",
+            "value" : 0
+          },
+          "fill" : {
+            "type" : "color",
+            "value" : {
+              "alpha" : 0,
+              "blue" : 0,
+              "green" : 0,
+              "red" : 0
+            }
+          },
+          "position" : {
+            "type" : "point",
+            "value" : {
+              "x" : 0,
+              "y" : -36
+            }
+          },
+          "size" : {
+            "type" : "size",
+            "value" : {
+              "height" : 229,
+              "width" : 362
+            }
+          }
+        }
+      }
+    ],
+    "id" : "3FB15ACB-9868-4F3A-8284-4B37EC4A1BA3",
+    "kind" : "screen",
+    "name" : "Screen",
+    "properties" : {
+      "fill" : {
+        "type" : "color",
+        "value" : {
+          "alpha" : 1,
+          "blue" : 0.09803921568627451,
+          "green" : 0.03137254901960784,
+          "red" : 0.01568627450980392
+        }
+      },
+      "size" : {
+        "type" : "size",
+        "value" : {
+          "height" : 874,
+          "width" : 402
+        }
+      }
+    }
+  },
+  "version" : 5
+}

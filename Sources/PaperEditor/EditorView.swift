@@ -602,6 +602,7 @@ private struct ViewerPane: View {
     var coveredBySheet = false
     /// Whether an agent is actively modifying this document.
     var isWorking = false
+    @AppStorage("showsGPUTiming") private var showsGPUTiming = false
     @AppStorage(ViewerFrameSettings.showsDeviceFrameKey) private var showsDeviceFrame = true
     @AppStorage(ViewerFrameSettings.showsDynamicIslandKey) private var showsDynamicIsland = true
 
@@ -624,7 +625,7 @@ private struct ViewerPane: View {
             dockVisible: store.isViewerVisibleInDock,
             isWorking: isWorking,
             showsDeviceFrame: showsDeviceFrame,
-            showsDynamicIsland: showsDynamicIsland
+            showsDynamicIsland: showsDynamicIsland, showsGPUTiming: showsGPUTiming
         )
     }
 }
@@ -856,6 +857,7 @@ struct EditorCommands: Commands {
     @AppStorage(ViewerView.recordsTouchesKey) private var recordsTouches = true
     @AppStorage(ViewerView.showsAssistantTouchesKey) private var showsAssistantTouches = true
     @AppStorage(ViewerView.mirrorsTouchesKey) private var mirrorsTouches = true
+    @AppStorage("showsGPUTiming") private var showsGPUTiming = false
     @AppStorage(ViewerFrameSettings.showsDeviceFrameKey) private var showsDeviceFrame = true
     @AppStorage(ViewerFrameSettings.showsDynamicIslandKey) private var showsDynamicIsland = true
 
@@ -1080,6 +1082,7 @@ struct EditorCommands: Commands {
             }
             .disabled(store.map { !ToolsPanelView.hasAnyControls($0) } ?? true)
             Divider()
+            Toggle("Show GPU Timing", isOn: $showsGPUTiming)
             Toggle("Show 3D iPhone Frame", isOn: $showsDeviceFrame)
             Toggle("Show Dynamic Island", isOn: $showsDynamicIsland)
                 .disabled(!showsDeviceFrame)

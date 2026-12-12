@@ -109,6 +109,10 @@ struct ShaderInputRow: View {
             if isDriven, let patch {
                 let ref = PortRef(node: patch.id, port: port.id)
                 LiveValueText(store: store, style: .driven) { [store] in store.runtime?.inputValue(ref)?.summary }
+            } else if uniform.kind == .texture {
+                ImageField(store: store, name: layer.shader?.inputs[uniform.name]?.textValue ?? "") { name in
+                    store.setShaderInput(uniform.name, of: layer.id, to: .text(name))
+                }
             } else {
                 ValueEditor(
                     value: ShaderSource.value(of: uniform, stored: layer.shader?.inputs ?? [:]),
