@@ -847,18 +847,18 @@
                   "type" : "color",
                   "value" : {
                     "alpha" : 1,
-                    "blue" : 0.4470588235294118,
+                    "blue" : 0.4588235294117647,
                     "green" : 0.34901960784313724,
-                    "red" : 0.3137254901960784
+                    "red" : 0.2823529411764706
                   }
                 },
                 "metalness" : {
                   "type" : "number",
-                  "value" : 0.58
+                  "value" : 0.78
                 },
                 "roughness" : {
                   "type" : "number",
-                  "value" : 0.38
+                  "value" : 0.22
                 },
                 "scaleX" : {
                   "type" : "number",
@@ -895,6 +895,10 @@
                   "type" : "number",
                   "value" : 0.8
                 },
+                "coatRoughness" : {
+                  "type" : "number",
+                  "value" : 0.1
+                },
                 "color" : {
                   "type" : "color",
                   "value" : {
@@ -903,6 +907,10 @@
                     "green" : 0.403921568627451,
                     "red" : 0.9294117647058824
                   }
+                },
+                "metalness" : {
+                  "type" : "number",
+                  "value" : 0.19
                 },
                 "roughness" : {
                   "type" : "number",
@@ -943,18 +951,26 @@
                   "type" : "color",
                   "value" : {
                     "alpha" : 1,
-                    "blue" : 0.3333333333333333,
-                    "green" : 0.2549019607843137,
-                    "red" : 0.2235294117647059
+                    "blue" : 0.34509803921568627,
+                    "green" : 0.25882352941176473,
+                    "red" : 0.20392156862745098
                   }
                 },
                 "metalness" : {
                   "type" : "number",
                   "value" : 0.28
                 },
+                "normalMap" : {
+                  "type" : "text",
+                  "value" : "Satin.png"
+                },
+                "normalStrength" : {
+                  "type" : "number",
+                  "value" : 0.46
+                },
                 "roughness" : {
                   "type" : "number",
-                  "value" : 0.42
+                  "value" : 0.45
                 },
                 "scaleX" : {
                   "type" : "number",
@@ -967,6 +983,14 @@
                 "scaleZ" : {
                   "type" : "number",
                   "value" : 0.17
+                },
+                "textureScale" : {
+                  "type" : "number",
+                  "value" : 3
+                },
+                "textureScaleY" : {
+                  "type" : "number",
+                  "value" : 2
                 },
                 "x" : {
                   "type" : "number",
@@ -1036,13 +1060,17 @@
               "name" : "Bezel",
               "shape" : "model",
               "values" : {
+                "anisotropy" : {
+                  "type" : "number",
+                  "value" : 0.72
+                },
                 "color" : {
                   "type" : "color",
                   "value" : {
                     "alpha" : 1,
-                    "blue" : 0.403921568627451,
-                    "green" : 0.3137254901960784,
-                    "red" : 0.2784313725490196
+                    "blue" : 0.4666666666666667,
+                    "green" : 0.396078431372549,
+                    "red" : 0.33725490196078434
                   }
                 },
                 "metalness" : {
@@ -1055,7 +1083,7 @@
                 },
                 "roughness" : {
                   "type" : "number",
-                  "value" : 0.26
+                  "value" : 0.215
                 },
                 "scaleX" : {
                   "type" : "number",
@@ -1092,22 +1120,26 @@
                   "type" : "number",
                   "value" : 1
                 },
+                "coatRoughness" : {
+                  "type" : "number",
+                  "value" : 0.07
+                },
                 "color" : {
                   "type" : "color",
                   "value" : {
                     "alpha" : 1,
-                    "blue" : 0.47843137254901963,
-                    "green" : 0.32941176470588235,
-                    "red" : 0.0784313725490196
+                    "blue" : 0.5019607843137255,
+                    "green" : 0.4117647058823529,
+                    "red" : 0.03529411764705882
                   }
                 },
                 "metalness" : {
                   "type" : "number",
-                  "value" : 0.82
+                  "value" : 0.65
                 },
                 "roughness" : {
                   "type" : "number",
-                  "value" : 0.1
+                  "value" : 0.14
                 },
                 "scaleX" : {
                   "type" : "number",
@@ -4032,13 +4064,17 @@
                   "type" : "number",
                   "value" : 1
                 },
+                "coatRoughness" : {
+                  "type" : "number",
+                  "value" : 0.055
+                },
                 "color" : {
                   "type" : "color",
                   "value" : {
                     "alpha" : 1,
-                    "blue" : 0.16470588235294117,
-                    "green" : 0.08235294117647059,
-                    "red" : 0.023529411764705882
+                    "blue" : 0.20392156862745098,
+                    "green" : 0.10980392156862745,
+                    "red" : 0.03529411764705882
                   }
                 },
                 "metalness" : {
@@ -4051,7 +4087,7 @@
                 },
                 "roughness" : {
                   "type" : "number",
-                  "value" : 0.07
+                  "value" : 0.083
                 },
                 "scaleX" : {
                   "type" : "number",
@@ -4090,12 +4126,12 @@
                     "alpha" : 1,
                     "blue" : 1.0,
                     "green" : 1.0,
-                    "red" : 0.7058823529411765
+                    "red" : 0.6862745098039216
                   }
                 },
                 "emission" : {
                   "type" : "number",
-                  "value" : 0.7
+                  "value" : 1.25
                 },
                 "pickable" : {
                   "type" : "bool",
@@ -4107,11 +4143,11 @@
                 },
                 "scaleX" : {
                   "type" : "number",
-                  "value" : 0.087
+                  "value" : 0.062
                 },
                 "scaleY" : {
                   "type" : "number",
-                  "value" : 0.052
+                  "value" : 0.032
                 },
                 "scaleZ" : {
                   "type" : "number",
@@ -4846,12 +4882,1636 @@
                   "value" : 0.533
                 }
               }
+            },
+            {
+              "id" : "Coating0",
+              "name" : "Coating0",
+              "shape" : "cylinder",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.7490196078431373,
+                    "green" : 0.6705882352941176,
+                    "red" : 0.5450980392156862
+                  }
+                },
+                "metalness" : {
+                  "type" : "number",
+                  "value" : 0.87
+                },
+                "pickable" : {
+                  "type" : "bool",
+                  "value" : false
+                },
+                "rotationX" : {
+                  "type" : "number",
+                  "value" : 90
+                },
+                "roughness" : {
+                  "type" : "number",
+                  "value" : 0.18
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.872
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 0.009
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.872
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : 0.22
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 0
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : 1.036
+                }
+              }
+            },
+            {
+              "id" : "Coating1",
+              "name" : "Coating1",
+              "shape" : "cylinder",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.2627450980392157,
+                    "green" : 0.1843137254901961,
+                    "red" : 0.08235294117647059
+                  }
+                },
+                "metalness" : {
+                  "type" : "number",
+                  "value" : 0.87
+                },
+                "pickable" : {
+                  "type" : "bool",
+                  "value" : false
+                },
+                "rotationX" : {
+                  "type" : "number",
+                  "value" : 90
+                },
+                "roughness" : {
+                  "type" : "number",
+                  "value" : 0.18
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.72
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 0.009
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.72
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : 0.22
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 0
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : 1.066
+                }
+              }
+            },
+            {
+              "id" : "Coating2",
+              "name" : "Coating2",
+              "shape" : "cylinder",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.6470588235294118,
+                    "green" : 0.5294117647058824,
+                    "red" : 0.34509803921568627
+                  }
+                },
+                "metalness" : {
+                  "type" : "number",
+                  "value" : 0.87
+                },
+                "pickable" : {
+                  "type" : "bool",
+                  "value" : false
+                },
+                "rotationX" : {
+                  "type" : "number",
+                  "value" : 90
+                },
+                "roughness" : {
+                  "type" : "number",
+                  "value" : 0.18
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.615
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 0.009
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.615
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : 0.22
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 0
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : 1.081
+                }
+              }
+            },
+            {
+              "id" : "Coating3",
+              "name" : "Coating3",
+              "shape" : "cylinder",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.21176470588235294,
+                    "green" : 0.11372549019607843,
+                    "red" : 0.13333333333333333
+                  }
+                },
+                "metalness" : {
+                  "type" : "number",
+                  "value" : 0.87
+                },
+                "pickable" : {
+                  "type" : "bool",
+                  "value" : false
+                },
+                "rotationX" : {
+                  "type" : "number",
+                  "value" : 90
+                },
+                "roughness" : {
+                  "type" : "number",
+                  "value" : 0.18
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.539
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 0.009
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.539
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : 0.22
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 0
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : 1.091
+                }
+              }
+            },
+            {
+              "id" : "Lens flare",
+              "name" : "Lens flare",
+              "shape" : "sphere",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 1.0,
+                    "green" : 0.5686274509803921,
+                    "red" : 0.6705882352941176
+                  }
+                },
+                "emission" : {
+                  "type" : "number",
+                  "value" : 0.66
+                },
+                "pickable" : {
+                  "type" : "bool",
+                  "value" : false
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.04
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 0.032
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.009
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : 0.335
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : -0.066
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : 1.123
+                }
+              }
+            },
+            {
+              "id" : "Dial tick0",
+              "name" : "Dial tick0",
+              "shape" : "box",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.3686274509803922,
+                    "green" : 0.6862745098039216,
+                    "red" : 0.9882352941176471
+                  }
+                },
+                "metalness" : {
+                  "type" : "number",
+                  "value" : 0.47
+                },
+                "pickable" : {
+                  "type" : "bool",
+                  "value" : false
+                },
+                "rotationZ" : {
+                  "type" : "number",
+                  "value" : 69
+                },
+                "roughness" : {
+                  "type" : "number",
+                  "value" : 0.31
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.011
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 0.064
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.01
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : -0.34948
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 0.2186
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : 1.027
+                }
+              }
+            },
+            {
+              "id" : "Dial tick1",
+              "name" : "Dial tick1",
+              "shape" : "box",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.8470588235294118,
+                    "green" : 0.807843137254902,
+                    "red" : 0.7843137254901961
+                  }
+                },
+                "metalness" : {
+                  "type" : "number",
+                  "value" : 0.47
+                },
+                "pickable" : {
+                  "type" : "bool",
+                  "value" : false
+                },
+                "rotationZ" : {
+                  "type" : "number",
+                  "value" : 63
+                },
+                "roughness" : {
+                  "type" : "number",
+                  "value" : 0.31
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.011
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 0.03
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.01
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : -0.32351
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 0.27693
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : 1.027
+                }
+              }
+            },
+            {
+              "id" : "Dial tick2",
+              "name" : "Dial tick2",
+              "shape" : "box",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.8470588235294118,
+                    "green" : 0.807843137254902,
+                    "red" : 0.7843137254901961
+                  }
+                },
+                "metalness" : {
+                  "type" : "number",
+                  "value" : 0.47
+                },
+                "pickable" : {
+                  "type" : "bool",
+                  "value" : false
+                },
+                "rotationZ" : {
+                  "type" : "number",
+                  "value" : 57
+                },
+                "roughness" : {
+                  "type" : "number",
+                  "value" : 0.31
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.011
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 0.03
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.01
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : -0.29159
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 0.33223
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : 1.027
+                }
+              }
+            },
+            {
+              "id" : "Dial tick3",
+              "name" : "Dial tick3",
+              "shape" : "box",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.8470588235294118,
+                    "green" : 0.807843137254902,
+                    "red" : 0.7843137254901961
+                  }
+                },
+                "metalness" : {
+                  "type" : "number",
+                  "value" : 0.47
+                },
+                "pickable" : {
+                  "type" : "bool",
+                  "value" : false
+                },
+                "rotationZ" : {
+                  "type" : "number",
+                  "value" : 51
+                },
+                "roughness" : {
+                  "type" : "number",
+                  "value" : 0.31
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.011
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 0.03
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.01
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : -0.25406
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 0.38389
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : 1.027
+                }
+              }
+            },
+            {
+              "id" : "Dial tick4",
+              "name" : "Dial tick4",
+              "shape" : "box",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.8470588235294118,
+                    "green" : 0.807843137254902,
+                    "red" : 0.7843137254901961
+                  }
+                },
+                "metalness" : {
+                  "type" : "number",
+                  "value" : 0.47
+                },
+                "pickable" : {
+                  "type" : "bool",
+                  "value" : false
+                },
+                "rotationZ" : {
+                  "type" : "number",
+                  "value" : 45
+                },
+                "roughness" : {
+                  "type" : "number",
+                  "value" : 0.31
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.011
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 0.03
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.01
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : -0.21134
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 0.43134
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : 1.027
+                }
+              }
+            },
+            {
+              "id" : "Dial tick5",
+              "name" : "Dial tick5",
+              "shape" : "box",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.3686274509803922,
+                    "green" : 0.6862745098039216,
+                    "red" : 0.9882352941176471
+                  }
+                },
+                "metalness" : {
+                  "type" : "number",
+                  "value" : 0.47
+                },
+                "pickable" : {
+                  "type" : "bool",
+                  "value" : false
+                },
+                "rotationZ" : {
+                  "type" : "number",
+                  "value" : 39
+                },
+                "roughness" : {
+                  "type" : "number",
+                  "value" : 0.31
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.011
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 0.064
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.01
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : -0.16389
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 0.47406
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : 1.027
+                }
+              }
+            },
+            {
+              "id" : "Dial tick6",
+              "name" : "Dial tick6",
+              "shape" : "box",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.8470588235294118,
+                    "green" : 0.807843137254902,
+                    "red" : 0.7843137254901961
+                  }
+                },
+                "metalness" : {
+                  "type" : "number",
+                  "value" : 0.47
+                },
+                "pickable" : {
+                  "type" : "bool",
+                  "value" : false
+                },
+                "rotationZ" : {
+                  "type" : "number",
+                  "value" : 33
+                },
+                "roughness" : {
+                  "type" : "number",
+                  "value" : 0.31
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.011
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 0.03
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.01
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : -0.11223
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 0.51159
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : 1.027
+                }
+              }
+            },
+            {
+              "id" : "Dial tick7",
+              "name" : "Dial tick7",
+              "shape" : "box",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.8470588235294118,
+                    "green" : 0.807843137254902,
+                    "red" : 0.7843137254901961
+                  }
+                },
+                "metalness" : {
+                  "type" : "number",
+                  "value" : 0.47
+                },
+                "pickable" : {
+                  "type" : "bool",
+                  "value" : false
+                },
+                "rotationZ" : {
+                  "type" : "number",
+                  "value" : 27
+                },
+                "roughness" : {
+                  "type" : "number",
+                  "value" : 0.31
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.011
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 0.03
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.01
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : -0.05693
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 0.54351
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : 1.027
+                }
+              }
+            },
+            {
+              "id" : "Dial tick8",
+              "name" : "Dial tick8",
+              "shape" : "box",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.8470588235294118,
+                    "green" : 0.807843137254902,
+                    "red" : 0.7843137254901961
+                  }
+                },
+                "metalness" : {
+                  "type" : "number",
+                  "value" : 0.47
+                },
+                "pickable" : {
+                  "type" : "bool",
+                  "value" : false
+                },
+                "rotationZ" : {
+                  "type" : "number",
+                  "value" : 21
+                },
+                "roughness" : {
+                  "type" : "number",
+                  "value" : 0.31
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.011
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 0.03
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.01
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : 0.0014
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 0.56948
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : 1.027
+                }
+              }
+            },
+            {
+              "id" : "Dial tick9",
+              "name" : "Dial tick9",
+              "shape" : "box",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.8470588235294118,
+                    "green" : 0.807843137254902,
+                    "red" : 0.7843137254901961
+                  }
+                },
+                "metalness" : {
+                  "type" : "number",
+                  "value" : 0.47
+                },
+                "pickable" : {
+                  "type" : "bool",
+                  "value" : false
+                },
+                "rotationZ" : {
+                  "type" : "number",
+                  "value" : 15
+                },
+                "roughness" : {
+                  "type" : "number",
+                  "value" : 0.31
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.011
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 0.03
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.01
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : 0.06212
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 0.58921
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : 1.027
+                }
+              }
+            },
+            {
+              "id" : "Dial tick10",
+              "name" : "Dial tick10",
+              "shape" : "box",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.3686274509803922,
+                    "green" : 0.6862745098039216,
+                    "red" : 0.9882352941176471
+                  }
+                },
+                "metalness" : {
+                  "type" : "number",
+                  "value" : 0.47
+                },
+                "pickable" : {
+                  "type" : "bool",
+                  "value" : false
+                },
+                "rotationZ" : {
+                  "type" : "number",
+                  "value" : 9
+                },
+                "roughness" : {
+                  "type" : "number",
+                  "value" : 0.31
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.011
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 0.064
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.01
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : 0.12457
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 0.60249
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : 1.027
+                }
+              }
+            },
+            {
+              "id" : "Dial tick11",
+              "name" : "Dial tick11",
+              "shape" : "box",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.8470588235294118,
+                    "green" : 0.807843137254902,
+                    "red" : 0.7843137254901961
+                  }
+                },
+                "metalness" : {
+                  "type" : "number",
+                  "value" : 0.47
+                },
+                "pickable" : {
+                  "type" : "bool",
+                  "value" : false
+                },
+                "rotationZ" : {
+                  "type" : "number",
+                  "value" : 3
+                },
+                "roughness" : {
+                  "type" : "number",
+                  "value" : 0.31
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.011
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 0.03
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.01
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : 0.18808
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 0.60916
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : 1.027
+                }
+              }
+            },
+            {
+              "id" : "Dial tick12",
+              "name" : "Dial tick12",
+              "shape" : "box",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.8470588235294118,
+                    "green" : 0.807843137254902,
+                    "red" : 0.7843137254901961
+                  }
+                },
+                "metalness" : {
+                  "type" : "number",
+                  "value" : 0.47
+                },
+                "pickable" : {
+                  "type" : "bool",
+                  "value" : false
+                },
+                "rotationZ" : {
+                  "type" : "number",
+                  "value" : -3
+                },
+                "roughness" : {
+                  "type" : "number",
+                  "value" : 0.31
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.011
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 0.03
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.01
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : 0.25192
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 0.60916
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : 1.027
+                }
+              }
+            },
+            {
+              "id" : "Dial tick13",
+              "name" : "Dial tick13",
+              "shape" : "box",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.8470588235294118,
+                    "green" : 0.807843137254902,
+                    "red" : 0.7843137254901961
+                  }
+                },
+                "metalness" : {
+                  "type" : "number",
+                  "value" : 0.47
+                },
+                "pickable" : {
+                  "type" : "bool",
+                  "value" : false
+                },
+                "rotationZ" : {
+                  "type" : "number",
+                  "value" : -9
+                },
+                "roughness" : {
+                  "type" : "number",
+                  "value" : 0.31
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.011
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 0.03
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.01
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : 0.31543
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 0.60249
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : 1.027
+                }
+              }
+            },
+            {
+              "id" : "Dial tick14",
+              "name" : "Dial tick14",
+              "shape" : "box",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.8470588235294118,
+                    "green" : 0.807843137254902,
+                    "red" : 0.7843137254901961
+                  }
+                },
+                "metalness" : {
+                  "type" : "number",
+                  "value" : 0.47
+                },
+                "pickable" : {
+                  "type" : "bool",
+                  "value" : false
+                },
+                "rotationZ" : {
+                  "type" : "number",
+                  "value" : -15
+                },
+                "roughness" : {
+                  "type" : "number",
+                  "value" : 0.31
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.011
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 0.03
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.01
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : 0.37788
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 0.58921
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : 1.027
+                }
+              }
+            },
+            {
+              "id" : "Dial tick15",
+              "name" : "Dial tick15",
+              "shape" : "box",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.3686274509803922,
+                    "green" : 0.6862745098039216,
+                    "red" : 0.9882352941176471
+                  }
+                },
+                "metalness" : {
+                  "type" : "number",
+                  "value" : 0.47
+                },
+                "pickable" : {
+                  "type" : "bool",
+                  "value" : false
+                },
+                "rotationZ" : {
+                  "type" : "number",
+                  "value" : -21
+                },
+                "roughness" : {
+                  "type" : "number",
+                  "value" : 0.31
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.011
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 0.064
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.01
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : 0.4386
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 0.56948
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : 1.027
+                }
+              }
+            },
+            {
+              "id" : "Dial tick16",
+              "name" : "Dial tick16",
+              "shape" : "box",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.8470588235294118,
+                    "green" : 0.807843137254902,
+                    "red" : 0.7843137254901961
+                  }
+                },
+                "metalness" : {
+                  "type" : "number",
+                  "value" : 0.47
+                },
+                "pickable" : {
+                  "type" : "bool",
+                  "value" : false
+                },
+                "rotationZ" : {
+                  "type" : "number",
+                  "value" : -27
+                },
+                "roughness" : {
+                  "type" : "number",
+                  "value" : 0.31
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.011
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 0.03
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.01
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : 0.49693
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 0.54351
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : 1.027
+                }
+              }
+            },
+            {
+              "id" : "Dial tick17",
+              "name" : "Dial tick17",
+              "shape" : "box",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.8470588235294118,
+                    "green" : 0.807843137254902,
+                    "red" : 0.7843137254901961
+                  }
+                },
+                "metalness" : {
+                  "type" : "number",
+                  "value" : 0.47
+                },
+                "pickable" : {
+                  "type" : "bool",
+                  "value" : false
+                },
+                "rotationZ" : {
+                  "type" : "number",
+                  "value" : -33
+                },
+                "roughness" : {
+                  "type" : "number",
+                  "value" : 0.31
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.011
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 0.03
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.01
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : 0.55223
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 0.51159
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : 1.027
+                }
+              }
+            },
+            {
+              "id" : "Dial tick18",
+              "name" : "Dial tick18",
+              "shape" : "box",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.8470588235294118,
+                    "green" : 0.807843137254902,
+                    "red" : 0.7843137254901961
+                  }
+                },
+                "metalness" : {
+                  "type" : "number",
+                  "value" : 0.47
+                },
+                "pickable" : {
+                  "type" : "bool",
+                  "value" : false
+                },
+                "rotationZ" : {
+                  "type" : "number",
+                  "value" : -39
+                },
+                "roughness" : {
+                  "type" : "number",
+                  "value" : 0.31
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.011
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 0.03
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.01
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : 0.60389
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 0.47406
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : 1.027
+                }
+              }
+            },
+            {
+              "id" : "Dial tick19",
+              "name" : "Dial tick19",
+              "shape" : "box",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.8470588235294118,
+                    "green" : 0.807843137254902,
+                    "red" : 0.7843137254901961
+                  }
+                },
+                "metalness" : {
+                  "type" : "number",
+                  "value" : 0.47
+                },
+                "pickable" : {
+                  "type" : "bool",
+                  "value" : false
+                },
+                "rotationZ" : {
+                  "type" : "number",
+                  "value" : -45
+                },
+                "roughness" : {
+                  "type" : "number",
+                  "value" : 0.31
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.011
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 0.03
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.01
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : 0.65134
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 0.43134
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : 1.027
+                }
+              }
+            },
+            {
+              "id" : "Dial tick20",
+              "name" : "Dial tick20",
+              "shape" : "box",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.3686274509803922,
+                    "green" : 0.6862745098039216,
+                    "red" : 0.9882352941176471
+                  }
+                },
+                "metalness" : {
+                  "type" : "number",
+                  "value" : 0.47
+                },
+                "pickable" : {
+                  "type" : "bool",
+                  "value" : false
+                },
+                "rotationZ" : {
+                  "type" : "number",
+                  "value" : -51
+                },
+                "roughness" : {
+                  "type" : "number",
+                  "value" : 0.31
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.011
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 0.064
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.01
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : 0.69406
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 0.38389
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : 1.027
+                }
+              }
+            },
+            {
+              "id" : "Dial tick21",
+              "name" : "Dial tick21",
+              "shape" : "box",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.8470588235294118,
+                    "green" : 0.807843137254902,
+                    "red" : 0.7843137254901961
+                  }
+                },
+                "metalness" : {
+                  "type" : "number",
+                  "value" : 0.47
+                },
+                "pickable" : {
+                  "type" : "bool",
+                  "value" : false
+                },
+                "rotationZ" : {
+                  "type" : "number",
+                  "value" : -57
+                },
+                "roughness" : {
+                  "type" : "number",
+                  "value" : 0.31
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.011
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 0.03
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.01
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : 0.73159
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 0.33223
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : 1.027
+                }
+              }
+            },
+            {
+              "id" : "Dial tick22",
+              "name" : "Dial tick22",
+              "shape" : "box",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.8470588235294118,
+                    "green" : 0.807843137254902,
+                    "red" : 0.7843137254901961
+                  }
+                },
+                "metalness" : {
+                  "type" : "number",
+                  "value" : 0.47
+                },
+                "pickable" : {
+                  "type" : "bool",
+                  "value" : false
+                },
+                "rotationZ" : {
+                  "type" : "number",
+                  "value" : -63
+                },
+                "roughness" : {
+                  "type" : "number",
+                  "value" : 0.31
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.011
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 0.03
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.01
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : 0.76351
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 0.27693
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : 1.027
+                }
+              }
+            },
+            {
+              "id" : "Dial tick23",
+              "name" : "Dial tick23",
+              "shape" : "box",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.8470588235294118,
+                    "green" : 0.807843137254902,
+                    "red" : 0.7843137254901961
+                  }
+                },
+                "metalness" : {
+                  "type" : "number",
+                  "value" : 0.47
+                },
+                "pickable" : {
+                  "type" : "bool",
+                  "value" : false
+                },
+                "rotationZ" : {
+                  "type" : "number",
+                  "value" : -69
+                },
+                "roughness" : {
+                  "type" : "number",
+                  "value" : 0.31
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.011
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 0.03
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.01
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : 0.78948
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 0.2186
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : 1.027
+                }
+              }
             }
           ],
           "values" : {
+            "backdrop" : {
+              "type" : "bool",
+              "value" : true
+            },
             "bloom" : {
               "type" : "number",
-              "value" : 0.23
+              "value" : 0.32
+            },
+            "bounceLight" : {
+              "type" : "number",
+              "value" : 0.65
             },
             "cameraDistance" : {
               "type" : "number",
@@ -4863,35 +6523,60 @@
             },
             "contactShade" : {
               "type" : "number",
-              "value" : 0.76
+              "value" : 0.88
             },
             "contrast" : {
               "type" : "number",
-              "value" : 1.045
+              "value" : 1.065
+            },
+            "edgeSmoothing" : {
+              "type" : "number",
+              "value" : 0.48
+            },
+            "environment" : {
+              "type" : "text",
+              "value" : "Softbox"
+            },
+            "environmentIntensity" : {
+              "type" : "number",
+              "value" : 0.88
             },
             "fieldOfView" : {
               "type" : "number",
               "value" : 38
             },
+            "lightColor" : {
+              "type" : "color",
+              "value" : {
+                "alpha" : 1,
+                "blue" : 0.803921568627451,
+                "green" : 0.8901960784313725,
+                "red" : 1.0
+              }
+            },
             "lightIntensity" : {
               "type" : "number",
-              "value" : 2.2
+              "value" : 2.68
             },
             "lightPitch" : {
               "type" : "number",
-              "value" : 48
+              "value" : 43
             },
             "lightSoftness" : {
               "type" : "number",
-              "value" : 0.55
+              "value" : 0.8
             },
             "lightYaw" : {
               "type" : "number",
-              "value" : -34
+              "value" : -63
             },
             "rayQuality" : {
               "type" : "text",
               "value" : "Automatic"
+            },
+            "refineStill" : {
+              "type" : "bool",
+              "value" : true
             },
             "shadowSpan" : {
               "type" : "number",
@@ -4899,7 +6584,7 @@
             },
             "vignette" : {
               "type" : "number",
-              "value" : 0.35
+              "value" : 0.54
             }
           }
         }

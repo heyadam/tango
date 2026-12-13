@@ -2608,24 +2608,24 @@
               "values" : {
                 "anisotropy" : {
                   "type" : "number",
-                  "value" : 0.65
+                  "value" : 0.72
                 },
                 "color" : {
                   "type" : "color",
                   "value" : {
                     "alpha" : 1,
-                    "blue" : 0.5882352941176471,
-                    "green" : 0.40784313725490196,
-                    "red" : 0.4666666666666667
+                    "blue" : 0.7529411764705882,
+                    "green" : 0.5372549019607843,
+                    "red" : 0.5450980392156862
                   }
                 },
                 "metalness" : {
                   "type" : "number",
-                  "value" : 0.78
+                  "value" : 0.82
                 },
                 "roughness" : {
                   "type" : "number",
-                  "value" : 0.27
+                  "value" : 0.23
                 },
                 "scaleX" : {
                   "type" : "number",
@@ -2662,9 +2662,22 @@
                   "type" : "color",
                   "value" : {
                     "alpha" : 1,
-                    "blue" : 0.13725490196078433,
-                    "green" : 0.09019607843137255,
-                    "red" : 0.09019607843137255
+                    "blue" : 0.28627450980392155,
+                    "green" : 0.19215686274509805,
+                    "red" : 0.2901960784313726
+                  }
+                },
+                "emission" : {
+                  "type" : "number",
+                  "value" : 0.06
+                },
+                "emissionColor" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.20784313725490197,
+                    "green" : 0.4627450980392157,
+                    "red" : 1.0
                   }
                 },
                 "scaleX" : {
@@ -2708,9 +2721,17 @@
                     "red" : 0.9568627450980393
                   }
                 },
+                "normalMap" : {
+                  "type" : "text",
+                  "value" : "Satin.png"
+                },
+                "normalStrength" : {
+                  "type" : "number",
+                  "value" : 0.31
+                },
                 "roughness" : {
                   "type" : "number",
-                  "value" : 0.64
+                  "value" : 0.48
                 },
                 "scaleX" : {
                   "type" : "number",
@@ -2723,6 +2744,10 @@
                 "scaleZ" : {
                   "type" : "number",
                   "value" : 0.75
+                },
+                "sheen" : {
+                  "type" : "number",
+                  "value" : 0.08
                 },
                 "x" : {
                   "type" : "number",
@@ -2806,9 +2831,17 @@
                     "red" : 0.8156862745098039
                   }
                 },
+                "normalMap" : {
+                  "type" : "text",
+                  "value" : "Satin.png"
+                },
+                "normalStrength" : {
+                  "type" : "number",
+                  "value" : 0.31
+                },
                 "roughness" : {
                   "type" : "number",
-                  "value" : 0.64
+                  "value" : 0.48
                 },
                 "scaleX" : {
                   "type" : "number",
@@ -2821,6 +2854,10 @@
                 "scaleZ" : {
                   "type" : "number",
                   "value" : 0.75
+                },
+                "sheen" : {
+                  "type" : "number",
+                  "value" : 0.08
                 },
                 "x" : {
                   "type" : "number",
@@ -2904,9 +2941,17 @@
                     "red" : 0.8156862745098039
                   }
                 },
+                "normalMap" : {
+                  "type" : "text",
+                  "value" : "Satin.png"
+                },
+                "normalStrength" : {
+                  "type" : "number",
+                  "value" : 0.31
+                },
                 "roughness" : {
                   "type" : "number",
-                  "value" : 0.64
+                  "value" : 0.48
                 },
                 "scaleX" : {
                   "type" : "number",
@@ -2919,6 +2964,10 @@
                 "scaleZ" : {
                   "type" : "number",
                   "value" : 0.75
+                },
+                "sheen" : {
+                  "type" : "number",
+                  "value" : 0.08
                 },
                 "x" : {
                   "type" : "number",
@@ -3002,9 +3051,17 @@
                     "red" : 0.8156862745098039
                   }
                 },
+                "normalMap" : {
+                  "type" : "text",
+                  "value" : "Satin.png"
+                },
+                "normalStrength" : {
+                  "type" : "number",
+                  "value" : 0.31
+                },
                 "roughness" : {
                   "type" : "number",
-                  "value" : 0.64
+                  "value" : 0.48
                 },
                 "scaleX" : {
                   "type" : "number",
@@ -3017,6 +3074,10 @@
                 "scaleZ" : {
                   "type" : "number",
                   "value" : 0.75
+                },
+                "sheen" : {
+                  "type" : "number",
+                  "value" : 0.08
                 },
                 "x" : {
                   "type" : "number",
@@ -3100,9 +3161,17 @@
                     "red" : 0.6352941176470588
                   }
                 },
+                "normalMap" : {
+                  "type" : "text",
+                  "value" : "Satin.png"
+                },
+                "normalStrength" : {
+                  "type" : "number",
+                  "value" : 0.31
+                },
                 "roughness" : {
                   "type" : "number",
-                  "value" : 0.64
+                  "value" : 0.48
                 },
                 "scaleX" : {
                   "type" : "number",
@@ -3115,6 +3184,10 @@
                 "scaleZ" : {
                   "type" : "number",
                   "value" : 0.75
+                },
+                "sheen" : {
+                  "type" : "number",
+                  "value" : 0.08
                 },
                 "x" : {
                   "type" : "number",
@@ -3198,9 +3271,17 @@
                     "red" : 0.6352941176470588
                   }
                 },
+                "normalMap" : {
+                  "type" : "text",
+                  "value" : "Satin.png"
+                },
+                "normalStrength" : {
+                  "type" : "number",
+                  "value" : 0.31
+                },
                 "roughness" : {
                   "type" : "number",
-                  "value" : 0.64
+                  "value" : 0.48
                 },
                 "scaleX" : {
                   "type" : "number",
@@ -3213,6 +3294,10 @@
                 "scaleZ" : {
                   "type" : "number",
                   "value" : 0.75
+                },
+                "sheen" : {
+                  "type" : "number",
+                  "value" : 0.08
                 },
                 "x" : {
                   "type" : "number",
@@ -3296,9 +3381,17 @@
                     "red" : 0.9647058823529412
                   }
                 },
+                "normalMap" : {
+                  "type" : "text",
+                  "value" : "Satin.png"
+                },
+                "normalStrength" : {
+                  "type" : "number",
+                  "value" : 0.31
+                },
                 "roughness" : {
                   "type" : "number",
-                  "value" : 0.64
+                  "value" : 0.48
                 },
                 "scaleX" : {
                   "type" : "number",
@@ -3311,6 +3404,10 @@
                 "scaleZ" : {
                   "type" : "number",
                   "value" : 0.75
+                },
+                "sheen" : {
+                  "type" : "number",
+                  "value" : 0.08
                 },
                 "x" : {
                   "type" : "number",
@@ -3394,9 +3491,17 @@
                     "red" : 0.9647058823529412
                   }
                 },
+                "normalMap" : {
+                  "type" : "text",
+                  "value" : "Satin.png"
+                },
+                "normalStrength" : {
+                  "type" : "number",
+                  "value" : 0.31
+                },
                 "roughness" : {
                   "type" : "number",
-                  "value" : 0.64
+                  "value" : 0.48
                 },
                 "scaleX" : {
                   "type" : "number",
@@ -3409,6 +3514,10 @@
                 "scaleZ" : {
                   "type" : "number",
                   "value" : 0.75
+                },
+                "sheen" : {
+                  "type" : "number",
+                  "value" : 0.08
                 },
                 "x" : {
                   "type" : "number",
@@ -3492,9 +3601,17 @@
                     "red" : 0.9647058823529412
                   }
                 },
+                "normalMap" : {
+                  "type" : "text",
+                  "value" : "Satin.png"
+                },
+                "normalStrength" : {
+                  "type" : "number",
+                  "value" : 0.31
+                },
                 "roughness" : {
                   "type" : "number",
-                  "value" : 0.64
+                  "value" : 0.48
                 },
                 "scaleX" : {
                   "type" : "number",
@@ -3507,6 +3624,10 @@
                 "scaleZ" : {
                   "type" : "number",
                   "value" : 0.75
+                },
+                "sheen" : {
+                  "type" : "number",
+                  "value" : 0.08
                 },
                 "x" : {
                   "type" : "number",
@@ -3590,9 +3711,17 @@
                     "red" : 0.8156862745098039
                   }
                 },
+                "normalMap" : {
+                  "type" : "text",
+                  "value" : "Satin.png"
+                },
+                "normalStrength" : {
+                  "type" : "number",
+                  "value" : 0.31
+                },
                 "roughness" : {
                   "type" : "number",
-                  "value" : 0.64
+                  "value" : 0.48
                 },
                 "scaleX" : {
                   "type" : "number",
@@ -3605,6 +3734,10 @@
                 "scaleZ" : {
                   "type" : "number",
                   "value" : 0.75
+                },
+                "sheen" : {
+                  "type" : "number",
+                  "value" : 0.08
                 },
                 "x" : {
                   "type" : "number",
@@ -3688,9 +3821,17 @@
                     "red" : 0.3411764705882353
                   }
                 },
+                "normalMap" : {
+                  "type" : "text",
+                  "value" : "Satin.png"
+                },
+                "normalStrength" : {
+                  "type" : "number",
+                  "value" : 0.31
+                },
                 "roughness" : {
                   "type" : "number",
-                  "value" : 0.64
+                  "value" : 0.48
                 },
                 "scaleX" : {
                   "type" : "number",
@@ -3703,6 +3844,10 @@
                 "scaleZ" : {
                   "type" : "number",
                   "value" : 0.75
+                },
+                "sheen" : {
+                  "type" : "number",
+                  "value" : 0.08
                 },
                 "x" : {
                   "type" : "number",
@@ -3730,6 +3875,19 @@
                     "alpha" : 1,
                     "blue" : 0.8352941176470589,
                     "green" : 0.9529411764705882,
+                    "red" : 1.0
+                  }
+                },
+                "emission" : {
+                  "type" : "number",
+                  "value" : 0.45
+                },
+                "emissionColor" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.807843137254902,
+                    "green" : 0.9098039215686274,
                     "red" : 1.0
                   }
                 },
@@ -3786,9 +3944,17 @@
                     "red" : 0.3411764705882353
                   }
                 },
+                "normalMap" : {
+                  "type" : "text",
+                  "value" : "Satin.png"
+                },
+                "normalStrength" : {
+                  "type" : "number",
+                  "value" : 0.31
+                },
                 "roughness" : {
                   "type" : "number",
-                  "value" : 0.64
+                  "value" : 0.48
                 },
                 "scaleX" : {
                   "type" : "number",
@@ -3801,6 +3967,10 @@
                 "scaleZ" : {
                   "type" : "number",
                   "value" : 0.75
+                },
+                "sheen" : {
+                  "type" : "number",
+                  "value" : 0.08
                 },
                 "x" : {
                   "type" : "number",
@@ -3828,6 +3998,19 @@
                     "alpha" : 1,
                     "blue" : 0.8352941176470589,
                     "green" : 0.9529411764705882,
+                    "red" : 1.0
+                  }
+                },
+                "emission" : {
+                  "type" : "number",
+                  "value" : 0.45
+                },
+                "emissionColor" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.807843137254902,
+                    "green" : 0.9098039215686274,
                     "red" : 1.0
                   }
                 },
@@ -3884,9 +4067,17 @@
                     "red" : 0.3411764705882353
                   }
                 },
+                "normalMap" : {
+                  "type" : "text",
+                  "value" : "Satin.png"
+                },
+                "normalStrength" : {
+                  "type" : "number",
+                  "value" : 0.31
+                },
                 "roughness" : {
                   "type" : "number",
-                  "value" : 0.64
+                  "value" : 0.48
                 },
                 "scaleX" : {
                   "type" : "number",
@@ -3899,6 +4090,10 @@
                 "scaleZ" : {
                   "type" : "number",
                   "value" : 0.75
+                },
+                "sheen" : {
+                  "type" : "number",
+                  "value" : 0.08
                 },
                 "x" : {
                   "type" : "number",
@@ -3926,6 +4121,19 @@
                     "alpha" : 1,
                     "blue" : 0.8352941176470589,
                     "green" : 0.9529411764705882,
+                    "red" : 1.0
+                  }
+                },
+                "emission" : {
+                  "type" : "number",
+                  "value" : 0.45
+                },
+                "emissionColor" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.807843137254902,
+                    "green" : 0.9098039215686274,
                     "red" : 1.0
                   }
                 },
@@ -3982,9 +4190,17 @@
                     "red" : 0.3411764705882353
                   }
                 },
+                "normalMap" : {
+                  "type" : "text",
+                  "value" : "Satin.png"
+                },
+                "normalStrength" : {
+                  "type" : "number",
+                  "value" : 0.31
+                },
                 "roughness" : {
                   "type" : "number",
-                  "value" : 0.64
+                  "value" : 0.48
                 },
                 "scaleX" : {
                   "type" : "number",
@@ -3997,6 +4213,10 @@
                 "scaleZ" : {
                   "type" : "number",
                   "value" : 0.75
+                },
+                "sheen" : {
+                  "type" : "number",
+                  "value" : 0.08
                 },
                 "x" : {
                   "type" : "number",
@@ -4024,6 +4244,19 @@
                     "alpha" : 1,
                     "blue" : 0.8352941176470589,
                     "green" : 0.9529411764705882,
+                    "red" : 1.0
+                  }
+                },
+                "emission" : {
+                  "type" : "number",
+                  "value" : 0.45
+                },
+                "emissionColor" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.807843137254902,
+                    "green" : 0.9098039215686274,
                     "red" : 1.0
                   }
                 },
@@ -4080,9 +4313,17 @@
                     "red" : 0.9803921568627451
                   }
                 },
+                "normalMap" : {
+                  "type" : "text",
+                  "value" : "Satin.png"
+                },
+                "normalStrength" : {
+                  "type" : "number",
+                  "value" : 0.31
+                },
                 "roughness" : {
                   "type" : "number",
-                  "value" : 0.64
+                  "value" : 0.48
                 },
                 "scaleX" : {
                   "type" : "number",
@@ -4095,6 +4336,10 @@
                 "scaleZ" : {
                   "type" : "number",
                   "value" : 0.75
+                },
+                "sheen" : {
+                  "type" : "number",
+                  "value" : 0.08
                 },
                 "x" : {
                   "type" : "number",
@@ -4179,7 +4424,11 @@
                 },
                 "emission" : {
                   "type" : "number",
-                  "value" : 0.34
+                  "value" : 1.5
+                },
+                "lightSpill" : {
+                  "type" : "number",
+                  "value" : 0.15
                 },
                 "pickable" : {
                   "type" : "bool",
@@ -4213,9 +4462,17 @@
             }
           ],
           "values" : {
+            "backdrop" : {
+              "type" : "bool",
+              "value" : true
+            },
             "bloom" : {
               "type" : "number",
-              "value" : 0.23
+              "value" : 0.32
+            },
+            "bounceLight" : {
+              "type" : "number",
+              "value" : 0.65
             },
             "cameraDistance" : {
               "type" : "number",
@@ -4231,35 +4488,60 @@
             },
             "contactShade" : {
               "type" : "number",
-              "value" : 0.76
+              "value" : 0.88
             },
             "contrast" : {
               "type" : "number",
-              "value" : 1.045
+              "value" : 1.065
+            },
+            "edgeSmoothing" : {
+              "type" : "number",
+              "value" : 0.48
+            },
+            "environment" : {
+              "type" : "text",
+              "value" : "Softbox"
+            },
+            "environmentIntensity" : {
+              "type" : "number",
+              "value" : 0.79
             },
             "fieldOfView" : {
               "type" : "number",
               "value" : 38
             },
+            "lightColor" : {
+              "type" : "color",
+              "value" : {
+                "alpha" : 1,
+                "blue" : 0.8549019607843137,
+                "green" : 0.9254901960784314,
+                "red" : 1.0
+              }
+            },
             "lightIntensity" : {
               "type" : "number",
-              "value" : 2.2
+              "value" : 2.12
             },
             "lightPitch" : {
               "type" : "number",
-              "value" : 48
+              "value" : 33
             },
             "lightSoftness" : {
               "type" : "number",
-              "value" : 0.55
+              "value" : 0.8
             },
             "lightYaw" : {
               "type" : "number",
-              "value" : -55
+              "value" : -68
             },
             "rayQuality" : {
               "type" : "text",
               "value" : "Automatic"
+            },
+            "refineStill" : {
+              "type" : "bool",
+              "value" : true
             },
             "shadowSpan" : {
               "type" : "number",
@@ -4267,7 +4549,7 @@
             },
             "vignette" : {
               "type" : "number",
-              "value" : 0.35
+              "value" : 0.54
             }
           }
         }
