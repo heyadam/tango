@@ -28,4 +28,10 @@ enum Engines {
             return try body()
         }
     }
+
+    /// The engine installed while no test has another in its place: read under the same
+    /// lock, since tests run side by side and one may be inside `with` right now.
+    static var installed: (any ScriptEngine)? {
+        lock.withLock { _ in ScriptEngines.current }
+    }
 }
