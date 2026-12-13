@@ -2009,7 +2009,19 @@ public struct AssistantToolbox {
             for described in objects {
                 let name = (described["name"] as? String)?.trimmingCharacters(in: .whitespaces)
                 var object: SceneObject
-                if let name, let known = scene.object(named: name) {
+                // An id from `get_document` names the object even when the name changes: a rename.
+                if let id = described["id"] {
+                    guard let id = id as? String, let known = scene.object(id) else {
+                        throw Problem("No object in this scene has the id \(described["id"].map { "\($0)" } ?? ""). Leave out id to add one.")
+                    }
+                    object = known
+                    if let name, !name.isEmpty, name != known.name {
+                        guard !scene.objects.contains(where: { $0.name == name && $0.id != id }) else {
+                            throw Problem("Another object is already called \(name).")
+                        }
+                        object.name = name
+                    }
+                } else if let name, let known = scene.object(named: name) {
                     object = known
                 } else {
                     guard described["shape"] != nil || described["model"] != nil else {

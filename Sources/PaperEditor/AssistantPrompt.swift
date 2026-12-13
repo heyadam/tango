@@ -374,9 +374,9 @@ public enum AssistantPrompt {
         - `rename_patch` {patch, name} · `delete_patch` {patch} · `set_script` {patch, script}
         - `set_shader` {view, shader?, inputs?: {input name: value}} replaces a shader view's \
         code, sets its inputs, or both. `add_view` with kind `shader` takes `shader` and `inputs` too.
-        - `set_scene` {view, inputs?: {input: value}, objects?: [{name, shape?, ...}], remove?: [names]} \
-        changes a scene view. An object in `objects` is found by its `name` and changed, or \
-        added when there is none. `add_view` with kind `scene` takes `objects` and `inputs` too.
+        - `set_scene` {view, inputs?: {input: value}, objects?: [{id?, name, shape?, ...}], remove?: [names]} \
+        changes a scene view. An object in `objects` is found by its `id` (from `get_document`), \
+        or else by its `name`, and changed, or added when there is none; with `id` a new `name` renames it. `add_view` with kind `scene` takes `objects` and `inputs` too.
         - `connect` {from, output, to, input} · `disconnect` {to, input}. Either end may be a view.
         - `add_comment` {text, patches: [..]} draws a titled box around those patches
         - `tidy_patches` {inside?, patches?: [..]} lays a level of the graph out afresh: the \

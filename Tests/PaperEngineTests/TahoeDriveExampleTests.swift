@@ -46,12 +46,17 @@ import PaperFixtures
         func progress() -> Value? { runtime.resolved.find(example.terrain)?.shader?.values["progress"] }
         func distance() -> Value? { runtime.resolved.find(example.distance)?.value(.text) }
         runtime.tick(dt: 0)
+        let start = try #require(runtime.resolved.find(example.coupe)?.scene)
+        #expect(start.object("Coachwork")?.materialID == "Pearl")
         #expect(distance() == .text("0.4 mi"))
         tap(runtime, y: 800)
         func light() -> Value? { runtime.resolved.find(example.terrain)?.shader?.values["night"] }
         #expect(light() == .number(0))
         runtime.advance(seconds: 7)
         #expect(distance() == .text("3.1 mi"))
+        let bend = try #require(runtime.resolved.find(example.coupe)?.scene)
+        #expect(bend.number("cameraYaw") != start.number("cameraYaw"))
+        #expect(bend.number("lightIntensity") < start.number("lightIntensity"))
         let halfway = try #require(progress()?.numberValue)
         #expect(abs(halfway - 0.5) < 0.01)
         let dusk = try #require(light()?.numberValue)

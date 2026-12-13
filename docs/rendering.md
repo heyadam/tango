@@ -282,7 +282,7 @@ Choose **Add to Scene → Ocean**. Cable Time to the object's Time input in seco
 
 - **Editing**: the Inspector's Scene sections (`SceneInspector.swift`): the scene's inputs, a section an object, Add to Scene (shapes, Model from File…), each row's dot showing or hiding its port. `store.setScene`, `setSceneInput`, `addSceneObject`, `removeSceneObject`, `renameSceneObject`; `setLiteral`/`literal` route `scene.` ports there. `convertibleTypes` has `.scene`.
 - In the Inspector, Add to Scene > Model for a Cable makes an empty model for a Poly Haven Model patch to fill; choosing a file for a model clears a model its input named; and the model's footer judges what a cable brings while the prototype runs.
-- **Agents**: `add_view` kind `scene` with `objects` and `inputs`; `set_scene {view, inputs?, objects?, remove?}` (an object is found by name and changed, or added); `connect` by the input's name ("Body Rotation Y", "cameraYaw"); `get_document` gives `scene` and `in`. `get_changes` reports a scene's changes as `scene_inputs`, `scene_objects` and `scene_removed`.
+- **Agents**: `add_view` kind `scene` with `objects` and `inputs`; `set_scene {view, inputs?, objects?, remove?}` (an object is found by its `id` from `get_document`, or else by name, and changed, or added; with `id` a new name renames it); `connect` by the input's name ("Body Rotation Y", "cameraYaw"); `get_document` gives `scene` and `in`. `get_changes` reports a scene's changes as `scene_inputs`, `scene_objects` and `scene_removed`.
 - Agents cannot add a model file, only use one the document has, or name a Poly Haven model (`"model": "polyhaven:<id>@1k"`, stored on the object's `model` input); a model object may wait without one for a cable. `environment` takes a preset, a Poly Haven HDRI or a `.hdr` the document has.
 - `AssistantPrompt.scenes` is the reference's section. `sceneExample` and `polyHavenExample` (an HDRI, a model and a texture cabled into a scene) are each run by a test as written.
 
@@ -300,19 +300,12 @@ Eight standalone vignettes (spec 8 and 6.4) in `Examples/` exercise scene inputs
 - [Sanctum](../Examples/Sanctum.tango) raises and rotates a nested mechanism when you tap its glowing center. A cutout dial lets touches pass through. Fire controls a shared emissive material.
 - `SCENE_PERF=1 swift test --filter SceneVignetteTests` measures Afterlight and Meridian at 1440×960 with rays off, Interactive and Full, Breakwater at 1280×1280 with rays off, and the two landscapes at 1600×1000 (Wildwood raster, Rainfall raster, Reflections and Interactive). The ordinary tests exercise the tap, movement and return.
 
-The bundled gallery includes the following scenes.
+The bundled gallery includes the following scenes (spec 7.11 and 8).
 
+- **`tahoe`** and **`flight`** put a transparent Scene view over shader scenery. Inspect Coupe and Airliner for groups and shared materials. See [the showcase notes](engine-and-patches.md#the-showcase-section) for how the cameras line up.
 - **`muir`** adapts Wildwood for a phone. A single easing patch changes the camera, mist, sun shafts, directional light and wind as the forecast changes.
-- **`product`** (Product in 3D, `ProductScene.tango`): a Poly Haven horse statue (`horse_statue_01`, a downloaded USDZ with its maps in `assets/`) on a stand under a studio HDRI. A Pan's translation, held by a spring, circles the camera and lets it home; looped swatches pick the statue's finish (color, metalness, roughness); and a Lighting design tool tunes the key light and the room live.
-- **`forecast`** (Weather in 3D, `WeatherScene.tango`), the gallery's 3D showpiece and the example for all the effects above: a weather app whose weather is three-dimensional, over a sky drawn by a shader view (gradient, sun glow and rays, drifting haze, the distant weather, the flash of lightning), under a glass five-day forecast whose tint follows the weather.
-  - The sun glows (`emission`) and blooms (`bloom`) behind a soft halo.
-  - The clouds are three cloud volumes (`cloud`), whose density, coverage, fluffiness and box the script eases per state (light fair-weather puffs, a heavy gray mass for rain, a towering dark one for the storm, bright and soft for snow) and whose drift is its clock, so they billow while the weather changes.
-  - The bolt is the one model, an OBJ in the file's assets (`bolt.obj`).
-  - Rain and snow are emitters (`particles`: about a thousand stretched, half-clear streaks; drifting soft flakes that sway) falling from inside the cloud to just above the card.
-  - Lightning is an emissive bolt that blooms and lights the cloud from inside, with the light jumping under it.
-  - A tap on a day goes to one script (Weather) that eases every value from one sky to the next (the light swings round), and gives the emitters its clock as their time. Its Moving output runs the Clock only while something moves, so a calm sky costs nothing.
-  - A Pan orbits the camera and springs back with a little sway.
-  - `WeatherSceneExampleTests` holds it.
+- **`product`** (Product in 3D, `ProductScene.tango`): a Poly Haven horse statue (`horse_statue_01`, a downloaded USDZ with its maps in `assets/`) on a stand under a studio HDRI. A 3.6-unit shadow map projects the statue onto the stand. A Pan's translation, held by a spring, circles the camera and lets it home; looped swatches pick the statue's finish (color, metalness, roughness); and a Lighting design tool tunes the key light and the room live.
+- **`forecast`** (Weather in 3D, `WeatherScene.tango`) layers a scene between a sky shader and glass forecast cards. Drag to orbit or tap a tab to switch cities. Weather Brain drives three cloud volumes, a glowing orb and emitters for rain, snow and drifting motes. In a storm, tap the sky to trigger lightning. The same flash drives the emissive core and a blue local light with haze. `WeatherSceneExampleTests` checks the interaction.
 
 ### Tests
 

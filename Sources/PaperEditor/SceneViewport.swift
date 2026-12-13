@@ -16,6 +16,19 @@ struct SceneDrag {
     let size: Size2
     let axis: Int?
 
+    /// An axis shorter than this on screen, per unit of its length, points nearly at the
+    /// camera: it has no handle and cannot be dragged along.
+    static let shortestAxis: Float = 0.08
+
+    /// The axis whose handle is under `point`: `handles` is the origin, then X, Y and Z. A
+    /// collapsed handle sits on the origin, which drags freely, so it is never grabbed.
+    static func axis(at point: CGPoint, handles: [CGPoint]) -> Int? {
+        guard let origin = handles.first else { return nil }
+        return handles.dropFirst().enumerated().first { _, handle in
+            handle != origin && hypot(handle.x - point.x, handle.y - point.y) < 13
+        }?.offset
+    }
+
     /// Project an axis at the selected pivot. The depth term matters off center,
     /// especially when dragging along Z with a nearly head-on camera.
     static func axisDirection(_ axis: SIMD4<Float>, at pivot: SIMD4<Float>) -> SIMD2<Float> {
@@ -46,7 +59,8 @@ struct SceneDrag {
             if let axis {
                 let a = view * placement.parent[axis]
                 let tangent = Self.axisDirection(a, at: view * c)
-                guard simd_length_squared(tangent) > 1e-10 else { return [:] }
+                let reach = simd_length(Self.axisDirection(view * simd_normalize(placement.parent[axis]), at: view * c))
+                guard reach > Self.shortestAxis, simd_length_squared(tangent) > 1e-10 else { return [:] }
                 let projection = simd_dot(SIMD2(v.x, -v.y), tangent) / simd_length_squared(tangent)
                 translation = .zero
                 translation[axis] = projection / max(0.05, 1 + projection * a.z / depth)
@@ -135,8 +149,8 @@ struct SceneViewport: View {
                 .background(.black).clipped().contentShape(Rectangle())
                 .gesture(DragGesture(minimumDistance: 0).onChanged { event in
                     if drag == nil {
-                        let axis = mode == .move ? points.dropFirst().firstIndex(where: { hypot($0.x-event.startLocation.x, $0.y-event.startLocation.y) < 13 }) : nil
-                        drag = SceneDrag(scene: scene, object: object, mode: mode, size: size, axis: axis.map { $0 - 1 })
+                        let axis = mode == .move ? SceneDrag.axis(at: event.startLocation, handles: points) : nil
+                        drag = SceneDrag(scene: scene, object: object, mode: mode, size: size, axis: axis)
                         blocked = false
                     }
                     guard let drag, moved || hypot(event.translation.width, event.translation.height) > 2 else { return }
@@ -202,7 +216,7 @@ struct SceneViewport: View {
         return [origin] + (0..<3).map { i in
             let v = SceneDrag.axisDirection(view * simd_normalize(entry.parent[i]), at: view * c)
             let length = hypot(v.x, v.y)
-            guard length > 0.08 else { return origin }
+            guard length > SceneDrag.shortestAxis else { return origin }
             return CGPoint(x: origin.x + 58 * CGFloat(v.x / length), y: origin.y + 58 * CGFloat(v.y / length))
         }
     }

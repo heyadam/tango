@@ -252,6 +252,27 @@ import Testing
         #expect((read["in"] as? [String])?.contains("Ball Rotation Y: number") == true)
     }
 
+    @Test func anAgentRenamesASceneObjectByItsID() throws {
+        let store = DocumentStore()
+        let made = edit(store, [["op": "add_view", "kind": "scene", "name": "Stage", "ref": "stage", "objects": [
+            ["name": "Ball", "shape": "sphere"], ["name": "Cube", "shape": "box"],
+        ]]])
+        #expect(made.errors == [], "\(made.errors)")
+        let stage = try #require(store.document.screen.flattened.first { $0.name == "Stage" })
+        let told = try #require((try described(store, "Stage")["scene"] as? [String: Any])?["objects"] as? [[String: Any]])
+        let id = try #require(told.first { $0["name"] as? String == "Ball" }?["id"] as? String)
+
+        let renamed = edit(store, [["op": "set_scene", "view": "Stage", "objects": [["id": id, "name": "Planet", "roughness": 0.2]]]])
+        #expect(renamed.errors == [], "\(renamed.errors)")
+        let scene = try #require(store.document.layer(stage.id)?.scene)
+        #expect(scene.objects.map(\.name) == ["Planet", "Cube"])
+        #expect(scene.object(id)?.number("roughness") == 0.2)
+
+        #expect(edit(store, [["op": "set_scene", "view": "Stage", "objects": [["id": id, "name": "Cube"]]]]).errors.count == 1)
+        #expect(edit(store, [["op": "set_scene", "view": "Stage", "objects": [["id": "nope", "name": "Ghost"]]]]).errors.count == 1)
+        #expect(store.document.layer(stage.id)?.scene?.objects.map(\.name) == ["Planet", "Cube"])
+    }
+
     @Test func anAgentReachesGlowSizeClearnessSoftnessAndEmitters() throws {
         let store = DocumentStore()
         let made = edit(store, [

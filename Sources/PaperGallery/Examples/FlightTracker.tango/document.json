@@ -53,6 +53,18 @@
           "width" : 816
         },
         "text" : "Expand · Tap for an unobstructed view"
+      },
+      {
+        "id" : "D124B6FB-46E8-5218-B84E-591A4EB6654A",
+        "origin" : {
+          "x" : 888,
+          "y" : 480
+        },
+        "size" : {
+          "height" : 420,
+          "width" : 552
+        },
+        "text" : "Fly · Orbit and bank the airliner"
       }
     ],
     "connections" : [
@@ -475,6 +487,136 @@
           "node" : "533B8B0C-9E69-4A83-A257-BE493822025D",
           "port" : "cinema"
         }
+      },
+      {
+        "from" : {
+          "node" : "533B8B0C-9E69-4A83-A257-BE493822025D",
+          "port" : "center"
+        },
+        "to" : {
+          "node" : "2917BB0F-4DDA-5E00-92B2-C01E4661A899",
+          "port" : "center"
+        }
+      },
+      {
+        "from" : {
+          "node" : "533B8B0C-9E69-4A83-A257-BE493822025D",
+          "port" : "radius"
+        },
+        "to" : {
+          "node" : "2917BB0F-4DDA-5E00-92B2-C01E4661A899",
+          "port" : "radius"
+        }
+      },
+      {
+        "from" : {
+          "node" : "533B8B0C-9E69-4A83-A257-BE493822025D",
+          "port" : "shot"
+        },
+        "to" : {
+          "node" : "2917BB0F-4DDA-5E00-92B2-C01E4661A899",
+          "port" : "shot"
+        }
+      },
+      {
+        "from" : {
+          "node" : "533B8B0C-9E69-4A83-A257-BE493822025D",
+          "port" : "orbit"
+        },
+        "to" : {
+          "node" : "2917BB0F-4DDA-5E00-92B2-C01E4661A899",
+          "port" : "orbit"
+        }
+      },
+      {
+        "from" : {
+          "node" : "CF7F5D47-F221-4746-8965-5503EEF7D23A",
+          "port" : "0ED3AB8D-9F3C-4FA8-A5D7-D9618BF86878"
+        },
+        "to" : {
+          "node" : "2917BB0F-4DDA-5E00-92B2-C01E4661A899",
+          "port" : "progress"
+        }
+      },
+      {
+        "from" : {
+          "node" : "F63EA0E9-A40F-494A-835A-63CD91090074",
+          "port" : "value"
+        },
+        "to" : {
+          "node" : "2917BB0F-4DDA-5E00-92B2-C01E4661A899",
+          "port" : "cinema"
+        }
+      },
+      {
+        "from" : {
+          "node" : "2917BB0F-4DDA-5E00-92B2-C01E4661A899",
+          "port" : "offset"
+        },
+        "to" : {
+          "node" : "93699459-1BCE-5C3A-9516-DCAD06E7AAE1",
+          "port" : "position"
+        }
+      },
+      {
+        "from" : {
+          "node" : "2917BB0F-4DDA-5E00-92B2-C01E4661A899",
+          "port" : "yaw"
+        },
+        "to" : {
+          "node" : "93699459-1BCE-5C3A-9516-DCAD06E7AAE1",
+          "port" : "scene.cameraYaw"
+        }
+      },
+      {
+        "from" : {
+          "node" : "2917BB0F-4DDA-5E00-92B2-C01E4661A899",
+          "port" : "pitch"
+        },
+        "to" : {
+          "node" : "93699459-1BCE-5C3A-9516-DCAD06E7AAE1",
+          "port" : "scene.cameraPitch"
+        }
+      },
+      {
+        "from" : {
+          "node" : "2917BB0F-4DDA-5E00-92B2-C01E4661A899",
+          "port" : "bank"
+        },
+        "to" : {
+          "node" : "93699459-1BCE-5C3A-9516-DCAD06E7AAE1",
+          "port" : "scene.Airliner.rotationZ"
+        }
+      },
+      {
+        "from" : {
+          "node" : "2917BB0F-4DDA-5E00-92B2-C01E4661A899",
+          "port" : "size"
+        },
+        "to" : {
+          "node" : "93699459-1BCE-5C3A-9516-DCAD06E7AAE1",
+          "port" : "scale"
+        }
+      },
+      {
+        "from" : {
+          "node" : "2917BB0F-4DDA-5E00-92B2-C01E4661A899",
+          "port" : "opacity"
+        },
+        "to" : {
+          "node" : "93699459-1BCE-5C3A-9516-DCAD06E7AAE1",
+          "port" : "opacity"
+        }
+      },
+      {
+        "from" : {
+          "node" : "2917BB0F-4DDA-5E00-92B2-C01E4661A899",
+          "port" : "sun"
+        },
+        "to" : {
+          "node" : "93699459-1BCE-5C3A-9516-DCAD06E7AAE1",
+          "port" : "scene.lightIntensity"
+        }
       }
     ],
     "nodes" : [
@@ -572,7 +714,7 @@
         "layerID" : "A079B9CC-9713-412A-9635-52C3E7A86439",
         "position" : {
           "x" : 912,
-          "y" : 540
+          "y" : 984
         }
       },
       {
@@ -596,7 +738,7 @@
         "layerID" : "0D12BA52-F2B9-4604-B715-65E08380A4D8",
         "position" : {
           "x" : 912,
-          "y" : 768
+          "y" : 1212
         }
       },
       {
@@ -620,7 +762,7 @@
         "layerID" : "7FAA20E9-2E19-45B7-82FA-FF33F0949E50",
         "position" : {
           "x" : 912,
-          "y" : 996
+          "y" : 1440
         }
       },
       {
@@ -1222,6 +1364,31 @@
           "x" : 624,
           "y" : 1260
         }
+      },
+      {
+        "id" : "93699459-1BCE-5C3A-9516-DCAD06E7AAE1",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "E3163569-9201-51C1-B457-38A2C5CC7514",
+        "position" : {
+          "x" : 1200,
+          "y" : 528
+        }
+      },
+      {
+        "id" : "2917BB0F-4DDA-5E00-92B2-C01E4661A899",
+        "inputs" : {
+
+        },
+        "kind" : "javascript",
+        "name" : "Aircraft pose",
+        "position" : {
+          "x" : 912,
+          "y" : 528
+        },
+        "script" : "\/\/ Follow the globe's great circle. The camera looks straight down on the map\n\/\/ and drops behind the plane in Follow. Bank the entire airframe as one group.\ninputs = { center: point(), radius: 179, progress: 0, shot: 0, orbit: point(), cinema: 0 };\noutputs = { offset: point(), yaw: 0, pitch: 0, bank: 0, size: 1, opacity: 1, sun: 1 };\neveryFrame=true;\nconst rad=Math.PI\/180, {sin,cos,min,max,acos,atan2}=Math;\nfunction smooth(x) { x=min(1,max(0,x)); return x*x*(3-2*x); }\nfunction evaluate(i,o,seconds) {\n    const k=i.progress<1?0:1, t=i.progress-k, r=i.radius, z=i.shot, follow=smooth(z);\n    const lat=i.center.y*rad;\n    function project(lon,b) {\n        const a=(lon-i.center.x)*rad, depth=cos(a)*cos(b*rad), h=sin(b*rad);\n        return [sin(a)*cos(b*rad),sin(lat)*depth-cos(lat)*h,cos(lat)*depth+sin(lat)*h];\n    }\n    const stops=[project(-122.375,37.619),project(-9.136,38.774),project(6.109,46.238)];\n    const a=stops[k], b=stops[k+1], angle=acos(a.reduce((s,v,j)=>s+v*b[j],0));\n    const [x,y,depth]=a.map((v,j)=>(v*sin((1-t)*angle)+b[j]*sin(t*angle))\/sin(angle));\n    const [dx,dy]=a.map((v,j)=>b[j]*cos(t*angle)-v*cos((1-t)*angle));\n    const heading=atan2(dy,dx);\n    const orbit=-1.03-.315*sin(t*6.28-.54)+.117*sin(seconds*.39)+i.orbit.x;\n    const spin=(orbit-heading)*smooth((z-.11)\/.89);\n    const tilt=max(0,min(1.394,i.orbit.y-.008*follow*sin(seconds*.46)));\n    const lift=k?0:.154*(1-z)*min(1,179\/r)*smooth(2*min(a[2],b[2]))*sin(t*Math.PI);\n    const distance=r+34*follow;\n    const px=distance*(x*cos(spin)-y*sin(spin))-22*cos(orbit)*follow;\n    const py=distance*((x*sin(spin)+y*cos(spin))*cos(tilt)+(1-depth)*sin(tilt)-lift);\n    o.offset=point(px,py-80*(1-i.cinema)+follow*(13+4*sin(seconds*.77)));\n    o.yaw=90+(heading+spin)\/rad;\n    o.pitch=89-tilt\/rad;\n    o.bank=follow*(7*sin(seconds*.72)+7*sin(t*6.28)+5*sin(i.orbit.x));\n    const gate=min(t,1-t);\n    o.size=(.18+.82*z)*(.56+.44*smooth(gate\/.10));\n    o.opacity=smooth(gate\/.029)*smooth((depth-.015)*12);\n    o.sun=1.1+3*smooth((i.progress-.2)\/.4);\n}"
       }
     ]
   },
@@ -1264,7 +1431,1283 @@
               "value" : "Geography.png"
             }
           },
-          "source" : "\/\/ Earth from orbit. All geometry, weather, lights and optics are local.\nstruct Inputs {\n    \/\/ Natural Earth 1:50m. Red is land, green is population around cities\n    \/\/ and blue is the coastal shelf. The other details are procedural.\n    texture geography;\n    float2 center = float2(-60,38);\n    float radius = 179;\n    float progress = 0.52;\n    float closeup = 0;\n    float cinema = 0;\n    float2 orbit = float2(0,0);\n};\n\nfloat rnd(float2 p) {\n    float3 v = fract(p.xyx * float3(.1031,.1030,.0973));\n    v += dot(v, v.yzx + 33.33);\n    return fract((v.x+v.y)*v.z);\n}\nfloat noiseAt(float2 p) {\n    float2 i=floor(p), f=fract(p);\n    f=f*f*(3.-2.*f);\n    return mix(mix(rnd(i),rnd(i+float2(1,0)),f.x),\n               mix(rnd(i+float2(0,1)),rnd(i+1.),f.x),f.y);\n}\nfloat fbm(float2 p) {\n    float v=0., k=.5;\n    for(int i=0;i<5;i++) {\n        v+=k*noiseAt(p);\n        p=float2(1.62*p.x+1.23*p.y,-1.23*p.x+1.62*p.y)+5.1;\n        k*=.51;\n    }\n    return v+.012;\n}\nfloat3 starField(float2 p,float grid,float brightness,float seconds) {\n    float2 cell=floor(p\/grid);\n    float h=rnd(cell);\n    float2 offset=float2(rnd(cell+23.),rnd(cell-7.));\n    float2 q=(fract(p\/grid)-.12-.76*offset)*grid;\n    float r=length(q);\n    float power=pow(h,5.)*(.86+.14*sin(seconds*1.8+offset.x*30.));\n    float light=exp(-r*r\/(.065+.26*h))*1.9+exp(-r*1.45)*.46;\n    if (grid>25.) light+=.33*exp(-min(abs(q.x),abs(q.y))*6.-r*.45);\n    return mix(float3(.45,.69,1.),float3(1.,.87,.7),offset.y)*brightness*power*light;\n}\nfloat3 cosmos(float2 p,float seconds) {\n    float2 uv=p*.008;\n    float dust=fbm(uv*1.7);\n    float band=exp(-abs(.72*uv.x+uv.y+.15+(dust-.5)*1.34));\n    float haze=band*band*pow(fbm(uv*3.+dust),2.);\n    float3 sky=float3(.009,.021,.058)+float3(.024,.044,.091)*dust;\n    sky+=haze*float3(.22,.26,.43)+pow(haze,2.)*float3(.44,.21,.16);\n    return sky+starField(p,5.,.45,seconds)+starField(p,14.,1.03,seconds)\n              +starField(p,39.,1.7,seconds);\n}\n\n\/\/ Camera basis. x is right, y is down, z faces the viewer. First\n\/\/ rotate into the heading of the plane and then tip up to the horizon.\nstruct Camera {\n    float2 spin, tilt, origin, sun;\n    float follow, altitude;\n};\nfloat2 rotate2(float2 p,float2 cs) {\n    return float2(dot(p,float2(cs.x,-cs.y)),dot(p,cs.yx));\n}\nfloat3 toEye(float3 p,Camera cam) {\n    p.xy=rotate2(p.xy,cam.spin);\n    p.yz=rotate2(p.yz,cam.tilt);\n    return p;\n}\nfloat3 fromEye(float3 p,Camera cam) {\n    p.yz=rotate2(p.yz,cam.tilt*float2(1,-1));\n    p.xy=rotate2(p.xy,cam.spin*float2(1,-1));\n    return p;\n}\nfloat3 projectAirport(float2 ll,float2 look);\nCamera pursuit(Inputs in,float seconds,float3 a,float3 b,float3 c) {\n    float z=saturate(in.closeup);\n    \/\/ Scale, pitch and yaw share the dolly. Roll the sphere around\n    \/\/ the aircraft progressively so the horizon stays in the shot.\n    float follow=z*z*(3.-2.*z);\n    float f=fract(in.progress);\n    float3 start=in.progress<1. ? a:b, end=in.progress<1. ? b:c;\n    float theta=acos(clamp(dot(start,end),-1.,1.));\n    float3 direction=end*cos(f*theta)-start*cos((1.-f)*theta);\n    float heading=atan2(direction.y,direction.x);\n    \/\/ Offset the camera toward the port wing, drifting aft in cruise.\n    float orbit=-1.03-.315*sin(f*6.28-.54)+.117*sin(seconds*.39)+in.orbit.x;\n    float spin=(orbit-heading)*smoothstep(.11,1.,z);\n    float r=in.radius;\n    float pitch=clamp(in.orbit.y-.008*follow*sin(seconds*.46),0.,1.394);\n    Camera cam;\n    cam.spin=float2(cos(spin),sin(spin));\n    cam.tilt=float2(cos(pitch),sin(pitch));\n    cam.altitude=34.*follow;\n    cam.origin=float2(-22.*cos(orbit)*follow,(r+cam.altitude)*sin(pitch)+follow*(13.+4.*sin(seconds*.77)));\n    cam.follow=follow;\n    \/\/ Leave North America in twilight, cross the terminator over the\n    \/\/ Atlantic, then rise into clean daylight on the European leg.\n    float elevationOfSun=mix(6.,49.,smoothstep(.26,.54,in.progress))+54.*smoothstep(.64,1.16,in.progress);\n    \/\/ The same disk stays just above the curved limb as the camera tips.\n    float sunX=mix(117.75,94.+212.*sin(orbit+1.08),follow);\n    float dx=sunX-cam.origin.x;\n    float edge=cam.origin.y-sqrt(max(0.,r*r-dx*dx));\n    cam.sun=float2(sunX,edge-mix(12.5,elevationOfSun-8.*cos(seconds*.26),follow));\n    return cam;\n}\n\n\/\/ The broad coverage map is shared by the clouds and their shadows.\n\/\/ A single slowly evolving flow curls around the North Atlantic low.\nfloat weather(float2 ll,float seconds) {\n    float2 q=ll*float2(.105,.14);\n    q.x-=seconds*.009;\n    float2 d=q-float2(-4.6,5.5);\n    float angle=(3.75+.38*sin(.23*seconds))*exp(-.48*dot(d,d));\n    q+=rotate2(d,float2(cos(angle),sin(angle)))-d;\n    q.y+=.47*sin(q.x*1.25+q.y*.5)+.24*sin(q.x*2.+q.y*1.3);\n    q+=.69*float2(fbm(q+seconds*.006),fbm(q+73.-seconds*.008));\n    return fbm(q*float2(1.4,2.6))*.73+fbm(q*.65)*.27;\n}\nfloat2 coordinates(float3 n,float2 center) {\n    float2 look=center*.017453293;\n    float3 world=float3(n.x,n.y*cos(look.y)+n.z*sin(look.y),\n                           -n.y*sin(look.y)+n.z*cos(look.y));\n    float lon=atan2(world.x,world.z)+look.x;\n    return 57.29578*float2(atan2(sin(lon),cos(lon)),asin(clamp(world.y,-1.,1.)));\n}\nfloat3 spherical(float2 p,float r) {\n    return float3(p.x,p.y,sqrt(max(0.,r*r-dot(p,p))))\/r;\n}\nfloat3 surface(float3 map,float2 ll,float daylight,float seconds,float detailView) {\n    float day=smoothstep(-.21,.47,daylight);\n    float2 q=ll*float2(.8,1.);\n    float detail=fbm(q*1.53), terrain=fbm(q*.23);\n    float land=smoothstep(.15,.85,map.r);\n    float ice=smoothstep(64.,77.,abs(ll.y)+10.*(terrain-.48)+\n                         12.*float(ll.x > -65. && ll.x < -20. && ll.y>58.));\n    float arid=smoothstep(7.,0.,abs(ll.y-24.)-6.+(terrain-.5)*17.)*\n               smoothstep(-32.,-10.,ll.x);\n    float3 rock=mix(float3(.155,.286,.228),float3(.48,.41,.28),terrain);\n    rock=mix(rock,float3(.84,.66,.44),arid);\n    rock*=.48+detail*.94+.32*terrain;\n    rock=mix(rock,float3(.84,.92,1.),ice);\n    float3 sea=mix(float3(.021,.142,.34),float3(.018,.326,.59),terrain*detail*1.25);\n    sea+=float3(.02,.316,.255)*map.b;\n    float3 ground=mix(sea,rock,land);\n    float3 dusk=float3(.93,.52,.29)*exp(-abs(daylight)*7.);\n    float3 lit=mix(float3(.07,.134,.28),float3(1.17,1.1,1.),day)+dusk;\n    \/\/ Cloud shadows fall onto the land, with a slightly longer offset at dusk.\n    float shadow=weather(ll+float2(.58,.21),seconds);\n    float shade=smoothstep(.445,.677,shadow);\n    ground=ground*lit*(1.-.54*shade)+float3(.009,.024,.068);\n    float density=pow(map.g,.59)+.064*smoothstep(.31,.67,terrain);\n    float lights=pow(noiseAt(q*5.),6.)*7.+pow(detail,8.)*6.;\n    \/\/ Resolve pools of city light into smaller clusters in pursuit.\n    float blocks=noiseAt(q*24.);\n    float settlement=mix(1.,.26+1.49*blocks*blocks,detailView);\n    ground+=float3(1.,.578,.204)*((lights+.19)*density*land+map.g*map.g*.85)*(1.-day)*settlement;\n    return ground;\n}\n\n\/\/ Interpolate adjacent slices of a 3D lattice with one vector hash.\nfloat vaporNoise(float3 p) {\n    float3 cell=floor(p), w=fract(p);\n    w=w*w*(3.-2.*w);\n    uint3 c=as_type<uint3>(int3(cell));\n    uint seed=c.x+157u*c.y+113u*c.z;\n    uint4 lower=seed+uint4(0,1,157,158);\n    uint4 upper=lower+113u;\n    lower=(lower^(lower>>16u))*0x7feb352du;\n    upper=(upper^(upper>>16u))*0x7feb352du;\n    lower=(lower^(lower>>15u))*0x846ca68bu;\n    upper=(upper^(upper>>15u))*0x846ca68bu;\n    float4 v=mix(float4(lower),float4(upper),w.z)*2.3283064e-10;\n    return mix(mix(v.x,v.y,w.x),mix(v.z,v.w,w.x),w.y);\n}\nfloat mass(float3 p) {\n    return .62*vaporNoise(p)+.27*vaporNoise(p*2.07+11.)+.11*vaporNoise(p*4.17-13.);\n}\n\/\/ Rotate the eye ray into Earth-fixed coordinates. Every sample along\n\/\/ the ray moves with this same sphere, including during a camera orbit.\nfloat3 earthFixed(float3 v,float2 look) {\n    v.y=-v.y;\n    v.yz=rotate2(v.yz,float2(cos(look.y),-sin(look.y)));\n    v.xz=rotate2(v.xz,float2(cos(look.x),-sin(look.x)));\n    return v;\n}\n\n\/\/ Integrate a single spherical weather layer from the top down. The\n\/\/ large shapes seen in orbit control coverage in the close-up too.\nfloat4 cloudBank(float2 pixel,float radius,float deck,Camera cam,float2 center,float field,\n                 float sunX,float daylight,float seconds) {\n    float r2=dot(pixel,pixel);\n    float outer=radius+deck, inner=radius+deck*.36;\n    float top=sqrt(max(0.,outer*outer-r2));\n    float bottom=sqrt(max(0.,inner*inner-r2));\n    float2 look=center*.017453293;\n    float3 here=earthFixed(fromEye(float3(pixel,top),cam),look);\n    float3 stepRay=earthFixed(fromEye(float3(0,0,bottom-top),cam),look);\n    float3 light=normalize(earthFixed(fromEye(float3(sunX\/340.,-.47,-.72),cam),look));\n    \/\/ Hold the sampling pattern fixed in height. Screen-space jitter\n    \/\/ would crawl across the aircraft's path.\n    float3 q0=here*(48.\/radius)+float3(-.009,.003,.005)*seconds;\n    float3 travel=stepRay*(48.\/radius);\n    float3 sum=float3(0.);\n    float visibility=1.;\n    float detail=smoothstep(.16,.49,top\/radius);\n    float coverage=clamp((field-.48)*.58,-.115,.14);\n    float3 key=mix(float3(1.05,.586,.326),float3(1.04,.954,.89),daylight);\n    for(int i=0;i<12;i++) {\n        float f=(float(i)+.5)\/12.;\n        float3 q=q0+travel*f;\n        float cut=.475-coverage+.64*(f-.55)*(f-.55);\n        float core=mass(q)-cut;\n        if(core<-.079) continue;\n        float billow=vaporNoise(q*6.1+3.)-.5;\n        float fine=vaporNoise(q*10.7)-.5;\n        float density=core+(.054*billow+.02*fine)*detail;\n        if(density<=0.) continue;\n        float shadow=mass(q+light*.29)-cut-.035;\n        float edge=saturate(.51+2.85*(density-shadow)+.31*billow);\n        float scatter=exp(-7.*max(0.,shadow));\n        float3 ambient=mix(float3(.084,.148,.258),float3(.332,.426,.578),1.-f);\n        float3 lit=ambient+key*(.096+.725*edge)*(.30+.70*scatter);\n        \/\/ Warm light scattered through the thin crest of the cloud.\n        lit+=key*(.16*scatter*edge*smoothstep(.42,.07,f));\n        lit+=(.092*billow+.046*fine)*detail;\n        float opacity=1.-exp(-density*4.3);\n        sum+=visibility*opacity*lit;\n        visibility*=1.-opacity;\n        if(visibility<.012) break;\n    }\n    return float4(sum,1.-visibility);\n}\nfloat3 globe(Frame frame,float2 p,Inputs in,Camera cam,float seconds) {\n    float radius=in.radius;\n    float2 pixel=p-cam.origin;\n    float r=length(pixel), height=r-radius;\n    float sky=smoothstep(.11,.86,in.closeup);\n    float2 dawn=float2(.623,-.782);\n    float rim=pow(saturate(dot(pixel\/max(1.,r),dawn)),9.);\n    float2 sun=cam.sun;\n    float sunX=sun.x;\n    float sunlight=exp(-abs(p.x-sunX)*.007);\n    float warmth=smoothstep(.09,.81,in.progress);\n    float3 gold=float3(1.,.48,.185);\n    float3 horizon=mix(float3(.18,.44,.82),float3(1.,.57,.29),.27+sunlight*.69);\n    float night=1.-smoothstep(.21,.51,in.progress);\n    float noon=smoothstep(.64,1.14,in.progress);\n    horizon=mix(horizon,float3(.334,.622,.876)+float3(.426,.198,.065)*sunlight,noon);\n    \/\/ Pinching scales Earth, but the chase camera holds the jet at a\n    \/\/ fixed altitude. Keep the entire cloud volume below it in Follow.\n    float orbitalDeck=radius*.014;\n    float deck=mix(orbitalDeck,min(orbitalDeck,cam.altitude*.68),smoothstep(.15,.6,in.closeup));\n    float3 color=float3(0.);\n    if(height>0.) {\n        if(sky<1.) {\n            color=cosmos(p+float2(-60.,38.)-in.center-cam.spin*36.+float2(36,0),seconds);\n            color+=float3(.07,.32,.88)*exp(-height*.153)*(.58+rim);\n            color+=float3(.07,.19,.48)*exp(-height*.041)*(.38+rim);\n        }\n        if(sky>0.) {\n            float h=max(0.,height-deck);\n            float3 strato=mix(float3(.021,.076,.192),float3(.081,.34,.69),exp(-h*.011));\n            strato=mix(strato,horizon,exp(-h*.029));\n            \/\/ Distant stars emerge above the blue hour gradient.\n            if(night>0. && h>60.) strato+=starField(p+cam.spin*36.,16.,.78,seconds)*night*smoothstep(60.,245.,h);\n            color=mix(color,strato,sky);\n        }\n    } else {\n        float3 n=fromEye(spherical(pixel,radius),cam)*float3(1,-1,1);\n        float2 ll=coordinates(n,in.center);\n        float3 light=projectAirport(float2(49.,12.),in.center)*float3(1.,-1.,1.);\n        float daylight=dot(n,light);\n        float day=smoothstep(-.21,.47,daylight);\n        float3 map=sampleTexture(frame,in.geography,ll\/float2(360.,-180.)+.5).rgb;\n        color=surface(map,ll,daylight,seconds,sky);\n        \/\/ At altitude the ground is seen through the full air column.\n        color=mix(color,float3(.105,.207,.358),sky*(.31-.13*day));\n        float spec=pow(saturate(dot(n,normalize(light+float3(0,0,1)))),145.);\n        color+=float3(1.,.81,.54)*spec*.42*(1.-map.r);\n        \/\/ Sun glitter reflected off broken water under the aircraft.\n        float glint=pow(sunlight,3.)*exp(height*.008)*sky*(1.-map.r);\n        color+=float3(1.23,.81,.47)*glint*(.55+.5*noiseAt(ll*float2(4.,12.)));\n        float limb=pow(1.-sqrt(saturate(1.-r*r\/(radius*radius))),2.);\n        color+=float3(.065,.241,.54)*(.12+limb)*(day+.19)*(1.-sky);\n        color+=float3(.12,.51,1.)*(.17+rim)*exp(height*.10)*(1.-sky);\n    }\n    float cloudR=radius+deck;\n    if(r<cloudR) {\n        float3 n=fromEye(spherical(pixel,cloudR),cam)*float3(1,-1,1);\n        float2 ll=coordinates(n,in.center);\n        float daylight=dot(n,projectAirport(float2(49.,12.),in.center)*float3(1.,-1.,1.));\n        float day=smoothstep(-.21,.47,daylight);\n        float field=weather(ll,seconds);\n        float polar=smoothstep(89.,74.,abs(ll.y));\n        float3 dusk=float3(.96,.46,.21)*exp(-abs(daylight)*6.);\n        float depth=cloudR-r;\n        float close=smoothstep(.17,.84,in.closeup)*smoothstep(16.,84.,depth);\n        float4 clouds=float4(0.);\n        if(close<1.) {\n            float edge=weather(ll+float2(.26,.12),seconds);\n            float veil=smoothstep(.428,.725,field)*.97;\n            float3 vapor=mix(float3(.068,.136,.268),float3(.98,.99,1.),day)+dusk*.7;\n            vapor*=.83+clamp((field-edge)*3.4,-.39,.28)+.19*veil;\n            clouds=float4(vapor*veil,veil);\n        }\n        if(close>0.) {\n            float4 bank=cloudBank(pixel,radius,deck,cam,in.center,field,sunX,warmth,seconds);\n            clouds=mix(clouds,bank,close);\n        }\n        clouds*=polar*smoothstep(0.,min(deck,4.),depth);\n        color=color*(1.-clouds.a)+clouds.rgb;\n    }\n    color+=float3(.29,.69,1.)*exp(-abs(height)*.71)*(.68+rim)*(1.-sky);\n    \/\/ Optical depth is highest at the tangent. Carry the same haze\n    \/\/ across the ground and the edge of the cloud volume.\n    float below=max(0.,-height);\n    float fog=sky*exp(-below*below*.012\/(below+24.)-max(0.,height-deck)*.035);\n    float3 haze=horizon+float3(.26,.14,.06)*sunlight*(1.-noon);\n    color=mix(color,haze,fog);\n    color*=mix(float3(1.),float3(.158,.246,.473),sky*night);\n    color+=float3(1.,.283,.061)*sky*night*exp(-abs(height-deck-1.)*.043)*(.24+sunlight*.72);\n    float orbital=smoothstep(302.,179.,radius*pow(179.\/1840.,in.closeup));\n    float exposure=mix(max(orbital,.64*smoothstep(0.,.32,in.closeup)),\n                       (.66+.34*warmth)*(1.-.977*night),sky);\n    color+=sky*sunlight*exp(-abs(height-deck-11.)*.023)*gold*(.19-.14*noon);\n    float spark=length(p-sun);\n    float rays=noiseAt(float2(atan2(p.y-sun.y,p.x-sun.x)*42.,seconds*.12));\n    color+=exposure*(gold*(1.08*exp(-spark*.038)+.28*exp(-spark*.011))+\n        float3(1.,.84,.55)*((2.3+rays)*exp(-spark*.134)+\n        .54*exp(-abs(p.y-sun.y)*1.67-spark*.024)+\n        1.45*smoothstep(7.,5.5,spark)));\n    return color;\n}\n\/\/ Rotate a unit vector to screen space. Positive z faces the camera.\nfloat3 projectAirport(float2 ll,float2 look) {\n    float2 a=(ll-float2(look.x,0.))*.017453293;\n    float b=look.y*.017453293;\n    float z=cos(a.x)*cos(a.y);\n    return float3(sin(a.x)*cos(a.y),sin(b)*z-cos(b)*sin(a.y),cos(b)*z+sin(b)*sin(a.y));\n}\nfloat3 path(float3 a,float3 b,float theta,float t,float lift) {\n    float3 offset=float3(0.,-lift*sin(t*3.14159265),0.);\n    return offset+(a*sin((1.-t)*theta)+b*sin(t*theta))\/sin(theta);\n}\nfloat3 leg(float3 color,float2 p,float3 a,float3 b,float fraction,float radius,int count,float lift) {\n    float theta=acos(clamp(dot(a,b),-1.,1.));\n    float3 last=a;\n    float d=1e5, along=0.;\n    for(int j=1;j<=count;j++) {\n        float3 next=path(a,b,theta,float(j)\/float(count),lift);\n        float2 edge=(next.xy-last.xy)*radius;\n        float2 q=p-last.xy*radius;\n        float u=saturate(dot(q,edge)\/max(.0001,dot(edge,edge)));\n        float2 v=q-u*edge;\n        float dist=dot(v,v);\n        if(dist<d && mix(last.z,next.z,u)>0.) {\n            along=(float(j-1)+u)\/float(count);\n            d=dist;\n        }\n        last=next;\n    }\n    d=sqrt(d);\n    float remaining=step(fraction,along);\n    float dash=1.-smoothstep(.28,.36,abs(fract(along*theta*radius*.119)-.5));\n    float ink=mix(1.,dash,remaining);\n    float3 line=mix(float3(1.,.715,.222),float3(.97,.99,1.),remaining);\n    color*=1.-.75*exp(-d*d*.17);\n    color+=float3(1.,.46,.04)*.66*exp(-d*.27)*(1.-remaining);\n    return mix(color,line,ink*smoothstep(1.65,.55,d+remaining*.27));\n}\nfloat3 pin(float3 col,float2 p,float3 airport,float radius,float arrived,float seconds) {\n    if(airport.z<=0.) return col;\n    float d=length(p-airport.xy*radius);\n    float3 ink=mix(float3(.92,.986,1.),float3(1.,.715,.222),arrived);\n    float t=fract(.49*seconds);\n    col+=ink*.36*exp(-d*.117);\n    col=mix(col,ink,.51*(1.-t)*smoothstep(1.,.15,abs(d-6.-t*12.)));\n    col=mix(col,float3(.016,.038,.095),smoothstep(7.,5.6,d));\n    return mix(col,ink,smoothstep(5.6,4.6,d)*smoothstep(2.,3.,d));\n}\n\n\/\/ Distance to a twin-engine jet in nose \/ span \/ up coordinates. Each\n\/\/ part also returns its material, used for paint, windows and metal.\nfloat2 airframe(float3 p) {\n    float s=abs(p.y);\n    float taper=1.-.77*smoothstep(.38,1.05,-p.x);\n    float3 body=float3(p.x-clamp(p.x,-.956,.746),p.y,p.z+.063*(taper-1.));\n    float2 hit=float2((length(body*float3(.44,1.,1.))-.107*taper),1.);\n    float span=saturate(s\/1.015);\n    \/\/ Taper the airfoil from the root through the raked, upward-flexing tip.\n    float chord=.194-.145*span;\n    float along=p.x+.512*s-.071+.072*span*span*span;\n    float camber=.029*span+.093*span*span*span;\n    float section=along\/chord;\n    float thickness=(.026-.018*span)*(.93+.28*section-.57*section*section);\n    float top=p.z+.039-camber-.009*section;\n    float wing=max(max(abs(along)-chord,s-1.015),abs(top)-max(.003,thickness));\n    if(wing<hit.x) hit=float2(wing,2.);\n    float tailX=p.x+.76+.45*s;\n    float tail=max(max(abs(tailX)-(.102-.216*s),s-.357),abs(p.z-.049-.061*s)-.010);\n    if(tail<hit.x) hit=float2(tail,3.);\n    float fin=max(max(abs(p.x+.741+.667*p.z)-(.155-.373*p.z),p.z-.32),max(abs(p.y)-.015,-p.z));\n    if(fin<hit.x) hit=float2(fin,4.);\n    float lift=p.z-.079;\n    float tip=max(max(abs(p.x+.52+.53*lift)-(.049-.24*lift),abs(s-1.008-.36*lift)-.006),abs(lift-.056)-.058);\n    if(tip<hit.x) hit=float2(tip,6.);\n    \/\/ Nacelles, swept pylons, dark fan disks and the tapered exhaust.\n    float duct=length(float2(s-.36,p.z+.122));\n    float engine=max(duct-.081+.012*smoothstep(.045,-.058,p.x),abs(p.x-.087)-.146);\n    engine=max(engine,.063-duct);\n    float fan=max(duct-.063,abs(p.x-.067)-.113);\n    float cone=max(duct-.034-.212*(p.x+.059),abs(p.x+.083)-.054);\n    float pylon=max(max(abs(s-.36)-.013,abs(p.z+.058)-.045),abs(p.x-.024+1.6*p.z)-.112);\n    if(pylon<hit.x) hit=float2(pylon,2.);\n    if(engine<hit.x) hit=float2(engine,5.);\n    if(fan<hit.x) hit=float2(fan,7.);\n    if(cone<hit.x) hit=float2(cone,8.);\n    return hit;\n}\n\/\/ One perspective ray in the aircraft's local axes.\nfloat3 paintJet(float3 bg,float2 uv,float3 nose,float3 wing,float3 up,\n                float3 light,float follow,float night,float beacon) {\n    float3 center=float3(dot(uv,nose.xy),dot(uv,wing.xy),dot(uv,up.xy));\n    float3 ray=normalize(-float3(nose.z,wing.z,up.z)+center*follow*.25);\n    float3 start=center-1.47*ray;\n    float t=0.;\n    float2 h;\n    float3 q;\n    for(int stepIndex=0;stepIndex<68;stepIndex++) {\n        q=start+t*ray;\n        h=airframe(q);\n        if(h.x<.0016 || t>2.94) break;\n        t+=h.x*.84;\n    }\n    if(h.x>.0016) return bg;\n    float2 e=float2(.0035,0.);\n    float3 normal=normalize(float3(airframe(q+e.xyy).x-airframe(q-e.xyy).x,\n                                   airframe(q+e.yxy).x-airframe(q-e.yxy).x,\n                                   airframe(q+e.yyx).x-airframe(q-e.yyx).x));\n    float3 paint=float3(1.,.988,.95);\n    float cabin=0.;\n    float3 navy=float3(.025,.083,.17), orange=float3(1.,.505,.045);\n    if(h.y==2.) {\n        float chord=q.x+.512*abs(q.y)-.071+.072*pow(abs(q.y)\/1.015,3.);\n        float span=abs(q.y);\n        float edge=chord\/(.194-.145*min(1.,span));\n        paint=mix(float3(.56,.61,.72),float3(.93,.967,.978),smoothstep(-1.,.82,edge));\n        \/\/ Leading-edge slats, spoiler panels and flap track seams.\n        if(edge<-.28) paint*=.84+.14*smoothstep(.0,.07,fract(span*7.));\n        paint*=.9+.1*smoothstep(.0,.06,fract(span*11.));\n        paint*=1.-.31*smoothstep(.037,.0,abs(edge-.71));\n        if(abs(edge+.28)<.023 || edge>.92) paint*=.62;\n        if(span>.925) paint=orange;\n    }\n    if(h.y==3.) paint=float3(.69,.73,.82)*(q.x+.45*abs(q.y)<-.79 ? .72:1.);\n    if(h.y==4. || h.y==6.) {\n        paint=orange;\n        if(h.y==4. && q.x+.95*q.z<-.724) paint=navy;\n        if(h.y==4. && abs(q.x+.95*q.z+.68)<.015) paint=float3(1.);\n    }\n    if(h.y==1.) {\n        float stripe=q.z-.18*max(-q.x-.39,0.);\n        if(stripe<-.038) paint=navy;\n        if(abs(stripe+.031)<.007 || q.x<-.64-.65*q.z) paint=orange;\n        if(q.x>-.54 && q.x<.69) {\n            float row=fract(q.x*30.);\n            float pane=length(float2((row-.5)*.036,q.z-.024));\n            float door=min(abs(q.x-.623),min(abs(q.x+.46),abs(q.x-.142)));\n            if(door>.027) {\n                cabin=smoothstep(.0115,.005,pane);\n                paint=mix(paint,navy,cabin);\n            }\n            else if(abs(max(door-.019,abs(q.z-.012)-.044))<.0022) paint*=.67;\n        }\n        \/\/ Faceted, swept cockpit glass with a narrow windscreen spar.\n        float glass=q.x+.45*abs(q.y);\n        if(abs(q.z-.029)<.021 && q.x>.805 && glass<.958 && abs(glass-.914)>.004)\n            paint=float3(.041,.123,.197)+.22*smoothstep(.008,.05,q.z);\n        if(q.x<-.95) paint*=.59;\n    }\n    if(h.y==5.) paint=q.x>.20 ? float3(.83,.9,.95):navy;\n    if(h.y==7.) {\n        float2 fan=float2(abs(q.y)-.36,q.z+.122);\n        float rings=length(fan);\n        paint=float3(.019,.042,.073)+.076*smoothstep(.015,.05,rings);\n        if(rings<.018) paint=float3(.26,.30,.36);\n    }\n    if(h.y==8.) paint=float3(.20,.245,.325);\n    \/\/ Enamel reflects the blue sky above and warm clouds below. Carry\n    \/\/ the same sun direction into the local frame as the camera turns.\n    float3 reflection=reflect(ray,normal);\n    float upper=smoothstep(-.75,.85,normal.z);\n    float diffuse=saturate(dot(normal,light));\n    float rim=pow(1.-saturate(dot(normal,-ray)),3.);\n    float lobe=saturate(dot(light,reflection));\n    float3 sun=mix(float3(1.,.782,.545),float3(1.,.408,.115),night);\n    float3 fill=mix(float3(.323,.364,.456),float3(.635,.725,.812),upper);\n    float3 lit=paint*(fill*(1.-night*.57)+sun*diffuse*.42);\n    float3 sky=mix(float3(.89,.621,.441),float3(.259,.51,.96),smoothstep(-.42,.21,reflection.z));\n    lit+=sky*(.036+.36*rim)*(1.-.68*night);\n    lit+=sun*(.41*pow(lobe,14.)+1.12*pow(lobe,98.));\n    if(h.y==1.) {\n        \/\/ A fine clear-coat stripe and the reflected cloud horizon.\n        float band=smoothstep(.17,.0,abs(reflection.z-.045));\n        lit+=sun*band*.084+sun*.15*pow(saturate(normal.z),84.)+float3(.089,.112,.16)*smoothstep(.056,.101,q.z)*(1.-night);\n        lit+=float3(1.2,.775,.362)*cabin*night;\n        float lamp=length(q-float3(.115,0.,.108));\n        lit+=float3(1.65,.046,.011)*beacon*(exp(-lamp*23.)+smoothstep(.016,.004,lamp));\n    }\n    if(h.y==2. || h.y==3.) {\n        lit*=.52+.48*smoothstep(.078,.26,abs(q.y));\n        lit+=sun*.31*smoothstep(.7,1.,abs(q.y));\n    }\n    if(h.y==5. && q.x>.2) lit+=sky*.24;\n    \/\/ Roll off highlights without clipping the sunward side to white.\n    float3 highlights=max(lit-.77,0.);\n    lit=min(lit,.77)+.25*highlights\/(highlights+.25);\n    \/\/ Keep the small aircraft legible against the ocean at globe scale.\n    return mix(paint*(.64+.49*upper),lit,follow);\n}\n\n\/\/ Conservative distance to a projected part's centerline. Reject empty\n\/\/ space before tracing any subpixel samples.\nfloat segment(float2 p,float3 a,float3 b,float lens) {\n    float2 v=a.xy\/(1.-lens*a.z);\n    float2 d=b.xy\/(1.-lens*b.z)-v;\n    return length(p-v-d*saturate(dot(p-v,d)\/max(dot(d,d),.00001)));\n}\nfloat3 aircraft(float3 bg,float2 uv,float3 nose,float3 wing,float3 up,\n                float seconds,float follow,float night,float2 sun,float pixel,float density) {\n    float lens=follow*.25;\n    float2 wakeDir=nose.xy\/max(.001,length(nose.xy));\n    float2 across=float2(-wakeDir.y,wakeDir.x);\n    for(int j=-1;j<=1;j+=2) {\n        float side=float(j);\n        float3 trail=-.128*nose+side*.36*wing-.122*up;\n        float2 v=uv-trail.xy\/(1.-lens*trail.z);\n        float aft=-dot(v,wakeDir)\/max(.36,length(nose.xy));\n        if(aft>0. && follow>0.) {\n            float seed=side*33.+aft*2.2-seconds*1.95;\n            float eddy=noiseAt(float2(seed,seconds*.42))-.5;\n            float d=dot(v,across)+aft*(side*.026+.07*eddy);\n            float w=.014+aft*.054;\n            float turb=noiseAt(float2(seed*4.,d*47.));\n            float plume=exp(-d*d\/(w*w))*smoothstep(.22,.91,aft)*exp(-aft*.53)*follow;\n            bg=mix(bg,float3(.87,.91,1.),plume*(.54+.32*turb));\n        }\n        float3 winglet=-.58*nose+1.048*side*wing+.19*up;\n        float2 tip=winglet.xy\/(1.-lens*winglet.z);\n        float cycle=seconds*5.45;\n        float blink=pow(max(0.,max(cos(cycle),cos(cycle-.64))),104.);\n        float3 nav=side<0. ? float3(1.,.05,.018):float3(.025,1.,.48);\n        float r=distance(uv,tip);\n        bg+=(nav*1.4+blink*2.1)*exp(-r*54.)+blink*.29*exp(-r*13.);\n    }\n    if(max(abs(uv.x),abs(uv.y))>1.65) return bg;\n    float3 tail=-.79*nose+.06*up;\n    float bound=min(segment(uv,-nose,nose,lens)-.19,\n                    segment(uv,tail,-.96*nose+.32*up,lens)-.24);\n    for(int side=-1;side<=1;side+=2) {\n        float3 span=float(side)*wing;\n        bound=min(bound,segment(uv,.06*nose-.04*up,-.54*nose+1.03*span+.12*up,lens)-.33);\n        bound=min(bound,segment(uv,tail,tail+.36*span-.13*nose,lens)-.18);\n        bound=min(bound,segment(uv,.22*nose+.36*span-.12*up,.36*span-.12*up-.12*nose,lens)-.16);\n    }\n    if(bound>pixel) return bg;\n    float beacon=pow(saturate(cos(seconds*5.45-3.)),46.);\n    float3 key=normalize(float3(sun.x*.003,-.53,-.85));\n    float3 light=float3(dot(nose,key),dot(wing,key),dot(up,key));\n    \/\/ Rotated sample grid, halved at 3×. Only the airframe needs extra rays.\n    float3 sum=0.;\n    int samples=density>=2.5 ? 2:4;\n    float2 offset=(samples==2 ? float2(.25,.25):float2(.125,.375))*pixel;\n    for(int i=0;i<samples;i++) {\n        sum+=paintJet(bg,uv+offset,nose,wing,up,light,follow,night,beacon);\n        offset=samples==2 ? -offset:float2(-offset.y,offset.x);\n    }\n    return sum\/float(samples);\n}\n\nfloat3 flight(float3 color,float2 p,float density,Inputs in,Camera cam,float seconds,float3 a,float3 b,float3 c) {\n    float r=in.radius;\n    float t=in.progress;\n    float lift=.154*(1.-in.closeup)*min(1.,179.\/r)*smoothstep(.0,.5,min(a.z,b.z));\n    float mapFade=1.-smoothstep(.1,.38,in.closeup);\n    if(mapFade>0.) {\n        float3 map=color;\n        float2 screen=p-cam.origin;\n        float3 A=toEye(a,cam), B=toEye(b,cam), C=toEye(c,cam);\n\n        map=leg(map,screen,A,B,t,r,24,lift);\n        map=leg(map,screen,B,C,t-1.,r,6,0.);\n        map=pin(map,screen,A,r,1.,seconds);\n        map=pin(map,screen,B,r,step(1.,t),seconds);\n        map=pin(map,screen,C,r,step(2.,t),seconds);\n        color=mix(color,map,mapFade);\n    }\n    if(t<=0. || t==1. || t>=2.) return color;\n    if(t>=1.) { a=b; b=c; t-=1.; lift=0.; }\n    float theta=acos(clamp(dot(a,b),-1.,1.));\n    float3 here=path(a,b,theta,t,0.);\n    float3 jet=toEye(here,cam);\n    jet.y-=lift*sin(t*3.14159265);\n    if(jet.z<.015) return color;\n    float3 heading=normalize(b*cos(t*theta)-a*cos((1.-t)*theta)-float3(0.,lift*3.141593*cos(t*3.141593)*sin(theta)\/theta,0.));\n    float3 nose=normalize(mix(normalize(float3(heading.xy,.0)),heading,cam.follow));\n    float3 up=normalize(mix(float3(0,0,1),here,cam.follow));\n    float3 wing=normalize(cross(up,nose));\n    up=cross(nose,wing);\n    float bank=.115*sin(seconds*.72)+.12*sin(6.28*t)+.08*sin(in.orbit.x);\n    float3 span=wing*cos(bank)+up*sin(bank);\n    up=up*cos(bank)-wing*sin(bank);\n    float scale=mix(24.,133.,in.closeup)*(.56+.44*smoothstep(.0,.10,min(t,1.-t)));\n    scale*=smoothstep(.0,.029,min(t,1.-t));\n    if(scale<.25) return color;\n    float2 uv=(p-cam.origin-(r+cam.altitude)*jet.xy)\/scale;\n    color*=1.-mix(.71,.17,cam.follow)*exp(-dot(uv,uv)*1.65);\n    return aircraft(color,uv,toEye(nose,cam),toEye(span,cam),toEye(up,cam),seconds,cam.follow,1.-smoothstep(.24,.48,in.progress),\n                    cam.sun,1.\/(density*scale),density);\n}\n\nfloat4 shader(Frame frame, Inputs in) {\n    \/\/ Keep the aircraft centered as the instruments dissolve. All\n    \/\/ geometry and lens effects move through the same optical center.\n    float full=saturate(in.cinema);\n    float2 p=frame.position-float2(201.,357.+80.*full);\n    float3 a=projectAirport(float2(-122.375,37.619),in.center);\n    float3 b=projectAirport(float2(-9.136,38.774),in.center);\n    float3 c=projectAirport(float2(6.109,46.238),in.center);\n    Camera cam=pursuit(in,frame.time,a,b,c);\n    \/\/ Skip the part of the globe concealed by the instruments.\n    float3 night=float3(.012,.026,.069);\n    float cutoff=277.+254.*full;\n    if(p.y>cutoff) return float4(night,1.);\n    float3 col=globe(frame,p,in,cam,frame.time);\n    float flightFade=smoothstep(236.+234.*full,183.+210.*full,abs(p.y));\n    if(flightFade>0.) col=mix(col,flight(col,p,frame.scale,in,cam,frame.time,a,b,c),flightFade);\n    col*=1.-mix(.66,.15,full)*smoothstep(210.,430.,abs(p.y));\n    float fade=mix(smoothstep(121.,227.,abs(p.y)),smoothstep(155.,220.,-p.y),cam.follow*step(p.y,0.));\n    col*=1.-smoothstep(188.,276.,in.radius)*.86*fade*(1.-full);\n    \/\/ Soft lens ghosts on the axis opposite the sun.\n    if(cam.follow>.91) {\n        float2 sun=cam.sun;\n        float d=length(p+sun*.58);\n        float lens=exp(-abs(d-14.)*.74)*.12+smoothstep(17.,11.,d)*.08;\n        lens+=.24*exp(-length(p+sun*.85)*.33)+.14*exp(-length(p+sun*1.03)*.34);\n        col+=float3(.16,.69,1.)*lens*smoothstep(.91,1.,cam.follow)*smoothstep(203.,135.,abs(sun.x))*smoothstep(.24,.48,in.progress);\n    }\n    col+=(rnd(frame.position*3.3)-.5)*.012;\n    return float4(mix(col,night,smoothstep(cutoff-82.,cutoff,p.y)),1.);\n}\n"
+          "source" : "\/\/ Earth from orbit. All geometry, weather, lights and optics are local.\nstruct Inputs {\n    \/\/ Natural Earth 1:50m. Red is land, green is population around cities\n    \/\/ and blue is the coastal shelf. The other details are procedural.\n    texture geography;\n    float2 center = float2(-60,38);\n    float radius = 179;\n    float progress = 0.52;\n    float closeup = 0;\n    float cinema = 0;\n    float2 orbit = float2(0,0);\n};\n\nfloat rnd(float2 p) {\n    float3 v = fract(p.xyx * float3(.1031,.1030,.0973));\n    v += dot(v, v.yzx + 33.33);\n    return fract((v.x+v.y)*v.z);\n}\nfloat noiseAt(float2 p) {\n    float2 i=floor(p), f=fract(p);\n    f=f*f*(3.-2.*f);\n    return mix(mix(rnd(i),rnd(i+float2(1,0)),f.x),\n               mix(rnd(i+float2(0,1)),rnd(i+1.),f.x),f.y);\n}\nfloat fbm(float2 p) {\n    float v=0., k=.5;\n    for(int i=0;i<5;i++) {\n        v+=k*noiseAt(p);\n        p=float2(1.62*p.x+1.23*p.y,-1.23*p.x+1.62*p.y)+5.1;\n        k*=.51;\n    }\n    return v+.012;\n}\nfloat3 starField(float2 p,float grid,float brightness,float seconds) {\n    float2 cell=floor(p\/grid);\n    float h=rnd(cell);\n    float2 offset=float2(rnd(cell+23.),rnd(cell-7.));\n    float2 q=(fract(p\/grid)-.12-.76*offset)*grid;\n    float r=length(q);\n    float power=pow(h,5.)*(.86+.14*sin(seconds*1.8+offset.x*30.));\n    float light=exp(-r*r\/(.065+.26*h))*1.9+exp(-r*1.45)*.46;\n    if (grid>25.) light+=.33*exp(-min(abs(q.x),abs(q.y))*6.-r*.45);\n    return mix(float3(.45,.69,1.),float3(1.,.87,.7),offset.y)*brightness*power*light;\n}\nfloat3 cosmos(float2 p,float seconds) {\n    float2 uv=p*.008;\n    float dust=fbm(uv*1.7);\n    float band=exp(-abs(.72*uv.x+uv.y+.15+(dust-.5)*1.34));\n    float haze=band*band*pow(fbm(uv*3.+dust),2.);\n    float3 sky=float3(.009,.021,.058)+float3(.024,.044,.091)*dust;\n    sky+=haze*float3(.22,.26,.43)+pow(haze,2.)*float3(.44,.21,.16);\n    return sky+starField(p,5.,.45,seconds)+starField(p,14.,1.03,seconds)\n              +starField(p,39.,1.7,seconds);\n}\n\n\/\/ Camera basis. x is right, y is down, z faces the viewer. First\n\/\/ rotate into the heading of the plane and then tip up to the horizon.\nstruct Camera {\n    float2 spin, tilt, origin, sun;\n    float follow, altitude;\n};\nfloat2 rotate2(float2 p,float2 cs) {\n    return float2(dot(p,float2(cs.x,-cs.y)),dot(p,cs.yx));\n}\nfloat3 toEye(float3 p,Camera cam) {\n    p.xy=rotate2(p.xy,cam.spin);\n    p.yz=rotate2(p.yz,cam.tilt);\n    return p;\n}\nfloat3 fromEye(float3 p,Camera cam) {\n    p.yz=rotate2(p.yz,cam.tilt*float2(1,-1));\n    p.xy=rotate2(p.xy,cam.spin*float2(1,-1));\n    return p;\n}\nfloat3 projectAirport(float2 ll,float2 look);\nCamera pursuit(Inputs in,float seconds,float3 a,float3 b,float3 c) {\n    float z=saturate(in.closeup);\n    \/\/ Scale, pitch and yaw share the dolly. Roll the sphere around\n    \/\/ the aircraft progressively so the horizon stays in the shot.\n    float follow=z*z*(3.-2.*z);\n    float f=fract(in.progress);\n    float3 start=in.progress<1. ? a:b, end=in.progress<1. ? b:c;\n    float theta=acos(clamp(dot(start,end),-1.,1.));\n    float3 direction=end*cos(f*theta)-start*cos((1.-f)*theta);\n    float heading=atan2(direction.y,direction.x);\n    \/\/ Offset the camera toward the port wing, drifting aft in cruise.\n    float orbit=-1.03-.315*sin(f*6.28-.54)+.117*sin(seconds*.39)+in.orbit.x;\n    float spin=(orbit-heading)*smoothstep(.11,1.,z);\n    float r=in.radius;\n    float pitch=clamp(in.orbit.y-.008*follow*sin(seconds*.46),0.,1.394);\n    Camera cam;\n    cam.spin=float2(cos(spin),sin(spin));\n    cam.tilt=float2(cos(pitch),sin(pitch));\n    cam.altitude=34.*follow;\n    cam.origin=float2(-22.*cos(orbit)*follow,(r+cam.altitude)*sin(pitch)+follow*(13.+4.*sin(seconds*.77)));\n    cam.follow=follow;\n    \/\/ Leave North America in twilight, cross the terminator over the\n    \/\/ Atlantic, then rise into clean daylight on the European leg.\n    float elevationOfSun=mix(6.,49.,smoothstep(.26,.54,in.progress))+54.*smoothstep(.64,1.16,in.progress);\n    \/\/ The same disk stays just above the curved limb as the camera tips.\n    float sunX=mix(117.75,94.+212.*sin(orbit+1.08),follow);\n    float dx=sunX-cam.origin.x;\n    float edge=cam.origin.y-sqrt(max(0.,r*r-dx*dx));\n    cam.sun=float2(sunX,edge-mix(12.5,elevationOfSun-8.*cos(seconds*.26),follow));\n    return cam;\n}\n\n\/\/ The broad coverage map is shared by the clouds and their shadows.\n\/\/ A single slowly evolving flow curls around the North Atlantic low.\nfloat weather(float2 ll,float seconds) {\n    float2 q=ll*float2(.105,.14);\n    q.x-=seconds*.009;\n    float2 d=q-float2(-4.6,5.5);\n    float angle=(3.75+.38*sin(.23*seconds))*exp(-.48*dot(d,d));\n    q+=rotate2(d,float2(cos(angle),sin(angle)))-d;\n    q.y+=.47*sin(q.x*1.25+q.y*.5)+.24*sin(q.x*2.+q.y*1.3);\n    q+=.69*float2(fbm(q+seconds*.006),fbm(q+73.-seconds*.008));\n    return fbm(q*float2(1.4,2.6))*.73+fbm(q*.65)*.27;\n}\nfloat2 coordinates(float3 n,float2 center) {\n    float2 look=center*.017453293;\n    float3 world=float3(n.x,n.y*cos(look.y)+n.z*sin(look.y),\n                           -n.y*sin(look.y)+n.z*cos(look.y));\n    float lon=atan2(world.x,world.z)+look.x;\n    return 57.29578*float2(atan2(sin(lon),cos(lon)),asin(clamp(world.y,-1.,1.)));\n}\nfloat3 spherical(float2 p,float r) {\n    return float3(p.x,p.y,sqrt(max(0.,r*r-dot(p,p))))\/r;\n}\nfloat3 surface(float3 map,float2 ll,float daylight,float seconds,float detailView) {\n    float day=smoothstep(-.21,.47,daylight);\n    float2 q=ll*float2(.8,1.);\n    float detail=fbm(q*1.53), terrain=fbm(q*.23);\n    float land=smoothstep(.15,.85,map.r);\n    float ice=smoothstep(64.,77.,abs(ll.y)+10.*(terrain-.48)+\n                         12.*float(ll.x > -65. && ll.x < -20. && ll.y>58.));\n    float arid=smoothstep(7.,0.,abs(ll.y-24.)-6.+(terrain-.5)*17.)*\n               smoothstep(-32.,-10.,ll.x);\n    float3 rock=mix(float3(.155,.286,.228),float3(.48,.41,.28),terrain);\n    rock=mix(rock,float3(.84,.66,.44),arid);\n    rock*=.48+detail*.94+.32*terrain;\n    rock=mix(rock,float3(.84,.92,1.),ice);\n    float3 sea=mix(float3(.021,.142,.34),float3(.018,.326,.59),terrain*detail*1.25);\n    sea+=float3(.02,.316,.255)*map.b;\n    float3 ground=mix(sea,rock,land);\n    float3 dusk=float3(.93,.52,.29)*exp(-abs(daylight)*7.);\n    float3 lit=mix(float3(.07,.134,.28),float3(1.17,1.1,1.),day)+dusk;\n    \/\/ Cloud shadows fall onto the land, with a slightly longer offset at dusk.\n    float shadow=weather(ll+float2(.58,.21),seconds);\n    float shade=smoothstep(.445,.677,shadow);\n    ground=ground*lit*(1.-.54*shade)+float3(.009,.024,.068);\n    float density=pow(map.g,.59)+.064*smoothstep(.31,.67,terrain);\n    float lights=pow(noiseAt(q*5.),6.)*7.+pow(detail,8.)*6.;\n    \/\/ Resolve pools of city light into smaller clusters in pursuit.\n    float blocks=noiseAt(q*24.);\n    float settlement=mix(1.,.26+1.49*blocks*blocks,detailView);\n    ground+=float3(1.,.578,.204)*((lights+.19)*density*land+map.g*map.g*.85)*(1.-day)*settlement;\n    return ground;\n}\n\n\/\/ Interpolate adjacent slices of a 3D lattice with one vector hash.\nfloat vaporNoise(float3 p) {\n    float3 cell=floor(p), w=fract(p);\n    w=w*w*(3.-2.*w);\n    uint3 c=as_type<uint3>(int3(cell));\n    uint seed=c.x+157u*c.y+113u*c.z;\n    uint4 lower=seed+uint4(0,1,157,158);\n    uint4 upper=lower+113u;\n    lower=(lower^(lower>>16u))*0x7feb352du;\n    upper=(upper^(upper>>16u))*0x7feb352du;\n    lower=(lower^(lower>>15u))*0x846ca68bu;\n    upper=(upper^(upper>>15u))*0x846ca68bu;\n    float4 v=mix(float4(lower),float4(upper),w.z)*2.3283064e-10;\n    return mix(mix(v.x,v.y,w.x),mix(v.z,v.w,w.x),w.y);\n}\nfloat mass(float3 p) {\n    return .62*vaporNoise(p)+.27*vaporNoise(p*2.07+11.)+.11*vaporNoise(p*4.17-13.);\n}\n\/\/ Rotate the eye ray into Earth-fixed coordinates. Every sample along\n\/\/ the ray moves with this same sphere, including during a camera orbit.\nfloat3 earthFixed(float3 v,float2 look) {\n    v.y=-v.y;\n    v.yz=rotate2(v.yz,float2(cos(look.y),-sin(look.y)));\n    v.xz=rotate2(v.xz,float2(cos(look.x),-sin(look.x)));\n    return v;\n}\n\n\/\/ Integrate a single spherical weather layer from the top down. The\n\/\/ large shapes seen in orbit control coverage in the close-up too.\nfloat4 cloudBank(float2 pixel,float radius,float deck,Camera cam,float2 center,float field,\n                 float sunX,float daylight,float seconds) {\n    float r2=dot(pixel,pixel);\n    float outer=radius+deck, inner=radius+deck*.36;\n    float top=sqrt(max(0.,outer*outer-r2));\n    float bottom=sqrt(max(0.,inner*inner-r2));\n    float2 look=center*.017453293;\n    float3 here=earthFixed(fromEye(float3(pixel,top),cam),look);\n    float3 stepRay=earthFixed(fromEye(float3(0,0,bottom-top),cam),look);\n    float3 light=normalize(earthFixed(fromEye(float3(sunX\/340.,-.47,-.72),cam),look));\n    \/\/ Hold the sampling pattern fixed in height. Screen-space jitter\n    \/\/ would crawl across the aircraft's path.\n    float3 q0=here*(48.\/radius)+float3(-.009,.003,.005)*seconds;\n    float3 travel=stepRay*(48.\/radius);\n    float3 sum=float3(0.);\n    float visibility=1.;\n    float detail=smoothstep(.16,.49,top\/radius);\n    float coverage=clamp((field-.48)*.58,-.115,.14);\n    float3 key=mix(float3(1.05,.586,.326),float3(1.04,.954,.89),daylight);\n    for(int i=0;i<12;i++) {\n        float f=(float(i)+.5)\/12.;\n        float3 q=q0+travel*f;\n        float cut=.475-coverage+.64*(f-.55)*(f-.55);\n        float core=mass(q)-cut;\n        if(core<-.079) continue;\n        float billow=vaporNoise(q*6.1+3.)-.5;\n        float fine=vaporNoise(q*10.7)-.5;\n        float density=core+(.054*billow+.02*fine)*detail;\n        if(density<=0.) continue;\n        float shadow=mass(q+light*.29)-cut-.035;\n        float edge=saturate(.51+2.85*(density-shadow)+.31*billow);\n        float scatter=exp(-7.*max(0.,shadow));\n        float3 ambient=mix(float3(.084,.148,.258),float3(.332,.426,.578),1.-f);\n        float3 lit=ambient+key*(.096+.725*edge)*(.30+.70*scatter);\n        \/\/ Warm light scattered through the thin crest of the cloud.\n        lit+=key*(.16*scatter*edge*smoothstep(.42,.07,f));\n        lit+=(.092*billow+.046*fine)*detail;\n        float opacity=1.-exp(-density*4.3);\n        sum+=visibility*opacity*lit;\n        visibility*=1.-opacity;\n        if(visibility<.012) break;\n    }\n    return float4(sum,1.-visibility);\n}\nfloat3 globe(Frame frame,float2 p,Inputs in,Camera cam,float seconds) {\n    float radius=in.radius;\n    float2 pixel=p-cam.origin;\n    float r=length(pixel), height=r-radius;\n    float sky=smoothstep(.11,.86,in.closeup);\n    float2 dawn=float2(.623,-.782);\n    float rim=pow(saturate(dot(pixel\/max(1.,r),dawn)),9.);\n    float2 sun=cam.sun;\n    float sunX=sun.x;\n    float sunlight=exp(-abs(p.x-sunX)*.007);\n    float warmth=smoothstep(.09,.81,in.progress);\n    float3 gold=float3(1.,.48,.185);\n    float3 horizon=mix(float3(.18,.44,.82),float3(1.,.57,.29),.27+sunlight*.69);\n    float night=1.-smoothstep(.21,.51,in.progress);\n    float noon=smoothstep(.64,1.14,in.progress);\n    horizon=mix(horizon,float3(.334,.622,.876)+float3(.426,.198,.065)*sunlight,noon);\n    \/\/ Pinching scales Earth, but the chase camera holds the jet at a\n    \/\/ fixed altitude. Keep the entire cloud volume below it in Follow.\n    float orbitalDeck=radius*.014;\n    float deck=mix(orbitalDeck,min(orbitalDeck,cam.altitude*.68),smoothstep(.15,.6,in.closeup));\n    float3 color=float3(0.);\n    if(height>0.) {\n        if(sky<1.) {\n            color=cosmos(p+float2(-60.,38.)-in.center-cam.spin*36.+float2(36,0),seconds);\n            color+=float3(.07,.32,.88)*exp(-height*.153)*(.58+rim);\n            color+=float3(.07,.19,.48)*exp(-height*.041)*(.38+rim);\n        }\n        if(sky>0.) {\n            float h=max(0.,height-deck);\n            float3 strato=mix(float3(.021,.076,.192),float3(.081,.34,.69),exp(-h*.011));\n            strato=mix(strato,horizon,exp(-h*.029));\n            \/\/ Distant stars emerge above the blue hour gradient.\n            if(night>0. && h>60.) strato+=starField(p+cam.spin*36.,16.,.78,seconds)*night*smoothstep(60.,245.,h);\n            color=mix(color,strato,sky);\n        }\n    } else {\n        float3 n=fromEye(spherical(pixel,radius),cam)*float3(1,-1,1);\n        float2 ll=coordinates(n,in.center);\n        float3 light=projectAirport(float2(49.,12.),in.center)*float3(1.,-1.,1.);\n        float daylight=dot(n,light);\n        float day=smoothstep(-.21,.47,daylight);\n        float3 map=sampleTexture(frame,in.geography,ll\/float2(360.,-180.)+.5).rgb;\n        color=surface(map,ll,daylight,seconds,sky);\n        \/\/ At altitude the ground is seen through the full air column.\n        color=mix(color,float3(.105,.207,.358),sky*(.31-.13*day));\n        float spec=pow(saturate(dot(n,normalize(light+float3(0,0,1)))),145.);\n        color+=float3(1.,.81,.54)*spec*.42*(1.-map.r);\n        \/\/ Sun glitter reflected off broken water under the aircraft.\n        float glint=pow(sunlight,3.)*exp(height*.008)*sky*(1.-map.r);\n        color+=float3(1.23,.81,.47)*glint*(.55+.5*noiseAt(ll*float2(4.,12.)));\n        float limb=pow(1.-sqrt(saturate(1.-r*r\/(radius*radius))),2.);\n        color+=float3(.065,.241,.54)*(.12+limb)*(day+.19)*(1.-sky);\n        color+=float3(.12,.51,1.)*(.17+rim)*exp(height*.10)*(1.-sky);\n    }\n    float cloudR=radius+deck;\n    if(r<cloudR) {\n        float3 n=fromEye(spherical(pixel,cloudR),cam)*float3(1,-1,1);\n        float2 ll=coordinates(n,in.center);\n        float daylight=dot(n,projectAirport(float2(49.,12.),in.center)*float3(1.,-1.,1.));\n        float day=smoothstep(-.21,.47,daylight);\n        float field=weather(ll,seconds);\n        float polar=smoothstep(89.,74.,abs(ll.y));\n        float3 dusk=float3(.96,.46,.21)*exp(-abs(daylight)*6.);\n        float depth=cloudR-r;\n        float close=smoothstep(.17,.84,in.closeup)*smoothstep(16.,84.,depth);\n        float4 clouds=float4(0.);\n        if(close<1.) {\n            float edge=weather(ll+float2(.26,.12),seconds);\n            float veil=smoothstep(.428,.725,field)*.97;\n            float3 vapor=mix(float3(.068,.136,.268),float3(.98,.99,1.),day)+dusk*.7;\n            vapor*=.83+clamp((field-edge)*3.4,-.39,.28)+.19*veil;\n            clouds=float4(vapor*veil,veil);\n        }\n        if(close>0.) {\n            float4 bank=cloudBank(pixel,radius,deck,cam,in.center,field,sunX,warmth,seconds);\n            clouds=mix(clouds,bank,close);\n        }\n        clouds*=polar*smoothstep(0.,min(deck,4.),depth);\n        color=color*(1.-clouds.a)+clouds.rgb;\n    }\n    color+=float3(.29,.69,1.)*exp(-abs(height)*.71)*(.68+rim)*(1.-sky);\n    \/\/ Optical depth is highest at the tangent. Carry the same haze\n    \/\/ across the ground and the edge of the cloud volume.\n    float below=max(0.,-height);\n    float fog=sky*exp(-below*below*.012\/(below+24.)-max(0.,height-deck)*.035);\n    float3 haze=horizon+float3(.26,.14,.06)*sunlight*(1.-noon);\n    color=mix(color,haze,fog);\n    color*=mix(float3(1.),float3(.158,.246,.473),sky*night);\n    color+=float3(1.,.283,.061)*sky*night*exp(-abs(height-deck-1.)*.043)*(.24+sunlight*.72);\n    float orbital=smoothstep(302.,179.,radius*pow(179.\/1840.,in.closeup));\n    float exposure=mix(max(orbital,.64*smoothstep(0.,.32,in.closeup)),\n                       (.66+.34*warmth)*(1.-.977*night),sky);\n    color+=sky*sunlight*exp(-abs(height-deck-11.)*.023)*gold*(.19-.14*noon);\n    float spark=length(p-sun);\n    float rays=noiseAt(float2(atan2(p.y-sun.y,p.x-sun.x)*42.,seconds*.12));\n    color+=exposure*(gold*(1.08*exp(-spark*.038)+.28*exp(-spark*.011))+\n        float3(1.,.84,.55)*((2.3+rays)*exp(-spark*.134)+\n        .54*exp(-abs(p.y-sun.y)*1.67-spark*.024)+\n        1.45*smoothstep(7.,5.5,spark)));\n    return color;\n}\n\/\/ Rotate a unit vector to screen space. Positive z faces the camera.\nfloat3 projectAirport(float2 ll,float2 look) {\n    float2 a=(ll-float2(look.x,0.))*.017453293;\n    float b=look.y*.017453293;\n    float z=cos(a.x)*cos(a.y);\n    return float3(sin(a.x)*cos(a.y),sin(b)*z-cos(b)*sin(a.y),cos(b)*z+sin(b)*sin(a.y));\n}\nfloat3 path(float3 a,float3 b,float theta,float t,float lift) {\n    float3 offset=float3(0.,-lift*sin(t*3.14159265),0.);\n    return offset+(a*sin((1.-t)*theta)+b*sin(t*theta))\/sin(theta);\n}\nfloat3 leg(float3 color,float2 p,float3 a,float3 b,float fraction,float radius,int count,float lift) {\n    float theta=acos(clamp(dot(a,b),-1.,1.));\n    float3 last=a;\n    float d=1e5, along=0.;\n    for(int j=1;j<=count;j++) {\n        float3 next=path(a,b,theta,float(j)\/float(count),lift);\n        float2 edge=(next.xy-last.xy)*radius;\n        float2 q=p-last.xy*radius;\n        float u=saturate(dot(q,edge)\/max(.0001,dot(edge,edge)));\n        float2 v=q-u*edge;\n        float dist=dot(v,v);\n        if(dist<d && mix(last.z,next.z,u)>0.) {\n            along=(float(j-1)+u)\/float(count);\n            d=dist;\n        }\n        last=next;\n    }\n    d=sqrt(d);\n    float remaining=step(fraction,along);\n    float dash=1.-smoothstep(.28,.36,abs(fract(along*theta*radius*.119)-.5));\n    float ink=mix(1.,dash,remaining);\n    float3 line=mix(float3(1.,.715,.222),float3(.97,.99,1.),remaining);\n    color*=1.-.75*exp(-d*d*.17);\n    color+=float3(1.,.46,.04)*.66*exp(-d*.27)*(1.-remaining);\n    return mix(color,line,ink*smoothstep(1.65,.55,d+remaining*.27));\n}\nfloat3 pin(float3 col,float2 p,float3 airport,float radius,float arrived,float seconds) {\n    if(airport.z<=0.) return col;\n    float d=length(p-airport.xy*radius);\n    float3 ink=mix(float3(.92,.986,1.),float3(1.,.715,.222),arrived);\n    float t=fract(.49*seconds);\n    col+=ink*.36*exp(-d*.117);\n    col=mix(col,ink,.51*(1.-t)*smoothstep(1.,.15,abs(d-6.-t*12.)));\n    col=mix(col,float3(.016,.038,.095),smoothstep(7.,5.6,d));\n    return mix(col,ink,smoothstep(5.6,4.6,d)*smoothstep(2.,3.,d));\n}\n\nfloat3 flight(float3 color,float2 p,Inputs in,Camera cam,float seconds,float3 a,float3 b,float3 c) {\n    float r=in.radius;\n    float t=in.progress;\n    float lift=.154*(1.-in.closeup)*min(1.,179.\/r)*smoothstep(.0,.5,min(a.z,b.z));\n    float mapFade=1.-smoothstep(.1,.38,in.closeup);\n    if(mapFade>0.) {\n        float3 map=color;\n        float2 screen=p-cam.origin;\n        float3 A=toEye(a,cam), B=toEye(b,cam), C=toEye(c,cam);\n\n        map=leg(map,screen,A,B,t,r,24,lift);\n        map=leg(map,screen,B,C,t-1.,r,6,0.);\n        map=pin(map,screen,A,r,1.,seconds);\n        map=pin(map,screen,B,r,step(1.,t),seconds);\n        map=pin(map,screen,C,r,step(2.,t),seconds);\n        color=mix(color,map,mapFade);\n    }\n    return color;\n}\n\nfloat4 shader(Frame frame, Inputs in) {\n    \/\/ Keep the aircraft centered as the instruments dissolve. All\n    \/\/ geometry and lens effects move through the same optical center.\n    float full=saturate(in.cinema);\n    float2 p=frame.position-float2(201.,357.+80.*full);\n    float3 a=projectAirport(float2(-122.375,37.619),in.center);\n    float3 b=projectAirport(float2(-9.136,38.774),in.center);\n    float3 c=projectAirport(float2(6.109,46.238),in.center);\n    Camera cam=pursuit(in,frame.time,a,b,c);\n    \/\/ Skip the part of the globe concealed by the instruments.\n    float3 night=float3(.012,.026,.069);\n    float cutoff=277.+254.*full;\n    if(p.y>cutoff) return float4(night,1.);\n    float3 col=globe(frame,p,in,cam,frame.time);\n    float flightFade=smoothstep(236.+234.*full,183.+210.*full,abs(p.y));\n    if(flightFade>0.) col=mix(col,flight(col,p,in,cam,frame.time,a,b,c),flightFade);\n    col*=1.-mix(.66,.15,full)*smoothstep(210.,430.,abs(p.y));\n    float fade=mix(smoothstep(121.,227.,abs(p.y)),smoothstep(155.,220.,-p.y),cam.follow*step(p.y,0.));\n    col*=1.-smoothstep(188.,276.,in.radius)*.86*fade*(1.-full);\n    \/\/ Soft lens ghosts on the axis opposite the sun.\n    if(cam.follow>.91) {\n        float2 sun=cam.sun;\n        float d=length(p+sun*.58);\n        float lens=exp(-abs(d-14.)*.74)*.12+smoothstep(17.,11.,d)*.08;\n        lens+=.24*exp(-length(p+sun*.85)*.33)+.14*exp(-length(p+sun*1.03)*.34);\n        col+=float3(.16,.69,1.)*lens*smoothstep(.91,1.,cam.follow)*smoothstep(203.,135.,abs(sun.x))*smoothstep(.24,.48,in.progress);\n    }\n    col+=(rnd(frame.position*3.3)-.5)*.012;\n    return float4(mix(col,night,smoothstep(cutoff-82.,cutoff,p.y)),1.);\n}\n"
+        }
+      },
+      {
+        "children" : [
+
+        ],
+        "id" : "E3163569-9201-51C1-B457-38A2C5CC7514",
+        "kind" : "view",
+        "name" : "Airliner",
+        "properties" : {
+          "anchor" : {
+            "type" : "point",
+            "value" : {
+              "x" : 0.5,
+              "y" : 0.5
+            }
+          },
+          "enabled" : {
+            "type" : "bool",
+            "value" : false
+          },
+          "position" : {
+            "type" : "point",
+            "value" : {
+              "x" : 0,
+              "y" : 0
+            }
+          },
+          "size" : {
+            "type" : "size",
+            "value" : {
+              "height" : 342,
+              "width" : 342
+            }
+          }
+        },
+        "scene" : {
+          "objects" : [
+            {
+              "id" : "Airliner",
+              "name" : "Airliner",
+              "shape" : "group",
+              "values" : {
+
+              }
+            },
+            {
+              "id" : "Pearl",
+              "name" : "Pearl",
+              "shape" : "material",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 1.0,
+                    "green" : 0.9686274509803922,
+                    "red" : 0.9607843137254902
+                  }
+                },
+                "metalness" : {
+                  "type" : "number",
+                  "value" : 0.28
+                },
+                "roughness" : {
+                  "type" : "number",
+                  "value" : 0.24
+                }
+              }
+            },
+            {
+              "id" : "Glass",
+              "name" : "Glass",
+              "shape" : "material",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.22745098039215686,
+                    "green" : 0.13333333333333333,
+                    "red" : 0.08235294117647059
+                  }
+                },
+                "metalness" : {
+                  "type" : "number",
+                  "value" : 0.48
+                },
+                "roughness" : {
+                  "type" : "number",
+                  "value" : 0.13
+                }
+              }
+            },
+            {
+              "id" : "Alloy",
+              "name" : "Alloy",
+              "shape" : "material",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.6705882352941176,
+                    "green" : 0.611764705882353,
+                    "red" : 0.5490196078431373
+                  }
+                },
+                "metalness" : {
+                  "type" : "number",
+                  "value" : 0.78
+                },
+                "roughness" : {
+                  "type" : "number",
+                  "value" : 0.24
+                }
+              }
+            },
+            {
+              "id" : "Rubber",
+              "name" : "Rubber",
+              "shape" : "material",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.12549019607843137,
+                    "green" : 0.08627450980392157,
+                    "red" : 0.0784313725490196
+                  }
+                },
+                "metalness" : {
+                  "type" : "number",
+                  "value" : 0
+                },
+                "roughness" : {
+                  "type" : "number",
+                  "value" : 0.76
+                }
+              }
+            },
+            {
+              "id" : "Livery",
+              "name" : "Livery",
+              "shape" : "material",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.47058823529411764,
+                    "green" : 0.43529411764705883,
+                    "red" : 0.0
+                  }
+                },
+                "metalness" : {
+                  "type" : "number",
+                  "value" : 0.32
+                },
+                "roughness" : {
+                  "type" : "number",
+                  "value" : 0.27
+                }
+              }
+            },
+            {
+              "id" : "Cabin",
+              "materialID" : "Pearl",
+              "name" : "Cabin",
+              "parentID" : "Airliner",
+              "shape" : "cylinder",
+              "values" : {
+                "rotationX" : {
+                  "type" : "number",
+                  "value" : 90
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.225
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 1.56
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.227
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : 0
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 0
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : -0.074
+                }
+              }
+            },
+            {
+              "id" : "Nose",
+              "materialID" : "Pearl",
+              "name" : "Nose",
+              "parentID" : "Airliner",
+              "shape" : "sphere",
+              "values" : {
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.225
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 0.227
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.42
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : 0
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 0
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : -0.842
+                }
+              }
+            },
+            {
+              "id" : "Windscreen",
+              "materialID" : "Glass",
+              "name" : "Windscreen",
+              "parentID" : "Airliner",
+              "shape" : "sphere",
+              "values" : {
+                "rotationX" : {
+                  "type" : "number",
+                  "value" : 19
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.184
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 0.073
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.102
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : 0
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 0.053
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : -0.966
+                }
+              }
+            },
+            {
+              "id" : "Tailcone",
+              "materialID" : "Pearl",
+              "name" : "Tail cone",
+              "parentID" : "Airliner",
+              "shape" : "sphere",
+              "values" : {
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.222
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 0.189
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.65
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : 0
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 0.018
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : 0.714
+                }
+              }
+            },
+            {
+              "id" : "Fin",
+              "materialID" : "Livery",
+              "name" : "Fin",
+              "parentID" : "Airliner",
+              "shape" : "roundedBox",
+              "values" : {
+                "rotationX" : {
+                  "type" : "number",
+                  "value" : 28
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.035
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 0.375
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.182
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : 0
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 0.177
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : 0.826
+                }
+              }
+            },
+            {
+              "id" : "Finstripe",
+              "name" : "Fin stripe",
+              "parentID" : "Airliner",
+              "shape" : "roundedBox",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.2784313725490196,
+                    "green" : 0.7647058823529411,
+                    "red" : 1.0
+                  }
+                },
+                "rotationX" : {
+                  "type" : "number",
+                  "value" : 28
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.038
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 0.041
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.19
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : 0
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 0.24
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : 0.857
+                }
+              }
+            },
+            {
+              "id" : "Portwindows",
+              "materialID" : "Glass",
+              "name" : "Port windows",
+              "parentID" : "Airliner",
+              "shape" : "roundedBox",
+              "values" : {
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.006
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 0.026
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 1.376
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : -0.109
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 0.022
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : -0.104
+                }
+              }
+            },
+            {
+              "id" : "Portstripe",
+              "materialID" : "Livery",
+              "name" : "Port stripe",
+              "parentID" : "Airliner",
+              "shape" : "roundedBox",
+              "values" : {
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.008
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 0.018
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 1.481
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : -0.11
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : -0.018
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : -0.069
+                }
+              }
+            },
+            {
+              "id" : "Portwing",
+              "materialID" : "Pearl",
+              "name" : "Port wing",
+              "parentID" : "Airliner",
+              "shape" : "roundedBox",
+              "values" : {
+                "rotationY" : {
+                  "type" : "number",
+                  "value" : 26
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 1.01
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 0.047
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.246
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : -0.462
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : -0.034
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : 0.105
+                }
+              }
+            },
+            {
+              "id" : "Porttip",
+              "materialID" : "Livery",
+              "name" : "Port tip",
+              "parentID" : "Airliner",
+              "shape" : "roundedBox",
+              "values" : {
+                "rotationX" : {
+                  "type" : "number",
+                  "value" : 22
+                },
+                "rotationZ" : {
+                  "type" : "number",
+                  "value" : 16
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.027
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 0.163
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.157
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : -0.923
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 0.018
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : 0.341
+                }
+              }
+            },
+            {
+              "id" : "Portstabilizer",
+              "materialID" : "Pearl",
+              "name" : "Port stabilizer",
+              "parentID" : "Airliner",
+              "shape" : "roundedBox",
+              "values" : {
+                "rotationY" : {
+                  "type" : "number",
+                  "value" : 24
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.433
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 0.027
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.121
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : -0.185
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 0.083
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : 0.852
+                }
+              }
+            },
+            {
+              "id" : "Portpylon",
+              "materialID" : "Alloy",
+              "name" : "Port pylon",
+              "parentID" : "Airliner",
+              "shape" : "roundedBox",
+              "values" : {
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.04
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 0.122
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.216
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : -0.365
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : -0.095
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : -0.066
+                }
+              }
+            },
+            {
+              "id" : "Portengine",
+              "materialID" : "Livery",
+              "name" : "Port engine",
+              "parentID" : "Airliner",
+              "shape" : "cylinder",
+              "values" : {
+                "rotationX" : {
+                  "type" : "number",
+                  "value" : 90
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.152
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 0.298
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.152
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : -0.365
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : -0.156
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : -0.108
+                }
+              }
+            },
+            {
+              "id" : "Portintake",
+              "materialID" : "Alloy",
+              "name" : "Port intake",
+              "parentID" : "Airliner",
+              "shape" : "cylinder",
+              "values" : {
+                "rotationX" : {
+                  "type" : "number",
+                  "value" : 90
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.153
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 0.028
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.153
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : -0.365
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : -0.156
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : -0.263
+                }
+              }
+            },
+            {
+              "id" : "Portfan",
+              "materialID" : "Rubber",
+              "name" : "Port fan",
+              "parentID" : "Airliner",
+              "shape" : "cylinder",
+              "values" : {
+                "rotationX" : {
+                  "type" : "number",
+                  "value" : 90
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.127
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 0.006
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.127
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : -0.365
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : -0.156
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : -0.279
+                }
+              }
+            },
+            {
+              "id" : "Portexhaust",
+              "materialID" : "Glass",
+              "name" : "Port exhaust",
+              "parentID" : "Airliner",
+              "shape" : "cylinder",
+              "values" : {
+                "rotationX" : {
+                  "type" : "number",
+                  "value" : 90
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.114
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 0.063
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.114
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : -0.365
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : -0.156
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : 0.046
+                }
+              }
+            },
+            {
+              "id" : "Portnavigationlight",
+              "name" : "Port navigation light",
+              "parentID" : "Airliner",
+              "shape" : "sphere",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.17647058823529413,
+                    "green" : 0.09411764705882353,
+                    "red" : 1.0
+                  }
+                },
+                "emission" : {
+                  "type" : "number",
+                  "value" : 5
+                },
+                "emissionColor" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.17647058823529413,
+                    "green" : 0.09411764705882353,
+                    "red" : 1.0
+                  }
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.026
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 0.026
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.026
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : -0.942
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 0.098
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : 0.373
+                }
+              }
+            },
+            {
+              "id" : "Starboardwindows",
+              "materialID" : "Glass",
+              "name" : "Starboard windows",
+              "parentID" : "Airliner",
+              "shape" : "roundedBox",
+              "values" : {
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.006
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 0.026
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 1.376
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : 0.109
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 0.022
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : -0.104
+                }
+              }
+            },
+            {
+              "id" : "Starboardstripe",
+              "materialID" : "Livery",
+              "name" : "Starboard stripe",
+              "parentID" : "Airliner",
+              "shape" : "roundedBox",
+              "values" : {
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.008
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 0.018
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 1.481
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : 0.11
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : -0.018
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : -0.069
+                }
+              }
+            },
+            {
+              "id" : "Starboardwing",
+              "materialID" : "Pearl",
+              "name" : "Starboard wing",
+              "parentID" : "Airliner",
+              "shape" : "roundedBox",
+              "values" : {
+                "rotationY" : {
+                  "type" : "number",
+                  "value" : -26
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 1.01
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 0.047
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.246
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : 0.462
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : -0.034
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : 0.105
+                }
+              }
+            },
+            {
+              "id" : "Starboardtip",
+              "materialID" : "Livery",
+              "name" : "Starboard tip",
+              "parentID" : "Airliner",
+              "shape" : "roundedBox",
+              "values" : {
+                "rotationX" : {
+                  "type" : "number",
+                  "value" : 22
+                },
+                "rotationZ" : {
+                  "type" : "number",
+                  "value" : -16
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.027
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 0.163
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.157
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : 0.923
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 0.018
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : 0.341
+                }
+              }
+            },
+            {
+              "id" : "Starboardstabilizer",
+              "materialID" : "Pearl",
+              "name" : "Starboard stabilizer",
+              "parentID" : "Airliner",
+              "shape" : "roundedBox",
+              "values" : {
+                "rotationY" : {
+                  "type" : "number",
+                  "value" : -24
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.433
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 0.027
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.121
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : 0.185
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 0.083
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : 0.852
+                }
+              }
+            },
+            {
+              "id" : "Starboardpylon",
+              "materialID" : "Alloy",
+              "name" : "Starboard pylon",
+              "parentID" : "Airliner",
+              "shape" : "roundedBox",
+              "values" : {
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.04
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 0.122
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.216
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : 0.365
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : -0.095
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : -0.066
+                }
+              }
+            },
+            {
+              "id" : "Starboardengine",
+              "materialID" : "Livery",
+              "name" : "Starboard engine",
+              "parentID" : "Airliner",
+              "shape" : "cylinder",
+              "values" : {
+                "rotationX" : {
+                  "type" : "number",
+                  "value" : 90
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.152
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 0.298
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.152
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : 0.365
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : -0.156
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : -0.108
+                }
+              }
+            },
+            {
+              "id" : "Starboardintake",
+              "materialID" : "Alloy",
+              "name" : "Starboard intake",
+              "parentID" : "Airliner",
+              "shape" : "cylinder",
+              "values" : {
+                "rotationX" : {
+                  "type" : "number",
+                  "value" : 90
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.153
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 0.028
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.153
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : 0.365
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : -0.156
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : -0.263
+                }
+              }
+            },
+            {
+              "id" : "Starboardfan",
+              "materialID" : "Rubber",
+              "name" : "Starboard fan",
+              "parentID" : "Airliner",
+              "shape" : "cylinder",
+              "values" : {
+                "rotationX" : {
+                  "type" : "number",
+                  "value" : 90
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.127
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 0.006
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.127
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : 0.365
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : -0.156
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : -0.279
+                }
+              }
+            },
+            {
+              "id" : "Starboardexhaust",
+              "materialID" : "Glass",
+              "name" : "Starboard exhaust",
+              "parentID" : "Airliner",
+              "shape" : "cylinder",
+              "values" : {
+                "rotationX" : {
+                  "type" : "number",
+                  "value" : 90
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.114
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 0.063
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.114
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : 0.365
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : -0.156
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : 0.046
+                }
+              }
+            },
+            {
+              "id" : "Starboardnavigationlight",
+              "name" : "Starboard navigation light",
+              "parentID" : "Airliner",
+              "shape" : "sphere",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.5294117647058824,
+                    "green" : 1.0,
+                    "red" : 0.20392156862745098
+                  }
+                },
+                "emission" : {
+                  "type" : "number",
+                  "value" : 5
+                },
+                "emissionColor" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.5294117647058824,
+                    "green" : 1.0,
+                    "red" : 0.20392156862745098
+                  }
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.026
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 0.026
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.026
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : 0.942
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 0.098
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : 0.373
+                }
+              }
+            }
+          ],
+          "values" : {
+            "backdrop" : {
+              "type" : "bool",
+              "value" : false
+            },
+            "bloom" : {
+              "type" : "number",
+              "value" : 0.14
+            },
+            "cameraDistance" : {
+              "type" : "number",
+              "value" : 4.2
+            },
+            "environment" : {
+              "type" : "text",
+              "value" : "Daylight"
+            },
+            "environmentIntensity" : {
+              "type" : "number",
+              "value" : 0.76
+            },
+            "fieldOfView" : {
+              "type" : "number",
+              "value" : 33
+            },
+            "lightColor" : {
+              "type" : "color",
+              "value" : {
+                "alpha" : 1,
+                "blue" : 0.7607843137254902,
+                "green" : 0.8980392156862745,
+                "red" : 1.0
+              }
+            },
+            "lightIntensity" : {
+              "type" : "number",
+              "value" : 3.6
+            },
+            "lightPitch" : {
+              "type" : "number",
+              "value" : 42
+            },
+            "lightYaw" : {
+              "type" : "number",
+              "value" : -58
+            },
+            "rayTracing" : {
+              "type" : "bool",
+              "value" : false
+            },
+            "shadowSpan" : {
+              "type" : "number",
+              "value" : 2.6
+            }
+          }
         }
       },
       {

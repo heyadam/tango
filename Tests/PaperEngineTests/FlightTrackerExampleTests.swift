@@ -32,6 +32,7 @@ import PaperEngine
         runtime.send(.touchMoved(Point2(x: 250, y: 701)))
         runtime.tick(dt: frame)
         #expect(value(example.countdown) == "2h in Lisbon")
+        #expect(runtime.resolved.find(example.airliner)?.opacity == 0)
         #expect(value(example.speed) == "0 km/h")
         #expect(progress(example.earth) == .number(1))
         runtime.send(.touchUp(Point2(x: 250, y: 701)))
@@ -70,6 +71,9 @@ import PaperEngine
         tap(runtime, 323, 573)
         runtime.advance(seconds: 1.5)
         #expect(try #require(input("radius")).numberValue > 730)
+        let chase = try #require(runtime.resolved.find(example.airliner)?.scene)
+        #expect(chase.object("Cabin")?.parentID == "Airliner")
+        #expect(chase.number("cameraPitch") < 45)
         let west = try #require(input("center")).pointValue
         runtime.send(.touchDown(Point2(x: 140, y: 370)))
         runtime.tick(dt: frame)
@@ -77,6 +81,8 @@ import PaperEngine
         runtime.tick(dt: frame)
         let orbit = try #require(input("orbit")).pointValue
         #expect(orbit.x > 1 && orbit.y > 0)
+        let turned = try #require(runtime.resolved.find(example.airliner)?.scene)
+        #expect(abs(turned.number("cameraYaw") - chase.number("cameraYaw")) > 45)
         #expect(abs((try #require(input("center"))).pointValue.x - west.x) < 0.1)
         runtime.send(.touchUp(Point2(x: 240, y: 404)))
         runtime.advance(seconds: 1.5)

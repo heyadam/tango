@@ -78,6 +78,24 @@ import simd
         #expect(abs(b.x - a.x - 10) < 0.001)
     }
 
+    @Test func anAxisPointingAtTheCameraIsNeitherGrabbedNorDragged() throws {
+        // Pitched 3° above the horizon, Z points almost straight at the eye.
+        let object = SceneObject(id: "A", shape: .sphere)
+        let doc = SceneViewTests.document([object], values: ["cameraYaw": .number(0), "cameraPitch": .number(3)])
+        let scene = try #require(doc.screen.children.first?.scene)
+        let drag = SceneDrag(scene: scene, object: object, mode: .move, size: SceneViewTests.size, axis: 2)
+        #expect(drag.changes(CGSize(width: 10, height: 10)).isEmpty)
+        let free = SceneDrag(scene: scene, object: object, mode: .move, size: SceneViewTests.size, axis: nil)
+        #expect(!free.changes(CGSize(width: 10, height: 0)).isEmpty)
+
+        // A collapsed handle is drawn on the origin: a press there drags freely.
+        let origin = CGPoint(x: 50, y: 60)
+        let handles = [origin, CGPoint(x: 108, y: 60), CGPoint(x: 50, y: 2), origin]
+        #expect(SceneDrag.axis(at: origin, handles: handles) == nil)
+        #expect(SceneDrag.axis(at: CGPoint(x: 106, y: 61), handles: handles) == 0)
+        #expect(SceneDrag.axis(at: CGPoint(x: 50, y: 4), handles: handles) == 1)
+    }
+
     @Test func extractedMaterialRespondsToCablesAndLocalOverrides() throws {
         let store = DocumentStore()
         let layer = store.addView(.scene)
