@@ -108,7 +108,7 @@ What is left is layout asking a view's wanted size again for each stack it is in
 
 ### Ocean Sample
 
-The Math patch `oceanSample` follows a point on an [Ocean](rendering.md#ocean) in its local coordinates. Connect the same time, wave height, wavelength, wind direction, choppiness, seed and vertical scale to both. The input X and Z are the point at rest. All three output coordinates move. Add the Ocean’s position for a translated surface and apply its rotation first if tilted. The patch evaluates `OceanWaves` directly without a GPU or a previous frame. A constant time holds still.
+The Math patch `oceanSample` follows a point on an [Ocean](rendering.md#ocean) in its local coordinates. Connect the same time, wave height, wavelength, wind direction, choppiness, seed and vertical scale to both. For Ocean Sample’s Scale Y, use the Ocean’s Scale Y if set, otherwise its uniform Scale. For example, an Ocean with Scale 4 and no Scale Y needs Scale Y 4 on the patch. The input X and Z are the point at rest. All three output coordinates move. Add the Ocean’s position for a translated surface and apply its rotation first if tilted. The patch evaluates `OceanWaves` directly without a GPU or a previous frame. A constant time holds still.
 
 ## Network Request
 

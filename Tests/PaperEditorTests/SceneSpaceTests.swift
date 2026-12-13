@@ -78,6 +78,18 @@ import simd
         #expect(abs(b.x - a.x - 10) < 0.001)
     }
 
+    @Test func zHandleFollowsHorizontalDragsAfterAQuarterOrbit() throws {
+        let object = SceneObject(id: "A", shape: .sphere)
+        let doc = SceneViewTests.document([object], values: ["cameraYaw": .number(90)])
+        let scene = try #require(doc.screen.children.first?.scene)
+        let size = SceneViewTests.size
+        let drag = SceneDrag(scene: scene, object: object, mode: .move, size: size, axis: 2)
+        let z = try #require(drag.changes(CGSize(width: 10, height: 0))["z"])
+        let start = try #require(SceneMath.screenPoint(.zero, in: scene, size: size))
+        let end = try #require(SceneMath.screenPoint(SIMD3(0, 0, Float(z)), in: scene, size: size))
+        #expect(abs(end.x - start.x - 10) < 0.001)
+    }
+
     @Test func anAxisPointingAtTheCameraIsNeitherGrabbedNorDragged() throws {
         // Pitched 3° above the horizon, Z points almost straight at the eye.
         let object = SceneObject(id: "A", shape: .sphere)

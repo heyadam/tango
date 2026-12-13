@@ -81,6 +81,22 @@ import PaperFixtures
         #expect(interface.compilable.components(separatedBy: .newlines).count == source.components(separatedBy: .newlines).count)
     }
 
+    @Test func malformedInputsExplainHowToSetTheirValues() throws {
+        func message(_ member: String) throws -> String {
+            let source = "struct Inputs { \(member); };\nfloat4 shader(Frame frame, Inputs in) { return float4(1); }"
+            return try #require(ShaderSource.interface(of: source).error)
+        }
+        for member in ["float amount = nope", "int count = nope"] {
+            let error = try message(member)
+            #expect(error.contains("one per line"))
+            #expect(error.contains("starting value after ="))
+            #expect(!error.contains("Inspector"))
+        }
+        let error = try message(#"texture atlas = "x""#)
+        #expect(error.contains("without a starting value"))
+        #expect(error.contains("Inspector"))
+    }
+
     @Test func aShaderThatCannotBeReadSaysWhy() {
         #expect(ShaderSource.interface(of: "float4 colour(Frame frame) { return float4(1); }").error?.contains("float4 shader(Frame frame, Inputs in)") == true)
         #expect(ShaderSource.interface(of: "struct Inputs { texture2d<float> picture; };\nfloat4 shader(Frame frame, Inputs in) { return float4(1); }").error?.contains("Inputs cannot hold") == true)

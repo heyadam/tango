@@ -628,7 +628,7 @@ public struct PatchGuide: Sendable {
                     "x": "Local X at rest.", "z": "Local Z at rest.", "time": "Time in seconds.",
                     "waveHeight": "Wave height before scaling.", "wavelength": "Length of the main swell.",
                     "windDirection": "Degrees from +Z toward +X.", "choppiness": "How far the crest pushes forward.",
-                    "seed": "Which pattern of waves.", "scaleY": "The Ocean’s vertical scale."
+                    "seed": "Which pattern of waves.", "scaleY": "Match the Ocean’s Scale Y. If unset, use its Scale instead."
                 ],
                 outputs: ["x": "Moving local X.", "y": "Height above still water.", "z": "Moving local Z."],
                 tags: ["water", "waves", "float", "buoy", "sea"]

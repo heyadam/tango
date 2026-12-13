@@ -282,7 +282,10 @@ import PaperModel
         let shared = String(reference
             .dropFirst((AgentServer.pacingGuide + "\n\n").count)
             .dropLast(("\n\n" + AgentServer.sketchGuide).count))
-        #expect(AssistantPrompt.system(registry: .standard, components: []).hasSuffix(shared))
+        // The same reference, but for the advice on `record_prototype`, a tool only the chat has.
+        let chat = AssistantPrompt.system(registry: .standard, components: [])
+        #expect(chat.contains(AssistantPrompt.recordingAdvice + "\n"))
+        #expect(chat.replacingOccurrences(of: AssistantPrompt.recordingAdvice + "\n", with: "").hasSuffix(shared))
     }
 
     @Test func touchesInARowGiveAPictureAtEachLook() throws {

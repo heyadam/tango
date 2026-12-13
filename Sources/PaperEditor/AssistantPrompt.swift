@@ -33,7 +33,7 @@ public enum AssistantPrompt {
         springs or eases, then build that with patches and check it with `interact_prototype`, \
         looking at the same moments.
         \(agents ? "\n" + AgentTools.prompt(questions: questions) + "\n" : "")
-        \(reference(registry: registry, components: components, compact: compact, asking: asking))
+        \(reference(registry: registry, components: components, compact: compact, asking: asking, recording: true))
         """
     }
 
@@ -88,10 +88,10 @@ public enum AssistantPrompt {
     /// reads through `get_reference`.
     public static func reference(
         registry: PatchRegistry, components: [ComponentDefinition], compact: Bool = false,
-        asking: String? = nil
+        asking: String? = nil, recording: Bool = false
     ) -> String {
         """
-        \(coreReference(asking: asking ?? plainAsking))
+        \(coreReference(asking: asking ?? plainAsking, recording: recording))
 
         \(compact ? leftOut : designToolsAndShaders)
         \(compact ? "" : scenes)
@@ -114,7 +114,18 @@ public enum AssistantPrompt {
     /// and an assistant nobody is there to answer): a question is then words that end the answer.
     static let plainAsking = "- If the request is ambiguous in a way that matters, ask one short question. Otherwise act."
 
-    static func coreReference(asking: String = plainAsking) -> String {
+    /// Only the built-in chat has `record_prototype` (`ChatRequest.tools`); outside agents
+    /// reading `get_reference` do not, so they are not told of it.
+    static let recordingAdvice = """
+    - To debug motion, use `record_prototype`. Observe the current Viewer with {"live":true,"seconds":2} \
+    or reproduce a transition with {"steps":[{"do":"tap","view":"Card"}],"seconds":1,"samples":8}. \
+    Steps or a screen start a fresh isolated run. Duration includes steps. Compare the opening, middle \
+    and settled frames, fix jumps or stalls and repeat the same run to check. You see timestamped \
+    samples. To inspect fast motion in that same clip call `record_prototype` again with only \
+    {"review":[0.1,0.14,0.18]}. Avoid inferring real playback FPS from captures.
+    """
+
+    static func coreReference(asking: String = plainAsking, recording: Bool = false) -> String {
         """
         # How a prototype is made
 
@@ -315,13 +326,7 @@ public enum AssistantPrompt {
         guessing `{x, y}` coordinates, especially inside stacks or scroll views. Pass `"live": true` \
         to `view_prototype` to see the exact frame currently showing in the designer's live Viewer \
         (including scroll position, open sheets, and tuned design tools).
-        - To debug motion, use `record_prototype`. Observe the current Viewer with {"live":true,"seconds":2} \
-        or reproduce a transition with {"steps":[{"do":"tap","view":"Card"}],"seconds":1,"samples":8}. \
-        Steps or a screen start a fresh isolated run. Duration includes steps. Compare the opening, middle \
-        and settled frames, fix jumps or stalls and repeat the same run to check. You see timestamped \
-        samples. To inspect fast motion in that same clip call `record_prototype` again with only \
-        {"review":[0.1,0.14,0.18]}. Avoid inferring real playback FPS from captures.
-        - For something that is held or dragged, `interact_prototype` runs several touches \
+        \(recording ? recordingAdvice + "\n" : "")- For something that is held or dragged, `interact_prototype` runs several touches \
         and takes a picture at each `look`: `down`, `look`, `move`, `look`, `up`.
         - Look at a layout at another size too: `view_prototype` with `size` {width, height} \
         draws it there without changing the document. Try one narrower and shorter and one wider \
@@ -745,7 +750,8 @@ public enum AssistantPrompt {
         `waveHeight` 0.5, `choppiness` 1, `foam` 1, `spray` 1. Wind travels toward +Z at \
         `windDirection` 0 and +X at 90. Cable Time to `time` in seconds. The water reflects \
         the environment. Match the wave settings, `seed`, `scaleY` and clock on an `oceanSample` \
-        patch to float a camera or object at local X and Z. Its outputs include horizontal drift.
+        patch to float a camera or object at local X and Z. Its outputs include horizontal drift. \
+        Set the patch’s `scaleY` to the Ocean’s `scaleY` if set, otherwise to its `scale`.
         - Vapor rather than a surface (clouds, smoke, foam): `softness` 0 to 1. Light wraps \
         round a soft thing, glows through its rim when it comes from behind, and its edge \
         thins out unevenly. Build a cloud from a few soft spheres (squashed with `scaleY`).

@@ -53,17 +53,19 @@ struct SceneDrag {
             guard depth > 0 else { return [:] }
             let p = SceneMath.projection(of: scene, aspect: Float(size.width / size.height))
             let units = depth * 2 / (Float(size.height) * p[1].y)
-            let v = view.transpose * SIMD4(Float(x) * units, -Float(y) * units, 0, 0)
-            let local = placement.parent.inverse * SIMD4(v.x, v.y, v.z, 0)
-            var translation = SIMD3(local.x, local.y, local.z)
+            let pointer = SIMD2(Float(x), Float(y)) * units
+            var translation = SIMD3<Float>.zero
             if let axis {
                 let a = view * placement.parent[axis]
                 let tangent = Self.axisDirection(a, at: view * c)
                 let reach = simd_length(Self.axisDirection(view * simd_normalize(placement.parent[axis]), at: view * c))
                 guard reach > Self.shortestAxis, simd_length_squared(tangent) > 1e-10 else { return [:] }
-                let projection = simd_dot(SIMD2(v.x, -v.y), tangent) / simd_length_squared(tangent)
-                translation = .zero
+                let projection = simd_dot(pointer, tangent) / simd_length_squared(tangent)
                 translation[axis] = projection / max(0.05, 1 + projection * a.z / depth)
+            } else {
+                let v = view.transpose * SIMD4(pointer.x, -pointer.y, 0, 0)
+                let local = placement.parent.inverse * SIMD4(v.x, v.y, v.z, 0)
+                translation = SIMD3(local.x, local.y, local.z)
             }
             var values: [String: Double] = [:]
             for (i, key) in ["x", "y", "z"].enumerated() where axis == nil || axis == i {

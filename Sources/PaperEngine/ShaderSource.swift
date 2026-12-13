@@ -108,8 +108,11 @@ public enum ShaderSource {
                 let declaration = String(text[member]).trimmingCharacters(in: .whitespacesAndNewlines)
                 guard !declaration.isEmpty else { continue }
                 guard let uniform = uniform(from: declaration) else {
+                    let advice = declaration.hasPrefix("texture")
+                        ? "Declare a texture without a starting value, like `texture atlas;`. Set textures in the Inspector."
+                        : "Use float, float2, float3, float4, int or bool, one per line, with an optional starting value after =."
                     result.error = result.error ?? "Inputs cannot hold \"\(declaration.split(whereSeparator: endsLine).first ?? "")\". "
-                        + "Use float, float2, float3, float4, int, bool or texture. Set textures in the Inspector."
+                        + advice
                     continue
                 }
                 if !names.insert(uniform.name).inserted {
