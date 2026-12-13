@@ -236,7 +236,13 @@ public struct AssistantToolbox {
                 "inputs": Dictionary(uniqueKeysWithValues: SceneUse.inputs.map { ($0.id, Self.plain(scene.value($0.id))) }),
                 "objects": scene.objects.map { object -> [String: Any] in
                     var described: [String: Any] = ["name": object.name, "shape": object.shape.rawValue]
-                    for input in SceneObject.inputs(for: object.shape) { described[input.id] = Self.plain(object.value(input.id)) }
+                    described["id"] = object.id
+                    if let id = object.parentID { described["parent"] = scene.object(id)?.name }
+                    if let id = object.materialID { described["material"] = scene.object(id)?.name }
+                    for input in SceneObject.inputs(for: object.shape) {
+                        if object.materialID != nil, SceneObject.materialKeys.contains(input.id), !object.isSet(input.id) { continue }
+                        described[input.id] = Self.plain(object.value(input.id))
+                    }
                     if let model = object.modelName { described["model"] = model }
                     if object.shape == .model, let problem = SceneSections.problem(with: object, in: layer.id, store: store) { described["shape_error"] = problem }
                     return described
@@ -1987,6 +1993,7 @@ public struct AssistantToolbox {
         }
         if let listed = operation["objects"] {
             guard let objects = listed as? [[String: Any]] else { throw Problem("\"objects\" is a list of objects, each with a name and a shape.") }
+            var references: [(String, [String: Any])] = []
             for described in objects {
                 let name = (described["name"] as? String)?.trimmingCharacters(in: .whitespaces)
                 var object: SceneObject
@@ -2027,9 +2034,10 @@ public struct AssistantToolbox {
                 }
                 // A model with no file yet is one a cable will bring (a Poly Haven Model patch's);
                 // `get_document` says so in `shape_error` until one does.
-                for (key, raw) in described.sorted(by: { $0.key < $1.key }) where !["name", "shape", "model"].contains(key) {
+                for (key, raw) in described.sorted(by: { $0.key < $1.key }) where !["id", "name", "shape", "model", "parent", "material"].contains(key) {
                     let input = try find(key, in: SceneObject.inputs, of: "An object")
-                    object.values[input.id] = try Self.value(raw, as: input.type, options: input.options)
+                    if raw is NSNull { object.values[input.id] = nil }
+                    else { object.values[input.id] = try Self.value(raw, as: input.type, options: input.options) }
                 }
                 if let index = scene.objects.firstIndex(where: { $0.id == object.id }) {
                     scene.objects[index] = object
@@ -2039,6 +2047,27 @@ public struct AssistantToolbox {
                         throw Problem("A scene holds at most \(Self.mostSceneObjects) objects.")
                     }
                     scene.objects.append(object)
+                }
+                references.append((object.id, described))
+            }
+            for (id, fields) in references {
+                guard let i = scene.objects.firstIndex(where: { $0.id == id }) else { continue }
+                for key in ["parent", "material"] {
+                    guard let raw = fields[key] else { continue }
+                    guard let name = raw as? String else { throw Problem("Use a name or an empty string for \(key).") }
+                    let target = scene.object(name) ?? scene.object(named: name)
+                    let parent = key == "parent"
+                    if !name.isEmpty {
+                        guard let target, target.shape == (parent ? .group : .material),
+                              parent ? scene.objects[i].shape != .material : scene.objects[i].takesMaterial else {
+                            throw Problem("Invalid \(key) reference to \(name).")
+                        }
+                        if parent, target.id == id || scene.descendants(of: id).contains(target.id) {
+                            throw Problem("A group cannot contain itself.")
+                        }
+                    }
+                    if parent { scene.objects[i].parentID = name.isEmpty ? nil : target?.id }
+                    else { scene.objects[i].materialID = name.isEmpty ? nil : target?.id }
                 }
             }
         }

@@ -207,7 +207,7 @@ import simd
 
     @Test func everyShapeAndSurroundingIsDrawn() throws {
         try #require(ShaderCompiler.shared != nil)
-        for shape in SceneObject.Shape.builtIn where shape != .light {
+        for shape in SceneObject.Shape.builtIn where ![.light, .group, .material].contains(shape) {
             let object = SceneObject(id: "a", shape: shape, values: ["rotationX": .number(25), "rotationY": .number(30), "color": .color(Self.red)])
             let document = Self.document([object], values: ["cameraPitch": .number(20)])
             let picture = ViewerSnapshot.bitmap(of: document)

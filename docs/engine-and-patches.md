@@ -229,7 +229,7 @@ Building `chat` found four gaps in the engine, each now fixed and held by `Engin
 
 ### Input is fed by the runtime, not by patches
 
-The host sends `InputEvent`s (`runtime.send`); `processEvents` hands touches to the gesture arena and keeps focus, keys and hover, once per tick. Patches attached to a view (`interaction`, `tap`, `longPress`, `pan`, `swipe`, `pinch`, `rotation`, `hover`, `textInput`, `layerSize`, `videoTime`, and the retired `scroll`) only have port definitions and get a `Role` in `compile`.
+The host sends `InputEvent`s (`runtime.send`); `processEvents` hands touches to the gesture arena and keeps focus, keys and hover, once per tick. Patches attached to a view (`interaction`, `scenePick`, `tap`, `longPress`, `pan`, `swipe`, `pinch`, `rotation`, `hover`, `textInput`, `layerSize`, `videoTime`, and the retired `scroll`) only have port definitions and get a `Role` in `compile`.
 
 A new one needs:
 
@@ -238,6 +238,10 @@ A new one needs:
 - an entry in `PatchGuide`;
 - its kind in `DocumentStore.touchPatchKinds` (which is what the editor, the patch library and the assistant go by) and in the outline's two Touch menus (`LayerListView`);
 - for a gesture, a `GestureArena.Kind` and a line in `touchTargets()`.
+
+### Scene Pick
+
+Attach `scenePick` to a Scene view using Touch or the Inspector. It shares the Interaction touch recognizer. Each repeated view gets its own output row. The runtime transforms the screen position through the last resolved layout into view coordinates before testing [the camera ray](rendering.md#groups-materials-and-picking). The nearest solid must match Target (an object or ancestor group by ID or name, empty for any). A miss clears the hit data. Down tracks the current match, Tap pulses on a matching tap release, and Object, ID, World X/Y/Z and Distance keep the last reading after release.
 
 ### Touches have identities
 

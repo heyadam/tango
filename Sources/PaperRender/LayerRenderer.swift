@@ -340,6 +340,7 @@ public final class LayerRenderer {
     private var models: SceneModels? { SceneRendering.shared?.models }
 
     private func draw(_ scene: SceneUse, on surface: SceneSurface, size: CGSize, timing: GPUTimingSample?, synchronous: Bool) {
+        let scene = scene.applyingMaterials()
         // The Poly Haven files it shows are web assets the document keeps, as fonts are.
         if let name = scene.environmentFile.flatMap(PolyHaven.Name.init) { drawing.formUnion(name.assets(as: .hdri)) }
         for object in scene.objects {
@@ -360,7 +361,7 @@ public final class LayerRenderer {
         // Each object's maps: its own texture's, or a Poly Haven model's bumps and finish
         // (its color is in its file).
         var materials: [String: (maps: PolyHaven.TextureSet<URL>, emission: URL?, height: URL?, mask: URL?)] = [:]
-        for object in scene.objects where object.shape != .cloud && object.shape != .ocean && object.shape != .light {
+        for object in scene.objects where object.takesMaterial {
             var files: PolyHaven.TextureSet<URL>?
             if let name = object.textureName {
                 files = textureFiles?(name)

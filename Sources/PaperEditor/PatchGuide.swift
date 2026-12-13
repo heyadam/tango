@@ -180,6 +180,18 @@ public struct PatchGuide: Sendable {
             ],
             tags: ["touch", "tap", "click", "press", "gesture", "button", "drag", "pan", "hit area", "on click", "ontap", "touch down", "long press", "double tap", "hold", "pointer"]
         ),
+        "scenePick": PatchGuide(
+            "Attach to a Scene. A ray from its camera finds the closest solid under the finger. Models use a unit box, planes and water a flat surface. Particles and clouds are skipped. Turn off Pickable on a surface to let touches pass through. The last hit stays after release until the next touch.",
+            tip: "Set Target to a door group and connect Tap to a Switch to open it.",
+            inputs: ["target": "An object or group name or ID. Leave empty for any solid. A nearer object blocks the touch."],
+            outputs: [
+                "tap": "Pulses on a tap ending on a matching object.", "down": "On while touching a matching object.",
+                "object": "Name of the touched object, empty on a miss.", "id": "Stable object ID, empty on a miss.",
+                "x": "Hit position along world X.", "y": "Hit height along world Y.", "z": "Hit position along world Z.",
+                "distance": "Distance from the camera in scene units.",
+            ],
+            tags: ["raycast", "3d", "pick", "hit test", "tap"]
+        ),
         "layerSize": PatchGuide(
             "Reports how big a view turned out after layout. That is not always the size you set: a stack sizes to what it holds, and a child set to grow takes up what is left. Use it when something should follow a view whose size changes.",
             tip: "Cable Width into another view's Width so an underline always matches the label above it.",

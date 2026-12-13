@@ -193,6 +193,24 @@ import Testing
         #expect(store.document.layer(id)?.scene?.number("cameraYaw") == 40)
     }
 
+    @Test func sceneReferencesResolveAfterInsertionAndSurviveRenames() throws {
+        let store = DocumentStore()
+        let result = edit(store, [["op": "add_view", "kind": "scene", "name": "Room", "objects": [
+            ["name": "Knob", "shape": "sphere", "material": "Brass", "parent": "Door"],
+            ["name": "Brass", "shape": "material", "metalness": 0.91],
+            ["name": "Door", "shape": "group"],
+        ]]])
+        #expect(result.errors.isEmpty)
+        let layer = try #require(store.document.screen.children.first)
+        let door = try #require(layer.scene?.object(named: "Door"))
+        store.renameSceneObject(door.id, to: "Panel", in: layer.id)
+        let scene = try #require(store.document.layer(layer.id)?.scene)
+        #expect(scene.object(named: "Knob")?.parentID == door.id)
+        #expect(scene.applyingMaterials().object(named: "Knob")?.number("metalness") == 0.91)
+        let invalid = edit(store, [["op": "set_scene", "view": "Room", "objects": [["name": "Panel", "parent": "Panel"]]]])
+        #expect(!invalid.errors.isEmpty)
+    }
+
     @Test func anAgentBuildsAndChangesAScene() throws {
         let store = DocumentStore()
         let made = edit(store, [

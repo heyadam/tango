@@ -14,6 +14,7 @@ struct SceneSections: View {
     let scene: SceneUse
     @State private var selected: String?
     @State private var filter = ""
+    @State private var editing = false
 
     static func matching(_ objects: [SceneObject], filter: String) -> [SceneObject] {
         let query = filter.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -54,7 +55,7 @@ struct SceneSections: View {
         let sections = object.shape == .light ? ["Transform", "Light"] : ["Transform", "Settings", "Surface", "Material", "Textures"]
         ForEach(sections, id: \.self) { section in
             let rows = inputs.filter { input in
-                guard input.id != "visible" else { return false }
+                if input.id == "visible" || input.id == "pickable" { return false }
                 if object.shape == .light && section == "Light" { return Self.objectGroup(input) != "Transform" }
                 return Self.objectGroup(input) == section
             }
@@ -71,8 +72,35 @@ struct SceneSections: View {
         return [current]
     }
 
+    private func relation(_ object: SceneObject, parent: Bool) -> some View {
+        let excluded = parent && object.shape == .group ? scene.descendants(of: object.id) : []
+        let choices = scene.objects.filter {
+            $0.shape == (parent ? .group : .material) && $0.id != object.id && !excluded.contains($0.id)
+        }
+        return Picker(parent ? "Parent" : "Material", selection: Binding(
+            get: { (parent ? object.parentID : object.materialID) ?? "" },
+            set: { choice in
+                store.setScene(of: layer.id, named: parent ? "Change Parent" : "Assign Material") { scene in
+                    guard let i = scene.objects.firstIndex(where: { $0.id == object.id }) else { return }
+                    if parent { scene.objects[i].parentID = choice.isEmpty ? nil : choice }
+                    else { scene.objects[i].materialID = choice.isEmpty ? nil : choice }
+                }
+            }
+        )) {
+            Text(parent ? "Scene" : "Local").tag("")
+            ForEach(choices) { Text($0.name).tag($0.id) }
+        }
+    }
+
     var body: some View {
         Section {
+            Button("Edit in 3D…", systemImage: "move.3d") {
+                filter = ""
+                editing = true
+            }
+            .sheet(isPresented: $editing) {
+                SceneViewport(store: store, id: layer.id, selection: $selected)
+            }
             ForEach(["Camera", "Lighting", "Environment and Fog", "Rendering"], id: \.self) { section in
                 group(section, inputs: SceneUse.inputs.filter { Self.sceneGroup($0) == section })
             }
@@ -120,11 +148,41 @@ struct SceneSections: View {
                         }
                     }
                 }
-                if let visible = SceneObject.input("visible") {
+                if object.shape != .material, scene.objects.contains(where: { $0.shape == .group }) {
+                    relation(object, parent: true)
+                }
+                if object.takesMaterial {
+                    if scene.objects.contains(where: { $0.shape == .material }) { relation(object, parent: false) }
+                    if object.materialID == nil {
+                        Button("Make Shared Material") { store.extractMaterial(from: object.id, in: layer.id) }
+                    } else {
+                        Text("Local values override the material. Reset an input to inherit it again.")
+                            .font(.caption).foregroundStyle(.secondary)
+                        if object.values.keys.contains(where: SceneObject.materialKeys.contains) {
+                            Button("Reset Material Overrides") {
+                                store.setScene(of: layer.id, named: "Reset Material Overrides") { scene in
+                                    guard let i = scene.objects.firstIndex(where: { $0.id == object.id }) else { return }
+                                    scene.objects[i].values = scene.objects[i].values.filter { !SceneObject.materialKeys.contains($0.key) }
+                                }
+                            }
+                        }
+                    }
+                }
+                if object.shape != .material, let visible = SceneObject.input("visible") {
                     SceneInputRow(store: store, layer: layer, key: SceneUse.Key(object: object.id, input: visible.id), input: visible, name: visible.name)
                 }
+                if SceneObject.inputs(for: object.shape).contains(where: { $0.id == "pickable" }), let pick = SceneObject.input("pickable") {
+                    SceneInputRow(store: store, layer: layer, key: .init(object: object.id, input: pick.id), input: pick, name: pick.name)
+                }
+                if object.shape == .group || SceneObject.inputs(for: object.shape).contains(where: { $0.id == "pickable" }) {
+                    Button("Add Scene Pick", systemImage: "scope") { store.addScenePick(object.id, in: layer.id) }
+                        .help("Create a touch patch targeting this object or group")
+                }
                 objectRows(object)
-                if object.shape == .light {
+                if object.shape == .group {
+                    Text("Children use local coordinates. Duplicate copies the whole group. Removing the group returns its children to scene coordinates.")
+                        .font(.caption).foregroundStyle(.secondary)
+                } else if object.shape == .light {
                     Text("Beam Angle 360° lights all directions. Narrow it to aim a spot. Haze reveals the beam. Up to 12 active lights.")
                         .font(.caption).foregroundStyle(.secondary)
                 } else if object.shape == .plane {
@@ -181,6 +239,8 @@ struct SceneSections: View {
 
     private static func symbol(_ shape: SceneObject.Shape) -> String {
         switch shape {
+        case .group: "square.stack.3d.up"
+        case .material: "paintpalette"
         case .light: "lightbulb"
         case .model: "shippingbox"
         case .particles: "sparkles"

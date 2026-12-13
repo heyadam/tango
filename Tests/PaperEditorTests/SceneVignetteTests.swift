@@ -142,6 +142,42 @@ import Testing
         }
     }
 
+    @Test(arguments: ["Greenhouse", "Velocity", "Sanctum"])
+    func tapAnAssembly(_ name: String) throws {
+        let package = try load(name)
+        let doc = package.document
+        let view = try #require(doc.screen.children.first)
+        let pick = try #require(doc.graph.nodes.first { $0.kind == "scenePick" })
+        let runtime = Runtime(document: doc)
+        func scene() throws -> SceneUse { try #require(runtime.resolved.find(view.id)?.scene) }
+        func tap(_ point: Point2) -> Bool {
+            runtime.send(.touchDown(point))
+            runtime.tick(dt: 1 / 60)
+            runtime.send(.touchUp(point))
+            runtime.tick(dt: 1 / 60)
+            return runtime.outputValue(.init(node: pick.id, port: "tap")) == .pulse(true)
+        }
+        runtime.tick(dt: 0)
+        let initial = try scene()
+        for object in initial.objects {
+            for key in DocumentFragment.sceneFiles {
+                if let file = object.values[key]?.textValue { #expect(package.assets[file] != nil, "Missing \(file)") }
+            }
+        }
+        if let file = initial.environmentFile { #expect(package.assets[file] != nil) }
+        #expect(!tap(Point2(x: 27, y: 20)))
+        #expect(tap(Point2(x: 400, y: 278)))
+        for _ in 0..<40 { runtime.tick(dt: 0.1) }
+        let active = try scene()
+        #expect(active.number("cameraDistance") < initial.number("cameraDistance") - 0.5)
+        let target = name == "Greenhouse" ? "Lock2" : name == "Velocity" ? "Brake" : "Heart"
+        let p = try #require(SceneSpace(active)[target]?.world.columns.3)
+        let spot = try #require(SceneMath.screenPoint(SIMD3(p.x, p.y, p.z), in: active, size: view.value(.size).sizeValue))
+        #expect(tap(spot), "Return by tapping \(target) at \(spot)")
+        for _ in 0..<40 { runtime.tick(dt: 0.1) }
+        #expect(try scene().number("cameraDistance") == initial.number("cameraDistance"))
+    }
+
     @Test(.enabled(if: ScenePerformanceTests.measures), arguments: ["Afterlight", "Meridian", "Breakwater", "Rainfall", "Wildwood"])
     func movingShot(_ name: String) throws {
         let package = try load(name)

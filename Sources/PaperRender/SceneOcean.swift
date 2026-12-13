@@ -19,7 +19,7 @@ struct SceneOcean {
     /// xy is the wave vector, z the amplitude, w the phase at this time.
     let waves: [SIMD4<Float>]
 
-    init?(_ object: SceneObject, pixelsHigh: Int) {
+    init?(_ object: SceneObject, pixelsHigh: Int, parent: simd_float4x4 = matrix_identity_float4x4) {
         let size = SceneMath.size(of: object)
         guard simd_reduce_min(size) >= 1e-6 else { return nil }
         var model = SceneMath.placement(of: object)
@@ -35,7 +35,7 @@ struct SceneOcean {
         let color = SceneRendering.linear(object.value("color").colorValue)
         let resolution: Float = pixelsHigh > 600 ? 384 : 224
         uniforms = Uniforms(
-            model: model, size: SIMD4(size.x, size.z, ocean.length, ocean.height),
+            model: parent * model, size: SIMD4(size.x, size.z, ocean.length, ocean.height),
             wind: SIMD4(ocean.direction.x, ocean.direction.y, ocean.chop, ocean.time),
             surface: SIMD4(color, number("roughness", 0, 1)),
             whitecaps: SIMD4(number("foam", 0, 2), number("spray", 0, 2), Float(pixelsHigh), resolution)

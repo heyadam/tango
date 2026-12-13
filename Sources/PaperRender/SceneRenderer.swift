@@ -708,16 +708,18 @@ final class SceneSurface {
         var oceans: [SceneOcean] = []
         var lights: [SceneLight] = []
         var glows: [(place: SIMD3<Float>, size: Float, light: SIMD3<Float>)] = []
-        for object in scene.objects where object.value("visible").boolValue {
+        let space = SceneSpace(scene)
+        for object in scene.objects where object.shape != .group {
+            guard let entry = space[object.id], entry.visible else { continue }
+            let placement = entry.world
             if object.shape == .light {
-                if lights.count < SceneLight.limit, let light = SceneLight(object) { lights.append(light) }
+                if lights.count < SceneLight.limit, let light = SceneLight(object, parent: entry.parent) { lights.append(light) }
                 continue
             }
             if object.shape == .ocean {
-                if let water = SceneOcean(object, pixelsHigh: pixels.height), rendering.oceanDetail != nil { oceans.append(water) }
+                if let water = SceneOcean(object, pixelsHigh: pixels.height, parent: entry.parent), rendering.oceanDetail != nil { oceans.append(water) }
                 continue
             }
-            let placement = SceneMath.placement(of: object)
             let strength = SceneRendering.clamp(object.number("emission"), 0, 1000)
             let drawnBefore = draws.count
             let material = object.shape == .cloud ? nil : maps(object)
@@ -818,7 +820,7 @@ final class SceneSurface {
             let spill = SceneRendering.clamp(object.number("lightSpill"), 0, 10)
             if strength > 0, spill > 0, draws.count > drawnBefore, let any = draws.last, any.uniforms.emission != .zero {
                 let middle = placement.columns.3
-                let size = simd_reduce_max(SceneMath.size(of: object)) * 0.5
+                let size = simd_reduce_max(SceneMath.size(of: object)) * simd_length(entry.parent[0]) * 0.5
                 glows.append((SIMD3(middle.x, middle.y, middle.z), max(size, 0.01), SIMD3(any.uniforms.emission.x, any.uniforms.emission.y, any.uniforms.emission.z) * spill))
             }
         }

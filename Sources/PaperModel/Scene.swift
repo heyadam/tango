@@ -37,6 +37,8 @@ public struct SceneObject: Codable, Hashable, Sendable, Identifiable {
         case ocean
         /// A point or spot source. It lights other objects without drawing a bulb.
         case light
+        /// Non-drawing objects with ordinary patchable inputs.
+        case group, material
 
         public var displayName: String {
             switch self {
@@ -53,13 +55,15 @@ public struct SceneObject: Codable, Hashable, Sendable, Identifiable {
             case .cloud: "Cloud"
             case .ocean: "Ocean"
             case .light: "Light"
+            case .group: "Group"
+            case .material: "Material"
             }
         }
 
         /// The shapes made in code, which need no file.
         public static let builtIn: [Shape] = allCases.filter { $0 != .model }
         /// What a particle can be: a shape made in code.
-        public static let particleShapes: [Shape] = builtIn.filter { $0 != .particles && $0 != .cloud && $0 != .ocean && $0 != .light }
+        public static let particleShapes: [Shape] = builtIn.filter { $0 != .particles && $0 != .cloud && $0 != .ocean && $0 != .light && $0 != .group && $0 != .material }
 
         public init?(named name: String) {
             let wanted = name.lowercased().filter { $0.isLetter }
@@ -77,14 +81,20 @@ public struct SceneObject: Codable, Hashable, Sendable, Identifiable {
     public var shape: Shape
     /// For a model: the name of the asset it is read from.
     public var model: String?
+    /// Stable references within this scene. A group owns local coordinates, a
+    /// material supplies defaults overridden by any stored or cabled input.
+    public var parentID: String?
+    public var materialID: String?
     /// Stored values by input id (`SceneObject.inputs`); one that is not here has its default.
     public var values: [String: Value]
 
-    public init(id: String = SceneObject.newID(), name: String? = nil, shape: Shape, model: String? = nil, values: [String: Value] = [:]) {
+    public init(id: String = SceneObject.newID(), name: String? = nil, shape: Shape, model: String? = nil, parentID: String? = nil, materialID: String? = nil, values: [String: Value] = [:]) {
         self.id = id
         self.name = name ?? shape.displayName
         self.shape = shape
         self.model = model
+        self.parentID = parentID
+        self.materialID = materialID
         self.values = values
     }
 
@@ -110,6 +120,7 @@ public struct SceneObject: Codable, Hashable, Sendable, Identifiable {
         SceneInput("metalness", "Metalness", .number(0)),
         SceneInput("roughness", "Roughness", .number(0.45)),
         SceneInput("visible", "Visible", .bool(true)),
+        SceneInput("pickable", "Pickable", .bool(true)),
         // Light of its own, added to what it reflects before the picture is toned: a lamp,
         // the sun, lightning. With the scene's Bloom it glows, and it lights what is near.
         // How much of it there is, and how much light passes through what there is, bent
@@ -215,16 +226,30 @@ public struct SceneObject: Codable, Hashable, Sendable, Identifiable {
     /// The most copies an emitter draws.
     public static let mostParticles = 20_000
 
+    public static let materialKeys: Set<String> = Set(textureInputs.map(\.id)).union([
+        "color", "metalness", "roughness", "opacity", "transmission", "ior", "softness",
+        "emission", "emissionColor", "lightSpill",
+    ])
+
+    public var takesMaterial: Bool {
+        ![Shape.group, .material, .light, .cloud, .ocean].contains(shape)
+    }
+
     /// The inputs that mean something for an object of this shape: an emitter's own only
     /// for an emitter.
     public static func inputs(for shape: Shape) -> [SceneInput] {
+        if shape == .material { return inputs.filter { materialKeys.contains($0.id) } }
+        if shape == .group {
+            let keys: Set<String> = ["x", "y", "z", "rotationX", "rotationY", "rotationZ", "scale", "visible"]
+            return inputs.filter { keys.contains($0.id) }
+        }
         if shape == .light {
             let shared: Set<String> = ["x", "y", "z", "visible", "color"]
             return inputs.filter { shared.contains($0.id) } + lightInputs
         }
         if shape == .ocean {
             let shared: Set<String> = ["x", "y", "z", "rotationX", "rotationY", "rotationZ", "scale", "scaleX", "scaleY", "scaleZ",
-                                       "color", "roughness", "visible", "time", "seed"]
+                                       "color", "roughness", "visible", "pickable", "time", "seed"]
             return inputs.filter { shared.contains($0.id) } + oceanInputs
         }
         let own: [SceneInput] = switch shape {
@@ -237,7 +262,7 @@ public struct SceneObject: Codable, Hashable, Sendable, Identifiable {
         var others = Set((modelInputs + particleInputs + cloudInputs + oceanInputs + lightInputs + reliefInputs).map(\.id)).subtracting(own.map(\.id))
         // Vapor has no surface to cover.
         if shape == .cloud { others.formUnion(textureInputs.map(\.id)) }
-        if shape == .cloud || shape == .particles { others.insert("lightSpill") }
+        if shape == .cloud || shape == .particles { others.formUnion(["lightSpill", "pickable"]) }
         return inputs.filter { !others.contains($0.id) }
     }
 
@@ -277,7 +302,7 @@ public struct SceneObject: Codable, Hashable, Sendable, Identifiable {
     /// Whether an input is stored (or cabled, at run time): a map gives way to it.
     public func isSet(_ input: String) -> Bool { values[input] != nil }
 
-    private enum CodingKeys: String, CodingKey { case id, name, shape, model, values }
+    private enum CodingKeys: String, CodingKey { case id, name, shape, model, parentID, materialID, values }
 
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
@@ -286,6 +311,8 @@ public struct SceneObject: Codable, Hashable, Sendable, Identifiable {
         // A shape from a newer app is shown as a box rather than refusing the document.
         shape = (try? container.decode(Shape.self, forKey: .shape)) ?? .box
         model = try container.decodeIfPresent(String.self, forKey: .model)
+        parentID = try container.decodeIfPresent(String.self, forKey: .parentID)
+        materialID = try container.decodeIfPresent(String.self, forKey: .materialID)
         values = try container.decodeIfPresent([String: Value].self, forKey: .values) ?? [:]
     }
 }
@@ -366,6 +393,37 @@ public struct SceneUse: Codable, Hashable, Sendable {
             ?? objects.first { $0.name.lowercased() == name.lowercased() }
     }
 
+    /// Resolve after cables arrive, preserving the distinction between an
+    /// absent input (use model data) and an explicit override.
+    public func applyingMaterials() -> SceneUse {
+        guard objects.contains(where: { $0.materialID != nil }) else { return self }
+        var palette: [String: [String: Value]] = [:]
+        for item in objects where item.shape == .material {
+            palette[item.id] = item.values.filter { SceneObject.materialKeys.contains($0.key) }
+        }
+        var copy = self
+        for i in objects.indices {
+            if let id = objects[i].materialID, let defaults = palette[id], objects[i].takesMaterial {
+                copy.objects[i].values.merge(defaults) { local, _ in local }
+            }
+        }
+        return copy
+    }
+
+    /// IDs under this group, also safe for unnormalized input.
+    public func descendants(of id: String) -> Set<String> {
+        var children: [String: [String]] = [:]
+        for object in objects {
+            if let parent = object.parentID { children[parent, default: []].append(object.id) }
+        }
+        var result: Set<String> = [], stack = [id]
+        while let next = stack.popLast() {
+            if result.insert(next).inserted { stack += children[next] ?? [] }
+        }
+        result.remove(id)
+        return result
+    }
+
     // MARK: Ports
 
     /// A scene's inputs are ports on its view's patch, under this prefix.
@@ -411,7 +469,12 @@ public struct SceneUse: Codable, Hashable, Sendable {
 
     public func value(for key: Key) -> Value? {
         guard let input = input(for: key) else { return nil }
-        if let object = key.object { return self.object(object)?.value(input.id) }
+        if let id = key.object, var object = object(id) {
+            if let source = object.materialID.flatMap({ self.object($0) }), SceneObject.materialKeys.contains(input.id) {
+                object.values.merge(source.values) { local, _ in local }
+            }
+            return object.value(input.id)
+        }
         return value(input.id)
     }
 
@@ -442,9 +505,30 @@ public struct SceneUse: Codable, Hashable, Sendable {
             for (key, value) in objects[index].values where !value.isFinite { objects[index].values[key] = nil }
             let id = objects[index].id
             if id.isEmpty || !id.allSatisfy({ $0.isLetter || $0.isNumber }) || seen.contains(id) {
-                objects[index].id = SceneObject.newID()
+                repeat { objects[index].id = SceneObject.newID() } while seen.contains(objects[index].id)
             }
             seen.insert(objects[index].id)
+        }
+        guard objects.contains(where: { $0.materialID != nil || $0.parentID != nil }) else { return }
+        let indices = Dictionary(uniqueKeysWithValues: objects.indices.map { (objects[$0].id, $0) })
+        for i in objects.indices {
+            if let id = objects[i].materialID, !objects[i].takesMaterial || indices[id].map({ objects[$0].shape }) != .material {
+                objects[i].materialID = nil
+            }
+            if let id = objects[i].parentID, objects[i].shape == .material || indices[id].map({ objects[$0].shape }) != .group {
+                objects[i].parentID = nil
+            }
+        }
+        // Break malformed cycles in document order without recursive descent.
+        var done = Set<Int>()
+        for i in objects.indices where !done.contains(i) {
+            var path = Set<Int>(), cursor = i
+            while !done.contains(cursor), let next = objects[cursor].parentID.flatMap({ indices[$0] }) {
+                path.insert(cursor)
+                if path.contains(next) { objects[cursor].parentID = nil; break }
+                cursor = next
+            }
+            done.formUnion(path)
         }
     }
 

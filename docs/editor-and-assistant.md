@@ -58,6 +58,14 @@ _Part of the guidance for coding agents: [AGENTS.md](../AGENTS.md) has the build
 - **Tidy Patches** (Patch > Tidy Patches, Control-Option-T, and the graph's context menu) lays out the level the graph shows: only the selected patches when two or more of that level's are selected (the item then says Tidy Selected Patches), else all of it. `store.tidyOpenLevel()` calls `tidyPatches(inLevel: openView, only:)`, one undo step; it is disabled below two patches (`canTidyOpenLevel`). It brings the graph into view (the summoned pane in Agent mode), and a whole level is fitted afterwards as Show All Patches does.
 - **Adding views.** Views are added from the Patch Library (its first section), the toolbar's Insert menu (its Add View submenu) or the menu bar's Insert menu (`store.addView`); the new view goes inside the selected container. Deleting a view's patch deletes the view; renaming it renames the view; editing a value on it is `store.setInput`, the same as the Inspector.
 
+### Editing a 3D scene
+
+Select the Scene view, then **Edit in 3D**. The sheet renders the stored pose with a snapshot of live cabled inputs. Click a solid to select it, use the parent arrow to select its group, or use the Object picker for hidden objects, lights and emitters. The Inspector keeps the selection after Done.
+
+- Move drags in the view plane. Drag an axis handle to constrain motion in the parent's coordinates. Rotate changes yaw and pitch. Scale changes all dimensions proportionally. A drag makes one undo step and leaves cabled axes alone.
+- Orbit changes the editing camera. Reset View discards the preview angle. Use Camera writes it to the document if both angles are editable.
+- Choose **Add Scene Pick** on an object or group to create a patch targeting its stable ID. Touch → Scene Pick starts with an unrestricted target. See [groups and shared materials](rendering.md#groups-materials-and-picking).
+
 ### The store
 
 - `DocumentStore` owns the document. Every change goes through `apply(name) { }` (one undo step) or `interactive { }` … `endInteractive(name)` (a drag). `transaction(name) { }` wraps several `apply` calls into one undo step.

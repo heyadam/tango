@@ -326,6 +326,19 @@ public struct ResolvedLayer: Sendable, Hashable, Identifiable {
         return result
     }
 
+    func scenePick(_ hit: Hit, at point: Point2) -> (SceneUse, SceneSpace.Hit)? {
+        let p = CGPoint(x: point.x, y: point.y).applying(transformToParent.inverted())
+        let local = Point2(x: p.x, y: p.y)
+        if id == hit.layer, instance == hit.instance, let scene {
+            let surface = scene.applyingMaterials()
+            return SceneSpace(surface).pick(local, size: size).map { (surface, $0) }
+        }
+        for child in children {
+            if let found = child.scenePick(hit, at: local) { return found }
+        }
+        return nil
+    }
+
     private func collectHits(_ pointInParent: CGPoint, options: HitOptions, into result: inout [Hit]) {
         if options.interactiveOnly, !isEnabled || opacity <= 0 { return }
         let transform = transformToParent

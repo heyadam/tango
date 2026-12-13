@@ -362,7 +362,7 @@ public enum AssistantPrompt {
         for the top level). It changes nothing in the document.
         - `add_patch` {kind, ref?, name?, type?, inputs?, view?, inside?, input_count?, script?}. \
         `view` is required for interaction, tap, longPress, pan, swipe, pinch, rotation, hover, \
-        layerSize, videoTime, textInput and navigate (whose view is the screen it shows). \
+        layerSize, scenePick, videoTime, textInput and navigate (whose view is the screen it shows). \
         `inside` is the view whose level the patch is kept in.
         - `set_inputs` {patch, inputs: {port: value}, type?} · `set_type` {patch, type}
         - `rename_patch` {patch, name} · `delete_patch` {patch} · `set_script` {patch, script}
@@ -684,6 +684,9 @@ public enum AssistantPrompt {
         drawn over the view's `fill` (clear unless you set one) and under the views inside \
         it, so labels and buttons go in it like in any view.
 
+        - Use shape `group` for a movable assembly. Set a child's `parent` to its group name. Positions and rotations are local. Group Scale is uniform.
+        - Define shape `material` once, then set `material` on surfaces to its name. Stored or cabled surface inputs override shared values. Send null for an override to inherit again. Empty parent or material names unlink.
+        - Attach `scenePick` to a scene. Set Target to a name or ID (including a group) or leave empty. Tap pulses on the closest matching solid. Model bounds and flat water are approximations. Particles and clouds are skipped. Set pickable false to let touches through decoration.
         - Space: y is up, x to the right, z towards the viewer. Every shape is 1 unit across, \
         centered where it stands, and at the usual camera about 1.9 units fit across the \
         view's shorter side. Angles are degrees.

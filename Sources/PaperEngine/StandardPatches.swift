@@ -31,6 +31,17 @@ enum StandardPatches {
                 PortSpec("longPress", "Long Press", .pulse),
             ]
         ),
+        PatchDefinition(
+            kind: "scenePick", name: "Scene Pick", category: .input,
+            summary: "Reports the nearest solid object under a touch in a scene, with its world coordinates. Filter taps by object or group.",
+            inputs: [PortSpec("target", "Target", .text, .text(""))],
+            outputs: [
+                PortSpec("tap", "Tap", .pulse), PortSpec("down", "Down", .bool),
+                PortSpec("object", "Object", .text), PortSpec("id", "ID", .text),
+                PortSpec("x", "World X", .number), PortSpec("y", "World Y", .number),
+                PortSpec("z", "World Z", .number), PortSpec("distance", "Distance", .number),
+            ]
+        ),
         // Layer Size is fed by the runtime too: it reads where layout put the layer.
         PatchDefinition(
             kind: "layerSize",

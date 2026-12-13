@@ -108,6 +108,16 @@ The spec's table of later work ("3D: a scene layer, USDZ model support, and imag
   - Every object has over forty ports, so unlike a shader's they **show only when chosen or cabled** (`store.shownScenePorts`, `setScenePort`; `ViewType.scene.preset` starts with Camera Yaw and Pitch). No new `PortType`.
 - **At run time** cabled `scene.` ports go to `ResolvedLayer.scene`, which is simply the `SceneUse` with what cables bring written over it (`setSceneInputs`). A scene has no clock: it asks for no frame, and `SceneSurface` draws again only when the scene, the size, the scale or a model's file changed. As with a shader's inputs, a loop into one does not repeat the view.
 
+### Groups, materials and picking
+
+These extend the scene view and its ports (spec 8 and 6.5), gesture input (7.2) and direct manipulation (5 and 12).
+
+- **Group** is a pivot with local position, rotation, uniform scale and visibility. Set **Parent** on any spatial object. The stored transform becomes local to that group. Groups can nest. A hidden or zero-scale group hides its branch. Removing a group releases direct children to the root with their local values unchanged. Duplicate Object on a group copies its subtree with fresh IDs and keeps links to shared materials. Cables stay on the original objects.
+- **Material** stores a shared surface finish, including texture maps and UV controls, for primitives, models and particles. Choose **Make Shared Material** to move an object's stored finish to a new material, or add one directly. Assign it using **Material** on another object. Local stored values and cables take precedence. Reset a single override from the row menu or use **Reset Material Overrides** to clear stored overrides together. Cables remain. Removing a material clears its references.
+- Group and material nodes use ordinary scene input ports. Both are invisible. The document stores optional scene-local `parentID` and `materialID` references. Normalization drops invalid links and breaks cycles. `SceneUse.applyingMaterials()` merges sparse values after cables arrive. `SceneSpace` computes inherited visibility and world matrices, including for local lights, emitters and water. Light range stays in world units.
+- **Scene Pick** casts from the rendered camera through the touch, filters the closest hit by Target and reports the hit position in world units. Turn off **Pickable** on decorative objects to pass touches through them. The editor can still select these objects. Primitives use their triangles, models use the normalized unit box, and water and displaced planes use their flat footprints. Texture alpha and holes in a model are not tested. Light sources, clouds and particles are skipped.
+- In `set_scene` use `shape: "group"` or `shape: "material"`. Set `parent` and `material` by name or ID, including objects defined later in the same operation. An empty string unlinks a reference. Send null for an input to drop its stored override.
+
 ### Drawing
 
 - **`SceneRenderer.swift`**: `SceneRendering.shared` (one a device, on `ShaderCompiler.shared`'s device and queue) holds the pipelines, made from the shaders compiled when Tango is built (below), the shapes as `SceneGeometry`, and the surroundings.
@@ -278,13 +288,16 @@ Choose **Add to Scene → Ocean**. Cable Time to the object's Time input in seco
 
 ### The examples
 
-Five standalone vignettes (spec 8 and 6.4) in `Examples/` exercise scene inputs without network access. Open any of them in Tango. Tap anywhere to change the shot and tap again to return. Afterlight and Meridian use Interactive ray quality for playback. Switch to Full under Rendering for softer shadows.
+Eight standalone vignettes (spec 8 and 6.4) in `Examples/` exercise scene inputs without network access. Open any of them in Tango. Tap anywhere in the first five or the indicated assembly in the last three. Tap again to return. Afterlight and Meridian use Interactive ray quality for playback. Switch to Full under Rendering for softer shadows.
 
 - [Afterlight](../Examples/Afterlight.tango) uses an animated water normal map, packed ARM, atmospheric perspective, glowing strips and 1,400 drifting sparks. The same easing curve moves the camera and offsets the ripples.
 - [Meridian](../Examples/Meridian.tango) moves from a turned brass compass to a macro shot. The enamel dial and its luminous markings use separate maps. The faceted OBJ needle turns as the focus shifts. The fluted edge stresses repeated geometry.
 - [Breakwater](../Examples/Breakwater.tango) cables a slowed clock and changing wave height into Ocean and Ocean Sample. The camera rides the swell. Tap to ease from rough water to calm over 2.6 seconds.
 - [Rainfall](../Examples/Rainfall.tango) uses Reflections quality, local lights, textured signs, a wet ARM material and moving streaks. Tap for a low angle. In Tools, tune Downpour, Wet stone, Neon and Bloom. Disable rays to compare the analytic highlights with the reflected signs.
 - [Wildwood](../Examples/Wildwood.tango) combines a procedural sunrise HDRI, layered terrain, masked billboard trees and flowers, stones, drifting pollen and mapped sun shafts. Tap to travel up the trail. In Tools, tune Wind, Sunbeams, Mist and Wildflowers. The foliage uses original cutout textures, so a side view will differ from full mesh trees.
+- [Greenhouse](../Examples/Greenhouse.tango) opens when you tap the illuminated gate lock. The gate, brasswork and light turn around one hinge. Try the Glass slider on the shared panes.
+- [Velocity](../Examples/Velocity.tango) changes camera angle when you tap the car. Speed drives an animated road, wheels and sparks in a looping chase shot. The landscape stays fixed. Lacquer changes the shared finish across the body panels.
+- [Sanctum](../Examples/Sanctum.tango) raises and rotates a nested mechanism when you tap its glowing center. A cutout dial lets touches pass through. Fire controls a shared emissive material.
 - `SCENE_PERF=1 swift test --filter SceneVignetteTests` measures Afterlight and Meridian at 1440×960 with rays off, Interactive and Full, Breakwater at 1280×1280 with rays off, and the two landscapes at 1600×1000 (Wildwood raster, Rainfall raster, Reflections and Interactive). The ordinary tests exercise the tap, movement and return.
 
 The bundled gallery includes the following scenes.
@@ -320,7 +333,7 @@ The bundled gallery includes the following scenes.
 - **Rays**: secondary rays skip normal maps; traced and untraced devices draw different pictures of the same scene; the traced grain is per pixel, fine at 2x and visible at 1x in a soft shadow.
 - **Effects**: one picture of the scene, so bloom spills only within the scene view and a glow lights nothing outside it; refraction sees only solid things, and what it misses shows the views behind unbent; clear things are sorted whole (see [Clear things](#clear-things)); emitter copies cast only mapped shadows and are absent from mirrors; a soft thing is a surface that thins at its rim, not a volume (it does not fill with light inside or cast a soft volume shadow).
 - **Pixel ties**: where many things overlap, the GPU can resolve a near tie between two differently from one drawing to the next (a few pixels a level or two apart; so it was before these effects), so pixel tests of crowded scenes compare within that.
-- **Interaction**: a tap cannot tell which object it landed on; the Canvas does not orbit by dragging.
+- **Interaction**: Scene Pick uses the approximations above. Drag to orbit in Edit in 3D. The Canvas continues to arrange views.
 
 ## Icons, fonts and photos
 

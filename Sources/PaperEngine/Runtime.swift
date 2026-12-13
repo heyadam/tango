@@ -414,6 +414,7 @@ public final class Runtime {
         /// `scrolls` marks a scroll view, whose patch also runs the scrolling.
         case view(LayerID, instance: Bool, scrolls: Bool)
         case interaction(LayerID)
+        case scenePick(LayerID)
         case scroll(LayerID)
         case textInput(LayerID)
         case swipe(LayerID)
@@ -815,6 +816,8 @@ public final class Runtime {
                 )
             } else if node.kind == PatchKind.interaction, let layer = node.layerID {
                 role = .interaction(layer)
+            } else if node.kind == "scenePick", let layer = node.layerID {
+                role = .scenePick(layer)
             } else if node.kind == "scroll", let layer = node.layerID {
                 role = .scroll(layer)
             } else if node.kind == "layerSize", let layer = node.layerID {
@@ -856,7 +859,7 @@ public final class Runtime {
             } else if node.kind == "keyboard" {
                 role = .keyboard
             } else if let definition = registry.definition(node.kind),
-                      !["interaction", "scroll", "layerSize", PatchKind.videoTime, "networkRequest", "textInput", "swipe", "pinch", "hover",
+                      !["interaction", "scenePick", "scroll", "layerSize", PatchKind.videoTime, "networkRequest", "textInput", "swipe", "pinch", "hover",
                         PatchKind.navigate, PatchKind.navigateBack, PatchKind.tap, PatchKind.longPress, PatchKind.pan, PatchKind.rotation].contains(node.kind),
                       StandardPatches.aiTasks[node.kind] == nil {
                 role = .patch(definition)
@@ -1079,7 +1082,7 @@ public final class Runtime {
                 targets.gestures[layer, default: []].append((index, kind))
             }
             switch node.role {
-            case let .interaction(layer): listen(layer, .touch)
+            case let .interaction(layer), let .scenePick(layer): listen(layer, .touch)
             case let .swipe(layer): listen(layer, .swipe(fingers: max(count(index, 0, 1), 1)))
             case let .tap(layer):
                 listen(layer, .tap(taps: max(count(index, 0, 1), 1), fingers: max(count(index, 1, 1), 1)))
@@ -1407,6 +1410,8 @@ public final class Runtime {
                 if let slot = node.frameSlot { outputs[index] = frameRows(at: index, slot: slot, of: layer) }
             case let .interaction(layer):
                 evaluateInteraction(at: index, layer: layer)
+            case let .scenePick(layer):
+                evaluatePick(at: index, layer: layer, targets: inputs.first ?? [])
             case let .scroll(layer):
                 let single = zip(inputs, node.ports.inputs).map { $0.first ?? $1.defaultValue }
                 evaluateScroll(at: index, layer: layer, inputs: single, dt: dt)
@@ -2132,6 +2137,30 @@ public final class Runtime {
             rows[row][1] = .bool(focus == hit)
             rows[row][2] = .pulse(changed)
             rows[row][3] = .pulse(fieldSubmitted.contains(hit))
+        }
+        outputs[index] = rows
+    }
+
+    /// Read the last displayed scene, including the camera and transforms driven
+    /// by its cables. A filter is applied after occlusion, never through a wall.
+    private func evaluatePick(at index: Int, layer: LayerID, targets: [Value]) {
+        var rows = rows(at: index, for: layer)
+        for i in rows.indices {
+            rows[i][0] = .pulse(false)
+            rows[i][1] = .bool(false)
+            let key = ResolvedLayer.Hit(layer: layer, instance: i)
+            guard let reading = arena.reading(owner: index, hit: key) else { continue }
+            rows[i] = nodes[index].ports.outputs.map(\.defaultValue)
+            guard let (scene, hit) = resolved.scenePick(key, at: reading.position),
+                  let object = scene.object(hit.id) else { continue }
+            let target = targets.isEmpty ? "" : targets[i % targets.count].textValue
+            if !target.isEmpty {
+                guard let root = scene.object(target) ?? scene.object(named: target),
+                      root.id == hit.id || scene.descendants(of: root.id).contains(hit.id) else { continue }
+            }
+            rows[i] = [.pulse(reading.tapped), .bool(reading.isActive), .text(object.name), .text(hit.id),
+                       .number(Double(hit.position.x)), .number(Double(hit.position.y)),
+                       .number(Double(hit.position.z)), .number(Double(hit.distance))]
         }
         outputs[index] = rows
     }

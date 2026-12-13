@@ -81,7 +81,7 @@ public struct SceneMesh: Sendable, Hashable {
         case .cone: return cylinder(top: 0)
         case .torus: return torus()
         case .plane: return plane()
-        case .model, .particles, .cloud, .ocean, .light: return nil
+        case .model, .particles, .cloud, .ocean, .light, .group, .material: return nil
         }
     }
 
@@ -309,6 +309,7 @@ public enum SceneMath {
     /// How large an object is along each of its own axes.
     public static func size(of object: SceneObject) -> SIMD3<Float> {
         func along(_ input: String) -> Float { min(max(finite(object.number(input), 1), 0), 1e4) }
+        if object.shape == .group { return SIMD3(repeating: along("scale")) }
         return SIMD3(along("scaleX"), along("scaleY"), along("scaleZ"))
     }
 

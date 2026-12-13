@@ -931,7 +931,7 @@ extension DocumentStore {
 
     /// Patch kinds that attach to a layer and report touches on it.
     public static let touchPatchKinds = [
-        PatchKind.interaction, "scroll", "layerSize", PatchKind.videoTime, "textInput",
+        PatchKind.interaction, "scenePick", "scroll", "layerSize", PatchKind.videoTime, "textInput",
         PatchKind.tap, PatchKind.longPress, PatchKind.pan, PatchKind.swipe, PatchKind.pinch, PatchKind.rotation, "hover",
         PatchKind.navigate,
     ]
@@ -939,6 +939,7 @@ extension DocumentStore {
     /// Whether a patch that attaches to views can attach to this one: Text Input reads a
     /// text field, Video Time a video, and Navigate shows a screen.
     public static func fits(_ patchKind: String, _ layer: Layer) -> Bool {
+        if patchKind == "scenePick" { return layer.scene != nil }
         if patchKind == PatchKind.navigate { return layer.isPage }
         return viewKind(for: patchKind).map { $0 == layer.kind } ?? true
     }
@@ -1872,7 +1873,25 @@ extension DocumentStore {
     /// Copies stored material and placement. A new ID keeps the original cables on their object.
     @discardableResult
     func duplicateSceneObject(_ source: String, in id: LayerID) -> String? {
-        guard var copy = document.layer(id)?.scene?.object(source) else { return nil }
+        guard let scene = document.layer(id)?.scene, var copy = scene.object(source) else { return nil }
+        if copy.shape == .group {
+            let members = scene.descendants(of: source).union([source])
+            let ids = Dictionary(uniqueKeysWithValues: members.map { ($0, SceneObject.newID()) })
+            var used = Set(scene.objects.map(\.name))
+            var copies: [SceneObject] = []
+            for var item in scene.objects where members.contains(item.id) {
+                guard let newID = ids[item.id] else { continue }
+                item.id = newID
+                if let parent = item.parentID, let newParent = ids[parent] { item.parentID = newParent }
+                var suffix = 2
+                while used.contains("\(item.name) \(suffix)") { suffix += 1 }
+                item.name += " \(suffix)"
+                used.insert(item.name)
+                copies.append(item)
+            }
+            setScene(of: id, named: "Duplicate Group") { $0.objects += copies }
+            return ids[source]
+        }
         copy.id = SceneObject.newID()
         return insertSceneObject(copy, in: id, action: "Duplicate Object")
     }
@@ -1890,7 +1909,7 @@ extension DocumentStore {
         values["placement"] = .text("Surface")
         values["particle"] = .text("Box")
         values["size"] = .number(Double(min(size.x, size.z)) * 0.025)
-        let copies = SceneObject(name: "\(plane.name) Scatter", shape: .particles, values: values)
+        let copies = SceneObject(name: "\(plane.name) Scatter", shape: .particles, parentID: plane.parentID, values: values)
         return insertSceneObject(copies, in: id, action: "Scatter on Plane")
     }
 
@@ -1907,6 +1926,37 @@ extension DocumentStore {
         object.name = unique
         setScene(of: id, named: action) { $0.objects.append(object) }
         return object.id
+    }
+
+    /// The preset uses the immutable ID so a rename does not break the interaction.
+    @discardableResult
+    func addScenePick(_ source: String, in id: LayerID) -> NodeID? {
+        guard let item = document.layer(id)?.scene?.object(source),
+              item.shape == .group || SceneObject.inputs(for: item.shape).contains(where: { $0.id == "pickable" }) else { return nil }
+        let node = PatchNode(kind: "scenePick", position: PatchGrid.snap(freePatchPosition()),
+                             name: "Pick \(item.name)", inputs: ["target": .text(item.id)], layerID: id)
+        apply("Add Scene Pick") { $0.graph.add(node) }
+        revealInGraph(node.id)
+        return node.id
+    }
+
+    /// Move the stored finish to an editable shared resource. Cables remain
+    /// on the original object's ports as individual overrides.
+    @discardableResult
+    func extractMaterial(from source: String, in id: LayerID) -> String? {
+        guard let scene = document.layer(id)?.scene, let object = scene.object(source),
+              object.takesMaterial, object.materialID == nil else { return nil }
+        let base = object.name + " Finish"
+        var name = base, index = 2
+        while scene.objects.contains(where: { $0.name == name }) { name = "\(base) \(index)"; index += 1 }
+        let finish = SceneObject(name: name, shape: .material, values: object.values.filter { SceneObject.materialKeys.contains($0.key) })
+        setScene(of: id, named: "Make Shared Material") { scene in
+            guard let i = scene.objects.firstIndex(where: { $0.id == source }) else { return }
+            scene.objects[i].materialID = finish.id
+            for key in finish.values.keys { scene.objects[i].values[key] = nil }
+            scene.objects.append(finish)
+        }
+        return finish.id
     }
 
     public func removeSceneObject(_ object: String, from id: LayerID) {
