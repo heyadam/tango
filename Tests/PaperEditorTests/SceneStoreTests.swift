@@ -30,6 +30,38 @@ import Testing
         return try #require(find(document), "\(text.prefix(600))")
     }
 
+    @Test func duplicateAndScatterKeepIndependentPortsAndAssets() throws {
+        let store = DocumentStore()
+        let id = store.addView(.scene)
+        let plane = try #require(store.addSceneObject(.plane, named: "Hill", to: id))
+        func set(_ key: String, _ value: Value) {
+            store.setSceneInput(SceneUse.Key(object: plane, input: key), of: id, to: value)
+        }
+        set("heightMap", .text("Peak.png"))
+        set("scaleX", .number(22))
+        set("scaleY", .number(3))
+        set("relief", .number(2))
+        set("texture", .text("Rock.jpg"))
+        let clone = try #require(store.duplicateSceneObject(plane, in: id))
+        let emitter = try #require(store.scatterSceneObject(on: plane, in: id))
+        set("scaleX", .number(10))
+        let layer = try #require(store.document.layer(id))
+        let scene = try #require(layer.scene)
+        #expect(scene.object(clone)?.name == "Hill 2")
+        #expect(scene.object(clone)?.number("scaleX") == 22)
+        let copies = try #require(scene.object(emitter))
+        #expect(copies.value("placement") == .text("Surface"))
+        #expect(copies.number("spreadX") == 22 && copies.number("relief") == 6)
+        #expect(SceneSections.matching(scene.objects, filter: "PARTICLES") == [copies])
+        let names: Set<String> = ["Peak.png", "Rock.jpg"]
+        #expect(DocumentFragment.assetNames(in: [layer], among: names) == names)
+        let pasted = DocumentFragment.renaming(layer, ["Peak.png": "Peak 2.png"])
+        #expect(pasted.scene?.object(emitter)?.value("heightMap") == .text("Peak 2.png"))
+        #expect(scene.object(emitter)?.value("heightMap") == .text("Peak.png"))
+        let node = try #require(store.viewNode(for: id))
+        #expect(store.registry.ports(for: node).input("scene.\(emitter).scatterMask")?.type == .text)
+    }
+
     @Test func aSceneIsEditedThroughTheStoreAndEveryStepUndoes() throws {
         let store = DocumentStore()
         let undo = UndoManager()

@@ -81,7 +81,7 @@ public struct SceneMesh: Sendable, Hashable {
         case .cone: return cylinder(top: 0)
         case .torus: return torus()
         case .plane: return plane()
-        case .model, .particles, .cloud, .ocean: return nil
+        case .model, .particles, .cloud, .ocean, .light: return nil
         }
     }
 
@@ -199,9 +199,10 @@ public struct SceneMesh: Sendable, Hashable {
     }
 
     /// A flat square one unit across, facing up.
-    static func plane() -> SceneMesh {
+    public static func plane(divisions: Int = 1) -> SceneMesh {
+        let cells = min(256, max(1, divisions))
         var mesh = SceneMesh()
-        mesh.grid(columns: 1, rows: 1) { u, v in (SIMD3(u - 0.5, 0, 0.5 - v), SIMD3(0, 1, 0)) }
+        mesh.grid(columns: cells, rows: cells) { u, v in (SIMD3(u - 0.5, 0, 0.5 - v), SIMD3(0, 1, 0)) }
         return mesh
     }
 

@@ -19,7 +19,7 @@ import Testing
         for y in 0..<height {
             for x in 0..<width {
                 let c = color(x, y)
-                var pixel = [Int(c[0]), Int(c[1]), Int(c[2]), 255]
+                var pixel = [Int(c[0]), Int(c[1]), Int(c[2]), c.count == 4 ? Int(c[3]) : 255]
                 rep.setPixel(&pixel, atX: x, y: y)
             }
         }
@@ -37,6 +37,45 @@ import Testing
 
     /// Red above, blue below; the top left quarter green.
     static let redOverBlue = png(8, 8) { x, y in y < 4 ? (x < 4 ? [0, 255, 0] : [255, 0, 0]) : [0, 0, 255] }
+
+    @Test func aCutoutAndAMaskControlDifferentPartsOfAScatter() throws {
+        let assets = [
+            "white.png": Self.png(8, 8) { _, _ in [255, 255, 255] },
+            "black.png": Self.png(8, 8) { _, _ in [0, 0, 0] },
+            "card.png": Self.png(32, 32) { x, _ in x < 16 ? [255, 0, 0] : [0, 0, 0, 0] },
+        ]
+        func sample(_ mask: String, _ x: Float, _ y: Float) throws -> [Int] {
+            let object = SceneObject(shape: .particles, values: [
+                "placement": .text("Billboard"), "particle": .text("Plane"), "count": .number(1),
+                "spreadX": .number(0), "spreadZ": .number(0), "size": .number(0.6), "sizeRange": .number(0),
+                "y": .number(-0.7), "relief": .number(0.6), "heightMap": .text("white.png"),
+                "scatterMask": .text(mask), "texture": .text("card.png"), "alphaCutoff": .number(0.5),
+            ])
+            let doc = SceneViewTests.document([object], values: ["rayTracing": .bool(false)])
+            let image = ViewerSnapshot.bitmap(of: doc, assets: assets)
+            return try SceneViewTests.color(image, at: SIMD3(x, y, 0), in: doc)
+        }
+        #expect(SceneViewTests.isMostly(0, try sample("white.png", -0.16, 0.24)))
+        #expect(try sample("white.png", 0.16, 0.24) == SceneViewTests.white)
+        #expect(try sample("black.png", -0.16, 0.24) == SceneViewTests.white)
+        #expect(try sample("white.png", -0.16, -0.35) == SceneViewTests.white)
+    }
+
+    @Test func aHeightMapRaisesAPlaneAndDirectionalShadowsWorkWithoutRays() throws {
+        let surface = SceneObject(shape: .plane, values: [
+            "heightMap": .text("up.png"), "relief": .number(0.52), "color": .color(SceneViewTests.red),
+        ])
+        let doc = SceneViewTests.document([surface], values: ["cameraPitch": .number(20), "rayTracing": .bool(false)])
+        let image = ViewerSnapshot.bitmap(of: doc, assets: ["up.png": Self.png(8, 8) { _, _ in [255, 255, 255] }])
+        #expect(SceneViewTests.isMostly(0, try SceneViewTests.color(image, at: SIMD3(0, 0.52, 0), in: doc)))
+        #expect(try SceneViewTests.color(image, at: .zero, in: doc) == SceneViewTests.white)
+        var shade = SceneViewTests.ballOverFloor(rays: false)
+        shade.screen.children[0].scene?.values["shadowSpan"] = .number(4)
+        let picture = ViewerSnapshot.bitmap(of: shade)
+        let under = try SceneViewTests.color(picture, at: SIMD3(0.6, -0.5, 0.15), in: shade)
+        let open = try SceneViewTests.color(picture, at: SIMD3(-0.6, -0.5, 0.15), in: shade)
+        #expect(under[0] + 20 < open[0])
+    }
 
     @Test func aPictureAssetCoversAThingTheRightWayUpAndRepeats() throws {
         try #require(LayerRenderer.drawsScenes)
@@ -183,7 +222,7 @@ import Testing
         #expect(try sample(0.5, 1) > sharp + 35)
     }
 
-    @Test(.enabled("this GPU traces no rays") { await LayerRenderer.tracesRays }, arguments: ["Interactive", "Full"])
+    @Test(.enabled("this GPU traces no rays") { await LayerRenderer.tracesRays }, arguments: ["Reflections", "Interactive", "Full"])
     func aMirrorReadsTheTextureAndEmissionAtTheHit(_ quality: String) throws {
         let mirror = SceneObject(id: "mirror", shape: .sphere, values: [
             "x": .number(-0.35), "scale": .number(0.7), "metalness": .number(1), "roughness": .number(0.05), "color": .color(.white),

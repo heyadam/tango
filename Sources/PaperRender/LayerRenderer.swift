@@ -359,8 +359,8 @@ public final class LayerRenderer {
         }
         // Each object's maps: its own texture's, or a Poly Haven model's bumps and finish
         // (its color is in its file).
-        var materials: [String: (maps: PolyHaven.TextureSet<URL>, emission: URL?)] = [:]
-        for object in scene.objects where object.shape != .cloud && object.shape != .ocean {
+        var materials: [String: (maps: PolyHaven.TextureSet<URL>, emission: URL?, height: URL?, mask: URL?)] = [:]
+        for object in scene.objects where object.shape != .cloud && object.shape != .ocean && object.shape != .light {
             var files: PolyHaven.TextureSet<URL>?
             if let name = object.textureName {
                 files = textureFiles?(name)
@@ -376,8 +376,12 @@ public final class LayerRenderer {
             maps.normal = local("normalMap") ?? maps.normal
             maps.arm = local("armMap") ?? maps.arm
             let emission = local("emissionMap")
-            guard !maps.all.isEmpty || emission != nil else { continue }
-            materials[object.id] = (maps, emission)
+            let height = object.shape == .plane || object.shape == .particles ? local("heightMap") : nil
+            let mask = object.shape == .particles ? local("scatterMask") : nil
+            guard !maps.all.isEmpty || emission != nil || height != nil || mask != nil else { continue }
+            materials[object.id] = (maps, emission, height, mask)
+            stamp.combine(height)
+            stamp.combine(mask)
             stamp.combine(object.id)
             stamp.combine(maps)
             stamp.combine(emission)
@@ -390,7 +394,7 @@ public final class LayerRenderer {
             stamp.combine(environment != nil)
         }
         surface.draw(scene, size: size, scale: contentsScale, models: stamp.finalize(), synchronous: synchronous, timing: timing, environment: environment,
-            maps: { object in materials[object.id].flatMap { SceneRendering.shared?.textures.maps($0.maps, emission: $0.emission) } }
+            maps: { object in materials[object.id].flatMap { SceneRendering.shared?.textures.maps($0.maps, emission: $0.emission, height: $0.height, mask: $0.mask) } }
         ) { [models] object in
             files[object.id].flatMap { models?.model(at: $0).parts } ?? []
         }

@@ -17,6 +17,14 @@ import Testing
         )
     }
 
+    @Test func packageSkipsNonDirectoryAssetContainers() throws {
+        let link = FileWrapper(symbolicLinkWithDestinationURL: URL(fileURLWithPath: "/missing"))
+        let file = FileWrapper(regularFileWithContents: try Document().encoded())
+        let folder = FileWrapper(directoryWithFileWrappers: ["document.json": file, "assets": link])
+        #expect(try DocumentPackage(fileWrapper: folder).assets.isEmpty)
+        #expect(throws: DocumentPackage.PackageError.self) { try DocumentPackage(fileWrapper: file) }
+    }
+
     // MARK: Byte surgery on a written archive
 
     private func u16(_ data: Data, _ at: Int) -> Int { Int(data[at]) | Int(data[at + 1]) << 8 }

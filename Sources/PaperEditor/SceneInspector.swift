@@ -13,28 +13,75 @@ struct SceneSections: View {
     let layer: Layer
     let scene: SceneUse
     @State private var selected: String?
+    @State private var filter = ""
+
+    static func matching(_ objects: [SceneObject], filter: String) -> [SceneObject] {
+        let query = filter.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !query.isEmpty else { return objects }
+        return objects.filter { $0.name.localizedCaseInsensitiveContains(query) || $0.shape.displayName.localizedCaseInsensitiveContains(query) }
+    }
+
+    private var matches: [SceneObject] { Self.matching(scene.objects, filter: filter) }
+
+    private func group(_ title: String, inputs: [SceneInput], object: String? = nil) -> some View {
+        DisclosureGroup(title) {
+            ForEach(inputs) { input in
+                SceneInputRow(store: store, layer: layer, key: SceneUse.Key(object: object, input: input.id), input: input, name: input.name)
+            }
+        }
+    }
+
+    static func sceneGroup(_ input: SceneInput) -> String {
+        switch input.id {
+        case "focusDistance", "aperture", "fieldOfView": "Camera"
+        case "bloom", "exposure", "rayTracing", "rayQuality": "Rendering"
+        case "shadowSpan", "sunShafts": "Lighting"
+        default: input.id.hasPrefix("camera") ? "Camera" : input.id.hasPrefix("light") ? "Lighting" : "Environment and Fog"
+        }
+    }
+
+    static func objectGroup(_ input: SceneInput) -> String {
+        switch input.id {
+        case "x", "y", "z", "rotationX", "rotationY", "rotationZ", "scale", "scaleX", "scaleY", "scaleZ": "Transform"
+        case "color", "metalness", "roughness", "opacity", "ior", "transmission", "softness", "emission", "emissionColor", "lightSpill": "Material"
+        case "heightMap", "relief", "scatterMask": "Surface"
+        default: SceneObject.textureInputs.contains(input) ? "Textures" : "Settings"
+        }
+    }
+
+    @ViewBuilder private func objectRows(_ object: SceneObject) -> some View {
+        let inputs = SceneObject.inputs(for: object.shape)
+        let sections = object.shape == .light ? ["Transform", "Light"] : ["Transform", "Settings", "Surface", "Material", "Textures"]
+        ForEach(sections, id: \.self) { section in
+            let rows = inputs.filter { input in
+                guard input.id != "visible" else { return false }
+                if object.shape == .light && section == "Light" { return Self.objectGroup(input) != "Transform" }
+                return Self.objectGroup(input) == section
+            }
+            if !rows.isEmpty { group(section, inputs: rows, object: object.id) }
+        }
+    }
 
     // A single prop can have dozens of parts. Only build the rows for the part
     // being edited, keeping the original inline layout for small scenes.
     private var inspected: [SceneObject] {
-        guard scene.objects.count > 3, let first = scene.objects.first else { return scene.objects }
-        return [selected.flatMap { scene.object($0) } ?? first]
+        guard scene.objects.count > 3 else { return scene.objects }
+        let list = matches
+        guard let current = list.first(where: { $0.id == selected }) ?? list.first else { return [] }
+        return [current]
     }
 
     var body: some View {
         Section {
-            DisclosureGroup("Camera and Lighting") {
-                ForEach(SceneUse.inputs) { input in
-                    SceneInputRow(store: store, layer: layer, key: SceneUse.Key(input: input.id), input: input, name: input.name)
-                }
+            ForEach(["Camera", "Lighting", "Environment and Fog", "Rendering"], id: \.self) { section in
+                group(section, inputs: SceneUse.inputs.filter { Self.sceneGroup($0) == section })
             }
         } header: {
             InspectorSectionHeader(title: "Scene", symbol: "cube")
         } footer: {
             VStack(alignment: .leading, spacing: 4) {
-                Text(LayerRenderer.tracesRays
-                    ? "Drawn in three dimensions over the view's fill and under the views inside it. With Ray Tracing on, things cast shadows and shiny ones mirror the others."
-                    : "Drawn in three dimensions over the view's fill and under the views inside it. This device traces no rays, so there are no shadows or mirrored things.")
+                Text("Set Shadow Span to the width around the camera target that needs shadows. Sun Shafts uses the same map.")
+                if !LayerRenderer.tracesRays { Text("This device uses raster lighting without traced reflections.") }
                 if let file = scene.environmentFile, let problem = SceneSections.environmentProblem(file, store: store) {
                     Label(problem, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange)
                 }
@@ -44,9 +91,20 @@ struct SceneSections: View {
                 }
             }
         }
-        if scene.objects.count > 3, let current = inspected.first {
-            Picker("Object", selection: Binding(get: { current.id }, set: { selected = $0 })) {
-                ForEach(scene.objects) { object in Text(object.name).tag(object.id) }
+        if scene.objects.count > 3 {
+            Section {
+                TextField("Filter objects", text: $filter, prompt: Text("Filter by name or shape"))
+                    .labelsHidden().textFieldStyle(.roundedBorder)
+                if let current = inspected.first {
+                    Picker("Object", selection: Binding(get: { current.id }, set: { selected = $0 })) {
+                        ForEach(matches) { object in Text(object.name).tag(object.id) }
+                    }
+                } else {
+                    Text("No matching objects").foregroundStyle(.secondary)
+                }
+                if !filter.isEmpty { Button("Clear Filter") { filter = "" } }
+            } header: {
+                Text("Objects (\(scene.objects.count))")
             }
         }
         ForEach(inspected) { object in
@@ -62,12 +120,23 @@ struct SceneSections: View {
                         }
                     }
                 }
-                ForEach(SceneObject.inputs(for: object.shape)) { input in
-                    SceneInputRow(
-                        store: store, layer: layer, key: SceneUse.Key(object: object.id, input: input.id), input: input, name: input.name
-                    )
+                if let visible = SceneObject.input("visible") {
+                    SceneInputRow(store: store, layer: layer, key: SceneUse.Key(object: object.id, input: visible.id), input: visible, name: visible.name)
                 }
-                if object.shape == .ocean {
+                objectRows(object)
+                if object.shape == .light {
+                    Text("Beam Angle 360° lights all directions. Narrow it to aim a spot. Haze reveals the beam. Up to 12 active lights.")
+                        .font(.caption).foregroundStyle(.secondary)
+                } else if object.shape == .plane {
+                    Text("Height Map lifts white areas by Relief. Scatter copies the stored surface settings to a new particle object.")
+                        .font(.caption).foregroundStyle(.secondary)
+                    Button("Scatter on Plane", systemImage: "circle.grid.3x3") {
+                        store.scatterSceneObject(on: object.id, in: layer.id)
+                    }
+                } else if object.shape == .particles {
+                    Text("Choose Surface for rooted copies or Billboard to face the camera. Use a white mask where copies should grow. Cable Time for sway.")
+                        .font(.caption).foregroundStyle(.secondary)
+                } else if object.shape == .ocean {
                     Text("Cable Time to move the waves. Scale X and Z set the water’s extent. Wind Direction is in degrees toward +Z, turning toward +X.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
@@ -76,11 +145,14 @@ struct SceneSections: View {
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
+                Button("Duplicate Object", systemImage: "plus.square.on.square") {
+                    store.duplicateSceneObject(object.id, in: layer.id)
+                }
                 Button("Remove \(object.name)", systemImage: "trash", role: .destructive) {
                     store.removeSceneObject(object.id, from: layer.id)
                 }
             } header: {
-                Label(object.name, systemImage: object.shape == .model ? "shippingbox" : object.shape == .particles ? "sparkles" : object.shape == .cloud ? "cloud" : object.shape == .ocean ? "water.waves" : "cube")
+                Label(object.name, systemImage: Self.symbol(object.shape))
             } footer: {
                 if object.shape == .model || (object.shape == .particles && object.modelName != nil),
                    let problem = SceneSections.problem(with: object, in: layer.id, store: store) {
@@ -91,7 +163,8 @@ struct SceneSections: View {
             }
         }
         .onChange(of: scene.objects.map(\.id)) { old, new in
-            if let added = new.last, !old.contains(added) { selected = added }
+            if let added = new.last, !old.contains(added) { filter = ""; selected = added }
+            if new.count <= 3 { filter = "" }
         }
         Section {
             Menu("Add to Scene", systemImage: "plus") {
@@ -103,6 +176,17 @@ struct SceneSections: View {
                 // A model a cable will bring, such as a Poly Haven Model patch's.
                 Button("Model for a Cable") { store.addSceneObject(.model, to: layer.id) }
             }
+        }
+    }
+
+    private static func symbol(_ shape: SceneObject.Shape) -> String {
+        switch shape {
+        case .light: "lightbulb"
+        case .model: "shippingbox"
+        case .particles: "sparkles"
+        case .cloud: "cloud"
+        case .ocean: "water.waves"
+        default: "cube"
         }
     }
 
@@ -224,7 +308,7 @@ struct SceneInputRow: View {
             if isDriven, let patch {
                 let ref = PortRef(node: patch.id, port: key.port)
                 LiveValueText(store: store, style: .driven) { [store] in store.runtime?.inputValue(ref)?.summary }
-            } else if ["normalMap", "armMap", "emissionMap"].contains(input.id) {
+            } else if ["normalMap", "armMap", "emissionMap", "heightMap", "scatterMask"].contains(input.id) {
                 ImageField(store: store, name: layer.scene?.value(for: key)?.textValue ?? "") { asset in
                     store.setSceneInput(key, of: layer.id, to: .text(asset))
                 }

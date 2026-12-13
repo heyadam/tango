@@ -725,6 +725,13 @@ public enum AssistantPrompt {
         - Clear things: `opacity` below 1 lets what is behind show; `transmission` 1 with a \
         low `roughness` is glass or water, which (with rays) bends and tints what is behind \
         it by `ior` and still mirrors its surroundings. Clear things cast lighter shadows.
+        - Add a `light` object for a point source. Set position, `color`, `intensity` and `range`. \
+        For a spotlight narrow `beamAngle` from 360 to 40 and aim it with `aimYaw` and `aimPitch` \
+        (negative points down). Try `haze` 0.1 to see the beam. Up to 12 active lights.
+        - For shadows on any GPU set `shadowSpan` to the width in scene units around the camera \
+        target. Add `sunShafts` 0.3 for light through branches. For terrain set a plane's \
+        `heightMap` to a local grayscale image and `relief` to the height of white. Use \
+        `scaleX` and `scaleZ` for extent. Use `alphaCutoff` 0.4 to cut holes from texture alpha.
         - For moving water add an `ocean`. Try `scaleX` and `scaleZ` 20, `wavelength` 3, \
         `waveHeight` 0.5, `choppiness` 1, `foam` 1, `spray` 1. Wind travels toward +Z at \
         `windDirection` 0 and +X at 90. Cable Time to `time` in seconds. The water reflects \
@@ -747,12 +754,15 @@ public enum AssistantPrompt {
         to make them move; they wrap round inside the box and shrink away at its ends, so it \
         never empties. `size` (and `sizeRange` for variety), `stretch` (long along their way: \
         rain), `sway` (drifting: snow), `seed` for another scatter. Color, opacity, emission \
-        and the rest are the object's. Copies are lit but not seen by rays (no shadows).
+        and the rest are the object's. This is `placement` Volume. Use Surface for rooted copies \
+        or Billboard to turn toward the camera. Match `spreadX/Z` to the ground extent, set \
+        the same `heightMap` and `relief`, and use `scatterMask` for density (white is full). \
+        A Plane particle stands upright in these modes. Copies cast mapped shadows and stay out of rays.
         - Ray tracing is on unless `rayTracing` is false: things cast soft shadows on one \
         another, and shiny things mirror the others. For heavy scenes, set `rayQuality` to \
         Interactive for hard shadows and reflections without traced ambient occlusion. \
-        Full gives softer shadows and contact shading. A device whose GPU traces no rays draws \
-        the scene without them, so do not make a design depend on a shadow.
+        Reflections spends rays only on glossy surfaces and transmission. Full gives softer \
+        shadows and contact shading. Devices without ray tracing can still use `shadowSpan`.
         - A model file (USDZ, USD, OBJ) is an object with `"model": "<file name>"`; you can \
         use one that is already among the document's files, and only the person can add one \
         (Inspector, Add to Scene). Or a real 3D model from Poly Haven: `"model": \

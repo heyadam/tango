@@ -35,6 +35,8 @@ public struct SceneObject: Codable, Hashable, Sendable, Identifiable {
         case cloud
         /// A displaced water surface, with whitecaps and spray driven by its Time input.
         case ocean
+        /// A point or spot source. It lights other objects without drawing a bulb.
+        case light
 
         public var displayName: String {
             switch self {
@@ -50,13 +52,14 @@ public struct SceneObject: Codable, Hashable, Sendable, Identifiable {
             case .particles: "Particles"
             case .cloud: "Cloud"
             case .ocean: "Ocean"
+            case .light: "Light"
             }
         }
 
         /// The shapes made in code, which need no file.
         public static let builtIn: [Shape] = allCases.filter { $0 != .model }
         /// What a particle can be: a shape made in code.
-        public static let particleShapes: [Shape] = builtIn.filter { $0 != .particles && $0 != .cloud && $0 != .ocean }
+        public static let particleShapes: [Shape] = builtIn.filter { $0 != .particles && $0 != .cloud && $0 != .ocean && $0 != .light }
 
         public init?(named name: String) {
             let wanted = name.lowercased().filter { $0.isLetter }
@@ -120,7 +123,7 @@ public struct SceneObject: Codable, Hashable, Sendable, Identifiable {
         SceneInput("emission", "Emission", .number(0)),
         SceneInput("emissionColor", "Emission Color", .color(ColorValue(white: 0.8))),
         SceneInput("lightSpill", "Light Spill", .number(1)),
-    ] + textureInputs + modelInputs + particleInputs + cloudInputs + oceanInputs
+    ] + textureInputs + modelInputs + particleInputs + cloudInputs + oceanInputs + lightInputs + reliefInputs
 
     public static let textureInputs: [SceneInput] = [
         // A material's maps: a Poly Haven texture (`polyhaven:<id>@1k`) or the name of a
@@ -136,6 +139,22 @@ public struct SceneObject: Codable, Hashable, Sendable, Identifiable {
         SceneInput("normalStrength", "Normal Strength", .number(1)),
         SceneInput("armMap", "ARM Map", .text("")),
         SceneInput("emissionMap", "Emission Map", .text("")),
+        SceneInput("alphaCutoff", "Alpha Cutoff", .number(0)),
+    ]
+
+    /// Planes and surface scatter read the same linear height field across their extent.
+    public static let reliefInputs: [SceneInput] = [
+        SceneInput("heightMap", "Height Map", .text("")),
+        SceneInput("relief", "Relief", .number(1)),
+    ]
+
+    public static let lightInputs: [SceneInput] = [
+        SceneInput("intensity", "Intensity", .number(6)),
+        SceneInput("range", "Range", .number(5)),
+        SceneInput("beamAngle", "Beam Angle", .number(360)),
+        SceneInput("aimYaw", "Aim Yaw", .number(0)),
+        SceneInput("aimPitch", "Aim Pitch", .number(-60)),
+        SceneInput("haze", "Haze", .number(0)),
     ]
 
     /// What only a model or an emitter of models has: the model a cable can bring, a Poly
@@ -151,6 +170,8 @@ public struct SceneObject: Codable, Hashable, Sendable, Identifiable {
     /// else in the box, wrapping round, and shrinks away near where it enters and leaves.
     /// The picture is a function of these alone: cable a Time patch into `time`.
     public static let particleInputs: [SceneInput] = [
+        SceneInput("placement", "Placement", .text("Volume"), options: ["Volume", "Surface", "Billboard"]),
+        SceneInput("scatterMask", "Scatter Mask", .text("")),
         SceneInput("particle", "Particle", .text("Sphere"), options: Shape.particleShapes.map(\.displayName)),
         SceneInput("count", "Count", .number(300)),
         SceneInput("time", "Time", .number(0)),
@@ -197,6 +218,10 @@ public struct SceneObject: Codable, Hashable, Sendable, Identifiable {
     /// The inputs that mean something for an object of this shape: an emitter's own only
     /// for an emitter.
     public static func inputs(for shape: Shape) -> [SceneInput] {
+        if shape == .light {
+            let shared: Set<String> = ["x", "y", "z", "visible", "color"]
+            return inputs.filter { shared.contains($0.id) } + lightInputs
+        }
         if shape == .ocean {
             let shared: Set<String> = ["x", "y", "z", "rotationX", "rotationY", "rotationZ", "scale", "scaleX", "scaleY", "scaleZ",
                                        "color", "roughness", "visible", "time", "seed"]
@@ -204,11 +229,12 @@ public struct SceneObject: Codable, Hashable, Sendable, Identifiable {
         }
         let own: [SceneInput] = switch shape {
         case .model: modelInputs
-        case .particles: particleInputs + modelInputs
+        case .particles: particleInputs + modelInputs + reliefInputs
+        case .plane: reliefInputs
         case .cloud: cloudInputs + particleInputs.filter { $0.id == "seed" }
         default: []
         }
-        var others = Set((modelInputs + particleInputs + cloudInputs + oceanInputs).map(\.id)).subtracting(own.map(\.id))
+        var others = Set((modelInputs + particleInputs + cloudInputs + oceanInputs + lightInputs + reliefInputs).map(\.id)).subtracting(own.map(\.id))
         // Vapor has no surface to cover.
         if shape == .cloud { others.formUnion(textureInputs.map(\.id)) }
         if shape == .cloud || shape == .particles { others.insert("lightSpill") }
@@ -293,6 +319,8 @@ public struct SceneUse: Codable, Hashable, Sendable {
         SceneInput("aperture", "Aperture", .number(0)),
         SceneInput("fieldOfView", "Field of View", .number(35)),
         SceneInput("lightYaw", "Light Yaw", .number(35)),
+        SceneInput("shadowSpan", "Shadow Span", .number(0)),
+        SceneInput("sunShafts", "Sun Shafts", .number(0)),
         SceneInput("lightSoftness", "Light Softness", .number(0.045)),
         SceneInput("lightPitch", "Light Pitch", .number(50)),
         SceneInput("lightIntensity", "Light Intensity", .number(3)),
@@ -309,7 +337,7 @@ public struct SceneUse: Codable, Hashable, Sendable {
         SceneInput("fogColor", "Fog Color", .color(ColorValue(white: 0.7))),
         SceneInput("exposure", "Exposure", .number(1)),
         SceneInput("rayTracing", "Ray Tracing", .bool(true)),
-        SceneInput("rayQuality", "Ray Quality", .text("Full"), options: ["Full", "Interactive"]),
+        SceneInput("rayQuality", "Ray Quality", .text("Full"), options: ["Full", "Interactive", "Reflections"]),
         // How much of what is brighter than white spills round it as a glow.
         SceneInput("bloom", "Bloom", .number(0)),
     ]

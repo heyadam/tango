@@ -95,18 +95,67 @@ import Testing
         #expect(storm.number("time") > calm.number("time"))
     }
 
-    @Test(.enabled(if: ScenePerformanceTests.measures), arguments: ["Afterlight", "Meridian", "Breakwater"])
+    @Test(arguments: ["Rainfall", "Wildwood"])
+    func environmentsAreEditableOffline(_ name: String) throws {
+        let package = try load(name)
+        var document = package.document
+        let view = try #require(document.screen.children.first)
+        let objects = try #require(view.scene?.objects)
+        let clock = name == "Rainfall" ? "Rain" : "Firs"
+        for object in objects {
+            for key in DocumentFragment.sceneFiles {
+                if let file = object.values[key]?.textValue { #expect(package.assets[file] != nil, "Missing \(file)") }
+            }
+        }
+        if let file = view.scene?.environmentFile { #expect(package.assets[file] != nil) }
+        let tool = try #require(document.graph.tools.first)
+        #expect(tool.controls.count == 4)
+        let runtime = Runtime(document: document)
+        runtime.tick(dt: 0)
+        let initial = try #require(runtime.resolved.find(view.id)?.scene)
+        func move() {
+            runtime.send(.touchDown(Point2(x: 400, y: 250)))
+            runtime.tick(dt: 1 / 60)
+            runtime.send(.touchUp(Point2(x: 400, y: 250)))
+            for _ in 0..<37 { runtime.tick(dt: 0.1) }
+        }
+        move()
+        let end = try #require(runtime.resolved.find(view.id)?.scene)
+        #expect(end.number("cameraDistance") < initial.number("cameraDistance") - 1)
+        #expect(try #require(end.object(clock)).number("time") > 3)
+        move()
+        #expect(runtime.resolved.find(view.id)?.scene?.number("cameraDistance") == initial.number("cameraDistance"))
+        for index in document.graph.nodes.indices where tool.controls.contains(document.graph.nodes[index].id) {
+            document.graph.nodes[index].inputs["value"] = .number(0)
+        }
+        let quiet = Runtime(document: document)
+        quiet.tick(dt: 0)
+        let controlled = try #require(quiet.resolved.find(view.id)?.scene)
+        if name == "Rainfall" {
+            #expect(controlled.object("Rain")?.number("count") == 0)
+            #expect(controlled.object("Blueneon")?.number("intensity") == 0)
+            #expect(controlled.object("Noodlesneon")?.number("intensity") == 0)
+        } else {
+            #expect(controlled.number("sunShafts") == 0)
+            #expect(controlled.object("Firs")?.number("sway") == 0)
+            #expect(controlled.object("Spruces")?.number("sway") == 0)
+        }
+    }
+
+    @Test(.enabled(if: ScenePerformanceTests.measures), arguments: ["Afterlight", "Meridian", "Breakwater", "Rainfall", "Wildwood"])
     func movingShot(_ name: String) throws {
         let package = try load(name)
         let ocean = name == "Breakwater"
-        let size = ocean ? CGSize(width: 640, height: 640) : CGSize(width: 720, height: 480)
-        for quality in ocean ? ["Off"] : ["Off", "Interactive", "Full"] {
+        let size = try #require(package.document.screen.children.first?.properties[.size]?.sizeValue)
+        let qualities = ocean || name == "Wildwood" ? ["Off"] :
+            (name == "Rainfall" ? ["Off", "Reflections", "Interactive"] : ["Off", "Interactive", "Full"])
+        for quality in qualities {
             var document = package.document
             document.screen.children[0].scene?.values["rayTracing"] = .bool(quality != "Off")
-            document.screen.children[0].scene?.values["rayQuality"] = .text(quality == "Interactive" ? quality : "Full")
+            document.screen.children[0].scene?.values["rayQuality"] = .text(quality == "Off" ? "Full" : quality)
             let renderer = LayerRenderer()
             renderer.contentsScale = 2
-            renderer.rootLayer.bounds = CGRect(origin: .zero, size: size)
+            renderer.rootLayer.bounds = CGRect(x: 0, y: 0, width: size.width, height: size.height)
             SceneAssetClient(assets: { package.assets }, fetches: false).attach(to: renderer)
             let runtime = Runtime(document: document)
             func frame() {
@@ -123,7 +172,7 @@ import Testing
             let start = CACurrentMediaTime()
             for _ in 0..<60 { frame() }
             let ms = (CACurrentMediaTime() - start) * 1000 / 60
-            print("\(name) rays=\(LayerRenderer.tracesRays ? quality : "Off"), \(ocean ? "1280×1280" : "1440×960"), \(ms) ms/frame")
+            print("\(name) rays=\(LayerRenderer.tracesRays ? quality : "Off"), \((size.width * 2).whole)×\((size.height * 2).whole), \(ms) ms/frame")
         }
     }
 }

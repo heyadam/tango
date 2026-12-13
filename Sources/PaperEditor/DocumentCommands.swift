@@ -1865,16 +1865,47 @@ extension DocumentStore {
     /// Adds a shape to a scene, or a model read from one of the document's assets.
     @discardableResult
     public func addSceneObject(_ shape: SceneObject.Shape, model: String? = nil, named name: String? = nil, to id: LayerID) -> String? {
-        guard let scene = document.layer(id)?.scene else { return nil }
         let base = name ?? (shape == .model ? (model.map { ($0 as NSString).deletingPathExtension } ?? "Model") : shape.displayName)
+        return insertSceneObject(SceneObject(name: base, shape: shape, model: model), in: id, action: "Add \(shape.displayName)")
+    }
+
+    /// Copies stored material and placement. A new ID keeps the original cables on their object.
+    @discardableResult
+    func duplicateSceneObject(_ source: String, in id: LayerID) -> String? {
+        guard var copy = document.layer(id)?.scene?.object(source) else { return nil }
+        copy.id = SceneObject.newID()
+        return insertSceneObject(copy, in: id, action: "Duplicate Object")
+    }
+
+    /// Seed an ordinary emitter from a plane. Bake its stored scale into the field extent
+    /// so the size of each copy is still in scene units.
+    @discardableResult
+    func scatterSceneObject(on source: String, in id: LayerID) -> String? {
+        guard let plane = document.layer(id)?.scene?.object(source), plane.shape == .plane else { return nil }
+        var values = plane.values.filter { ["x", "y", "z", "rotationX", "rotationY", "rotationZ", "heightMap"].contains($0.key) }
+        let size = SceneMath.size(of: plane)
+        values["spreadX"] = .number(Double(size.x))
+        values["spreadZ"] = .number(Double(size.z))
+        values["relief"] = .number((plane.number("relief") * Double(size.y)).clampedFinite(-1e4...1e4))
+        values["placement"] = .text("Surface")
+        values["particle"] = .text("Box")
+        values["size"] = .number(Double(min(size.x, size.z)) * 0.025)
+        let copies = SceneObject(name: "\(plane.name) Scatter", shape: .particles, values: values)
+        return insertSceneObject(copies, in: id, action: "Scatter on Plane")
+    }
+
+    private func insertSceneObject(_ source: SceneObject, in id: LayerID, action: String) -> String? {
+        guard let scene = document.layer(id)?.scene else { return nil }
+        let base = source.name
         var unique = base
         var index = 2
         while scene.objects.contains(where: { $0.name == unique }) {
             unique = "\(base) \(index)"
             index += 1
         }
-        let object = SceneObject(name: unique, shape: shape, model: model)
-        setScene(of: id, named: "Add \(shape.displayName)") { $0.objects.append(object) }
+        var object = source
+        object.name = unique
+        setScene(of: id, named: action) { $0.objects.append(object) }
         return object.id
     }
 

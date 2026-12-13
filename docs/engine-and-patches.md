@@ -325,6 +325,8 @@ In a running prototype, connect a Tap or Button pulse to the Photo Library patch
 
 ## Copying patches
 
+- A copied scene carries the stored local HDRI, models, color, normal, ARM and emission maps, height maps and scatter masks. `DocumentFragment.sceneFiles` lists object file inputs for collection and renaming when the receiving document already uses a name.
+
 - Copying a shader view carries its stored texture assets and remaps their names on paste.
 - Copying a Play Sound patch carries the audio file referenced by its Sound input, including inside copied components. Pasting resolves file name collisions and updates the copied references.
 

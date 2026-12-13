@@ -30,6 +30,8 @@ struct SceneUniforms {
     // in radians, z: how brightly the surroundings light, w: fog start.
     float4 environment;
     float4 fog;
+    float4x4 sunlight;
+    float4 shadow;
 };
 
 // Apply extinction in linear light, preserving coverage for compositing over other views.

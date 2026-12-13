@@ -1,6 +1,6 @@
 // Displaced water and crest spray share the same spectrum. All lengths are in
 // scene units, with gravity measured in meters per second squared.
-#include "SceneLighting.h"
+#include "SceneLights.h"
 
 struct Ocean {
     float4x4 model;
@@ -69,8 +69,11 @@ vertex OceanVertex ocean_vertex(uint id [[vertex_id]], uint row [[instance_id]],
 
 fragment float4 ocean_fragment(OceanVertex in [[stage_in]], constant SceneUniforms &scene [[buffer(1)]],
                                constant Ocean &sea [[buffer(2)]], texture2d<float> detail [[texture(2)]],
+                               constant LocalLight *lights [[buffer(6)]], depth2d<float> shadows [[texture(8)]],
                                sampler pick [[sampler(0)]], SCENE_ENVIRONMENT) {
     float3 view = scene_unit(scene.camera.xyz - in.world, float3(0,1,0));
+    float shade = scene.shadow.x > 0.0 ? sunlight_at(scene, shadows, in.world) : 1.0;
+    float3 sunColor = scene.lightColor.rgb * shade;
     float3 sun = scene.lightDirection.xyz;
     float2 down = sea.wind.xy;
     float2 p = float2(dot(in.rest, float2(down.y, -down.x)), dot(in.rest, down)) / sea.size.z;
@@ -99,19 +102,19 @@ fragment float4 ocean_fragment(OceanVertex in [[stage_in]], constant SceneUnifor
     float high = saturate(0.4 + (in.crest.z + (mid.z - 0.5) * 0.32) * strength);
     float back = pow(saturate(dot(-view, sun)), 4.0);
     float3 body = sea.surface.rgb * (ambient * (0.19 + high * 0.75)
-                + scene.lightColor.rgb * (0.045 + saturate(dot(n, sun)) * 0.075));
+                + sunColor * (0.045 + saturate(dot(n, sun)) * 0.075));
     // Backlit thin crests transmit more light than the deep troughs.
-    body += sea.surface.rgb * scene.lightColor.rgb * (back * pow(high, 4.0) * 2.65 * strength);
+    body += sea.surface.rgb * sunColor * (back * pow(high, 4.0) * 2.65 * strength);
     // Long waves screen the sky in troughs. Near the sun, haze fills
     // the horizon and catches even very small facets of the moving surface.
     float horizon = pow(saturate(dot(sun, reflected)), 12.0);
-    sky += scene.lightColor.rgb * horizon * 0.84;
+    sky += sunColor * horizon * 0.84;
     float3 light = mix(body, sky, fresnel * (0.24 + 0.76 * high));
     float3 halfway = scene_unit(sun + view, n);
     float nh = saturate(dot(n, halfway));
     float a = 0.012 + 0.15 * roughness * roughness + min(footprint, 0.02);
     float spread = 1.0 - nh * nh * (1.0 - a * a);
-    light += scene.lightColor.rgb * (a * a / max(spread * spread, 1e-8)) * (0.006 + fresnel * 0.06);
+    light += sunColor * (a * a / max(spread * spread, 1e-8)) * (0.006 + fresnel * 0.06);
 
     // White water forms only where the horizontal area collapses. A second,
     // more porous layer follows the passing crest in material coordinates.
@@ -124,10 +127,13 @@ fragment float4 ocean_fragment(OceanVertex in [[stage_in]], constant SceneUnifor
     float broken = smoothstep(0.69, 0.9, in.crest.x + air + pores + (foam - 1.0) * 0.24);
     float trail = smoothstep(0.62, 0.92, in.crest.y * 0.57 + air + pores) * 0.55;
     float cover = saturate((broken + trail) * foam * strength) * (0.57 + 0.43 * smoothstep(0.32, 0.65, bubbles.b + pores));
-    float3 froth = (ambient * float3(0.26,0.46,0.59) + scene.lightColor.rgb * (0.046 + saturate(dot(n, sun)) * 0.31 + back * 0.062))
+    float3 froth = (ambient * float3(0.26,0.46,0.59) + sunColor * (0.046 + saturate(dot(n, sun)) * 0.31 + back * 0.062))
                  * (0.13 + 0.72 * bubbles.b + pores + 0.45 * fine.x + 0.49 * glint.g);
     light = mix(light, froth, cover);
-    return float4(scene_fog(scene, light, 1.0, dist) * scene.settings.x, 1.0);
+    light += local_lighting(scene, lights, in.world, n, view, mix(sea.surface.rgb, float3(0.8), cover), float3(0.0204), roughness);
+    light = scene_fog(scene, light, 1.0, dist) + light_haze(scene, lights, -view, dist);
+    light += sun_beams(scene, shadows, -view, dist, in.position.xy);
+    return float4(light * scene.settings.x, 1.0);
 }
 
 struct Drop {

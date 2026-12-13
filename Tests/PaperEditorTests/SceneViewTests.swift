@@ -96,6 +96,24 @@ import simd
         #expect(try changes(picture(0, height: 0), picture(1, height: 0)) < 32)
     }
 
+    @Test func spotLightCanBeAimedAndRanged() throws {
+        let wall = SceneObject(name: "Wall", shape: .box, values: ["scaleX": .number(4), "scaleY": .number(4)])
+        func red(_ yaw: Double, range: Double = 5) throws -> Int {
+            let lamp = SceneObject(name: "Key", shape: .light, values: [
+                "color": .color(Self.red), "z": .number(2), "range": .number(range),
+                "aimYaw": .number(yaw), "aimPitch": .number(0), "beamAngle": .number(45),
+            ])
+            let doc = Self.document([wall, lamp], values: [
+                "rayTracing": .bool(false), "lightIntensity": .number(0), "environmentIntensity": .number(0),
+            ])
+            let pixel = try Self.color(ViewerSnapshot.bitmap(of: doc), at: SIMD3(0, 0, 0.5), in: doc)
+            return try #require(pixel.first)
+        }
+        #expect(try red(180) > 90)
+        #expect(try red(0) < 10)
+        #expect(try red(180, range: 1) < 10)
+    }
+
     @Test func waterHidesSubmergedGeometry() throws {
         let water = SceneObject(name: "Water", shape: .ocean, values: [
             "scaleX": .number(8), "scaleZ": .number(8), "waveHeight": .number(0),
@@ -189,7 +207,7 @@ import simd
 
     @Test func everyShapeAndSurroundingIsDrawn() throws {
         try #require(ShaderCompiler.shared != nil)
-        for shape in SceneObject.Shape.builtIn {
+        for shape in SceneObject.Shape.builtIn where shape != .light {
             let object = SceneObject(id: "a", shape: shape, values: ["rotationX": .number(25), "rotationY": .number(30), "color": .color(Self.red)])
             let document = Self.document([object], values: ["cameraPitch": .number(20)])
             let picture = ViewerSnapshot.bitmap(of: document)
