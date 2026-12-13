@@ -134,6 +134,40 @@ import Testing
         #expect(runtime.resolved.find(layer)?.scene?.object("Ball")?.number("x") == 0.55)
     }
 
+    @Test(arguments: ["Shard", "Rig"])
+    func dragCanStartWhenThePressedModelFinishesLoading(_ target: String) throws {
+        let store = make([SceneObject(id: "Shard", shape: .model, model: "shard.obj", parentID: "Rig"),
+                          SceneObject(id: "Rig", shape: .group)])
+        let layer = store.document.screen.children[0].id
+        let drag = try #require(store.addScenePatch("drag3D", targeting: target, in: layer))
+        let runtime = Runtime(document: store.document)
+        let box = try #require(SceneMesh.shape(.box))
+        let loaded = SceneSpace.Model(parts: [(box, SceneMath.scale(1))])
+        func output(_ id: String) -> Value? { runtime.outputValue(.init(node: drag, port: id)) }
+        func send(_ event: InputEvent) { runtime.send(event); runtime.tick(dt: 1/60) }
+        runtime.sceneModels["shard.obj"] = .empty
+        runtime.tick(dt: 0)
+        send(.touchDown(.init(x: 70, y: 90)))
+        send(.touchMoved(.init(x: 111, y: 90)))
+        #expect(output("down") == .bool(false))
+        runtime.advance(seconds: 0.2)
+        #expect(output("down") == .bool(false))
+        runtime.sceneModels["shard.obj"] = loaded
+        #expect(runtime.needsAnotherFrame)
+        runtime.tick(dt: 1/60)
+        #expect(output("down") == .bool(true))
+        #expect((output("x")?.numberValue ?? 0) > 0.5)
+        send(.touchUp(.init(x: 111, y: 90)))
+        #expect(output("released") == .pulse(true))
+        runtime.sceneModels["shard.obj"] = .empty
+        send(.touchDown(.init(x: 70, y: 90)))
+        send(.touchUp(.init(x: 70, y: 90)))
+        runtime.sceneModels["shard.obj"] = loaded
+        runtime.tick(dt: 1/60)
+        #expect(output("down") == .bool(false))
+        #expect(output("released") == .pulse(false))
+    }
+
     @Test func draggingFollowsThePointerBeyondTheHitAndReleasesOnce() throws {
         let store = make()
         let layer = store.document.screen.children[0].id

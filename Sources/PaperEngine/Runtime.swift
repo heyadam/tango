@@ -2253,6 +2253,7 @@ public final class Runtime {
         var point: SIMD3<Double>
         var drag: SceneDrag?
         var tracking = false
+        var pendingModels: Set<String> = []
     }
 
     private func evaluateSceneDrag(_ index: Int, _ layer: LayerID, _ inputs: [[Value]]) {
@@ -2283,15 +2284,28 @@ public final class Runtime {
             }
             state.stored = stored
             let reading = arena.reading(owner: index, hit: key)
-            if let reading, !state.tracking {
-                // Hit test once, at the start. The pointer may leave the object.
+            // The arena keeps ticking while pressed. Retry a miss only when geometry
+            // for this target arrives, always at the original press point.
+            let arrived = state.pendingModels.contains { name in
+                guard let model = sceneModels[name] else { return false }
+                return model !== SceneSpace.Model.empty
+            }
+            if let reading, !state.tracking || (reading.isActive && arrived) {
+                state.pendingModels.removeAll()
                 let start = reading.position - reading.translation
                 let p = CGPoint(x: start.x, y: start.y).applying(view.local)
+                let children = item.shape == .group ? scene.descendants(of: item.id) : []
                 if let hit = SceneSpace(scene.applyingMaterials()).pick(Point2(x: p.x, y: p.y), size: view.layer.size, models: sceneModels),
-                   hit.id == item.id || scene.descendants(of: item.id).contains(hit.id) {
+                   hit.id == item.id || children.contains(hit.id) {
                     let axis = inputs[1].isEmpty ? "Free" : inputs[1][i % inputs[1].count].textValue
                     state.drag = SceneDrag(scene: scene, object: item, mode: .move, size: view.layer.size,
                                            axis: ["X", "Y", "Z"].firstIndex(of: axis))
+                } else if item.shape == .model || item.shape == .group {
+                    for part in scene.objects where part.shape == .model && (part.id == item.id || children.contains(part.id)) {
+                        if let file = part.modelName, sceneModels[file] === SceneSpace.Model.empty {
+                            state.pendingModels.insert(file)
+                        }
+                    }
                 }
             }
             if let reading, let drag = state.drag {
@@ -2304,7 +2318,10 @@ public final class Runtime {
             state.tracking = reading?.isActive == true
             let active = state.drag != nil && state.tracking
             let released = state.drag != nil && !state.tracking && reading != nil
-            if !state.tracking { state.drag = nil }
+            if !state.tracking {
+                state.drag = nil
+                state.pendingModels.removeAll()
+            }
             rows[i] = SpatialPatches.values(state.point) + [.bool(active), .pulse(released)]
             grab = state
         }
