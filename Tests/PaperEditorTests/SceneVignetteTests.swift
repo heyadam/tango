@@ -15,6 +15,46 @@ import Testing
         return try DocumentPackage(fileWrapper: FileWrapper(url: root.appending(path: "Examples/\(name).tango")))
     }
 
+    @Test func materialStudyOpensAndClosesUnderMovingLight() throws {
+        let package = try load("MaterialStudy")
+        let doc = package.document
+        #expect(try PaperModel.Document.decode(from: doc.encoded()) == doc)
+        let store = DocumentStore(package: package)
+        for level in store.patchLevels { #expect(store.patchLayoutMetrics(inLevel: level).overlaps == 0) }
+        for link in doc.graph.connections {
+            #expect(PatchRegistry.standard.canConnect(from: link.from, to: link.to, in: doc.graph))
+        }
+        let runtime = Runtime(document: doc)
+        let stage = try #require(doc.screen.children.first)
+        func scene() throws -> SceneUse { try #require(runtime.resolved.find(stage.id)?.scene) }
+        func tap() {
+            let point = Point2(x: 450, y: 300)
+            runtime.send(.touchDown(point))
+            runtime.tick(dt: 1 / 60)
+            runtime.send(.touchUp(point))
+            runtime.settle(within: 4)
+        }
+        runtime.tick(dt: 0)
+        let first = try scene()
+        let rock = try #require(first.object("Basalt"))
+        #expect(package.assets[rock.value("heightMap").textValue] != nil)
+        #expect(package.assets[rock.value("texture").textValue] != nil)
+        #expect(first.object("Metal")?.finish == .aluminum)
+        #expect(first.object("Weave")?.finish == .carbon)
+        #expect(first.object("Frost")?.finish == .glass)
+        tap()
+        let open = try scene()
+        #expect(open.number("lightYaw") > 100)
+        for id in ["Metal", "Weave", "Core", "Resin"] {
+            let item = try #require(open.object(id))
+            let closed = try #require(first.object(id))
+            #expect(item.number("y") > closed.number("y"))
+        }
+        tap()
+        #expect(try scene() == first)
+        #expect(!runtime.needsAnotherFrame)
+    }
+
     @Test(arguments: ["Midnight", "Alpine"])
     func weatherStudiesMoveAndReverse(_ name: String) throws {
         let package = try load(name)
@@ -383,7 +423,7 @@ extension SceneVignetteTests {
     /// Use the live preview quality, but finish each frame so a GPU backlog cannot
     /// hide its cost. Warm up asset loading and pipeline compilation before timing.
     @Test(.enabled(if: ScenePerformanceTests.measures), arguments: [
-        "Alpine", "Midnight", "Cloudline", "ProductStudio", "InteractiveGlobe", "MechanicalKeyboard",
+        "MaterialStudy", "Alpine", "Midnight", "Cloudline", "ProductStudio", "InteractiveGlobe", "MechanicalKeyboard",
         "MarblePlayground", "MountainDrive", "ExplodedView",
     ])
     func spatialPreviewCost(_ name: String) throws {
