@@ -15,6 +15,102 @@ import Testing
         return try DocumentPackage(fileWrapper: FileWrapper(url: root.appending(path: "Examples/\(name).tango")))
     }
 
+    @Test func cloudlineBurnsOffTheMorningInversionAndReplays() throws {
+        let doc = try load("Cloudline").document
+        let runtime = Runtime(document: doc)
+        let stage = try #require(doc.screen.children.first { $0.scene != nil })
+        let readout = try #require(doc.screen.children.first { $0.name == "Valley forecast" })
+        let condition = try #require(readout.children.first { $0.name == "Condition" })
+        let temperature = try #require(readout.children.first { $0.name == "Temperature" })
+        let now = try #require(doc.screen.children.first { $0.name == "Now" })
+        func scene() throws -> SceneUse { try #require(runtime.resolved.find(stage.id)?.scene) }
+        func density(_ id: String) throws -> Double { try #require(scene().object(id)).number("density") }
+        runtime.tick(dt: 0)
+        let dawn = try scene()
+        let upper = try density("Cloud2")
+        let lower = try density("Cloud5")
+        // Use coarse steps to sample a compressed morning without rendering every frame.
+        runtime.advance(seconds: 10, step: 0.2)
+        #expect(runtime.resolved.find(condition.id)?.value(.text) == .text("Clearing"))
+        #expect(try density("Cloud2") / upper < density("Cloud5") / lower)
+        runtime.advance(seconds: 9, step: 0.2)
+        #expect(runtime.resolved.find(temperature.id)?.value(.text) == .text("11°"))
+        #expect(runtime.resolved.find(condition.id)?.value(.text) == .text("Mostly sunny"))
+        #expect(try scene().number("lightPitch") > dawn.number("lightPitch") + 15)
+        #expect(try scene().number("fogDensity") < dawn.number("fogDensity") / 2)
+        #expect(try density("Cloud5") < lower * 0.2)
+        let tab = try #require(runtime.resolved.find(now.id))
+        let point = Point2(x: tab.position.x + tab.size.width / 2, y: tab.position.y + tab.size.height / 2)
+        runtime.send(.touchDown(point))
+        runtime.tick(dt: 1 / 60)
+        runtime.send(.touchUp(point))
+        runtime.advance(seconds: 1.5, step: 1 / 15)
+        #expect(try density("Cloud2") > upper * 0.9)
+        #expect(runtime.resolved.find(temperature.id)?.value(.text) == .text("8°"))
+    }
+
+    @Test func cloudlineChangesTheValleyWithTheForecast() throws {
+        let package = try load("Cloudline")
+        let doc = package.document
+        #expect(try PaperModel.Document.decode(from: doc.encoded()) == doc)
+        let store = DocumentStore(package: package)
+        for level in store.patchLevels { #expect(store.patchLayoutMetrics(inLevel: level).overlaps == 0) }
+        for cable in doc.graph.connections {
+            #expect(PatchRegistry.standard.canConnect(from: cable.from, to: cable.to, in: doc.graph))
+        }
+        let runtime = Runtime(document: doc)
+        let stage = try #require(doc.screen.children.first { $0.scene != nil })
+        let readout = try #require(doc.screen.children.first { $0.name == "Valley forecast" })
+        let temperature = try #require(readout.children.first { $0.name == "Temperature" })
+        func scene() throws -> SceneUse { try #require(runtime.resolved.find(stage.id)?.scene) }
+        runtime.tick(dt: 0)
+        let dawn = try scene()
+        #expect(dawn.objects.filter { $0.shape == .cloud }.count == 8)
+        let sky = try #require(doc.screen.children.first { $0.name == "Sky" }?.shader)
+        for input in ["massif", "inversion"] {
+            let texture = try #require(sky.inputs[input]?.textValue)
+            #expect(package.assets[texture] != nil)
+        }
+        // With no input, the clouds travel as well as changing shape.
+        runtime.advance(seconds: 1, step: 1 / 30)
+        let moving = try scene()
+        for id in ["Cloud2", "Cloud3", "Cloud5", "Cloud6"] {
+            let start = try #require(dawn.object(id))
+            let end = try #require(moving.object(id))
+            #expect(end.number("x") < start.number("x") - 0.1)
+            #expect(end.number("y") != start.number("y"))
+            #expect(end.number("drift") > start.number("drift"))
+        }
+        let forecast = try #require(doc.graph.nodes.first { $0.name == "Alpine forecast" })
+        func windOffset() -> Double {
+            runtime.outputValue(.init(node: forecast.id, port: "windOffset"))?.numberValue ?? 0
+        }
+        let morningTravel = windOffset()
+        #expect(morningTravel > 0)
+        let hours = ["Now", "9 AM", "Noon", "4 PM", "8 PM"]
+        for index in [1, 2, 3, 4, 0] {
+            let hour = try #require(doc.screen.children.first { $0.name == hours[index] })
+            let tab = try #require(runtime.resolved.find(hour.id))
+            let point = Point2(x: tab.position.x + tab.size.width / 2, y: tab.position.y + tab.size.height / 2)
+            runtime.send(.touchDown(point))
+            runtime.tick(dt: 1 / 60)
+            runtime.send(.touchUp(point))
+            runtime.advance(seconds: 1.5, step: 1 / 15)
+            let current = try scene()
+            let expected = ["8°", "12°", "16°", "11°", "6°"][index]
+            #expect(runtime.resolved.find(temperature.id)?.value(.text) == .text(expected))
+            #expect(current.object("Showers")?.value("visible") == .bool(index == 3))
+            if index == 3 {
+                let bank = try #require(current.object("Cloud2"))
+                #expect(bank.number("coverage") > 0.7)
+                let before = windOffset()
+                runtime.advance(seconds: 1, step: 1 / 30)
+                #expect(windOffset() - before > morningTravel * 1.5)
+            }
+            if index == 4 { #expect(current.number("lightIntensity") < dawn.number("lightIntensity") / 4) }
+        }
+    }
+
     @Test(arguments: ["Afterlight", "Meridian"])
     func tapChangesShotAndReturns(_ name: String) throws {
         let package = try load(name)
@@ -233,6 +329,10 @@ extension SceneVignetteTests {
         runtime.tick(dt: 0)
         func scene() throws -> SceneUse { try #require(runtime.resolved.find(stage.id)?.scene) }
         let initial = try scene()
+        for object in initial.objects where object.shape == .model {
+            let file = try #require(object.modelName)
+            #expect(package.assets[file] != nil, "Missing \(file) in \(name)")
+        }
         let size = stage.value(.size).sizeValue
         func center(_ id: String) throws -> Point2 {
             let p = try #require(SceneSpace(initial)[id]?.world[3])

@@ -318,7 +318,7 @@ The original eight standalone vignettes (spec 8 and 6.4) in `Examples/` exercise
 - [Sanctum](../Examples/Sanctum.tango) raises and rotates a nested mechanism when you tap its glowing center. A cutout dial lets touches pass through. Fire controls a shared emissive material.
 - `SCENE_PERF=1 swift test --filter SceneVignetteTests` measures Afterlight and Meridian at 1440×960 with rays off, moving Automatic (1080×720), Interactive and Full, Breakwater at 1280×1280 with rays off, and the two landscapes at 1600×1000 (Wildwood raster, Rainfall raster, Reflections and Interactive). The ordinary tests exercise the tap, movement and return.
 
-Six more offline studies (spec 6.4–6.5, 7.2, 7.11 and 8) have commented graphs. Open a package directly and select Stage to inspect its objects.
+Six more offline studies (spec 6.4–6.5, 7.2, 7.11 and 8) have commented graphs. Open a package directly and select Stage to inspect its objects. Each package keeps its Blender meshes in `assets/` as OBJ files. The scene sets their materials and reuses meshes for repeated parts such as keycaps, bumpers and trees.
 
 | Document | Try it | Follow in the graph |
 | --- | --- | --- |
@@ -328,6 +328,10 @@ Six more offline studies (spec 6.4–6.5, 7.2, 7.11 and 8) have commented graphs
 | [Marble Playground](../Examples/MarblePlayground.tango) | Tilt to steer or tap to drop again | Eight colliders feed a spherical body. Impacts trigger haptics |
 | [Mountain Drive](../Examples/MountainDrive.tango) | Tap to drive, then tap to rewind | Path 3D moves the van. Camera Follow eases the shot |
 | [Exploded View](../Examples/ExplodedView.tango) | Tap to open the speaker | One easing curve separates the parts and a projected label follows the driver |
+
+[Cloudline](../Examples/Cloudline.tango) is a standalone alpine weather study (spec 6.4–6.5, 7.2 and 8). Leave **Now** selected for about 18 seconds to see the morning inversion burn off. The sun climbs, the temperature rises and humidity falls as the glacier emerges. Tap **Now** to replay or choose another hour for showers or moonlight. Alpine forecast uses sample data and integrates wind speed so switching hours preserves cloud motion.
+
+The Sky shader draws cirrus above the fixed Massif texture and samples Inversion at six depths, with nearer billows traveling faster. Both textures are generated interpretations of Chamonix. The `clearing` input opens gaps according to local moisture and exposure to sunlight. Eight 3D cloud volumes thin at different rates, leaving mist on the valley floor after the higher wisps disappear. Four travel across the valley and wrap offscreen, while the others roll along its edges.
 
 The bundled gallery includes the following scenes (spec 7.11 and 8).
 

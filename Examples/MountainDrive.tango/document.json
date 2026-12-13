@@ -164,12 +164,12 @@
           {
             "id" : "Peak0",
             "name" : "Peak0",
-            "shape" : "cone"
+            "shape" : "model"
           },
           {
             "id" : "Pine0",
             "name" : "Pine0",
-            "shape" : "cone"
+            "shape" : "model"
           },
           {
             "id" : "Stripe0",
@@ -179,12 +179,12 @@
           {
             "id" : "Peak1",
             "name" : "Peak1",
-            "shape" : "cone"
+            "shape" : "model"
           },
           {
             "id" : "Pine1",
             "name" : "Pine1",
-            "shape" : "cone"
+            "shape" : "model"
           },
           {
             "id" : "Stripe1",
@@ -194,12 +194,12 @@
           {
             "id" : "Peak2",
             "name" : "Peak2",
-            "shape" : "cone"
+            "shape" : "model"
           },
           {
             "id" : "Pine2",
             "name" : "Pine2",
-            "shape" : "cone"
+            "shape" : "model"
           },
           {
             "id" : "Stripe2",
@@ -209,12 +209,12 @@
           {
             "id" : "Peak3",
             "name" : "Peak3",
-            "shape" : "cone"
+            "shape" : "model"
           },
           {
             "id" : "Pine3",
             "name" : "Pine3",
-            "shape" : "cone"
+            "shape" : "model"
           },
           {
             "id" : "Stripe3",
@@ -224,12 +224,12 @@
           {
             "id" : "Peak4",
             "name" : "Peak4",
-            "shape" : "cone"
+            "shape" : "model"
           },
           {
             "id" : "Pine4",
             "name" : "Pine4",
-            "shape" : "cone"
+            "shape" : "model"
           },
           {
             "id" : "Stripe4",
@@ -239,12 +239,12 @@
           {
             "id" : "Peak5",
             "name" : "Peak5",
-            "shape" : "cone"
+            "shape" : "model"
           },
           {
             "id" : "Pine5",
             "name" : "Pine5",
-            "shape" : "cone"
+            "shape" : "model"
           },
           {
             "id" : "Stripe5",
@@ -254,12 +254,12 @@
           {
             "id" : "Peak6",
             "name" : "Peak6",
-            "shape" : "cone"
+            "shape" : "model"
           },
           {
             "id" : "Pine6",
             "name" : "Pine6",
-            "shape" : "cone"
+            "shape" : "model"
           },
           {
             "id" : "Stripe6",
@@ -269,12 +269,12 @@
           {
             "id" : "Peak7",
             "name" : "Peak7",
-            "shape" : "cone"
+            "shape" : "model"
           },
           {
             "id" : "Pine7",
             "name" : "Pine7",
-            "shape" : "cone"
+            "shape" : "model"
           },
           {
             "id" : "Stripe7",
@@ -284,12 +284,12 @@
           {
             "id" : "Peak8",
             "name" : "Peak8",
-            "shape" : "cone"
+            "shape" : "model"
           },
           {
             "id" : "Pine8",
             "name" : "Pine8",
-            "shape" : "cone"
+            "shape" : "model"
           },
           {
             "id" : "Stripe8",
@@ -299,12 +299,12 @@
           {
             "id" : "Peak9",
             "name" : "Peak9",
-            "shape" : "cone"
+            "shape" : "model"
           },
           {
             "id" : "Pine9",
             "name" : "Pine9",
-            "shape" : "cone"
+            "shape" : "model"
           },
           {
             "id" : "Stripe9",
@@ -314,12 +314,12 @@
           {
             "id" : "Peak10",
             "name" : "Peak10",
-            "shape" : "cone"
+            "shape" : "model"
           },
           {
             "id" : "Pine10",
             "name" : "Pine10",
-            "shape" : "cone"
+            "shape" : "model"
           },
           {
             "id" : "Stripe10",
@@ -329,12 +329,12 @@
           {
             "id" : "Peak11",
             "name" : "Peak11",
-            "shape" : "cone"
+            "shape" : "model"
           },
           {
             "id" : "Pine11",
             "name" : "Pine11",
-            "shape" : "cone"
+            "shape" : "model"
           },
           {
             "id" : "Stripe11",
@@ -344,12 +344,12 @@
           {
             "id" : "Peak12",
             "name" : "Peak12",
-            "shape" : "cone"
+            "shape" : "model"
           },
           {
             "id" : "Pine12",
             "name" : "Pine12",
-            "shape" : "cone"
+            "shape" : "model"
           },
           {
             "id" : "Stripe12",
@@ -359,12 +359,12 @@
           {
             "id" : "Peak13",
             "name" : "Peak13",
-            "shape" : "cone"
+            "shape" : "model"
           },
           {
             "id" : "Pine13",
             "name" : "Pine13",
-            "shape" : "cone"
+            "shape" : "model"
           },
           {
             "id" : "Stripe13",
@@ -374,12 +374,12 @@
           {
             "id" : "Peak14",
             "name" : "Peak14",
-            "shape" : "cone"
+            "shape" : "model"
           },
           {
             "id" : "Pine14",
             "name" : "Pine14",
-            "shape" : "cone"
+            "shape" : "model"
           },
           {
             "id" : "Stripe14",
@@ -389,12 +389,12 @@
           {
             "id" : "Peak15",
             "name" : "Peak15",
-            "shape" : "cone"
+            "shape" : "model"
           },
           {
             "id" : "Pine15",
             "name" : "Pine15",
-            "shape" : "cone"
+            "shape" : "model"
           },
           {
             "id" : "Stripe15",
@@ -404,12 +404,12 @@
           {
             "id" : "Peak16",
             "name" : "Peak16",
-            "shape" : "cone"
+            "shape" : "model"
           },
           {
             "id" : "Pine16",
             "name" : "Pine16",
-            "shape" : "cone"
+            "shape" : "model"
           },
           {
             "id" : "Stripe16",
@@ -419,12 +419,12 @@
           {
             "id" : "Peak17",
             "name" : "Peak17",
-            "shape" : "cone"
+            "shape" : "model"
           },
           {
             "id" : "Pine17",
             "name" : "Pine17",
-            "shape" : "cone"
+            "shape" : "model"
           },
           {
             "id" : "Stripe17",
@@ -434,12 +434,12 @@
           {
             "id" : "Peak18",
             "name" : "Peak18",
-            "shape" : "cone"
+            "shape" : "model"
           },
           {
             "id" : "Pine18",
             "name" : "Pine18",
-            "shape" : "cone"
+            "shape" : "model"
           },
           {
             "id" : "Stripe18",
@@ -449,12 +449,12 @@
           {
             "id" : "Peak19",
             "name" : "Peak19",
-            "shape" : "cone"
+            "shape" : "model"
           },
           {
             "id" : "Pine19",
             "name" : "Pine19",
-            "shape" : "cone"
+            "shape" : "model"
           },
           {
             "id" : "Stripe19",
@@ -464,12 +464,12 @@
           {
             "id" : "Peak20",
             "name" : "Peak20",
-            "shape" : "cone"
+            "shape" : "model"
           },
           {
             "id" : "Pine20",
             "name" : "Pine20",
-            "shape" : "cone"
+            "shape" : "model"
           },
           {
             "id" : "Stripe20",
@@ -479,12 +479,12 @@
           {
             "id" : "Peak21",
             "name" : "Peak21",
-            "shape" : "cone"
+            "shape" : "model"
           },
           {
             "id" : "Pine21",
             "name" : "Pine21",
-            "shape" : "cone"
+            "shape" : "model"
           },
           {
             "id" : "Stripe21",
@@ -494,12 +494,12 @@
           {
             "id" : "Peak22",
             "name" : "Peak22",
-            "shape" : "cone"
+            "shape" : "model"
           },
           {
             "id" : "Pine22",
             "name" : "Pine22",
-            "shape" : "cone"
+            "shape" : "model"
           },
           {
             "id" : "Stripe22",
@@ -509,12 +509,12 @@
           {
             "id" : "Peak23",
             "name" : "Peak23",
-            "shape" : "cone"
+            "shape" : "model"
           },
           {
             "id" : "Pine23",
             "name" : "Pine23",
-            "shape" : "cone"
+            "shape" : "model"
           },
           {
             "id" : "Stripe23",
@@ -524,12 +524,12 @@
           {
             "id" : "Peak24",
             "name" : "Peak24",
-            "shape" : "cone"
+            "shape" : "model"
           },
           {
             "id" : "Pine24",
             "name" : "Pine24",
-            "shape" : "cone"
+            "shape" : "model"
           },
           {
             "id" : "Stripe24",
@@ -539,12 +539,12 @@
           {
             "id" : "Peak25",
             "name" : "Peak25",
-            "shape" : "cone"
+            "shape" : "model"
           },
           {
             "id" : "Pine25",
             "name" : "Pine25",
-            "shape" : "cone"
+            "shape" : "model"
           },
           {
             "id" : "Stripe25",
@@ -554,12 +554,12 @@
           {
             "id" : "Peak26",
             "name" : "Peak26",
-            "shape" : "cone"
+            "shape" : "model"
           },
           {
             "id" : "Pine26",
             "name" : "Pine26",
-            "shape" : "cone"
+            "shape" : "model"
           },
           {
             "id" : "Stripe26",
@@ -569,12 +569,12 @@
           {
             "id" : "Peak27",
             "name" : "Peak27",
-            "shape" : "cone"
+            "shape" : "model"
           },
           {
             "id" : "Pine27",
             "name" : "Pine27",
-            "shape" : "cone"
+            "shape" : "model"
           },
           {
             "id" : "Stripe27",
@@ -584,12 +584,12 @@
           {
             "id" : "Peak28",
             "name" : "Peak28",
-            "shape" : "cone"
+            "shape" : "model"
           },
           {
             "id" : "Pine28",
             "name" : "Pine28",
-            "shape" : "cone"
+            "shape" : "model"
           },
           {
             "id" : "Stripe28",
@@ -599,12 +599,12 @@
           {
             "id" : "Peak29",
             "name" : "Peak29",
-            "shape" : "cone"
+            "shape" : "model"
           },
           {
             "id" : "Pine29",
             "name" : "Pine29",
-            "shape" : "cone"
+            "shape" : "model"
           },
           {
             "id" : "Stripe29",
@@ -614,12 +614,12 @@
           {
             "id" : "Peak30",
             "name" : "Peak30",
-            "shape" : "cone"
+            "shape" : "model"
           },
           {
             "id" : "Pine30",
             "name" : "Pine30",
-            "shape" : "cone"
+            "shape" : "model"
           },
           {
             "id" : "Stripe30",
@@ -629,12 +629,12 @@
           {
             "id" : "Peak31",
             "name" : "Peak31",
-            "shape" : "cone"
+            "shape" : "model"
           },
           {
             "id" : "Pine31",
             "name" : "Pine31",
-            "shape" : "cone"
+            "shape" : "model"
           },
           {
             "id" : "Stripe31",
@@ -644,12 +644,12 @@
           {
             "id" : "Peak32",
             "name" : "Peak32",
-            "shape" : "cone"
+            "shape" : "model"
           },
           {
             "id" : "Pine32",
             "name" : "Pine32",
-            "shape" : "cone"
+            "shape" : "model"
           },
           {
             "id" : "Stripe32",
@@ -659,12 +659,12 @@
           {
             "id" : "Peak33",
             "name" : "Peak33",
-            "shape" : "cone"
+            "shape" : "model"
           },
           {
             "id" : "Pine33",
             "name" : "Pine33",
-            "shape" : "cone"
+            "shape" : "model"
           },
           {
             "id" : "Stripe33",
@@ -674,12 +674,12 @@
           {
             "id" : "Peak34",
             "name" : "Peak34",
-            "shape" : "cone"
+            "shape" : "model"
           },
           {
             "id" : "Pine34",
             "name" : "Pine34",
-            "shape" : "cone"
+            "shape" : "model"
           },
           {
             "id" : "Stripe34",
@@ -689,12 +689,12 @@
           {
             "id" : "Peak35",
             "name" : "Peak35",
-            "shape" : "cone"
+            "shape" : "model"
           },
           {
             "id" : "Pine35",
             "name" : "Pine35",
-            "shape" : "cone"
+            "shape" : "model"
           },
           {
             "id" : "Stripe35",
@@ -704,12 +704,12 @@
           {
             "id" : "Peak36",
             "name" : "Peak36",
-            "shape" : "cone"
+            "shape" : "model"
           },
           {
             "id" : "Pine36",
             "name" : "Pine36",
-            "shape" : "cone"
+            "shape" : "model"
           },
           {
             "id" : "Stripe36",
@@ -719,12 +719,12 @@
           {
             "id" : "Peak37",
             "name" : "Peak37",
-            "shape" : "cone"
+            "shape" : "model"
           },
           {
             "id" : "Pine37",
             "name" : "Pine37",
-            "shape" : "cone"
+            "shape" : "model"
           },
           {
             "id" : "Stripe37",
@@ -734,12 +734,12 @@
           {
             "id" : "Peak38",
             "name" : "Peak38",
-            "shape" : "cone"
+            "shape" : "model"
           },
           {
             "id" : "Pine38",
             "name" : "Pine38",
-            "shape" : "cone"
+            "shape" : "model"
           },
           {
             "id" : "Stripe38",
@@ -749,12 +749,12 @@
           {
             "id" : "Peak39",
             "name" : "Peak39",
-            "shape" : "cone"
+            "shape" : "model"
           },
           {
             "id" : "Pine39",
             "name" : "Pine39",
-            "shape" : "cone"
+            "shape" : "model"
           },
           {
             "id" : "Stripe39",
@@ -764,12 +764,12 @@
           {
             "id" : "Peak40",
             "name" : "Peak40",
-            "shape" : "cone"
+            "shape" : "model"
           },
           {
             "id" : "Pine40",
             "name" : "Pine40",
-            "shape" : "cone"
+            "shape" : "model"
           },
           {
             "id" : "Stripe40",
@@ -779,12 +779,12 @@
           {
             "id" : "Peak41",
             "name" : "Peak41",
-            "shape" : "cone"
+            "shape" : "model"
           },
           {
             "id" : "Pine41",
             "name" : "Pine41",
-            "shape" : "cone"
+            "shape" : "model"
           },
           {
             "id" : "Stripe41",
@@ -794,12 +794,12 @@
           {
             "id" : "Peak42",
             "name" : "Peak42",
-            "shape" : "cone"
+            "shape" : "model"
           },
           {
             "id" : "Pine42",
             "name" : "Pine42",
-            "shape" : "cone"
+            "shape" : "model"
           },
           {
             "id" : "Stripe42",
@@ -809,12 +809,12 @@
           {
             "id" : "Peak43",
             "name" : "Peak43",
-            "shape" : "cone"
+            "shape" : "model"
           },
           {
             "id" : "Pine43",
             "name" : "Pine43",
-            "shape" : "cone"
+            "shape" : "model"
           },
           {
             "id" : "Stripe43",
@@ -824,12 +824,12 @@
           {
             "id" : "Peak44",
             "name" : "Peak44",
-            "shape" : "cone"
+            "shape" : "model"
           },
           {
             "id" : "Pine44",
             "name" : "Pine44",
-            "shape" : "cone"
+            "shape" : "model"
           },
           {
             "id" : "Stripe44",
@@ -839,12 +839,12 @@
           {
             "id" : "Peak45",
             "name" : "Peak45",
-            "shape" : "cone"
+            "shape" : "model"
           },
           {
             "id" : "Pine45",
             "name" : "Pine45",
-            "shape" : "cone"
+            "shape" : "model"
           },
           {
             "id" : "Stripe45",
@@ -854,12 +854,12 @@
           {
             "id" : "Peak46",
             "name" : "Peak46",
-            "shape" : "cone"
+            "shape" : "model"
           },
           {
             "id" : "Pine46",
             "name" : "Pine46",
-            "shape" : "cone"
+            "shape" : "model"
           },
           {
             "id" : "Stripe46",
@@ -869,12 +869,12 @@
           {
             "id" : "Peak47",
             "name" : "Peak47",
-            "shape" : "cone"
+            "shape" : "model"
           },
           {
             "id" : "Pine47",
             "name" : "Pine47",
-            "shape" : "cone"
+            "shape" : "model"
           },
           {
             "id" : "Stripe47",
@@ -925,6 +925,101 @@
             "id" : "Wheel3",
             "name" : "Wheel3",
             "shape" : "cylinder"
+          },
+          {
+            "id" : "Edge1",
+            "name" : "Edge1",
+            "shape" : "box"
+          },
+          {
+            "id" : "Trim1",
+            "name" : "Trim1",
+            "shape" : "roundedBox"
+          },
+          {
+            "id" : "Mirror1",
+            "name" : "Mirror1",
+            "shape" : "roundedBox"
+          },
+          {
+            "id" : "Rack1",
+            "name" : "Rack1",
+            "shape" : "roundedBox"
+          },
+          {
+            "id" : "Edge3",
+            "name" : "Edge3",
+            "shape" : "box"
+          },
+          {
+            "id" : "Trim3",
+            "name" : "Trim3",
+            "shape" : "roundedBox"
+          },
+          {
+            "id" : "Mirror3",
+            "name" : "Mirror3",
+            "shape" : "roundedBox"
+          },
+          {
+            "id" : "Rack3",
+            "name" : "Rack3",
+            "shape" : "roundedBox"
+          },
+          {
+            "id" : "Hub0",
+            "name" : "Hub0",
+            "shape" : "cylinder"
+          },
+          {
+            "id" : "Hub1",
+            "name" : "Hub1",
+            "shape" : "cylinder"
+          },
+          {
+            "id" : "Hub2",
+            "name" : "Hub2",
+            "shape" : "cylinder"
+          },
+          {
+            "id" : "Hub3",
+            "name" : "Hub3",
+            "shape" : "cylinder"
+          },
+          {
+            "id" : "Bumper",
+            "name" : "Bumper",
+            "shape" : "roundedBox"
+          },
+          {
+            "id" : "Plate",
+            "name" : "Plate",
+            "shape" : "roundedBox"
+          },
+          {
+            "id" : "Sill",
+            "name" : "Sill",
+            "shape" : "roundedBox"
+          },
+          {
+            "id" : "Divider",
+            "name" : "Divider",
+            "shape" : "roundedBox"
+          },
+          {
+            "id" : "Luggage",
+            "name" : "Luggage",
+            "shape" : "roundedBox"
+          },
+          {
+            "id" : "Strap0",
+            "name" : "Strap0",
+            "shape" : "roundedBox"
+          },
+          {
+            "id" : "Strap1",
+            "name" : "Strap1",
+            "shape" : "roundedBox"
           }
         ]
       },
@@ -1155,10 +1250,18 @@
                   "type" : "color",
                   "value" : {
                     "alpha" : 1,
-                    "blue" : 0.3137254901960784,
-                    "green" : 0.4823529411764706,
-                    "red" : 0.6431372549019608
+                    "blue" : 0.36470588235294116,
+                    "green" : 0.5529411764705883,
+                    "red" : 0.8549019607843137
                   }
+                },
+                "metalness" : {
+                  "type" : "number",
+                  "value" : 0
+                },
+                "roughness" : {
+                  "type" : "number",
+                  "value" : 0.95
                 },
                 "scaleX" : {
                   "type" : "number",
@@ -1247,29 +1350,34 @@
             },
             {
               "id" : "Peak0",
+              "model" : "Mesa0.obj",
               "name" : "Peak0",
-              "shape" : "cone",
+              "shape" : "model",
               "values" : {
                 "color" : {
                   "type" : "color",
                   "value" : {
                     "alpha" : 1,
-                    "blue" : 0.2235294117647059,
-                    "green" : 0.3568627450980392,
-                    "red" : 0.6941176470588235
+                    "blue" : 0.24313725490196078,
+                    "green" : 0.30980392156862746,
+                    "red" : 0.6627450980392157
                   }
+                },
+                "rotationY" : {
+                  "type" : "number",
+                  "value" : 0
                 },
                 "scaleX" : {
                   "type" : "number",
-                  "value" : 7
+                  "value" : 6.7
                 },
                 "scaleY" : {
                   "type" : "number",
-                  "value" : 6
+                  "value" : 5.66
                 },
                 "scaleZ" : {
                   "type" : "number",
-                  "value" : 9
+                  "value" : 7
                 },
                 "x" : {
                   "type" : "number",
@@ -1287,21 +1395,26 @@
             },
             {
               "id" : "Pine0",
+              "model" : "Spruce.obj",
               "name" : "Pine0",
-              "shape" : "cone",
+              "shape" : "model",
               "values" : {
                 "color" : {
                   "type" : "color",
                   "value" : {
                     "alpha" : 1,
-                    "blue" : 0.2627450980392157,
-                    "green" : 0.2627450980392157,
+                    "blue" : 0.27058823529411763,
+                    "green" : 0.2784313725490196,
                     "red" : 0.12941176470588237
                   }
                 },
+                "rotationY" : {
+                  "type" : "number",
+                  "value" : 0
+                },
                 "scaleX" : {
                   "type" : "number",
-                  "value" : 0.54
+                  "value" : 1.454
                 },
                 "scaleY" : {
                   "type" : "number",
@@ -1309,7 +1422,7 @@
                 },
                 "scaleZ" : {
                   "type" : "number",
-                  "value" : 0.54
+                  "value" : 1.454
                 },
                 "x" : {
                   "type" : "number",
@@ -1317,7 +1430,7 @@
                 },
                 "y" : {
                   "type" : "number",
-                  "value" : 0.44999999999999996
+                  "value" : 0.6911999999999999
                 },
                 "z" : {
                   "type" : "number",
@@ -1367,29 +1480,34 @@
             },
             {
               "id" : "Peak1",
+              "model" : "Mesa1.obj",
               "name" : "Peak1",
-              "shape" : "cone",
+              "shape" : "model",
               "values" : {
                 "color" : {
                   "type" : "color",
                   "value" : {
                     "alpha" : 1,
-                    "blue" : 0.33725490196078434,
-                    "green" : 0.26666666666666666,
-                    "red" : 0.3411764705882353
+                    "blue" : 0.27450980392156865,
+                    "green" : 0.4117647058823529,
+                    "red" : 0.7725490196078432
                   }
+                },
+                "rotationY" : {
+                  "type" : "number",
+                  "value" : 43
                 },
                 "scaleX" : {
                   "type" : "number",
-                  "value" : 7
+                  "value" : 6.7
                 },
                 "scaleY" : {
                   "type" : "number",
-                  "value" : 9.49613416051576
+                  "value" : 7.792641837914614
                 },
                 "scaleZ" : {
                   "type" : "number",
-                  "value" : 9
+                  "value" : 7
                 },
                 "x" : {
                   "type" : "number",
@@ -1407,21 +1525,26 @@
             },
             {
               "id" : "Pine1",
+              "model" : "Spruce.obj",
               "name" : "Pine1",
-              "shape" : "cone",
+              "shape" : "model",
               "values" : {
                 "color" : {
                   "type" : "color",
                   "value" : {
                     "alpha" : 1,
-                    "blue" : 0.2627450980392157,
-                    "green" : 0.2627450980392157,
-                    "red" : 0.12941176470588237
+                    "blue" : 0.25882352941176473,
+                    "green" : 0.25098039215686274,
+                    "red" : 0.09411764705882353
                   }
+                },
+                "rotationY" : {
+                  "type" : "number",
+                  "value" : 23
                 },
                 "scaleX" : {
                   "type" : "number",
-                  "value" : 0.54
+                  "value" : 1.7476752694833237
                 },
                 "scaleY" : {
                   "type" : "number",
@@ -1429,7 +1552,7 @@
                 },
                 "scaleZ" : {
                   "type" : "number",
-                  "value" : 0.54
+                  "value" : 1.7476752694833237
                 },
                 "x" : {
                   "type" : "number",
@@ -1437,7 +1560,7 @@
                 },
                 "y" : {
                   "type" : "number",
-                  "value" : 0.712210062038682
+                  "value" : 1.0939546552914157
                 },
                 "z" : {
                   "type" : "number",
@@ -1487,29 +1610,34 @@
             },
             {
               "id" : "Peak2",
+              "model" : "Mesa2.obj",
               "name" : "Peak2",
-              "shape" : "cone",
+              "shape" : "model",
               "values" : {
                 "color" : {
                   "type" : "color",
                   "value" : {
                     "alpha" : 1,
-                    "blue" : 0.33725490196078434,
-                    "green" : 0.26666666666666666,
-                    "red" : 0.3411764705882353
+                    "blue" : 0.23529411764705882,
+                    "green" : 0.2784313725490196,
+                    "red" : 0.6078431372549019
                   }
+                },
+                "rotationY" : {
+                  "type" : "number",
+                  "value" : 86
                 },
                 "scaleX" : {
                   "type" : "number",
-                  "value" : 7
+                  "value" : 6.7
                 },
                 "scaleY" : {
                   "type" : "number",
-                  "value" : 7.6674885537492425
+                  "value" : 6.677168017787038
                 },
                 "scaleZ" : {
                   "type" : "number",
-                  "value" : 9
+                  "value" : 7
                 },
                 "x" : {
                   "type" : "number",
@@ -1527,21 +1655,26 @@
             },
             {
               "id" : "Pine2",
+              "model" : "Spruce.obj",
               "name" : "Pine2",
-              "shape" : "cone",
+              "shape" : "model",
               "values" : {
                 "color" : {
                   "type" : "color",
                   "value" : {
                     "alpha" : 1,
-                    "blue" : 0.2627450980392157,
-                    "green" : 0.2627450980392157,
-                    "red" : 0.12941176470588237
+                    "blue" : 0.3137254901960784,
+                    "green" : 0.3333333333333333,
+                    "red" : 0.17647058823529413
                   }
+                },
+                "rotationY" : {
+                  "type" : "number",
+                  "value" : 46
                 },
                 "scaleX" : {
                   "type" : "number",
-                  "value" : 0.54
+                  "value" : 1.5940690385149363
                 },
                 "scaleY" : {
                   "type" : "number",
@@ -1549,7 +1682,7 @@
                 },
                 "scaleZ" : {
                   "type" : "number",
-                  "value" : 0.54
+                  "value" : 1.5940690385149363
                 },
                 "x" : {
                   "type" : "number",
@@ -1557,7 +1690,7 @@
                 },
                 "y" : {
                   "type" : "number",
-                  "value" : 0.5750616415311932
+                  "value" : 0.8832946813919126
                 },
                 "z" : {
                   "type" : "number",
@@ -1607,29 +1740,34 @@
             },
             {
               "id" : "Peak3",
+              "model" : "Mesa0.obj",
               "name" : "Peak3",
-              "shape" : "cone",
+              "shape" : "model",
               "values" : {
                 "color" : {
                   "type" : "color",
                   "value" : {
                     "alpha" : 1,
-                    "blue" : 0.2235294117647059,
-                    "green" : 0.3568627450980392,
-                    "red" : 0.6941176470588235
+                    "blue" : 0.3215686274509804,
+                    "green" : 0.5176470588235295,
+                    "red" : 0.8862745098039215
                   }
+                },
+                "rotationY" : {
+                  "type" : "number",
+                  "value" : 129
                 },
                 "scaleX" : {
                   "type" : "number",
-                  "value" : 7
+                  "value" : 6.7
                 },
                 "scaleY" : {
                   "type" : "number",
-                  "value" : 3.2991780183722916
+                  "value" : 4.012498591207098
                 },
                 "scaleZ" : {
                   "type" : "number",
-                  "value" : 9
+                  "value" : 7
                 },
                 "x" : {
                   "type" : "number",
@@ -1647,21 +1785,26 @@
             },
             {
               "id" : "Pine3",
+              "model" : "Spruce.obj",
               "name" : "Pine3",
-              "shape" : "cone",
+              "shape" : "model",
               "values" : {
                 "color" : {
                   "type" : "color",
                   "value" : {
                     "alpha" : 1,
-                    "blue" : 0.2627450980392157,
-                    "green" : 0.2627450980392157,
+                    "blue" : 0.27058823529411763,
+                    "green" : 0.2784313725490196,
                     "red" : 0.12941176470588237
                   }
                 },
+                "rotationY" : {
+                  "type" : "number",
+                  "value" : 69
+                },
                 "scaleX" : {
                   "type" : "number",
-                  "value" : 0.54
+                  "value" : 1.2271309535432724
                 },
                 "scaleY" : {
                   "type" : "number",
@@ -1669,7 +1812,7 @@
                 },
                 "scaleZ" : {
                   "type" : "number",
-                  "value" : 0.54
+                  "value" : 1.2271309535432724
                 },
                 "x" : {
                   "type" : "number",
@@ -1677,7 +1820,7 @@
                 },
                 "y" : {
                   "type" : "number",
-                  "value" : 0.24743835137792186
+                  "value" : 0.38006530771648794
                 },
                 "z" : {
                   "type" : "number",
@@ -1727,29 +1870,34 @@
             },
             {
               "id" : "Peak4",
+              "model" : "Mesa1.obj",
               "name" : "Peak4",
-              "shape" : "cone",
+              "shape" : "model",
               "values" : {
                 "color" : {
                   "type" : "color",
                   "value" : {
                     "alpha" : 1,
-                    "blue" : 0.33725490196078434,
-                    "green" : 0.26666666666666666,
-                    "red" : 0.3411764705882353
+                    "blue" : 0.25098039215686274,
+                    "green" : 0.34901960784313724,
+                    "red" : 0.7372549019607844
                   }
+                },
+                "rotationY" : {
+                  "type" : "number",
+                  "value" : 172
                 },
                 "scaleX" : {
                   "type" : "number",
-                  "value" : 7
+                  "value" : 6.7
                 },
                 "scaleY" : {
                   "type" : "number",
-                  "value" : 3.0443487118395107
+                  "value" : 3.8570527142221014
                 },
                 "scaleZ" : {
                   "type" : "number",
-                  "value" : 9
+                  "value" : 7
                 },
                 "x" : {
                   "type" : "number",
@@ -1767,21 +1915,26 @@
             },
             {
               "id" : "Pine4",
+              "model" : "Spruce.obj",
               "name" : "Pine4",
-              "shape" : "cone",
+              "shape" : "model",
               "values" : {
                 "color" : {
                   "type" : "color",
                   "value" : {
                     "alpha" : 1,
-                    "blue" : 0.2627450980392157,
-                    "green" : 0.2627450980392157,
-                    "red" : 0.12941176470588237
+                    "blue" : 0.25882352941176473,
+                    "green" : 0.25098039215686274,
+                    "red" : 0.09411764705882353
                   }
+                },
+                "rotationY" : {
+                  "type" : "number",
+                  "value" : 92
                 },
                 "scaleX" : {
                   "type" : "number",
-                  "value" : 0.54
+                  "value" : 1.205725291794519
                 },
                 "scaleY" : {
                   "type" : "number",
@@ -1789,7 +1942,7 @@
                 },
                 "scaleZ" : {
                   "type" : "number",
-                  "value" : 0.54
+                  "value" : 1.205725291794519
                 },
                 "x" : {
                   "type" : "number",
@@ -1797,7 +1950,7 @@
                 },
                 "y" : {
                   "type" : "number",
-                  "value" : 0.2283261533879633
+                  "value" : 0.35070897160391157
                 },
                 "z" : {
                   "type" : "number",
@@ -1847,29 +2000,34 @@
             },
             {
               "id" : "Peak5",
+              "model" : "Mesa2.obj",
               "name" : "Peak5",
-              "shape" : "cone",
+              "shape" : "model",
               "values" : {
                 "color" : {
                   "type" : "color",
                   "value" : {
                     "alpha" : 1,
-                    "blue" : 0.33725490196078434,
-                    "green" : 0.26666666666666666,
-                    "red" : 0.3411764705882353
+                    "blue" : 0.24313725490196078,
+                    "green" : 0.30980392156862746,
+                    "red" : 0.6627450980392157
                   }
+                },
+                "rotationY" : {
+                  "type" : "number",
+                  "value" : 215
                 },
                 "scaleX" : {
                   "type" : "number",
-                  "value" : 7
+                  "value" : 6.7
                 },
                 "scaleY" : {
                   "type" : "number",
-                  "value" : 7.291117872574081
+                  "value" : 6.44758190227019
                 },
                 "scaleZ" : {
                   "type" : "number",
-                  "value" : 9
+                  "value" : 7
                 },
                 "x" : {
                   "type" : "number",
@@ -1887,21 +2045,26 @@
             },
             {
               "id" : "Pine5",
+              "model" : "Spruce.obj",
               "name" : "Pine5",
-              "shape" : "cone",
+              "shape" : "model",
               "values" : {
                 "color" : {
                   "type" : "color",
                   "value" : {
                     "alpha" : 1,
-                    "blue" : 0.2627450980392157,
-                    "green" : 0.2627450980392157,
-                    "red" : 0.12941176470588237
+                    "blue" : 0.3137254901960784,
+                    "green" : 0.3333333333333333,
+                    "red" : 0.17647058823529413
                   }
+                },
+                "rotationY" : {
+                  "type" : "number",
+                  "value" : 115
                 },
                 "scaleX" : {
                   "type" : "number",
-                  "value" : 0.54
+                  "value" : 1.5624539012962226
                 },
                 "scaleY" : {
                   "type" : "number",
@@ -1909,7 +2072,7 @@
                 },
                 "scaleZ" : {
                   "type" : "number",
-                  "value" : 0.54
+                  "value" : 1.5624539012962226
                 },
                 "x" : {
                   "type" : "number",
@@ -1917,7 +2080,7 @@
                 },
                 "y" : {
                   "type" : "number",
-                  "value" : 0.546833840443056
+                  "value" : 0.8399367789205341
                 },
                 "z" : {
                   "type" : "number",
@@ -1967,29 +2130,34 @@
             },
             {
               "id" : "Peak6",
+              "model" : "Mesa0.obj",
               "name" : "Peak6",
-              "shape" : "cone",
+              "shape" : "model",
               "values" : {
                 "color" : {
                   "type" : "color",
                   "value" : {
                     "alpha" : 1,
-                    "blue" : 0.2235294117647059,
-                    "green" : 0.3568627450980392,
-                    "red" : 0.6941176470588235
+                    "blue" : 0.27450980392156865,
+                    "green" : 0.4117647058823529,
+                    "red" : 0.7725490196078432
                   }
+                },
+                "rotationY" : {
+                  "type" : "number",
+                  "value" : 258
                 },
                 "scaleX" : {
                   "type" : "number",
-                  "value" : 7
+                  "value" : 6.7
                 },
                 "scaleY" : {
                   "type" : "number",
-                  "value" : 9.571452677698913
+                  "value" : 7.838586133396337
                 },
                 "scaleZ" : {
                   "type" : "number",
-                  "value" : 9
+                  "value" : 7
                 },
                 "x" : {
                   "type" : "number",
@@ -2007,21 +2175,26 @@
             },
             {
               "id" : "Pine6",
+              "model" : "Spruce.obj",
               "name" : "Pine6",
-              "shape" : "cone",
+              "shape" : "model",
               "values" : {
                 "color" : {
                   "type" : "color",
                   "value" : {
                     "alpha" : 1,
-                    "blue" : 0.2627450980392157,
-                    "green" : 0.2627450980392157,
+                    "blue" : 0.27058823529411763,
+                    "green" : 0.2784313725490196,
                     "red" : 0.12941176470588237
                   }
                 },
+                "rotationY" : {
+                  "type" : "number",
+                  "value" : 138
+                },
                 "scaleX" : {
                   "type" : "number",
-                  "value" : 0.54
+                  "value" : 1.7540020249267085
                 },
                 "scaleY" : {
                   "type" : "number",
@@ -2029,7 +2202,7 @@
                 },
                 "scaleZ" : {
                   "type" : "number",
-                  "value" : 0.54
+                  "value" : 1.7540020249267085
                 },
                 "x" : {
                   "type" : "number",
@@ -2037,7 +2210,7 @@
                 },
                 "y" : {
                   "type" : "number",
-                  "value" : 0.7178589508274185
+                  "value" : 1.1026313484709147
                 },
                 "z" : {
                   "type" : "number",
@@ -2087,29 +2260,34 @@
             },
             {
               "id" : "Peak7",
+              "model" : "Mesa1.obj",
               "name" : "Peak7",
-              "shape" : "cone",
+              "shape" : "model",
               "values" : {
                 "color" : {
                   "type" : "color",
                   "value" : {
                     "alpha" : 1,
-                    "blue" : 0.33725490196078434,
-                    "green" : 0.26666666666666666,
-                    "red" : 0.3411764705882353
+                    "blue" : 0.23529411764705882,
+                    "green" : 0.2784313725490196,
+                    "red" : 0.6078431372549019
                   }
+                },
+                "rotationY" : {
+                  "type" : "number",
+                  "value" : 301
                 },
                 "scaleX" : {
                   "type" : "number",
-                  "value" : 7
+                  "value" : 6.7
                 },
                 "scaleY" : {
                   "type" : "number",
-                  "value" : 6.4122940066317975
+                  "value" : 5.911499344045396
                 },
                 "scaleZ" : {
                   "type" : "number",
-                  "value" : 9
+                  "value" : 7
                 },
                 "x" : {
                   "type" : "number",
@@ -2127,21 +2305,26 @@
             },
             {
               "id" : "Pine7",
+              "model" : "Spruce.obj",
               "name" : "Pine7",
-              "shape" : "cone",
+              "shape" : "model",
               "values" : {
                 "color" : {
                   "type" : "color",
                   "value" : {
                     "alpha" : 1,
-                    "blue" : 0.2627450980392157,
-                    "green" : 0.2627450980392157,
-                    "red" : 0.12941176470588237
+                    "blue" : 0.25882352941176473,
+                    "green" : 0.25098039215686274,
+                    "red" : 0.09411764705882353
                   }
+                },
+                "rotationY" : {
+                  "type" : "number",
+                  "value" : 161
                 },
                 "scaleX" : {
                   "type" : "number",
-                  "value" : 0.54
+                  "value" : 1.4886326965570709
                 },
                 "scaleY" : {
                   "type" : "number",
@@ -2149,7 +2332,7 @@
                 },
                 "scaleZ" : {
                   "type" : "number",
-                  "value" : 0.54
+                  "value" : 1.4886326965570709
                 },
                 "x" : {
                   "type" : "number",
@@ -2157,7 +2340,7 @@
                 },
                 "y" : {
                   "type" : "number",
-                  "value" : 0.4809220504973848
+                  "value" : 0.7386962695639829
                 },
                 "z" : {
                   "type" : "number",
@@ -2207,29 +2390,34 @@
             },
             {
               "id" : "Peak8",
+              "model" : "Mesa2.obj",
               "name" : "Peak8",
-              "shape" : "cone",
+              "shape" : "model",
               "values" : {
                 "color" : {
                   "type" : "color",
                   "value" : {
                     "alpha" : 1,
-                    "blue" : 0.33725490196078434,
-                    "green" : 0.26666666666666666,
-                    "red" : 0.3411764705882353
+                    "blue" : 0.3215686274509804,
+                    "green" : 0.5176470588235295,
+                    "red" : 0.8862745098039215
                   }
+                },
+                "rotationY" : {
+                  "type" : "number",
+                  "value" : 344
                 },
                 "scaleX" : {
                   "type" : "number",
-                  "value" : 7
+                  "value" : 6.7
                 },
                 "scaleY" : {
                   "type" : "number",
-                  "value" : 2.625191817412944
+                  "value" : 3.601367008621896
                 },
                 "scaleZ" : {
                   "type" : "number",
-                  "value" : 9
+                  "value" : 7
                 },
                 "x" : {
                   "type" : "number",
@@ -2247,21 +2435,26 @@
             },
             {
               "id" : "Pine8",
+              "model" : "Spruce.obj",
               "name" : "Pine8",
-              "shape" : "cone",
+              "shape" : "model",
               "values" : {
                 "color" : {
                   "type" : "color",
                   "value" : {
                     "alpha" : 1,
-                    "blue" : 0.2627450980392157,
-                    "green" : 0.2627450980392157,
-                    "red" : 0.12941176470588237
+                    "blue" : 0.3137254901960784,
+                    "green" : 0.3333333333333333,
+                    "red" : 0.17647058823529413
                   }
+                },
+                "rotationY" : {
+                  "type" : "number",
+                  "value" : 184
                 },
                 "scaleX" : {
                   "type" : "number",
-                  "value" : 0.54
+                  "value" : 1.1705161126626873
                 },
                 "scaleY" : {
                   "type" : "number",
@@ -2269,7 +2462,7 @@
                 },
                 "scaleZ" : {
                   "type" : "number",
-                  "value" : 0.54
+                  "value" : 1.1705161126626873
                 },
                 "x" : {
                   "type" : "number",
@@ -2277,7 +2470,7 @@
                 },
                 "y" : {
                   "type" : "number",
-                  "value" : 0.1968893863059708
+                  "value" : 0.30242209736597114
                 },
                 "z" : {
                   "type" : "number",
@@ -2327,29 +2520,34 @@
             },
             {
               "id" : "Peak9",
+              "model" : "Mesa0.obj",
               "name" : "Peak9",
-              "shape" : "cone",
+              "shape" : "model",
               "values" : {
                 "color" : {
                   "type" : "color",
                   "value" : {
                     "alpha" : 1,
-                    "blue" : 0.2235294117647059,
-                    "green" : 0.3568627450980392,
-                    "red" : 0.6941176470588235
+                    "blue" : 0.25098039215686274,
+                    "green" : 0.34901960784313724,
+                    "red" : 0.7372549019607844
                   }
+                },
+                "rotationY" : {
+                  "type" : "number",
+                  "value" : 27
                 },
                 "scaleX" : {
                   "type" : "number",
-                  "value" : 7
+                  "value" : 6.7
                 },
                 "scaleY" : {
                   "type" : "number",
-                  "value" : 3.9780841204098087
+                  "value" : 4.426631313449983
                 },
                 "scaleZ" : {
                   "type" : "number",
-                  "value" : 9
+                  "value" : 7
                 },
                 "x" : {
                   "type" : "number",
@@ -2367,21 +2565,26 @@
             },
             {
               "id" : "Pine9",
+              "model" : "Spruce.obj",
               "name" : "Pine9",
-              "shape" : "cone",
+              "shape" : "model",
               "values" : {
                 "color" : {
                   "type" : "color",
                   "value" : {
                     "alpha" : 1,
-                    "blue" : 0.2627450980392157,
-                    "green" : 0.2627450980392157,
+                    "blue" : 0.27058823529411763,
+                    "green" : 0.2784313725490196,
                     "red" : 0.12941176470588237
                   }
                 },
+                "rotationY" : {
+                  "type" : "number",
+                  "value" : 207
+                },
                 "scaleX" : {
                   "type" : "number",
-                  "value" : 0.54
+                  "value" : 1.284159066114424
                 },
                 "scaleY" : {
                   "type" : "number",
@@ -2389,7 +2592,7 @@
                 },
                 "scaleZ" : {
                   "type" : "number",
-                  "value" : 0.54
+                  "value" : 1.284159066114424
                 },
                 "x" : {
                   "type" : "number",
@@ -2397,7 +2600,7 @@
                 },
                 "y" : {
                   "type" : "number",
-                  "value" : 0.2983563090307356
+                  "value" : 0.45827529067121
                 },
                 "z" : {
                   "type" : "number",
@@ -2447,29 +2650,34 @@
             },
             {
               "id" : "Peak10",
+              "model" : "Mesa1.obj",
               "name" : "Peak10",
-              "shape" : "cone",
+              "shape" : "model",
               "values" : {
                 "color" : {
                   "type" : "color",
                   "value" : {
                     "alpha" : 1,
-                    "blue" : 0.33725490196078434,
-                    "green" : 0.26666666666666666,
-                    "red" : 0.3411764705882353
+                    "blue" : 0.24313725490196078,
+                    "green" : 0.30980392156862746,
+                    "red" : 0.6627450980392157
                   }
+                },
+                "rotationY" : {
+                  "type" : "number",
+                  "value" : 70
                 },
                 "scaleX" : {
                   "type" : "number",
-                  "value" : 7
+                  "value" : 6.7
                 },
                 "scaleY" : {
                   "type" : "number",
-                  "value" : 8.410451143907768
+                  "value" : 7.130375197783738
                 },
                 "scaleZ" : {
                   "type" : "number",
-                  "value" : 9
+                  "value" : 7
                 },
                 "x" : {
                   "type" : "number",
@@ -2487,21 +2695,26 @@
             },
             {
               "id" : "Pine10",
+              "model" : "Spruce.obj",
               "name" : "Pine10",
-              "shape" : "cone",
+              "shape" : "model",
               "values" : {
                 "color" : {
                   "type" : "color",
                   "value" : {
                     "alpha" : 1,
-                    "blue" : 0.2627450980392157,
-                    "green" : 0.2627450980392157,
-                    "red" : 0.12941176470588237
+                    "blue" : 0.25882352941176473,
+                    "green" : 0.25098039215686274,
+                    "red" : 0.09411764705882353
                   }
+                },
+                "rotationY" : {
+                  "type" : "number",
+                  "value" : 230
                 },
                 "scaleX" : {
                   "type" : "number",
-                  "value" : 0.54
+                  "value" : 1.6564778960882522
                 },
                 "scaleY" : {
                   "type" : "number",
@@ -2509,7 +2722,7 @@
                 },
                 "scaleZ" : {
                   "type" : "number",
-                  "value" : 0.54
+                  "value" : 1.6564778960882522
                 },
                 "x" : {
                   "type" : "number",
@@ -2517,7 +2730,7 @@
                 },
                 "y" : {
                   "type" : "number",
-                  "value" : 0.6307838357930825
+                  "value" : 0.9688839717781748
                 },
                 "z" : {
                   "type" : "number",
@@ -2567,29 +2780,34 @@
             },
             {
               "id" : "Peak11",
+              "model" : "Mesa2.obj",
               "name" : "Peak11",
-              "shape" : "cone",
+              "shape" : "model",
               "values" : {
                 "color" : {
                   "type" : "color",
                   "value" : {
                     "alpha" : 1,
-                    "blue" : 0.33725490196078434,
-                    "green" : 0.26666666666666666,
-                    "red" : 0.3411764705882353
+                    "blue" : 0.27450980392156865,
+                    "green" : 0.4117647058823529,
+                    "red" : 0.7725490196078432
                   }
+                },
+                "rotationY" : {
+                  "type" : "number",
+                  "value" : 113
                 },
                 "scaleX" : {
                   "type" : "number",
-                  "value" : 7
+                  "value" : 6.7
                 },
                 "scaleY" : {
                   "type" : "number",
-                  "value" : 9.171585631178047
+                  "value" : 7.594667235018608
                 },
                 "scaleZ" : {
                   "type" : "number",
-                  "value" : 9
+                  "value" : 7
                 },
                 "x" : {
                   "type" : "number",
@@ -2607,21 +2825,26 @@
             },
             {
               "id" : "Pine11",
+              "model" : "Spruce.obj",
               "name" : "Pine11",
-              "shape" : "cone",
+              "shape" : "model",
               "values" : {
                 "color" : {
                   "type" : "color",
                   "value" : {
                     "alpha" : 1,
-                    "blue" : 0.2627450980392157,
-                    "green" : 0.2627450980392157,
-                    "red" : 0.12941176470588237
+                    "blue" : 0.3137254901960784,
+                    "green" : 0.3333333333333333,
+                    "red" : 0.17647058823529413
                   }
+                },
+                "rotationY" : {
+                  "type" : "number",
+                  "value" : 253
                 },
                 "scaleX" : {
                   "type" : "number",
-                  "value" : 0.54
+                  "value" : 1.720413193018956
                 },
                 "scaleY" : {
                   "type" : "number",
@@ -2629,7 +2852,7 @@
                 },
                 "scaleZ" : {
                   "type" : "number",
-                  "value" : 0.54
+                  "value" : 1.720413193018956
                 },
                 "x" : {
                   "type" : "number",
@@ -2637,7 +2860,7 @@
                 },
                 "y" : {
                   "type" : "number",
-                  "value" : 0.6878689223383535
+                  "value" : 1.0565666647117111
                 },
                 "z" : {
                   "type" : "number",
@@ -2687,29 +2910,34 @@
             },
             {
               "id" : "Peak12",
+              "model" : "Mesa0.obj",
               "name" : "Peak12",
-              "shape" : "cone",
+              "shape" : "model",
               "values" : {
                 "color" : {
                   "type" : "color",
                   "value" : {
                     "alpha" : 1,
-                    "blue" : 0.2235294117647059,
-                    "green" : 0.3568627450980392,
-                    "red" : 0.6941176470588235
+                    "blue" : 0.23529411764705882,
+                    "green" : 0.2784313725490196,
+                    "red" : 0.6078431372549019
                   }
+                },
+                "rotationY" : {
+                  "type" : "number",
+                  "value" : 156
                 },
                 "scaleX" : {
                   "type" : "number",
-                  "value" : 7
+                  "value" : 6.7
                 },
                 "scaleY" : {
                   "type" : "number",
-                  "value" : 5.10224330499312
+                  "value" : 5.112368416045803
                 },
                 "scaleZ" : {
                   "type" : "number",
-                  "value" : 9
+                  "value" : 7
                 },
                 "x" : {
                   "type" : "number",
@@ -2727,21 +2955,26 @@
             },
             {
               "id" : "Pine12",
+              "model" : "Spruce.obj",
               "name" : "Pine12",
-              "shape" : "cone",
+              "shape" : "model",
               "values" : {
                 "color" : {
                   "type" : "color",
                   "value" : {
                     "alpha" : 1,
-                    "blue" : 0.2627450980392157,
-                    "green" : 0.2627450980392157,
+                    "blue" : 0.27058823529411763,
+                    "green" : 0.2784313725490196,
                     "red" : 0.12941176470588237
                   }
                 },
+                "rotationY" : {
+                  "type" : "number",
+                  "value" : 276
+                },
                 "scaleX" : {
                   "type" : "number",
-                  "value" : 0.54
+                  "value" : 1.3785884376194222
                 },
                 "scaleY" : {
                   "type" : "number",
@@ -2749,7 +2982,7 @@
                 },
                 "scaleZ" : {
                   "type" : "number",
-                  "value" : 0.54
+                  "value" : 1.3785884376194222
                 },
                 "x" : {
                   "type" : "number",
@@ -2757,7 +2990,7 @@
                 },
                 "y" : {
                   "type" : "number",
-                  "value" : 0.382668247874484
+                  "value" : 0.5877784287352075
                 },
                 "z" : {
                   "type" : "number",
@@ -2807,29 +3040,34 @@
             },
             {
               "id" : "Peak13",
+              "model" : "Mesa1.obj",
               "name" : "Peak13",
-              "shape" : "cone",
+              "shape" : "model",
               "values" : {
                 "color" : {
                   "type" : "color",
                   "value" : {
                     "alpha" : 1,
-                    "blue" : 0.33725490196078434,
-                    "green" : 0.26666666666666666,
-                    "red" : 0.3411764705882353
+                    "blue" : 0.3215686274509804,
+                    "green" : 0.5176470588235295,
+                    "red" : 0.8862745098039215
                   }
+                },
+                "rotationY" : {
+                  "type" : "number",
+                  "value" : 199
                 },
                 "scaleX" : {
                   "type" : "number",
-                  "value" : 7
+                  "value" : 6.7
                 },
                 "scaleY" : {
                   "type" : "number",
-                  "value" : 2.4002274216840664
+                  "value" : 3.4641387272272803
                 },
                 "scaleZ" : {
                   "type" : "number",
-                  "value" : 9
+                  "value" : 7
                 },
                 "x" : {
                   "type" : "number",
@@ -2847,21 +3085,26 @@
             },
             {
               "id" : "Pine13",
+              "model" : "Spruce.obj",
               "name" : "Pine13",
-              "shape" : "cone",
+              "shape" : "model",
               "values" : {
                 "color" : {
                   "type" : "color",
                   "value" : {
                     "alpha" : 1,
-                    "blue" : 0.2627450980392157,
-                    "green" : 0.2627450980392157,
-                    "red" : 0.12941176470588237
+                    "blue" : 0.25882352941176473,
+                    "green" : 0.25098039215686274,
+                    "red" : 0.09411764705882353
                   }
+                },
+                "rotationY" : {
+                  "type" : "number",
+                  "value" : 299
                 },
                 "scaleX" : {
                   "type" : "number",
-                  "value" : 0.54
+                  "value" : 1.1516191034214616
                 },
                 "scaleY" : {
                   "type" : "number",
@@ -2869,7 +3112,7 @@
                 },
                 "scaleZ" : {
                   "type" : "number",
-                  "value" : 0.54
+                  "value" : 1.1516191034214616
                 },
                 "x" : {
                   "type" : "number",
@@ -2877,7 +3120,7 @@
                 },
                 "y" : {
                   "type" : "number",
-                  "value" : 0.180017056626305
+                  "value" : 0.27650619897800444
                 },
                 "z" : {
                   "type" : "number",
@@ -2927,29 +3170,34 @@
             },
             {
               "id" : "Peak14",
+              "model" : "Mesa2.obj",
               "name" : "Peak14",
-              "shape" : "cone",
+              "shape" : "model",
               "values" : {
                 "color" : {
                   "type" : "color",
                   "value" : {
                     "alpha" : 1,
-                    "blue" : 0.33725490196078434,
-                    "green" : 0.26666666666666666,
-                    "red" : 0.3411764705882353
+                    "blue" : 0.25098039215686274,
+                    "green" : 0.34901960784313724,
+                    "red" : 0.7372549019607844
                   }
+                },
+                "rotationY" : {
+                  "type" : "number",
+                  "value" : 242
                 },
                 "scaleX" : {
                   "type" : "number",
-                  "value" : 7
+                  "value" : 6.7
                 },
                 "scaleY" : {
                   "type" : "number",
-                  "value" : 5.180837579535435
+                  "value" : 5.160310923516615
                 },
                 "scaleZ" : {
                   "type" : "number",
-                  "value" : 9
+                  "value" : 7
                 },
                 "x" : {
                   "type" : "number",
@@ -2967,21 +3215,26 @@
             },
             {
               "id" : "Pine14",
+              "model" : "Spruce.obj",
               "name" : "Pine14",
-              "shape" : "cone",
+              "shape" : "model",
               "values" : {
                 "color" : {
                   "type" : "color",
                   "value" : {
                     "alpha" : 1,
-                    "blue" : 0.2627450980392157,
-                    "green" : 0.2627450980392157,
-                    "red" : 0.12941176470588237
+                    "blue" : 0.3137254901960784,
+                    "green" : 0.3333333333333333,
+                    "red" : 0.17647058823529413
                   }
+                },
+                "rotationY" : {
+                  "type" : "number",
+                  "value" : 322
                 },
                 "scaleX" : {
                   "type" : "number",
-                  "value" : 0.54
+                  "value" : 1.3851903566809765
                 },
                 "scaleY" : {
                   "type" : "number",
@@ -2989,7 +3242,7 @@
                 },
                 "scaleZ" : {
                   "type" : "number",
-                  "value" : 0.54
+                  "value" : 1.3851903566809765
                 },
                 "x" : {
                   "type" : "number",
@@ -2997,7 +3250,7 @@
                 },
                 "y" : {
                   "type" : "number",
-                  "value" : 0.3885628184651576
+                  "value" : 0.596832489162482
                 },
                 "z" : {
                   "type" : "number",
@@ -3047,29 +3300,34 @@
             },
             {
               "id" : "Peak15",
+              "model" : "Mesa0.obj",
               "name" : "Peak15",
-              "shape" : "cone",
+              "shape" : "model",
               "values" : {
                 "color" : {
                   "type" : "color",
                   "value" : {
                     "alpha" : 1,
-                    "blue" : 0.2235294117647059,
-                    "green" : 0.3568627450980392,
-                    "red" : 0.6941176470588235
+                    "blue" : 0.24313725490196078,
+                    "green" : 0.30980392156862746,
+                    "red" : 0.6627450980392157
                   }
+                },
+                "rotationY" : {
+                  "type" : "number",
+                  "value" : 285
                 },
                 "scaleX" : {
                   "type" : "number",
-                  "value" : 7
+                  "value" : 6.7
                 },
                 "scaleY" : {
                   "type" : "number",
-                  "value" : 9.209071336008726
+                  "value" : 7.617533514965323
                 },
                 "scaleZ" : {
                   "type" : "number",
-                  "value" : 9
+                  "value" : 7
                 },
                 "x" : {
                   "type" : "number",
@@ -3087,21 +3345,26 @@
             },
             {
               "id" : "Pine15",
+              "model" : "Spruce.obj",
               "name" : "Pine15",
-              "shape" : "cone",
+              "shape" : "model",
               "values" : {
                 "color" : {
                   "type" : "color",
                   "value" : {
                     "alpha" : 1,
-                    "blue" : 0.2627450980392157,
-                    "green" : 0.2627450980392157,
+                    "blue" : 0.27058823529411763,
+                    "green" : 0.2784313725490196,
                     "red" : 0.12941176470588237
                   }
                 },
+                "rotationY" : {
+                  "type" : "number",
+                  "value" : 345
+                },
                 "scaleX" : {
                   "type" : "number",
-                  "value" : 0.54
+                  "value" : 1.723561992224733
                 },
                 "scaleY" : {
                   "type" : "number",
@@ -3109,7 +3372,7 @@
                 },
                 "scaleZ" : {
                   "type" : "number",
-                  "value" : 0.54
+                  "value" : 1.723561992224733
                 },
                 "x" : {
                   "type" : "number",
@@ -3117,7 +3380,7 @@
                 },
                 "y" : {
                   "type" : "number",
-                  "value" : 0.6906803502006544
+                  "value" : 1.0608850179082052
                 },
                 "z" : {
                   "type" : "number",
@@ -3167,29 +3430,34 @@
             },
             {
               "id" : "Peak16",
+              "model" : "Mesa1.obj",
               "name" : "Peak16",
-              "shape" : "cone",
+              "shape" : "model",
               "values" : {
                 "color" : {
                   "type" : "color",
                   "value" : {
                     "alpha" : 1,
-                    "blue" : 0.33725490196078434,
-                    "green" : 0.26666666666666666,
-                    "red" : 0.3411764705882353
+                    "blue" : 0.27450980392156865,
+                    "green" : 0.4117647058823529,
+                    "red" : 0.7725490196078432
                   }
+                },
+                "rotationY" : {
+                  "type" : "number",
+                  "value" : 328
                 },
                 "scaleX" : {
                   "type" : "number",
-                  "value" : 7
+                  "value" : 6.7
                 },
                 "scaleY" : {
                   "type" : "number",
-                  "value" : 8.349735755261856
+                  "value" : 7.0933388107097315
                 },
                 "scaleZ" : {
                   "type" : "number",
-                  "value" : 9
+                  "value" : 7
                 },
                 "x" : {
                   "type" : "number",
@@ -3207,21 +3475,26 @@
             },
             {
               "id" : "Pine16",
+              "model" : "Spruce.obj",
               "name" : "Pine16",
-              "shape" : "cone",
+              "shape" : "model",
               "values" : {
                 "color" : {
                   "type" : "color",
                   "value" : {
                     "alpha" : 1,
-                    "blue" : 0.2627450980392157,
-                    "green" : 0.2627450980392157,
-                    "red" : 0.12941176470588237
+                    "blue" : 0.25882352941176473,
+                    "green" : 0.25098039215686274,
+                    "red" : 0.09411764705882353
                   }
+                },
+                "rotationY" : {
+                  "type" : "number",
+                  "value" : 8
                 },
                 "scaleX" : {
                   "type" : "number",
-                  "value" : 0.54
+                  "value" : 1.6513778034419957
                 },
                 "scaleY" : {
                   "type" : "number",
@@ -3229,7 +3502,7 @@
                 },
                 "scaleZ" : {
                   "type" : "number",
-                  "value" : 0.54
+                  "value" : 1.6513778034419957
                 },
                 "x" : {
                   "type" : "number",
@@ -3237,7 +3510,7 @@
                 },
                 "y" : {
                   "type" : "number",
-                  "value" : 0.6262301816446392
+                  "value" : 0.9618895590061657
                 },
                 "z" : {
                   "type" : "number",
@@ -3287,29 +3560,34 @@
             },
             {
               "id" : "Peak17",
+              "model" : "Mesa2.obj",
               "name" : "Peak17",
-              "shape" : "cone",
+              "shape" : "model",
               "values" : {
                 "color" : {
                   "type" : "color",
                   "value" : {
                     "alpha" : 1,
-                    "blue" : 0.33725490196078434,
-                    "green" : 0.26666666666666666,
-                    "red" : 0.3411764705882353
+                    "blue" : 0.23529411764705882,
+                    "green" : 0.2784313725490196,
+                    "red" : 0.6078431372549019
                   }
+                },
+                "rotationY" : {
+                  "type" : "number",
+                  "value" : 11
                 },
                 "scaleX" : {
                   "type" : "number",
-                  "value" : 7
+                  "value" : 6.7
                 },
                 "scaleY" : {
                   "type" : "number",
-                  "value" : 3.9116400830451945
+                  "value" : 4.386100450657569
                 },
                 "scaleZ" : {
                   "type" : "number",
-                  "value" : 9
+                  "value" : 7
                 },
                 "x" : {
                   "type" : "number",
@@ -3327,21 +3605,26 @@
             },
             {
               "id" : "Pine17",
+              "model" : "Spruce.obj",
               "name" : "Pine17",
-              "shape" : "cone",
+              "shape" : "model",
               "values" : {
                 "color" : {
                   "type" : "color",
                   "value" : {
                     "alpha" : 1,
-                    "blue" : 0.2627450980392157,
-                    "green" : 0.2627450980392157,
-                    "red" : 0.12941176470588237
+                    "blue" : 0.3137254901960784,
+                    "green" : 0.3333333333333333,
+                    "red" : 0.17647058823529413
                   }
+                },
+                "rotationY" : {
+                  "type" : "number",
+                  "value" : 31
                 },
                 "scaleX" : {
                   "type" : "number",
-                  "value" : 0.54
+                  "value" : 1.2785777669757963
                 },
                 "scaleY" : {
                   "type" : "number",
@@ -3349,7 +3632,7 @@
                 },
                 "scaleZ" : {
                   "type" : "number",
-                  "value" : 0.54
+                  "value" : 1.2785777669757963
                 },
                 "x" : {
                   "type" : "number",
@@ -3357,7 +3640,7 @@
                 },
                 "y" : {
                   "type" : "number",
-                  "value" : 0.2933730062283896
+                  "value" : 0.4506209375668064
                 },
                 "z" : {
                   "type" : "number",
@@ -3407,29 +3690,34 @@
             },
             {
               "id" : "Peak18",
+              "model" : "Mesa0.obj",
               "name" : "Peak18",
-              "shape" : "cone",
+              "shape" : "model",
               "values" : {
                 "color" : {
                   "type" : "color",
                   "value" : {
                     "alpha" : 1,
-                    "blue" : 0.2235294117647059,
-                    "green" : 0.3568627450980392,
-                    "red" : 0.6941176470588235
+                    "blue" : 0.3215686274509804,
+                    "green" : 0.5176470588235295,
+                    "red" : 0.8862745098039215
                   }
+                },
+                "rotationY" : {
+                  "type" : "number",
+                  "value" : 54
                 },
                 "scaleX" : {
                   "type" : "number",
-                  "value" : 7
+                  "value" : 6.7
                 },
                 "scaleY" : {
                   "type" : "number",
-                  "value" : 2.6542165824490227
+                  "value" : 3.619072115293904
                 },
                 "scaleZ" : {
                   "type" : "number",
-                  "value" : 9
+                  "value" : 7
                 },
                 "x" : {
                   "type" : "number",
@@ -3447,21 +3735,26 @@
             },
             {
               "id" : "Pine18",
+              "model" : "Spruce.obj",
               "name" : "Pine18",
-              "shape" : "cone",
+              "shape" : "model",
               "values" : {
                 "color" : {
                   "type" : "color",
                   "value" : {
                     "alpha" : 1,
-                    "blue" : 0.2627450980392157,
-                    "green" : 0.2627450980392157,
+                    "blue" : 0.27058823529411763,
+                    "green" : 0.2784313725490196,
                     "red" : 0.12941176470588237
                   }
                 },
+                "rotationY" : {
+                  "type" : "number",
+                  "value" : 54
+                },
                 "scaleX" : {
                   "type" : "number",
-                  "value" : 0.54
+                  "value" : 1.172954192925718
                 },
                 "scaleY" : {
                   "type" : "number",
@@ -3469,7 +3762,7 @@
                 },
                 "scaleZ" : {
                   "type" : "number",
-                  "value" : 0.54
+                  "value" : 1.172954192925718
                 },
                 "x" : {
                   "type" : "number",
@@ -3477,7 +3770,7 @@
                 },
                 "y" : {
                   "type" : "number",
-                  "value" : 0.1990662436836767
+                  "value" : 0.3057657502981274
                 },
                 "z" : {
                   "type" : "number",
@@ -3527,29 +3820,34 @@
             },
             {
               "id" : "Peak19",
+              "model" : "Mesa1.obj",
               "name" : "Peak19",
-              "shape" : "cone",
+              "shape" : "model",
               "values" : {
                 "color" : {
                   "type" : "color",
                   "value" : {
                     "alpha" : 1,
-                    "blue" : 0.33725490196078434,
-                    "green" : 0.26666666666666666,
-                    "red" : 0.3411764705882353
+                    "blue" : 0.25098039215686274,
+                    "green" : 0.34901960784313724,
+                    "red" : 0.7372549019607844
                   }
+                },
+                "rotationY" : {
+                  "type" : "number",
+                  "value" : 97
                 },
                 "scaleX" : {
                   "type" : "number",
-                  "value" : 7
+                  "value" : 6.7
                 },
                 "scaleY" : {
                   "type" : "number",
-                  "value" : 6.492581466831713
+                  "value" : 5.9604746947673455
                 },
                 "scaleZ" : {
                   "type" : "number",
-                  "value" : 9
+                  "value" : 7
                 },
                 "x" : {
                   "type" : "number",
@@ -3567,21 +3865,26 @@
             },
             {
               "id" : "Pine19",
+              "model" : "Spruce.obj",
               "name" : "Pine19",
-              "shape" : "cone",
+              "shape" : "model",
               "values" : {
                 "color" : {
                   "type" : "color",
                   "value" : {
                     "alpha" : 1,
-                    "blue" : 0.2627450980392157,
-                    "green" : 0.2627450980392157,
-                    "red" : 0.12941176470588237
+                    "blue" : 0.25882352941176473,
+                    "green" : 0.25098039215686274,
+                    "red" : 0.09411764705882353
                   }
+                },
+                "rotationY" : {
+                  "type" : "number",
+                  "value" : 77
                 },
                 "scaleX" : {
                   "type" : "number",
-                  "value" : 0.54
+                  "value" : 1.4953768432138639
                 },
                 "scaleY" : {
                   "type" : "number",
@@ -3589,7 +3892,7 @@
                 },
                 "scaleZ" : {
                   "type" : "number",
-                  "value" : 0.54
+                  "value" : 1.4953768432138639
                 },
                 "x" : {
                   "type" : "number",
@@ -3597,7 +3900,7 @@
                 },
                 "y" : {
                   "type" : "number",
-                  "value" : 0.48694361001237846
+                  "value" : 0.7479453849790133
                 },
                 "z" : {
                   "type" : "number",
@@ -3647,29 +3950,34 @@
             },
             {
               "id" : "Peak20",
+              "model" : "Mesa2.obj",
               "name" : "Peak20",
-              "shape" : "cone",
+              "shape" : "model",
               "values" : {
                 "color" : {
                   "type" : "color",
                   "value" : {
                     "alpha" : 1,
-                    "blue" : 0.33725490196078434,
-                    "green" : 0.26666666666666666,
-                    "red" : 0.3411764705882353
+                    "blue" : 0.24313725490196078,
+                    "green" : 0.30980392156862746,
+                    "red" : 0.6627450980392157
                   }
+                },
+                "rotationY" : {
+                  "type" : "number",
+                  "value" : 140
                 },
                 "scaleX" : {
                   "type" : "number",
-                  "value" : 7
+                  "value" : 6.7
                 },
                 "scaleY" : {
                   "type" : "number",
-                  "value" : 9.580721185960218
+                  "value" : 7.844239923435733
                 },
                 "scaleZ" : {
                   "type" : "number",
-                  "value" : 9
+                  "value" : 7
                 },
                 "x" : {
                   "type" : "number",
@@ -3687,21 +3995,26 @@
             },
             {
               "id" : "Pine20",
+              "model" : "Spruce.obj",
               "name" : "Pine20",
-              "shape" : "cone",
+              "shape" : "model",
               "values" : {
                 "color" : {
                   "type" : "color",
                   "value" : {
                     "alpha" : 1,
-                    "blue" : 0.2627450980392157,
-                    "green" : 0.2627450980392157,
-                    "red" : 0.12941176470588237
+                    "blue" : 0.3137254901960784,
+                    "green" : 0.3333333333333333,
+                    "red" : 0.17647058823529413
                   }
+                },
+                "rotationY" : {
+                  "type" : "number",
+                  "value" : 100
                 },
                 "scaleX" : {
                   "type" : "number",
-                  "value" : 0.54
+                  "value" : 1.7547805796206584
                 },
                 "scaleY" : {
                   "type" : "number",
@@ -3709,7 +4022,7 @@
                 },
                 "scaleZ" : {
                   "type" : "number",
-                  "value" : 0.54
+                  "value" : 1.7547805796206584
                 },
                 "x" : {
                   "type" : "number",
@@ -3717,7 +4030,7 @@
                 },
                 "y" : {
                   "type" : "number",
-                  "value" : 0.7185540889470163
+                  "value" : 1.1036990806226172
                 },
                 "z" : {
                   "type" : "number",
@@ -3767,29 +4080,34 @@
             },
             {
               "id" : "Peak21",
+              "model" : "Mesa0.obj",
               "name" : "Peak21",
-              "shape" : "cone",
+              "shape" : "model",
               "values" : {
                 "color" : {
                   "type" : "color",
                   "value" : {
                     "alpha" : 1,
-                    "blue" : 0.2235294117647059,
-                    "green" : 0.3568627450980392,
-                    "red" : 0.6941176470588235
+                    "blue" : 0.27450980392156865,
+                    "green" : 0.4117647058823529,
+                    "red" : 0.7725490196078432
                   }
+                },
+                "rotationY" : {
+                  "type" : "number",
+                  "value" : 183
                 },
                 "scaleX" : {
                   "type" : "number",
-                  "value" : 7
+                  "value" : 6.7
                 },
                 "scaleY" : {
                   "type" : "number",
-                  "value" : 7.215251046916926
+                  "value" : 6.401303138619324
                 },
                 "scaleZ" : {
                   "type" : "number",
-                  "value" : 9
+                  "value" : 7
                 },
                 "x" : {
                   "type" : "number",
@@ -3807,21 +4125,26 @@
             },
             {
               "id" : "Pine21",
+              "model" : "Spruce.obj",
               "name" : "Pine21",
-              "shape" : "cone",
+              "shape" : "model",
               "values" : {
                 "color" : {
                   "type" : "color",
                   "value" : {
                     "alpha" : 1,
-                    "blue" : 0.2627450980392157,
-                    "green" : 0.2627450980392157,
+                    "blue" : 0.27058823529411763,
+                    "green" : 0.2784313725490196,
                     "red" : 0.12941176470588237
                   }
                 },
+                "rotationY" : {
+                  "type" : "number",
+                  "value" : 123
+                },
                 "scaleX" : {
                   "type" : "number",
-                  "value" : 0.54
+                  "value" : 1.5560810879410216
                 },
                 "scaleY" : {
                   "type" : "number",
@@ -3829,7 +4152,7 @@
                 },
                 "scaleZ" : {
                   "type" : "number",
-                  "value" : 0.54
+                  "value" : 1.5560810879410216
                 },
                 "x" : {
                   "type" : "number",
@@ -3837,7 +4160,7 @@
                 },
                 "y" : {
                   "type" : "number",
-                  "value" : 0.5411438285187694
+                  "value" : 0.8311969206048297
                 },
                 "z" : {
                   "type" : "number",
@@ -3887,29 +4210,34 @@
             },
             {
               "id" : "Peak22",
+              "model" : "Mesa1.obj",
               "name" : "Peak22",
-              "shape" : "cone",
+              "shape" : "model",
               "values" : {
                 "color" : {
                   "type" : "color",
                   "value" : {
                     "alpha" : 1,
-                    "blue" : 0.33725490196078434,
-                    "green" : 0.26666666666666666,
-                    "red" : 0.3411764705882353
+                    "blue" : 0.23529411764705882,
+                    "green" : 0.2784313725490196,
+                    "red" : 0.6078431372549019
                   }
+                },
+                "rotationY" : {
+                  "type" : "number",
+                  "value" : 226
                 },
                 "scaleX" : {
                   "type" : "number",
-                  "value" : 7
+                  "value" : 6.7
                 },
                 "scaleY" : {
                   "type" : "number",
-                  "value" : 2.998895361239677
+                  "value" : 3.829326170356203
                 },
                 "scaleZ" : {
                   "type" : "number",
-                  "value" : 9
+                  "value" : 7
                 },
                 "x" : {
                   "type" : "number",
@@ -3927,21 +4255,26 @@
             },
             {
               "id" : "Pine22",
+              "model" : "Spruce.obj",
               "name" : "Pine22",
-              "shape" : "cone",
+              "shape" : "model",
               "values" : {
                 "color" : {
                   "type" : "color",
                   "value" : {
                     "alpha" : 1,
-                    "blue" : 0.2627450980392157,
-                    "green" : 0.2627450980392157,
-                    "red" : 0.12941176470588237
+                    "blue" : 0.25882352941176473,
+                    "green" : 0.25098039215686274,
+                    "red" : 0.09411764705882353
                   }
+                },
+                "rotationY" : {
+                  "type" : "number",
+                  "value" : 146
                 },
                 "scaleX" : {
                   "type" : "number",
-                  "value" : 0.54
+                  "value" : 1.2019072103441328
                 },
                 "scaleY" : {
                   "type" : "number",
@@ -3949,7 +4282,7 @@
                 },
                 "scaleZ" : {
                   "type" : "number",
-                  "value" : 0.54
+                  "value" : 1.2019072103441328
                 },
                 "x" : {
                   "type" : "number",
@@ -3957,7 +4290,7 @@
                 },
                 "y" : {
                   "type" : "number",
-                  "value" : 0.22491715209297578
+                  "value" : 0.34547274561481073
                 },
                 "z" : {
                   "type" : "number",
@@ -4007,29 +4340,34 @@
             },
             {
               "id" : "Peak23",
+              "model" : "Mesa2.obj",
               "name" : "Peak23",
-              "shape" : "cone",
+              "shape" : "model",
               "values" : {
                 "color" : {
                   "type" : "color",
                   "value" : {
                     "alpha" : 1,
-                    "blue" : 0.33725490196078434,
-                    "green" : 0.26666666666666666,
-                    "red" : 0.3411764705882353
+                    "blue" : 0.3215686274509804,
+                    "green" : 0.5176470588235295,
+                    "red" : 0.8862745098039215
                   }
+                },
+                "rotationY" : {
+                  "type" : "number",
+                  "value" : 269
                 },
                 "scaleX" : {
                   "type" : "number",
-                  "value" : 7
+                  "value" : 6.7
                 },
                 "scaleY" : {
                   "type" : "number",
-                  "value" : 3.3533657726966823
+                  "value" : 4.045553121344977
                 },
                 "scaleZ" : {
                   "type" : "number",
-                  "value" : 9
+                  "value" : 7
                 },
                 "x" : {
                   "type" : "number",
@@ -4047,21 +4385,26 @@
             },
             {
               "id" : "Pine23",
+              "model" : "Spruce.obj",
               "name" : "Pine23",
-              "shape" : "cone",
+              "shape" : "model",
               "values" : {
                 "color" : {
                   "type" : "color",
                   "value" : {
                     "alpha" : 1,
-                    "blue" : 0.2627450980392157,
-                    "green" : 0.2627450980392157,
-                    "red" : 0.12941176470588237
+                    "blue" : 0.3137254901960784,
+                    "green" : 0.3333333333333333,
+                    "red" : 0.17647058823529413
                   }
+                },
+                "rotationY" : {
+                  "type" : "number",
+                  "value" : 169
                 },
                 "scaleX" : {
                   "type" : "number",
-                  "value" : 0.54
+                  "value" : 1.2316827249065212
                 },
                 "scaleY" : {
                   "type" : "number",
@@ -4069,7 +4412,7 @@
                 },
                 "scaleZ" : {
                   "type" : "number",
-                  "value" : 0.54
+                  "value" : 1.2316827249065212
                 },
                 "x" : {
                   "type" : "number",
@@ -4077,7 +4420,7 @@
                 },
                 "y" : {
                   "type" : "number",
-                  "value" : 0.25150243295225116
+                  "value" : 0.3863077370146578
                 },
                 "z" : {
                   "type" : "number",
@@ -4127,29 +4470,34 @@
             },
             {
               "id" : "Peak24",
+              "model" : "Mesa0.obj",
               "name" : "Peak24",
-              "shape" : "cone",
+              "shape" : "model",
               "values" : {
                 "color" : {
                   "type" : "color",
                   "value" : {
                     "alpha" : 1,
-                    "blue" : 0.2235294117647059,
-                    "green" : 0.3568627450980392,
-                    "red" : 0.6941176470588235
+                    "blue" : 0.25098039215686274,
+                    "green" : 0.34901960784313724,
+                    "red" : 0.7372549019607844
                   }
+                },
+                "rotationY" : {
+                  "type" : "number",
+                  "value" : 312
                 },
                 "scaleX" : {
                   "type" : "number",
-                  "value" : 7
+                  "value" : 6.7
                 },
                 "scaleY" : {
                   "type" : "number",
-                  "value" : 7.738786867940508
+                  "value" : 6.72065998944371
                 },
                 "scaleZ" : {
                   "type" : "number",
-                  "value" : 9
+                  "value" : 7
                 },
                 "x" : {
                   "type" : "number",
@@ -4167,21 +4515,26 @@
             },
             {
               "id" : "Pine24",
+              "model" : "Spruce.obj",
               "name" : "Pine24",
-              "shape" : "cone",
+              "shape" : "model",
               "values" : {
                 "color" : {
                   "type" : "color",
                   "value" : {
                     "alpha" : 1,
-                    "blue" : 0.2627450980392157,
-                    "green" : 0.2627450980392157,
+                    "blue" : 0.27058823529411763,
+                    "green" : 0.2784313725490196,
                     "red" : 0.12941176470588237
                   }
                 },
+                "rotationY" : {
+                  "type" : "number",
+                  "value" : 192
+                },
                 "scaleX" : {
                   "type" : "number",
-                  "value" : 0.54
+                  "value" : 1.6000580969070026
                 },
                 "scaleY" : {
                   "type" : "number",
@@ -4189,7 +4542,7 @@
                 },
                 "scaleZ" : {
                   "type" : "number",
-                  "value" : 0.54
+                  "value" : 1.6000580969070026
                 },
                 "x" : {
                   "type" : "number",
@@ -4197,7 +4550,7 @@
                 },
                 "y" : {
                   "type" : "number",
-                  "value" : 0.5804090150955381
+                  "value" : 0.8915082471867465
                 },
                 "z" : {
                   "type" : "number",
@@ -4247,29 +4600,34 @@
             },
             {
               "id" : "Peak25",
+              "model" : "Mesa1.obj",
               "name" : "Peak25",
-              "shape" : "cone",
+              "shape" : "model",
               "values" : {
                 "color" : {
                   "type" : "color",
                   "value" : {
                     "alpha" : 1,
-                    "blue" : 0.33725490196078434,
-                    "green" : 0.26666666666666666,
-                    "red" : 0.3411764705882353
+                    "blue" : 0.24313725490196078,
+                    "green" : 0.30980392156862746,
+                    "red" : 0.6627450980392157
                   }
+                },
+                "rotationY" : {
+                  "type" : "number",
+                  "value" : 355
                 },
                 "scaleX" : {
                   "type" : "number",
-                  "value" : 7
+                  "value" : 6.7
                 },
                 "scaleY" : {
                   "type" : "number",
-                  "value" : 9.475952287360997
+                  "value" : 7.7803308952902075
                 },
                 "scaleZ" : {
                   "type" : "number",
-                  "value" : 9
+                  "value" : 7
                 },
                 "x" : {
                   "type" : "number",
@@ -4287,21 +4645,26 @@
             },
             {
               "id" : "Pine25",
+              "model" : "Spruce.obj",
               "name" : "Pine25",
-              "shape" : "cone",
+              "shape" : "model",
               "values" : {
                 "color" : {
                   "type" : "color",
                   "value" : {
                     "alpha" : 1,
-                    "blue" : 0.2627450980392157,
-                    "green" : 0.2627450980392157,
-                    "red" : 0.12941176470588237
+                    "blue" : 0.25882352941176473,
+                    "green" : 0.25098039215686274,
+                    "red" : 0.09411764705882353
                   }
+                },
+                "rotationY" : {
+                  "type" : "number",
+                  "value" : 215
                 },
                 "scaleX" : {
                   "type" : "number",
-                  "value" : 0.54
+                  "value" : 1.7459799921383237
                 },
                 "scaleY" : {
                   "type" : "number",
@@ -4309,7 +4672,7 @@
                 },
                 "scaleZ" : {
                   "type" : "number",
-                  "value" : 0.54
+                  "value" : 1.7459799921383237
                 },
                 "x" : {
                   "type" : "number",
@@ -4317,7 +4680,7 @@
                 },
                 "y" : {
                   "type" : "number",
-                  "value" : 0.7106964215520747
+                  "value" : 1.0916297035039868
                 },
                 "z" : {
                   "type" : "number",
@@ -4367,29 +4730,34 @@
             },
             {
               "id" : "Peak26",
+              "model" : "Mesa2.obj",
               "name" : "Peak26",
-              "shape" : "cone",
+              "shape" : "model",
               "values" : {
                 "color" : {
                   "type" : "color",
                   "value" : {
                     "alpha" : 1,
-                    "blue" : 0.33725490196078434,
-                    "green" : 0.26666666666666666,
-                    "red" : 0.3411764705882353
+                    "blue" : 0.27450980392156865,
+                    "green" : 0.4117647058823529,
+                    "red" : 0.7725490196078432
                   }
+                },
+                "rotationY" : {
+                  "type" : "number",
+                  "value" : 38
                 },
                 "scaleX" : {
                   "type" : "number",
-                  "value" : 7
+                  "value" : 6.7
                 },
                 "scaleY" : {
                   "type" : "number",
-                  "value" : 5.91907589888705
+                  "value" : 5.610636298321101
                 },
                 "scaleZ" : {
                   "type" : "number",
-                  "value" : 9
+                  "value" : 7
                 },
                 "x" : {
                   "type" : "number",
@@ -4407,21 +4775,26 @@
             },
             {
               "id" : "Pine26",
+              "model" : "Spruce.obj",
               "name" : "Pine26",
-              "shape" : "cone",
+              "shape" : "model",
               "values" : {
                 "color" : {
                   "type" : "color",
                   "value" : {
                     "alpha" : 1,
-                    "blue" : 0.2627450980392157,
-                    "green" : 0.2627450980392157,
-                    "red" : 0.12941176470588237
+                    "blue" : 0.3137254901960784,
+                    "green" : 0.3333333333333333,
+                    "red" : 0.17647058823529413
                   }
+                },
+                "rotationY" : {
+                  "type" : "number",
+                  "value" : 238
                 },
                 "scaleX" : {
                   "type" : "number",
-                  "value" : 0.54
+                  "value" : 1.4472023755065122
                 },
                 "scaleY" : {
                   "type" : "number",
@@ -4429,7 +4802,7 @@
                 },
                 "scaleZ" : {
                   "type" : "number",
-                  "value" : 0.54
+                  "value" : 1.4472023755065122
                 },
                 "x" : {
                   "type" : "number",
@@ -4437,7 +4810,7 @@
                 },
                 "y" : {
                   "type" : "number",
-                  "value" : 0.44393069241652877
+                  "value" : 0.6818775435517882
                 },
                 "z" : {
                   "type" : "number",
@@ -4487,29 +4860,34 @@
             },
             {
               "id" : "Peak27",
+              "model" : "Mesa0.obj",
               "name" : "Peak27",
-              "shape" : "cone",
+              "shape" : "model",
               "values" : {
                 "color" : {
                   "type" : "color",
                   "value" : {
                     "alpha" : 1,
-                    "blue" : 0.2235294117647059,
-                    "green" : 0.3568627450980392,
-                    "red" : 0.6941176470588235
+                    "blue" : 0.23529411764705882,
+                    "green" : 0.2784313725490196,
+                    "red" : 0.6078431372549019
                   }
+                },
+                "rotationY" : {
+                  "type" : "number",
+                  "value" : 81
                 },
                 "scaleX" : {
                   "type" : "number",
-                  "value" : 7
+                  "value" : 6.7
                 },
                 "scaleY" : {
                   "type" : "number",
-                  "value" : 2.485450792116822
+                  "value" : 3.5161249831912613
                 },
                 "scaleZ" : {
                   "type" : "number",
-                  "value" : 9
+                  "value" : 7
                 },
                 "x" : {
                   "type" : "number",
@@ -4527,21 +4905,26 @@
             },
             {
               "id" : "Pine27",
+              "model" : "Spruce.obj",
               "name" : "Pine27",
-              "shape" : "cone",
+              "shape" : "model",
               "values" : {
                 "color" : {
                   "type" : "color",
                   "value" : {
                     "alpha" : 1,
-                    "blue" : 0.2627450980392157,
-                    "green" : 0.2627450980392157,
+                    "blue" : 0.27058823529411763,
+                    "green" : 0.2784313725490196,
                     "red" : 0.12941176470588237
                   }
                 },
+                "rotationY" : {
+                  "type" : "number",
+                  "value" : 261
+                },
                 "scaleX" : {
                   "type" : "number",
-                  "value" : 0.54
+                  "value" : 1.158777866537813
                 },
                 "scaleY" : {
                   "type" : "number",
@@ -4549,7 +4932,7 @@
                 },
                 "scaleZ" : {
                   "type" : "number",
-                  "value" : 0.54
+                  "value" : 1.158777866537813
                 },
                 "x" : {
                   "type" : "number",
@@ -4557,7 +4940,7 @@
                 },
                 "y" : {
                   "type" : "number",
-                  "value" : 0.18640880940876164
+                  "value" : 0.28632393125185784
                 },
                 "z" : {
                   "type" : "number",
@@ -4607,29 +4990,34 @@
             },
             {
               "id" : "Peak28",
+              "model" : "Mesa1.obj",
               "name" : "Peak28",
-              "shape" : "cone",
+              "shape" : "model",
               "values" : {
                 "color" : {
                   "type" : "color",
                   "value" : {
                     "alpha" : 1,
-                    "blue" : 0.33725490196078434,
-                    "green" : 0.26666666666666666,
-                    "red" : 0.3411764705882353
+                    "blue" : 0.3215686274509804,
+                    "green" : 0.5176470588235295,
+                    "red" : 0.8862745098039215
                   }
+                },
+                "rotationY" : {
+                  "type" : "number",
+                  "value" : 124
                 },
                 "scaleX" : {
                   "type" : "number",
-                  "value" : 7
+                  "value" : 6.7
                 },
                 "scaleY" : {
                   "type" : "number",
-                  "value" : 4.404652451723766
+                  "value" : 4.686837995551498
                 },
                 "scaleZ" : {
                   "type" : "number",
-                  "value" : 9
+                  "value" : 7
                 },
                 "x" : {
                   "type" : "number",
@@ -4647,21 +5035,26 @@
             },
             {
               "id" : "Pine28",
+              "model" : "Spruce.obj",
               "name" : "Pine28",
-              "shape" : "cone",
+              "shape" : "model",
               "values" : {
                 "color" : {
                   "type" : "color",
                   "value" : {
                     "alpha" : 1,
-                    "blue" : 0.2627450980392157,
-                    "green" : 0.2627450980392157,
-                    "red" : 0.12941176470588237
+                    "blue" : 0.25882352941176473,
+                    "green" : 0.25098039215686274,
+                    "red" : 0.09411764705882353
                   }
+                },
+                "rotationY" : {
+                  "type" : "number",
+                  "value" : 284
                 },
                 "scaleX" : {
                   "type" : "number",
-                  "value" : 0.54
+                  "value" : 1.3199908059447962
                 },
                 "scaleY" : {
                   "type" : "number",
@@ -4669,7 +5062,7 @@
                 },
                 "scaleZ" : {
                   "type" : "number",
-                  "value" : 0.54
+                  "value" : 1.3199908059447962
                 },
                 "x" : {
                   "type" : "number",
@@ -4677,7 +5070,7 @@
                 },
                 "y" : {
                   "type" : "number",
-                  "value" : 0.3303489338792825
+                  "value" : 0.5074159624385779
                 },
                 "z" : {
                   "type" : "number",
@@ -4727,29 +5120,34 @@
             },
             {
               "id" : "Peak29",
+              "model" : "Mesa2.obj",
               "name" : "Peak29",
-              "shape" : "cone",
+              "shape" : "model",
               "values" : {
                 "color" : {
                   "type" : "color",
                   "value" : {
                     "alpha" : 1,
-                    "blue" : 0.33725490196078434,
-                    "green" : 0.26666666666666666,
-                    "red" : 0.3411764705882353
+                    "blue" : 0.25098039215686274,
+                    "green" : 0.34901960784313724,
+                    "red" : 0.7372549019607844
                   }
+                },
+                "rotationY" : {
+                  "type" : "number",
+                  "value" : 167
                 },
                 "scaleX" : {
                   "type" : "number",
-                  "value" : 7
+                  "value" : 6.7
                 },
                 "scaleY" : {
                   "type" : "number",
-                  "value" : 8.753644833547007
+                  "value" : 7.339723348463674
                 },
                 "scaleZ" : {
                   "type" : "number",
-                  "value" : 9
+                  "value" : 7
                 },
                 "x" : {
                   "type" : "number",
@@ -4767,21 +5165,26 @@
             },
             {
               "id" : "Pine29",
+              "model" : "Spruce.obj",
               "name" : "Pine29",
-              "shape" : "cone",
+              "shape" : "model",
               "values" : {
                 "color" : {
                   "type" : "color",
                   "value" : {
                     "alpha" : 1,
-                    "blue" : 0.2627450980392157,
-                    "green" : 0.2627450980392157,
-                    "red" : 0.12941176470588237
+                    "blue" : 0.3137254901960784,
+                    "green" : 0.3333333333333333,
+                    "red" : 0.17647058823529413
                   }
+                },
+                "rotationY" : {
+                  "type" : "number",
+                  "value" : 307
                 },
                 "scaleX" : {
                   "type" : "number",
-                  "value" : 0.54
+                  "value" : 1.6853061660179485
                 },
                 "scaleY" : {
                   "type" : "number",
@@ -4789,7 +5192,7 @@
                 },
                 "scaleZ" : {
                   "type" : "number",
-                  "value" : 0.54
+                  "value" : 1.6853061660179485
                 },
                 "x" : {
                   "type" : "number",
@@ -4797,7 +5200,7 @@
                 },
                 "y" : {
                   "type" : "number",
-                  "value" : 0.6565233625160255
+                  "value" : 1.008419884824615
                 },
                 "z" : {
                   "type" : "number",
@@ -4847,29 +5250,34 @@
             },
             {
               "id" : "Peak30",
+              "model" : "Mesa0.obj",
               "name" : "Peak30",
-              "shape" : "cone",
+              "shape" : "model",
               "values" : {
                 "color" : {
                   "type" : "color",
                   "value" : {
                     "alpha" : 1,
-                    "blue" : 0.2235294117647059,
-                    "green" : 0.3568627450980392,
-                    "red" : 0.6941176470588235
+                    "blue" : 0.24313725490196078,
+                    "green" : 0.30980392156862746,
+                    "red" : 0.6627450980392157
                   }
+                },
+                "rotationY" : {
+                  "type" : "number",
+                  "value" : 210
                 },
                 "scaleX" : {
                   "type" : "number",
-                  "value" : 7
+                  "value" : 6.7
                 },
                 "scaleY" : {
                   "type" : "number",
-                  "value" : 8.908704253201131
+                  "value" : 7.43430959445269
                 },
                 "scaleZ" : {
                   "type" : "number",
-                  "value" : 9
+                  "value" : 7
                 },
                 "x" : {
                   "type" : "number",
@@ -4887,21 +5295,26 @@
             },
             {
               "id" : "Pine30",
+              "model" : "Spruce.obj",
               "name" : "Pine30",
-              "shape" : "cone",
+              "shape" : "model",
               "values" : {
                 "color" : {
                   "type" : "color",
                   "value" : {
                     "alpha" : 1,
-                    "blue" : 0.2627450980392157,
-                    "green" : 0.2627450980392157,
+                    "blue" : 0.27058823529411763,
+                    "green" : 0.2784313725490196,
                     "red" : 0.12941176470588237
                   }
                 },
+                "rotationY" : {
+                  "type" : "number",
+                  "value" : 330
+                },
                 "scaleX" : {
                   "type" : "number",
-                  "value" : 0.54
+                  "value" : 1.6983311572688948
                 },
                 "scaleY" : {
                   "type" : "number",
@@ -4909,7 +5322,7 @@
                 },
                 "scaleZ" : {
                   "type" : "number",
-                  "value" : 0.54
+                  "value" : 1.6983311572688948
                 },
                 "x" : {
                   "type" : "number",
@@ -4917,7 +5330,7 @@
                 },
                 "y" : {
                   "type" : "number",
-                  "value" : 0.6681528189900848
+                  "value" : 1.0262827299687702
                 },
                 "z" : {
                   "type" : "number",
@@ -4967,29 +5380,34 @@
             },
             {
               "id" : "Peak31",
+              "model" : "Mesa1.obj",
               "name" : "Peak31",
-              "shape" : "cone",
+              "shape" : "model",
               "values" : {
                 "color" : {
                   "type" : "color",
                   "value" : {
                     "alpha" : 1,
-                    "blue" : 0.33725490196078434,
-                    "green" : 0.26666666666666666,
-                    "red" : 0.3411764705882353
+                    "blue" : 0.27450980392156865,
+                    "green" : 0.4117647058823529,
+                    "red" : 0.7725490196078432
                   }
+                },
+                "rotationY" : {
+                  "type" : "number",
+                  "value" : 253
                 },
                 "scaleX" : {
                   "type" : "number",
-                  "value" : 7
+                  "value" : 6.7
                 },
                 "scaleY" : {
                   "type" : "number",
-                  "value" : 4.633667788271567
+                  "value" : 4.826537350845656
                 },
                 "scaleZ" : {
                   "type" : "number",
-                  "value" : 9
+                  "value" : 7
                 },
                 "x" : {
                   "type" : "number",
@@ -5007,21 +5425,26 @@
             },
             {
               "id" : "Pine31",
+              "model" : "Spruce.obj",
               "name" : "Pine31",
-              "shape" : "cone",
+              "shape" : "model",
               "values" : {
                 "color" : {
                   "type" : "color",
                   "value" : {
                     "alpha" : 1,
-                    "blue" : 0.2627450980392157,
-                    "green" : 0.2627450980392157,
-                    "red" : 0.12941176470588237
+                    "blue" : 0.25882352941176473,
+                    "green" : 0.25098039215686274,
+                    "red" : 0.09411764705882353
                   }
+                },
+                "rotationY" : {
+                  "type" : "number",
+                  "value" : 353
                 },
                 "scaleX" : {
                   "type" : "number",
-                  "value" : 0.54
+                  "value" : 1.3392280942148116
                 },
                 "scaleY" : {
                   "type" : "number",
@@ -5029,7 +5452,7 @@
                 },
                 "scaleZ" : {
                   "type" : "number",
-                  "value" : 0.54
+                  "value" : 1.3392280942148116
                 },
                 "x" : {
                   "type" : "number",
@@ -5037,7 +5460,7 @@
                 },
                 "y" : {
                   "type" : "number",
-                  "value" : 0.34752508412036753
+                  "value" : 0.5337985292088845
                 },
                 "z" : {
                   "type" : "number",
@@ -5087,29 +5510,34 @@
             },
             {
               "id" : "Peak32",
+              "model" : "Mesa2.obj",
               "name" : "Peak32",
-              "shape" : "cone",
+              "shape" : "model",
               "values" : {
                 "color" : {
                   "type" : "color",
                   "value" : {
                     "alpha" : 1,
-                    "blue" : 0.33725490196078434,
-                    "green" : 0.26666666666666666,
-                    "red" : 0.3411764705882353
+                    "blue" : 0.23529411764705882,
+                    "green" : 0.2784313725490196,
+                    "red" : 0.6078431372549019
                   }
+                },
+                "rotationY" : {
+                  "type" : "number",
+                  "value" : 296
                 },
                 "scaleX" : {
                   "type" : "number",
-                  "value" : 7
+                  "value" : 6.7
                 },
                 "scaleY" : {
                   "type" : "number",
-                  "value" : 2.43962071973413
+                  "value" : 3.4881686390378195
                 },
                 "scaleZ" : {
                   "type" : "number",
-                  "value" : 9
+                  "value" : 7
                 },
                 "x" : {
                   "type" : "number",
@@ -5127,21 +5555,26 @@
             },
             {
               "id" : "Pine32",
+              "model" : "Spruce.obj",
               "name" : "Pine32",
-              "shape" : "cone",
+              "shape" : "model",
               "values" : {
                 "color" : {
                   "type" : "color",
                   "value" : {
                     "alpha" : 1,
-                    "blue" : 0.2627450980392157,
-                    "green" : 0.2627450980392157,
-                    "red" : 0.12941176470588237
+                    "blue" : 0.3137254901960784,
+                    "green" : 0.3333333333333333,
+                    "red" : 0.17647058823529413
                   }
+                },
+                "rotationY" : {
+                  "type" : "number",
+                  "value" : 16
                 },
                 "scaleX" : {
                   "type" : "number",
-                  "value" : 0.54
+                  "value" : 1.1549281404576668
                 },
                 "scaleY" : {
                   "type" : "number",
@@ -5149,7 +5582,7 @@
                 },
                 "scaleZ" : {
                   "type" : "number",
-                  "value" : 0.54
+                  "value" : 1.1549281404576668
                 },
                 "x" : {
                   "type" : "number",
@@ -5157,7 +5590,7 @@
                 },
                 "y" : {
                   "type" : "number",
-                  "value" : 0.18297155398005976
+                  "value" : 0.28104430691337173
                 },
                 "z" : {
                   "type" : "number",
@@ -5207,29 +5640,34 @@
             },
             {
               "id" : "Peak33",
+              "model" : "Mesa0.obj",
               "name" : "Peak33",
-              "shape" : "cone",
+              "shape" : "model",
               "values" : {
                 "color" : {
                   "type" : "color",
                   "value" : {
                     "alpha" : 1,
-                    "blue" : 0.2235294117647059,
-                    "green" : 0.3568627450980392,
-                    "red" : 0.6941176470588235
+                    "blue" : 0.3215686274509804,
+                    "green" : 0.5176470588235295,
+                    "red" : 0.8862745098039215
                   }
+                },
+                "rotationY" : {
+                  "type" : "number",
+                  "value" : 339
                 },
                 "scaleX" : {
                   "type" : "number",
-                  "value" : 7
+                  "value" : 6.7
                 },
                 "scaleY" : {
                   "type" : "number",
-                  "value" : 5.668201812758412
+                  "value" : 5.457603105782631
                 },
                 "scaleZ" : {
                   "type" : "number",
-                  "value" : 9
+                  "value" : 7
                 },
                 "x" : {
                   "type" : "number",
@@ -5247,21 +5685,26 @@
             },
             {
               "id" : "Pine33",
+              "model" : "Spruce.obj",
               "name" : "Pine33",
-              "shape" : "cone",
+              "shape" : "model",
               "values" : {
                 "color" : {
                   "type" : "color",
                   "value" : {
                     "alpha" : 1,
-                    "blue" : 0.2627450980392157,
-                    "green" : 0.2627450980392157,
+                    "blue" : 0.27058823529411763,
+                    "green" : 0.2784313725490196,
                     "red" : 0.12941176470588237
                   }
                 },
+                "rotationY" : {
+                  "type" : "number",
+                  "value" : 39
+                },
                 "scaleX" : {
                   "type" : "number",
-                  "value" : 0.54
+                  "value" : 1.4261289522717067
                 },
                 "scaleY" : {
                   "type" : "number",
@@ -5269,7 +5712,7 @@
                 },
                 "scaleZ" : {
                   "type" : "number",
-                  "value" : 0.54
+                  "value" : 1.4261289522717067
                 },
                 "x" : {
                   "type" : "number",
@@ -5277,7 +5720,7 @@
                 },
                 "y" : {
                   "type" : "number",
-                  "value" : 0.42511513595688094
+                  "value" : 0.652976848829769
                 },
                 "z" : {
                   "type" : "number",
@@ -5327,29 +5770,34 @@
             },
             {
               "id" : "Peak34",
+              "model" : "Mesa1.obj",
               "name" : "Peak34",
-              "shape" : "cone",
+              "shape" : "model",
               "values" : {
                 "color" : {
                   "type" : "color",
                   "value" : {
                     "alpha" : 1,
-                    "blue" : 0.33725490196078434,
-                    "green" : 0.26666666666666666,
-                    "red" : 0.3411764705882353
+                    "blue" : 0.25098039215686274,
+                    "green" : 0.34901960784313724,
+                    "red" : 0.7372549019607844
                   }
+                },
+                "rotationY" : {
+                  "type" : "number",
+                  "value" : 22
                 },
                 "scaleX" : {
                   "type" : "number",
-                  "value" : 7
+                  "value" : 6.7
                 },
                 "scaleY" : {
                   "type" : "number",
-                  "value" : 9.402127435806193
+                  "value" : 7.735297735841778
                 },
                 "scaleZ" : {
                   "type" : "number",
-                  "value" : 9
+                  "value" : 7
                 },
                 "x" : {
                   "type" : "number",
@@ -5367,21 +5815,26 @@
             },
             {
               "id" : "Pine34",
+              "model" : "Spruce.obj",
               "name" : "Pine34",
-              "shape" : "cone",
+              "shape" : "model",
               "values" : {
                 "color" : {
                   "type" : "color",
                   "value" : {
                     "alpha" : 1,
-                    "blue" : 0.2627450980392157,
-                    "green" : 0.2627450980392157,
-                    "red" : 0.12941176470588237
+                    "blue" : 0.25882352941176473,
+                    "green" : 0.25098039215686274,
+                    "red" : 0.09411764705882353
                   }
+                },
+                "rotationY" : {
+                  "type" : "number",
+                  "value" : 62
                 },
                 "scaleX" : {
                   "type" : "number",
-                  "value" : 0.54
+                  "value" : 1.73977870460772
                 },
                 "scaleY" : {
                   "type" : "number",
@@ -5389,7 +5842,7 @@
                 },
                 "scaleZ" : {
                   "type" : "number",
-                  "value" : 0.54
+                  "value" : 1.73977870460772
                 },
                 "x" : {
                   "type" : "number",
@@ -5397,7 +5850,7 @@
                 },
                 "y" : {
                   "type" : "number",
-                  "value" : 0.7051595576854645
+                  "value" : 1.0831250806048733
                 },
                 "z" : {
                   "type" : "number",
@@ -5447,29 +5900,34 @@
             },
             {
               "id" : "Peak35",
+              "model" : "Mesa2.obj",
               "name" : "Peak35",
-              "shape" : "cone",
+              "shape" : "model",
               "values" : {
                 "color" : {
                   "type" : "color",
                   "value" : {
                     "alpha" : 1,
-                    "blue" : 0.33725490196078434,
-                    "green" : 0.26666666666666666,
-                    "red" : 0.3411764705882353
+                    "blue" : 0.24313725490196078,
+                    "green" : 0.30980392156862746,
+                    "red" : 0.6627450980392157
                   }
+                },
+                "rotationY" : {
+                  "type" : "number",
+                  "value" : 65
                 },
                 "scaleX" : {
                   "type" : "number",
-                  "value" : 7
+                  "value" : 6.7
                 },
                 "scaleY" : {
                   "type" : "number",
-                  "value" : 7.954450035580885
+                  "value" : 6.85221452170434
                 },
                 "scaleZ" : {
                   "type" : "number",
-                  "value" : 9
+                  "value" : 7
                 },
                 "x" : {
                   "type" : "number",
@@ -5487,21 +5945,26 @@
             },
             {
               "id" : "Pine35",
+              "model" : "Spruce.obj",
               "name" : "Pine35",
-              "shape" : "cone",
+              "shape" : "model",
               "values" : {
                 "color" : {
                   "type" : "color",
                   "value" : {
                     "alpha" : 1,
-                    "blue" : 0.2627450980392157,
-                    "green" : 0.2627450980392157,
-                    "red" : 0.12941176470588237
+                    "blue" : 0.3137254901960784,
+                    "green" : 0.3333333333333333,
+                    "red" : 0.17647058823529413
                   }
+                },
+                "rotationY" : {
+                  "type" : "number",
+                  "value" : 85
                 },
                 "scaleX" : {
                   "type" : "number",
-                  "value" : 0.54
+                  "value" : 1.6181738029887942
                 },
                 "scaleY" : {
                   "type" : "number",
@@ -5509,7 +5972,7 @@
                 },
                 "scaleZ" : {
                   "type" : "number",
-                  "value" : 0.54
+                  "value" : 1.6181738029887942
                 },
                 "x" : {
                   "type" : "number",
@@ -5517,7 +5980,7 @@
                 },
                 "y" : {
                   "type" : "number",
-                  "value" : 0.5965837526685663
+                  "value" : 0.9163526440989179
                 },
                 "z" : {
                   "type" : "number",
@@ -5567,29 +6030,34 @@
             },
             {
               "id" : "Peak36",
+              "model" : "Mesa0.obj",
               "name" : "Peak36",
-              "shape" : "cone",
+              "shape" : "model",
               "values" : {
                 "color" : {
                   "type" : "color",
                   "value" : {
                     "alpha" : 1,
-                    "blue" : 0.2235294117647059,
-                    "green" : 0.3568627450980392,
-                    "red" : 0.6941176470588235
+                    "blue" : 0.27450980392156865,
+                    "green" : 0.4117647058823529,
+                    "red" : 0.7725490196078432
                   }
+                },
+                "rotationY" : {
+                  "type" : "number",
+                  "value" : 108
                 },
                 "scaleX" : {
                   "type" : "number",
-                  "value" : 7
+                  "value" : 6.7
                 },
                 "scaleY" : {
                   "type" : "number",
-                  "value" : 3.5300516264312627
+                  "value" : 4.153331492123071
                 },
                 "scaleZ" : {
                   "type" : "number",
-                  "value" : 9
+                  "value" : 7
                 },
                 "x" : {
                   "type" : "number",
@@ -5607,21 +6075,26 @@
             },
             {
               "id" : "Pine36",
+              "model" : "Spruce.obj",
               "name" : "Pine36",
-              "shape" : "cone",
+              "shape" : "model",
               "values" : {
                 "color" : {
                   "type" : "color",
                   "value" : {
                     "alpha" : 1,
-                    "blue" : 0.2627450980392157,
-                    "green" : 0.2627450980392157,
+                    "blue" : 0.27058823529411763,
+                    "green" : 0.2784313725490196,
                     "red" : 0.12941176470588237
                   }
                 },
+                "rotationY" : {
+                  "type" : "number",
+                  "value" : 108
+                },
                 "scaleX" : {
                   "type" : "number",
-                  "value" : 0.54
+                  "value" : 1.2465243366202259
                 },
                 "scaleY" : {
                   "type" : "number",
@@ -5629,7 +6102,7 @@
                 },
                 "scaleZ" : {
                   "type" : "number",
-                  "value" : 0.54
+                  "value" : 1.2465243366202259
                 },
                 "x" : {
                   "type" : "number",
@@ -5637,7 +6110,7 @@
                 },
                 "y" : {
                   "type" : "number",
-                  "value" : 0.2647538719823447
+                  "value" : 0.4066619473648814
                 },
                 "z" : {
                   "type" : "number",
@@ -5687,29 +6160,34 @@
             },
             {
               "id" : "Peak37",
+              "model" : "Mesa1.obj",
               "name" : "Peak37",
-              "shape" : "cone",
+              "shape" : "model",
               "values" : {
                 "color" : {
                   "type" : "color",
                   "value" : {
                     "alpha" : 1,
-                    "blue" : 0.33725490196078434,
-                    "green" : 0.26666666666666666,
-                    "red" : 0.3411764705882353
+                    "blue" : 0.23529411764705882,
+                    "green" : 0.2784313725490196,
+                    "red" : 0.6078431372549019
                   }
+                },
+                "rotationY" : {
+                  "type" : "number",
+                  "value" : 151
                 },
                 "scaleX" : {
                   "type" : "number",
-                  "value" : 7
+                  "value" : 6.7
                 },
                 "scaleY" : {
                   "type" : "number",
-                  "value" : 2.867502883791675
+                  "value" : 3.7491767591129217
                 },
                 "scaleZ" : {
                   "type" : "number",
-                  "value" : 9
+                  "value" : 7
                 },
                 "x" : {
                   "type" : "number",
@@ -5727,21 +6205,26 @@
             },
             {
               "id" : "Pine37",
+              "model" : "Spruce.obj",
               "name" : "Pine37",
-              "shape" : "cone",
+              "shape" : "model",
               "values" : {
                 "color" : {
                   "type" : "color",
                   "value" : {
                     "alpha" : 1,
-                    "blue" : 0.2627450980392157,
-                    "green" : 0.2627450980392157,
-                    "red" : 0.12941176470588237
+                    "blue" : 0.25882352941176473,
+                    "green" : 0.25098039215686274,
+                    "red" : 0.09411764705882353
                   }
+                },
+                "rotationY" : {
+                  "type" : "number",
+                  "value" : 131
                 },
                 "scaleX" : {
                   "type" : "number",
-                  "value" : 0.54
+                  "value" : 1.1908702422385007
                 },
                 "scaleY" : {
                   "type" : "number",
@@ -5749,7 +6232,7 @@
                 },
                 "scaleZ" : {
                   "type" : "number",
-                  "value" : 0.54
+                  "value" : 1.1908702422385007
                 },
                 "x" : {
                   "type" : "number",
@@ -5757,7 +6240,7 @@
                 },
                 "y" : {
                   "type" : "number",
-                  "value" : 0.21506271628437562
+                  "value" : 0.33033633221280095
                 },
                 "z" : {
                   "type" : "number",
@@ -5807,29 +6290,34 @@
             },
             {
               "id" : "Peak38",
+              "model" : "Mesa2.obj",
               "name" : "Peak38",
-              "shape" : "cone",
+              "shape" : "model",
               "values" : {
                 "color" : {
                   "type" : "color",
                   "value" : {
                     "alpha" : 1,
-                    "blue" : 0.33725490196078434,
-                    "green" : 0.26666666666666666,
-                    "red" : 0.3411764705882353
+                    "blue" : 0.3215686274509804,
+                    "green" : 0.5176470588235295,
+                    "red" : 0.8862745098039215
                   }
+                },
+                "rotationY" : {
+                  "type" : "number",
+                  "value" : 194
                 },
                 "scaleX" : {
                   "type" : "number",
-                  "value" : 7
+                  "value" : 6.7
                 },
                 "scaleY" : {
                   "type" : "number",
-                  "value" : 6.97589727423699
+                  "value" : 6.255297337284564
                 },
                 "scaleZ" : {
                   "type" : "number",
-                  "value" : 9
+                  "value" : 7
                 },
                 "x" : {
                   "type" : "number",
@@ -5847,21 +6335,26 @@
             },
             {
               "id" : "Pine38",
+              "model" : "Spruce.obj",
               "name" : "Pine38",
-              "shape" : "cone",
+              "shape" : "model",
               "values" : {
                 "color" : {
                   "type" : "color",
                   "value" : {
                     "alpha" : 1,
-                    "blue" : 0.2627450980392157,
-                    "green" : 0.2627450980392157,
-                    "red" : 0.12941176470588237
+                    "blue" : 0.3137254901960784,
+                    "green" : 0.3333333333333333,
+                    "red" : 0.17647058823529413
                   }
+                },
+                "rotationY" : {
+                  "type" : "number",
+                  "value" : 154
                 },
                 "scaleX" : {
                   "type" : "number",
-                  "value" : 0.54
+                  "value" : 1.535975371035907
                 },
                 "scaleY" : {
                   "type" : "number",
@@ -5869,7 +6362,7 @@
                 },
                 "scaleZ" : {
                   "type" : "number",
-                  "value" : 0.54
+                  "value" : 1.535975371035907
                 },
                 "x" : {
                   "type" : "number",
@@ -5877,7 +6370,7 @@
                 },
                 "y" : {
                   "type" : "number",
-                  "value" : 0.5231922955677742
+                  "value" : 0.8036233659921012
                 },
                 "z" : {
                   "type" : "number",
@@ -5927,29 +6420,34 @@
             },
             {
               "id" : "Peak39",
+              "model" : "Mesa0.obj",
               "name" : "Peak39",
-              "shape" : "cone",
+              "shape" : "model",
               "values" : {
                 "color" : {
                   "type" : "color",
                   "value" : {
                     "alpha" : 1,
-                    "blue" : 0.2235294117647059,
-                    "green" : 0.3568627450980392,
-                    "red" : 0.6941176470588235
+                    "blue" : 0.25098039215686274,
+                    "green" : 0.34901960784313724,
+                    "red" : 0.7372549019607844
                   }
+                },
+                "rotationY" : {
+                  "type" : "number",
+                  "value" : 237
                 },
                 "scaleX" : {
                   "type" : "number",
-                  "value" : 7
+                  "value" : 6.7
                 },
                 "scaleY" : {
                   "type" : "number",
-                  "value" : 9.597953377241847
+                  "value" : 7.854751560117527
                 },
                 "scaleZ" : {
                   "type" : "number",
-                  "value" : 9
+                  "value" : 7
                 },
                 "x" : {
                   "type" : "number",
@@ -5967,21 +6465,26 @@
             },
             {
               "id" : "Pine39",
+              "model" : "Spruce.obj",
               "name" : "Pine39",
-              "shape" : "cone",
+              "shape" : "model",
               "values" : {
                 "color" : {
                   "type" : "color",
                   "value" : {
                     "alpha" : 1,
-                    "blue" : 0.2627450980392157,
-                    "green" : 0.2627450980392157,
+                    "blue" : 0.27058823529411763,
+                    "green" : 0.2784313725490196,
                     "red" : 0.12941176470588237
                   }
                 },
+                "rotationY" : {
+                  "type" : "number",
+                  "value" : 177
+                },
                 "scaleX" : {
                   "type" : "number",
-                  "value" : 0.54
+                  "value" : 1.756228083688315
                 },
                 "scaleY" : {
                   "type" : "number",
@@ -5989,7 +6492,7 @@
                 },
                 "scaleZ" : {
                   "type" : "number",
-                  "value" : 0.54
+                  "value" : 1.756228083688315
                 },
                 "x" : {
                   "type" : "number",
@@ -5997,7 +6500,7 @@
                 },
                 "y" : {
                   "type" : "number",
-                  "value" : 0.7198465032931385
+                  "value" : 1.1056842290582607
                 },
                 "z" : {
                   "type" : "number",
@@ -6047,29 +6550,34 @@
             },
             {
               "id" : "Peak40",
+              "model" : "Mesa1.obj",
               "name" : "Peak40",
-              "shape" : "cone",
+              "shape" : "model",
               "values" : {
                 "color" : {
                   "type" : "color",
                   "value" : {
                     "alpha" : 1,
-                    "blue" : 0.33725490196078434,
-                    "green" : 0.26666666666666666,
-                    "red" : 0.3411764705882353
+                    "blue" : 0.24313725490196078,
+                    "green" : 0.30980392156862746,
+                    "red" : 0.6627450980392157
                   }
+                },
+                "rotationY" : {
+                  "type" : "number",
+                  "value" : 280
                 },
                 "scaleX" : {
                   "type" : "number",
-                  "value" : 7
+                  "value" : 6.7
                 },
                 "scaleY" : {
                   "type" : "number",
-                  "value" : 6.740154169449364
+                  "value" : 6.111494043364112
                 },
                 "scaleZ" : {
                   "type" : "number",
-                  "value" : 9
+                  "value" : 7
                 },
                 "x" : {
                   "type" : "number",
@@ -6087,21 +6595,26 @@
             },
             {
               "id" : "Pine40",
+              "model" : "Spruce.obj",
               "name" : "Pine40",
-              "shape" : "cone",
+              "shape" : "model",
               "values" : {
                 "color" : {
                   "type" : "color",
                   "value" : {
                     "alpha" : 1,
-                    "blue" : 0.2627450980392157,
-                    "green" : 0.2627450980392157,
-                    "red" : 0.12941176470588237
+                    "blue" : 0.25882352941176473,
+                    "green" : 0.25098039215686274,
+                    "red" : 0.09411764705882353
                   }
+                },
+                "rotationY" : {
+                  "type" : "number",
+                  "value" : 200
                 },
                 "scaleX" : {
                   "type" : "number",
-                  "value" : 0.54
+                  "value" : 1.5161729502337464
                 },
                 "scaleY" : {
                   "type" : "number",
@@ -6109,7 +6622,7 @@
                 },
                 "scaleZ" : {
                   "type" : "number",
-                  "value" : 0.54
+                  "value" : 1.5161729502337464
                 },
                 "x" : {
                   "type" : "number",
@@ -6117,7 +6630,7 @@
                 },
                 "y" : {
                   "type" : "number",
-                  "value" : 0.5055115627087023
+                  "value" : 0.7764657603205667
                 },
                 "z" : {
                   "type" : "number",
@@ -6167,29 +6680,34 @@
             },
             {
               "id" : "Peak41",
+              "model" : "Mesa2.obj",
               "name" : "Peak41",
-              "shape" : "cone",
+              "shape" : "model",
               "values" : {
                 "color" : {
                   "type" : "color",
                   "value" : {
                     "alpha" : 1,
-                    "blue" : 0.33725490196078434,
-                    "green" : 0.26666666666666666,
-                    "red" : 0.3411764705882353
+                    "blue" : 0.27450980392156865,
+                    "green" : 0.4117647058823529,
+                    "red" : 0.7725490196078432
                   }
+                },
+                "rotationY" : {
+                  "type" : "number",
+                  "value" : 323
                 },
                 "scaleX" : {
                   "type" : "number",
-                  "value" : 7
+                  "value" : 6.7
                 },
                 "scaleY" : {
                   "type" : "number",
-                  "value" : 2.755064713283755
+                  "value" : 3.6805894751030905
                 },
                 "scaleZ" : {
                   "type" : "number",
-                  "value" : 9
+                  "value" : 7
                 },
                 "x" : {
                   "type" : "number",
@@ -6207,21 +6725,26 @@
             },
             {
               "id" : "Pine41",
+              "model" : "Spruce.obj",
               "name" : "Pine41",
-              "shape" : "cone",
+              "shape" : "model",
               "values" : {
                 "color" : {
                   "type" : "color",
                   "value" : {
                     "alpha" : 1,
-                    "blue" : 0.2627450980392157,
-                    "green" : 0.2627450980392157,
-                    "red" : 0.12941176470588237
+                    "blue" : 0.3137254901960784,
+                    "green" : 0.3333333333333333,
+                    "red" : 0.17647058823529413
                   }
+                },
+                "rotationY" : {
+                  "type" : "number",
+                  "value" : 223
                 },
                 "scaleX" : {
                   "type" : "number",
-                  "value" : 0.54
+                  "value" : 1.1814254359158354
                 },
                 "scaleY" : {
                   "type" : "number",
@@ -6229,7 +6752,7 @@
                 },
                 "scaleZ" : {
                   "type" : "number",
-                  "value" : 0.54
+                  "value" : 1.1814254359158354
                 },
                 "x" : {
                   "type" : "number",
@@ -6237,7 +6760,7 @@
                 },
                 "y" : {
                   "type" : "number",
-                  "value" : 0.20662985349628163
+                  "value" : 0.3173834549702885
                 },
                 "z" : {
                   "type" : "number",
@@ -6287,29 +6810,34 @@
             },
             {
               "id" : "Peak42",
+              "model" : "Mesa0.obj",
               "name" : "Peak42",
-              "shape" : "cone",
+              "shape" : "model",
               "values" : {
                 "color" : {
                   "type" : "color",
                   "value" : {
                     "alpha" : 1,
-                    "blue" : 0.2235294117647059,
-                    "green" : 0.3568627450980392,
-                    "red" : 0.6941176470588235
+                    "blue" : 0.23529411764705882,
+                    "green" : 0.2784313725490196,
+                    "red" : 0.6078431372549019
                   }
+                },
+                "rotationY" : {
+                  "type" : "number",
+                  "value" : 6
                 },
                 "scaleX" : {
                   "type" : "number",
-                  "value" : 7
+                  "value" : 6.7
                 },
                 "scaleY" : {
                   "type" : "number",
-                  "value" : 3.712167108902791
+                  "value" : 4.264421936430702
                 },
                 "scaleZ" : {
                   "type" : "number",
-                  "value" : 9
+                  "value" : 7
                 },
                 "x" : {
                   "type" : "number",
@@ -6327,21 +6855,26 @@
             },
             {
               "id" : "Pine42",
+              "model" : "Spruce.obj",
               "name" : "Pine42",
-              "shape" : "cone",
+              "shape" : "model",
               "values" : {
                 "color" : {
                   "type" : "color",
                   "value" : {
                     "alpha" : 1,
-                    "blue" : 0.2627450980392157,
-                    "green" : 0.2627450980392157,
+                    "blue" : 0.27058823529411763,
+                    "green" : 0.2784313725490196,
                     "red" : 0.12941176470588237
                   }
                 },
+                "rotationY" : {
+                  "type" : "number",
+                  "value" : 246
+                },
                 "scaleX" : {
                   "type" : "number",
-                  "value" : 0.54
+                  "value" : 1.2618220371478344
                 },
                 "scaleY" : {
                   "type" : "number",
@@ -6349,7 +6882,7 @@
                 },
                 "scaleZ" : {
                   "type" : "number",
-                  "value" : 0.54
+                  "value" : 1.2618220371478344
                 },
                 "x" : {
                   "type" : "number",
@@ -6357,7 +6890,7 @@
                 },
                 "y" : {
                   "type" : "number",
-                  "value" : 0.2784125331677093
+                  "value" : 0.42764165094560147
                 },
                 "z" : {
                   "type" : "number",
@@ -6407,29 +6940,34 @@
             },
             {
               "id" : "Peak43",
+              "model" : "Mesa1.obj",
               "name" : "Peak43",
-              "shape" : "cone",
+              "shape" : "model",
               "values" : {
                 "color" : {
                   "type" : "color",
                   "value" : {
                     "alpha" : 1,
-                    "blue" : 0.33725490196078434,
-                    "green" : 0.26666666666666666,
-                    "red" : 0.3411764705882353
+                    "blue" : 0.3215686274509804,
+                    "green" : 0.5176470588235295,
+                    "red" : 0.8862745098039215
                   }
+                },
+                "rotationY" : {
+                  "type" : "number",
+                  "value" : 49
                 },
                 "scaleX" : {
                   "type" : "number",
-                  "value" : 7
+                  "value" : 6.7
                 },
                 "scaleY" : {
                   "type" : "number",
-                  "value" : 8.153748569146803
+                  "value" : 6.97378662717955
                 },
                 "scaleZ" : {
                   "type" : "number",
-                  "value" : 9
+                  "value" : 7
                 },
                 "x" : {
                   "type" : "number",
@@ -6447,21 +6985,26 @@
             },
             {
               "id" : "Pine43",
+              "model" : "Spruce.obj",
               "name" : "Pine43",
-              "shape" : "cone",
+              "shape" : "model",
               "values" : {
                 "color" : {
                   "type" : "color",
                   "value" : {
                     "alpha" : 1,
-                    "blue" : 0.2627450980392157,
-                    "green" : 0.2627450980392157,
-                    "red" : 0.12941176470588237
+                    "blue" : 0.25882352941176473,
+                    "green" : 0.25098039215686274,
+                    "red" : 0.09411764705882353
                   }
+                },
+                "rotationY" : {
+                  "type" : "number",
+                  "value" : 269
                 },
                 "scaleX" : {
                   "type" : "number",
-                  "value" : 0.54
+                  "value" : 1.6349148798083313
                 },
                 "scaleY" : {
                   "type" : "number",
@@ -6469,7 +7012,7 @@
                 },
                 "scaleZ" : {
                   "type" : "number",
-                  "value" : 0.54
+                  "value" : 1.6349148798083313
                 },
                 "x" : {
                   "type" : "number",
@@ -6477,7 +7020,7 @@
                 },
                 "y" : {
                   "type" : "number",
-                  "value" : 0.6115311426860102
+                  "value" : 0.9393118351657116
                 },
                 "z" : {
                   "type" : "number",
@@ -6527,29 +7070,34 @@
             },
             {
               "id" : "Peak44",
+              "model" : "Mesa2.obj",
               "name" : "Peak44",
-              "shape" : "cone",
+              "shape" : "model",
               "values" : {
                 "color" : {
                   "type" : "color",
                   "value" : {
                     "alpha" : 1,
-                    "blue" : 0.33725490196078434,
-                    "green" : 0.26666666666666666,
-                    "red" : 0.3411764705882353
+                    "blue" : 0.25098039215686274,
+                    "green" : 0.34901960784313724,
+                    "red" : 0.7372549019607844
                   }
+                },
+                "rotationY" : {
+                  "type" : "number",
+                  "value" : 92
                 },
                 "scaleX" : {
                   "type" : "number",
-                  "value" : 7
+                  "value" : 6.7
                 },
                 "scaleY" : {
                   "type" : "number",
-                  "value" : 9.315067808814513
+                  "value" : 7.682191363376853
                 },
                 "scaleZ" : {
                   "type" : "number",
-                  "value" : 9
+                  "value" : 7
                 },
                 "x" : {
                   "type" : "number",
@@ -6567,21 +7115,26 @@
             },
             {
               "id" : "Pine44",
+              "model" : "Spruce.obj",
               "name" : "Pine44",
-              "shape" : "cone",
+              "shape" : "model",
               "values" : {
                 "color" : {
                   "type" : "color",
                   "value" : {
                     "alpha" : 1,
-                    "blue" : 0.2627450980392157,
-                    "green" : 0.2627450980392157,
-                    "red" : 0.12941176470588237
+                    "blue" : 0.3137254901960784,
+                    "green" : 0.3333333333333333,
+                    "red" : 0.17647058823529413
                   }
+                },
+                "rotationY" : {
+                  "type" : "number",
+                  "value" : 292
                 },
                 "scaleX" : {
                   "type" : "number",
-                  "value" : 0.54
+                  "value" : 1.732465695940419
                 },
                 "scaleY" : {
                   "type" : "number",
@@ -6589,7 +7142,7 @@
                 },
                 "scaleZ" : {
                   "type" : "number",
-                  "value" : 0.54
+                  "value" : 1.732465695940419
                 },
                 "x" : {
                   "type" : "number",
@@ -6597,7 +7150,7 @@
                 },
                 "y" : {
                   "type" : "number",
-                  "value" : 0.6986300856610884
+                  "value" : 1.0730958115754319
                 },
                 "z" : {
                   "type" : "number",
@@ -6647,29 +7200,34 @@
             },
             {
               "id" : "Peak45",
+              "model" : "Mesa0.obj",
               "name" : "Peak45",
-              "shape" : "cone",
+              "shape" : "model",
               "values" : {
                 "color" : {
                   "type" : "color",
                   "value" : {
                     "alpha" : 1,
-                    "blue" : 0.2235294117647059,
-                    "green" : 0.3568627450980392,
-                    "red" : 0.6941176470588235
+                    "blue" : 0.24313725490196078,
+                    "green" : 0.30980392156862746,
+                    "red" : 0.6627450980392157
                   }
+                },
+                "rotationY" : {
+                  "type" : "number",
+                  "value" : 135
                 },
                 "scaleX" : {
                   "type" : "number",
-                  "value" : 7
+                  "value" : 6.7
                 },
                 "scaleY" : {
                   "type" : "number",
-                  "value" : 5.4273800066757385
+                  "value" : 5.310701804072201
                 },
                 "scaleZ" : {
                   "type" : "number",
-                  "value" : 9
+                  "value" : 7
                 },
                 "x" : {
                   "type" : "number",
@@ -6687,21 +7245,26 @@
             },
             {
               "id" : "Pine45",
+              "model" : "Spruce.obj",
               "name" : "Pine45",
-              "shape" : "cone",
+              "shape" : "model",
               "values" : {
                 "color" : {
                   "type" : "color",
                   "value" : {
                     "alpha" : 1,
-                    "blue" : 0.2627450980392157,
-                    "green" : 0.2627450980392157,
+                    "blue" : 0.27058823529411763,
+                    "green" : 0.2784313725490196,
                     "red" : 0.12941176470588237
                   }
                 },
+                "rotationY" : {
+                  "type" : "number",
+                  "value" : 315
+                },
                 "scaleX" : {
                   "type" : "number",
-                  "value" : 0.54
+                  "value" : 1.4058999205607619
                 },
                 "scaleY" : {
                   "type" : "number",
@@ -6709,7 +7272,7 @@
                 },
                 "scaleZ" : {
                   "type" : "number",
-                  "value" : 0.54
+                  "value" : 1.4058999205607619
                 },
                 "x" : {
                   "type" : "number",
@@ -6717,7 +7280,7 @@
                 },
                 "y" : {
                   "type" : "number",
-                  "value" : 0.4070535005006804
+                  "value" : 0.625234176769045
                 },
                 "z" : {
                   "type" : "number",
@@ -6767,29 +7330,34 @@
             },
             {
               "id" : "Peak46",
+              "model" : "Mesa1.obj",
               "name" : "Peak46",
-              "shape" : "cone",
+              "shape" : "model",
               "values" : {
                 "color" : {
                   "type" : "color",
                   "value" : {
                     "alpha" : 1,
-                    "blue" : 0.33725490196078434,
-                    "green" : 0.26666666666666666,
-                    "red" : 0.3411764705882353
+                    "blue" : 0.27450980392156865,
+                    "green" : 0.4117647058823529,
+                    "red" : 0.7725490196078432
                   }
+                },
+                "rotationY" : {
+                  "type" : "number",
+                  "value" : 178
                 },
                 "scaleX" : {
                   "type" : "number",
-                  "value" : 7
+                  "value" : 6.7
                 },
                 "scaleY" : {
                   "type" : "number",
-                  "value" : 2.411819878935054
+                  "value" : 3.4712101261503827
                 },
                 "scaleZ" : {
                   "type" : "number",
-                  "value" : 9
+                  "value" : 7
                 },
                 "x" : {
                   "type" : "number",
@@ -6807,21 +7375,26 @@
             },
             {
               "id" : "Pine46",
+              "model" : "Spruce.obj",
               "name" : "Pine46",
-              "shape" : "cone",
+              "shape" : "model",
               "values" : {
                 "color" : {
                   "type" : "color",
                   "value" : {
                     "alpha" : 1,
-                    "blue" : 0.2627450980392157,
-                    "green" : 0.2627450980392157,
-                    "red" : 0.12941176470588237
+                    "blue" : 0.25882352941176473,
+                    "green" : 0.25098039215686274,
+                    "red" : 0.09411764705882353
                   }
+                },
+                "rotationY" : {
+                  "type" : "number",
+                  "value" : 338
                 },
                 "scaleX" : {
                   "type" : "number",
-                  "value" : 0.54
+                  "value" : 1.1525928698305445
                 },
                 "scaleY" : {
                   "type" : "number",
@@ -6829,7 +7402,7 @@
                 },
                 "scaleZ" : {
                   "type" : "number",
-                  "value" : 0.54
+                  "value" : 1.1525928698305445
                 },
                 "x" : {
                   "type" : "number",
@@ -6837,7 +7410,7 @@
                 },
                 "y" : {
                   "type" : "number",
-                  "value" : 0.18088649092012904
+                  "value" : 0.27784165005331823
                 },
                 "z" : {
                   "type" : "number",
@@ -6887,29 +7460,34 @@
             },
             {
               "id" : "Peak47",
+              "model" : "Mesa2.obj",
               "name" : "Peak47",
-              "shape" : "cone",
+              "shape" : "model",
               "values" : {
                 "color" : {
                   "type" : "color",
                   "value" : {
                     "alpha" : 1,
-                    "blue" : 0.33725490196078434,
-                    "green" : 0.26666666666666666,
-                    "red" : 0.3411764705882353
+                    "blue" : 0.23529411764705882,
+                    "green" : 0.2784313725490196,
+                    "red" : 0.6078431372549019
                   }
+                },
+                "rotationY" : {
+                  "type" : "number",
+                  "value" : 221
                 },
                 "scaleX" : {
                   "type" : "number",
-                  "value" : 7
+                  "value" : 6.7
                 },
                 "scaleY" : {
                   "type" : "number",
-                  "value" : 4.86122992476246
+                  "value" : 4.9653502541051004
                 },
                 "scaleZ" : {
                   "type" : "number",
-                  "value" : 9
+                  "value" : 7
                 },
                 "x" : {
                   "type" : "number",
@@ -6927,21 +7505,26 @@
             },
             {
               "id" : "Pine47",
+              "model" : "Spruce.obj",
               "name" : "Pine47",
-              "shape" : "cone",
+              "shape" : "model",
               "values" : {
                 "color" : {
                   "type" : "color",
                   "value" : {
                     "alpha" : 1,
-                    "blue" : 0.2627450980392157,
-                    "green" : 0.2627450980392157,
-                    "red" : 0.12941176470588237
+                    "blue" : 0.3137254901960784,
+                    "green" : 0.3333333333333333,
+                    "red" : 0.17647058823529413
                   }
+                },
+                "rotationY" : {
+                  "type" : "number",
+                  "value" : 1
                 },
                 "scaleX" : {
                   "type" : "number",
-                  "value" : 0.54
+                  "value" : 1.3583433136800467
                 },
                 "scaleY" : {
                   "type" : "number",
@@ -6949,7 +7532,7 @@
                 },
                 "scaleZ" : {
                   "type" : "number",
-                  "value" : 0.54
+                  "value" : 1.3583433136800467
                 },
                 "x" : {
                   "type" : "number",
@@ -6957,7 +7540,7 @@
                 },
                 "y" : {
                   "type" : "number",
-                  "value" : 0.3645922443571845
+                  "value" : 0.5600136873326355
                 },
                 "z" : {
                   "type" : "number",
@@ -7019,14 +7602,18 @@
                   "type" : "color",
                   "value" : {
                     "alpha" : 1,
-                    "blue" : 0.12549019607843137,
-                    "green" : 0.3607843137254902,
-                    "red" : 0.9215686274509803
+                    "blue" : 0.1411764705882353,
+                    "green" : 0.2980392156862745,
+                    "red" : 0.9294117647058824
                   }
+                },
+                "metalness" : {
+                  "type" : "number",
+                  "value" : 0.2
                 },
                 "roughness" : {
                   "type" : "number",
-                  "value" : 0.32
+                  "value" : 0.26
                 },
                 "scaleX" : {
                   "type" : "number",
@@ -7421,6 +8008,891 @@
                   "value" : -0.39
                 }
               }
+            },
+            {
+              "id" : "Edge1",
+              "name" : "Edge1",
+              "shape" : "box",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.5686274509803921,
+                    "green" : 0.8588235294117647,
+                    "red" : 1.0
+                  }
+                },
+                "pickable" : {
+                  "type" : "bool",
+                  "value" : false
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.034
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 0.005
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 35
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : -1.22
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 0.023
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : -7
+                }
+              }
+            },
+            {
+              "id" : "Trim1",
+              "name" : "Trim1",
+              "parentID" : "Van",
+              "shape" : "roundedBox",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.796078431372549,
+                    "green" : 0.9490196078431372,
+                    "red" : 1.0
+                  }
+                },
+                "pickable" : {
+                  "type" : "bool",
+                  "value" : false
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.023
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 0.27
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.046
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : 0.08399999999999996
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 0.64
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : 0.08
+                }
+              }
+            },
+            {
+              "id" : "Mirror1",
+              "name" : "Mirror1",
+              "parentID" : "Van",
+              "shape" : "roundedBox",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.23137254901960785,
+                    "green" : 0.1568627450980392,
+                    "red" : 0.1607843137254902
+                  }
+                },
+                "pickable" : {
+                  "type" : "bool",
+                  "value" : false
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.135
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 0.09
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.06
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : 0.020000000000000018
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 0.584
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : -0.36
+                }
+              }
+            },
+            {
+              "id" : "Rack1",
+              "name" : "Rack1",
+              "parentID" : "Van",
+              "shape" : "roundedBox",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.23137254901960785,
+                    "green" : 0.1568627450980392,
+                    "red" : 0.1607843137254902
+                  }
+                },
+                "pickable" : {
+                  "type" : "bool",
+                  "value" : false
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.037
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 0.061
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.94
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : 0.21399999999999997
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 0.85
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : 0.03
+                }
+              }
+            },
+            {
+              "id" : "Edge3",
+              "name" : "Edge3",
+              "shape" : "box",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.5686274509803921,
+                    "green" : 0.8588235294117647,
+                    "red" : 1.0
+                  }
+                },
+                "pickable" : {
+                  "type" : "bool",
+                  "value" : false
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.034
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 0.005
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 35
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : 1.22
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 0.023
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : -7
+                }
+              }
+            },
+            {
+              "id" : "Trim3",
+              "name" : "Trim3",
+              "parentID" : "Van",
+              "shape" : "roundedBox",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.796078431372549,
+                    "green" : 0.9490196078431372,
+                    "red" : 1.0
+                  }
+                },
+                "pickable" : {
+                  "type" : "bool",
+                  "value" : false
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.023
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 0.27
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.046
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : 0.896
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 0.64
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : 0.08
+                }
+              }
+            },
+            {
+              "id" : "Mirror3",
+              "name" : "Mirror3",
+              "parentID" : "Van",
+              "shape" : "roundedBox",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.23137254901960785,
+                    "green" : 0.1568627450980392,
+                    "red" : 0.1607843137254902
+                  }
+                },
+                "pickable" : {
+                  "type" : "bool",
+                  "value" : false
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.135
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 0.09
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.06
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : 0.96
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 0.584
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : -0.36
+                }
+              }
+            },
+            {
+              "id" : "Rack3",
+              "name" : "Rack3",
+              "parentID" : "Van",
+              "shape" : "roundedBox",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.23137254901960785,
+                    "green" : 0.1568627450980392,
+                    "red" : 0.1607843137254902
+                  }
+                },
+                "pickable" : {
+                  "type" : "bool",
+                  "value" : false
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.037
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 0.061
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.94
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : 0.766
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 0.85
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : 0.03
+                }
+              }
+            },
+            {
+              "id" : "Hub0",
+              "name" : "Hub0",
+              "parentID" : "Van",
+              "shape" : "cylinder",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.7098039215686275,
+                    "green" : 0.8705882352941177,
+                    "red" : 0.9647058823529412
+                  }
+                },
+                "metalness" : {
+                  "type" : "number",
+                  "value" : 0.6
+                },
+                "pickable" : {
+                  "type" : "bool",
+                  "value" : false
+                },
+                "rotationZ" : {
+                  "type" : "number",
+                  "value" : 90
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.18
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 0.022
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.18
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : -0.013
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 0.16
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : 0.39
+                }
+              }
+            },
+            {
+              "id" : "Hub1",
+              "name" : "Hub1",
+              "parentID" : "Van",
+              "shape" : "cylinder",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.7098039215686275,
+                    "green" : 0.8705882352941177,
+                    "red" : 0.9647058823529412
+                  }
+                },
+                "metalness" : {
+                  "type" : "number",
+                  "value" : 0.6
+                },
+                "pickable" : {
+                  "type" : "bool",
+                  "value" : false
+                },
+                "rotationZ" : {
+                  "type" : "number",
+                  "value" : 90
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.18
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 0.022
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.18
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : 0.993
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 0.16
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : 0.39
+                }
+              }
+            },
+            {
+              "id" : "Hub2",
+              "name" : "Hub2",
+              "parentID" : "Van",
+              "shape" : "cylinder",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.7098039215686275,
+                    "green" : 0.8705882352941177,
+                    "red" : 0.9647058823529412
+                  }
+                },
+                "metalness" : {
+                  "type" : "number",
+                  "value" : 0.6
+                },
+                "pickable" : {
+                  "type" : "bool",
+                  "value" : false
+                },
+                "rotationZ" : {
+                  "type" : "number",
+                  "value" : 90
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.18
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 0.022
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.18
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : -0.013
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 0.16
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : -0.39
+                }
+              }
+            },
+            {
+              "id" : "Hub3",
+              "name" : "Hub3",
+              "parentID" : "Van",
+              "shape" : "cylinder",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.7098039215686275,
+                    "green" : 0.8705882352941177,
+                    "red" : 0.9647058823529412
+                  }
+                },
+                "metalness" : {
+                  "type" : "number",
+                  "value" : 0.6
+                },
+                "pickable" : {
+                  "type" : "bool",
+                  "value" : false
+                },
+                "rotationZ" : {
+                  "type" : "number",
+                  "value" : 90
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.18
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 0.022
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.18
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : 0.993
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 0.16
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : -0.39
+                }
+              }
+            },
+            {
+              "id" : "Bumper",
+              "name" : "Bumper",
+              "parentID" : "Van",
+              "shape" : "roundedBox",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.20784313725490197,
+                    "green" : 0.13725490196078433,
+                    "red" : 0.1411764705882353
+                  }
+                },
+                "pickable" : {
+                  "type" : "bool",
+                  "value" : false
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.85
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 0.085
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.08
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : 0.49
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 0.159
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : 0.677
+                }
+              }
+            },
+            {
+              "id" : "Plate",
+              "name" : "Plate",
+              "parentID" : "Van",
+              "shape" : "roundedBox",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.7372549019607844,
+                    "green" : 0.9372549019607843,
+                    "red" : 1.0
+                  }
+                },
+                "pickable" : {
+                  "type" : "bool",
+                  "value" : false
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.228
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 0.087
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.014
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : 0.49
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 0.302
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : 0.68
+                }
+              }
+            },
+            {
+              "id" : "Sill",
+              "name" : "Sill",
+              "parentID" : "Van",
+              "shape" : "roundedBox",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.792156862745098,
+                    "green" : 0.9529411764705882,
+                    "red" : 1.0
+                  }
+                },
+                "pickable" : {
+                  "type" : "bool",
+                  "value" : false
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.795
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 0.045
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.055
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : 0.49
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 0.5
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : 0.605
+                }
+              }
+            },
+            {
+              "id" : "Divider",
+              "name" : "Divider",
+              "parentID" : "Van",
+              "shape" : "roundedBox",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.792156862745098,
+                    "green" : 0.9529411764705882,
+                    "red" : 1.0
+                  }
+                },
+                "pickable" : {
+                  "type" : "bool",
+                  "value" : false
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.023
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 0.28
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.022
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : 0.49
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 0.64
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : 0.569
+                }
+              }
+            },
+            {
+              "id" : "Luggage",
+              "name" : "Luggage",
+              "parentID" : "Van",
+              "shape" : "roundedBox",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.21176470588235294,
+                    "green" : 0.6666666666666666,
+                    "red" : 1.0
+                  }
+                },
+                "pickable" : {
+                  "type" : "bool",
+                  "value" : false
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.48
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 0.22
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.69
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : 0.49
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 0.93
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : 0.014
+                }
+              }
+            },
+            {
+              "id" : "Strap0",
+              "name" : "Strap0",
+              "parentID" : "Van",
+              "shape" : "roundedBox",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.2627450980392157,
+                    "green" : 0.20392156862745098,
+                    "red" : 0.2823529411764706
+                  }
+                },
+                "pickable" : {
+                  "type" : "bool",
+                  "value" : false
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.489
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 0.228
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.049
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : 0.49
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 0.93
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : -0.17
+                }
+              }
+            },
+            {
+              "id" : "Strap1",
+              "name" : "Strap1",
+              "parentID" : "Van",
+              "shape" : "roundedBox",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.2627450980392157,
+                    "green" : 0.20392156862745098,
+                    "red" : 0.2823529411764706
+                  }
+                },
+                "pickable" : {
+                  "type" : "bool",
+                  "value" : false
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.489
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 0.228
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.049
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : 0.49
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 0.93
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : 0.18999999999999997
+                }
+              }
             }
           ],
           "values" : {
@@ -7442,7 +8914,11 @@
             },
             "contactShade" : {
               "type" : "number",
-              "value" : 0.48
+              "value" : 0.76
+            },
+            "contrast" : {
+              "type" : "number",
+              "value" : 1.045
             },
             "environment" : {
               "type" : "text",
@@ -7463,7 +8939,7 @@
             },
             "fogDensity" : {
               "type" : "number",
-              "value" : 0.07
+              "value" : 0.047
             },
             "fogStart" : {
               "type" : "number",
@@ -7471,15 +8947,19 @@
             },
             "lightIntensity" : {
               "type" : "number",
-              "value" : 2.2
+              "value" : 3.2
             },
             "lightPitch" : {
               "type" : "number",
-              "value" : 48
+              "value" : 29
+            },
+            "lightSoftness" : {
+              "type" : "number",
+              "value" : 0.55
             },
             "lightYaw" : {
               "type" : "number",
-              "value" : -34
+              "value" : -67
             },
             "rayQuality" : {
               "type" : "text",
@@ -7577,7 +9057,7 @@
           },
           "text" : {
             "type" : "text",
-            "value" : "TANGO    \/    3D STUDIES      +      05"
+            "value" : "TANGO    /    3D STUDIES      +      05"
           },
           "textColor" : {
             "type" : "color",
@@ -7683,7 +9163,7 @@
           },
           "text" : {
             "type" : "text",
-            "value" : "Tap to drive through the pass    \/    Tap again to rewind"
+            "value" : "Tap to drive through the pass    /    Tap again to rewind"
           },
           "textColor" : {
             "type" : "color",
@@ -7736,7 +9216,7 @@
           },
           "text" : {
             "type" : "text",
-            "value" : "05 \/ 06"
+            "value" : "05 / 06"
           },
           "textColor" : {
             "type" : "color",

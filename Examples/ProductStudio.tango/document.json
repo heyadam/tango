@@ -231,7 +231,7 @@
           {
             "id" : "Bezel",
             "name" : "Bezel",
-            "shape" : "cylinder"
+            "shape" : "model"
           },
           {
             "id" : "Optics",
@@ -532,6 +532,101 @@
             "id" : "Knurl55",
             "name" : "Knurl55",
             "shape" : "box"
+          },
+          {
+            "id" : "FocusTrim",
+            "name" : "Focus Trim",
+            "shape" : "cylinder"
+          },
+          {
+            "id" : "Iris",
+            "name" : "Iris",
+            "shape" : "sphere"
+          },
+          {
+            "id" : "Reflection",
+            "name" : "Reflection",
+            "shape" : "sphere"
+          },
+          {
+            "id" : "ShutterInset",
+            "name" : "Shutter Inset",
+            "shape" : "cylinder"
+          },
+          {
+            "id" : "Dial",
+            "name" : "Dial",
+            "shape" : "cylinder"
+          },
+          {
+            "id" : "Index",
+            "name" : "Index",
+            "shape" : "box"
+          },
+          {
+            "id" : "Foot",
+            "name" : "Foot",
+            "shape" : "cylinder"
+          },
+          {
+            "id" : "Mic0",
+            "name" : "Mic0",
+            "shape" : "roundedBox"
+          },
+          {
+            "id" : "Mic1",
+            "name" : "Mic1",
+            "shape" : "roundedBox"
+          },
+          {
+            "id" : "Mic2",
+            "name" : "Mic2",
+            "shape" : "roundedBox"
+          },
+          {
+            "id" : "Mic3",
+            "name" : "Mic3",
+            "shape" : "roundedBox"
+          },
+          {
+            "id" : "Mic4",
+            "name" : "Mic4",
+            "shape" : "roundedBox"
+          },
+          {
+            "id" : "Diffuser0",
+            "name" : "Diffuser0",
+            "shape" : "box"
+          },
+          {
+            "id" : "Diffuser1",
+            "name" : "Diffuser1",
+            "shape" : "box"
+          },
+          {
+            "id" : "Diffuser2",
+            "name" : "Diffuser2",
+            "shape" : "box"
+          },
+          {
+            "id" : "Diffuser3",
+            "name" : "Diffuser3",
+            "shape" : "box"
+          },
+          {
+            "id" : "Diffuser4",
+            "name" : "Diffuser4",
+            "shape" : "box"
+          },
+          {
+            "id" : "Diffuser5",
+            "name" : "Diffuser5",
+            "shape" : "box"
+          },
+          {
+            "id" : "Diffuser6",
+            "name" : "Diffuser6",
+            "shape" : "box"
           }
         ]
       },
@@ -752,10 +847,18 @@
                   "type" : "color",
                   "value" : {
                     "alpha" : 1,
-                    "blue" : 0.3215686274509804,
-                    "green" : 0.2549019607843137,
-                    "red" : 0.23137254901960785
+                    "blue" : 0.4470588235294118,
+                    "green" : 0.34901960784313724,
+                    "red" : 0.3137254901960784
                   }
+                },
+                "metalness" : {
+                  "type" : "number",
+                  "value" : 0.58
+                },
+                "roughness" : {
+                  "type" : "number",
+                  "value" : 0.38
                 },
                 "scaleX" : {
                   "type" : "number",
@@ -840,10 +943,18 @@
                   "type" : "color",
                   "value" : {
                     "alpha" : 1,
-                    "blue" : 0.21176470588235294,
-                    "green" : 0.1568627450980392,
-                    "red" : 0.1450980392156863
+                    "blue" : 0.3333333333333333,
+                    "green" : 0.2549019607843137,
+                    "red" : 0.2235294117647059
                   }
+                },
+                "metalness" : {
+                  "type" : "number",
+                  "value" : 0.28
+                },
+                "roughness" : {
+                  "type" : "number",
+                  "value" : 0.42
                 },
                 "scaleX" : {
                   "type" : "number",
@@ -921,33 +1032,42 @@
             },
             {
               "id" : "Bezel",
+              "model" : "Barrel.obj",
               "name" : "Bezel",
-              "shape" : "cylinder",
+              "shape" : "model",
               "values" : {
                 "color" : {
                   "type" : "color",
                   "value" : {
                     "alpha" : 1,
-                    "blue" : 0.12549019607843137,
-                    "green" : 0.08627450980392157,
-                    "red" : 0.06666666666666667
+                    "blue" : 0.403921568627451,
+                    "green" : 0.3137254901960784,
+                    "red" : 0.2784313725490196
                   }
+                },
+                "metalness" : {
+                  "type" : "number",
+                  "value" : 0.74
                 },
                 "rotationX" : {
                   "type" : "number",
                   "value" : 90
                 },
+                "roughness" : {
+                  "type" : "number",
+                  "value" : 0.26
+                },
                 "scaleX" : {
                   "type" : "number",
-                  "value" : 1.37
+                  "value" : 1.46
                 },
                 "scaleY" : {
                   "type" : "number",
-                  "value" : 0.08
+                  "value" : 1.46
                 },
                 "scaleZ" : {
                   "type" : "number",
-                  "value" : 1.37
+                  "value" : 1.46
                 },
                 "x" : {
                   "type" : "number",
@@ -959,7 +1079,7 @@
                 },
                 "z" : {
                   "type" : "number",
-                  "value" : 0.91
+                  "value" : 0.926
                 }
               }
             },
@@ -976,30 +1096,30 @@
                   "type" : "color",
                   "value" : {
                     "alpha" : 1,
-                    "blue" : 0.403921568627451,
-                    "green" : 0.3215686274509804,
-                    "red" : 0.12549019607843137
+                    "blue" : 0.47843137254901963,
+                    "green" : 0.32941176470588235,
+                    "red" : 0.0784313725490196
                   }
                 },
                 "metalness" : {
                   "type" : "number",
-                  "value" : 0.88
+                  "value" : 0.82
                 },
                 "roughness" : {
                   "type" : "number",
-                  "value" : 0.09
+                  "value" : 0.1
                 },
                 "scaleX" : {
                   "type" : "number",
-                  "value" : 1
+                  "value" : 0.86
                 },
                 "scaleY" : {
                   "type" : "number",
-                  "value" : 1
+                  "value" : 0.86
                 },
                 "scaleZ" : {
                   "type" : "number",
-                  "value" : 0.27
+                  "value" : 0.19
                 },
                 "x" : {
                   "type" : "number",
@@ -1011,7 +1131,7 @@
                 },
                 "z" : {
                   "type" : "number",
-                  "value" : 0.96
+                  "value" : 1.012
                 }
               }
             },
@@ -3850,6 +3970,882 @@
                   "value" : 0.68
                 }
               }
+            },
+            {
+              "id" : "FocusTrim",
+              "name" : "Focus Trim",
+              "shape" : "cylinder",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.3137254901960784,
+                    "green" : 0.5843137254901961,
+                    "red" : 1.0
+                  }
+                },
+                "metalness" : {
+                  "type" : "number",
+                  "value" : 0.68
+                },
+                "pickable" : {
+                  "type" : "bool",
+                  "value" : false
+                },
+                "rotationX" : {
+                  "type" : "number",
+                  "value" : 90
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 1.553
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 0.035
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 1.553
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : 0.22
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 0
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : 0.823
+                }
+              }
+            },
+            {
+              "id" : "Iris",
+              "name" : "Iris",
+              "shape" : "sphere",
+              "values" : {
+                "clearcoat" : {
+                  "type" : "number",
+                  "value" : 1
+                },
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.16470588235294117,
+                    "green" : 0.08235294117647059,
+                    "red" : 0.023529411764705882
+                  }
+                },
+                "metalness" : {
+                  "type" : "number",
+                  "value" : 0.9
+                },
+                "pickable" : {
+                  "type" : "bool",
+                  "value" : false
+                },
+                "roughness" : {
+                  "type" : "number",
+                  "value" : 0.07
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.49
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 0.49
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.078
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : 0.22
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 0
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : 1.088
+                }
+              }
+            },
+            {
+              "id" : "Reflection",
+              "name" : "Reflection",
+              "shape" : "sphere",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 1.0,
+                    "green" : 1.0,
+                    "red" : 0.7058823529411765
+                  }
+                },
+                "emission" : {
+                  "type" : "number",
+                  "value" : 0.7
+                },
+                "pickable" : {
+                  "type" : "bool",
+                  "value" : false
+                },
+                "rotationZ" : {
+                  "type" : "number",
+                  "value" : 34
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.087
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 0.052
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.012
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : 0.11
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 0.115
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : 1.125
+                }
+              }
+            },
+            {
+              "id" : "ShutterInset",
+              "name" : "Shutter Inset",
+              "shape" : "cylinder",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.16470588235294117,
+                    "green" : 0.3803921568627451,
+                    "red" : 0.9803921568627451
+                  }
+                },
+                "metalness" : {
+                  "type" : "number",
+                  "value" : 0.4
+                },
+                "pickable" : {
+                  "type" : "bool",
+                  "value" : false
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.36
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 0.03
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.36
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : -0.88
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 1.068
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : 0
+                }
+              }
+            },
+            {
+              "id" : "Dial",
+              "name" : "Dial",
+              "shape" : "cylinder",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.2901960784313726,
+                    "green" : 0.2235294117647059,
+                    "red" : 0.20392156862745098
+                  }
+                },
+                "metalness" : {
+                  "type" : "number",
+                  "value" : 0.7
+                },
+                "pickable" : {
+                  "type" : "bool",
+                  "value" : false
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.55
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 0.12
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.55
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : 0.85
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 0.978
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : 0
+                }
+              }
+            },
+            {
+              "id" : "Index",
+              "name" : "Index",
+              "shape" : "box",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 1.0,
+                    "green" : 1.0,
+                    "red" : 1.0
+                  }
+                },
+                "pickable" : {
+                  "type" : "bool",
+                  "value" : false
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.028
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 0.012
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.12
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : 0.85
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 1.043
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : 0.18
+                }
+              }
+            },
+            {
+              "id" : "Foot",
+              "name" : "Foot",
+              "shape" : "cylinder",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.4117647058823529,
+                    "green" : 0.5843137254901961,
+                    "red" : 0.9568627450980393
+                  }
+                },
+                "metalness" : {
+                  "type" : "number",
+                  "value" : 0.68
+                },
+                "pickable" : {
+                  "type" : "bool",
+                  "value" : false
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 3.05
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 0.04
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 3.05
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : 0
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : -1.148
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : 0
+                }
+              }
+            },
+            {
+              "id" : "Mic0",
+              "name" : "Mic0",
+              "shape" : "roundedBox",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.07450980392156863,
+                    "green" : 0.03529411764705882,
+                    "red" : 0.027450980392156862
+                  }
+                },
+                "pickable" : {
+                  "type" : "bool",
+                  "value" : false
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.33
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 0.032
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.02
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : -0.86
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : -0.14
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : 0.489
+                }
+              }
+            },
+            {
+              "id" : "Mic1",
+              "name" : "Mic1",
+              "shape" : "roundedBox",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.07450980392156863,
+                    "green" : 0.03529411764705882,
+                    "red" : 0.027450980392156862
+                  }
+                },
+                "pickable" : {
+                  "type" : "bool",
+                  "value" : false
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.33
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 0.032
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.02
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : -0.86
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : -0.21900000000000003
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : 0.489
+                }
+              }
+            },
+            {
+              "id" : "Mic2",
+              "name" : "Mic2",
+              "shape" : "roundedBox",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.07450980392156863,
+                    "green" : 0.03529411764705882,
+                    "red" : 0.027450980392156862
+                  }
+                },
+                "pickable" : {
+                  "type" : "bool",
+                  "value" : false
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.33
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 0.032
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.02
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : -0.86
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : -0.29800000000000004
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : 0.489
+                }
+              }
+            },
+            {
+              "id" : "Mic3",
+              "name" : "Mic3",
+              "shape" : "roundedBox",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.07450980392156863,
+                    "green" : 0.03529411764705882,
+                    "red" : 0.027450980392156862
+                  }
+                },
+                "pickable" : {
+                  "type" : "bool",
+                  "value" : false
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.33
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 0.032
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.02
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : -0.86
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : -0.377
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : 0.489
+                }
+              }
+            },
+            {
+              "id" : "Mic4",
+              "name" : "Mic4",
+              "shape" : "roundedBox",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.07450980392156863,
+                    "green" : 0.03529411764705882,
+                    "red" : 0.027450980392156862
+                  }
+                },
+                "pickable" : {
+                  "type" : "bool",
+                  "value" : false
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.33
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 0.032
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.02
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : -0.86
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : -0.456
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : 0.489
+                }
+              }
+            },
+            {
+              "id" : "Diffuser0",
+              "name" : "Diffuser0",
+              "shape" : "box",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.30980392156862746,
+                    "green" : 0.5058823529411764,
+                    "red" : 0.7333333333333333
+                  }
+                },
+                "pickable" : {
+                  "type" : "bool",
+                  "value" : false
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.019
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 0.19
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.012
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : -1.04
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 0.52
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : 0.533
+                }
+              }
+            },
+            {
+              "id" : "Diffuser1",
+              "name" : "Diffuser1",
+              "shape" : "box",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.30980392156862746,
+                    "green" : 0.5058823529411764,
+                    "red" : 0.7333333333333333
+                  }
+                },
+                "pickable" : {
+                  "type" : "bool",
+                  "value" : false
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.019
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 0.19
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.012
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : -0.98
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 0.52
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : 0.533
+                }
+              }
+            },
+            {
+              "id" : "Diffuser2",
+              "name" : "Diffuser2",
+              "shape" : "box",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.30980392156862746,
+                    "green" : 0.5058823529411764,
+                    "red" : 0.7333333333333333
+                  }
+                },
+                "pickable" : {
+                  "type" : "bool",
+                  "value" : false
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.019
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 0.19
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.012
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : -0.92
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 0.52
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : 0.533
+                }
+              }
+            },
+            {
+              "id" : "Diffuser3",
+              "name" : "Diffuser3",
+              "shape" : "box",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.30980392156862746,
+                    "green" : 0.5058823529411764,
+                    "red" : 0.7333333333333333
+                  }
+                },
+                "pickable" : {
+                  "type" : "bool",
+                  "value" : false
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.019
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 0.19
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.012
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : -0.8600000000000001
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 0.52
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : 0.533
+                }
+              }
+            },
+            {
+              "id" : "Diffuser4",
+              "name" : "Diffuser4",
+              "shape" : "box",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.30980392156862746,
+                    "green" : 0.5058823529411764,
+                    "red" : 0.7333333333333333
+                  }
+                },
+                "pickable" : {
+                  "type" : "bool",
+                  "value" : false
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.019
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 0.19
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.012
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : -0.8
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 0.52
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : 0.533
+                }
+              }
+            },
+            {
+              "id" : "Diffuser5",
+              "name" : "Diffuser5",
+              "shape" : "box",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.30980392156862746,
+                    "green" : 0.5058823529411764,
+                    "red" : 0.7333333333333333
+                  }
+                },
+                "pickable" : {
+                  "type" : "bool",
+                  "value" : false
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.019
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 0.19
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.012
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : -0.74
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 0.52
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : 0.533
+                }
+              }
+            },
+            {
+              "id" : "Diffuser6",
+              "name" : "Diffuser6",
+              "shape" : "box",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.30980392156862746,
+                    "green" : 0.5058823529411764,
+                    "red" : 0.7333333333333333
+                  }
+                },
+                "pickable" : {
+                  "type" : "bool",
+                  "value" : false
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.019
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 0.19
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.012
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : -0.68
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 0.52
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : 0.533
+                }
+              }
             }
           ],
           "values" : {
@@ -3867,7 +4863,11 @@
             },
             "contactShade" : {
               "type" : "number",
-              "value" : 0.48
+              "value" : 0.76
+            },
+            "contrast" : {
+              "type" : "number",
+              "value" : 1.045
             },
             "fieldOfView" : {
               "type" : "number",
@@ -3880,6 +4880,10 @@
             "lightPitch" : {
               "type" : "number",
               "value" : 48
+            },
+            "lightSoftness" : {
+              "type" : "number",
+              "value" : 0.55
             },
             "lightYaw" : {
               "type" : "number",
@@ -3940,7 +4944,7 @@
           },
           "text" : {
             "type" : "text",
-            "value" : "TANGO    \/    3D STUDIES      +      01"
+            "value" : "TANGO    /    3D STUDIES      +      01"
           },
           "textColor" : {
             "type" : "color",
@@ -4046,7 +5050,7 @@
           },
           "text" : {
             "type" : "text",
-            "value" : "Drag to orbit    \/    Pinch to zoom    \/    Tap to switch finishes"
+            "value" : "Drag to orbit    /    Pinch to zoom    /    Tap to switch finishes"
           },
           "textColor" : {
             "type" : "color",
@@ -4099,7 +5103,7 @@
           },
           "text" : {
             "type" : "text",
-            "value" : "01 \/ 06"
+            "value" : "01 / 06"
           },
           "textColor" : {
             "type" : "color",

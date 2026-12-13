@@ -1125,152 +1125,157 @@
           {
             "id" : "Key1",
             "name" : "Key1",
-            "shape" : "roundedBox"
+            "shape" : "model"
           },
           {
             "id" : "Mark1",
             "name" : "Mark1",
-            "shape" : "cylinder"
+            "shape" : "model"
           },
           {
             "id" : "Key2",
             "name" : "Key2",
-            "shape" : "roundedBox"
+            "shape" : "model"
           },
           {
             "id" : "Mark2",
             "name" : "Mark2",
-            "shape" : "cylinder"
+            "shape" : "model"
           },
           {
             "id" : "Key3",
             "name" : "Key3",
-            "shape" : "roundedBox"
+            "shape" : "model"
           },
           {
             "id" : "Mark3",
             "name" : "Mark3",
-            "shape" : "cylinder"
+            "shape" : "model"
           },
           {
             "id" : "Key4",
             "name" : "Key4",
-            "shape" : "roundedBox"
+            "shape" : "model"
           },
           {
             "id" : "Mark4",
             "name" : "Mark4",
-            "shape" : "cylinder"
+            "shape" : "model"
           },
           {
             "id" : "Key5",
             "name" : "Key5",
-            "shape" : "roundedBox"
+            "shape" : "model"
           },
           {
             "id" : "Mark5",
             "name" : "Mark5",
-            "shape" : "cylinder"
+            "shape" : "model"
           },
           {
             "id" : "Key6",
             "name" : "Key6",
-            "shape" : "roundedBox"
+            "shape" : "model"
           },
           {
             "id" : "Mark6",
             "name" : "Mark6",
-            "shape" : "cylinder"
+            "shape" : "model"
           },
           {
             "id" : "Key7",
             "name" : "Key7",
-            "shape" : "roundedBox"
+            "shape" : "model"
           },
           {
             "id" : "Mark7",
             "name" : "Mark7",
-            "shape" : "cylinder"
+            "shape" : "model"
           },
           {
             "id" : "Key8",
             "name" : "Key8",
-            "shape" : "roundedBox"
+            "shape" : "model"
           },
           {
             "id" : "Mark8",
             "name" : "Mark8",
-            "shape" : "cylinder"
+            "shape" : "model"
           },
           {
             "id" : "Key9",
             "name" : "Key9",
-            "shape" : "roundedBox"
+            "shape" : "model"
           },
           {
             "id" : "Mark9",
             "name" : "Mark9",
-            "shape" : "cylinder"
+            "shape" : "model"
           },
           {
             "id" : "Key10",
             "name" : "Key10",
-            "shape" : "roundedBox"
+            "shape" : "model"
           },
           {
             "id" : "Mark10",
             "name" : "Mark10",
-            "shape" : "cylinder"
+            "shape" : "model"
           },
           {
             "id" : "Key11",
             "name" : "Key11",
-            "shape" : "roundedBox"
+            "shape" : "model"
           },
           {
             "id" : "Mark11",
             "name" : "Mark11",
-            "shape" : "cylinder"
+            "shape" : "model"
           },
           {
             "id" : "Key12",
             "name" : "Key12",
-            "shape" : "roundedBox"
+            "shape" : "model"
           },
           {
             "id" : "Mark12",
             "name" : "Mark12",
-            "shape" : "cylinder"
+            "shape" : "model"
           },
           {
             "id" : "Key13",
             "name" : "Key13",
-            "shape" : "roundedBox"
+            "shape" : "model"
           },
           {
             "id" : "Mark13",
             "name" : "Mark13",
-            "shape" : "cylinder"
+            "shape" : "model"
           },
           {
             "id" : "Key14",
             "name" : "Key14",
-            "shape" : "roundedBox"
+            "shape" : "model"
           },
           {
             "id" : "Mark14",
             "name" : "Mark14",
-            "shape" : "cylinder"
+            "shape" : "model"
           },
           {
             "id" : "Key15",
             "name" : "Key15",
-            "shape" : "roundedBox"
+            "shape" : "model"
           },
           {
             "id" : "Mark15",
             "name" : "Mark15",
-            "shape" : "cylinder"
+            "shape" : "model"
+          },
+          {
+            "id" : "Gasket",
+            "name" : "Gasket",
+            "shape" : "roundedBox"
           }
         ]
       },
@@ -2609,18 +2614,18 @@
                   "type" : "color",
                   "value" : {
                     "alpha" : 1,
-                    "blue" : 0.403921568627451,
-                    "green" : 0.3333333333333333,
-                    "red" : 0.3333333333333333
+                    "blue" : 0.5882352941176471,
+                    "green" : 0.40784313725490196,
+                    "red" : 0.4666666666666667
                   }
                 },
                 "metalness" : {
                   "type" : "number",
-                  "value" : 0.87
+                  "value" : 0.78
                 },
                 "roughness" : {
                   "type" : "number",
-                  "value" : 0.26
+                  "value" : 0.27
                 },
                 "scaleX" : {
                   "type" : "number",
@@ -2690,8 +2695,9 @@
             },
             {
               "id" : "Key1",
+              "model" : "Keycap.obj",
               "name" : "Key1",
-              "shape" : "roundedBox",
+              "shape" : "model",
               "values" : {
                 "color" : {
                   "type" : "color",
@@ -2712,7 +2718,7 @@
                 },
                 "scaleY" : {
                   "type" : "number",
-                  "value" : 0.43
+                  "value" : 0.8
                 },
                 "scaleZ" : {
                   "type" : "number",
@@ -2734,37 +2740,46 @@
             },
             {
               "id" : "Mark1",
+              "model" : "Legend1.obj",
               "name" : "Mark1",
-              "shape" : "cylinder",
+              "shape" : "model",
               "values" : {
                 "color" : {
                   "type" : "color",
                   "value" : {
                     "alpha" : 1,
-                    "blue" : 0.34509803921568627,
-                    "green" : 0.24705882352941178,
-                    "red" : 0.25098039215686274
+                    "blue" : 0.25882352941176473,
+                    "green" : 0.1568627450980392,
+                    "red" : 0.18823529411764706
                   }
+                },
+                "metalness" : {
+                  "type" : "number",
+                  "value" : 0
                 },
                 "pickable" : {
                   "type" : "bool",
                   "value" : false
                 },
+                "roughness" : {
+                  "type" : "number",
+                  "value" : 0.6
+                },
                 "scaleX" : {
                   "type" : "number",
-                  "value" : 0.075
+                  "value" : 0.235
                 },
                 "scaleY" : {
                   "type" : "number",
-                  "value" : 0.008
+                  "value" : 0.235
                 },
                 "scaleZ" : {
                   "type" : "number",
-                  "value" : 0.075
+                  "value" : 0.235
                 },
                 "x" : {
                   "type" : "number",
-                  "value" : -1.96
+                  "value" : -1.76
                 },
                 "y" : {
                   "type" : "number",
@@ -2772,14 +2787,15 @@
                 },
                 "z" : {
                   "type" : "number",
-                  "value" : -0.97
+                  "value" : -0.82
                 }
               }
             },
             {
               "id" : "Key2",
+              "model" : "Keycap.obj",
               "name" : "Key2",
-              "shape" : "roundedBox",
+              "shape" : "model",
               "values" : {
                 "color" : {
                   "type" : "color",
@@ -2800,7 +2816,7 @@
                 },
                 "scaleY" : {
                   "type" : "number",
-                  "value" : 0.43
+                  "value" : 0.8
                 },
                 "scaleZ" : {
                   "type" : "number",
@@ -2822,37 +2838,46 @@
             },
             {
               "id" : "Mark2",
+              "model" : "Legend2.obj",
               "name" : "Mark2",
-              "shape" : "cylinder",
+              "shape" : "model",
               "values" : {
                 "color" : {
                   "type" : "color",
                   "value" : {
                     "alpha" : 1,
-                    "blue" : 0.34509803921568627,
-                    "green" : 0.24705882352941178,
-                    "red" : 0.25098039215686274
+                    "blue" : 0.25882352941176473,
+                    "green" : 0.1568627450980392,
+                    "red" : 0.18823529411764706
                   }
+                },
+                "metalness" : {
+                  "type" : "number",
+                  "value" : 0
                 },
                 "pickable" : {
                   "type" : "bool",
                   "value" : false
                 },
+                "roughness" : {
+                  "type" : "number",
+                  "value" : 0.6
+                },
                 "scaleX" : {
                   "type" : "number",
-                  "value" : 0.075
+                  "value" : 0.235
                 },
                 "scaleY" : {
                   "type" : "number",
-                  "value" : 0.008
+                  "value" : 0.235
                 },
                 "scaleZ" : {
                   "type" : "number",
-                  "value" : 0.075
+                  "value" : 0.235
                 },
                 "x" : {
                   "type" : "number",
-                  "value" : -1.08
+                  "value" : -0.88
                 },
                 "y" : {
                   "type" : "number",
@@ -2860,14 +2885,15 @@
                 },
                 "z" : {
                   "type" : "number",
-                  "value" : -0.97
+                  "value" : -0.82
                 }
               }
             },
             {
               "id" : "Key3",
+              "model" : "Keycap.obj",
               "name" : "Key3",
-              "shape" : "roundedBox",
+              "shape" : "model",
               "values" : {
                 "color" : {
                   "type" : "color",
@@ -2888,7 +2914,7 @@
                 },
                 "scaleY" : {
                   "type" : "number",
-                  "value" : 0.43
+                  "value" : 0.8
                 },
                 "scaleZ" : {
                   "type" : "number",
@@ -2910,37 +2936,46 @@
             },
             {
               "id" : "Mark3",
+              "model" : "Legend3.obj",
               "name" : "Mark3",
-              "shape" : "cylinder",
+              "shape" : "model",
               "values" : {
                 "color" : {
                   "type" : "color",
                   "value" : {
                     "alpha" : 1,
-                    "blue" : 0.34509803921568627,
-                    "green" : 0.24705882352941178,
-                    "red" : 0.25098039215686274
+                    "blue" : 0.25882352941176473,
+                    "green" : 0.1568627450980392,
+                    "red" : 0.18823529411764706
                   }
+                },
+                "metalness" : {
+                  "type" : "number",
+                  "value" : 0
                 },
                 "pickable" : {
                   "type" : "bool",
                   "value" : false
                 },
+                "roughness" : {
+                  "type" : "number",
+                  "value" : 0.6
+                },
                 "scaleX" : {
                   "type" : "number",
-                  "value" : 0.075
+                  "value" : 0.235
                 },
                 "scaleY" : {
                   "type" : "number",
-                  "value" : 0.008
+                  "value" : 0.235
                 },
                 "scaleZ" : {
                   "type" : "number",
-                  "value" : 0.075
+                  "value" : 0.235
                 },
                 "x" : {
                   "type" : "number",
-                  "value" : -0.2
+                  "value" : 0
                 },
                 "y" : {
                   "type" : "number",
@@ -2948,14 +2983,15 @@
                 },
                 "z" : {
                   "type" : "number",
-                  "value" : -0.97
+                  "value" : -0.82
                 }
               }
             },
             {
               "id" : "Key4",
+              "model" : "Keycap.obj",
               "name" : "Key4",
-              "shape" : "roundedBox",
+              "shape" : "model",
               "values" : {
                 "color" : {
                   "type" : "color",
@@ -2976,7 +3012,7 @@
                 },
                 "scaleY" : {
                   "type" : "number",
-                  "value" : 0.43
+                  "value" : 0.8
                 },
                 "scaleZ" : {
                   "type" : "number",
@@ -2998,37 +3034,46 @@
             },
             {
               "id" : "Mark4",
+              "model" : "Legend4.obj",
               "name" : "Mark4",
-              "shape" : "cylinder",
+              "shape" : "model",
               "values" : {
                 "color" : {
                   "type" : "color",
                   "value" : {
                     "alpha" : 1,
-                    "blue" : 0.34509803921568627,
-                    "green" : 0.24705882352941178,
-                    "red" : 0.25098039215686274
+                    "blue" : 0.25882352941176473,
+                    "green" : 0.1568627450980392,
+                    "red" : 0.18823529411764706
                   }
+                },
+                "metalness" : {
+                  "type" : "number",
+                  "value" : 0
                 },
                 "pickable" : {
                   "type" : "bool",
                   "value" : false
                 },
+                "roughness" : {
+                  "type" : "number",
+                  "value" : 0.6
+                },
                 "scaleX" : {
                   "type" : "number",
-                  "value" : 0.075
+                  "value" : 0.235
                 },
                 "scaleY" : {
                   "type" : "number",
-                  "value" : 0.008
+                  "value" : 0.235
                 },
                 "scaleZ" : {
                   "type" : "number",
-                  "value" : 0.075
+                  "value" : 0.235
                 },
                 "x" : {
                   "type" : "number",
-                  "value" : 0.6799999999999999
+                  "value" : 0.88
                 },
                 "y" : {
                   "type" : "number",
@@ -3036,14 +3081,15 @@
                 },
                 "z" : {
                   "type" : "number",
-                  "value" : -0.97
+                  "value" : -0.82
                 }
               }
             },
             {
               "id" : "Key5",
+              "model" : "Keycap.obj",
               "name" : "Key5",
-              "shape" : "roundedBox",
+              "shape" : "model",
               "values" : {
                 "color" : {
                   "type" : "color",
@@ -3064,7 +3110,7 @@
                 },
                 "scaleY" : {
                   "type" : "number",
-                  "value" : 0.43
+                  "value" : 0.8
                 },
                 "scaleZ" : {
                   "type" : "number",
@@ -3086,37 +3132,46 @@
             },
             {
               "id" : "Mark5",
+              "model" : "Legend5.obj",
               "name" : "Mark5",
-              "shape" : "cylinder",
+              "shape" : "model",
               "values" : {
                 "color" : {
                   "type" : "color",
                   "value" : {
                     "alpha" : 1,
-                    "blue" : 0.34509803921568627,
-                    "green" : 0.24705882352941178,
-                    "red" : 0.25098039215686274
+                    "blue" : 0.25882352941176473,
+                    "green" : 0.1568627450980392,
+                    "red" : 0.18823529411764706
                   }
+                },
+                "metalness" : {
+                  "type" : "number",
+                  "value" : 0
                 },
                 "pickable" : {
                   "type" : "bool",
                   "value" : false
                 },
+                "roughness" : {
+                  "type" : "number",
+                  "value" : 0.6
+                },
                 "scaleX" : {
                   "type" : "number",
-                  "value" : 0.075
+                  "value" : 0.235
                 },
                 "scaleY" : {
                   "type" : "number",
-                  "value" : 0.008
+                  "value" : 0.235
                 },
                 "scaleZ" : {
                   "type" : "number",
-                  "value" : 0.075
+                  "value" : 0.235
                 },
                 "x" : {
                   "type" : "number",
-                  "value" : 1.56
+                  "value" : 1.76
                 },
                 "y" : {
                   "type" : "number",
@@ -3124,14 +3179,15 @@
                 },
                 "z" : {
                   "type" : "number",
-                  "value" : -0.97
+                  "value" : -0.82
                 }
               }
             },
             {
               "id" : "Key6",
+              "model" : "Keycap.obj",
               "name" : "Key6",
-              "shape" : "roundedBox",
+              "shape" : "model",
               "values" : {
                 "color" : {
                   "type" : "color",
@@ -3152,7 +3208,7 @@
                 },
                 "scaleY" : {
                   "type" : "number",
-                  "value" : 0.43
+                  "value" : 0.8
                 },
                 "scaleZ" : {
                   "type" : "number",
@@ -3174,37 +3230,46 @@
             },
             {
               "id" : "Mark6",
+              "model" : "Legend6.obj",
               "name" : "Mark6",
-              "shape" : "cylinder",
+              "shape" : "model",
               "values" : {
                 "color" : {
                   "type" : "color",
                   "value" : {
                     "alpha" : 1,
-                    "blue" : 0.34509803921568627,
-                    "green" : 0.24705882352941178,
-                    "red" : 0.25098039215686274
+                    "blue" : 0.25882352941176473,
+                    "green" : 0.1568627450980392,
+                    "red" : 0.18823529411764706
                   }
+                },
+                "metalness" : {
+                  "type" : "number",
+                  "value" : 0
                 },
                 "pickable" : {
                   "type" : "bool",
                   "value" : false
                 },
+                "roughness" : {
+                  "type" : "number",
+                  "value" : 0.6
+                },
                 "scaleX" : {
                   "type" : "number",
-                  "value" : 0.075
+                  "value" : 0.235
                 },
                 "scaleY" : {
                   "type" : "number",
-                  "value" : 0.008
+                  "value" : 0.235
                 },
                 "scaleZ" : {
                   "type" : "number",
-                  "value" : 0.075
+                  "value" : 0.235
                 },
                 "x" : {
                   "type" : "number",
-                  "value" : -1.96
+                  "value" : -1.76
                 },
                 "y" : {
                   "type" : "number",
@@ -3212,14 +3277,15 @@
                 },
                 "z" : {
                   "type" : "number",
-                  "value" : -0.15
+                  "value" : 0
                 }
               }
             },
             {
               "id" : "Key7",
+              "model" : "Keycap.obj",
               "name" : "Key7",
-              "shape" : "roundedBox",
+              "shape" : "model",
               "values" : {
                 "color" : {
                   "type" : "color",
@@ -3240,7 +3306,7 @@
                 },
                 "scaleY" : {
                   "type" : "number",
-                  "value" : 0.43
+                  "value" : 0.8
                 },
                 "scaleZ" : {
                   "type" : "number",
@@ -3262,37 +3328,46 @@
             },
             {
               "id" : "Mark7",
+              "model" : "Legend7.obj",
               "name" : "Mark7",
-              "shape" : "cylinder",
+              "shape" : "model",
               "values" : {
                 "color" : {
                   "type" : "color",
                   "value" : {
                     "alpha" : 1,
-                    "blue" : 0.34509803921568627,
-                    "green" : 0.24705882352941178,
-                    "red" : 0.25098039215686274
+                    "blue" : 0.25882352941176473,
+                    "green" : 0.1568627450980392,
+                    "red" : 0.18823529411764706
                   }
+                },
+                "metalness" : {
+                  "type" : "number",
+                  "value" : 0
                 },
                 "pickable" : {
                   "type" : "bool",
                   "value" : false
                 },
+                "roughness" : {
+                  "type" : "number",
+                  "value" : 0.6
+                },
                 "scaleX" : {
                   "type" : "number",
-                  "value" : 0.075
+                  "value" : 0.235
                 },
                 "scaleY" : {
                   "type" : "number",
-                  "value" : 0.008
+                  "value" : 0.235
                 },
                 "scaleZ" : {
                   "type" : "number",
-                  "value" : 0.075
+                  "value" : 0.235
                 },
                 "x" : {
                   "type" : "number",
-                  "value" : -1.08
+                  "value" : -0.88
                 },
                 "y" : {
                   "type" : "number",
@@ -3300,14 +3375,15 @@
                 },
                 "z" : {
                   "type" : "number",
-                  "value" : -0.15
+                  "value" : 0
                 }
               }
             },
             {
               "id" : "Key8",
+              "model" : "Keycap.obj",
               "name" : "Key8",
-              "shape" : "roundedBox",
+              "shape" : "model",
               "values" : {
                 "color" : {
                   "type" : "color",
@@ -3328,7 +3404,7 @@
                 },
                 "scaleY" : {
                   "type" : "number",
-                  "value" : 0.43
+                  "value" : 0.8
                 },
                 "scaleZ" : {
                   "type" : "number",
@@ -3350,37 +3426,46 @@
             },
             {
               "id" : "Mark8",
+              "model" : "Legend8.obj",
               "name" : "Mark8",
-              "shape" : "cylinder",
+              "shape" : "model",
               "values" : {
                 "color" : {
                   "type" : "color",
                   "value" : {
                     "alpha" : 1,
-                    "blue" : 0.34509803921568627,
-                    "green" : 0.24705882352941178,
-                    "red" : 0.25098039215686274
+                    "blue" : 0.25882352941176473,
+                    "green" : 0.1568627450980392,
+                    "red" : 0.18823529411764706
                   }
+                },
+                "metalness" : {
+                  "type" : "number",
+                  "value" : 0
                 },
                 "pickable" : {
                   "type" : "bool",
                   "value" : false
                 },
+                "roughness" : {
+                  "type" : "number",
+                  "value" : 0.6
+                },
                 "scaleX" : {
                   "type" : "number",
-                  "value" : 0.075
+                  "value" : 0.235
                 },
                 "scaleY" : {
                   "type" : "number",
-                  "value" : 0.008
+                  "value" : 0.235
                 },
                 "scaleZ" : {
                   "type" : "number",
-                  "value" : 0.075
+                  "value" : 0.235
                 },
                 "x" : {
                   "type" : "number",
-                  "value" : -0.2
+                  "value" : 0
                 },
                 "y" : {
                   "type" : "number",
@@ -3388,14 +3473,15 @@
                 },
                 "z" : {
                   "type" : "number",
-                  "value" : -0.15
+                  "value" : 0
                 }
               }
             },
             {
               "id" : "Key9",
+              "model" : "Keycap.obj",
               "name" : "Key9",
-              "shape" : "roundedBox",
+              "shape" : "model",
               "values" : {
                 "color" : {
                   "type" : "color",
@@ -3416,7 +3502,7 @@
                 },
                 "scaleY" : {
                   "type" : "number",
-                  "value" : 0.43
+                  "value" : 0.8
                 },
                 "scaleZ" : {
                   "type" : "number",
@@ -3438,37 +3524,46 @@
             },
             {
               "id" : "Mark9",
+              "model" : "Legend9.obj",
               "name" : "Mark9",
-              "shape" : "cylinder",
+              "shape" : "model",
               "values" : {
                 "color" : {
                   "type" : "color",
                   "value" : {
                     "alpha" : 1,
-                    "blue" : 0.34509803921568627,
-                    "green" : 0.24705882352941178,
-                    "red" : 0.25098039215686274
+                    "blue" : 0.25882352941176473,
+                    "green" : 0.1568627450980392,
+                    "red" : 0.18823529411764706
                   }
+                },
+                "metalness" : {
+                  "type" : "number",
+                  "value" : 0
                 },
                 "pickable" : {
                   "type" : "bool",
                   "value" : false
                 },
+                "roughness" : {
+                  "type" : "number",
+                  "value" : 0.6
+                },
                 "scaleX" : {
                   "type" : "number",
-                  "value" : 0.075
+                  "value" : 0.235
                 },
                 "scaleY" : {
                   "type" : "number",
-                  "value" : 0.008
+                  "value" : 0.235
                 },
                 "scaleZ" : {
                   "type" : "number",
-                  "value" : 0.075
+                  "value" : 0.235
                 },
                 "x" : {
                   "type" : "number",
-                  "value" : 0.6799999999999999
+                  "value" : 0.88
                 },
                 "y" : {
                   "type" : "number",
@@ -3476,14 +3571,15 @@
                 },
                 "z" : {
                   "type" : "number",
-                  "value" : -0.15
+                  "value" : 0
                 }
               }
             },
             {
               "id" : "Key10",
+              "model" : "Keycap.obj",
               "name" : "Key10",
-              "shape" : "roundedBox",
+              "shape" : "model",
               "values" : {
                 "color" : {
                   "type" : "color",
@@ -3504,7 +3600,7 @@
                 },
                 "scaleY" : {
                   "type" : "number",
-                  "value" : 0.43
+                  "value" : 0.8
                 },
                 "scaleZ" : {
                   "type" : "number",
@@ -3526,37 +3622,46 @@
             },
             {
               "id" : "Mark10",
+              "model" : "Legend10.obj",
               "name" : "Mark10",
-              "shape" : "cylinder",
+              "shape" : "model",
               "values" : {
                 "color" : {
                   "type" : "color",
                   "value" : {
                     "alpha" : 1,
-                    "blue" : 0.34509803921568627,
-                    "green" : 0.24705882352941178,
-                    "red" : 0.25098039215686274
+                    "blue" : 0.25882352941176473,
+                    "green" : 0.1568627450980392,
+                    "red" : 0.18823529411764706
                   }
+                },
+                "metalness" : {
+                  "type" : "number",
+                  "value" : 0
                 },
                 "pickable" : {
                   "type" : "bool",
                   "value" : false
                 },
+                "roughness" : {
+                  "type" : "number",
+                  "value" : 0.6
+                },
                 "scaleX" : {
                   "type" : "number",
-                  "value" : 0.075
+                  "value" : 0.235
                 },
                 "scaleY" : {
                   "type" : "number",
-                  "value" : 0.008
+                  "value" : 0.235
                 },
                 "scaleZ" : {
                   "type" : "number",
-                  "value" : 0.075
+                  "value" : 0.235
                 },
                 "x" : {
                   "type" : "number",
-                  "value" : 1.56
+                  "value" : 1.76
                 },
                 "y" : {
                   "type" : "number",
@@ -3564,14 +3669,15 @@
                 },
                 "z" : {
                   "type" : "number",
-                  "value" : -0.15
+                  "value" : 0
                 }
               }
             },
             {
               "id" : "Key11",
+              "model" : "Keycap.obj",
               "name" : "Key11",
-              "shape" : "roundedBox",
+              "shape" : "model",
               "values" : {
                 "color" : {
                   "type" : "color",
@@ -3592,7 +3698,7 @@
                 },
                 "scaleY" : {
                   "type" : "number",
-                  "value" : 0.43
+                  "value" : 0.8
                 },
                 "scaleZ" : {
                   "type" : "number",
@@ -3614,37 +3720,46 @@
             },
             {
               "id" : "Mark11",
+              "model" : "Legend11.obj",
               "name" : "Mark11",
-              "shape" : "cylinder",
+              "shape" : "model",
               "values" : {
                 "color" : {
                   "type" : "color",
                   "value" : {
                     "alpha" : 1,
-                    "blue" : 0.9058823529411765,
-                    "green" : 0.8431372549019608,
-                    "red" : 0.8352941176470589
+                    "blue" : 0.8352941176470589,
+                    "green" : 0.9529411764705882,
+                    "red" : 1.0
                   }
+                },
+                "metalness" : {
+                  "type" : "number",
+                  "value" : 0
                 },
                 "pickable" : {
                   "type" : "bool",
                   "value" : false
                 },
+                "roughness" : {
+                  "type" : "number",
+                  "value" : 0.6
+                },
                 "scaleX" : {
                   "type" : "number",
-                  "value" : 0.075
+                  "value" : 0.235
                 },
                 "scaleY" : {
                   "type" : "number",
-                  "value" : 0.008
+                  "value" : 0.235
                 },
                 "scaleZ" : {
                   "type" : "number",
-                  "value" : 0.075
+                  "value" : 0.235
                 },
                 "x" : {
                   "type" : "number",
-                  "value" : -1.96
+                  "value" : -1.76
                 },
                 "y" : {
                   "type" : "number",
@@ -3652,14 +3767,15 @@
                 },
                 "z" : {
                   "type" : "number",
-                  "value" : 0.6699999999999999
+                  "value" : 0.82
                 }
               }
             },
             {
               "id" : "Key12",
+              "model" : "Keycap.obj",
               "name" : "Key12",
-              "shape" : "roundedBox",
+              "shape" : "model",
               "values" : {
                 "color" : {
                   "type" : "color",
@@ -3680,7 +3796,7 @@
                 },
                 "scaleY" : {
                   "type" : "number",
-                  "value" : 0.43
+                  "value" : 0.8
                 },
                 "scaleZ" : {
                   "type" : "number",
@@ -3702,37 +3818,46 @@
             },
             {
               "id" : "Mark12",
+              "model" : "Legend12.obj",
               "name" : "Mark12",
-              "shape" : "cylinder",
+              "shape" : "model",
               "values" : {
                 "color" : {
                   "type" : "color",
                   "value" : {
                     "alpha" : 1,
-                    "blue" : 0.9058823529411765,
-                    "green" : 0.8431372549019608,
-                    "red" : 0.8352941176470589
+                    "blue" : 0.8352941176470589,
+                    "green" : 0.9529411764705882,
+                    "red" : 1.0
                   }
+                },
+                "metalness" : {
+                  "type" : "number",
+                  "value" : 0
                 },
                 "pickable" : {
                   "type" : "bool",
                   "value" : false
                 },
+                "roughness" : {
+                  "type" : "number",
+                  "value" : 0.6
+                },
                 "scaleX" : {
                   "type" : "number",
-                  "value" : 0.075
+                  "value" : 0.235
                 },
                 "scaleY" : {
                   "type" : "number",
-                  "value" : 0.008
+                  "value" : 0.235
                 },
                 "scaleZ" : {
                   "type" : "number",
-                  "value" : 0.075
+                  "value" : 0.235
                 },
                 "x" : {
                   "type" : "number",
-                  "value" : -1.08
+                  "value" : -0.88
                 },
                 "y" : {
                   "type" : "number",
@@ -3740,14 +3865,15 @@
                 },
                 "z" : {
                   "type" : "number",
-                  "value" : 0.6699999999999999
+                  "value" : 0.82
                 }
               }
             },
             {
               "id" : "Key13",
+              "model" : "Keycap.obj",
               "name" : "Key13",
-              "shape" : "roundedBox",
+              "shape" : "model",
               "values" : {
                 "color" : {
                   "type" : "color",
@@ -3768,7 +3894,7 @@
                 },
                 "scaleY" : {
                   "type" : "number",
-                  "value" : 0.43
+                  "value" : 0.8
                 },
                 "scaleZ" : {
                   "type" : "number",
@@ -3790,37 +3916,46 @@
             },
             {
               "id" : "Mark13",
+              "model" : "Legend13.obj",
               "name" : "Mark13",
-              "shape" : "cylinder",
+              "shape" : "model",
               "values" : {
                 "color" : {
                   "type" : "color",
                   "value" : {
                     "alpha" : 1,
-                    "blue" : 0.9058823529411765,
-                    "green" : 0.8431372549019608,
-                    "red" : 0.8352941176470589
+                    "blue" : 0.8352941176470589,
+                    "green" : 0.9529411764705882,
+                    "red" : 1.0
                   }
+                },
+                "metalness" : {
+                  "type" : "number",
+                  "value" : 0
                 },
                 "pickable" : {
                   "type" : "bool",
                   "value" : false
                 },
+                "roughness" : {
+                  "type" : "number",
+                  "value" : 0.6
+                },
                 "scaleX" : {
                   "type" : "number",
-                  "value" : 0.075
+                  "value" : 0.235
                 },
                 "scaleY" : {
                   "type" : "number",
-                  "value" : 0.008
+                  "value" : 0.235
                 },
                 "scaleZ" : {
                   "type" : "number",
-                  "value" : 0.075
+                  "value" : 0.235
                 },
                 "x" : {
                   "type" : "number",
-                  "value" : -0.2
+                  "value" : 0
                 },
                 "y" : {
                   "type" : "number",
@@ -3828,14 +3963,15 @@
                 },
                 "z" : {
                   "type" : "number",
-                  "value" : 0.6699999999999999
+                  "value" : 0.82
                 }
               }
             },
             {
               "id" : "Key14",
+              "model" : "Keycap.obj",
               "name" : "Key14",
-              "shape" : "roundedBox",
+              "shape" : "model",
               "values" : {
                 "color" : {
                   "type" : "color",
@@ -3856,7 +3992,7 @@
                 },
                 "scaleY" : {
                   "type" : "number",
-                  "value" : 0.43
+                  "value" : 0.8
                 },
                 "scaleZ" : {
                   "type" : "number",
@@ -3878,37 +4014,46 @@
             },
             {
               "id" : "Mark14",
+              "model" : "Legend14.obj",
               "name" : "Mark14",
-              "shape" : "cylinder",
+              "shape" : "model",
               "values" : {
                 "color" : {
                   "type" : "color",
                   "value" : {
                     "alpha" : 1,
-                    "blue" : 0.9058823529411765,
-                    "green" : 0.8431372549019608,
-                    "red" : 0.8352941176470589
+                    "blue" : 0.8352941176470589,
+                    "green" : 0.9529411764705882,
+                    "red" : 1.0
                   }
+                },
+                "metalness" : {
+                  "type" : "number",
+                  "value" : 0
                 },
                 "pickable" : {
                   "type" : "bool",
                   "value" : false
                 },
+                "roughness" : {
+                  "type" : "number",
+                  "value" : 0.6
+                },
                 "scaleX" : {
                   "type" : "number",
-                  "value" : 0.075
+                  "value" : 0.235
                 },
                 "scaleY" : {
                   "type" : "number",
-                  "value" : 0.008
+                  "value" : 0.235
                 },
                 "scaleZ" : {
                   "type" : "number",
-                  "value" : 0.075
+                  "value" : 0.235
                 },
                 "x" : {
                   "type" : "number",
-                  "value" : 0.6799999999999999
+                  "value" : 0.88
                 },
                 "y" : {
                   "type" : "number",
@@ -3916,14 +4061,15 @@
                 },
                 "z" : {
                   "type" : "number",
-                  "value" : 0.6699999999999999
+                  "value" : 0.82
                 }
               }
             },
             {
               "id" : "Key15",
+              "model" : "Keycap.obj",
               "name" : "Key15",
-              "shape" : "roundedBox",
+              "shape" : "model",
               "values" : {
                 "color" : {
                   "type" : "color",
@@ -3944,7 +4090,7 @@
                 },
                 "scaleY" : {
                   "type" : "number",
-                  "value" : 0.43
+                  "value" : 0.8
                 },
                 "scaleZ" : {
                   "type" : "number",
@@ -3966,37 +4112,46 @@
             },
             {
               "id" : "Mark15",
+              "model" : "Legend15.obj",
               "name" : "Mark15",
-              "shape" : "cylinder",
+              "shape" : "model",
               "values" : {
                 "color" : {
                   "type" : "color",
                   "value" : {
                     "alpha" : 1,
-                    "blue" : 0.9058823529411765,
-                    "green" : 0.8431372549019608,
-                    "red" : 0.8352941176470589
+                    "blue" : 0.25882352941176473,
+                    "green" : 0.1568627450980392,
+                    "red" : 0.18823529411764706
                   }
+                },
+                "metalness" : {
+                  "type" : "number",
+                  "value" : 0
                 },
                 "pickable" : {
                   "type" : "bool",
                   "value" : false
                 },
+                "roughness" : {
+                  "type" : "number",
+                  "value" : 0.6
+                },
                 "scaleX" : {
                   "type" : "number",
-                  "value" : 0.075
+                  "value" : 0.235
                 },
                 "scaleY" : {
                   "type" : "number",
-                  "value" : 0.008
+                  "value" : 0.235
                 },
                 "scaleZ" : {
                   "type" : "number",
-                  "value" : 0.075
+                  "value" : 0.235
                 },
                 "x" : {
                   "type" : "number",
-                  "value" : 1.56
+                  "value" : 1.76
                 },
                 "y" : {
                   "type" : "number",
@@ -4004,7 +4159,55 @@
                 },
                 "z" : {
                   "type" : "number",
-                  "value" : 0.6699999999999999
+                  "value" : 0.82
+                }
+              }
+            },
+            {
+              "id" : "Gasket",
+              "name" : "Gasket",
+              "shape" : "roundedBox",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.396078431372549,
+                    "green" : 0.596078431372549,
+                    "red" : 1.0
+                  }
+                },
+                "emission" : {
+                  "type" : "number",
+                  "value" : 0.34
+                },
+                "pickable" : {
+                  "type" : "bool",
+                  "value" : false
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 4.74
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 0.044
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 2.78
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : 0
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : -0.21
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : 0
                 }
               }
             }
@@ -4016,7 +4219,7 @@
             },
             "cameraDistance" : {
               "type" : "number",
-              "value" : 6.6
+              "value" : 6.96
             },
             "cameraPitch" : {
               "type" : "number",
@@ -4028,7 +4231,11 @@
             },
             "contactShade" : {
               "type" : "number",
-              "value" : 0.48
+              "value" : 0.76
+            },
+            "contrast" : {
+              "type" : "number",
+              "value" : 1.045
             },
             "fieldOfView" : {
               "type" : "number",
@@ -4042,9 +4249,13 @@
               "type" : "number",
               "value" : 48
             },
+            "lightSoftness" : {
+              "type" : "number",
+              "value" : 0.55
+            },
             "lightYaw" : {
               "type" : "number",
-              "value" : -34
+              "value" : -55
             },
             "rayQuality" : {
               "type" : "text",
@@ -4101,7 +4312,7 @@
           },
           "text" : {
             "type" : "text",
-            "value" : "TANGO    \/    3D STUDIES      +      03"
+            "value" : "TANGO    /    3D STUDIES      +      03"
           },
           "textColor" : {
             "type" : "color",
@@ -4207,7 +4418,7 @@
           },
           "text" : {
             "type" : "text",
-            "value" : "Press a key    \/    Hold to lower it, tap to hear the click"
+            "value" : "Press a key    /    Hold to lower it, tap to hear the click"
           },
           "textColor" : {
             "type" : "color",
@@ -4260,7 +4471,7 @@
           },
           "text" : {
             "type" : "text",
-            "value" : "03 \/ 06"
+            "value" : "03 / 06"
           },
           "textColor" : {
             "type" : "color",

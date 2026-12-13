@@ -292,6 +292,181 @@
             "id" : "Dot4",
             "name" : "Dot4",
             "shape" : "cylinder"
+          },
+          {
+            "id" : "Collar0",
+            "name" : "Collar0",
+            "shape" : "model"
+          },
+          {
+            "id" : "Socket0",
+            "name" : "Socket0",
+            "shape" : "model"
+          },
+          {
+            "id" : "Collar1",
+            "name" : "Collar1",
+            "shape" : "model"
+          },
+          {
+            "id" : "Socket1",
+            "name" : "Socket1",
+            "shape" : "model"
+          },
+          {
+            "id" : "Collar2",
+            "name" : "Collar2",
+            "shape" : "model"
+          },
+          {
+            "id" : "Socket2",
+            "name" : "Socket2",
+            "shape" : "model"
+          },
+          {
+            "id" : "Collar3",
+            "name" : "Collar3",
+            "shape" : "model"
+          },
+          {
+            "id" : "Socket3",
+            "name" : "Socket3",
+            "shape" : "model"
+          },
+          {
+            "id" : "Collar4",
+            "name" : "Collar4",
+            "shape" : "model"
+          },
+          {
+            "id" : "Socket4",
+            "name" : "Socket4",
+            "shape" : "model"
+          },
+          {
+            "id" : "Rail1",
+            "name" : "Rail1",
+            "shape" : "roundedBox"
+          },
+          {
+            "id" : "Inlay1",
+            "name" : "Inlay1",
+            "shape" : "roundedBox"
+          },
+          {
+            "id" : "Rail3",
+            "name" : "Rail3",
+            "shape" : "roundedBox"
+          },
+          {
+            "id" : "Inlay3",
+            "name" : "Inlay3",
+            "shape" : "roundedBox"
+          },
+          {
+            "id" : "Tick0",
+            "name" : "Tick0",
+            "shape" : "box"
+          },
+          {
+            "id" : "Tick1",
+            "name" : "Tick1",
+            "shape" : "box"
+          },
+          {
+            "id" : "Tick2",
+            "name" : "Tick2",
+            "shape" : "box"
+          },
+          {
+            "id" : "Tick3",
+            "name" : "Tick3",
+            "shape" : "box"
+          },
+          {
+            "id" : "Tick4",
+            "name" : "Tick4",
+            "shape" : "box"
+          },
+          {
+            "id" : "Tick5",
+            "name" : "Tick5",
+            "shape" : "box"
+          },
+          {
+            "id" : "Tick6",
+            "name" : "Tick6",
+            "shape" : "box"
+          },
+          {
+            "id" : "Tick7",
+            "name" : "Tick7",
+            "shape" : "box"
+          },
+          {
+            "id" : "Tick8",
+            "name" : "Tick8",
+            "shape" : "box"
+          },
+          {
+            "id" : "Tick9",
+            "name" : "Tick9",
+            "shape" : "box"
+          },
+          {
+            "id" : "Tick10",
+            "name" : "Tick10",
+            "shape" : "box"
+          },
+          {
+            "id" : "Tick11",
+            "name" : "Tick11",
+            "shape" : "box"
+          },
+          {
+            "id" : "Tick12",
+            "name" : "Tick12",
+            "shape" : "box"
+          },
+          {
+            "id" : "Tick13",
+            "name" : "Tick13",
+            "shape" : "box"
+          },
+          {
+            "id" : "Tick14",
+            "name" : "Tick14",
+            "shape" : "box"
+          },
+          {
+            "id" : "Tick15",
+            "name" : "Tick15",
+            "shape" : "box"
+          },
+          {
+            "id" : "Tick16",
+            "name" : "Tick16",
+            "shape" : "box"
+          },
+          {
+            "id" : "Tick17",
+            "name" : "Tick17",
+            "shape" : "box"
+          },
+          {
+            "id" : "Tick18",
+            "name" : "Tick18",
+            "shape" : "box"
+          },
+          {
+            "id" : "Tick19",
+            "name" : "Tick19",
+            "shape" : "box"
+          },
+          {
+            "id" : "Tick20",
+            "name" : "Tick20",
+            "shape" : "box"
           }
         ]
       },
@@ -789,18 +964,18 @@
                   "type" : "color",
                   "value" : {
                     "alpha" : 1,
-                    "blue" : 0.615686274509804,
-                    "green" : 0.6862745098039216,
-                    "red" : 0.6901960784313725
+                    "blue" : 0.32941176470588235,
+                    "green" : 0.26666666666666666,
+                    "red" : 0.08235294117647059
                   }
                 },
                 "metalness" : {
                   "type" : "number",
-                  "value" : 0.87
+                  "value" : 0.6
                 },
                 "roughness" : {
                   "type" : "number",
-                  "value" : 0.26
+                  "value" : 0.27
                 },
                 "scaleX" : {
                   "type" : "number",
@@ -837,10 +1012,18 @@
                   "type" : "color",
                   "value" : {
                     "alpha" : 1,
-                    "blue" : 0.4470588235294118,
-                    "green" : 0.49411764705882355,
-                    "red" : 0.3843137254901961
+                    "blue" : 0.5098039215686274,
+                    "green" : 0.5058823529411764,
+                    "red" : 0.13725490196078433
                   }
+                },
+                "metalness" : {
+                  "type" : "number",
+                  "value" : 0.54
+                },
+                "roughness" : {
+                  "type" : "number",
+                  "value" : 0.23
                 },
                 "scaleX" : {
                   "type" : "number",
@@ -877,10 +1060,18 @@
                   "type" : "color",
                   "value" : {
                     "alpha" : 1,
-                    "blue" : 0.4470588235294118,
-                    "green" : 0.49411764705882355,
-                    "red" : 0.3843137254901961
+                    "blue" : 0.5098039215686274,
+                    "green" : 0.5058823529411764,
+                    "red" : 0.13725490196078433
                   }
+                },
+                "metalness" : {
+                  "type" : "number",
+                  "value" : 0.54
+                },
+                "roughness" : {
+                  "type" : "number",
+                  "value" : 0.23
                 },
                 "scaleX" : {
                   "type" : "number",
@@ -917,10 +1108,18 @@
                   "type" : "color",
                   "value" : {
                     "alpha" : 1,
-                    "blue" : 0.23921568627450981,
-                    "green" : 0.26666666666666666,
-                    "red" : 0.10196078431372549
+                    "blue" : 0.29411764705882354,
+                    "green" : 0.2901960784313726,
+                    "red" : 0.03529411764705882
                   }
+                },
+                "metalness" : {
+                  "type" : "number",
+                  "value" : 0.18
+                },
+                "roughness" : {
+                  "type" : "number",
+                  "value" : 0.43
                 },
                 "scaleX" : {
                   "type" : "number",
@@ -961,14 +1160,18 @@
                   "type" : "color",
                   "value" : {
                     "alpha" : 1,
-                    "blue" : 0.12156862745098039,
-                    "green" : 0.3764705882352941,
-                    "red" : 1
+                    "blue" : 0.12549019607843137,
+                    "green" : 0.3176470588235294,
+                    "red" : 1.0
                   }
+                },
+                "metalness" : {
+                  "type" : "number",
+                  "value" : 0.34
                 },
                 "roughness" : {
                   "type" : "number",
-                  "value" : 0.32
+                  "value" : 0.16
                 },
                 "scaleX" : {
                   "type" : "number",
@@ -1068,7 +1271,7 @@
                 },
                 "scaleX" : {
                   "type" : "number",
-                  "value" : 0.17
+                  "value" : 0.226
                 },
                 "scaleY" : {
                   "type" : "number",
@@ -1076,7 +1279,7 @@
                 },
                 "scaleZ" : {
                   "type" : "number",
-                  "value" : 0.17
+                  "value" : 0.226
                 },
                 "x" : {
                   "type" : "number",
@@ -1088,7 +1291,7 @@
                 },
                 "z" : {
                   "type" : "number",
-                  "value" : 0.55
+                  "value" : 0.57
                 }
               }
             },
@@ -1164,7 +1367,7 @@
                 },
                 "scaleX" : {
                   "type" : "number",
-                  "value" : 0.17
+                  "value" : 0.226
                 },
                 "scaleY" : {
                   "type" : "number",
@@ -1172,7 +1375,7 @@
                 },
                 "scaleZ" : {
                   "type" : "number",
-                  "value" : 0.17
+                  "value" : 0.226
                 },
                 "x" : {
                   "type" : "number",
@@ -1184,7 +1387,7 @@
                 },
                 "z" : {
                   "type" : "number",
-                  "value" : 0.55
+                  "value" : 0.57
                 }
               }
             },
@@ -1260,7 +1463,7 @@
                 },
                 "scaleX" : {
                   "type" : "number",
-                  "value" : 0.17
+                  "value" : 0.226
                 },
                 "scaleY" : {
                   "type" : "number",
@@ -1268,7 +1471,7 @@
                 },
                 "scaleZ" : {
                   "type" : "number",
-                  "value" : 0.17
+                  "value" : 0.226
                 },
                 "x" : {
                   "type" : "number",
@@ -1280,7 +1483,7 @@
                 },
                 "z" : {
                   "type" : "number",
-                  "value" : 0.55
+                  "value" : 0.57
                 }
               }
             },
@@ -1356,7 +1559,7 @@
                 },
                 "scaleX" : {
                   "type" : "number",
-                  "value" : 0.17
+                  "value" : 0.226
                 },
                 "scaleY" : {
                   "type" : "number",
@@ -1364,7 +1567,7 @@
                 },
                 "scaleZ" : {
                   "type" : "number",
-                  "value" : 0.17
+                  "value" : 0.226
                 },
                 "x" : {
                   "type" : "number",
@@ -1376,7 +1579,7 @@
                 },
                 "z" : {
                   "type" : "number",
-                  "value" : 0.55
+                  "value" : 0.57
                 }
               }
             },
@@ -1452,7 +1655,7 @@
                 },
                 "scaleX" : {
                   "type" : "number",
-                  "value" : 0.17
+                  "value" : 0.226
                 },
                 "scaleY" : {
                   "type" : "number",
@@ -1460,7 +1663,7 @@
                 },
                 "scaleZ" : {
                   "type" : "number",
-                  "value" : 0.17
+                  "value" : 0.226
                 },
                 "x" : {
                   "type" : "number",
@@ -1472,7 +1675,1737 @@
                 },
                 "z" : {
                   "type" : "number",
+                  "value" : 0.57
+                }
+              }
+            },
+            {
+              "id" : "Collar0",
+              "model" : "Bumper.obj",
+              "name" : "Collar0",
+              "shape" : "model",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.1803921568627451,
+                    "green" : 0.5098039215686274,
+                    "red" : 1.0
+                  }
+                },
+                "metalness" : {
+                  "type" : "number",
+                  "value" : 0.67
+                },
+                "pickable" : {
+                  "type" : "bool",
+                  "value" : false
+                },
+                "rotationX" : {
+                  "type" : "number",
+                  "value" : 90
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.482
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 0.482
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.482
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : -1.6
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 0.44
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : 0.522
+                }
+              }
+            },
+            {
+              "id" : "Socket0",
+              "model" : "Bumper.obj",
+              "name" : "Socket0",
+              "shape" : "model",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.6823529411764706,
+                    "green" : 0.7137254901960784,
+                    "red" : 0.25098039215686274
+                  }
+                },
+                "metalness" : {
+                  "type" : "number",
                   "value" : 0.55
+                },
+                "pickable" : {
+                  "type" : "bool",
+                  "value" : false
+                },
+                "rotationX" : {
+                  "type" : "number",
+                  "value" : 90
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.605
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 0.605
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.605
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : -1.6
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 0.44
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : -0.429
+                }
+              }
+            },
+            {
+              "id" : "Collar1",
+              "model" : "Bumper.obj",
+              "name" : "Collar1",
+              "shape" : "model",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.1803921568627451,
+                    "green" : 0.5098039215686274,
+                    "red" : 1.0
+                  }
+                },
+                "metalness" : {
+                  "type" : "number",
+                  "value" : 0.67
+                },
+                "pickable" : {
+                  "type" : "bool",
+                  "value" : false
+                },
+                "rotationX" : {
+                  "type" : "number",
+                  "value" : 90
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.482
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 0.482
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.482
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : -0.35
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 0.17
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : 0.522
+                }
+              }
+            },
+            {
+              "id" : "Socket1",
+              "model" : "Bumper.obj",
+              "name" : "Socket1",
+              "shape" : "model",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.6823529411764706,
+                    "green" : 0.7137254901960784,
+                    "red" : 0.25098039215686274
+                  }
+                },
+                "metalness" : {
+                  "type" : "number",
+                  "value" : 0.55
+                },
+                "pickable" : {
+                  "type" : "bool",
+                  "value" : false
+                },
+                "rotationX" : {
+                  "type" : "number",
+                  "value" : 90
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.605
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 0.605
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.605
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : -0.35
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 0.17
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : -0.429
+                }
+              }
+            },
+            {
+              "id" : "Collar2",
+              "model" : "Bumper.obj",
+              "name" : "Collar2",
+              "shape" : "model",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.1803921568627451,
+                    "green" : 0.5098039215686274,
+                    "red" : 1.0
+                  }
+                },
+                "metalness" : {
+                  "type" : "number",
+                  "value" : 0.67
+                },
+                "pickable" : {
+                  "type" : "bool",
+                  "value" : false
+                },
+                "rotationX" : {
+                  "type" : "number",
+                  "value" : 90
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.482
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 0.482
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.482
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : 1.39
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 0.5
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : 0.522
+                }
+              }
+            },
+            {
+              "id" : "Socket2",
+              "model" : "Bumper.obj",
+              "name" : "Socket2",
+              "shape" : "model",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.6823529411764706,
+                    "green" : 0.7137254901960784,
+                    "red" : 0.25098039215686274
+                  }
+                },
+                "metalness" : {
+                  "type" : "number",
+                  "value" : 0.55
+                },
+                "pickable" : {
+                  "type" : "bool",
+                  "value" : false
+                },
+                "rotationX" : {
+                  "type" : "number",
+                  "value" : 90
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.605
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 0.605
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.605
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : 1.39
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 0.5
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : -0.429
+                }
+              }
+            },
+            {
+              "id" : "Collar3",
+              "model" : "Bumper.obj",
+              "name" : "Collar3",
+              "shape" : "model",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.1803921568627451,
+                    "green" : 0.5098039215686274,
+                    "red" : 1.0
+                  }
+                },
+                "metalness" : {
+                  "type" : "number",
+                  "value" : 0.67
+                },
+                "pickable" : {
+                  "type" : "bool",
+                  "value" : false
+                },
+                "rotationX" : {
+                  "type" : "number",
+                  "value" : 90
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.482
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 0.482
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.482
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : -1.05
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : -0.46
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : 0.522
+                }
+              }
+            },
+            {
+              "id" : "Socket3",
+              "model" : "Bumper.obj",
+              "name" : "Socket3",
+              "shape" : "model",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.6823529411764706,
+                    "green" : 0.7137254901960784,
+                    "red" : 0.25098039215686274
+                  }
+                },
+                "metalness" : {
+                  "type" : "number",
+                  "value" : 0.55
+                },
+                "pickable" : {
+                  "type" : "bool",
+                  "value" : false
+                },
+                "rotationX" : {
+                  "type" : "number",
+                  "value" : 90
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.605
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 0.605
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.605
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : -1.05
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : -0.46
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : -0.429
+                }
+              }
+            },
+            {
+              "id" : "Collar4",
+              "model" : "Bumper.obj",
+              "name" : "Collar4",
+              "shape" : "model",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.1803921568627451,
+                    "green" : 0.5098039215686274,
+                    "red" : 1.0
+                  }
+                },
+                "metalness" : {
+                  "type" : "number",
+                  "value" : 0.67
+                },
+                "pickable" : {
+                  "type" : "bool",
+                  "value" : false
+                },
+                "rotationX" : {
+                  "type" : "number",
+                  "value" : 90
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.482
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 0.482
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.482
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : 0.82
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : -0.41
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : 0.522
+                }
+              }
+            },
+            {
+              "id" : "Socket4",
+              "model" : "Bumper.obj",
+              "name" : "Socket4",
+              "shape" : "model",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.6823529411764706,
+                    "green" : 0.7137254901960784,
+                    "red" : 0.25098039215686274
+                  }
+                },
+                "metalness" : {
+                  "type" : "number",
+                  "value" : 0.55
+                },
+                "pickable" : {
+                  "type" : "bool",
+                  "value" : false
+                },
+                "rotationX" : {
+                  "type" : "number",
+                  "value" : 90
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.605
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 0.605
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.605
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : 0.82
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : -0.41
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : -0.429
+                }
+              }
+            },
+            {
+              "id" : "Rail1",
+              "name" : "Rail1",
+              "shape" : "roundedBox",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.8745098039215686,
+                    "green" : 1.0,
+                    "red" : 0.5450980392156862
+                  }
+                },
+                "emission" : {
+                  "type" : "number",
+                  "value" : 1
+                },
+                "pickable" : {
+                  "type" : "bool",
+                  "value" : false
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.05
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 2.45
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.012
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : -2.61
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 0.01
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : 0.727
+                }
+              }
+            },
+            {
+              "id" : "Inlay1",
+              "name" : "Inlay1",
+              "shape" : "roundedBox",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.7607843137254902,
+                    "green" : 0.8352941176470589,
+                    "red" : 0.3764705882352941
+                  }
+                },
+                "emission" : {
+                  "type" : "number",
+                  "value" : 0.35
+                },
+                "pickable" : {
+                  "type" : "bool",
+                  "value" : false
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 4.84
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 0.016
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.01
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : 0
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : -1.106
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : -0.464
+                }
+              }
+            },
+            {
+              "id" : "Rail3",
+              "name" : "Rail3",
+              "shape" : "roundedBox",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.8745098039215686,
+                    "green" : 1.0,
+                    "red" : 0.5450980392156862
+                  }
+                },
+                "emission" : {
+                  "type" : "number",
+                  "value" : 1
+                },
+                "pickable" : {
+                  "type" : "bool",
+                  "value" : false
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.05
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 2.45
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.012
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : 2.61
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 0.01
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : 0.727
+                }
+              }
+            },
+            {
+              "id" : "Inlay3",
+              "name" : "Inlay3",
+              "shape" : "roundedBox",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.7607843137254902,
+                    "green" : 0.8352941176470589,
+                    "red" : 0.3764705882352941
+                  }
+                },
+                "emission" : {
+                  "type" : "number",
+                  "value" : 0.35
+                },
+                "pickable" : {
+                  "type" : "bool",
+                  "value" : false
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 4.84
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 0.016
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.01
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : 0
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 1.106
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : -0.464
+                }
+              }
+            },
+            {
+              "id" : "Tick0",
+              "name" : "Tick0",
+              "shape" : "box",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.796078431372549,
+                    "green" : 0.8705882352941177,
+                    "red" : 0.45098039215686275
+                  }
+                },
+                "emission" : {
+                  "type" : "number",
+                  "value" : 0.4
+                },
+                "pickable" : {
+                  "type" : "bool",
+                  "value" : false
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.018
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 0.125
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.01
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : -2.2800000000000002
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : -1.01
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : -0.463
+                }
+              }
+            },
+            {
+              "id" : "Tick1",
+              "name" : "Tick1",
+              "shape" : "box",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.796078431372549,
+                    "green" : 0.8705882352941177,
+                    "red" : 0.45098039215686275
+                  }
+                },
+                "emission" : {
+                  "type" : "number",
+                  "value" : 0.4
+                },
+                "pickable" : {
+                  "type" : "bool",
+                  "value" : false
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.018
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 0.052
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.01
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : -2.052
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : -1.01
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : -0.463
+                }
+              }
+            },
+            {
+              "id" : "Tick2",
+              "name" : "Tick2",
+              "shape" : "box",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.796078431372549,
+                    "green" : 0.8705882352941177,
+                    "red" : 0.45098039215686275
+                  }
+                },
+                "emission" : {
+                  "type" : "number",
+                  "value" : 0.4
+                },
+                "pickable" : {
+                  "type" : "bool",
+                  "value" : false
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.018
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 0.052
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.01
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : -1.824
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : -1.01
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : -0.463
+                }
+              }
+            },
+            {
+              "id" : "Tick3",
+              "name" : "Tick3",
+              "shape" : "box",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.796078431372549,
+                    "green" : 0.8705882352941177,
+                    "red" : 0.45098039215686275
+                  }
+                },
+                "emission" : {
+                  "type" : "number",
+                  "value" : 0.4
+                },
+                "pickable" : {
+                  "type" : "bool",
+                  "value" : false
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.018
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 0.052
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.01
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : -1.596
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : -1.01
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : -0.463
+                }
+              }
+            },
+            {
+              "id" : "Tick4",
+              "name" : "Tick4",
+              "shape" : "box",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.796078431372549,
+                    "green" : 0.8705882352941177,
+                    "red" : 0.45098039215686275
+                  }
+                },
+                "emission" : {
+                  "type" : "number",
+                  "value" : 0.4
+                },
+                "pickable" : {
+                  "type" : "bool",
+                  "value" : false
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.018
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 0.052
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.01
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : -1.368
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : -1.01
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : -0.463
+                }
+              }
+            },
+            {
+              "id" : "Tick5",
+              "name" : "Tick5",
+              "shape" : "box",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.796078431372549,
+                    "green" : 0.8705882352941177,
+                    "red" : 0.45098039215686275
+                  }
+                },
+                "emission" : {
+                  "type" : "number",
+                  "value" : 0.4
+                },
+                "pickable" : {
+                  "type" : "bool",
+                  "value" : false
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.018
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 0.125
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.01
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : -1.1400000000000001
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : -1.01
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : -0.463
+                }
+              }
+            },
+            {
+              "id" : "Tick6",
+              "name" : "Tick6",
+              "shape" : "box",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.796078431372549,
+                    "green" : 0.8705882352941177,
+                    "red" : 0.45098039215686275
+                  }
+                },
+                "emission" : {
+                  "type" : "number",
+                  "value" : 0.4
+                },
+                "pickable" : {
+                  "type" : "bool",
+                  "value" : false
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.018
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 0.052
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.01
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : -0.912
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : -1.01
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : -0.463
+                }
+              }
+            },
+            {
+              "id" : "Tick7",
+              "name" : "Tick7",
+              "shape" : "box",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.796078431372549,
+                    "green" : 0.8705882352941177,
+                    "red" : 0.45098039215686275
+                  }
+                },
+                "emission" : {
+                  "type" : "number",
+                  "value" : 0.4
+                },
+                "pickable" : {
+                  "type" : "bool",
+                  "value" : false
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.018
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 0.052
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.01
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : -0.684
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : -1.01
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : -0.463
+                }
+              }
+            },
+            {
+              "id" : "Tick8",
+              "name" : "Tick8",
+              "shape" : "box",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.796078431372549,
+                    "green" : 0.8705882352941177,
+                    "red" : 0.45098039215686275
+                  }
+                },
+                "emission" : {
+                  "type" : "number",
+                  "value" : 0.4
+                },
+                "pickable" : {
+                  "type" : "bool",
+                  "value" : false
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.018
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 0.052
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.01
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : -0.456
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : -1.01
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : -0.463
+                }
+              }
+            },
+            {
+              "id" : "Tick9",
+              "name" : "Tick9",
+              "shape" : "box",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.796078431372549,
+                    "green" : 0.8705882352941177,
+                    "red" : 0.45098039215686275
+                  }
+                },
+                "emission" : {
+                  "type" : "number",
+                  "value" : 0.4
+                },
+                "pickable" : {
+                  "type" : "bool",
+                  "value" : false
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.018
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 0.052
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.01
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : -0.228
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : -1.01
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : -0.463
+                }
+              }
+            },
+            {
+              "id" : "Tick10",
+              "name" : "Tick10",
+              "shape" : "box",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.796078431372549,
+                    "green" : 0.8705882352941177,
+                    "red" : 0.45098039215686275
+                  }
+                },
+                "emission" : {
+                  "type" : "number",
+                  "value" : 0.4
+                },
+                "pickable" : {
+                  "type" : "bool",
+                  "value" : false
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.018
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 0.125
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.01
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : 0.0
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : -1.01
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : -0.463
+                }
+              }
+            },
+            {
+              "id" : "Tick11",
+              "name" : "Tick11",
+              "shape" : "box",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.796078431372549,
+                    "green" : 0.8705882352941177,
+                    "red" : 0.45098039215686275
+                  }
+                },
+                "emission" : {
+                  "type" : "number",
+                  "value" : 0.4
+                },
+                "pickable" : {
+                  "type" : "bool",
+                  "value" : false
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.018
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 0.052
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.01
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : 0.228
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : -1.01
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : -0.463
+                }
+              }
+            },
+            {
+              "id" : "Tick12",
+              "name" : "Tick12",
+              "shape" : "box",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.796078431372549,
+                    "green" : 0.8705882352941177,
+                    "red" : 0.45098039215686275
+                  }
+                },
+                "emission" : {
+                  "type" : "number",
+                  "value" : 0.4
+                },
+                "pickable" : {
+                  "type" : "bool",
+                  "value" : false
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.018
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 0.052
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.01
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : 0.456
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : -1.01
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : -0.463
+                }
+              }
+            },
+            {
+              "id" : "Tick13",
+              "name" : "Tick13",
+              "shape" : "box",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.796078431372549,
+                    "green" : 0.8705882352941177,
+                    "red" : 0.45098039215686275
+                  }
+                },
+                "emission" : {
+                  "type" : "number",
+                  "value" : 0.4
+                },
+                "pickable" : {
+                  "type" : "bool",
+                  "value" : false
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.018
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 0.052
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.01
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : 0.684
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : -1.01
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : -0.463
+                }
+              }
+            },
+            {
+              "id" : "Tick14",
+              "name" : "Tick14",
+              "shape" : "box",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.796078431372549,
+                    "green" : 0.8705882352941177,
+                    "red" : 0.45098039215686275
+                  }
+                },
+                "emission" : {
+                  "type" : "number",
+                  "value" : 0.4
+                },
+                "pickable" : {
+                  "type" : "bool",
+                  "value" : false
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.018
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 0.052
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.01
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : 0.912
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : -1.01
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : -0.463
+                }
+              }
+            },
+            {
+              "id" : "Tick15",
+              "name" : "Tick15",
+              "shape" : "box",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.796078431372549,
+                    "green" : 0.8705882352941177,
+                    "red" : 0.45098039215686275
+                  }
+                },
+                "emission" : {
+                  "type" : "number",
+                  "value" : 0.4
+                },
+                "pickable" : {
+                  "type" : "bool",
+                  "value" : false
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.018
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 0.125
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.01
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : 1.1400000000000001
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : -1.01
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : -0.463
+                }
+              }
+            },
+            {
+              "id" : "Tick16",
+              "name" : "Tick16",
+              "shape" : "box",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.796078431372549,
+                    "green" : 0.8705882352941177,
+                    "red" : 0.45098039215686275
+                  }
+                },
+                "emission" : {
+                  "type" : "number",
+                  "value" : 0.4
+                },
+                "pickable" : {
+                  "type" : "bool",
+                  "value" : false
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.018
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 0.052
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.01
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : 1.368
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : -1.01
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : -0.463
+                }
+              }
+            },
+            {
+              "id" : "Tick17",
+              "name" : "Tick17",
+              "shape" : "box",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.796078431372549,
+                    "green" : 0.8705882352941177,
+                    "red" : 0.45098039215686275
+                  }
+                },
+                "emission" : {
+                  "type" : "number",
+                  "value" : 0.4
+                },
+                "pickable" : {
+                  "type" : "bool",
+                  "value" : false
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.018
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 0.052
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.01
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : 1.596
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : -1.01
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : -0.463
+                }
+              }
+            },
+            {
+              "id" : "Tick18",
+              "name" : "Tick18",
+              "shape" : "box",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.796078431372549,
+                    "green" : 0.8705882352941177,
+                    "red" : 0.45098039215686275
+                  }
+                },
+                "emission" : {
+                  "type" : "number",
+                  "value" : 0.4
+                },
+                "pickable" : {
+                  "type" : "bool",
+                  "value" : false
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.018
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 0.052
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.01
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : 1.824
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : -1.01
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : -0.463
+                }
+              }
+            },
+            {
+              "id" : "Tick19",
+              "name" : "Tick19",
+              "shape" : "box",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.796078431372549,
+                    "green" : 0.8705882352941177,
+                    "red" : 0.45098039215686275
+                  }
+                },
+                "emission" : {
+                  "type" : "number",
+                  "value" : 0.4
+                },
+                "pickable" : {
+                  "type" : "bool",
+                  "value" : false
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.018
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 0.052
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.01
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : 2.052
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : -1.01
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : -0.463
+                }
+              }
+            },
+            {
+              "id" : "Tick20",
+              "name" : "Tick20",
+              "shape" : "box",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.796078431372549,
+                    "green" : 0.8705882352941177,
+                    "red" : 0.45098039215686275
+                  }
+                },
+                "emission" : {
+                  "type" : "number",
+                  "value" : 0.4
+                },
+                "pickable" : {
+                  "type" : "bool",
+                  "value" : false
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 0.018
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 0.125
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 0.01
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : 2.2800000000000002
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : -1.01
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : -0.463
                 }
               }
             }
@@ -1484,7 +3417,7 @@
             },
             "cameraDistance" : {
               "type" : "number",
-              "value" : 6.5
+              "value" : 6.99
             },
             "cameraPitch" : {
               "type" : "number",
@@ -1492,7 +3425,11 @@
             },
             "contactShade" : {
               "type" : "number",
-              "value" : 0.48
+              "value" : 0.76
+            },
+            "contrast" : {
+              "type" : "number",
+              "value" : 1.045
             },
             "environment" : {
               "type" : "text",
@@ -1508,11 +3445,15 @@
             },
             "lightPitch" : {
               "type" : "number",
-              "value" : 48
+              "value" : 34
+            },
+            "lightSoftness" : {
+              "type" : "number",
+              "value" : 0.55
             },
             "lightYaw" : {
               "type" : "number",
-              "value" : -34
+              "value" : -20
             },
             "rayQuality" : {
               "type" : "text",
@@ -1569,7 +3510,7 @@
           },
           "text" : {
             "type" : "text",
-            "value" : "TANGO    \/    3D STUDIES      +      04"
+            "value" : "TANGO    /    3D STUDIES      +      04"
           },
           "textColor" : {
             "type" : "color",
@@ -1675,7 +3616,7 @@
           },
           "text" : {
             "type" : "text",
-            "value" : "Tap to drop the marble again    \/    Tilt to steer"
+            "value" : "Tap to drop the marble again    /    Tilt to steer"
           },
           "textColor" : {
             "type" : "color",
@@ -1728,7 +3669,7 @@
           },
           "text" : {
             "type" : "text",
-            "value" : "04 \/ 06"
+            "value" : "04 / 06"
           },
           "textColor" : {
             "type" : "color",

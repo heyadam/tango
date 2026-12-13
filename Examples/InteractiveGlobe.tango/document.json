@@ -893,6 +893,11 @@
             "id" : "Denver",
             "name" : "Denver",
             "shape" : "sphere"
+          },
+          {
+            "id" : "LongitudeScale",
+            "name" : "Longitude Scale",
+            "shape" : "model"
           }
         ]
       },
@@ -1726,6 +1731,10 @@
               "name" : "Earth",
               "shape" : "sphere",
               "values" : {
+                "clearcoat" : {
+                  "type" : "number",
+                  "value" : 0.4
+                },
                 "color" : {
                   "type" : "color",
                   "value" : {
@@ -1737,7 +1746,7 @@
                 },
                 "roughness" : {
                   "type" : "number",
-                  "value" : 0.65
+                  "value" : 0.46
                 },
                 "scaleX" : {
                   "type" : "number",
@@ -2183,12 +2192,69 @@
                   "value" : -0.24294501572847366
                 }
               }
+            },
+            {
+              "id" : "LongitudeScale",
+              "model" : "Degrees.obj",
+              "name" : "Longitude Scale",
+              "shape" : "model",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.4588235294117647,
+                    "green" : 0.7607843137254902,
+                    "red" : 1.0
+                  }
+                },
+                "emission" : {
+                  "type" : "number",
+                  "value" : 0.52
+                },
+                "pickable" : {
+                  "type" : "bool",
+                  "value" : false
+                },
+                "rotationX" : {
+                  "type" : "number",
+                  "value" : 70
+                },
+                "rotationY" : {
+                  "type" : "number",
+                  "value" : 17
+                },
+                "scaleX" : {
+                  "type" : "number",
+                  "value" : 2.84
+                },
+                "scaleY" : {
+                  "type" : "number",
+                  "value" : 2.84
+                },
+                "scaleZ" : {
+                  "type" : "number",
+                  "value" : 2.84
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : 0
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 0
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : 0
+                }
+              }
             }
           ],
           "values" : {
             "bloom" : {
               "type" : "number",
-              "value" : 0.23
+              "value" : 0.35
             },
             "cameraDistance" : {
               "type" : "number",
@@ -2200,11 +2266,15 @@
             },
             "contactShade" : {
               "type" : "number",
-              "value" : 0.48
+              "value" : 0.76
+            },
+            "contrast" : {
+              "type" : "number",
+              "value" : 1.045
             },
             "environmentIntensity" : {
               "type" : "number",
-              "value" : 1.4
+              "value" : 0.86
             },
             "fieldOfView" : {
               "type" : "number",
@@ -2216,11 +2286,15 @@
             },
             "lightPitch" : {
               "type" : "number",
-              "value" : 32
+              "value" : 48
+            },
+            "lightSoftness" : {
+              "type" : "number",
+              "value" : 0.55
             },
             "lightYaw" : {
               "type" : "number",
-              "value" : 5
+              "value" : -34
             },
             "rayQuality" : {
               "type" : "text",
@@ -3054,7 +3128,7 @@
           },
           "text" : {
             "type" : "text",
-            "value" : "TANGO    \/    3D STUDIES      +      02"
+            "value" : "TANGO    /    3D STUDIES      +      02"
           },
           "textColor" : {
             "type" : "color",
@@ -3160,7 +3234,7 @@
           },
           "text" : {
             "type" : "text",
-            "value" : "Drag to explore    \/    Pinch to zoom    \/    Tap an orange pin to select a city"
+            "value" : "Drag to explore    /    Pinch to zoom    /    Tap an orange pin to select a city"
           },
           "textColor" : {
             "type" : "color",
@@ -3213,7 +3287,7 @@
           },
           "text" : {
             "type" : "text",
-            "value" : "02 \/ 06"
+            "value" : "02 / 06"
           },
           "textColor" : {
             "type" : "color",
