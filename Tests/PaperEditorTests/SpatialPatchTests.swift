@@ -63,6 +63,33 @@ import Testing
         #expect(output(object, "visible") == .bool(false))
     }
 
+    @Test func emptyModelDoesNotBlockPicking() throws {
+        let store = make([SceneObject(id: "Empty", shape: .model, values: ["z": .number(1)]),
+                          SceneObject(id: "Ball", shape: .sphere)])
+        let layer = store.document.screen.children[0].id
+        let pick = try #require(store.addScenePick("Ball", in: layer))
+        let runtime = Runtime(document: store.document)
+        runtime.tick(dt: 0)
+        runtime.send(.hover(.init(x: 70, y: 90)))
+        #expect(runtime.settle(within: 0.2))
+        #expect(runtime.outputValue(.init(node: pick, port: "hover")) == .bool(true))
+    }
+
+    @Test func surfaceNormalsSurviveLargeTranslations() throws {
+        let store = make([SceneObject(id: "Ground", shape: .plane, values: ["x": .number(100_000)])])
+        let layer = store.document.screen.children[0].id
+        let sample = try #require(store.addScenePatch("surfaceSample", targeting: "Ground", in: layer))
+        let runtime = Runtime(document: store.document)
+        #expect(runtime.settle(within: 0.2))
+        #expect(runtime.outputValue(.init(node: sample, port: "valid")) == .bool(true))
+        let normal = try #require(runtime.outputValue(.init(node: sample, port: "normal"))?.arrayValue)
+        try #require(normal.count == 3)
+        #expect(abs(normal[0].numberValue) < 1e-6)
+        #expect(abs(normal[1].numberValue - 1) < 1e-6)
+        #expect(abs(normal[2].numberValue) < 1e-6)
+        #expect(runtime.outputValue(.init(node: sample, port: "x")) == .number(100_000))
+    }
+
     @Test func aStationaryPointerTracksTheFinalPoseAndThenSleeps() throws {
         let store = make()
         let layer = store.document.screen.children[0].id
@@ -273,13 +300,18 @@ extension SpatialPatchTests {
     @Test func asynchronousModelArrivalUpdatesAnIdleHostAndItsPickGeometry() async throws {
         let filename = "triangle-\(UUID().uuidString).obj"
         let source = "v -1 -1 0\nv 1 -1 0\nv 0 1 0\nf 1 2 3\n"
-        let document = SceneModelTests.document(model: filename)
+        let store = DocumentStore(package: DocumentPackage(document: SceneModelTests.document(model: filename)))
+        let pick = try #require(store.addScenePick("thing", in: store.document.screen.children[0].id))
+        let document = store.document
         let package = DocumentPackage(document: document, assets: [filename: Data(source.utf8)])
         let host = PrototypeHost(package: package, sendsRequests: false, loadsModelsInBackground: true)
         let point = Point2(x: 50, y: 60)
         let scene = try #require(document.screen.children[0].scene)
         let space = SceneSpace(scene)
         #expect(space.pick(point, size: SceneViewTests.size, models: host.runtime.sceneModels) == nil)
+        host.send(.hover(.init(x: 70, y: 90)))
+        host.step(dt: 1/60, waits: false)
+        #expect(host.runtime.outputValue(.init(node: pick, port: "hover")) == .bool(false))
         for _ in 0..<150 {
             try await Task.sleep(for: .milliseconds(10))
             if !host.runtime.needsAnotherFrame { continue }
@@ -287,6 +319,9 @@ extension SpatialPatchTests {
             if let hit = space.pick(point, size: SceneViewTests.size, models: host.runtime.sceneModels) {
                 #expect(abs(hit.position.z) < 1e-5)
                 #expect(space.pick(.init(x: 69, y: 42), size: SceneViewTests.size, models: host.runtime.sceneModels) == nil)
+                if host.runtime.needsAnotherFrame { host.step(dt: 1/60, waits: false) }
+                #expect(host.runtime.outputValue(.init(node: pick, port: "hover")) == .bool(true))
+                #expect(!host.runtime.needsAnotherFrame)
                 return
             }
         }

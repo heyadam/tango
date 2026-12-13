@@ -20,7 +20,10 @@ public struct SceneSpace: Sendable {
 
     /// File geometry fitted to object space by the host. Small contiguous
     /// triangle ranges share bounds so a hover can skip whole patches of mesh.
-    public struct Model: Sendable {
+    public final class Model: Sendable {
+        /// A known missing or pending model has no pickable triangles.
+        public static let empty = Model(parts: [])
+
         fileprivate struct Block: Sendable {
             let range: Range<Int>
             let low, high: SIMD3<Float>
@@ -118,7 +121,13 @@ public struct SceneSpace: Sendable {
         for object in scene.objects {
             guard let placement = placements[object.id], placement.visible,
                   let fallback = Self.meshes[object.shape] else { continue }
-            let model = object.shape == .model ? object.modelName.flatMap { models[$0] } : nil
+            let model: Model?
+            if object.shape == .model {
+                guard let name = object.modelName else { continue }
+                model = models[name]
+            } else {
+                model = nil
+            }
             if !editing && !object.value("pickable").boolValue { continue }
             if object.number("opacity") <= 0 { continue }
             let objectInverse = placement.world.inverse

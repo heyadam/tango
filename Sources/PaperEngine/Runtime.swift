@@ -403,9 +403,17 @@ public final class Runtime {
     private var hasCustomViews = false
     /// Whether any view shows a scene.
     private var hasScenes = false
-    /// Fitted model triangles supplied by the host after rendering, without file I/O here.
     public var sceneHeightField: ((String) -> SceneHeightField?)?
-    public var sceneModels: [String: SceneSpace.Model] = [:]
+    /// Fitted model triangles arrive after the tick that requested the render.
+    public var sceneModels: [String: SceneSpace.Model] = [:] {
+        didSet {
+            // Recheck a stationary pointer once when the host replaces geometry.
+            guard sceneHovered != nil, !needsFrame else { return }
+            if oldValue.count != sceneModels.count || sceneModels.contains(where: { oldValue[$0.key] !== $0.value }) {
+                setNeedsFrame()
+            }
+        }
+    }
     /// Runs the scripts of views that extensions draw.
     private let painter: ViewPainter
 

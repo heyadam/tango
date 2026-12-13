@@ -367,7 +367,7 @@ public final class LayerRenderer {
         for object in scene.objects where object.shape == .model || (object.shape == .particles && object.modelName != nil) {
             guard let name = object.modelName else { continue }
             guard let url = modelURL?(name) else {
-                if object.shape == .model { sceneModels[name] = SceneSpace.Model(parts: []) }
+                if object.shape == .model { sceneModels[name] = .empty }
                 continue
             }
             usedModels.insert(url)
@@ -375,10 +375,10 @@ public final class LayerRenderer {
                 currentModels[url] = models?.model(at: url, waits: !loadsModelsInBackground)
             }
             guard let loaded = currentModels[url] else {
-                sceneModels[name] = SceneSpace.Model(parts: [])
+                sceneModels[name] = .empty
                 continue
             }
-            if object.shape == .model { sceneModels[name] = loaded.surface ?? SceneSpace.Model(parts: []) }
+            if object.shape == .model { sceneModels[name] = loaded.surface ?? .empty }
             files[object.id] = url
             stamp.combine(object.id)
             stamp.combine(url)
