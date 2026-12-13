@@ -727,6 +727,28 @@ fragment float4 SCENE_FRAGMENT(SceneVertex in [[stage_in]], bool front [[front_f
         if (from & 2u) { metalness = saturate(packed.b); }
         occlusion = packed.r;
     }
+    // Water gathers on upward faces. Wind wrinkles the film between impacts.
+    if (scene.surfaceWeather.x > 0.0 && normal.y > 0.4) {
+        float film = scene.surfaceWeather.x * smoothstep(0.4, 0.94, normal.y);
+        float2 p = in.world.xz * 3.7;
+        float2 cell = floor(p);
+        float2 f = fract(p) - 0.5;
+        float seed = fract(dot(fract(cell * float2(0.1031, 0.1137)), float2(17.3, 29.7)));
+        float age = fract(scene.weather.z * 1.7 + seed);
+        float radius = length(f);
+        float ring = (radius - age * 0.45) * 48.0;
+        float splash = sin(ring) * exp(-ring * ring * 0.18) * (1.0 - age) * scene.weather.x;
+        float2 ripple = f * splash * 0.14 + 0.007 * sin(p.yx * 11.0 + scene.wind.xy * scene.weather.z);
+        normal = normalize(normal + float3(ripple.x, 0, ripple.y) * film);
+        base *= 1.0 - film * 0.53;
+        roughness = mix(roughness, 0.085, film);
+    }
+    if (scene.surfaceWeather.y > 0.0) {
+        float cover = smoothstep(0.14, 0.78, normal.y + 0.09 * sin(in.world.x * 7.0 + in.world.z * 3.0)) * scene.surfaceWeather.y;
+        base = mix(base, float3(0.82, 0.9, 1.0), cover);
+        roughness = mix(roughness, 0.84, cover);
+        metalness *= 1.0 - cover;
+    }
     float3 mirror = mix(float3(0.04), base, metalness);
     float3 matte = base * (1.0 - metalness);
     float facing = max(dot(normal, toEye), 1e-4);
@@ -947,6 +969,7 @@ fragment float4 SCENE_FRAGMENT(SceneVertex in [[stage_in]], bool front [[front_f
     }
     float reach = distance(scene.camera.xyz, in.world);
     color = scene_fog(scene, color, cover, reach) + light_haze(scene, lights, -toEye, reach) * cover;
+    color = scene_mist(scene, color, cover, in.world);
     color += sun_beams(scene, shadows, -toEye, reach, in.position.xy) * cover;
     return float4(color * scene.settings.x, cover);
 }

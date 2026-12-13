@@ -782,6 +782,7 @@ public enum AssistantPrompt {
         Reflections spends rays only on glossy surfaces and transmission. Full gives softer \
         shadows and contact shading. Devices without ray tracing can still use `shadowSpan`.
         - Use clearcoat for lacquer, sheen for fabric, anisotropy for brushed highlights. Local lights can set castsShadow for Full or Interactive tracing. Try contactShade for depth-based shading and bounceLight (0 to 1) for nearby color spill. Softbox and Alpenglow are studio and outdoor environments. Enable refineStill for five temporal samples after motion stops. cameraOrthographic uses parallel rays.
+        - Cable seconds to weatherTime for moving rain and snow. rain, snow, wetness and snowCover each range from 0 to 1. windX and windZ are units per second. Set mistHeight and mistDensity for low drifting fog. With backdrop on, temporal can be MetalFX AA, MetalFX Upscale (1.5×) or MetalFX Performance (2×) for moving previews.
         - A model file (USDZ, USD, OBJ) is an object with `"model": "<file name>"`; you can \
         use one that is already among the document's files, and only the person can add one \
         (Inspector, Add to Scene). Or a real 3D model from Poly Haven: `"model": \

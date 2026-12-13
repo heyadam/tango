@@ -36,7 +36,8 @@ struct SceneSections: View {
     static func sceneGroup(_ input: SceneInput) -> String {
         switch input.id {
         case "focusDistance", "aperture", "fieldOfView": "Camera"
-        case "bloom", "bloomThreshold", "exposure", "rayTracing", "rayQuality", "saturation", "contrast", "vignette", "toneMap", "contactShade", "edgeSmoothing", "refineStill": "Rendering"
+        case "bloom", "bloomThreshold", "exposure", "rayTracing", "rayQuality", "saturation", "contrast", "vignette", "toneMap", "contactShade", "edgeSmoothing", "refineStill", "temporal": "Rendering"
+        case "weatherTime", "rain", "snow", "windX", "windZ", "wetness", "snowCover", "mistHeight", "mistDensity": "Weather"
         case "shadowSpan", "sunShafts", "bounceLight": "Lighting"
         default: input.id.hasPrefix("camera") ? "Camera" : input.id.hasPrefix("light") ? "Lighting" : "Environment and Fog"
         }
@@ -103,7 +104,7 @@ struct SceneSections: View {
                 SceneViewport(store: store, id: layer.id, selection: $selected)
                     .presentationSizing(.fitted)
             }
-            ForEach(["Camera", "Lighting", "Environment and Fog", "Rendering"], id: \.self) { section in
+            ForEach(["Camera", "Lighting", "Environment and Fog", "Weather", "Rendering"], id: \.self) { section in
                 group(section, inputs: SceneUse.inputs.filter { Self.sceneGroup($0) == section })
             }
         } header: {

@@ -44,6 +44,8 @@ final class SceneRendering {
     let clouds: MTLRenderPipelineState
     let ocean: MTLRenderPipelineState
     let spray: MTLRenderPipelineState
+    let precipitation: MTLRenderPipelineState
+    private(set) lazy var motion = try? compiler.device.makeComputePipelineState(function: Self.function("scene_motion", in: library))
     let cutout, cutoutCopies, cutoutBlended, cutoutCopiesBlended: MTLRenderPipelineState
     let shadow, shadowCopies: MTLRenderPipelineState
     let emptyDepth: MTLTexture
@@ -166,6 +168,7 @@ final class SceneRendering {
             particlesBlended = try make(traced: false, blending: true, vertex: "particle_vertex")
             ocean = try make(traced: false, vertex: "ocean_vertex", fragment: "ocean_fragment")
             spray = try make(traced: false, blending: true, vertex: "spray_vertex", fragment: "spray_fragment")
+            precipitation = try make(traced: false, blending: true, vertex: "weather_vertex", fragment: "weather_fragment")
             clouds = try make(traced: false, blending: true, fragment: "cloud_fragment")
             guard let noise = try SceneRendering.makeCloudNoise(library: library, compiler: compiler) else { return nil }
             cloudNoise = noise
@@ -370,6 +373,9 @@ final class SceneRendering {
         var fog = SIMD4<Float>.zero // linear color and density
         var sunlight = matrix_identity_float4x4
         var shadow = SIMD4<Float>.zero // span, shaft strength, resolved depth for clouds
+        var weather: SIMD4<Float>
+        var surfaceWeather: SIMD4<Float>
+        var wind: SIMD4<Float>
 
         /// Gives the scene its glows: the brightest first, as many as the shader takes.
         mutating func setGlows(_ glows: [(place: SIMD3<Float>, size: Float, light: SIMD3<Float>)]) {
@@ -398,6 +404,11 @@ final class SceneRendering {
             )
             environment.w = SceneRendering.clamp(scene.number("fogStart"), 0, 2000)
             fog = SIMD4(SceneRendering.linear(scene.value("fogColor").colorValue), SceneRendering.clamp(scene.number("fogDensity"), 0, 100))
+            func amount(_ id: String) -> Float { SceneRendering.clamp(scene.number(id), 0, 1) }
+            weather = SIMD4(amount("rain"), amount("snow"), SceneRendering.clamp(scene.number("weatherTime"), -1e6, 1e6), 0)
+            surfaceWeather = SIMD4(amount("wetness"), amount("snowCover"), SceneRendering.clamp(scene.number("mistHeight"), -2000, 2000),
+                                   SceneRendering.clamp(scene.number("mistDensity"), 0, 100))
+            wind = SIMD4(SceneRendering.clamp(scene.number("windX"), -100, 100), SceneRendering.clamp(scene.number("windZ"), -100, 100), 0, 0)
             let eye = SceneMath.cameraPosition(of: scene)
             camera = SIMD4(eye.x, eye.y, eye.z, 0) // w counts local lights
             let toLight = SceneMath.direction(yaw: scene.number("lightYaw"), pitch: scene.number("lightPitch"))
@@ -519,7 +530,7 @@ final class SceneRendering {
         "scene_fragment_cutout", "shadow_fragment", "scene_vertex", "particle_vertex", "scene_fragment", "scene_fragment_traced", "scene_fragment_finish_traced", "cloud_fragment", "cloud_noise",
         "scene_backdrop_vertex", "scene_backdrop", "environment_prefilter",
         "ocean_detail", "ocean_vertex", "ocean_fragment", "spray_vertex", "spray_fragment",
-        "post_vertex", "post_focus", "post_bright", "post_blur", "post_average", "post_tone",
+        "weather_vertex", "weather_fragment", "scene_motion", "post_vertex", "post_focus", "post_bright", "post_blur", "post_average", "post_tone",
     ]
 
     struct MissingFunction: Error, CustomStringConvertible {
@@ -719,7 +730,9 @@ final class SceneSurface {
     static let mostPixels: CGFloat = .infinity
     #endif
     /// What the picture on show was drawn from, so the same scene is not drawn twice.
-    private var shown: (scene: SceneUse, size: CGSize, scale: CGFloat, models: Int)?
+    private var shown: (scene: SceneUse, size: CGSize, scale: CGFloat, models: Int, temporal: Bool)?
+    private(set) var preview: SceneTemporal?
+    private var outputSize = SIMD2<Int>.zero
 
     init(rendering: SceneRendering) {
         self.rendering = rendering
@@ -876,7 +889,7 @@ final class SceneSurface {
     /// `synchronous` waits for the GPU to finish (see `ShaderCompiler.submit`).
     func draw(
         _ scene: SceneUse, size: CGSize, scale: CGFloat, models: Int = 0, synchronous: Bool = true,
-        timing: GPUTimingSample? = nil, environment: SceneEnvironment? = nil, refine: Bool = false,
+        timing: GPUTimingSample? = nil, environment: SceneEnvironment? = nil, refine: Bool = false, temporal: Bool = false,
         maps: (SceneObject) -> SceneMaterialMaps? = { _ in nil },
         parts: (SceneObject) -> [ScenePart] = { _ in [] }
     ) {
@@ -886,7 +899,7 @@ final class SceneSurface {
         let traces = rendering.traced != nil && scene.value("rayTracing").boolValue
         let scale = min(max(scale.isFinite ? scale : 1, 0.25), traces ? SceneSurface.tracedScale : 8)
         let accumulate = refine && scene.value("refineStill").boolValue
-        let same = shown.map { $0.scene == scene && $0.size == size && $0.scale == scale && $0.models == models } ?? false
+        let same = shown.map { $0.scene == scene && $0.size == size && $0.scale == scale && $0.models == models && $0.temporal == temporal } ?? false
         needsRefinement = false
         if same && (accumulate ? sampleCount == Self.offsets.count : sampleCount == 0) { return }
         if !same || !accumulate { sampleCount = 0 }
@@ -897,6 +910,7 @@ final class SceneSurface {
             ring.settle()
             display.contents = nil
             shown = nil
+            preview = nil
             return
         }
         width = min(width, ShaderSurface.limit)
@@ -906,12 +920,28 @@ final class SceneSurface {
             width = max((width * down).rounded(.down), 1)
             height = max((height * down).rounded(.down), 1)
         }
+        let target = SIMD2(Int(width), Int(height))
+        let mode = scene.value("temporal").textValue
+        if temporal && !synchronous && scene.value("backdrop").boolValue {
+            if preview?.outputSize != target || preview?.mode != mode {
+                preview = SceneTemporal(rendering: rendering, size: target, mode: mode)
+            }
+        } else {
+            preview = nil
+        }
+        if let preview {
+            width = CGFloat(preview.inputSize.x)
+            height = CGFloat(preview.inputSize.y)
+        }
         let prepared = prepare(scene, models: models, height: Int(height), maps: maps, parts: parts)
         var uniforms = SceneRendering.SceneUniforms(scene, aspect: Float(size.width / max(size.height, 0.0001)))
         // Shift the clip plane by fractions of one pixel. Never carry radiance
         // between different poses, resolutions, or revisions of a model.
-        if accumulate && sampleCount > 0 {
-            let offset = Self.offsets[sampleCount] * 2 / SIMD2(Float(width), Float(height))
+        uniforms.weather.w = Float(height)
+        let camera = uniforms.viewProjection
+        let jitter = preview?.jitter ?? (accumulate ? Self.offsets[sampleCount] : .zero)
+        if jitter != .zero {
+            let offset = jitter * 2 / SIMD2(Float(width), Float(height))
             var shift = matrix_identity_float4x4
             shift.columns.3.x = offset.x
             shift.columns.3.y = offset.y
@@ -943,7 +973,7 @@ final class SceneSurface {
         let ordered = solid + clear
         // A cloud only needs resolved depth if something actually writes depth.
         let split = hasCloud && (!prepared.oceans.isEmpty || !solid.isEmpty)
-        guard resize(width: Int(width), height: Int(height), split: split), let samples, let depth, ring.isReady else { return }
+        guard resize(width: Int(width), height: Int(height), outputSize: target, split: split), let samples, let depth, ring.isReady else { return }
         let output = ring.next()
 
         guard var light else { return }
@@ -978,7 +1008,7 @@ final class SceneSurface {
         let aperture = scene.value("cameraOrthographic").boolValue ? 0 : SceneRendering.clamp(scene.number("aperture"), 0, 10)
         let contact = SceneRendering.clamp(scene.number("contactShade"), 0, 1)
         let bounce = SceneRendering.clamp(scene.number("bounceLight"), 0, 1)
-        let solidDepth = split || aperture > 0 || contact > 0 || bounce > 0 ? solidDepthTexture() : nil
+        let solidDepth = split || preview != nil || aperture > 0 || contact > 0 || bounce > 0 ? solidDepthTexture() : nil
         if split, solidDepth == nil { return }
         if split {
             pass.colorAttachments[0].resolveTexture = nil
@@ -1078,7 +1108,7 @@ final class SceneSurface {
                 encoder.setRenderPipelineState(over ? blended : pipeline)
             } else if item.particles != nil {
                 encoder.setRenderPipelineState(over ? rendering.particlesBlended : rendering.particles)
-            } else if uniforms.lightColor.w == 2 && !item.uniforms.mayReflect {
+            } else if uniforms.lightColor.w == 2 && uniforms.surfaceWeather.x == 0 && !item.uniforms.mayReflect {
                 encoder.setRenderPipelineState(over ? rendering.blended : rendering.pipeline)
             } else if rays != nil,
                       localShadows || item.uniforms.finish.x > 0 || item.uniforms.finish.z > 0 || item.uniforms.finish.w != 0,
@@ -1092,6 +1122,14 @@ final class SceneSurface {
             rendering.draw(item, on: encoder)
         }
         if clear.isEmpty { drawSpray() }
+        let drops = Double(uniforms.weather.x * 24000).whole
+        let flakes = Double(uniforms.weather.y * 16000).whole
+        if drops + flakes > 0 {
+            encoder.setRenderPipelineState(rendering.precipitation)
+            encoder.setDepthStencilState(rendering.depthKept)
+            encoder.setCullMode(.none)
+            encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 6, instanceCount: drops + flakes)
+        }
         encoder.endEncoding()
 
         // The glow: the brightest light at a quarter of the size, blurred, then at an eighth,
@@ -1148,6 +1186,10 @@ final class SceneSurface {
                 light = focused
             }
         }
+        if let preview, let solidDepth {
+            light = preview.resolve(buffer, color: light, depth: solidDepth, camera: camera,
+                                    reset: shown?.models != models || shown?.scene.value("environment") != scene.value("environment"))
+        }
         if accumulate {
             if history == nil { history = Self.plain(pixels.width, pixels.height, device: buffer.device) }
             if let history {
@@ -1181,14 +1223,14 @@ final class SceneSurface {
                 return sum + 2 * cells * cells
             }
             let sprays = oceans.filter { $0.uniforms.whitecaps.y > 0 && $0.uniforms.size.w > 0 }.count
-            let targets: [MTLTexture?] = [samples, depth, self.light, self.solidDepth, focused, history, near?.0, near?.1, wide?.0, wide?.1]
+            let targets: [MTLTexture?] = [preview?.output, preview?.vectors, preview?.mask, samples, depth, self.light, self.solidDepth, focused, history, near?.0, near?.1, wide?.0, wide?.1]
             let bytes = targets.compactMap { $0 }.reduce(0) { $0 + ($1.storageMode == .memoryless ? 0 : $1.allocatedSize) }
-            timing.scenes.append(.init(draws: ordered.count + oceans.count + sprays, triangles: meshes + water,
+            timing.scenes.append(.init(draws: ordered.count + oceans.count + sprays + (drops + flakes > 0 ? 1 : 0), triangles: meshes + water + 2 * (drops + flakes),
                                        width: pixels.width, height: pixels.height, targetBytes: bytes))
             timing.track(buffer, name: display.name ?? "Scene")
         }
         ring.submit(buffer, synchronous: synchronous)
-        shown = (scene, size, scale, models)
+        shown = (scene, size, scale, models, temporal)
     }
 
     /// Shows the frame still on the GPU, once it is finished: before a picture is taken.
@@ -1299,11 +1341,11 @@ final class SceneSurface {
         var emissionMap: MTLResourceID
     }
 
-    private func resize(width: Int, height: Int, split: Bool) -> Bool {
+    private func resize(width: Int, height: Int, outputSize: SIMD2<Int>, split: Bool) -> Bool {
         let device = rendering.compiler.device
         // Only a second render pass needs the four samples to survive a tile.
         let storage: MTLStorageMode = !split && device.supportsFamily(.apple1) ? .memoryless : .private
-        let resized = pixels != (width, height) || !ring.isReady
+        let resized = pixels != (width, height) || self.outputSize != outputSize || !ring.isReady
         if !resized, samples?.storageMode == storage { return true }
         let color = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: SceneRendering.lightFormat, width: width, height: height, mipmapped: false)
         color.textureType = .type2DMultisample
@@ -1320,11 +1362,12 @@ final class SceneSurface {
         if resized {
             var outputs: [SurfaceRing.Output] = []
             for _ in 0..<SurfaceRing.count {
-                guard let output = ShaderCompiler.makeOutput(width: width, height: height, device: device) else { return false }
+                guard let output = ShaderCompiler.makeOutput(width: outputSize.x, height: outputSize.y, device: device) else { return false }
                 outputs.append(output)
             }
             guard let light = SceneSurface.plain(width, height, device: device) else { return false }
             ring.replace(with: outputs)
+            self.outputSize = outputSize
             self.light = light
             solidDepth = nil
             focused = nil

@@ -178,3 +178,27 @@ fragment float4 post_tone(PostVertex in [[stage_in]], texture2d<float> light [[t
     float spill = saturate(max(outside.r, max(outside.g, outside.b)));
     return float4(inside * cover + outside * (1.0 - cover), cover + spill * (1.0 - cover));
 }
+
+// Motion in normalized image coordinates, from this sample to the previous
+// frame. MetalFX compensates for the projection jitter separately.
+kernel void scene_motion(uint2 pixel [[thread_position_in_grid]],
+                         constant float4x4 &previous [[buffer(0)]],
+                         depth2d<float, access::read> depth [[texture(0)]],
+                         texture2d<float, access::read> color [[texture(1)]],
+                         texture2d<float> history [[texture(2)]],
+                         texture2d<float, access::write> vectors [[texture(3)]],
+                         texture2d<float, access::write> mask [[texture(4)]]) {
+    constexpr sampler pick(filter::linear, address::clamp_to_edge);
+    float2 uv = (float2(pixel) + 0.5) / float2(color.get_width(), color.get_height());
+    float4 clip = previous * float4((uv - 0.5) * float2(2, -2), depth.read(pixel), 1);
+    float2 old = clip.xy / max(clip.w, 1e-5) * float2(0.5, -0.5) + 0.5;
+    bool visible = clip.w > 0.0 && all(old >= 0.0) && all(old <= 1.0);
+    // Moving geometry, reflections and precipitation differ from the camera
+    // prediction. Favor current shading there, including at disocclusions.
+    float3 a = color.read(pixel).rgb;
+    float3 b = history.sample(pick, old, level(0)).rgb;
+    float3 diff = abs(a - b) / (0.08 + max(a, b));
+    float changed = smoothstep(0.16, 0.65, max(diff.r, max(diff.g, diff.b)));
+    vectors.write(float4(visible ? old - uv : float2(0), 0, 0), pixel);
+    mask.write(float4(visible ? changed : 1.0), pixel);
+}
