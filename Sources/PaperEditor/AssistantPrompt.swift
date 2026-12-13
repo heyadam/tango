@@ -373,7 +373,7 @@ public enum AssistantPrompt {
         for the top level). It changes nothing in the document.
         - `add_patch` {kind, ref?, name?, type?, inputs?, view?, inside?, input_count?, script?}. \
         `view` is required for interaction, tap, longPress, pan, swipe, pinch, rotation, hover, \
-        layerSize, scenePick, videoTime, textInput and navigate (whose view is the screen it shows). \
+        layerSize, scenePick, sceneObject, project3D, unproject3D, surfaceSample, drag3D, videoTime, textInput and navigate (whose view is the screen it shows). \
         `inside` is the view whose level the patch is kept in.
         - `set_inputs` {patch, inputs: {port: value}, type?} · `set_type` {patch, type}
         - `rename_patch` {patch, name} · `delete_patch` {patch} · `set_script` {patch, script}
@@ -697,7 +697,9 @@ public enum AssistantPrompt {
 
         - Use shape `group` for a movable assembly. Set a child's `parent` to its group name. Positions and rotations are local. Group Scale is uniform.
         - Define shape `material` once, then set `material` on surfaces to its name. Stored or cabled surface inputs override shared values. Send null for an override to inherit again. Empty parent or material names unlink.
-        - Attach `scenePick` to a scene. Set Target to a name or ID (including a group) or leave empty. Tap pulses on the closest matching solid. Model bounds and flat water are approximations. Particles and clouds are skipped. Set pickable false to let touches through decoration.
+        - Spatial patches carry arrays [x,y,z]. Pack with vector3D, split with split3D. Attach sceneObject, project3D, unproject3D, surfaceSample and drag3D to a Scene. Use stable object IDs for target. sceneObject.position is world space. project3D.point is scene-local on output, so use a child view with top-left anchor. Wire drag3D x/y/z to the object's local axes. orbitCamera takes Pan translation, panning and velocity plus Pinch scale and pinching. Wire yaw, pitch and distance to the camera.
+        - For a bouncing sphere chain collider3D.colliders into rigidBody3D.colliders and wire its X, Y, Z to a scene object. Feed force3D.impulse from a tap. Use path3D with cameraFollow for a moving shot. Cable modelAnimation.progress to Animation Progress to play rigid USD transforms.
+        - Attach `scenePick` to a scene. Set Target to a name or ID (including a group) or leave empty. Tap pulses on the closest matching solid. Loaded models use fitted triangles. Water and relief use flat footprints. Particles and clouds are skipped. Set pickable false to let touches through decoration.
         - Space: y is up, x to the right, z towards the viewer. Every shape is 1 unit across, \
         centered where it stands, and at the usual camera about 1.9 units fit across the \
         view's shorter side. Angles are degrees.
@@ -775,9 +777,11 @@ public enum AssistantPrompt {
         A Plane particle stands upright in these modes. Copies cast mapped shadows and stay out of rays.
         - Ray tracing is on unless `rayTracing` is false: things cast soft shadows on one \
         another, and shiny things mirror the others. For heavy scenes, set `rayQuality` to \
+        Automatic for a lighter live preview that restores Full at rest, or \
         Interactive for hard shadows and reflections without traced ambient occlusion. \
         Reflections spends rays only on glossy surfaces and transmission. Full gives softer \
         shadows and contact shading. Devices without ray tracing can still use `shadowSpan`.
+        - Use clearcoat for lacquer, sheen for fabric, anisotropy for brushed highlights. Local lights can set castsShadow for Full or Interactive tracing. Try contactShade for depth-based shading. cameraOrthographic uses parallel rays.
         - A model file (USDZ, USD, OBJ) is an object with `"model": "<file name>"`; you can \
         use one that is already among the document's files, and only the person can add one \
         (Inspector, Add to Scene). Or a real 3D model from Poly Haven: `"model": \

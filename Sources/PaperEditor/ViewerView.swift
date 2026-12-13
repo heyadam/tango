@@ -106,7 +106,7 @@ public final class ViewerView: NSView {
         host = PrototypeHost(
             package: DocumentPackage(document: store.runtimeDocument, assets: store.assets),
             registry: store.runtimeRegistry, sendsRequests: sendsRequests,
-            startScreen: store.previewScreen, restartToken: store.restartToken, startsAtOnce: false
+            startScreen: store.previewScreen, restartToken: store.restartToken, startsAtOnce: false, loadsModelsInBackground: true
         )
         ai = AIService(apple: host.apple)
         restartToken = store.restartToken

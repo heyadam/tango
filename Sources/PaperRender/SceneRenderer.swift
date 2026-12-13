@@ -34,6 +34,7 @@ final class SceneRendering {
     /// The same for what is drawn over what is behind it: clear and soft things.
     let blended: MTLRenderPipelineState
     let tracedBlended: MTLRenderPipelineState?
+    let finishTraced, finishBlended: MTLRenderPipelineState?
     /// Depth is tested but not written for what is drawn over what is behind it.
     let depthKept: MTLDepthStencilState
     /// Emitters: many copies in one draw, lit as other things are but without rays.
@@ -169,13 +170,20 @@ final class SceneRendering {
             return nil
         }
         var withRays: (MTLRenderPipelineState, MTLRenderPipelineState)?
+        var withFinish: (MTLRenderPipelineState, MTLRenderPipelineState)?
         do {
-            if device.supportsRaytracing { withRays = (try make(traced: true), try make(traced: true, blending: true)) }
+            if device.supportsRaytracing {
+                withRays = (try make(traced: true), try make(traced: true, blending: true))
+                withFinish = (try make(traced: true, fragment: "scene_fragment_finish"),
+                              try make(traced: true, blending: true, fragment: "scene_fragment_finish"))
+            }
         } catch {
             assertionFailure("The scene pipelines with rays could not be made: \(error)")
         }
         traced = withRays?.0
         tracedBlended = withRays?.1
+        finishTraced = withFinish?.0
+        finishBlended = withFinish?.1
         let depthDescriptor = MTLDepthStencilDescriptor()
         depthDescriptor.depthCompareFunction = .less
         depthDescriptor.isDepthWriteEnabled = true
@@ -446,6 +454,7 @@ final class SceneRendering {
         /// x: 1 with a normal map, y: 1 with an ARM map, z: normal strength, w: 1 when the ARM map gives the roughness, + 2 the metalness.
         var maps = SIMD4<Float>(0, 0, 1, 0)
 
+        var finish = SIMD4<Float>.zero // clearcoat, coat roughness, sheen, anisotropy
         var detail = SIMD4<Float>.zero // alpha threshold, relief, grid spacing
         var uv = SIMD4<Float>(1, 1, 0, 0) // repeats, then offsets in tiles
 
@@ -484,7 +493,7 @@ final class SceneRendering {
 
     /// Every function the pipelines are made from; each must be in the library.
     static let functions = [
-        "scene_fragment_cutout", "shadow_fragment", "scene_vertex", "particle_vertex", "scene_fragment", "scene_fragment_traced", "cloud_fragment", "cloud_noise",
+        "scene_fragment_cutout", "shadow_fragment", "scene_vertex", "particle_vertex", "scene_fragment", "scene_fragment_traced", "scene_fragment_finish_traced", "cloud_fragment", "cloud_noise",
         "scene_backdrop_vertex", "scene_backdrop", "environment_prefilter",
         "ocean_detail", "ocean_vertex", "ocean_fragment", "spray_vertex", "spray_fragment",
         "post_vertex", "post_focus", "post_bright", "post_blur", "post_tone",
@@ -503,9 +512,9 @@ final class SceneRendering {
 
 /// A mesh as the GPU holds it: points with their normals and picture coordinates, and the
 /// triangles between them.
-final class SceneGeometry {
+nonisolated final class SceneGeometry {
     /// Three numbers of position, three of normal, two of picture coordinates.
-    static let stride = 32
+    nonisolated static let stride = 32
 
     let vertices: MTLBuffer
     let indices: MTLBuffer
@@ -514,14 +523,14 @@ final class SceneGeometry {
     /// it is let go (a model read again), and the structure rays are sent through must not
     /// be kept for a new geometry that happens to sit where an old one did.
     let id: UInt64
-    private static let made = Atomic<UInt64>(0)
+    nonisolated private static let made = Atomic<UInt64>(0)
     /// Three packed (normal, UV) pairs per triangle, read at a ray hit.
     let corners: MTLBuffer
     static let cornersStride = 60
-    private var built: MTLAccelerationStructure?
+    @MainActor private var built: MTLAccelerationStructure?
 
     /// The triangles as rays find them, built the first time a scene with them is traced.
-    func structure(on queue: MTLCommandQueue) -> MTLAccelerationStructure? {
+    @MainActor func structure(on queue: MTLCommandQueue) -> MTLAccelerationStructure? {
         if let built { return built }
         let triangles = MTLAccelerationStructureTriangleGeometryDescriptor()
         triangles.vertexBuffer = vertices
@@ -563,7 +572,7 @@ final class SceneGeometry {
         return structure
     }
 
-    init?(_ mesh: SceneMesh, device: MTLDevice) {
+    nonisolated init?(_ mesh: SceneMesh, device: MTLDevice) {
         guard mesh.isSound, !mesh.indices.isEmpty else { return nil }
         var packed = [Float](repeating: 0, count: mesh.positions.count * 8)
         for index in mesh.positions.indices {
@@ -590,10 +599,11 @@ final class SceneGeometry {
 
 /// One thing to draw: a mesh, where it stands in its object, and what it is made of. A
 /// shape is one part; a model file has one for each mesh in it.
-struct ScenePart {
+nonisolated struct ScenePart {
     var geometry: SceneGeometry
     /// From the mesh's space to the object's.
     var transform = matrix_identity_float4x4
+    var track: SceneTrack?
     /// What the file says the part is made of; nil for a shape, which has only the object's.
     var color: SIMD3<Float>?
     var metalness: Float?
@@ -607,6 +617,19 @@ struct ScenePart {
     var scatterMask: MTLTexture?
     /// Whether it has one face only (a plane), so that its back is seen too.
     var isOpen = false
+
+    /// Each supplied map overrides just that channel of the imported material.
+    @MainActor mutating func apply(_ material: SceneMaterialMaps) {
+        if let base = material.baseColor {
+            picture = base
+            color = SIMD3(1, 1, 1)
+        }
+        normalMap = material.normal ?? normalMap
+        armMap = material.arm ?? armMap
+        emissionMap = material.emission ?? emissionMap
+        heightMap = material.height ?? heightMap
+        scatterMask = material.mask ?? scatterMask
+    }
 }
 
 /// The picture of one scene view: what the view's layer shows under the views inside it.
@@ -651,6 +674,147 @@ final class SceneSurface {
         display.anchorPoint = .zero
         display.contentsGravity = .resize
         display.masksToBounds = true
+    }
+
+    /// Geometry, inherited transforms and material uniforms are independent of
+    /// camera and lighting settings. Ocean tessellation also depends on height.
+    private struct Prepared {
+        let objects: [SceneObject]
+        let stamp: Int
+        let height: Int
+        var draws: [(part: ScenePart, uniforms: SceneRendering.ObjectUniforms)] = []
+        // Emitters, drawn many times over and not seen by rays.
+        var emitters: [(part: ScenePart, uniforms: SceneRendering.ObjectUniforms, particles: SceneRendering.ParticleUniforms, count: Int)] = []
+        // Clouds: their boxes, marched through, not seen by rays.
+        var clouds: [(part: ScenePart, uniforms: SceneRendering.ObjectUniforms)] = []
+        var oceans: [SceneOcean] = []
+        var lights: [SceneLight] = []
+        var glows: [(place: SIMD3<Float>, size: Float, light: SIMD3<Float>)] = []
+    }
+
+    private var cached: Prepared?
+
+    private func prepare(_ scene: SceneUse, models: Int,
+                         maps: (SceneObject) -> SceneMaterialMaps?, parts: (SceneObject) -> [ScenePart]) -> Prepared {
+        if let cached, cached.stamp == models, cached.height == pixels.height, cached.objects == scene.objects {
+            return cached
+        }
+        var result = Prepared(objects: scene.objects, stamp: models, height: pixels.height)
+        let space = SceneSpace(scene)
+        for object in scene.objects where object.shape != .group {
+            guard let entry = space[object.id], entry.visible else { continue }
+            let placement = entry.world
+            if object.shape == .light {
+                if result.lights.count < SceneLight.limit, let light = SceneLight(object, parent: entry.parent) { result.lights.append(light) }
+                continue
+            }
+            if object.shape == .ocean {
+                if let water = SceneOcean(object, pixelsHigh: pixels.height, parent: entry.parent), rendering.oceanDetail != nil { result.oceans.append(water) }
+                continue
+            }
+            let strength = SceneRendering.clamp(object.number("emission"), 0, 1000)
+            let drawnBefore = result.draws.count
+            let material = object.shape == .cloud ? nil : maps(object)
+            let made: [ScenePart]
+            let count = object.shape == .particles ? SceneRendering.ParticleUniforms.count(of: object) : 0
+            if object.shape == .model || (object.shape == .particles && object.modelName != nil) {
+                made = parts(object)
+            } else if object.shape == .plane, material?.height != nil {
+                made = rendering.reliefGrid.map { [ScenePart(geometry: $0, isOpen: true)] } ?? []
+            } else if object.shape == .cloud {
+                made = rendering.geometry(for: .box).map { [ScenePart(geometry: $0)] } ?? []
+            } else if object.shape == .particles {
+                let shape = SceneObject.Shape(named: object.value("particle").textValue).flatMap { SceneObject.Shape.particleShapes.contains($0) ? $0 : nil } ?? .sphere
+                made = rendering.geometry(for: shape).map { [ScenePart(geometry: $0, isOpen: shape == .plane)] } ?? []
+            } else {
+                made = rendering.geometry(for: object.shape).map { [ScenePart(geometry: $0, isOpen: object.shape == .plane)] } ?? []
+            }
+            // A texture of its own covers it whole: its color is tinted by a stored Color.
+            let textured = material?.baseColor != nil
+            for var part in made {
+                if let track = part.track { part.transform = track.pose(object, rest: part.transform) }
+                if let material { part.apply(material) }
+                // An emitter's copies are placed in the object's own space: a model's fitting
+                // and its parts' places belong to each copy, not to the box they are spread in.
+                let model = object.shape == .particles ? placement : placement * part.transform
+                // What is set on the object wins over what a file says; a shape has only the object's.
+                let color = object.values["color"].map { SceneRendering.linear($0.colorValue) }
+                    ?? part.color ?? SceneRendering.linear(object.value("color").colorValue)
+                // A map gives the roughness and metalness unless they are set on the object.
+                let fromMap: Float = part.armMap == nil ? 0
+                    : (object.isSet("roughness") ? 0 : 1) + (object.isSet("metalness") ? 0 : 2)
+                let metalness = object.values["metalness"].map { SceneRendering.clamp($0.numberValue, 0, 1) }
+                    ?? part.metalness ?? SceneRendering.clamp(object.number("metalness"), 0, 1)
+                let roughness = object.values["roughness"].map { SceneRendering.clamp($0.numberValue, 0, 1) }
+                    ?? part.roughness ?? SceneRendering.clamp(object.number("roughness"), 0, 1)
+                // Its own light is in the color it is given, or in the color it is.
+                let glow = (object.values["emissionColor"].map { SceneRendering.linear($0.colorValue) } ?? color) * strength
+                let opacity = SceneRendering.clamp(object.number("opacity"), 0, 1)
+                let transmission = SceneRendering.clamp(object.number("transmission"), 0, 1)
+                var own = SceneRendering.ObjectUniforms(
+                    model: model, normal: model.inverse.transpose,
+                    color: SIMD4(color, 1), material: SIMD4(metalness, roughness, opacity, transmission), emission: SIMD4(glow, 0),
+                    surface: SIMD4(SceneRendering.clamp(object.number("ior"), 1, 3), SceneRendering.clamp(object.number("softness"), 0, 1), 0, 0)
+                )
+                own.finish = SIMD4(
+                    SceneRendering.clamp(object.number("clearcoat"), 0, 1),
+                    SceneRendering.clamp(object.number("coatRoughness"), 0.045, 1),
+                    SceneRendering.clamp(object.number("sheen"), 0, 1),
+                    SceneRendering.clamp(object.number("anisotropy"), -0.95, 0.95)
+                )
+                own.maps = SIMD4(
+                    part.normalMap == nil ? 0 : 1, part.armMap == nil ? 0 : 1,
+                    SceneRendering.clamp(object.number("normalStrength"), 0, 10), fromMap
+                )
+                own.detail.x = SceneRendering.clamp(object.number("alphaCutoff"), 0, 1)
+                if part.heightMap != nil {
+                    own.detail.y = SceneRendering.clamp(object.number("relief"), -1e4, 1e4)
+                    own.detail.z = 1 / Float(SceneRendering.reliefCells)
+                }
+                own.uv = SIMD4(
+                    SceneRendering.clamp(object.number("textureScale"), 0.001, 1000),
+                    SceneRendering.clamp(object.number("textureScaleY"), 0.001, 1000),
+                    SceneRendering.clamp(object.number("textureOffsetX"), -10000, 10000),
+                    SceneRendering.clamp(object.number("textureOffsetY"), -10000, 10000)
+                )
+                // Nothing of it shows: nothing to draw.
+                guard opacity > 0 else { continue }
+                // A size of nothing has no inverse: there is nothing to draw of it either.
+                guard (0..<4).allSatisfy({ column in (0..<4).allSatisfy { own.normal[column][$0].isFinite && own.model[column][$0].isFinite } }) else { continue }
+                // A color set on the object replaces the file's, its picture included; a
+                // texture's it tints.
+                if object.values["color"] != nil, !textured { part.picture = nil }
+                if object.shape == .particles {
+                    var copies = SceneRendering.ParticleUniforms(object)
+                    copies.part = part.transform
+                    copies.partNormal = part.transform.inverse.transpose
+                    let sound = (0..<4).allSatisfy { column in (0..<4).allSatisfy { copies.part[column][$0].isFinite && copies.partNormal[column][$0].isFinite } }
+                    if count > 0, sound { result.emitters.append((part, own, copies, count)) }
+                } else if object.shape == .cloud {
+                    var own = own
+                    own.surface.z = Float(object.number("seed").whole & 0xFFFF)
+                    own.volume = SIMD4(
+                        SceneRendering.clamp(object.number("density"), 0, 100), SceneRendering.clamp(object.number("coverage"), 0, 1),
+                        SceneRendering.clamp(object.number("fluffiness"), 0, 1),
+                        Float(object.number("drift").isFinite ? object.number("drift").truncatingRemainder(dividingBy: 10_000) : 0)
+                    )
+                    // Drawn with the clear things, whatever its opacity.
+                    own.surface.y = max(own.surface.y, 1)
+                    result.clouds.append((part, own))
+                } else {
+                    result.draws.append((part, own))
+                }
+            }
+            // A glowing object lights the others, as a ball of light as large as it is.
+            let spill = SceneRendering.clamp(object.number("lightSpill"), 0, 10)
+            if strength > 0, spill > 0, result.draws.count > drawnBefore, let any = result.draws.last, any.uniforms.emission != .zero {
+                let middle = placement.columns.3
+                let size = simd_reduce_max(SceneMath.size(of: object)) * simd_length(entry.parent[0]) * 0.5
+                result.glows.append((SIMD3(middle.x, middle.y, middle.z), max(size, 0.01), SIMD3(any.uniforms.emission.x, any.uniforms.emission.y, any.uniforms.emission.z) * spill))
+            }
+        }
+        cached = result
+        return result
     }
 
     /// Draws the scene for a view of `size` points. `parts` gives what a model is made of;
@@ -700,130 +864,9 @@ final class SceneSurface {
         pass.depthAttachment.storeAction = .dontCare
         var uniforms = SceneRendering.SceneUniforms(scene, aspect: Float(size.width / max(size.height, 0.0001)))
         uniforms.environment.x = environment == nil ? 0 : 1
-        var draws: [(part: ScenePart, uniforms: SceneRendering.ObjectUniforms)] = []
-        // Emitters, drawn many times over and not seen by rays.
-        var emitters: [(part: ScenePart, uniforms: SceneRendering.ObjectUniforms, particles: SceneRendering.ParticleUniforms, count: Int)] = []
-        // Clouds: their boxes, marched through, not seen by rays.
-        var clouds: [(part: ScenePart, uniforms: SceneRendering.ObjectUniforms)] = []
-        var oceans: [SceneOcean] = []
-        var lights: [SceneLight] = []
-        var glows: [(place: SIMD3<Float>, size: Float, light: SIMD3<Float>)] = []
-        let space = SceneSpace(scene)
-        for object in scene.objects where object.shape != .group {
-            guard let entry = space[object.id], entry.visible else { continue }
-            let placement = entry.world
-            if object.shape == .light {
-                if lights.count < SceneLight.limit, let light = SceneLight(object, parent: entry.parent) { lights.append(light) }
-                continue
-            }
-            if object.shape == .ocean {
-                if let water = SceneOcean(object, pixelsHigh: pixels.height, parent: entry.parent), rendering.oceanDetail != nil { oceans.append(water) }
-                continue
-            }
-            let strength = SceneRendering.clamp(object.number("emission"), 0, 1000)
-            let drawnBefore = draws.count
-            let material = object.shape == .cloud ? nil : maps(object)
-            let made: [ScenePart]
-            let count = object.shape == .particles ? SceneRendering.ParticleUniforms.count(of: object) : 0
-            if object.shape == .model || (object.shape == .particles && object.modelName != nil) {
-                made = parts(object)
-            } else if object.shape == .plane, material?.height != nil {
-                made = rendering.reliefGrid.map { [ScenePart(geometry: $0, isOpen: true)] } ?? []
-            } else if object.shape == .cloud {
-                made = rendering.geometry(for: .box).map { [ScenePart(geometry: $0)] } ?? []
-            } else if object.shape == .particles {
-                let shape = SceneObject.Shape(named: object.value("particle").textValue).flatMap { SceneObject.Shape.particleShapes.contains($0) ? $0 : nil } ?? .sphere
-                made = rendering.geometry(for: shape).map { [ScenePart(geometry: $0, isOpen: shape == .plane)] } ?? []
-            } else {
-                made = rendering.geometry(for: object.shape).map { [ScenePart(geometry: $0, isOpen: object.shape == .plane)] } ?? []
-            }
-            // A texture of its own covers it whole: its color is tinted by a stored Color.
-            let textured = material?.baseColor != nil
-            for var part in made {
-                if let material {
-                    if let picture = material.baseColor {
-                        part.picture = picture
-                        part.color = SIMD3(1, 1, 1)
-                    }
-                    part.normalMap = material.normal ?? part.normalMap
-                    part.armMap = material.arm ?? part.armMap
-                    part.emissionMap = material.emission
-                    part.heightMap = material.height
-                    part.scatterMask = material.mask
-                }
-                // An emitter's copies are placed in the object's own space: a model's fitting
-                // and its parts' places belong to each copy, not to the box they are spread in.
-                let model = object.shape == .particles ? placement : placement * part.transform
-                // What is set on the object wins over what a file says; a shape has only the object's.
-                let color = object.values["color"].map { SceneRendering.linear($0.colorValue) }
-                    ?? part.color ?? SceneRendering.linear(object.value("color").colorValue)
-                // A map gives the roughness and metalness unless they are set on the object.
-                let fromMap: Float = part.armMap == nil ? 0
-                    : (object.isSet("roughness") ? 0 : 1) + (object.isSet("metalness") ? 0 : 2)
-                let metalness = object.values["metalness"].map { SceneRendering.clamp($0.numberValue, 0, 1) }
-                    ?? part.metalness ?? SceneRendering.clamp(object.number("metalness"), 0, 1)
-                let roughness = object.values["roughness"].map { SceneRendering.clamp($0.numberValue, 0, 1) }
-                    ?? part.roughness ?? SceneRendering.clamp(object.number("roughness"), 0, 1)
-                // Its own light is in the color it is given, or in the color it is.
-                let glow = (object.values["emissionColor"].map { SceneRendering.linear($0.colorValue) } ?? color) * strength
-                let opacity = SceneRendering.clamp(object.number("opacity"), 0, 1)
-                let transmission = SceneRendering.clamp(object.number("transmission"), 0, 1)
-                var own = SceneRendering.ObjectUniforms(
-                    model: model, normal: model.inverse.transpose,
-                    color: SIMD4(color, 1), material: SIMD4(metalness, roughness, opacity, transmission), emission: SIMD4(glow, 0),
-                    surface: SIMD4(SceneRendering.clamp(object.number("ior"), 1, 3), SceneRendering.clamp(object.number("softness"), 0, 1), 0, 0)
-                )
-                own.maps = SIMD4(
-                    part.normalMap == nil ? 0 : 1, part.armMap == nil ? 0 : 1,
-                    SceneRendering.clamp(object.number("normalStrength"), 0, 10), fromMap
-                )
-                own.detail.x = SceneRendering.clamp(object.number("alphaCutoff"), 0, 1)
-                if part.heightMap != nil {
-                    own.detail.y = SceneRendering.clamp(object.number("relief"), -1e4, 1e4)
-                    own.detail.z = 1 / Float(SceneRendering.reliefCells)
-                }
-                own.uv = SIMD4(
-                    SceneRendering.clamp(object.number("textureScale"), 0.001, 1000),
-                    SceneRendering.clamp(object.number("textureScaleY"), 0.001, 1000),
-                    SceneRendering.clamp(object.number("textureOffsetX"), -10000, 10000),
-                    SceneRendering.clamp(object.number("textureOffsetY"), -10000, 10000)
-                )
-                // Nothing of it shows: nothing to draw.
-                guard opacity > 0 else { continue }
-                // A size of nothing has no inverse: there is nothing to draw of it either.
-                guard (0..<4).allSatisfy({ column in (0..<4).allSatisfy { own.normal[column][$0].isFinite && own.model[column][$0].isFinite } }) else { continue }
-                // A color set on the object replaces the file's, its picture included; a
-                // texture's it tints.
-                if object.values["color"] != nil, !textured { part.picture = nil }
-                if object.shape == .particles {
-                    var copies = SceneRendering.ParticleUniforms(object)
-                    copies.part = part.transform
-                    copies.partNormal = part.transform.inverse.transpose
-                    let sound = (0..<4).allSatisfy { column in (0..<4).allSatisfy { copies.part[column][$0].isFinite && copies.partNormal[column][$0].isFinite } }
-                    if count > 0, sound { emitters.append((part, own, copies, count)) }
-                } else if object.shape == .cloud {
-                    var own = own
-                    own.surface.z = Float(object.number("seed").whole & 0xFFFF)
-                    own.volume = SIMD4(
-                        SceneRendering.clamp(object.number("density"), 0, 100), SceneRendering.clamp(object.number("coverage"), 0, 1),
-                        SceneRendering.clamp(object.number("fluffiness"), 0, 1),
-                        Float(object.number("drift").isFinite ? object.number("drift").truncatingRemainder(dividingBy: 10_000) : 0)
-                    )
-                    // Drawn with the clear things, whatever its opacity.
-                    own.surface.y = max(own.surface.y, 1)
-                    clouds.append((part, own))
-                } else {
-                    draws.append((part, own))
-                }
-            }
-            // A glowing object lights the others, as a ball of light as large as it is.
-            let spill = SceneRendering.clamp(object.number("lightSpill"), 0, 10)
-            if strength > 0, spill > 0, draws.count > drawnBefore, let any = draws.last, any.uniforms.emission != .zero {
-                let middle = placement.columns.3
-                let size = simd_reduce_max(SceneMath.size(of: object)) * simd_length(entry.parent[0]) * 0.5
-                glows.append((SIMD3(middle.x, middle.y, middle.z), max(size, 0.01), SIMD3(any.uniforms.emission.x, any.uniforms.emission.y, any.uniforms.emission.z) * spill))
-            }
-        }
+        let prepared = prepare(scene, models: models, maps: maps, parts: parts)
+        let draws = prepared.draws, emitters = prepared.emitters, clouds = prepared.clouds
+        let lights = prepared.lights, oceans = prepared.oceans, glows = prepared.glows
         uniforms.setGlows(glows)
         uniforms.camera.w = Float(lights.count)
 
@@ -840,8 +883,9 @@ final class SceneSurface {
         // With clouds the solid things are drawn in a pass of their own, whose depth is kept
         // one sample a pixel for the clouds to stop at; the rest are drawn in a second.
         let split = !clouds.isEmpty
-        let aperture = SceneRendering.clamp(scene.number("aperture"), 0, 10)
-        let solidDepth = split || aperture > 0 ? solidDepthTexture() : nil
+        let aperture = scene.value("cameraOrthographic").boolValue ? 0 : SceneRendering.clamp(scene.number("aperture"), 0, 10)
+        let contact = SceneRendering.clamp(scene.number("contactShade"), 0, 1)
+        let solidDepth = split || aperture > 0 || contact > 0 ? solidDepthTexture() : nil
         if split, solidDepth == nil { return }
         if split {
             pass.colorAttachments[0].resolveTexture = nil
@@ -854,17 +898,15 @@ final class SceneSurface {
         }
         // The nearest first: what is hidden behind it then fails the depth test before it is
         // shaded, and with rays shading is most of the cost.
-        let eye = SIMD3(uniforms.camera.x, uniforms.camera.y, uniforms.camera.z)
-        func distance(_ draw: (part: ScenePart, uniforms: SceneRendering.ObjectUniforms)) -> Float {
-            let place = draw.uniforms.model.columns.3
-            return simd_distance_squared(eye, SIMD3(place.x, place.y, place.z))
-        }
+        // Depth along the sight line keeps overlapping transparent parts in order
+        // even when the nearer part is much farther off the optical axis.
+        let view = SceneMath.view(of: scene)
         // Solid things first, the nearest first; then clear and soft ones, emitters and
         // clouds over them, the furthest first, testing depth but not writing it.
         let items: [SceneItem] = draws.map { ($0.part, $0.uniforms, nil, 1, false) }
             + emitters.map { ($0.part, $0.uniforms, $0.particles, $0.count, false) }
             + clouds.map { ($0.part, $0.uniforms, nil, 1, true) }
-        func far(_ item: SceneItem) -> Float { distance((item.part, item.uniforms)) }
+        func far(_ item: SceneItem) -> Float { -(view * item.uniforms.model.columns.3).z }
         let solid = items.filter(\.uniforms.isSolid).sorted { far($0) < far($1) }
         let clear = items.filter { !$0.uniforms.isSolid }.sorted { far($0) > far($1) }
         let shadowMap = shadows.render(scene, items: solid, uniforms: &uniforms, rendering: rendering, buffer: buffer)
@@ -907,6 +949,7 @@ final class SceneSurface {
             encoder.setDepthStencilState(rendering.depthKept)
             for water in oceans { water.draw(on: encoder, rendering: rendering, spray: true) }
         }
+        let localShadows = uniforms.lightColor.w < 1.5 && lights.contains { $0.shadow.x > 0 }
         for (index, item) in (solid + clear).enumerated() {
             let over = index >= solid.count
             if index == solid.count {
@@ -946,6 +989,10 @@ final class SceneSurface {
                 encoder.setRenderPipelineState(over ? rendering.particlesBlended : rendering.particles)
             } else if uniforms.lightColor.w == 2 && !item.uniforms.mayReflect {
                 encoder.setRenderPipelineState(over ? rendering.blended : rendering.pipeline)
+            } else if rays != nil,
+                      localShadows || item.uniforms.finish.x > 0 || item.uniforms.finish.z > 0 || item.uniforms.finish.w != 0,
+                      let finish = over ? rendering.finishBlended : rendering.finishTraced {
+                encoder.setRenderPipelineState(finish)
             } else if over {
                 encoder.setRenderPipelineState(rays == nil ? rendering.blended : rendering.tracedBlended ?? rendering.blended)
             } else {
@@ -970,6 +1017,25 @@ final class SceneSurface {
             for (index, texture) in textures.enumerated() { encoder.setFragmentTexture(texture, index: index) }
             encoder.setFragmentSamplerState(rendering.clampedSampler, index: 0)
             encoder.setFragmentBytes(&settings, length: MemoryLayout<SIMD4<Float>>.stride, index: 0)
+            if pipeline === rendering.tone {
+                let mode: Float = switch scene.value("toneMap").textValue {
+                case "Reinhard": 1
+                case "Linear": 2
+                default: 0
+                }
+                var grade = SIMD4(SceneRendering.clamp(scene.number("saturation"), 0, 4),
+                                  SceneRendering.clamp(scene.number("contrast"), 0, 4),
+                                  SceneRendering.clamp(scene.number("vignette"), 0, 1), mode)
+                let projection = SceneMath.projection(of: scene, aspect: Float(width / height))
+                let orthographic = scene.value("cameraOrthographic").boolValue
+                var shade = SIMD4(solidDepth == nil ? 0 : contact, projection[2].z, projection[3].z,
+                                  orthographic ? -projection[1].y : projection[1].y)
+                var smoothing = SceneRendering.clamp(scene.number("edgeSmoothing"), 0, 1)
+                encoder.setFragmentBytes(&smoothing, length: MemoryLayout<Float>.size, index: 3)
+                encoder.setFragmentBytes(&grade, length: MemoryLayout<SIMD4<Float>>.stride, index: 1)
+                encoder.setFragmentBytes(&shade, length: MemoryLayout<SIMD4<Float>>.stride, index: 2)
+                encoder.setFragmentTexture(solidDepth, index: 3)
+            }
             encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
             encoder.endEncoding()
         }
@@ -989,7 +1055,7 @@ final class SceneSurface {
             }
         }
         if bloom > 0, let (near, wide) = bloomTextures() {
-            post(rendering.bright, into: near.0, reading: [light], step: pixel(light), threshold: 1)
+            post(rendering.bright, into: near.0, reading: [light], step: pixel(light), threshold: SceneRendering.clamp(scene.number("bloomThreshold"), 0, 1000))
             post(rendering.blur, into: near.1, reading: [near.0], step: SIMD2(pixel(near.0).x, 0))
             post(rendering.blur, into: near.0, reading: [near.1], step: SIMD2(0, pixel(near.1).y))
             post(rendering.bright, into: wide.0, reading: [near.0], step: pixel(near.0) * 0.5)
@@ -1001,7 +1067,19 @@ final class SceneSurface {
         }
         // Pictures and recordings are taken right after a frame, so then the result has to be there.
         submitted = true
-        timing?.track(buffer, name: display.name ?? "Scene")
+        if let timing {
+            let meshes = items.reduce(0) { $0 + $1.part.geometry.indexCount / 3 * $1.count }
+            let water = oceans.reduce(0) { sum, ocean in
+                let cells = Double(ocean.uniforms.whitecaps.w).whole
+                return sum + 2 * cells * cells
+            }
+            let sprays = oceans.filter { $0.uniforms.whitecaps.y > 0 && $0.uniforms.size.w > 0 }.count
+            let targets: [MTLTexture?] = [samples, depth, self.light, self.solidDepth, focused, near?.0, near?.1, wide?.0, wide?.1]
+            let bytes = targets.compactMap { $0 }.reduce(0) { $0 + $1.allocatedSize }
+            timing.scenes.append(.init(draws: items.count + oceans.count + sprays, triangles: meshes + water,
+                                       width: pixels.width, height: pixels.height, targetBytes: bytes))
+            timing.track(buffer, name: display.name ?? "Scene")
+        }
         ring.submit(buffer, synchronous: synchronous)
         shown = (scene, size, scale, models)
     }

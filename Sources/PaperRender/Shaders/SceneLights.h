@@ -5,6 +5,7 @@ struct LocalLight {
     float4 position;
     float4 radiance;
     float4 axis;
+    float4 shadow;
 };
 
 static float lamp_weight(constant LocalLight &lamp, float3 fromLamp) {
@@ -20,9 +21,10 @@ static float lamp_weight(constant LocalLight &lamp, float3 fromLamp) {
 // Inverse-square falloff with a finite core. A roughness floor bounds the
 // subpixel highlights from point sources on near-mirror surfaces.
 static float3 local_lighting(constant SceneUniforms &scene, constant LocalLight *lights, float3 world,
-                             float3 normal, float3 eye, float3 matte, float3 mirror, float roughness) {
+                             float3 normal, float3 eye, float3 matte, float3 mirror, float roughness, uint blocked = 0) {
     float3 result = 0.0;
     for (uint i = 0; i < uint(scene.camera.w); i++) {
+        if (blocked & (1u << i)) { continue; }
         constant LocalLight &lamp = lights[i];
         float3 delta = lamp.position.xyz - world;
         if (dot(delta, delta) * lamp.position.w >= 1.0 || dot(delta, normal) <= 0.0) { continue; }

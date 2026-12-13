@@ -184,12 +184,13 @@ import Testing
         let ocean = name == "Breakwater"
         let size = try #require(package.document.screen.children.first?.properties[.size]?.sizeValue)
         let qualities = ocean || name == "Wildwood" ? ["Off"] :
-            (name == "Rainfall" ? ["Off", "Reflections", "Interactive"] : ["Off", "Interactive", "Full"])
+            (name == "Rainfall" ? ["Off", "Reflections", "Interactive"] : ["Off", "Automatic", "Interactive", "Full"])
         for quality in qualities {
             var document = package.document
             document.screen.children[0].scene?.values["rayTracing"] = .bool(quality != "Off")
             document.screen.children[0].scene?.values["rayQuality"] = .text(quality == "Off" ? "Full" : quality)
             let renderer = LayerRenderer()
+            renderer.movingPreview = quality == "Automatic"
             renderer.contentsScale = 2
             renderer.rootLayer.bounds = CGRect(x: 0, y: 0, width: size.width, height: size.height)
             SceneAssetClient(assets: { package.assets }, fetches: false).attach(to: renderer)
@@ -208,7 +209,106 @@ import Testing
             let start = CACurrentMediaTime()
             for _ in 0..<60 { frame() }
             let ms = (CACurrentMediaTime() - start) * 1000 / 60
-            print("\(name) rays=\(LayerRenderer.tracesRays ? quality : "Off"), \((size.width * 2).whole)×\((size.height * 2).whole), \(ms) ms/frame")
+            let scale = quality == "Automatic" ? 1.5 : 2.0
+            print("\(name) rays=\(LayerRenderer.tracesRays ? quality : "Off"), \((size.width * scale).whole)×\((size.height * scale).whole), \(ms) ms/frame")
         }
+    }
+}
+
+extension SceneVignetteTests {
+    @Test(arguments: ["ProductStudio", "InteractiveGlobe", "MechanicalKeyboard", "MarblePlayground", "MountainDrive", "ExplodedView"])
+    func spatialStudiesAreEditableAndRespondToInput(_ name: String) throws {
+        let package = try load(name)
+        let doc = package.document
+        #expect(try PaperModel.Document.decode(from: doc.encoded()) == doc)
+        let store = DocumentStore(package: package)
+        for level in store.patchLevels { #expect(store.patchLayoutMetrics(inLevel: level).overlaps == 0) }
+        #expect(!doc.graph.comments.isEmpty)
+        let registry = PatchRegistry.standard
+        for cable in doc.graph.connections {
+            #expect(registry.canConnect(from: cable.from, to: cable.to, in: doc.graph))
+        }
+        let stage = try #require(doc.screen.children.first)
+        let runtime = Runtime(document: doc)
+        runtime.tick(dt: 0)
+        func scene() throws -> SceneUse { try #require(runtime.resolved.find(stage.id)?.scene) }
+        let initial = try scene()
+        let size = stage.value(.size).sizeValue
+        func center(_ id: String) throws -> Point2 {
+            let p = try #require(SceneSpace(initial)[id]?.world[3])
+            return try #require(SceneMath.screenPoint(.init(p.x, p.y, p.z), in: initial, size: size))
+        }
+        func send(_ input: InputEvent) {
+            runtime.send(input)
+            runtime.tick(dt: 1 / 60)
+        }
+        func tap(_ point: Point2 = .init(x: 400, y: 270)) {
+            send(.touchDown(point))
+            send(.touchUp(point))
+        }
+        switch name {
+        case "ProductStudio":
+            tap()
+            runtime.advance(seconds: 0.75)
+            #expect(try scene().object("Shell")?.value("color") != initial.object("Shell")?.value("color"))
+            send(.touchDown(.init(x: 400,y: 270)))
+            send(.touchMoved(.init(x: 455,y: 270)))
+            send(.touchMoved(.init(x: 520,y: 270)))
+            #expect(try scene().number("cameraYaw") != initial.number("cameraYaw"))
+        case "InteractiveGlobe":
+            #expect(package.assets["Atlas.png"] != nil)
+            tap(try center("Lisbon"))
+            let selected = try #require(doc.graph.nodes.first { $0.kind == "sampleHold" })
+            #expect(runtime.outputValue(.init(node: selected.id, port: "value")) == .text("Lisbon"))
+        case "MechanicalKeyboard":
+            let point = try center("Key8")
+            send(.touchDown(point))
+            runtime.advance(seconds: 0.1)
+            #expect(try #require(scene().object("Key8")).number("y") < 0.25)
+            #expect(try scene().object("Key9")?.number("y") == 0.31)
+            send(.touchUp(point))
+            #expect(runtime.takeEffects().contains { if case .sound = $0 { true } else { false } })
+            #expect(runtime.settle(within: 2))
+        case "MarblePlayground":
+            runtime.advance(seconds: 1)
+            #expect(try #require(scene().object("Ball")).number("y") < 0.6)
+            #expect(!runtime.takeEffects().isEmpty)
+            tap()
+            #expect(try #require(scene().object("Ball")).number("y") > 1)
+        case "MountainDrive":
+            tap()
+            runtime.advance(seconds: 6.5, step: 1/15)
+            #expect(try scene().object("Van")?.number("z") == -13)
+            #expect(try scene().number("cameraTargetZ") < -12.9)
+        default:
+            tap()
+            #expect(runtime.settle(within: 2))
+            #expect(try #require(scene().object("Cap")).number("y") > 1)
+            tap()
+            #expect(runtime.settle(within: 2))
+            #expect(try scene().object("Cap")?.number("y") == initial.object("Cap")?.number("y"))
+        }
+    }
+}
+
+extension SceneVignetteTests {
+    /// Measure the document update alone. Timing includes comparison with the
+    /// previous document, but excludes evaluation, undo and rendering.
+    @Test(.enabled(if: ScenePerformanceTests.measures), arguments: ["Greenhouse", "Velocity"])
+    func editingExposureInADenseScene(_ name: String) throws {
+        let original = try load(name).document
+        let runtime = Runtime(document: original)
+        var changed = original
+        changed.screen.children[0].scene?.values["exposure"] = .number(1.37)
+        var times: [Double] = []
+        for _ in 0..<15 {
+            let start = CACurrentMediaTime()
+            runtime.update(document: runtime.document == original ? changed : original)
+            times.append((CACurrentMediaTime() - start) * 1000)
+        }
+        runtime.tick(dt: 0)
+        let stage = original.screen.children[0].id
+        #expect(runtime.resolved.find(stage)?.scene?.number("exposure") == 1.37)
+        print("\(name) median exposure edit \(times.sorted()[7]) ms")
     }
 }

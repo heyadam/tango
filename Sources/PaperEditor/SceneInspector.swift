@@ -15,6 +15,7 @@ struct SceneSections: View {
     @State private var selected: String?
     @State private var filter = ""
     @State private var editing = false
+    @State private var assetRevision = 0
 
     static func matching(_ objects: [SceneObject], filter: String) -> [SceneObject] {
         let query = filter.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -35,7 +36,7 @@ struct SceneSections: View {
     static func sceneGroup(_ input: SceneInput) -> String {
         switch input.id {
         case "focusDistance", "aperture", "fieldOfView": "Camera"
-        case "bloom", "exposure", "rayTracing", "rayQuality": "Rendering"
+        case "bloom", "bloomThreshold", "exposure", "rayTracing", "rayQuality", "saturation", "contrast", "vignette", "toneMap", "contactShade", "edgeSmoothing": "Rendering"
         case "shadowSpan", "sunShafts": "Lighting"
         default: input.id.hasPrefix("camera") ? "Camera" : input.id.hasPrefix("light") ? "Lighting" : "Environment and Fog"
         }
@@ -44,7 +45,7 @@ struct SceneSections: View {
     static func objectGroup(_ input: SceneInput) -> String {
         switch input.id {
         case "x", "y", "z", "rotationX", "rotationY", "rotationZ", "scale", "scaleX", "scaleY", "scaleZ": "Transform"
-        case "color", "metalness", "roughness", "opacity", "ior", "transmission", "softness", "emission", "emissionColor", "lightSpill": "Material"
+        case "color", "metalness", "roughness", "clearcoat", "coatRoughness", "sheen", "anisotropy", "opacity", "ior", "transmission", "softness", "emission", "emissionColor", "lightSpill": "Material"
         case "heightMap", "relief", "scatterMask": "Surface"
         default: SceneObject.textureInputs.contains(input) ? "Textures" : "Settings"
         }
@@ -100,6 +101,7 @@ struct SceneSections: View {
             }
             .sheet(isPresented: $editing) {
                 SceneViewport(store: store, id: layer.id, selection: $selected)
+                    .presentationSizing(.fitted)
             }
             ForEach(["Camera", "Lighting", "Environment and Fog", "Rendering"], id: \.self) { section in
                 group(section, inputs: SceneUse.inputs.filter { Self.sceneGroup($0) == section })
@@ -174,16 +176,25 @@ struct SceneSections: View {
                 if SceneObject.inputs(for: object.shape).contains(where: { $0.id == "pickable" }), let pick = SceneObject.input("pickable") {
                     SceneInputRow(store: store, layer: layer, key: .init(object: object.id, input: pick.id), input: pick, name: pick.name)
                 }
-                if object.shape == .group || SceneObject.inputs(for: object.shape).contains(where: { $0.id == "pickable" }) {
-                    Button("Add Scene Pick", systemImage: "scope") { store.addScenePick(object.id, in: layer.id) }
-                        .help("Create a touch patch targeting this object or group")
+                if object.shape != .material {
+                    Menu("Add Scene Patch", systemImage: "point.3.connected.trianglepath.dotted") {
+                        if object.shape == .group || SceneObject.inputs(for: object.shape).contains(where: { $0.id == "pickable" }) {
+                            Button("Scene Pick") { store.addScenePick(object.id, in: layer.id) }
+                            Button("3D Drag") { store.addScenePatch("drag3D", targeting: object.id, in: layer.id) }
+                        }
+                        Button("Scene Object") { store.addScenePatch("sceneObject", targeting: object.id, in: layer.id) }
+                        Button("Project to Screen") { store.addScenePatch("project3D", targeting: object.id, in: layer.id) }
+                        if object.shape == .ocean || object.shape == .plane {
+                            Button("Surface Sample") { store.addScenePatch("surfaceSample", targeting: object.id, in: layer.id) }
+                        }
+                    }
                 }
                 objectRows(object)
                 if object.shape == .group {
                     Text("Children use local coordinates. Duplicate copies the whole group. Removing the group returns its children to scene coordinates.")
                         .font(.caption).foregroundStyle(.secondary)
                 } else if object.shape == .light {
-                    Text("Beam Angle 360° lights all directions. Narrow it to aim a spot. Haze reveals the beam. Up to 12 active lights.")
+                    Text("Beam Angle 360° lights all directions. Narrow it to aim a spot. Haze reveals the beam. Up to 12 active lights. Cast Shadows uses Full or Interactive rays.")
                         .font(.caption).foregroundStyle(.secondary)
                 } else if object.shape == .plane {
                     Text("Height Map lifts white areas by Relief. Scatter copies the stored surface settings to a new particle object.")
@@ -212,13 +223,17 @@ struct SceneSections: View {
             } header: {
                 Label(object.name, systemImage: Self.symbol(object.shape))
             } footer: {
+                let _ = assetRevision
                 if object.shape == .model || (object.shape == .particles && object.modelName != nil),
-                   let problem = SceneSections.problem(with: object, in: layer.id, store: store) {
+                   let problem = SceneSections.problem(with: object, in: layer.id, store: store, waits: false) {
                     Label(problem, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange)
                 } else if object.shape == .model {
                     Text("A model keeps the colors of its file until a Color, Metalness or Roughness is set here or cabled.")
                 }
             }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: LayerRenderer.sceneEnvironmentDidLoad)) { _ in
+            assetRevision &+= 1
         }
         .onChange(of: scene.objects.map(\.id)) { old, new in
             if let added = new.last, !old.contains(added) { filter = ""; selected = added }
@@ -237,12 +252,18 @@ struct SceneSections: View {
         }
     }
 
-    private static func symbol(_ shape: SceneObject.Shape) -> String {
+    static func symbol(_ shape: SceneObject.Shape) -> String {
         switch shape {
         case .group: "square.stack.3d.up"
         case .material: "paintpalette"
         case .light: "lightbulb"
         case .model: "shippingbox"
+        case .sphere: "globe"
+        case .cylinder: "cylinder"
+        case .cone: "cone"
+        case .capsule: "capsule"
+        case .torus: "circle.circle"
+        case .plane: "square.3.layers.3d.bottom.filled"
         case .particles: "sparkles"
         case .cloud: "cloud"
         case .ocean: "water.waves"
@@ -258,7 +279,7 @@ struct SceneSections: View {
     /// Why a model's file shows nothing, or nil. Asked of a renderer of its own, which
     /// reads the file the Viewer's has already read, once per file: the answer is kept on the
     /// store until its assets change, since this is asked every time the Inspector is drawn.
-    static func problem(with object: SceneObject, in layer: LayerID, store: DocumentStore) -> String? {
+    static func problem(with object: SceneObject, in layer: LayerID, store: DocumentStore, waits: Bool = true) -> String? {
         // A cabled Model is what the prototype brings now, not what is stored.
         var object = object
         if let patch = store.viewNode(for: layer) {
@@ -284,13 +305,13 @@ struct SceneSections: View {
             }
             let renderer = LayerRenderer()
             renderer.modelURL = { _ in url }
-            return renderer.modelProblem(name)
+            return renderer.modelProblem(name, waits: waits)
         }
         if let known = store.modelProblems[name] { return known }
         let renderer = LayerRenderer()
         renderer.modelURL = { VideoFiles.assetURL(for: $0, assets: assets) }
-        let problem = renderer.modelProblem(name)
-        store.modelProblems[name] = .some(problem)
+        let problem = renderer.modelProblem(name, waits: waits)
+        if waits || problem != nil { store.modelProblems[name] = .some(problem) }
         return problem
     }
 
@@ -320,11 +341,13 @@ struct SceneSections: View {
 
     /// Copies a model file into the document's assets and shows it: as a new object, or in
     /// place of the file an object had.
-    static func chooseModel(store: DocumentStore, layer: LayerID, replacing object: String?) {
+    @discardableResult
+    static func chooseModel(store: DocumentStore, layer: LayerID, replacing object: String?) -> String? {
         let panel = NSOpenPanel()
         panel.allowedContentTypes = modelTypes
         panel.allowsMultipleSelection = false
-        guard panel.runModal() == .OK, let url = panel.url, let data = AssetImport.read(url) else { return }
+        guard panel.runModal() == .OK, let url = panel.url, let data = AssetImport.read(url) else { return nil }
+        var selected = object
         store.transaction("Add Model") {
             let name = store.addAsset(data, named: url.lastPathComponent)
             if let object {
@@ -336,9 +359,10 @@ struct SceneSections: View {
                     scene.objects[index].values["model"] = nil
                 }
             } else {
-                store.addSceneObject(.model, model: name, to: layer)
+                selected = store.addSceneObject(.model, model: name, to: layer)
             }
         }
+        return selected
     }
 }
 

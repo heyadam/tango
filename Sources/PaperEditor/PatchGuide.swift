@@ -159,7 +159,7 @@ public struct PatchGuide: Sendable {
 
     static let patches: [String: PatchGuide] = {
         var all: [String: PatchGuide] = [:]
-        for group in [input, state, logic, math, animation, loops, data, sockets, media, device, utility] {
+        for group in [input, spatial, dynamics, state, logic, math, animation, loops, data, sockets, media, device, utility] {
             all.merge(group) { first, _ in first }
         }
         return all
@@ -181,7 +181,7 @@ public struct PatchGuide: Sendable {
             tags: ["touch", "tap", "click", "press", "gesture", "button", "drag", "pan", "hit area", "on click", "ontap", "touch down", "long press", "double tap", "hold", "pointer"]
         ),
         "scenePick": PatchGuide(
-            "Attach to a Scene. A ray from its camera finds the closest solid under the finger. Models use a unit box, planes and water a flat surface. Particles and clouds are skipped. Turn off Pickable on a surface to let touches pass through. The last hit stays after release until the next touch.",
+            "Attach to a Scene. A ray from its camera finds the closest solid under the finger. Loaded models use their triangles. Planes and water use a flat surface. Particles and clouds are skipped. Turn off Pickable on a surface to let touches pass through. The last hit stays after release until the next touch.",
             tip: "Set Target to a door group and connect Tap to a Switch to open it.",
             inputs: ["target": "An object or group name or ID. Leave empty for any solid. A nearer object blocks the touch."],
             outputs: [
@@ -189,6 +189,8 @@ public struct PatchGuide: Sendable {
                 "object": "Name of the touched object, empty on a miss.", "id": "Stable object ID, empty on a miss.",
                 "x": "Hit position along world X.", "y": "Hit height along world Y.", "z": "Hit position along world Z.",
                 "distance": "Distance from the camera in scene units.",
+                "position": "World XYZ as an array.", "local": "XYZ in the hit object's unit space.",
+                "normal": "Surface normal in world space.", "hover": "The pointer is over a matching surface without a touch.",
             ],
             tags: ["raycast", "3d", "pick", "hit test", "tap"]
         ),

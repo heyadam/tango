@@ -127,7 +127,8 @@ public final class PrototypeHost {
     /// first (`handlesAI`, `forwardsRequest`) hears it.
     public init(
         package: DocumentPackage, registry: PatchRegistry? = nil, sendsRequests: Bool = true,
-        reachesLocalNetwork: Bool = true, startScreen: LayerID? = nil, restartToken: Int = 0, startsAtOnce: Bool = true
+        reachesLocalNetwork: Bool = true, startScreen: LayerID? = nil, restartToken: Int = 0, startsAtOnce: Bool = true,
+        loadsModelsInBackground: Bool = false
     ) {
         self.restartToken = restartToken
         self.reachesLocalNetwork = reachesLocalNetwork
@@ -135,6 +136,7 @@ public final class PrototypeHost {
         self.registry = registry
         ownAssets = package.assets
         runtime = Runtime(document: package.document, registry: registry)
+        renderer.loadsModelsInBackground = loadsModelsInBackground
         if let startScreen {
             runtime.startPage = startScreen
             runtime.restart()
@@ -144,6 +146,9 @@ public final class PrototypeHost {
         // A press of a Tools button reaches the runtime, not the host: it wakes the host too.
         runtime.onWake = { [weak self] in self?.onWake?() }
         pictures.libraryPhoto = { [photoPicker] name in photoPicker.image(named: name) }
+        runtime.sceneHeightField = { [weak self, pictures] name in
+            pictures.heightField(name, assets: self?.assets ?? [:])
+        }
         renderer.imageProvider = { [weak self, pictures] name in
             pictures.picture(named: name, assets: self?.assets ?? [:], registry: self?.registry)
         }
@@ -327,6 +332,7 @@ public final class PrototypeHost {
         started = true
         runtime.tick(dt: 0)
         renderer.render(runtime.resolved)
+        runtime.sceneModels = renderer.sceneModels
     }
 
     /// Hands a network request its answer. An answer that is a picture is kept for the
@@ -434,6 +440,10 @@ public final class PrototypeHost {
                 let name = pass.name.split(whereSeparator: \.isWhitespace).joined(separator: " ")
                 lines.append(String(name.prefix(15)) + "  " + duration(pass.milliseconds))
             }
+            for scene in timing.scenes.prefix(2) {
+                lines.append("\(scene.draws) draws  \(scene.triangles) tris")
+                lines.append("\(scene.width)×\(scene.height)  \(scene.targetBytes / 1_048_576) MB targets")
+            }
             update(lines.joined(separator: "\n"))
         }
         runtime.setNeedsFrame()
@@ -450,13 +460,21 @@ public final class PrototypeHost {
     /// Draws the current resolved frame to the renderer, refitting the screen if its size changed.
     public func renderCurrent(waits: Bool = true) {
         renderer.waitsForGPU = waits
-        defer { renderer.waitsForGPU = true }
+        let background = renderer.loadsModelsInBackground
+        renderer.loadsModelsInBackground = !waits
+        renderer.movingPreview = !waits && runtime.needsAnotherFrame
+        defer {
+            renderer.waitsForGPU = true
+            renderer.loadsModelsInBackground = background
+            renderer.movingPreview = false
+        }
         // An edit gave the device another size: the screen is fitted again, or it would
         // stay at the old scale, cut off or small, in a view whose bounds did not change.
         if let fitted, fitted.screen != screenSize {
             layout(in: fitted.bounds, fills: fitted.fills, backingScale: fitted.backingScale, keepsDensity: fitted.keepsDensity)
         } else {
             renderer.render(runtime.resolved)
+            runtime.sceneModels = renderer.sceneModels
         }
     }
 
@@ -521,6 +539,7 @@ public final class PrototypeHost {
         }
         renderer.setViewport(scale: scale, offset: origin)
         renderer.render(runtime.resolved)
+        runtime.sceneModels = renderer.sceneModels
     }
 
     /// Where a point of `layer` (y-down, as a `UIView` has it) is on the prototype's screen.

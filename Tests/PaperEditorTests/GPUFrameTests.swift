@@ -225,6 +225,17 @@ import Testing
         }
     }
 
+    @Test func aPartialMaterialOverridePreservesTheModelsEmissionMap() throws {
+        let rendering = try #require(SceneRendering.shared)
+        let geometry = try #require(rendering.geometry(for: .box))
+        var part = ScenePart(geometry: geometry, emissionMap: rendering.white)
+        part.apply(SceneMaterialMaps(normal: rendering.dark))
+        #expect(part.normalMap === rendering.dark)
+        #expect(part.emissionMap === rendering.white)
+        part.apply(SceneMaterialMaps(emission: rendering.dark))
+        #expect(part.emissionMap === rendering.dark)
+    }
+
     @Test func picturesOnlyCloudsAndBloomNeedAreMadeOnlyWhenTheyAreThere() throws {
         let rendering = try #require(SceneRendering.shared)
         let size = CGSize(width: 64, height: 48)

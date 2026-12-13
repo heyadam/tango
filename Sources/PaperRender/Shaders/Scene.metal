@@ -12,7 +12,12 @@
 #ifndef TANGO_CUTOUT
 #define TANGO_CUTOUT 0
 #endif
-#if TANGO_CUTOUT
+#ifndef TANGO_FINISH
+#define TANGO_FINISH (!TANGO_TRACED)
+#endif
+#if TANGO_TRACED && TANGO_FINISH
+#define SCENE_FRAGMENT scene_fragment_finish_traced
+#elif TANGO_CUTOUT
 #define SCENE_FRAGMENT scene_fragment_cutout
 #elif TANGO_TRACED
 #define SCENE_FRAGMENT scene_fragment_traced
@@ -33,6 +38,7 @@ struct ObjectUniforms {
     // x: 1 with a normal map, y: 1 with an ARM map, z: normal strength,
     // w: 1 when the ARM map gives the roughness, + 2 when it gives the metalness.
     float4 maps;
+    float4 finish; // clearcoat, coat roughness, sheen, anisotropy
     float4 detail; // alpha threshold, relief, grid spacing
     float4 uv;
 };
@@ -442,7 +448,12 @@ fragment float4 cloud_fragment(SceneVertex in [[stage_in]],
                                SCENE_ENVIRONMENT) {
     // In the box's own space: from the eye, through this point of its near face.
     float4x4 toBox = transpose(object.normal);
-    float3 eye = (toBox * float4(scene.camera.xyz, 1.0)).xyz;
+    float3 rayOrigin = scene.camera.xyz;
+    if (scene.viewProjection[2].w == 0 && scene.viewProjection[3].w == 1) {
+        float3 forward = normalize(scene.inverseViewProjection[2].xyz);
+        rayOrigin = in.world - forward * dot(in.world - rayOrigin, forward);
+    }
+    float3 eye = (toBox * float4(rayOrigin, 1.0)).xyz;
     float3 entry = (toBox * float4(in.world, 1.0)).xyz;
     float3 way = scene_unit(entry - eye, float3(0.0, 0.0, -1.0));
     // A way along an axis has a zero part, and 1/0 times 0 at the box's face is not a
@@ -582,12 +593,30 @@ kernel void cloud_noise(texture3d<float, access::write> out [[texture(0)]], uint
 #endif
 
 #if TANGO_TRACED
+// A shadow ends at the lamp. An object behind it cannot block it.
+static uint local_shadows(constant SceneUniforms &scene, constant LocalLight *lights,
+                          instance_acceleration_structure structure, float3 origin, float3 normal, float lift) {
+    uint mask = 0;
+#if TANGO_FINISH
+    if (scene.lightColor.w >= 1.5) { return mask; }
+    for (uint i = 0; i < uint(scene.camera.w); i++) {
+        constant LocalLight &lamp = lights[i];
+        if (lamp.shadow.x < 0.5) { continue; }
+        float3 delta = lamp.position.xyz - origin;
+        float reach = length(delta);
+        if (reach <= lift || dot(delta, normal) <= 0.0 || lamp_weight(lamp, -delta) <= 0.0) { continue; }
+        if (scene_blocked(structure, origin, delta / reach, reach - lift, 1)) { mask |= 1u << i; }
+    }
+#endif
+    return mask;
+}
+
 // What a ray finds first among the things it may see (`mask`), lit as it is there: its
 // surroundings, the light unless something solid is in the way, the glows, a mirror of
 // its surroundings, and its own light. w is 0 when it finds nothing.
 static float4 scene_found(constant SceneUniforms &scene, constant LocalLight *lights, SCENE_ENV_PARAMS, instance_acceleration_structure structure,
                           const device TracedInstance *instances, float3 from, float3 direction,
-                          float lift, float3 toLight, uint mask) {
+                          float lift, float3 toLight, uint mask, float spread) {
     intersector<triangle_data, instancing> finder;
     ray probe;
     probe.origin = from;
@@ -606,15 +635,17 @@ static float4 scene_found(constant SceneUniforms &scene, constant LocalLight *li
     // Adjacent rays need not hit the same triangle. Use an explicit mip instead of
     // derivatives across unrelated surfaces.
     constexpr sampler pick(filter::linear, mip_filter::linear, address::repeat);
-    float3 base = other.color.rgb * other.picture.sample(pick, uv, level(0.0)).rgb;
-    float3 emission = other.emission.rgb * other.emissionMap.sample(pick, uv, level(0.0)).rgb;
+    // Broaden distant glossy samples while retaining sharp mirrors.
+    float mip = clamp(log2(1.0 + spread * spread * hit.distance * 32.0), 0.0, 5.0);
+    float3 base = other.color.rgb * other.picture.sample(pick, uv, level(mip)).rgb;
+    float3 emission = other.emission.rgb * other.emissionMap.sample(pick, uv, level(mip)).rgb;
     float3 there = scene_unit((other.normal * float4(own, 0.0)).xyz, -direction);
     if (dot(there, direction) > 0.0) { there = -there; }
     float otherMetal = saturate(other.material.x);
     float otherRough = clamp(other.material.y, 0.045, 1.0);
     float ao = 1.0;
     if (other.maps.y > 0.5) {
-        float3 arm = other.arm.sample(pick, uv, level(0.0)).rgb;
+        float3 arm = other.arm.sample(pick, uv, level(mip)).rgb;
         uint channels = uint(other.maps.w + 0.5);
         if (channels & 1u) { otherRough = clamp(arm.g, 0.045, 1.0); }
         if (channels & 2u) { otherMetal = saturate(arm.b); }
@@ -627,7 +658,8 @@ static float4 scene_found(constant SceneUniforms &scene, constant LocalLight *li
             + scene_glows(scene, place, there, saturate(other.surface.y)))
         + mix(float3(0.04), base, otherMetal) * mix(1.0, ao, otherRough) * scene_surroundings(scene, SCENE_ENV, reflect(direction, there), otherRough)
         + emission;
-    found += local_lighting(scene, lights, place, there, -direction, base * (1.0 - otherMetal), mix(float3(0.04), base, otherMetal), otherRough);
+    found += local_lighting(scene, lights, place, there, -direction, base * (1.0 - otherMetal), mix(float3(0.04), base, otherMetal), otherRough,
+                            local_shadows(scene, lights, structure, place + there * lift, there, lift));
     // The primary segment is fogged separately. Account only for the extra distance.
     float traveled = distance(from, scene.camera.xyz);
     return float4(scene_fog(scene, found, 1.0, min(traveled, scene.environment.w) + hit.distance), 1.0);
@@ -673,7 +705,8 @@ fragment float4 SCENE_FRAGMENT(SceneVertex in [[stage_in]], bool front [[front_f
             normal = scene_unit(-t * scale * m.x + b * scale * m.y + normal * m.z, normal);
         }
     }
-    float3 toEye = scene_unit(scene.camera.xyz - in.world, normal);
+    float3 toEye = scene.viewProjection[3].w == 1 && scene.viewProjection[2].w == 0
+        ? -normalize(scene.inverseViewProjection[2].xyz) : scene_unit(scene.camera.xyz - in.world, normal);
     float4 texel = picture.sample(pictureSampler, uv);
 #if TANGO_CUTOUT
     if (texel.a < object.detail.x) { discard_fragment(); }
@@ -711,6 +744,7 @@ fragment float4 SCENE_FRAGMENT(SceneVertex in [[stage_in]], bool front [[front_f
     // How much of the light arrives, and how much of its surroundings a surface sees.
     float shade = 1.0;
     float open = 1.0;
+    uint blocked = 0;
     float3 seen = scene_surroundings(scene, SCENE_ENV, reflect(-toEye, normal), roughness);
 #if TANGO_TRACED
     if (scene.settings.y > 0.5) {
@@ -718,6 +752,7 @@ fragment float4 SCENE_FRAGMENT(SceneVertex in [[stage_in]], bool front [[front_f
         // from, so that at any size it does not land on the surface it left.
         float lift = 0.0015 * max(distance(scene.camera.xyz, in.world), 0.05);
         float3 from = in.world + geometric * lift;
+        blocked = local_shadows(scene, lights, structure, from, normal, lift);
         bool clear = scene.settings.w > 0.5;
         float3 across, along;
         // The light has a size, so a shadow is soft at its edge: several rays to
@@ -783,14 +818,14 @@ fragment float4 SCENE_FRAGMENT(SceneVertex in [[stage_in]], bool front [[front_f
         open = 1.0 - 0.85 * closed / 16.0;
         // A shiny surface mirrors the other things in the scene, lit as they are.
         if (roughness < (reflections ? 0.32 : 0.5)) {
-            float4 found = scene_found(scene, lights, SCENE_ENV, structure, instances, from, reflect(-toEye, normal), lift, toLight, 0xFF);
+            float4 found = scene_found(scene, lights, SCENE_ENV, structure, instances, from, reflect(-toEye, normal), lift, toLight, 0xFF, roughness);
             if (found.w > 0.0) { seen = mix(found.rgb, seen, smoothstep(reflections ? 0.22 : 0.25, reflections ? 0.32 : 0.5, roughness)); }
         }
         // Through a clear thing, bent as it enters: the solid things behind it.
         if (transmission > 0.0) {
             float3 bent = refract(-toEye, normal, 1.0 / max(object.surface.x, 1.0));
             if (dot(bent, bent) < 0.25) { bent = reflect(-toEye, normal); }
-            float4 found = scene_found(scene, lights, SCENE_ENV, structure, instances, in.world - geometric * lift, normalize(bent), lift, toLight, 1);
+            float4 found = scene_found(scene, lights, SCENE_ENV, structure, instances, in.world - geometric * lift, normalize(bent), lift, toLight, 1, roughness);
             if (found.w > 0.0) { through = found.rgb * base; throughCover = 1.0; }
         }
     }
@@ -810,6 +845,22 @@ fragment float4 SCENE_FRAGMENT(SceneVertex in [[stage_in]], bool front [[front_f
         float nh = saturate(dot(normal, half_));
         float spread = nh * nh * (a2 - 1.0) + 1.0;
         float distribution = a2 / (M_PI_F * spread * spread);
+        // Anisotropic GGX aligned to the object's local X axis, projected
+        // into the tangent plane. Opposite signs exchange the two widths.
+        if (TANGO_FINISH && object.finish.w != 0.0) {
+            float3 axis = object.model[0].xyz;
+            float3 tangent = axis - normal * dot(axis, normal);
+            if (dot(tangent, tangent) > 1e-10) {
+                tangent = normalize(tangent);
+                float3 bitangent = cross(normal, tangent);
+                float ratio = sqrt(1.0 - 0.9 * abs(object.finish.w));
+                float2 widths = max(float2(a / ratio, a * ratio), 0.002);
+                if (object.finish.w < 0.0) { widths = widths.yx; }
+                float2 h = float2(dot(tangent, half_), dot(bitangent, half_)) / widths;
+                float d = dot(h,h) + nh * nh;
+                distribution = 1.0 / max(M_PI_F * widths.x * widths.y * d * d, 1e-8);
+            }
+        }
         float visible = 0.5 / (lit * sqrt(facing * facing * (1.0 - a2) + a2) + facing * sqrt(lit * lit * (1.0 - a2) + a2));
         float3 fresnel = mirror + (1.0 - mirror) * pow(1.0 - saturate(dot(toEye, half_)), 5.0);
         directMatte = matte / M_PI_F * scene.lightColor.rgb * lit * shade;
@@ -855,7 +906,24 @@ fragment float4 SCENE_FRAGMENT(SceneVertex in [[stage_in]], bool front [[front_f
     float entering = 1.0 - (0.04 + 0.96 * pow(1.0 - facing, 5.0));
     color += through * transmission * opacity * entering;
     cover = saturate(cover + transmission * opacity * throughCover * entering);
-    color += local_lighting(scene, lights, in.world, normal, toEye, matte, mirror, roughness) * cover;
+    color += local_lighting(scene, lights, in.world, normal, toEye, matte, mirror, roughness, blocked) * cover;
+    if (TANGO_FINISH && object.finish.z > 0.0) {
+        float3 rim = scene_surroundings(scene, SCENE_ENV, normal, 1.0) + scene.lightColor.rgb * shade * lit;
+        color += rim * sqrt(base) * pow(saturate(1.0 - facing), 4.0) * object.finish.z * cover;
+    }
+    if (TANGO_FINISH && object.finish.x > 0.0) {
+        float coat = object.finish.x * opacity;
+        float gloss = object.finish.y;
+        float fresnel = 0.04 + 0.96 * pow(saturate(1.0 - facing), 5.0);
+        float3 reflected = scene_surroundings(scene, SCENE_ENV, reflect(-toEye, normal), gloss);
+        float3 halfVector = scene_unit(toEye + toLight, normal);
+        float nh = saturate(dot(normal, halfVector));
+        float a2 = max(pow(gloss, 4.0), 0.0001);
+        float width = nh * nh * (a2 - 1.0) + 1.0;
+        reflected += scene.lightColor.rgb * shade * lit * a2 / (4.0 * M_PI_F * width * width);
+        color = mix(color, reflected, coat * fresnel);
+        color += coat * local_lighting(scene, lights, in.world, normal, toEye, float3(0.0), float3(0.04), gloss, blocked);
+    }
     float reach = distance(scene.camera.xyz, in.world);
     color = scene_fog(scene, color, cover, reach) + light_haze(scene, lights, -toEye, reach) * cover;
     color += sun_beams(scene, shadows, -toEye, reach, in.position.xy) * cover;

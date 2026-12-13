@@ -551,13 +551,14 @@ extension DocumentStore {
     /// The ports a patch is drawn with. A view's patch has an input for every property;
     /// it shows the chosen and the cabled ones, and all of a component's own ports.
     public func visiblePorts(for node: PatchNode) -> NodePorts {
-        let all = registry.ports(for: node)
-        guard node.kind == PatchKind.view, let layer = node.layerID.flatMap({ document.layer($0) }) else { return all }
+        guard node.kind == PatchKind.view, let layer = node.layerID.flatMap({ document.layer($0) }) else {
+            return registry.ports(for: node)
+        }
+        let all = registry.ports(for: node, sceneInputs: shownScenePorts(of: layer, on: node))
         var inputs = shownInputs(of: layer, on: node).compactMap { all.input($0.id) }
         // A scene has an input for everything about every object in it: like the view's own
         // inputs they show when chosen or cabled.
-        let scene = shownScenePorts(of: layer, on: node)
-        inputs += all.inputs.filter { ViewInput(id: $0.id) == nil && (SceneUse.key(port: $0.id) == nil || scene.contains($0.id)) }
+        inputs += all.inputs.filter { ViewInput(id: $0.id) == nil }
         // Offset, velocity and dragging are a scroll view's; a component shows its own outputs.
         // The frame outputs show when chosen or cabled, like inputs. What is published from
         // inside always shows.
@@ -930,8 +931,9 @@ extension DocumentStore {
     }
 
     /// Patch kinds that attach to a layer and report touches on it.
-    public static let touchPatchKinds = [
-        PatchKind.interaction, "scenePick", "scroll", "layerSize", PatchKind.videoTime, "textInput",
+    static let scenePatchKinds = ["scenePick", "sceneObject", "project3D", "unproject3D", "surfaceSample", "drag3D"]
+    public static let touchPatchKinds = scenePatchKinds + [
+        PatchKind.interaction, "scroll", "layerSize", PatchKind.videoTime, "textInput",
         PatchKind.tap, PatchKind.longPress, PatchKind.pan, PatchKind.swipe, PatchKind.pinch, PatchKind.rotation, "hover",
         PatchKind.navigate,
     ]
@@ -939,7 +941,7 @@ extension DocumentStore {
     /// Whether a patch that attaches to views can attach to this one: Text Input reads a
     /// text field, Video Time a video, and Navigate shows a screen.
     public static func fits(_ patchKind: String, _ layer: Layer) -> Bool {
-        if patchKind == "scenePick" { return layer.scene != nil }
+        if scenePatchKinds.contains(patchKind) { return layer.scene != nil }
         if patchKind == PatchKind.navigate { return layer.isPage }
         return viewKind(for: patchKind).map { $0 == layer.kind } ?? true
     }
@@ -1875,22 +1877,7 @@ extension DocumentStore {
     func duplicateSceneObject(_ source: String, in id: LayerID) -> String? {
         guard let scene = document.layer(id)?.scene, var copy = scene.object(source) else { return nil }
         if copy.shape == .group {
-            let members = scene.descendants(of: source).union([source])
-            let ids = Dictionary(uniqueKeysWithValues: members.map { ($0, SceneObject.newID()) })
-            var used = Set(scene.objects.map(\.name))
-            var copies: [SceneObject] = []
-            for var item in scene.objects where members.contains(item.id) {
-                guard let newID = ids[item.id] else { continue }
-                item.id = newID
-                if let parent = item.parentID, let newParent = ids[parent] { item.parentID = newParent }
-                var suffix = 2
-                while used.contains("\(item.name) \(suffix)") { suffix += 1 }
-                item.name += " \(suffix)"
-                used.insert(item.name)
-                copies.append(item)
-            }
-            setScene(of: id, named: "Duplicate Group") { $0.objects += copies }
-            return ids[source]
+            return duplicateSceneObjects([source], in: id).first
         }
         copy.id = SceneObject.newID()
         return insertSceneObject(copy, in: id, action: "Duplicate Object")
@@ -1931,11 +1918,22 @@ extension DocumentStore {
     /// The preset uses the immutable ID so a rename does not break the interaction.
     @discardableResult
     func addScenePick(_ source: String, in id: LayerID) -> NodeID? {
-        guard let item = document.layer(id)?.scene?.object(source),
-              item.shape == .group || SceneObject.inputs(for: item.shape).contains(where: { $0.id == "pickable" }) else { return nil }
-        let node = PatchNode(kind: "scenePick", position: PatchGrid.snap(freePatchPosition()),
-                             name: "Pick \(item.name)", inputs: ["target": .text(item.id)], layerID: id)
-        apply("Add Scene Pick") { $0.graph.add(node) }
+        addScenePatch("scenePick", targeting: source, in: id)
+    }
+
+    @discardableResult
+    func addScenePatch(_ kind: String, targeting source: String, in id: LayerID) -> NodeID? {
+        guard Self.scenePatchKinds.contains(kind), kind != "unproject3D",
+              let item = document.layer(id)?.scene?.object(source), item.shape != .material,
+              let definition = registry.definition(kind) else { return nil }
+        if kind == "scenePick" || kind == "drag3D" {
+            guard item.shape == .group || SceneObject.inputs(for: item.shape).contains(where: { $0.id == "pickable" }) else { return nil }
+        }
+        if kind == "surfaceSample", item.shape != .plane && item.shape != .ocean { return nil }
+        let title = kind == "scenePick" ? "Pick" : definition.name
+        let node = PatchNode(kind: kind, position: PatchGrid.snap(freePatchPosition()),
+                             name: "\(title) \(item.name)", inputs: ["target": .text(item.id)], layerID: id)
+        apply("Add \(definition.name)") { $0.graph.add(node) }
         revealInGraph(node.id)
         return node.id
     }

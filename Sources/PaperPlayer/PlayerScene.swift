@@ -77,7 +77,7 @@ struct PlayerRoot: View {
 
     private func play(_ item: GalleryItem) {
         do {
-            show(Playing(id: "example:\(item.id)", title: item.title, host: PrototypeHost(package: try item.load()), source: .example))
+            show(Playing(id: "example:\(item.id)", title: item.title, host: PrototypeHost(package: try item.load(), loadsModelsInBackground: true), source: .example))
         } catch {
             openProblem = error.localizedDescription
         }
@@ -86,7 +86,7 @@ struct PlayerRoot: View {
     private func play(_ entry: PlayerLibrary.Entry) {
         guard let package = library.package(for: entry) else { return }
         // A shared one (a `.tangoz`) may not reach this device's network.
-        let host = PrototypeHost(package: package, reachesLocalNetwork: entry.reachesLocalNetwork)
+        let host = PrototypeHost(package: package, reachesLocalNetwork: entry.reachesLocalNetwork, loadsModelsInBackground: true)
         show(Playing(id: "kept:\(entry.id)", title: entry.name, host: host, source: .kept))
     }
 

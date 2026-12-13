@@ -500,9 +500,27 @@ struct ValueEditor: View {
                 }
                 .labelsHidden()
             }
+        case .array where Self.coordinates(value) != nil:
+            if let xyz = Self.coordinates(value) {
+                HStack(spacing: 4) {
+                    ForEach(0..<3, id: \.self) { axis in
+                        NumberField(label: ["X", "Y", "Z"][axis], value: xyz[axis].numberValue, width: 52) { number in
+                            var next = xyz
+                            next[axis] = .number(number)
+                            set(.array(next), false)
+                        }
+                    }
+                }
+            }
         case .pulse, .array, .json:
             Text("Connect a cable").foregroundStyle(.secondary)
         }
+    }
+
+    static func coordinates(_ value: Value) -> [Value]? {
+        guard case .array(let values) = value, values.count == 3 else { return nil }
+        for component in values { guard case .number = component else { return nil } }
+        return values
     }
 }
 
@@ -950,6 +968,8 @@ struct NumberField: View {
     }
 
     private func apply() {
+        // Focus alone must not round a precise value to its displayed digits.
+        guard draft != Value.format(value) else { return }
         let cleaned = draft.replacingOccurrences(of: ",", with: ".").trimmingCharacters(in: .whitespaces)
         if let parsed = Double(cleaned), parsed.isFinite {
             if parsed != value { commit(parsed) }
