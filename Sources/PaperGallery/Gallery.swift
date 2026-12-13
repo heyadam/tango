@@ -52,6 +52,8 @@ public struct GalleryItem: Identifiable, Sendable {
 
 public enum Gallery {
     public static let items: [GalleryItem] = [
+        GalleryItem(id: "tahoe", title: "Tahoe Drive", summary: "Follow a 3D coupe along Lake Tahoe, tilt to look around or tap the moon for night driving.",
+                    section: .showcase, fileName: "TahoeDrive"),
         GalleryItem(id: "muir", title: "Muir Woods", summary: "Tap to switch between fog and sun. Drag or tilt to look around, and pinch to zoom.",
                     section: .showcase, fileName: "MuirWoods"),
         GalleryItem(id: "flight", title: "Flight Tracker", summary: "Tap Follow to orbit a 3D jet, then scrub the route from San Francisco to Geneva via Lisbon.",

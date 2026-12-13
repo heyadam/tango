@@ -302,7 +302,7 @@ Eight standalone vignettes (spec 8 and 6.4) in `Examples/` exercise scene inputs
 
 The bundled gallery includes the following scenes (spec 7.11 and 8).
 
-- **`flight`** puts a transparent Scene view over shader scenery. Inspect Airliner for groups and shared materials. See [the showcase notes](engine-and-patches.md#the-showcase-section) for how the cameras line up.
+- **`tahoe`** and **`flight`** put a transparent Scene view over shader scenery. Inspect Coupe and Airliner for groups and shared materials. See [the showcase notes](engine-and-patches.md#the-showcase-section) for how the cameras line up.
 - **`muir`** adapts Wildwood for a phone. A single easing patch changes the camera, mist, sun shafts, directional light and wind as the forecast changes.
 - **`product`** (Product in 3D, `ProductScene.tango`): a Poly Haven horse statue (`horse_statue_01`, a downloaded USDZ with its maps in `assets/`) on a stand under a studio HDRI. A 3.6-unit shadow map projects the statue onto the stand. A Pan's translation, held by a spring, circles the camera and lets it home; looped swatches pick the statue's finish (color, metalness, roughness); and a Lighting design tool tunes the key light and the room live.
 - **`forecast`** (Weather in 3D, `WeatherScene.tango`) layers a scene between a sky shader and glass forecast cards. Drag to orbit or tap a tab to switch cities. Weather Brain drives three cloud volumes, a glowing orb and emitters for rain, snow and drifting motes. In a storm, tap the sky to trigger lightning. The same flash drives the emissive core and a blue local light with haze. `WeatherSceneExampleTests` checks the interaction.
