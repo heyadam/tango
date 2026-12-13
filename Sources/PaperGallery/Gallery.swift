@@ -54,8 +54,8 @@ public enum Gallery {
     public static let items: [GalleryItem] = [
         GalleryItem(id: "tahoe", title: "Tahoe Drive", summary: "Drive from sunset to moonlight along Lake Tahoe. Tilt the phone to look around, tap Snow FX for flurries or compare recorded weather reports.",
                     section: .showcase, fileName: "TahoeDrive"),
-        GalleryItem(id: "snow", title: "Tahoe Snow", summary: "Tap between the gondola, lake and forest to compare 24-hour snowfall at three Tahoe resorts during an archived storm.",
-                    section: .showcase, fileName: "TahoeSnow"),
+        GalleryItem(id: "muir", title: "Muir Woods", summary: "Tap to switch between fog and sun. Drag or tilt to look around, and pinch to zoom.",
+                    section: .showcase, fileName: "MuirWoods"),
         GalleryItem(id: "flight", title: "Flight Tracker", summary: "Follow a jet through sunrise from San Francisco to Geneva via Lisbon. Drag to orbit or scrub the route.",
                     section: .showcase, fileName: "FlightTracker"),
         GalleryItem(id: "chat", title: "On-Device Chat", summary: "A chat answered by Apple's model on this device: answers stream in, the chat is kept, and the composer glows while it thinks.",

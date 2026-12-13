@@ -302,6 +302,7 @@ Eight standalone vignettes (spec 8 and 6.4) in `Examples/` exercise scene inputs
 
 The bundled gallery includes the following scenes.
 
+- **`muir`** adapts Wildwood for a phone. A single easing patch changes the camera, mist, sun shafts, directional light and wind as the forecast changes.
 - **`product`** (Product in 3D, `ProductScene.tango`): a Poly Haven horse statue (`horse_statue_01`, a downloaded USDZ with its maps in `assets/`) on a stand under a studio HDRI. A Pan's translation, held by a spring, circles the camera and lets it home; looped swatches pick the statue's finish (color, metalness, roughness); and a Lighting design tool tunes the key light and the room live.
 - **`forecast`** (Weather in 3D, `WeatherScene.tango`), the gallery's 3D showpiece and the example for all the effects above: a weather app whose weather is three-dimensional, over a sky drawn by a shader view (gradient, sun glow and rays, drifting haze, the distant weather, the flash of lightning), under a glass five-day forecast whose tint follows the weather.
   - The sun glows (`emission`) and blooms (`bloom`) behind a soft halo.
