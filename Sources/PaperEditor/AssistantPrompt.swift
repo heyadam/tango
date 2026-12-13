@@ -725,6 +725,11 @@ public enum AssistantPrompt {
         - Clear things: `opacity` below 1 lets what is behind show; `transmission` 1 with a \
         low `roughness` is glass or water, which (with rays) bends and tints what is behind \
         it by `ior` and still mirrors its surroundings. Clear things cast lighter shadows.
+        - For moving water add an `ocean`. Try `scaleX` and `scaleZ` 20, `wavelength` 3, \
+        `waveHeight` 0.5, `choppiness` 1, `foam` 1, `spray` 1. Wind travels toward +Z at \
+        `windDirection` 0 and +X at 90. Cable Time to `time` in seconds. The water reflects \
+        the environment. Match the wave settings, `seed`, `scaleY` and clock on an `oceanSample` \
+        patch to float a camera or object at local X and Z. Its outputs include horizontal drift.
         - Vapor rather than a surface (clouds, smoke, foam): `softness` 0 to 1. Light wraps \
         round a soft thing, glows through its rim when it comes from behind, and its edge \
         thins out unevenly. Build a cloud from a few soft spheres (squashed with `scaleY`).

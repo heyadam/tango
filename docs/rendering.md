@@ -95,7 +95,7 @@ The spec's table of later work ("3D: a scene layer, USDZ model support, and imag
 
 - **A scene view is a View with a setting**, like a shader view: `Layer.scene` (`SceneUse`, `Scene.swift`) makes `Layer.type` `.scene`. So it holds views, can be a stack, is stepped into, and Change To keeps its children and cables. The scene is drawn over the view's fill and **under the views inside it**, where an extension's drawing goes.
 - **A scene is a list of objects and its own inputs**, all stored sparsely by input id (`SceneObject.inputs`, `SceneUse.inputs`: the one list says what is stored, what the Inspector shows and which ports there are).
-- **An object** is a shape made in code (`SceneObject.Shape`: box, roundedBox, sphere, cylinder, cone, capsule, torus, plane; `SceneMesh.shape`, pure Swift, one unit across), a `model` named by an asset, a cloud or an emitter (below). Its inputs include:
+- **An object** is a shape made in code (`SceneObject.Shape`: box, roundedBox, sphere, cylinder, cone, capsule, torus, plane; `SceneMesh.shape`, pure Swift, one unit across), a `model` named by an asset, a cloud, an ocean or an emitter (below). Its inputs include:
   - x, y, z, and rotationX/Y/Z in degrees;
   - a `scale`, with `scaleX`/`scaleY`/`scaleZ` that follow it until stored (`SceneObject.follows`; `SceneMath.size(of:)`). Normals go through the inverse transpose, so a squashed shape is lit as its shape is;
   - `color`, `metalness`, `roughness` and `visible`;
@@ -129,6 +129,7 @@ The spec's table of later work ("3D: a scene layer, USDZ model support, and imag
 - **They are `.metal` files, compiled when Tango is built** (`Sources/PaperRender/Shaders/`):
   - `Scene.metal`: the scene pass (vertices, emitters, shading, clouds and `cloud_noise`).
   - `SceneTraced.metal`: `#define TANGO_TRACED 1` and `#include "Scene.metal"`, which adds only `scene_fragment_traced`. The other entry points are behind `#if !TANGO_TRACED`, so each is in the library once.
+  - `Ocean.metal` draws the displaced grid and spray. It shares the scene uniforms, surroundings and fog in `SceneLighting.h` with the main scene shaders.
   - `ScenePost.metal`: depth of field, bloom and toning.
 - `swift build`/`swift test` and Xcode (both apps, through the package) compile a target's `.metal` files into its `default.metallib` in `Bundle.module` (`TangoKit_PaperRender.bundle`), which `SceneRendering.library` loads. Nothing is compiled from source at run time.
 - So a mistake in a shader **fails the build**, with the compiler's message and line, instead of an `assertionFailure` the first time a scene is drawn. And the first scene no longer waits for the source to compile: that took about half a second on an M4 Max when Metal's own cache was cold, 10 ms warm; now setting up takes about 2 ms in all (`ScenePerformanceTests.settingUpScenesIsQuick`, `SCENE_PERF=1`).
@@ -139,7 +140,7 @@ The spec's table of later work ("3D: a scene layer, USDZ model support, and imag
 
 ### Surroundings and HDRIs
 
-- **Surroundings are a preset function or an HDRI** (`Surroundings.named`, `scene_surroundings` in `Shaders/Scene.metal`).
+- **Surroundings are a preset function or an HDRI** (`Surroundings.named`, `scene_surroundings` in `Shaders/SceneLighting.h`).
   - **A preset** is a sky from horizon to zenith, a ground and up to three lamps, each blurred by the roughness of what gathers or mirrors it: nothing shipped or loaded, a mirror as sharp as the view is large.
   - **An HDRI** is an `environment` that is not a preset (`SceneUse.environmentFile`): a Poly Haven one (`polyhaven:<id>@<res>`) or a `.hdr` asset, found through `LayerRenderer.environmentURL`. That is the spec's image-based lighting.
 - **Reading the file.** `SceneEnvironments` caps HDRI files at 128 MiB. `RadianceHDR` (`SceneEnvironment.swift`, ours rather than ImageIO's so the phone reads the same) decodes RGBE, flat (with Radiance's old run-length), or run-length, refusing other formats and anything past 8192 wide.
@@ -198,6 +199,14 @@ The spec's table of later work ("3D: a scene layer, USDZ model support, and imag
 - Inputs only a cloud has: `SceneObject.cloudInputs` (`density`, `coverage`, `fluffiness`, `drift`) and `seed`.
 - Tests: `SceneViewTests` (fills its middle and not its box, the same every time and without rays, drift changes it, a ball inside its box in front of the vapor), `SceneTests`.
 
+### Ocean
+
+Choose **Add to Scene → Ocean**. Cable Time to the object's Time input in seconds. Hold or scrub it for stills and replays. For a rough sea try Scale X and Z 70, Wavelength 10, Wave Height 2, Choppiness 1.1, Foam 0.9 and Spray 1.5. Use a low sun behind the crest to bring out its color. Place the action near the object's center where the grid is densest.
+
+- One unit represents one meter. Scale X and Z set the finite surface extent. Scale Y multiplies Wave Height, limited to 24% of Wavelength to bound folding. Wind Direction goes from +Z at 0° toward +X at 90°. Seed changes phase. Choppiness (0–1.5) compresses crests. Foam and Spray (each 0–2) control the whitecaps and airborne droplets independently.
+- `OceanWaves` computes the phases of 15 directional Gerstner waves with deep-water dispersion. The [Ocean Sample patch](engine-and-patches.md#ocean-sample) evaluates a point on the same surface for the graph. `SceneOcean` sends the spectrum to Metal. `ocean_swell` differentiates the orbits for normals and local compression. Crests leave a short foam trail. Droplets follow ballistic paths from earlier positions of the crest. A shared mipmapped tile supplies small ripples and foam detail.
+- The surface writes depth for other geometry, clouds and focus. Color tints the water and Roughness softens highlights. Reflections use the environment. Backlighting approximates light passing through the crest. Water is opaque to the depth pass and absent from the ray structure. It has no underwater refraction, shore breaking, collisions or wakes from objects. Ocean Sample tracks a moving point on a surface, without solving buoyancy or forces.
+
 ### Emitters
 
 - **`SceneObject.Shape.particles`** ("Particles"): many copies of the shape named by `particle` (`Shape.particleShapes`) or of the object's `model`, in one instanced draw (`particle_vertex`, `SceneRendering.particles`/`particlesBlended`).
@@ -253,11 +262,12 @@ The spec's table of later work ("3D: a scene layer, USDZ model support, and imag
 
 ### The examples
 
-Two standalone vignettes (spec 8 and 6.4) in `Examples/` exercise scene inputs without network access. Open either in Tango. Both use Interactive ray quality for playback. Switch to Full under Camera and Lighting for softer shadows. Tap anywhere to move to the second shot and tap again to return.
+Three standalone vignettes (spec 8 and 6.4) in `Examples/` exercise scene inputs without network access. Open any of them in Tango. Tap anywhere to change the shot and tap again to return. Afterlight and Meridian use Interactive ray quality for playback. Switch to Full under Camera and Lighting for softer shadows.
 
 - [Afterlight](../Examples/Afterlight.tango) uses an animated water normal map, packed ARM, atmospheric perspective, glowing strips and 1,400 drifting sparks. The same easing curve moves the camera and offsets the ripples.
 - [Meridian](../Examples/Meridian.tango) moves from a turned brass compass to a macro shot. The enamel dial and its luminous markings use separate maps. The faceted OBJ needle turns as the focus shifts. The fluted edge stresses repeated geometry.
-- `SCENE_PERF=1 swift test --filter SceneVignetteTests` measures both moving shots at 1440×960 with rays off, Interactive and Full. The ordinary tests exercise the tap, movement and return.
+- [Breakwater](../Examples/Breakwater.tango) cables a slowed clock and changing wave height into Ocean and Ocean Sample. The camera rides the swell. Tap to ease from rough water to calm over 2.6 seconds.
+- `SCENE_PERF=1 swift test --filter SceneVignetteTests` measures Afterlight and Meridian at 1440×960 with rays off, Interactive and Full, and Breakwater at 1280×1280 with rays off. The ordinary tests exercise the tap, movement and return.
 
 The bundled gallery includes the following scenes.
 

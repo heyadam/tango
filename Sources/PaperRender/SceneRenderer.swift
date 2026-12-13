@@ -41,6 +41,10 @@ final class SceneRendering {
     let particlesBlended: MTLRenderPipelineState
     /// Clouds: rays marched through their boxes, blended over what is behind.
     let clouds: MTLRenderPipelineState
+    let ocean: MTLRenderPipelineState
+    let spray: MTLRenderPipelineState
+    /// Only allocate and bake the ripple and foam tile for scenes with water.
+    private(set) lazy var oceanDetail = try? SceneOcean.makeDetail(library: library, compiler: compiler)
     /// The noise clouds are worn by: 64 by 64 by 64, made once on the GPU, wrapping round.
     let cloudNoise: MTLTexture
     static let cloudNoiseSize = 64
@@ -138,6 +142,8 @@ final class SceneRendering {
             blended = try make(traced: false, blending: true)
             particles = try make(traced: false, vertex: "particle_vertex")
             particlesBlended = try make(traced: false, blending: true, vertex: "particle_vertex")
+            ocean = try make(traced: false, vertex: "ocean_vertex", fragment: "ocean_fragment")
+            spray = try make(traced: false, blending: true, vertex: "spray_vertex", fragment: "spray_fragment")
             clouds = try make(traced: false, blending: true, fragment: "cloud_fragment")
             guard let noise = try SceneRendering.makeCloudNoise(library: library, compiler: compiler) else { return nil }
             cloudNoise = noise
@@ -454,6 +460,7 @@ final class SceneRendering {
     static let functions = [
         "scene_vertex", "particle_vertex", "scene_fragment", "scene_fragment_traced", "cloud_fragment", "cloud_noise",
         "scene_backdrop_vertex", "scene_backdrop", "environment_prefilter",
+        "ocean_detail", "ocean_vertex", "ocean_fragment", "spray_vertex", "spray_fragment",
         "post_vertex", "post_focus", "post_bright", "post_blur", "post_tone",
     ]
 
@@ -669,8 +676,13 @@ final class SceneSurface {
         var emitters: [(part: ScenePart, uniforms: SceneRendering.ObjectUniforms, particles: SceneRendering.ParticleUniforms, count: Int)] = []
         // Clouds: their boxes, marched through, not seen by rays.
         var clouds: [(part: ScenePart, uniforms: SceneRendering.ObjectUniforms)] = []
+        var oceans: [SceneOcean] = []
         var glows: [(place: SIMD3<Float>, size: Float, light: SIMD3<Float>)] = []
         for object in scene.objects where object.value("visible").boolValue {
+            if object.shape == .ocean {
+                if let water = SceneOcean(object, pixelsHigh: pixels.height), rendering.oceanDetail != nil { oceans.append(water) }
+                continue
+            }
             let placement = SceneMath.placement(of: object)
             let strength = SceneRendering.clamp(object.number("emission"), 0, 1000)
             let drawnBefore = draws.count
@@ -823,6 +835,9 @@ final class SceneSurface {
             encoder.setDepthStencilState(rendering.depth)
             encoder.setRenderPipelineState(rays?.pipeline ?? rendering.pipeline)
         }
+        // Water writes real depth but has no static triangles in the ray structure.
+        for water in oceans { water.draw(on: encoder, rendering: rendering, spray: false) }
+
         // The nearest first: what is hidden behind it then fails the depth test before it is
         // shaded, and with rays shading is most of the cost.
         let eye = SIMD3(uniforms.camera.x, uniforms.camera.y, uniforms.camera.z)
@@ -839,9 +854,15 @@ final class SceneSurface {
         func far(_ item: Item) -> Float { distance((item.part, item.uniforms)) }
         let solid = items.filter(\.uniforms.isSolid).sorted { far($0) < far($1) }
         let clear = items.filter { !$0.uniforms.isSolid }.sorted { far($0) > far($1) }
+        func drawSpray() {
+            guard !oceans.isEmpty else { return }
+            encoder.setDepthStencilState(rendering.depthKept)
+            for water in oceans { water.draw(on: encoder, rendering: rendering, spray: true) }
+        }
         for (index, item) in (solid + clear).enumerated() {
             let over = index >= solid.count
             if index == solid.count {
+                drawSpray()
                 if split {
                     encoder.endEncoding()
                     let second = MTLRenderPassDescriptor()
@@ -889,6 +910,7 @@ final class SceneSurface {
                 indexBuffer: item.part.geometry.indices, indexBufferOffset: 0, instanceCount: item.count
             )
         }
+        if clear.isEmpty { drawSpray() }
         encoder.endEncoding()
 
         // The glow: the brightest light at a quarter of the size, blurred, then at an eighth,

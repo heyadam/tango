@@ -33,6 +33,8 @@ public struct SceneObject: Codable, Hashable, Sendable, Identifiable {
         /// A cloud of vapor filling its box: a cumulus shape worn away by noise, drawn by
         /// marching rays through it, lit through its depth.
         case cloud
+        /// A displaced water surface, with whitecaps and spray driven by its Time input.
+        case ocean
 
         public var displayName: String {
             switch self {
@@ -47,13 +49,14 @@ public struct SceneObject: Codable, Hashable, Sendable, Identifiable {
             case .model: "Model"
             case .particles: "Particles"
             case .cloud: "Cloud"
+            case .ocean: "Ocean"
             }
         }
 
         /// The shapes made in code, which need no file.
         public static let builtIn: [Shape] = allCases.filter { $0 != .model }
         /// What a particle can be: a shape made in code.
-        public static let particleShapes: [Shape] = builtIn.filter { $0 != .particles && $0 != .cloud }
+        public static let particleShapes: [Shape] = builtIn.filter { $0 != .particles && $0 != .cloud && $0 != .ocean }
 
         public init?(named name: String) {
             let wanted = name.lowercased().filter { $0.isLetter }
@@ -117,7 +120,7 @@ public struct SceneObject: Codable, Hashable, Sendable, Identifiable {
         SceneInput("emission", "Emission", .number(0)),
         SceneInput("emissionColor", "Emission Color", .color(ColorValue(white: 0.8))),
         SceneInput("lightSpill", "Light Spill", .number(1)),
-    ] + textureInputs + modelInputs + particleInputs + cloudInputs
+    ] + textureInputs + modelInputs + particleInputs + cloudInputs + oceanInputs
 
     public static let textureInputs: [SceneInput] = [
         // A material's maps: a Poly Haven texture (`polyhaven:<id>@1k`) or the name of a
@@ -177,19 +180,35 @@ public struct SceneObject: Codable, Hashable, Sendable, Identifiable {
         SceneInput("drift", "Drift", .number(0)),
     ]
 
+    /// The horizontal extent comes from Scale X/Z. Wave lengths and heights are in
+    /// scene units. Time and Seed are shared with emitters.
+    public static let oceanInputs: [SceneInput] = [
+        SceneInput("waveHeight", "Wave Height", .number(0.08)),
+        SceneInput("wavelength", "Wavelength", .number(0.55)),
+        SceneInput("windDirection", "Wind Direction", .number(20)),
+        SceneInput("choppiness", "Choppiness", .number(0.85)),
+        SceneInput("foam", "Foam", .number(0.75)),
+        SceneInput("spray", "Spray", .number(0.5)),
+    ]
+
     /// The most copies an emitter draws.
     public static let mostParticles = 20_000
 
     /// The inputs that mean something for an object of this shape: an emitter's own only
     /// for an emitter.
     public static func inputs(for shape: Shape) -> [SceneInput] {
+        if shape == .ocean {
+            let shared: Set<String> = ["x", "y", "z", "rotationX", "rotationY", "rotationZ", "scale", "scaleX", "scaleY", "scaleZ",
+                                       "color", "roughness", "visible", "time", "seed"]
+            return inputs.filter { shared.contains($0.id) } + oceanInputs
+        }
         let own: [SceneInput] = switch shape {
         case .model: modelInputs
         case .particles: particleInputs + modelInputs
         case .cloud: cloudInputs + particleInputs.filter { $0.id == "seed" }
         default: []
         }
-        var others = Set((modelInputs + particleInputs + cloudInputs).map(\.id)).subtracting(own.map(\.id))
+        var others = Set((modelInputs + particleInputs + cloudInputs + oceanInputs).map(\.id)).subtracting(own.map(\.id))
         // Vapor has no surface to cover.
         if shape == .cloud { others.formUnion(textureInputs.map(\.id)) }
         if shape == .cloud || shape == .particles { others.insert("lightSpill") }
@@ -210,6 +229,7 @@ public struct SceneObject: Codable, Hashable, Sendable, Identifiable {
     public func value(_ input: String) -> Value {
         if let stored = values[input] { return stored }
         if let leader = SceneObject.follows[input] { return value(leader) }
+        if shape == .ocean && input == "color" { return .color(ColorValue(red: 0.09, green: 0.37, blue: 0.45)) }
         return SceneObject.input(input)?.defaultValue ?? .number(0)
     }
 

@@ -106,6 +106,10 @@ Three things it found, which took the sum over the gallery from 19.1 ms to 2.7 o
 
 What is left is layout asking a view's wanted size again for each stack it is in, and building the resolved tree anew each frame.
 
+### Ocean Sample
+
+The Math patch `oceanSample` follows a point on an [Ocean](rendering.md#ocean) in its local coordinates. Connect the same time, wave height, wavelength, wind direction, choppiness, seed and vertical scale to both. The input X and Z are the point at rest. All three output coordinates move. Add the Ocean’s position for a translated surface and apply its rotation first if tilted. The patch evaluates `OceanWaves` directly without a GPU or a previous frame. A constant time holds still.
+
 ## Network Request
 
 Spec 7.6.

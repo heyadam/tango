@@ -67,7 +67,11 @@ struct SceneSections: View {
                         store: store, layer: layer, key: SceneUse.Key(object: object.id, input: input.id), input: input, name: input.name
                     )
                 }
-                if object.shape != .cloud {
+                if object.shape == .ocean {
+                    Text("Cable Time to move the waves. Scale X and Z set the water’s extent. Wind Direction is in degrees toward +Z, turning toward +X.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                } else if object.shape != .cloud {
                     Text("Normal maps use OpenGL green-up. ARM stores occlusion, roughness and metalness in RGB. Reset a value to let the map control it.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
@@ -76,7 +80,7 @@ struct SceneSections: View {
                     store.removeSceneObject(object.id, from: layer.id)
                 }
             } header: {
-                Label(object.name, systemImage: object.shape == .model ? "shippingbox" : object.shape == .particles ? "sparkles" : object.shape == .cloud ? "cloud" : "cube")
+                Label(object.name, systemImage: object.shape == .model ? "shippingbox" : object.shape == .particles ? "sparkles" : object.shape == .cloud ? "cloud" : object.shape == .ocean ? "water.waves" : "cube")
             } footer: {
                 if object.shape == .model || (object.shape == .particles && object.modelName != nil),
                    let problem = SceneSections.problem(with: object, in: layer.id, store: store) {

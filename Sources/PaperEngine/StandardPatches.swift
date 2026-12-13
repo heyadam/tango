@@ -634,6 +634,22 @@ enum StandardPatches {
             ctx.outputs[0] = .number(point.x)
             ctx.outputs[1] = .number(point.y)
         },
+        PatchDefinition(
+            kind: "oceanSample", name: "Ocean Sample", category: .math,
+            summary: "Follows one point on an Ocean in local scene units. Share its Time and wave settings to float an object or camera.",
+            inputs: ["x", "z", "time", "waveHeight", "wavelength", "windDirection", "choppiness", "seed", "scaleY"].map {
+                let input = SceneObject.input($0)!
+                return PortSpec(input.id, input.name, .number, input.defaultValue)
+            },
+            outputs: [PortSpec("x", "X", .number), PortSpec("y", "Y", .number), PortSpec("z", "Z", .number)]
+        ) { ctx in
+            let ocean = OceanWaves(
+                time: ctx.number(2), height: ctx.number(3), scaleY: Float(ctx.number(8).clampedFinite(0...1e4)),
+                wavelength: ctx.number(4), direction: ctx.number(5), choppiness: ctx.number(6), seed: ctx.number(7)
+            )
+            let p = ocean.position(x: ctx.number(0), z: ctx.number(1))
+            for i in 0..<3 { ctx.outputs[i] = .number(Double(p[i])) }
+        },
     ]
 
     static func binary(

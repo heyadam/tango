@@ -57,6 +57,57 @@ import simd
         color.count == 3 && color.indices.allSatisfy { $0 == channel || color[channel] > color[$0] + 60 }
     }
 
+    @Test func oceanReplaysAtTheSameTimeAndRestsAtZeroHeight() throws {
+        let ports = Set(SceneObject.inputs(for: .ocean).map(\.id))
+        #expect(ports.isSuperset(of: ["foam", "spray", "time", "waveHeight", "seed"]))
+        #expect(!ports.contains("normalMap"))
+        #expect(!SceneObject.inputs(for: .plane).contains { $0.id == "windDirection" })
+        #expect(!SceneObject.Shape.particleShapes.contains(.ocean))
+        func picture(_ time: Double, height: Double = 0.4, foam: Double = 1, spray: Double = 2) throws -> NSBitmapImageRep {
+            let water = SceneObject(name: "Surface", shape: .ocean, values: [
+                "scaleX": .number(8), "scaleZ": .number(8), "time": .number(time),
+                "wavelength": .number(2), "waveHeight": .number(height), "choppiness": .number(1.1),
+                "foam": .number(foam), "spray": .number(spray),
+            ])
+            let document = Self.document([water], values: ["cameraPitch": .number(22)])
+            let runtime = Runtime(document: document)
+            runtime.tick(dt: 0)
+            #expect(!runtime.needsAnotherFrame)
+            return try #require(ViewerSnapshot.bitmap(of: document))
+        }
+        // Allow a handful of sample differences at edges across GPU runs.
+        func changes(_ a: NSBitmapImageRep, _ b: NSBitmapImageRep) throws -> Int {
+            let left = try #require(a.bitmapData)
+            let right = try #require(b.bitmapData)
+            try #require(a.pixelsWide == b.pixelsWide && a.pixelsHigh == b.pixelsHigh && a.bitsPerPixel == b.bitsPerPixel)
+            var changed = 0
+            for y in 0..<a.pixelsHigh {
+                for x in 0..<(a.pixelsWide * a.bitsPerPixel / 8) {
+                    if abs(Int(left[y * a.bytesPerRow + x]) - Int(right[y * b.bytesPerRow + x])) > 6 { changed += 1 }
+                }
+            }
+            return changed
+        }
+        let first = try picture(0)
+        #expect(try changes(first, picture(0.43)) > 1000)
+        #expect(try changes(first, picture(0)) < 32)
+        #expect(try changes(first, picture(0, foam: 0)) > 100)
+        #expect(try changes(first, picture(0, spray: 0)) > 32)
+        #expect(try changes(picture(0, height: 0), picture(1, height: 0)) < 32)
+    }
+
+    @Test func waterHidesSubmergedGeometry() throws {
+        let water = SceneObject(name: "Water", shape: .ocean, values: [
+            "scaleX": .number(8), "scaleZ": .number(8), "waveHeight": .number(0),
+        ])
+        for y: Float in [-0.3, 0.3] {
+            let ball = Self.ball("Buoy", Self.red, at: SIMD3(0, Double(y), 0), scale: 0.35)
+            let document = Self.document([ball, water], values: ["cameraPitch": .number(30)])
+            let pixel = try Self.color(ViewerSnapshot.bitmap(of: document), at: SIMD3(0, y, 0), in: document)
+            #expect(Self.isMostly(0, pixel) == (y > 0))
+        }
+    }
+
     @Test func aSceneIsDrawnOverTheViewsFillAndClearRoundItsObjects() throws {
         try #require(ShaderCompiler.shared != nil)
         let document = Self.document([Self.ball("ball", Self.red)])

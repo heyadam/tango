@@ -609,6 +609,18 @@ public struct PatchGuide: Sendable {
                 outputs: ["point": "The point (X, Y)."],
                 tags: ["point", "vector", "position", "coordinate", "cgpoint", "combine", "pack", "xy"]
             ),
+            "oceanSample": PatchGuide(
+                "Follows a point as a wave lifts it and carries it forward, then draws it back. Share the Ocean’s Time and wave settings.",
+                tip: "Connect X, Y and Z to a buoy. Add the water’s position for a translated Ocean.",
+                inputs: [
+                    "x": "Local X at rest.", "z": "Local Z at rest.", "time": "Time in seconds.",
+                    "waveHeight": "Wave height before scaling.", "wavelength": "Length of the main swell.",
+                    "windDirection": "Degrees from +Z toward +X.", "choppiness": "How far the crest pushes forward.",
+                    "seed": "Which pattern of waves.", "scaleY": "The Ocean’s vertical scale."
+                ],
+                outputs: ["x": "Moving local X.", "y": "Height above still water.", "z": "Moving local Z."],
+                tags: ["water", "waves", "float", "buoy", "sea"]
+            ),
             "splitPoint": PatchGuide(
                 "Takes a point apart into its X and Y, such as the Drag of an Interaction, so each can drive something different.",
                 inputs: ["point": "The point to take apart."],

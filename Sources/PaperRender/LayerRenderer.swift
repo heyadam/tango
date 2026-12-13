@@ -360,7 +360,7 @@ public final class LayerRenderer {
         // Each object's maps: its own texture's, or a Poly Haven model's bumps and finish
         // (its color is in its file).
         var materials: [String: (maps: PolyHaven.TextureSet<URL>, emission: URL?)] = [:]
-        for object in scene.objects where object.shape != .cloud {
+        for object in scene.objects where object.shape != .cloud && object.shape != .ocean {
             var files: PolyHaven.TextureSet<URL>?
             if let name = object.textureName {
                 files = textureFiles?(name)

@@ -53,16 +53,60 @@ import Testing
         #expect(try scene().number("cameraDistance") == start.number("cameraDistance"))
     }
 
-    @Test(.enabled(if: ScenePerformanceTests.measures), arguments: ["Afterlight", "Meridian"])
+    @Test func breakwaterFollowsTheWavesAsTheWeatherChanges() throws {
+        let package = try load("Breakwater")
+        let runtime = Runtime(document: package.document)
+        let view = try #require(package.document.screen.children.first)
+        func checkCamera() throws -> SceneObject {
+            let scene = try #require(runtime.resolved.find(view.id)?.scene)
+            let sea = try #require(scene.object("Swell"))
+            #expect(sea.shape == .ocean)
+            let waves = OceanWaves(
+                time: sea.number("time"), height: sea.number("waveHeight"), wavelength: sea.number("wavelength"),
+                direction: sea.number("windDirection"), choppiness: sea.number("choppiness"), seed: sea.number("seed")
+            )
+            let point = waves.position(x: 2.03, z: 5.35)
+            let target = SceneMath.cameraTarget(of: scene)
+            #expect(abs(target.x - point.x) < 0.001)
+            #expect(abs(target.y - point.y - 0.17) < 0.001)
+            #expect(abs(target.z - point.z + 5.35) < 0.001)
+            return sea
+        }
+        func tap() throws {
+            runtime.send(.touchDown(Point2(x: 320, y: 320)))
+            runtime.tick(dt: 1 / 60)
+            runtime.send(.touchUp(Point2(x: 320, y: 320)))
+            for _ in 0..<30 {
+                runtime.tick(dt: 0.1)
+                _ = try checkCamera()
+            }
+        }
+        runtime.tick(dt: 0)
+        let start = try checkCamera()
+        try tap()
+        let calm = try checkCamera()
+        #expect(calm.number("time") > 0.85)
+        #expect(abs(calm.number("waveHeight") - 0.6) < 0.001)
+        #expect(calm.number("spray") == 0)
+        try tap()
+        let storm = try checkCamera()
+        #expect(storm.number("waveHeight") == start.number("waveHeight"))
+        #expect(storm.number("spray") == start.number("spray"))
+        #expect(storm.number("time") > calm.number("time"))
+    }
+
+    @Test(.enabled(if: ScenePerformanceTests.measures), arguments: ["Afterlight", "Meridian", "Breakwater"])
     func movingShot(_ name: String) throws {
         let package = try load(name)
-        for quality in ["Off", "Interactive", "Full"] {
+        let ocean = name == "Breakwater"
+        let size = ocean ? CGSize(width: 640, height: 640) : CGSize(width: 720, height: 480)
+        for quality in ocean ? ["Off"] : ["Off", "Interactive", "Full"] {
             var document = package.document
             document.screen.children[0].scene?.values["rayTracing"] = .bool(quality != "Off")
             document.screen.children[0].scene?.values["rayQuality"] = .text(quality == "Interactive" ? quality : "Full")
             let renderer = LayerRenderer()
             renderer.contentsScale = 2
-            renderer.rootLayer.bounds = CGRect(x: 0, y: 0, width: 720, height: 480)
+            renderer.rootLayer.bounds = CGRect(origin: .zero, size: size)
             SceneAssetClient(assets: { package.assets }, fetches: false).attach(to: renderer)
             let runtime = Runtime(document: document)
             func frame() {
@@ -70,14 +114,16 @@ import Testing
                 renderer.render(runtime.resolved)
             }
             frame()
-            runtime.send(.touchDown(Point2(x: 360, y: 240)))
-            frame()
-            runtime.send(.touchUp(Point2(x: 360, y: 240)))
+            if !ocean {
+                runtime.send(.touchDown(Point2(x: 360, y: 240)))
+                frame()
+                runtime.send(.touchUp(Point2(x: 360, y: 240)))
+            }
             for _ in 0..<5 { frame() }
             let start = CACurrentMediaTime()
             for _ in 0..<60 { frame() }
             let ms = (CACurrentMediaTime() - start) * 1000 / 60
-            print("\(name) rays=\(LayerRenderer.tracesRays ? quality : "Off"), 1440×960, \(ms) ms/frame")
+            print("\(name) rays=\(LayerRenderer.tracesRays ? quality : "Off"), \(ocean ? "1280×1280" : "1440×960"), \(ms) ms/frame")
         }
     }
 }
