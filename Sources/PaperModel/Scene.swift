@@ -1,4 +1,9 @@
+#if os(WASI)
+import FoundationEssentials
+import WASILibc
+#else
 import Foundation
+#endif
 
 /// One input of a scene or of an object in it: a number, a color, a switch or a choice.
 /// The same list says what is stored, what the Inspector shows and which ports the view's

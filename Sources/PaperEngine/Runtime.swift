@@ -1,4 +1,9 @@
+#if os(WASI)
+import FoundationEssentials
+import WASILibc
+#else
 import Foundation
+#endif
 import PaperModel
 
 /// Something a person did, in screen coordinates.
@@ -2151,6 +2156,8 @@ public final class Runtime {
             let key = ResolvedLayer.Hit(layer: layer, instance: i)
             guard let reading = arena.reading(owner: index, hit: key) else { continue }
             rows[i] = nodes[index].ports.outputs.map(\.defaultValue)
+            // The web has no simd to cast the ray with: a pick there hits nothing.
+            #if canImport(simd)
             guard let (scene, hit) = resolved.scenePick(key, at: reading.position),
                   let object = scene.object(hit.id) else { continue }
             let target = targets.isEmpty ? "" : targets[i % targets.count].textValue
@@ -2161,6 +2168,7 @@ public final class Runtime {
             rows[i] = [.pulse(reading.tapped), .bool(reading.isActive), .text(object.name), .text(hit.id),
                        .number(Double(hit.position.x)), .number(Double(hit.position.y)),
                        .number(Double(hit.position.z)), .number(Double(hit.distance))]
+            #endif
         }
         outputs[index] = rows
     }

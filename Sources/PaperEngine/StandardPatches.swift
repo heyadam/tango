@@ -1,4 +1,9 @@
+#if os(WASI)
+import FoundationEssentials
+import WASILibc
+#else
 import Foundation
+#endif
 import PaperModel
 
 /// The patches that ship with the Foundational tier.
@@ -654,12 +659,19 @@ enum StandardPatches {
             },
             outputs: [PortSpec("x", "X", .number), PortSpec("y", "Y", .number), PortSpec("z", "Z", .number)]
         ) { ctx in
+            #if canImport(simd)
             let ocean = OceanWaves(
                 time: ctx.number(2), height: ctx.number(3), scaleY: Float(ctx.number(8).clampedFinite(0...1e4)),
                 wavelength: ctx.number(4), direction: ctx.number(5), choppiness: ctx.number(6), seed: ctx.number(7)
             )
             let p = ocean.position(x: ctx.number(0), z: ctx.number(1))
             for i in 0..<3 { ctx.outputs[i] = .number(Double(p[i])) }
+            #else
+            // The web (no simd): the point on still water.
+            ctx.outputs[0] = .number(ctx.number(0).clampedFinite)
+            ctx.outputs[1] = .number(0)
+            ctx.outputs[2] = .number(ctx.number(1).clampedFinite)
+            #endif
         },
     ]
 

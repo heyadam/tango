@@ -1,11 +1,100 @@
+#if canImport(CoreGraphics)
 import CoreGraphics
+#endif
+#if os(WASI)
+import FoundationEssentials
+import WASILibc
+#else
 import Foundation
+#endif
 
-/// Reads the path data of SVG (`d="M2 9.5a5.5 5.5 0 0 1 …"`) into a `CGPath`: every
-/// command, absolute and relative, with numbers written as tightly as SVG allows them
-/// (`9.591-3.676.56.56`, arc flags run together as `011`). What Lucide's icons and
-/// Material Symbols' glyphs are drawn with.
+/// Reads the path data of SVG (`d="M2 9.5a5.5 5.5 0 0 1 …"`): every command, absolute and
+/// relative, with numbers written as tightly as SVG allows them (`9.591-3.676.56.56`, arc
+/// flags run together as `011`). What Lucide's icons and Material Symbols' glyphs are drawn
+/// with. Reading numbers is portable; making a `CGPath` (`parse`) is where CoreGraphics is.
 public enum SVGPath {
+    /// The numbers of a `points` list (`"3 6 9 12 15 6"`, or with commas).
+    public static func numbers(_ text: Substring) -> [Double] {
+        var reader = Reader(Array(text.utf8))
+        var numbers: [Double] = []
+        while let number = reader.number() { numbers.append(number) }
+        return numbers
+    }
+
+    struct Reader {
+        let bytes: [UInt8]
+        var index = 0
+
+        init(_ bytes: [UInt8]) { self.bytes = bytes }
+
+        var peek: UInt8? { index < bytes.count ? bytes[index] : nil }
+
+        static func isCommand(_ byte: UInt8) -> Bool {
+            switch byte | 0x20 {
+            case UInt8(ascii: "m"), UInt8(ascii: "l"), UInt8(ascii: "h"), UInt8(ascii: "v"), UInt8(ascii: "c"),
+                 UInt8(ascii: "s"), UInt8(ascii: "q"), UInt8(ascii: "t"), UInt8(ascii: "a"), UInt8(ascii: "z"):
+                // `e` is part of a number, never a command; it is not among these.
+                return true
+            default: return false
+            }
+        }
+
+        mutating func skipSeparators() {
+            while let byte = peek, byte == 0x20 || byte == 0x2C || byte == 0x09 || byte == 0x0A || byte == 0x0D {
+                index += 1
+            }
+        }
+
+        /// An arc's flag: one character, 0 or 1, which may touch the next number.
+        mutating func flag() -> Bool? {
+            skipSeparators()
+            guard let byte = peek, byte == UInt8(ascii: "0") || byte == UInt8(ascii: "1") else { return nil }
+            index += 1
+            return byte == UInt8(ascii: "1")
+        }
+
+        mutating func number() -> Double? {
+            skipSeparators()
+            let begin = index
+            if let sign = peek, sign == UInt8(ascii: "-") || sign == UInt8(ascii: "+") { index += 1 }
+            var digits = false, dot = false
+            while let byte = peek {
+                if byte >= UInt8(ascii: "0"), byte <= UInt8(ascii: "9") {
+                    digits = true
+                } else if byte == UInt8(ascii: "."), !dot {
+                    dot = true
+                } else {
+                    break
+                }
+                index += 1
+            }
+            guard digits else {
+                index = begin
+                return nil
+            }
+            if let e = peek, e == UInt8(ascii: "e") || e == UInt8(ascii: "E") {
+                let mark = index
+                index += 1
+                if let sign = peek, sign == UInt8(ascii: "-") || sign == UInt8(ascii: "+") { index += 1 }
+                var exponent = false
+                while let byte = peek, byte >= UInt8(ascii: "0"), byte <= UInt8(ascii: "9") {
+                    exponent = true
+                    index += 1
+                }
+                if !exponent { index = mark }
+            }
+            // Only ASCII digits, signs, a dot and an exponent were taken: plain text either way.
+            guard let value = Double(String(decoding: bytes[begin..<index], as: UTF8.self)), value.isFinite else {
+                index = begin
+                return nil
+            }
+            return value
+        }
+    }
+}
+
+#if canImport(CoreGraphics)
+extension SVGPath {
     /// The path `d` describes, or nil when it is not path data. A path cut short by a
     /// mistake keeps what came before it, as a browser draws it.
     public static func parse(_ d: String) -> CGPath? {
@@ -177,82 +266,5 @@ public enum SVGPath {
         let transform = CGAffineTransform(translationX: cx, y: cy).rotated(by: phi).scaledBy(x: rx, y: ry)
         path.addArc(center: .zero, radius: 1, startAngle: theta, endAngle: theta + delta, clockwise: delta < 0, transform: transform)
     }
-
-    /// The numbers of a `points` list (`"3 6 9 12 15 6"`, or with commas).
-    public static func numbers(_ text: Substring) -> [Double] {
-        var reader = Reader(Array(text.utf8))
-        var numbers: [Double] = []
-        while let number = reader.number() { numbers.append(number) }
-        return numbers
-    }
-
-    struct Reader {
-        let bytes: [UInt8]
-        var index = 0
-
-        init(_ bytes: [UInt8]) { self.bytes = bytes }
-
-        var peek: UInt8? { index < bytes.count ? bytes[index] : nil }
-
-        static func isCommand(_ byte: UInt8) -> Bool {
-            switch byte | 0x20 {
-            case UInt8(ascii: "m"), UInt8(ascii: "l"), UInt8(ascii: "h"), UInt8(ascii: "v"), UInt8(ascii: "c"),
-                 UInt8(ascii: "s"), UInt8(ascii: "q"), UInt8(ascii: "t"), UInt8(ascii: "a"), UInt8(ascii: "z"):
-                // `e` is part of a number, never a command; it is not among these.
-                return true
-            default: return false
-            }
-        }
-
-        mutating func skipSeparators() {
-            while let byte = peek, byte == 0x20 || byte == 0x2C || byte == 0x09 || byte == 0x0A || byte == 0x0D {
-                index += 1
-            }
-        }
-
-        /// An arc's flag: one character, 0 or 1, which may touch the next number.
-        mutating func flag() -> Bool? {
-            skipSeparators()
-            guard let byte = peek, byte == UInt8(ascii: "0") || byte == UInt8(ascii: "1") else { return nil }
-            index += 1
-            return byte == UInt8(ascii: "1")
-        }
-
-        mutating func number() -> Double? {
-            skipSeparators()
-            let begin = index
-            if let sign = peek, sign == UInt8(ascii: "-") || sign == UInt8(ascii: "+") { index += 1 }
-            var digits = false, dot = false
-            while let byte = peek {
-                if byte >= UInt8(ascii: "0"), byte <= UInt8(ascii: "9") {
-                    digits = true
-                } else if byte == UInt8(ascii: "."), !dot {
-                    dot = true
-                } else {
-                    break
-                }
-                index += 1
-            }
-            guard digits else {
-                index = begin
-                return nil
-            }
-            if let e = peek, e == UInt8(ascii: "e") || e == UInt8(ascii: "E") {
-                let mark = index
-                index += 1
-                if let sign = peek, sign == UInt8(ascii: "-") || sign == UInt8(ascii: "+") { index += 1 }
-                var exponent = false
-                while let byte = peek, byte >= UInt8(ascii: "0"), byte <= UInt8(ascii: "9") {
-                    exponent = true
-                    index += 1
-                }
-                if !exponent { index = mark }
-            }
-            guard let text = String(bytes: bytes[begin..<index], encoding: .ascii), let value = Double(text), value.isFinite else {
-                index = begin
-                return nil
-            }
-            return value
-        }
-    }
 }
+#endif

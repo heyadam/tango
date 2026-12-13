@@ -295,6 +295,14 @@ public enum PreviewCatalog {
             defaultHeight: 900
         ),
         PreviewScene(
+            id: "share",
+            group: "ide",
+            title: "File > Share as HTML… sheet",
+            launch: DevLaunch(surface: .share, doc: "player"),
+            defaultWidth: 860,
+            defaultHeight: 620
+        ),
+        PreviewScene(
             id: "settings-ai",
             group: "settings",
             title: "Settings — AI",
@@ -332,6 +340,7 @@ public enum PreviewCatalog {
         "AgentSettingsView.swift": ["settings-ai"],
         "AccountCheck.swift": ["welcome", "settings-ai"],
         "ModelPickerView.swift": ["agent-empty", "welcome"],
+        "ShareSheetView.swift": ["share"],
     ]
 
     /// Resolves changed file paths to deduplicated scene IDs in catalog order.
@@ -538,6 +547,20 @@ public enum PreviewRenderer {
             let service = AgentService(firstPort: DevLaunch.previewAgentPort, retries: 0)
             rootView = AnyView(
                 AgentSettingsView(service: service, initialPane: .agents)
+                    .background(.windowBackground)
+                    .preferredColorScheme(resolvedAppearance.colorScheme)
+            )
+        case .share:
+            // The page made before the picture is taken, so it shows the sheet ready. The web
+            // view draws out of process, so the picture has the page only if it drew in time.
+            // The note set before `generate` is in the page it makes (typing before the bundle
+            // exists writes nothing).
+            let prepared = try await launch.prepareEditor(extensions: extensions)
+            let model = ShareModel(store: prepared.store, name: Gallery.item(launch.doc)?.title ?? launch.doc)
+            model.note = "Tap the cover to pause. The glow follows the music's spring, so it eases out instead of stopping."
+            await model.generate()
+            rootView = AnyView(
+                ShareSheetView(model: model)
                     .background(.windowBackground)
                     .preferredColorScheme(resolvedAppearance.colorScheme)
             )
@@ -752,27 +775,27 @@ public enum PreviewRenderer {
                 let meta = "\(entry.appearance) · \(entry.width)×\(entry.height) @\(entry.scale)x · \(entry.durationMs) ms"
                 figures += """
                 <figure class="shot">
-                  <figcaption><span>\(escapeHTML(meta))</span></figcaption>
-                  <img src="\(escapeHTML(entry.path))?t=\(cacheBust)" alt="\(escapeHTML(entry.scene)) (\(escapeHTML(entry.appearance)))" loading="lazy" onclick="openLightbox(this.src, this.alt)">
+                  <figcaption><span>\(HTMLText.escaped(meta))</span></figcaption>
+                  <img src="\(HTMLText.escaped(entry.path))?t=\(cacheBust)" alt="\(HTMLText.escaped(entry.scene)) (\(HTMLText.escaped(entry.appearance)))" loading="lazy" onclick="openLightbox(this.src, this.alt)">
                 </figure>
                 """
                 if let prev = entry.previousPath {
                     figures += """
                     <figure class="shot prev" data-prev="1">
-                      <figcaption><span>\(escapeHTML(entry.appearance)) · previous</span></figcaption>
-                      <img src="\(escapeHTML(prev))?t=\(cacheBust)" alt="\(escapeHTML(entry.scene)) (\(escapeHTML(entry.appearance)) previous)" loading="lazy" onclick="openLightbox(this.src, this.alt)">
+                      <figcaption><span>\(HTMLText.escaped(entry.appearance)) · previous</span></figcaption>
+                      <img src="\(HTMLText.escaped(prev))?t=\(cacheBust)" alt="\(HTMLText.escaped(entry.scene)) (\(HTMLText.escaped(entry.appearance)) previous)" loading="lazy" onclick="openLightbox(this.src, this.alt)">
                     </figure>
                     """
                 }
             }
             cards += """
-            <section class="scene" data-group="\(escapeHTML(first.group))">
+            <section class="scene" data-group="\(HTMLText.escaped(first.group))">
               <header>
                 <div>
-                  <h2>\(escapeHTML(first.title))</h2>
-                  <code>\(escapeHTML(first.scene))</code>
+                  <h2>\(HTMLText.escaped(first.title))</h2>
+                  <code>\(HTMLText.escaped(first.scene))</code>
                 </div>
-                <span class="badge">\(escapeHTML(first.group))</span>
+                <span class="badge">\(HTMLText.escaped(first.group))</span>
               </header>
               <div class="grid">\(figures)</div>
             </section>
@@ -817,7 +840,7 @@ public enum PreviewRenderer {
         <div class="topbar">
           <div>
             <h1>Tango Previews</h1>
-            <div class="meta">\(manifest.entries.count) captures · generated \(escapeHTML(manifest.generatedAt))</div>
+            <div class="meta">\(manifest.entries.count) captures · generated \(HTMLText.escaped(manifest.generatedAt))</div>
           </div>
           <div class="controls">
             \(hasPrev ? "<label><input type=\"checkbox\" checked onchange=\"document.body.classList.toggle('hide-prev', !this.checked)\"> Show previous (.prev)</label>" : "")
@@ -837,14 +860,6 @@ public enum PreviewRenderer {
         </body>
         </html>
         """
-    }
-
-    private static func escapeHTML(_ text: String) -> String {
-        text
-            .replacingOccurrences(of: "&", with: "&amp;")
-            .replacingOccurrences(of: "<", with: "&lt;")
-            .replacingOccurrences(of: ">", with: "&gt;")
-            .replacingOccurrences(of: "\"", with: "&quot;")
     }
 }
 #endif

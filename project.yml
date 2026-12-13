@@ -181,6 +181,11 @@ targets:
             UTTypeConformsTo: [public.data]
             UTTypeTagSpecification:
               public.filename-extension: [tangoz]
+        # tango://open?url=<https link to a .tangoz>: a shared page's "Open in tango". The
+        # player asks before downloading it (PlayerScene).
+        CFBundleURLTypes:
+          - CFBundleURLName: com.tango.player.open
+            CFBundleURLSchemes: [tango]
         LSSupportsOpeningDocumentsInPlace: false
     settings:
       base:

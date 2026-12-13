@@ -251,6 +251,12 @@ Choose **Add to Scene → Ocean**. Cable Time to the object's Time input in seco
 - The rays' places come from a hash of the pixel, so **the same scene is the same picture every time** (`theSamePictureEveryTime`).
 - A GPU that traces no rays (the iOS Simulator's) draws the scene without them: `LayerRenderer.tracesRays`, and the Inspector's footer says so.
 - Mirrors and refracted rays interpolate UVs from barycentric coordinates. Each `TracedInstance` includes texture handles, with resources declared resident for the pass. Secondary rays sample level zero and do not apply normal maps.
+- A picture's pixels in a mirror carry the object's color, not a model's texture.
+- `TANGO_NO_RAY_TRACING=1` draws every scene without rays (`SceneRendering.init`), as a GPU without them does: what a shared page draws, so its pictures can be compared.
+
+### On the web
+
+A shared page draws scene views with WebGL2 without rays (`Web/SCENES.md`, `Web/player/src/scene/`, a line-for-line GLSL port of the untraced `Scene.metal` and of `ScenePost.metal`). What a browser cannot make is baked on the Mac by `SceneBake` (`Sources/PaperRender/SceneBake.swift`) through this same code: the shapes' meshes, every model's parts as `SceneModels` reads them, materials' maps, each HDRI as `environment_prefilter` blurs it (RGB9_E5), and `cloud_noise`'s texture. `SceneBakeTests` (in PaperHostTests) checks the formats, bakes the gallery's scenes and, with `TANGO_DUMP_SCENES=<dir>`, writes the fixtures the page is compared with.
 
 ### What it costs
 

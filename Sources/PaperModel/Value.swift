@@ -1,4 +1,9 @@
+#if os(WASI)
+import FoundationEssentials
+import WASILibc
+#else
 import Foundation
+#endif
 
 /// A 2D point in logical points. Origin is the top-left of the parent, y grows downward.
 public struct Point2: Codable, Hashable, Sendable {
@@ -66,9 +71,9 @@ public struct ColorValue: Codable, Hashable, Sendable {
 
     public var hex: String {
         func byte(_ v: Double) -> Int { Int((v.clampedFinite(0...1) * 255).rounded()) }
-        let rgb = String(format: "#%02X%02X%02X", byte(red), byte(green), byte(blue))
+        let rgb = "#" + Portable.hexByte(byte(red)) + Portable.hexByte(byte(green)) + Portable.hexByte(byte(blue))
         let a = alpha.clampedFinite(0...1)
-        return a >= 0.999 ? rgb : rgb + String(format: "%02X", byte(a))
+        return a >= 0.999 ? rgb : rgb + Portable.hexByte(byte(a))
     }
 
     public static let black = ColorValue(white: 0)
@@ -304,7 +309,7 @@ public enum Value: Hashable, Sendable {
     public static func format(_ n: Double) -> String {
         if n.isNaN || n.isInfinite { return "0" }
         if n == n.rounded(), abs(n) < 1e9 { return String(Int(n)) }
-        var text = String(format: "%.2f", n)
+        var text = Portable.twoDecimals(n)
         while text.hasSuffix("0") { text.removeLast() }
         if text.hasSuffix(".") { text.removeLast() }
         // A small negative number rounds to nothing, which has no sign.
@@ -345,39 +350,25 @@ extension Double {
     }
 
     /// This number as a whole one. Unlike `Int(_:)`, which stops the program on a number
-    /// that is too large or not a number at all, this gives the nearest whole number there is.
+    /// that is too large or not a number at all, this gives the nearest whole number there is,
+    /// within ±10^15. Where `Int` has 32 bits (WebAssembly) the bound is ±2^30 instead, so a
+    /// small number added to it still fits.
     public var whole: Int {
         guard isFinite else { return 0 }
-        return Int(Swift.min(Swift.max(rounded(), -1e15), 1e15))
+        let bound = Swift.min(1e15, Double(Int.max / 2))
+        return Int(Swift.min(Swift.max(rounded(), -bound), bound))
     }
 }
 
 extension Value {
     /// Reads JSON text into values: objects, arrays, text, numbers and booleans. nil when
-    /// the text is not JSON.
-    public static func parseJSON(_ data: Data) -> Value? {
-        guard let parsed = try? JSONSerialization.jsonObject(with: data, options: [.fragmentsAllowed]) else { return nil }
-        return fromJSON(parsed)
-    }
+    /// the text is not JSON. A null is empty text; a number too large for a Double is the
+    /// largest there is, keeping its sign.
+    public static func parseJSON(_ data: Data) -> Value? { JSONReader<Value>.read(data) }
 
-    public static func parseJSON(_ text: String) -> Value? { parseJSON(Data(text.utf8)) }
-
-    private static func fromJSON(_ any: Any) -> Value {
-        switch any {
-        case let dictionary as [String: Any]:
-            return .object(dictionary.mapValues(fromJSON))
-        case let list as [Any]:
-            return .array(list.map(fromJSON))
-        case let string as String:
-            return .text(string)
-        case let number as NSNumber:
-            // JSON true/false arrive as a boolean-typed NSNumber.
-            if CFGetTypeID(number) == CFBooleanGetTypeID() { return .bool(number.boolValue) }
-            // A number too large for a Double ("1e309") is read as infinity.
-            return .number(number.doubleValue.clampedFinite)
-        default:
-            return .text("")
-        }
+    public static func parseJSON(_ text: String) -> Value? {
+        var text = text
+        return text.withUTF8 { JSONReader<Value>.read($0) }
     }
 
     /// The value at a path such as `items.0.name`: object keys and array positions
@@ -398,6 +389,15 @@ extension Value {
         }
         return current
     }
+}
+
+extension Value: JSONBuildable {
+    static var jsonNull: Value { .text("") }
+    static func jsonBool(_ value: Bool) -> Value { .bool(value) }
+    static func jsonNumber(_ value: Double) -> Value { .number(value.clampedFinite) }
+    static func jsonString(_ value: String) -> Value { .text(value) }
+    static func jsonArray(_ items: [Value]) -> Value { .array(items) }
+    static func jsonObject(_ fields: [String: Value]) -> Value { .object(fields) }
 }
 
 // MARK: - Codable

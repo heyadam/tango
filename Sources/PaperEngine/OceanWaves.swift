@@ -1,3 +1,6 @@
+// Built with simd, which WebAssembly has not: on a shared page Ocean Sample leaves its
+// point where it is (`StandardPatches`), and Share says so.
+#if canImport(simd)
 import Foundation
 import PaperModel
 import simd
@@ -54,3 +57,4 @@ public struct OceanWaves: Sendable {
         return place
     }
 }
+#endif

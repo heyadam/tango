@@ -1,3 +1,6 @@
+// Built with simd, which WebAssembly has not: on a shared page Scene Pick reports nothing
+// (`Runtime.evaluatePick`), and Share says so.
+#if canImport(simd)
 import PaperModel
 import simd
 
@@ -116,3 +119,4 @@ public struct SceneSpace: Sendable {
         return meshes
     }()
 }
+#endif

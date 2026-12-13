@@ -17,6 +17,8 @@ public struct DevLaunch: Equatable, Sendable {
         case settingsAI = "settings-ai"
         case settingsAgents = "settings-agents"
         case extensions
+        /// File > Share as HTML…'s sheet over the document (`ShareSheetView`).
+        case share
     }
 
     public enum Appearance: String, Equatable, Sendable, CaseIterable {
@@ -111,6 +113,7 @@ public struct DevLaunch: Equatable, Sendable {
         case .gallery: CGSize(width: 980, height: 760)
         case .settingsGeneral, .settingsAI, .settingsAgents: CGSize(width: 600, height: 700)
         case .extensions: CGSize(width: 900, height: 640)
+        case .share: CGSize(width: 860, height: 620)
         }
         let w = min(max(width ?? defaults.width, Self.minDimension), Self.maxDimension)
         let h = min(max(height ?? defaults.height, Self.minDimension), Self.maxDimension)
@@ -579,6 +582,12 @@ public struct DevSurfaceHost: View {
                 AgentSettingsView(service: previewService, initialPane: .agents)
             case .extensions:
                 ExtensionManagerView()
+            case .share:
+                if let store {
+                    ShareSheetView(store: store, name: Gallery.item(launch.doc)?.title ?? launch.doc)
+                } else {
+                    ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
             }
         }
         .preferredColorScheme(launch.appearance?.colorScheme)
@@ -586,7 +595,7 @@ public struct DevSurfaceHost: View {
             if let appearance = launch.appearance {
                 NSApp?.appearance = appearance.nsAppearance
             }
-            guard launch.surface == .editor, store == nil else { return }
+            guard launch.surface == .editor || launch.surface == .share, store == nil else { return }
             do {
                 let prepared = try await launch.prepareEditor()
                 store = prepared.store

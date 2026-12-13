@@ -18,3 +18,17 @@ Signing.local.xcconfig
 
 # Loose artwork kept locally, not in the repo
 /tango.png
+
+# The web player's build and its screenshots (Web/player/README.md)
+Web/player/dist/
+Web/player/.shots/
+
+# The web player's engine (scripts/build-web.sh) and its build
+Web/dist/
+Web/.build/
+Web/.build-mac/
+
+# The web player a shared page inlines, copied by scripts/build-web.sh (its README.md stays)
+Sources/PaperEditor/WebPlayer/player.js
+Sources/PaperEditor/WebPlayer/engine.wasm
+Sources/PaperEditor/WebPlayer/qr.js

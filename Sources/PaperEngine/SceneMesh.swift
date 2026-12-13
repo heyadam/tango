@@ -1,3 +1,6 @@
+// Only the scene renderer (PaperRender, Metal) uses these meshes; the portable engine
+// builds without simd.
+#if canImport(simd)
 import Foundation
 import PaperModel
 import simd
@@ -325,3 +328,4 @@ public enum SceneMath {
         )
     }
 }
+#endif
