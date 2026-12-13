@@ -1,0 +1,1195 @@
+{
+  "components" : [
+
+  ],
+  "graph" : {
+    "connections" : [
+
+    ],
+    "nodes" : [
+      {
+        "id" : "2F56DD1C-2595-4150-8574-6FE88AE9E17B",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "70AAC160-5FB6-429A-8D76-DCF0EB6FDD76",
+        "position" : {
+          "x" : 48,
+          "y" : 48
+        }
+      },
+      {
+        "id" : "1CF819F2-B3B7-421B-8D7A-2674A0434747",
+        "inputs" : {
+
+        },
+        "kind" : "view",
+        "layerID" : "A9444145-7078-4BB2-B062-FF4F854C43DF",
+        "position" : {
+          "x" : 336,
+          "y" : 48
+        },
+        "scene" : [
+          {
+            "id" : "d7b0e2b2",
+            "name" : "Celadon • charcoal",
+            "shape" : "model"
+          },
+          {
+            "id" : "c1918f75",
+            "name" : "Oxide edge",
+            "shape" : "model"
+          },
+          {
+            "id" : "7f337fe8",
+            "name" : "Akadama",
+            "shape" : "model"
+          },
+          {
+            "id" : "5aa793d6",
+            "name" : "Lichen",
+            "shape" : "model"
+          },
+          {
+            "id" : "5d76cd90",
+            "name" : "Velvet moss",
+            "shape" : "model"
+          },
+          {
+            "id" : "05d08dff",
+            "name" : "Cushion moss",
+            "shape" : "model"
+          },
+          {
+            "id" : "b374dcf8",
+            "name" : "Slate",
+            "shape" : "model"
+          },
+          {
+            "id" : "975844c9",
+            "name" : "Ancient bark",
+            "shape" : "model"
+          },
+          {
+            "id" : "57eef37a",
+            "name" : "Bark fissures",
+            "shape" : "model"
+          },
+          {
+            "id" : "d1cfe99d",
+            "name" : "Silverwood",
+            "shape" : "model"
+          },
+          {
+            "id" : "f61ada04",
+            "name" : "Heartwood",
+            "shape" : "model"
+          },
+          {
+            "id" : "732ecf5d",
+            "name" : "Hinoki 0",
+            "shape" : "model"
+          },
+          {
+            "id" : "8f357289",
+            "name" : "Hinoki 1",
+            "shape" : "model"
+          },
+          {
+            "id" : "8ce6e78f",
+            "name" : "Hinoki 2",
+            "shape" : "model"
+          },
+          {
+            "id" : "18c86032",
+            "name" : "Hinoki 3",
+            "shape" : "model"
+          },
+          {
+            "id" : "9670e63a",
+            "name" : "Honey rim",
+            "shape" : "light"
+          },
+          {
+            "id" : "655b8fce",
+            "name" : "Bounce",
+            "shape" : "light"
+          },
+          {
+            "id" : "eeeb70eb",
+            "name" : "Black cyclorama",
+            "shape" : "model"
+          },
+          {
+            "id" : "96d60990",
+            "name" : "Softbox key",
+            "shape" : "light"
+          }
+        ]
+      }
+    ]
+  },
+  "screen" : {
+    "children" : [
+      {
+        "children" : [
+
+        ],
+        "id" : "A9444145-7078-4BB2-B062-FF4F854C43DF",
+        "kind" : "view",
+        "name" : "Stage",
+        "properties" : {
+          "fill" : {
+            "type" : "color",
+            "value" : {
+              "alpha" : 1,
+              "blue" : 0.03137254901960784,
+              "green" : 0.027450980392156862,
+              "red" : 0.023529411764705882
+            }
+          },
+          "size" : {
+            "type" : "size",
+            "value" : {
+              "height" : 874,
+              "width" : 402
+            }
+          }
+        },
+        "scene" : {
+          "objects" : [
+            {
+              "id" : "d7b0e2b2",
+              "model" : "Mesh-7db96f1cbc8b62d73b32708f4ae2d328.obj",
+              "name" : "Celadon • charcoal",
+              "shape" : "model",
+              "values" : {
+                "clearcoat" : {
+                  "type" : "number",
+                  "value" : 0.22
+                },
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.2235294117647059,
+                    "green" : 0.21568627450980393,
+                    "red" : 0.15294117647058825
+                  }
+                },
+                "detailScale" : {
+                  "type" : "number",
+                  "value" : 2.4
+                },
+                "roughness" : {
+                  "type" : "number",
+                  "value" : 0.33
+                },
+                "scale" : {
+                  "type" : "number",
+                  "value" : 2.305999994277954
+                },
+                "surfaceGrain" : {
+                  "type" : "number",
+                  "value" : 0.29
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : 0
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 0.20084664225578308
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : 0
+                }
+              }
+            },
+            {
+              "id" : "c1918f75",
+              "model" : "Mesh-835896d10ddaf4fc6ed458a085d4903b.obj",
+              "name" : "Oxide edge",
+              "shape" : "model",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.23529411764705882,
+                    "green" : 0.32941176470588235,
+                    "red" : 0.40784313725490196
+                  }
+                },
+                "detailScale" : {
+                  "type" : "number",
+                  "value" : 2.4
+                },
+                "roughness" : {
+                  "type" : "number",
+                  "value" : 0.32
+                },
+                "scale" : {
+                  "type" : "number",
+                  "value" : 2.306999921798706
+                },
+                "surfaceGrain" : {
+                  "type" : "number",
+                  "value" : 0.44
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : 0
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 0.2865000069141388
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : 0
+                }
+              }
+            },
+            {
+              "id" : "7f337fe8",
+              "model" : "Mesh-059598143573af04a905fe09a3825277.obj",
+              "name" : "Akadama",
+              "shape" : "model",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.10588235294117647,
+                    "green" : 0.1411764705882353,
+                    "red" : 0.20392156862745098
+                  }
+                },
+                "detailScale" : {
+                  "type" : "number",
+                  "value" : 2.4
+                },
+                "roughness" : {
+                  "type" : "number",
+                  "value" : 0.78
+                },
+                "scale" : {
+                  "type" : "number",
+                  "value" : 2.0920000076293945
+                },
+                "surfaceGrain" : {
+                  "type" : "number",
+                  "value" : 0.95
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : 0
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 0.4260266423225403
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : 0
+                }
+              }
+            },
+            {
+              "id" : "5aa793d6",
+              "model" : "Mesh-79c7d6577242998fe5a615b336cab4c4.obj",
+              "name" : "Lichen",
+              "shape" : "model",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.17254901960784313,
+                    "green" : 0.4745098039215686,
+                    "red" : 0.4666666666666667
+                  }
+                },
+                "detailScale" : {
+                  "type" : "number",
+                  "value" : 2.4
+                },
+                "roughness" : {
+                  "type" : "number",
+                  "value" : 0.78
+                },
+                "scale" : {
+                  "type" : "number",
+                  "value" : 1.70055091381073
+                },
+                "surfaceGrain" : {
+                  "type" : "number",
+                  "value" : 1
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : 0.028308212757110596
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 0.5241272449493408
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : 0.009041309356689453
+                }
+              }
+            },
+            {
+              "id" : "5d76cd90",
+              "model" : "Mesh-ca766b220de9c0accb53bf533da33342.obj",
+              "name" : "Velvet moss",
+              "shape" : "model",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.12549019607843137,
+                    "green" : 0.38823529411764707,
+                    "red" : 0.3215686274509804
+                  }
+                },
+                "detailScale" : {
+                  "type" : "number",
+                  "value" : 2.4
+                },
+                "roughness" : {
+                  "type" : "number",
+                  "value" : 0.78
+                },
+                "scale" : {
+                  "type" : "number",
+                  "value" : 1.4440655708312988
+                },
+                "surfaceGrain" : {
+                  "type" : "number",
+                  "value" : 1
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : 0.027081400156021118
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 0.5168672800064087
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : 0.010960936546325684
+                }
+              }
+            },
+            {
+              "id" : "05d08dff",
+              "model" : "Mesh-df42557b1a39ae1f8ca7d73f11a41612.obj",
+              "name" : "Cushion moss",
+              "shape" : "model",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.10588235294117647,
+                    "green" : 0.27058823529411763,
+                    "red" : 0.20784313725490197
+                  }
+                },
+                "detailScale" : {
+                  "type" : "number",
+                  "value" : 2.4
+                },
+                "roughness" : {
+                  "type" : "number",
+                  "value" : 0.78
+                },
+                "scale" : {
+                  "type" : "number",
+                  "value" : 1.4337867498397827
+                },
+                "surfaceGrain" : {
+                  "type" : "number",
+                  "value" : 1
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : 0.0031948089599609375
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 0.51588374376297
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : 0.02045556902885437
+                }
+              }
+            },
+            {
+              "id" : "b374dcf8",
+              "model" : "Mesh-75f93766dc0a9d00184d82f8d3c16d83.obj",
+              "name" : "Slate",
+              "shape" : "model",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.2549019607843137,
+                    "green" : 0.28627450980392155,
+                    "red" : 0.3176470588235294
+                  }
+                },
+                "detailScale" : {
+                  "type" : "number",
+                  "value" : 2.4
+                },
+                "roughness" : {
+                  "type" : "number",
+                  "value" : 0.78
+                },
+                "scale" : {
+                  "type" : "number",
+                  "value" : 1.7296549081802368
+                },
+                "surfaceGrain" : {
+                  "type" : "number",
+                  "value" : 0.98
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : -0.03327476978302002
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 0.5097613334655762
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : 0.042583316564559937
+                }
+              }
+            },
+            {
+              "id" : "975844c9",
+              "model" : "Mesh-e30e1a957011739cc5bb24158a9e4aaa.obj",
+              "name" : "Ancient bark",
+              "shape" : "model",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.20784313725490197,
+                    "green" : 0.27450980392156865,
+                    "red" : 0.3843137254901961
+                  }
+                },
+                "detailScale" : {
+                  "type" : "number",
+                  "value" : 2.4
+                },
+                "roughness" : {
+                  "type" : "number",
+                  "value" : 0.87
+                },
+                "scale" : {
+                  "type" : "number",
+                  "value" : 4.744909286499023
+                },
+                "surfaceGrain" : {
+                  "type" : "number",
+                  "value" : 0.98
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : 0.014792382717132568
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 2.6983418464660645
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : -0.13956671953201294
+                }
+              }
+            },
+            {
+              "id" : "57eef37a",
+              "model" : "Mesh-464b66717e09b0268affaeada3b0d6d5.obj",
+              "name" : "Bark fissures",
+              "shape" : "model",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.11764705882352941,
+                    "green" : 0.15294117647058825,
+                    "red" : 0.2235294117647059
+                  }
+                },
+                "detailScale" : {
+                  "type" : "number",
+                  "value" : 2.4
+                },
+                "roughness" : {
+                  "type" : "number",
+                  "value" : 0.78
+                },
+                "scale" : {
+                  "type" : "number",
+                  "value" : 4.438918113708496
+                },
+                "surfaceGrain" : {
+                  "type" : "number",
+                  "value" : 0.95
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : -0.007803738117218018
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 2.545346260070801
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : -0.08594247698783875
+                }
+              }
+            },
+            {
+              "id" : "d1cfe99d",
+              "model" : "Mesh-436ae0c7e200ff9e86fb67b9b1fb3b10.obj",
+              "name" : "Silverwood",
+              "shape" : "model",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.39215686274509803,
+                    "green" : 0.5137254901960784,
+                    "red" : 0.6196078431372549
+                  }
+                },
+                "detailScale" : {
+                  "type" : "number",
+                  "value" : 2.4
+                },
+                "roughness" : {
+                  "type" : "number",
+                  "value" : 0.78
+                },
+                "scale" : {
+                  "type" : "number",
+                  "value" : 2.9315335750579834
+                },
+                "surfaceGrain" : {
+                  "type" : "number",
+                  "value" : 0.95
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : -0.3476693034172058
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 1.8264516592025757
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : 0.17089790105819702
+                }
+              }
+            },
+            {
+              "id" : "f61ada04",
+              "model" : "Mesh-0d91a5038d7eba05240af907eb379a28.obj",
+              "name" : "Heartwood",
+              "shape" : "model",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.2784313725490196,
+                    "green" : 0.403921568627451,
+                    "red" : 0.5372549019607843
+                  }
+                },
+                "detailScale" : {
+                  "type" : "number",
+                  "value" : 2.4
+                },
+                "roughness" : {
+                  "type" : "number",
+                  "value" : 0.78
+                },
+                "scale" : {
+                  "type" : "number",
+                  "value" : 2.8280839920043945
+                },
+                "surfaceGrain" : {
+                  "type" : "number",
+                  "value" : 0.95
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : -0.3505111634731293
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 1.8360176086425781
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : 0.16694767773151398
+                }
+              }
+            },
+            {
+              "id" : "732ecf5d",
+              "model" : "Mesh-9e4c8c06ad1d0ebc4cb397864ac45e05.obj",
+              "name" : "Hinoki 0",
+              "shape" : "model",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.11764705882352941,
+                    "green" : 0.23921568627450981,
+                    "red" : 0.13725490196078433
+                  }
+                },
+                "detailScale" : {
+                  "type" : "number",
+                  "value" : 2.4
+                },
+                "roughness" : {
+                  "type" : "number",
+                  "value" : 0.74
+                },
+                "scale" : {
+                  "type" : "number",
+                  "value" : 3.8302571773529053
+                },
+                "scatterColor" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.09803921568627451,
+                    "green" : 0.23137254901960785,
+                    "red" : 0.12549019607843137
+                  }
+                },
+                "sheen" : {
+                  "type" : "number",
+                  "value" : 0.06
+                },
+                "subsurface" : {
+                  "type" : "number",
+                  "value" : 0.15
+                },
+                "surfaceGrain" : {
+                  "type" : "number",
+                  "value" : 0.7
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : -0.02043241262435913
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 3.3376498222351074
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : -0.09181490540504456
+                }
+              }
+            },
+            {
+              "id" : "8f357289",
+              "model" : "Mesh-5bf4c63a4517bd6d181827a67b3b18a8.obj",
+              "name" : "Hinoki 1",
+              "shape" : "model",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.13333333333333333,
+                    "green" : 0.3411764705882353,
+                    "red" : 0.2
+                  }
+                },
+                "detailScale" : {
+                  "type" : "number",
+                  "value" : 2.4
+                },
+                "roughness" : {
+                  "type" : "number",
+                  "value" : 0.74
+                },
+                "scale" : {
+                  "type" : "number",
+                  "value" : 3.919639825820923
+                },
+                "scatterColor" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.12941176470588237,
+                    "green" : 0.32941176470588235,
+                    "red" : 0.18823529411764706
+                  }
+                },
+                "sheen" : {
+                  "type" : "number",
+                  "value" : 0.06
+                },
+                "subsurface" : {
+                  "type" : "number",
+                  "value" : 0.15
+                },
+                "surfaceGrain" : {
+                  "type" : "number",
+                  "value" : 0.7
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : -0.06222367286682129
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 3.356390953063965
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : -0.1421346366405487
+                }
+              }
+            },
+            {
+              "id" : "8ce6e78f",
+              "model" : "Mesh-9baadd886b1a2c272ee4f38fefb15f0f.obj",
+              "name" : "Hinoki 2",
+              "shape" : "model",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.1607843137254902,
+                    "green" : 0.4627450980392157,
+                    "red" : 0.3176470588235294
+                  }
+                },
+                "detailScale" : {
+                  "type" : "number",
+                  "value" : 2.4
+                },
+                "roughness" : {
+                  "type" : "number",
+                  "value" : 0.74
+                },
+                "scale" : {
+                  "type" : "number",
+                  "value" : 3.900548219680786
+                },
+                "scatterColor" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.16862745098039217,
+                    "green" : 0.45098039215686275,
+                    "red" : 0.2823529411764706
+                  }
+                },
+                "sheen" : {
+                  "type" : "number",
+                  "value" : 0.06
+                },
+                "subsurface" : {
+                  "type" : "number",
+                  "value" : 0.15
+                },
+                "surfaceGrain" : {
+                  "type" : "number",
+                  "value" : 0.7
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : -0.01124429702758789
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 3.4006242752075195
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : -0.10537925362586975
+                }
+              }
+            },
+            {
+              "id" : "18c86032",
+              "model" : "Mesh-65336533a185b760771445d2d1f040aa.obj",
+              "name" : "Hinoki 3",
+              "shape" : "model",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.20784313725490197,
+                    "green" : 0.5803921568627451,
+                    "red" : 0.4549019607843137
+                  }
+                },
+                "detailScale" : {
+                  "type" : "number",
+                  "value" : 2.4
+                },
+                "roughness" : {
+                  "type" : "number",
+                  "value" : 0.74
+                },
+                "scale" : {
+                  "type" : "number",
+                  "value" : 3.817662477493286
+                },
+                "scatterColor" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.20784313725490197,
+                    "green" : 0.5764705882352941,
+                    "red" : 0.40784313725490196
+                  }
+                },
+                "sheen" : {
+                  "type" : "number",
+                  "value" : 0.06
+                },
+                "subsurface" : {
+                  "type" : "number",
+                  "value" : 0.15
+                },
+                "surfaceGrain" : {
+                  "type" : "number",
+                  "value" : 0.7
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : -0.0076705217361450195
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 3.40543270111084
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : -0.14435222744941711
+                }
+              }
+            },
+            {
+              "id" : "9670e63a",
+              "name" : "Honey rim",
+              "shape" : "light",
+              "values" : {
+                "castsShadow" : {
+                  "type" : "bool",
+                  "value" : true
+                },
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.6705882352941176,
+                    "green" : 0.8745098039215686,
+                    "red" : 1
+                  }
+                },
+                "intensity" : {
+                  "type" : "number",
+                  "value" : 119
+                },
+                "lightRadius" : {
+                  "type" : "number",
+                  "value" : 0.63
+                },
+                "range" : {
+                  "type" : "number",
+                  "value" : 7.5
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : 3.2
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 5.85
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : -2.1
+                }
+              }
+            },
+            {
+              "id" : "655b8fce",
+              "name" : "Bounce",
+              "shape" : "light",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.9803921568627451,
+                    "green" : 0.8549019607843137,
+                    "red" : 0.7372549019607844
+                  }
+                },
+                "intensity" : {
+                  "type" : "number",
+                  "value" : 10
+                },
+                "lightRadius" : {
+                  "type" : "number",
+                  "value" : 1
+                },
+                "range" : {
+                  "type" : "number",
+                  "value" : 5
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : 2
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 3.2
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : 3.6
+                }
+              }
+            },
+            {
+              "id" : "eeeb70eb",
+              "model" : "Mesh-c8264e4051ae712eb2f08777bf87b1d9.obj",
+              "name" : "Black cyclorama",
+              "shape" : "model",
+              "values" : {
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.10196078431372549,
+                    "green" : 0.08235294117647059,
+                    "red" : 0.0784313725490196
+                  }
+                },
+                "metalness" : {
+                  "type" : "number",
+                  "value" : 0.63
+                },
+                "roughness" : {
+                  "type" : "number",
+                  "value" : 0.94
+                },
+                "scale" : {
+                  "type" : "number",
+                  "value" : 16
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : 0
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 6
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : 0
+                }
+              }
+            },
+            {
+              "id" : "96d60990",
+              "name" : "Softbox key",
+              "shape" : "light",
+              "values" : {
+                "castsShadow" : {
+                  "type" : "bool",
+                  "value" : true
+                },
+                "color" : {
+                  "type" : "color",
+                  "value" : {
+                    "alpha" : 1,
+                    "blue" : 0.8705882352941177,
+                    "green" : 0.9411764705882353,
+                    "red" : 1
+                  }
+                },
+                "intensity" : {
+                  "type" : "number",
+                  "value" : 188
+                },
+                "lightRadius" : {
+                  "type" : "number",
+                  "value" : 1.65
+                },
+                "range" : {
+                  "type" : "number",
+                  "value" : 12
+                },
+                "x" : {
+                  "type" : "number",
+                  "value" : -3.7
+                },
+                "y" : {
+                  "type" : "number",
+                  "value" : 5.75
+                },
+                "z" : {
+                  "type" : "number",
+                  "value" : 4.3
+                }
+              }
+            }
+          ],
+          "values" : {
+            "aperture" : {
+              "type" : "number",
+              "value" : 0.015
+            },
+            "backdrop" : {
+              "type" : "bool",
+              "value" : false
+            },
+            "bounceLight" : {
+              "type" : "number",
+              "value" : 0.28
+            },
+            "cameraDistance" : {
+              "type" : "number",
+              "value" : 7.19
+            },
+            "cameraPitch" : {
+              "type" : "number",
+              "value" : 8
+            },
+            "cameraTargetX" : {
+              "type" : "number",
+              "value" : -0.025
+            },
+            "cameraTargetY" : {
+              "type" : "number",
+              "value" : 2.58
+            },
+            "contactShade" : {
+              "type" : "number",
+              "value" : 0.5
+            },
+            "edgeSmoothing" : {
+              "type" : "number",
+              "value" : 0.7
+            },
+            "environment" : {
+              "type" : "text",
+              "value" : "Softbox"
+            },
+            "environmentIntensity" : {
+              "type" : "number",
+              "value" : 0.72
+            },
+            "fieldOfView" : {
+              "type" : "number",
+              "value" : 35
+            },
+            "lightColor" : {
+              "type" : "color",
+              "value" : {
+                "alpha" : 1,
+                "blue" : 0.8470588235294118,
+                "green" : 0.9333333333333333,
+                "red" : 1
+              }
+            },
+            "lightIntensity" : {
+              "type" : "number",
+              "value" : 0.39
+            },
+            "lightPitch" : {
+              "type" : "number",
+              "value" : 32
+            },
+            "lightSoftness" : {
+              "type" : "number",
+              "value" : 0.39
+            },
+            "lightYaw" : {
+              "type" : "number",
+              "value" : -44
+            },
+            "rayQuality" : {
+              "type" : "text",
+              "value" : "Full"
+            },
+            "rayTracing" : {
+              "type" : "bool",
+              "value" : true
+            },
+            "refineStill" : {
+              "type" : "bool",
+              "value" : true
+            },
+            "shadowSpan" : {
+              "type" : "number",
+              "value" : 6
+            },
+            "toneMap" : {
+              "type" : "text",
+              "value" : "ACES"
+            },
+            "vignette" : {
+              "type" : "number",
+              "value" : 0.26
+            }
+          }
+        }
+      }
+    ],
+    "id" : "70AAC160-5FB6-429A-8D76-DCF0EB6FDD76",
+    "kind" : "screen",
+    "name" : "Screen",
+    "properties" : {
+      "size" : {
+        "type" : "size",
+        "value" : {
+          "height" : 874,
+          "width" : 402
+        }
+      }
+    }
+  },
+  "version" : 5
+}

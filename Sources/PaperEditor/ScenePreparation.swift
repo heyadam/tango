@@ -5,11 +5,13 @@ import Foundation
 nonisolated struct ScenePreparation: Sendable {
     var imports: [[String: String]: Result<[String: Data], Error>] = [:]
     var geometry: [String: Result<Data, Error>] = [:]
+    var meshes: [String: Result<[SceneMeshProgram.Part], Error>] = [:]
     var maps: [Int: Result<Data, Error>] = [:]
 
     struct Plan: Sendable {
         var files = [[String: String]]()
         var geometry = [String]()
+        var scripts = [String]()
         var seeds = Set<Int>()
         let folder: URL
         fileprivate init(folder: URL) { self.folder = folder }
@@ -22,6 +24,7 @@ nonisolated struct ScenePreparation: Sendable {
                         (op["op"] as? String == "add_view" && op["kind"] as? String == "scene") else { continue }
                 if let list = op["imports"] as? [String: String], (1...32).contains(list.count),
                    seen.insert(list).inserted { files.append(list) }
+                if let script = op["mesh"] as? String { scripts.append(script) }
                 if let digest = op["geometry"] as? String { geometry.append(digest) }
                 guard let generators = op["generate"] as? [[String: Any]], generators.count <= 32 else { continue }
                 for generator in generators {
@@ -32,7 +35,7 @@ nonisolated struct ScenePreparation: Sendable {
                     }
                 }
             }
-            if files.isEmpty && seeds.isEmpty && geometry.isEmpty { return nil }
+            if scripts.isEmpty && files.isEmpty && seeds.isEmpty && geometry.isEmpty { return nil }
         }
 
         @concurrent func prepare() async -> ScenePreparation {
@@ -54,6 +57,18 @@ nonisolated struct ScenePreparation: Sendable {
                     let data = try AssistantToolbox.stagedData(digest, remaining: 1024 * 1024, folder: folder)
                     budget -= data.count
                     return data
+                }
+            }
+            for script in scripts where result.meshes[script] == nil {
+                if Task.isCancelled { break }
+                if budget < 32 * 1024 * 1024 || result.meshes.count >= 4 {
+                    result.meshes[script] = .failure(AssistantToolbox.Problem("Split large mesh batches across edits."))
+                    continue
+                }
+                result.meshes[script] = Result {
+                    let parts = try SceneMeshProgram.build(script)
+                    budget -= parts.reduce(0) { $0 + $1.data.count }
+                    return parts
                 }
             }
             for seed in seeds {

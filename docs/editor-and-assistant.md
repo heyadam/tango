@@ -103,10 +103,39 @@ Try this `edit_document` call on a blank document. Tap the scene to ease the rai
 
 - To inspect a single object, call `get_document` with `{"scene":"Studio","object":"Case"}`. The response includes the stable object id, local inputs, shared material values, drivers and projected pivot. Change one property with `{"op":"set_scene","view":"Studio","objects":[{"name":"Shell","scratches":0.3}]}`. Use the id to rename an object without disturbing cables. Set a surface override to null to inherit it again.
 - A regular document read shows the first 32 objects of larger scenes and the next offset. `get_document` with just `scene` and optional `offset` pages through 64 objects at a time. It includes scene drivers, particle counts, missing local files and offscreen pivots. These estimates use stored transforms and view size. A wide object may remain visible with its center outside the picture. For all values and ports, use `full_scenes:true` without a scene selector.
-- `add_view` and `set_scene` accept the same scene options. Pick `lighting` from studio, golden and neon, and `weather` from clear, snow, rain and mist. Explicit `inputs` override presets. If a cable drives any preset input, the operation fails and reports the driver. Edit the driver or disconnect it explicitly before applying the preset. Use `materials` to create shared aluminum, glass, carbon or wax finishes. Adjust them through ordinary object inputs.
+- `add_view` and `set_scene` accept the same scene options. Pick `lighting` from photo, studio, golden and neon, and `weather` from clear, snow, rain and mist. Explicit `inputs` override presets. If a cable drives any preset input, the operation fails and reports the driver. Edit the driver or disconnect it explicitly before applying the preset. Use `materials` to create shared aluminum, glass, carbon or wax finishes. Adjust them through ordinary object inputs.
 - `generate` accepts up to 32 named generators. Use `{"kind":"terrain","name":"Hill","seed":7}` and `{"kind":"forest","name":"Grove","terrainSeed":7}` with matching width, depth and height. Both use one generated height map. Forest embeds Alpine’s spruce mesh. Forest and scatter each create one Particles object with up to 20,000 instances. Use `fields` to supply overrides such as a model, color, material or size. City creates a group of seeded towers and water creates an Ocean. Generators need fresh names. The agent can add up to 512 objects per scene. Generated objects, maps and motion remain ordinary document data.
 - `frame` fits a named object, a group or `*` for all visible geometry. It projects transformed bounding boxes with a margin, using the stored aspect ratio. Displacement, particles and moving poses have approximate bounds. Check a `view_prototype` call with `scene` and `shots`, or pass the same fields in `preview`. Up to four shots start fresh on the scene’s screen. Each takes optional yaw, pitch, distance, tap coordinates and seconds (0–30). Overrides disconnect the corresponding inputs only in a temporary copy. When editing a component, the preview substitutes the temporary definition into the running document.
 - `animate` accepts 1–32 tracks on uncabled numeric inputs. Give an input id and optional object. Mode `tap` eases from the stored value or explicit `from` to `to` over `seconds` and reverses on another tap. Mode `loop` repeats a linear transition. Mode `clock` sends seconds directly. Tracks in one operation share clocks, toggles and matching durations. Edit the resulting patches to retime them. The edit and its graph undo together. Imported files follow the same retention rules as Inspector assets.
+
+#### Procedural meshes
+
+On an empty screen a single OpenAI assistant asked for a 3D scene, model, mesh, sculpture or render starts with the scene reference. Other requests retain the regular reference. External agents can read the same geometry guide through `get_reference` with topic `scenes`. This extends spec 6.5 and 8.
+
+Give `add_view` (kind `scene`) or `set_scene` a `mesh` string. This example makes one editable model with a varying radius and surface relief.
+
+```js
+part("Arc", {color:"#814738", roughness:0.73});
+sweep([[-1,0,0,.15], [0,1,0,.1], [1,0,0,.03]], 16, 10, .08);
+```
+
+- Set `surfaceGrain` between zero and one for spatial variation in roughness, color and normals. Each named `part` collects geometry in scene units with Y up. Reuse a name to resume a batch. Tango fits each part to a local model and restores its center and scale. Use an ordinary `objects` edit to adjust placement or material afterwards. Rebuilding the same named generated part resets its center and uniform scale. Other parts stay intact.
+- `sweep(path,sides,steps,relief)` interpolates position and radius with a cubic spline. `bezier(a,b,c,d,steps)` samples cubic control points. Use `oval(center,radii,sides,rings)`, `mesh(vertices,faces)` with zero-based indices or `grid(columns,rows,(u,v)=>[x,y,z],wrapU)` for subdivided surfaces. Supply XYZ or XYZUV vertices with counterclockwise winding. Tango computes smooth normals. `surface(lo,hi,cells,(x,y,z)=>distance)` extracts a surface from samples of a signed field, negative inside. `smoothMin(a,b,radius)` blends fields.
+- `define(name,()=>{...})` and `instance(name,position,scale,rotation)` bake transformed copies into the current part. Rotation is XYZ in degrees. Use `rand()` for repeatable random numbers and `noise(x,y,z)` for continuous variation. Use Particles for GPU instancing and animated motion.
+- The editor runs each recipe in a fresh JavaScriptCore context with no host callbacks and a two-second execution watchdog. It checks indices and finite coordinates before writing content-addressed OBJ assets. The recipe only runs at authoring time. Keep the source to regenerate the geometry. Live edits prepare up to four distinct scripts in operation order within the shared data budget. One script accepts 64 KiB of source, 32 parts, 150,000 vertices and 240,000 triangles.
+- `lighting:"photo"` uses the view fill behind a softbox-lit subject. It enables still refinement, ACES, bounce, soft shadows and slight depth of field. Add a local Light with `lightRadius` and `castsShadow` for a broad source. Scene shots report near-black and near-white coverage, isolated contrast peaks, and a margin estimate on even backgrounds. Texture can resemble noise. The stored-pose inspection estimates gaps over horizontal planes and repeated finishes. Confirm these hints against the picture.
+
+#### Bonsai studio stress test
+
+The original [Bonsai](../Examples/Bonsai.tango), [Bonsai Studio](../Examples/BonsaiStudio.tango) and [Bonsai Portrait](../Examples/BonsaiPortrait.tango) are standalone documents made from blank screens by GPT-6.3 Astra through Tango’s Codex transport. These are individual runs, including retries and preview calls. The elapsed time is the assistant turn and excludes reopening the saved package.
+
+| Run | Reasoning effort | Elapsed | Tool calls | Scene objects |
+| --- | --- | ---: | ---: | ---: |
+| Original | High | 301 s | 31 | 512 |
+| Studio | Low | 57 s | 3 | 17 |
+| Portrait | High | 198 s | 7 | 19 |
+
+The scene prompt fell from 107,556 to 23,133 characters. The lower-effort run met all three speed and complexity targets. Two earlier low-effort trials took 67 and 66 seconds. The high-effort portrait spent 121 seconds before its first tool call. An earlier high-effort run reported blank previews. The later run logged visible images with `--log-previews`. Each saved result rendered identically on reopening in the same local build. The baked geometry increases package size, and previous asset revisions can remain in the package for undo.
 
 #### Bringing meshes from Blender
 
@@ -534,6 +563,8 @@ Ask “Record the Viewer while I open the card and check for jumps” or “Tap 
 - New Chat sits after the Views | Agent switch in the sidebar's toolbar (`EditorView`).
 
 ### Trying it
+
+- Run `papertool assistant empty "Build a 3D scene of ..." --account --model openai:gpt-6.3-astra --effort low --out scene.tango --log run --log-previews` with a signed-in Codex account. The CLI installs an undo manager so the assistant can undo a change. Choose a fresh log folder. The optional `--log-previews` flag saves the actual tool result images beside the transcript. These files can show private document content. Leave it off for text-only logs.
 
 - `papertool editor <doc> out.png --assistant "<request>" [--agent-mode] [--agent-pane canvas|patches|inspector]` draws the window with a conversation played by `RehearsedTransport` (`PaperEditor`, `#if DEBUG`), for looking at the chat in Design or Agent mode without Claude. `--appearance light|dark` picks the appearance (dark by default), and `--assistant ""` shows the empty chat. For fast multi-scene iteration, `papertool preview` and `DevLaunch` reuse the same rehearsed setup (see `docs/fast-dev-loop.md`).
 - Tests use `FakeTransport`, never the real process. To try a real turn without the app: `swift run papertool assistant empty "Make a card that grows when tapped"`. A shell started by Claude Code carries its own `CLAUDE_CODE_*` login variables, so run that from a normal terminal.

@@ -339,6 +339,7 @@ public final class LayerRenderer {
     /// show them. Background Blur still needs completed pixels. Call `finishGPUWork`
     /// before reading pixels after a frame that did not wait.
     public var waitsForGPU = true
+    public var refineSnapshots = false
 
     /// Waits until everything drawn so far is finished on the GPU.
     public func finishGPUWork() {
@@ -433,7 +434,7 @@ public final class LayerRenderer {
             stamp.combine(environment != nil)
         }
         surface.draw(scene, size: size, scale: scale, models: stamp.finalize(), synchronous: synchronous, timing: timing, environment: environment,
-            refine: !waitsForGPU && !movingPreview, temporal: temporal,
+            refine: refineSnapshots || (!waitsForGPU && !movingPreview), temporal: temporal,
             maps: { object in materials[object.id].flatMap { SceneRendering.shared?.textures.maps($0.maps, emission: $0.emission, height: $0.height, mask: $0.mask) } }
         ) { [currentModels] object in
             files[object.id].flatMap { currentModels[$0]?.parts } ?? []

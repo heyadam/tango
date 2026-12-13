@@ -372,6 +372,7 @@ public enum ViewerSnapshot {
     ) -> [NSBitmapImageRep] {
         let host = host(of: document, assets: assets, registry: registry, margin: margin, startScreen: startScreen)
         var pictures: [NSBitmapImageRep] = []
+        host.renderer.refineSnapshots = true
         for beat in beats(for: steps, limit: limit) {
             switch beat {
             case let .frame(frame):
@@ -381,6 +382,11 @@ public enum ViewerSnapshot {
                 host.tick(of: frameLength)
             case .look:
                 host.renderCurrent()
+                // Finish the five-sample still without ticking the prototype.
+                for _ in 1..<5 {
+                    guard host.renderer.needsRefinement else { break }
+                    host.renderCurrent()
+                }
                 // No bigger than a large display (`picture` says no): an screen a million
                 // points wide is a mistake. Drawn in sRGB, as the document's colors are.
                 guard let picture = host.picture(scale: CGFloat(scale)) else { continue }

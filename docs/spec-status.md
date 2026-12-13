@@ -10,6 +10,8 @@ Built: the Foundational and Depth tiers (views as patches with frame outputs, po
 
 Gallery scenes (7.11, 8) demonstrate grouped models and shared materials in Tahoe Drive and Flight Tracker, terrain scatter and changing weather in Muir Woods, local lightning in Weather in 3D and mapped shadows in Product in 3D.
 
+Scene authoring (8, 6.5) supports [procedural meshes](editor-and-assistant.md#procedural-meshes), photographic lighting, disk light shadows, preview checks and still refinement in snapshots. Generated geometry travels as standard OBJ assets.
+
 Scene fidelity (8, 6.4–6.5) adds local normal, ARM and emission maps, UV controls, textured ray hits, adjustable light spill and shadow softness, orbit targets, depth of field and distance fog. The [Ocean shape](rendering.md#ocean) and Ocean Sample patch share wave motion for water, foam, spray and floating objects (8, 6.4–6.5). [Eight offline vignettes](rendering.md#the-examples) include Rainfall and Wildwood. Local point and spot lighting, mapped directional shadows, shafts, height fields, texture cutouts and surface scatter (8) share the existing scene ports. The Inspector adds filtering, duplication and Scatter on Plane (12). [Groups and shared materials](rendering.md#groups-materials-and-picking) use scene ports (6.5 and 8). Greenhouse, Velocity and Sanctum exercise Scene Pick (7.2) and [direct 3D editing](editor-and-assistant.md#editing-a-3d-scene) (5 and 12).
 
 Photo Library (7.7, 7.9) lets a prototype choose images in order, with a native picker on iPhone and a simulated iOS sheet in the Mac Viewer. Paired players mirror presentation, dismissal and the confirmed images. Photo Wall demonstrates the flow (7.11).

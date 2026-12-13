@@ -48,7 +48,7 @@ struct SceneSections: View {
         case "x", "y", "z", "rotationX", "rotationY", "rotationZ", "scale", "scaleX", "scaleY", "scaleZ": "Transform"
         case "color", "metalness", "roughness", "clearcoat", "coatRoughness", "sheen", "anisotropy", "opacity", "ior", "transmission", "softness", "emission", "emissionColor", "lightSpill": "Material"
         case "heightMap", "relief", "scatterMask": "Surface"
-        case "surfaceFinish", "detailScale", "scratches", "fingerprints", "edgeWear", "subsurface", "scatterColor", "thickness": "Finish"
+        case "surfaceFinish", "surfaceGrain", "detailScale", "scratches", "fingerprints", "edgeWear", "subsurface", "scatterColor", "thickness": "Finish"
         default: SceneObject.textureInputs.contains(input) ? "Textures" : "Settings"
         }
     }

@@ -72,6 +72,8 @@ extension AssistantToolbox {
             report["offscreen_pivots"] = ["count": outside.count, "sample": Array(outside.prefix(6))] as [String: Any]
             report["missing_files"] = missing.sorted()
             report["particle_instances"] = instances
+            let notes = SceneDiagnostics.geometry(scene, space: space)
+            if !notes.isEmpty { report["checks"] = notes }
         }
         report["view"] = Self.short(id)
         report["basis"] = "Stored pose and view size, before cables and layout. Pivots don't measure occlusion."
@@ -171,7 +173,7 @@ extension AssistantToolbox {
         if preparation == nil {
             for render in result.pendingShots {
                 guard let image = render() else { throw Problem("Could not render scene.") }
-                result.images.append(image)
+                result.appendShot(image)
             }
             result.pendingShots.removeAll()
         }

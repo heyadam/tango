@@ -685,8 +685,35 @@ public enum AssistantPrompt {
         """),
     ]
 
+    static let meshGuide = """
+        For complex geometry prefer ONE short JavaScript string in operation field `mesh` on add_view (kind scene) or set_scene. It runs once in isolated JSCore and bakes ordinary editable models grouped by part. No files, imports or Tango tools inside JS. Use compact JS loops instead of writing out objects. Prefer fewer than 80k vertices so previews stay quick. Coordinates are final scene units, Y up, +Z toward viewer. API functions are global:
+        - part("Name",{color:"#915030",roughness:0.75}) begins or resumes a named batch. Use a few parts per material, no new part per copy. Rebuilding a generated part by name replaces its mesh. Omitted parts stay. Add primitives, lights and groups separately via objects. Adjust any part later cheaply with set_scene objects:[{name:"Name",color:"#..." }], omit mesh. Each part pivot is its bounding box center.
+        - sweep([[x,y,z,radius],...], sides=10, stepsPerSegment=3, relief=0) smooth tapered tube through points, relief 0.12 for irregular ridges. bezier(a,b,c,d,steps=12) returns cubic samples (arrays including radii). oval([x,y,z], [rx,ry,rz], sides=12, rings=8).
+        - mesh([[x,y,z,u?,v?],...],[[i,j,k],...]) zero-based faces, CCW outward. grid(cols,rows,(u,v)=>[x,y,z],wrapU=false) subdivides parametric surfaces, uv in 0…1. Automatic smooth normals. noise(x,y,z) continuous -1…1; rand() seeded 0…1.
+        - define("unit",()=>{mesh(...);}) defines local geometry once; instance("unit",[x,y,z],scale=1,[rx,ry,rz]) bakes a copy into current part. Scale scalar or XYZ, rotation optional XYZ degrees. For thousands of copies use tiny 2–6 triangle units, vary scale/orientation/hue by batch. surface(minXYZ,maxXYZ,32,(x,y,z)=>distance) extracts a signed field (negative inside); smoothMin(d1,d2,blendRadius) fuses surfaces.
+        - Limit 32 parts, 150k total vertices, 240k triangles, 2 CPU seconds. Keep scripts compact. Budget vertices BEFORE writing loops: oval uses sides × (rings+1), sweep uses sides × (steps × segments + 1). Prefer low-poly instances for repeated details. Example: `part('Arc',{color:'#605245'});sweep([[-1,0,0,.15],[0,1,0,.1],[1,0,0,.03]],16,10,.08)`
+        Use surfaceGrain:0.8 on natural materials for spatial variation of color, roughness and normals. detailScale controls its frequency (try 1–3). For photographic work lighting:"photo" gives soft warm key, softbox environment, traced shadows, bounce, ACES and subtle depth of field. Set properties.fill for the background and add floor and rim lighting if needed.
+        """
+
+    static func focusedSceneRequest(_ text: String) -> Bool {
+        let words = text.lowercased().split { !$0.isLetter && !$0.isNumber }
+        return words.contains("3d") && !Set(words).isDisjoint(with: ["scene","model","mesh","sculpture","render"])
+    }
+
+    static func sceneSystem(questions: Bool) -> String {
+        """
+        You are the assistant in Tango. Build the requested 3D design directly in the open document with Tango tools. The designer sees your edits live and can undo them. Square-bracketed notes describe selection and document state. \(questions ? QuestionTool.prompt : plainAsking)
+        Start by building the complete composition in one edit_document call. Include preview:{"scene":"Stage","shots":[{}]} beside operations to check it. Refine with small targeted edits including preview. For a still scene aim for one creation call and one refinement. Each edit with preview already renders a fresh image. Check exposure and silhouette, then finish once they work. Inspect that preview directly before calling another tool. If an edit fails, fix it immediately. Avoid redundant document reads and previews. Never claim changes a tool did not apply.
+        Example arguments for a full-size scene, using the screen's actual width and height:
+        {"operations":[{"op":"add_view","kind":"scene","name":"Stage","properties":{"width":402,"height":874,"fill":"#000000"},"lighting":"photo","mesh":"part('Orb',{color:'#995533'});oval([0,0,0],.6,48,32)","objects":[{"name":"Floor","shape":"plane","y":-0.6,"scale":20,"color":"#161616"}],"inputs":{"cameraPitch":8,"cameraDistance":3}}],"preview":{"scene":"Stage","shots":[{}]}}
+        To adjust use {"op":"set_scene","view":"Stage","objects":[{"name":"Orb","roughness":0.6}],"inputs":{"cameraDistance":3.5}}. Only include changed fields. remove takes object names. delete_view takes view. get_document with scene and optional object returns stored values. set_properties takes view,properties. set_device takes width,height for custom dimensions. For responsive layout connect screen frameWidth and frameHeight to view width and height with {"op":"connect","from":"screen","output":"frameWidth","to":"Stage","input":"width"} using actual screen id.
+        \(scenes)
+        """
+    }
+
     static let sceneQuickStart = """
-        `add_view` kind `scene` and `set_scene` support lighting (studio, golden, neon), weather (clear, snow, rain, mist), explicit inputs overriding presets, frame (object/group name or * for all), and animate. Example operation
+        \(meshGuide)
+        `add_view` kind `scene` and `set_scene` support lighting (photo, studio, golden, neon), weather (clear, snow, rain, mist), explicit inputs overriding presets, frame (object/group name or * for all), and animate. Example operation
         \(sceneRecipe)
         Use `preview:{"scene":"Peak","shots":[{},{"yaw":25,"seconds":1}]}` in edit_document or pass the same object to view_prototype. Returns scene diagnostics and up to four independent shots with optional yaw, pitch, distance, seconds (0–30), tap {x,y}. The document camera stays put.
         """
@@ -700,7 +727,7 @@ public enum AssistantPrompt {
         """
         # Scenes
 
-        A `scene` view shows things in three dimensions. Nobody writes code for it: it is a \
+        A `scene` view shows things in three dimensions. It is a \
         list of objects, a camera and a light, and everything about them is an input on the \
         view's patch, so a drag can turn an object and a spring can move the camera. It is \
         drawn over the view's `fill` (clear unless you set one) and under the views inside \
@@ -758,7 +785,7 @@ public enum AssistantPrompt {
         low `roughness` is glass or water, which (with rays) bends and tints what is behind \
         it by `ior` and still mirrors its surroundings. Clear things cast lighter shadows.
         - Add a `light` object for a point source. Set position, `color`, `intensity` and `range`. \
-        For a spotlight narrow `beamAngle` from 360 to 40 and aim it with `aimYaw` and `aimPitch` \
+        Use lightRadius 0.5 and castsShadow true for a soft disk source. For a spotlight narrow `beamAngle` from 360 to 40 and aim it with `aimYaw` and `aimPitch` \
         (negative points down). Try `haze` 0.1 to see the beam. Up to 12 active lights.
         - For shadows on any GPU set `shadowSpan` to the width in scene units around the camera \
         target. Add `sunShafts` 0.3 for light through branches. For terrain set a plane's \

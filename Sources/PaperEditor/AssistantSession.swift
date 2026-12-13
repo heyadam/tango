@@ -1358,7 +1358,9 @@ public final class AssistantSession: Identifiable {
             self.status = ""
         }
         let leads = agents
-        let prompt = systemPrompt(agents: leads)
+        let focused = !leads && model.provider == .openAI && store.document.screen.children.isEmpty
+            && entries.last(where: { $0.kind == .user }).map { AssistantPrompt.focusedSceneRequest($0.text) } == true
+        let prompt = focused ? AssistantPrompt.sceneSystem(questions: asksQuestions) : systemPrompt(agents: leads)
         connectedSystemPromptLength = prompt.count
         let model = self.model.rawValue
         let task = Task { [weak self] in

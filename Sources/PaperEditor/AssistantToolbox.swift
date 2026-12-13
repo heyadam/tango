@@ -25,9 +25,13 @@ public struct AssistantToolResult {
                 if !previewOnly { isError = true }
                 break
             }
-            images.append(jpeg)
+            appendShot(jpeg)
         }
         pendingShots.removeAll()
+    }
+    mutating func appendShot(_ image: Data) {
+        images.append(image)
+        if let check = SceneDiagnostics.picture(image) { text += "\nShot \(images.count) · " + check }
     }
     public var image: Data? { images.first }
     public var isError = false
@@ -1355,7 +1359,7 @@ public struct AssistantToolbox {
                 throw Problem("Only a scene view has objects. Use kind \"scene\".")
             }
             // A scene that is given its objects starts with only those.
-            if type == .scene, operation["objects"] != nil || operation["generate"] != nil || operation["geometry"] != nil {
+            if type == .scene, operation["mesh"] != nil || operation["objects"] != nil || operation["generate"] != nil || operation["geometry"] != nil {
                 layer.scene = SceneUse()
             }
             store.insertView(layer, into: parent, actionName: "Add \(type.displayName)")
@@ -1374,7 +1378,7 @@ public struct AssistantToolbox {
                 throw Problem("That view is not a scene view. Make it one first: change_view with kind \"scene\".")
             }
             guard !Self.sceneFields.isDisjoint(with: operation.keys) else {
-                throw Problem("Missing scene edit. Give inputs, objects, remove, generate, geometry, materials, lighting, weather, frame or animate.")
+                throw Problem("Missing scene edit. Give inputs, objects, remove, mesh, generate, geometry, materials, lighting, weather, frame or animate.")
             }
             try setScene(operation, of: id)
 

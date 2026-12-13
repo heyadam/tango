@@ -867,7 +867,7 @@ final class SceneSurface {
                     SceneRendering.clamp(object.number("sheen"), 0, 1),
                     SceneRendering.clamp(object.number("anisotropy"), -0.95, 0.95)
                 )
-                if finish != .standard || object.isSet("scratches") || object.isSet("fingerprints") || object.isSet("edgeWear") || object.isSet("subsurface") {
+                if finish != .standard || object.isSet("surfaceGrain") || object.isSet("scratches") || object.isSet("fingerprints") || object.isSet("edgeWear") || object.isSet("subsurface") {
                     let style: Float = switch finish {
                     case .standard: 0
                     case .aluminum: 1
@@ -877,11 +877,12 @@ final class SceneSurface {
                     func amount(_ name: String) -> Float { SceneRendering.clamp(object.number(name), 0, 1) }
                     own.wear = SIMD4(amount("scratches"), amount("fingerprints"), amount("edgeWear"),
                                      SceneRendering.clamp(object.number("thickness"), 0, 32))
-                    let hasGrain = style != 0 || own.wear.x + own.wear.y + own.wear.z > 0
+                    let grain = amount("surfaceGrain")
+                    let hasGrain = style != 0 || grain > 0 || own.wear.x + own.wear.y + own.wear.z > 0
                     let box = object.shape == .box || object.shape == .roundedBox || object.shape == .plane
                     own.grain = SIMD4(style, hasGrain ? SceneRendering.clamp(object.number("detailScale"), 0.01, 100) : 0,
                                       box ? 1 : 0, amount("subsurface"))
-                    own.scatter = SIMD4(SceneRendering.linear(object.value("scatterColor").colorValue), 0)
+                    own.scatter = SIMD4(SceneRendering.linear(object.value("scatterColor").colorValue), grain)
                 }
                 own.maps = SIMD4(
                     part.normalMap == nil ? 0 : 1, part.armMap == nil ? 0 : 1,
@@ -1250,8 +1251,9 @@ final class SceneSurface {
                 let orthographic = scene.value("cameraOrthographic").boolValue
                 var shade = SIMD4(solidDepth == nil ? 0 : contact, projection[2].z, projection[3].z,
                                   orthographic ? -projection[1].y : projection[1].y)
-                var finish = SIMD2(SceneRendering.clamp(scene.number("edgeSmoothing"), 0, 1), bounce)
-                encoder.setFragmentBytes(&finish, length: MemoryLayout<SIMD2<Float>>.stride, index: 3)
+                var finish = SIMD4(SceneRendering.clamp(scene.number("edgeSmoothing"), 0, 1), bounce,
+                                   accumulate && sampleCount == Self.offsets.count ? 1 : 0, 0)
+                encoder.setFragmentBytes(&finish, length: MemoryLayout<SIMD4<Float>>.stride, index: 3)
                 encoder.setFragmentBytes(&grade, length: MemoryLayout<SIMD4<Float>>.stride, index: 1)
                 encoder.setFragmentBytes(&shade, length: MemoryLayout<SIMD4<Float>>.stride, index: 2)
                 encoder.setFragmentTexture(solidDepth, index: 3)

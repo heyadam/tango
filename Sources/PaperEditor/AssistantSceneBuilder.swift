@@ -2,7 +2,7 @@ import AppKit
 import PaperModel
 
 extension AssistantToolbox {
-    static let sceneFields: Set<String> = ["objects","inputs","remove","materials","geometry","generate","lighting","weather","frame","animate"]
+    static let sceneFields: Set<String> = ["mesh","objects","inputs","remove","materials","geometry","generate","lighting","weather","frame","animate"]
 
     /// Recipes expand once into ordinary, individually editable scene inputs. The
     /// existing set_scene parser validates the expanded objects and resolves links.
@@ -14,6 +14,12 @@ extension AssistantToolbox {
             inputs = ["backdrop": true, "shadowSpan": 12, "contactShade": 0.45, "edgeSmoothing": 0.55]
             let values: [String: Any]
             switch lighting as? String {
+            case "photo":
+                values = ["environment":"Softbox", "backdrop":false, "lightYaw":-43, "lightPitch":48,
+                          "lightColor":"#ffeed8", "lightIntensity":3.1, "environmentIntensity":0.42,
+                          "lightSoftness":0.19, "contactShade":0.65, "bounceLight":0.28,
+                          "refineStill":true, "toneMap":"ACES", "aperture":0.045, "vignette":0.16,
+                          "edgeSmoothing":0.7, "rayTracing":true, "rayQuality":"Full"]
             case "studio":
                 values = ["environment":"Softbox", "lightColor":"#fff3e8", "lightYaw":42, "lightPitch":47,
                           "lightIntensity":2.3, "environmentIntensity":1, "bloom":0.09, "sunShafts":0]
@@ -23,7 +29,7 @@ extension AssistantToolbox {
             case "neon":
                 values = ["environment":"Night", "lightColor":"#72baff", "lightYaw":-32, "lightPitch":34,
                           "lightIntensity":0.51, "environmentIntensity":0.69, "bloom":0.34, "sunShafts":0]
-            default: throw Problem("Use studio, golden or neon lighting.")
+            default: throw Problem("Use photo, studio, golden or neon lighting.")
             }
             inputs.merge(values) { _, value in value }
         }
@@ -105,6 +111,10 @@ extension AssistantToolbox {
                 }
             }
             result["objects"] = expanded + objects
+        }
+        if let script = request["mesh"] {
+            guard let objects = (result["objects"] ?? []) as? [[String: Any]] else { throw Problem("Expected objects array.") }
+            result["objects"] = try meshObjects(script, scene: scene) + objects
         }
         return result
     }
