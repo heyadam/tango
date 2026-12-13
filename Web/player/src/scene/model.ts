@@ -18,6 +18,8 @@ export interface SceneObject {
   name: string;
   shape: string;
   model?: string;
+  /** The group it is in, whose placement it is drawn inside. */
+  parent?: string;
   values: Record<string, SceneValue>;
 }
 
@@ -27,6 +29,10 @@ export interface SceneUse {
 }
 
 export const SHAPES = ["box", "roundedBox", "sphere", "cylinder", "cone", "capsule", "torus", "plane", "model", "particles", "cloud"] as const;
+/** Shapes the Mac has that the page does not draw: an Ocean and a Light are left out (Share
+ * says so), a Material is applied before the scene is sent, and a Group only places what
+ * is in it. */
+export const NOT_DRAWN = ["ocean", "light", "group", "material"];
 const DISPLAY: Record<string, string> = {
   box: "Box", roundedBox: "Rounded Box", sphere: "Sphere", cylinder: "Cylinder", cone: "Cone", capsule: "Capsule",
   torus: "Torus", plane: "Plane", model: "Model", particles: "Particles", cloud: "Cloud",
@@ -76,12 +82,15 @@ export function parseScene(json: string): SceneUse | null {
     for (const item of r.objects) {
       if (!item || typeof item !== "object") continue;
       const o = item as Record<string, unknown>;
-      const shape = typeof o.shape === "string" && (SHAPES as readonly string[]).includes(o.shape) ? o.shape : "box";
+      // A shape this page does not know is left out, not drawn as a box.
+      if (typeof o.shape !== "string" || !((SHAPES as readonly string[]).includes(o.shape) || NOT_DRAWN.includes(o.shape))) continue;
+      const shape = o.shape;
       objects.push({
         id: typeof o.id === "string" ? o.id : "",
         name: typeof o.name === "string" ? o.name : "Object",
         shape,
         ...(typeof o.model === "string" ? { model: o.model } : {}),
+        ...(typeof o.parentID === "string" ? { parent: o.parentID } : {}),
         values: valuesOf(o.values),
       });
     }
@@ -317,7 +326,8 @@ export function direction(yawDegrees: number, pitchDegrees: number): Vec3 {
 export function cameraPosition(scene: SceneUse): Vec3 {
   const distance = Math.min(Math.max(finite(sceneNumber(scene, "cameraDistance"), 3), 0.05), 1000);
   const d = direction(sceneNumber(scene, "cameraYaw"), sceneNumber(scene, "cameraPitch"));
-  return [d[0] * distance, d[1] * distance, d[2] * distance];
+  const target = (axis: string): number => finite(sceneNumber(scene, "cameraTarget" + axis));
+  return [target("X") + d[0] * distance, target("Y") + d[1] * distance, target("Z") + d[2] * distance];
 }
 
 function normalize(v: Vec3): Vec3 {
@@ -327,10 +337,11 @@ function normalize(v: Vec3): Vec3 {
 const cross = (a: Vec3, b: Vec3): Vec3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 const dot = (a: Vec3, b: Vec3): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 
-/** From the scene's space to the camera's, which looks at the middle of the scene. */
+/** From the scene's space to the camera's, which looks at its orbit target. */
 export function viewMatrix(scene: SceneUse): Mat4 {
   const eye = cameraPosition(scene);
-  const forward = normalize([-eye[0], -eye[1], -eye[2]]);
+  const toEye = direction(sceneNumber(scene, "cameraYaw"), sceneNumber(scene, "cameraPitch"));
+  const forward: Vec3 = [-toEye[0], -toEye[1], -toEye[2]];
   const right = normalize(cross(forward, [0, 1, 0]));
   const up = cross(right, forward);
   return fromRows([
@@ -359,6 +370,8 @@ export function projectionMatrix(scene: SceneUse, aspect: number): Mat4 {
 
 export function objectSize(object: SceneObject): Vec3 {
   const along = (input: string): number => Math.min(Math.max(finite(objectNumber(object, input), 1), 0), 1e4);
+  // A group is scaled evenly, so what is in it is never sheared.
+  if (object.shape === "group") return [along("scale"), along("scale"), along("scale")];
   return [along("scaleX"), along("scaleY"), along("scaleZ")];
 }
 
@@ -370,4 +383,27 @@ export function placement(object: SceneObject): Mat4 {
   m = mul(m, rotation(finite(objectNumber(object, "rotationX")), [1, 0, 0]));
   m = mul(m, rotation(finite(objectNumber(object, "rotationZ")), [0, 0, 1]));
   return mul(m, scaling(size[0], size[1], size[2]));
+}
+
+/** Where each object is in the scene and whether it shows: its own placement inside its
+ * groups', as the Mac's `SceneSpace` chains them. A group hidden hides what is in it. */
+export function placements(scene: SceneUse): Map<string, { world: Mat4; visible: boolean }> {
+  const groups = new Map<string, SceneObject>();
+  for (const object of scene.objects) if (object.shape === "group") groups.set(object.id, object);
+  const placed = new Map<string, { world: Mat4; visible: boolean }>();
+  const place = (object: SceneObject, seen: Set<string>): { world: Mat4; visible: boolean } => {
+    const known = placed.get(object.id);
+    if (known) return known;
+    seen.add(object.id);
+    const group = object.parent !== undefined && !seen.has(object.parent) ? groups.get(object.parent) : undefined;
+    const outer = group ? place(group, seen) : null;
+    const local = placement(object);
+    const world = outer ? mul(outer.world, local) : local;
+    const shown = (outer?.visible ?? true) && boolOf(objectValue(object, "visible")) && world.every(Number.isFinite);
+    const result = { world, visible: shown };
+    placed.set(object.id, result);
+    return result;
+  };
+  for (const object of scene.objects) if (object.shape !== "material") place(object, new Set());
+  return placed;
 }

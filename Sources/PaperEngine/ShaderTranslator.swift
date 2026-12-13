@@ -108,6 +108,14 @@ public enum ShaderTranslator {
         if let error = interface.error {
             return .failure(Problem(line: line(of: "struct Inputs", in: metalSource) ?? 1, message: error))
         }
+        // A texture input (`texture atlas;`) is a picture the Mac's renderer binds: the page
+        // has no slot for one yet, so the shader is not drawn there, and Share says why.
+        if let texture = interface.uniforms.first(where: { $0.kind == .texture }) {
+            return .failure(Problem(
+                line: line(of: "texture \(texture.name)", in: metalSource) ?? line(of: "struct Inputs", in: metalSource) ?? 1,
+                message: "Texture inputs (\(texture.name)) are not drawn on the web yet."
+            ))
+        }
         do throws(Problem) {
             var lexer = Lexer(interface.compilable)
             let tokens = try lexer.run()

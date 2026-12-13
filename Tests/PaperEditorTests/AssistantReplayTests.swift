@@ -1,4 +1,5 @@
 import AppKit
+import AVFoundation
 import Foundation
 import Testing
 import PaperEngine
@@ -22,6 +23,173 @@ import PaperModel
         view.frame = NSRect(x: 0, y: 0, width: screen.width, height: screen.height)
         view.layoutSubtreeIfNeeded()
         return view
+    }
+
+    /// Exercise the same playing state as the Viewer panel without showing a window.
+    private func attach(_ view: ViewerView) -> NSWindow {
+        let window = NSWindow(contentRect: view.bounds, styleMask: .borderless, backing: .buffered, defer: false)
+        window.contentView = view
+        view.layoutSubtreeIfNeeded()
+        return window
+    }
+
+    @Test func shorterClipsPreserveGestureTiming() throws {
+        let start = Point2(x: 0, y: 200)
+        let end = Point2(x: 240, y: 200)
+        let scripts: [[ViewerSnapshot.Step]] = [
+            [.drag(from: start, to: end, seconds: 2)],
+            [.wait(0.13), .down(start), .move(to: end, seconds: 2), .up()],
+            [.pinch(at: start, scale: 2, rotation: 90, seconds: 2, pan: end)],
+        ]
+        let tree = Runtime(document: cardStore().runtimeDocument).resolved
+        for script in scripts {
+            let steps = (script + [.look]).map(ViewerSnapshot.DynamicStep.concrete)
+            var playback = ViewerSnapshot.Playback(steps: steps, limit: 0.5)
+            var short: [ViewerSnapshot.Beat] = []
+            while let beat = playback.next(in: tree) { short.append(beat) }
+            let full = ViewerSnapshot.beats(for: script + [.look], limit: 2.5)
+            #expect(timeline(short) == Array(timeline(full).prefix(30)))
+            #expect(playback.hasUnfinishedSteps)
+        }
+        let drag = ViewerSnapshot.beats(for: scripts[0], limit: 0.5)
+        #expect(events(drag).last == .touchMoved(Point2(x: 58, y: 200)))
+        // A huge requested duration generates only the budgeted frames.
+        let long = ViewerSnapshot.beats(for: [.drag(from: start, to: end, seconds: 1e6)], limit: 0.5)
+        #expect(frames(long).count == 30)
+    }
+
+    @Test func recordingReportsAnInterruptedGestureEvenWhenItIsTheLastStep() async throws {
+        let input: [String: Any] = ["seconds": 0.5, "samples": 2, "steps": [
+            ["do": "drag", "from": ["x": 0, "y": 200], "to": ["x": 240, "y": 200], "seconds": 2],
+        ]]
+        let (result, clip) = try await AssistantRecording(store: cardStore(), input: input).run()
+        #expect(result.text.contains("before the script finished"))
+        #expect(result.text.contains("Scripted touches at 0.500s: (58, 200)"))
+        let review = try await clip.review(["review": [0.2]])
+        #expect(review.text.contains("Scripted touches at 0.200s: (22, 200)"))
+    }
+
+    @Test func recordingReturnsTimedFramesAndKeepsTheMovieInChat() async throws {
+        let store = cardStore()
+        let before = store.fullDocument
+        let view = viewer(store)
+        let closed = cardHeight(view)
+        let transport = FakeTransport()
+        let session = AssistantSession(store: store) { transport }
+        await session.send("Check the card motion")
+        let input: [String: Any] = ["seconds": 0.5, "samples": 4, "steps": [["do": "tap", "view": "Card"]]]
+        transport.onMessage?(["type": "tool_call", "id": "film", "name": "record_prototype", "input": input])
+        #expect(session.status.contains("Recording"))
+        await eventually { !transport.sent("tool_result").isEmpty }
+        let result = try #require(transport.sent("tool_result").first)
+        let text = try #require(result["text"] as? String)
+        #expect(result["id"] as? String == "film")
+        #expect(result["isError"] as? Bool == false, "\(text)")
+        #expect(text.contains("0.000s, 0.167s, 0.333s, 0.500s"))
+        #expect(result["imageMediaTypes"] as? [String] == Array(repeating: "image/jpeg", count: 4))
+        let images = try #require(result["images"] as? [String])
+        #expect(images.count == 4 && images.first != images.last)
+        for image in images {
+            let data = try #require(Data(base64Encoded: image))
+            #expect(NSBitmapImageRep(data: data) != nil)
+        }
+        let clip = try #require(session.entries.last?.clip)
+        #expect(!text.contains(clip.url.path))
+        #expect(text.contains("Largest frame-to-frame change"))
+        #expect(!text.contains("before the script finished"))
+        transport.onMessage?(["type": "tool_call", "id": "review", "name": "record_prototype",
+                              "input": ["review": [0.3, 0.11, 0.1]]])
+        await eventually { transport.sent("tool_result").count >= 2 }
+        let review = try #require(transport.sent("tool_result").last)
+        #expect(review["id"] as? String == "review")
+        #expect((review["text"] as? String)?.contains("0.100s, 0.300s") == true)
+        #expect((review["images"] as? [String])?.count == 2)
+        #expect(session.entries.compactMap(\.clip) == [clip])
+        let asset = AVURLAsset(url: clip.url)
+        let playable = try await asset.load(.isPlayable)
+        let duration = try await asset.load(.duration)
+        #expect(playable && abs(duration.seconds - 0.5) < 0.05)
+        #expect(store.fullDocument == before && !view.isReplaying && cardHeight(view) == closed)
+    }
+
+    @Test func liveRecordingObservesWithoutRestartingOrSteppingTheViewer() async throws {
+        let store = cardStore()
+        let view = viewer(store)
+        let closed = cardHeight(view)
+        let card = try #require(view.runtime.resolved.children.first { $0.name == "Card" })
+        view.tap(at: Point2(x: card.position.x + card.size.width / 2, y: card.position.y + card.size.height / 2))
+        for _ in 0..<180 { view.advance(by: frame) }
+        let window = attach(view)
+        defer { window.contentView = nil }
+        let open = cardHeight(view)
+        #expect(open > closed)
+        // A newer but paused Viewer must not mask the playing one.
+        let other = viewer(store)
+        other.setActive(false)
+        defer { other.stop() }
+        let firstFrame = view.runtime.frameCount
+        #expect(firstFrame > other.runtime.frameCount)
+        let capture = try AssistantRecording(store: store, input: ["seconds": 0.25, "samples": 2])
+        let (result, clip) = try await capture.run()
+        #expect(result.text.contains("Live Viewer") && result.images.count == 2)
+        #expect(FileManager.default.fileExists(atPath: clip.url.path))
+        #expect(cardHeight(view) == open)
+        let first = try #require(clip.frames.first)
+        #expect(first.runtimeFrame >= firstFrame)
+        #expect(clip.frames.allSatisfy { $0.runtimeFrame <= view.runtime.frameCount })
+        let review = try await clip.review(["review": [0]])
+        #expect(review.text.contains("Runtime frame numbers in the same order: \(first.runtimeFrame)."))
+    }
+
+    @Test func pausedViewerRejectsLiveCaptureAndDefaultsToFreshPlayback() async throws {
+        let store = cardStore()
+        let view = viewer(store)
+        let window = attach(view)
+        defer { window.contentView = nil }
+        view.setActive(false)
+        #expect(throws: AssistantToolbox.Problem.self) {
+            try AssistantRecording(store: store, input: ["live": true])
+        }
+        let (result, _) = try await AssistantRecording(store: store, input: ["seconds": 0.25]).run()
+        #expect(result.text.contains("Fresh simulation"))
+        #expect(!view.isPlaying)
+    }
+
+    @Test func liveRecordingStopsIfItsViewerPauses() async throws {
+        let store = cardStore()
+        let view = viewer(store)
+        let window = attach(view)
+        defer { window.contentView = nil }
+        let recording = try AssistantRecording(store: store, input: ["live": true, "seconds": 0.5])
+        // Pause on the main actor as soon as capture yields.
+        let pause = Task { view.setActive(false) }
+        await #expect(throws: AssistantToolbox.Problem.self) { try await recording.run() }
+        await pause.value
+        #expect(!view.isPlaying)
+    }
+
+    @Test func recordingRejectsInvalidRunsAndStopsWithTheAnswer() async throws {
+        let store = cardStore()
+        let invalid: [[String: Any]] = [
+            ["live": true], ["live": true, "steps": [["do": "look"]]], ["seconds": 1000],
+            ["samples": 2.5], ["steps": [["do": "tap", "view": "missing"]]], ["steps": "tap"],
+        ]
+        for input in invalid {
+            #expect(throws: AssistantToolbox.Problem.self) { try AssistantRecording(store: store, input: input) }
+        }
+        let view = viewer(store)
+        let window = attach(view)
+        defer { window.contentView = nil }
+        let transport = FakeTransport()
+        let session = AssistantSession(store: store) { transport }
+        await session.send("Watch this")
+        transport.onMessage?(["type": "tool_call", "id": "live", "name": "record_prototype",
+                              "input": ["live": true, "seconds": 0.25]])
+        try await Task.sleep(for: .milliseconds(40))
+        session.stop()
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(transport.sent("tool_result").isEmpty && session.entries.allSatisfy { $0.clip == nil })
+        #expect(!view.isReplaying)
     }
 
     private func events(_ beats: [ViewerSnapshot.Beat]) -> [InputEvent] {

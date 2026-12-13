@@ -83,6 +83,8 @@ import AppKit
     private static func symbolsTheGalleryUses() throws -> Set<String> {
         var candidates = Set<String>()
         func add(_ text: String) {
+            // Code (a shader's, a script's) is not a list of symbols, whatever its words are.
+            guard !text.contains("\n") else { return }
             for part in text.split(separator: ",") {
                 let name = part.trimmingCharacters(in: .whitespaces)
                 if name.range(of: #"^[a-z0-9]+(\.[a-z0-9]+)*$"#, options: .regularExpression) != nil { candidates.insert(name) }

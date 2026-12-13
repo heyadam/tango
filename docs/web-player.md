@@ -142,6 +142,9 @@ node Web/tools/check-share.mjs /tmp/player.html [--shots /tmp/shots] [--channel 
 
 What the notes above say, and: AI patches answer that they are unavailable; the camera, the microphone and haptics are not there; a shader the translator refuses draws its view without the effect; 3D scenes draw the Mac's path without ray tracing ([Web/SCENES.md](../Web/SCENES.md): no ray-traced shadows, mirrored objects or what shows through glass; `TANGO_NO_RAY_TRACING=1` makes the Mac draw the same, to compare); SF Symbols are Lucide's look-alikes; system fonts are the browser's; network requests are the browser's, under its cross-origin rules; a one-file page cannot hand an iPhone a link to open in Tango Player. Known limits besides:
 
+- in 3D scenes an Ocean and placed Lights are not drawn, nor fog, depth of field, sun shafts, relief or maps set one by one (normal, ARM, emission, scatter); a Group places what is in it, a shared Material is applied before the scene is sent (`FrameEncoder`), and the camera turns round its target; the notes name what a document uses of these;
+- Scene Pick finds nothing and Ocean Sample leaves its point on still water: both are built with simd, which WebAssembly has not;
+- a shader with a `texture` input is refused (the page has no pictures to give it), so the Flight Tracker example's Earth is not drawn;
 - extensions' patches and views do not run on the web (they travel in the `.tangoz`);
 - the fonts a document carries are embedded as they are, with no check of their licence;
 - the sheet's title and note are not remembered: the next File > Share as HTML… starts from the document's name and no note;

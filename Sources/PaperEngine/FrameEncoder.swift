@@ -272,7 +272,9 @@ public final class FrameEncoder {
         if let scene = layer.scene {
             if slot.scene != scene {
                 slot.scene = scene
-                slot.sceneJSON = Self.json(of: scene)
+                // With each shared Material's values given to the objects that use it, as the Mac's
+                // renderer reads them: the page knows nothing of materials.
+                slot.sceneJSON = Self.json(of: scene.applyingMaterials())
             }
             body.string(slot.sceneJSON)
         }

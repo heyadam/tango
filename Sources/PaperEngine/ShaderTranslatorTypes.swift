@@ -264,6 +264,8 @@ extension ShaderTranslator {
             case .float2: .vector(.float, 2)
             case .float3: .vector(.float, 3)
             case .float4: .vector(.float, 4)
+            // `translate` refuses a shader with a texture input before anything is emitted.
+            case .texture: .float
             }
         }
 

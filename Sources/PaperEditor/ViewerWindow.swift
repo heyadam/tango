@@ -209,7 +209,7 @@ final class ViewerPanelController: NSObject, NSWindowDelegate {
         document: PaperModel.Document, restartToken: Int, shown: Bool, slots: [ViewerSlot] = [], tools: Bool = false,
         highlight: Set<LayerID> = [], docked: Bool = false, dockVisible: Bool = false, isWorking: Bool = false,
         showsDeviceFrame: Bool = ViewerFrameSettings.showsDeviceFrame,
-        showsDynamicIsland: Bool = ViewerFrameSettings.showsDynamicIsland
+        showsDynamicIsland: Bool = ViewerFrameSettings.showsDynamicIsland, showsGPUTiming: Bool = false
     ) {
         let dockChanged = isDocked != docked
         isDocked = docked
@@ -249,6 +249,7 @@ final class ViewerPanelController: NSObject, NSWindowDelegate {
             setSlots(slots)
             applyTools()
         }
+        for view in deck.viewers { view.showsGPUTiming = isLive && showsGPUTiming }
         // After the slots: the last variation closing makes the screen resizable again.
         syncScreenHandles()
         syncTiltState()
@@ -1716,6 +1717,7 @@ struct ViewerWindowBridge: NSViewRepresentable {
     var showsDeviceFrame = ViewerFrameSettings.showsDeviceFrame
     /// Whether the 3D iPhone 18 Pro chassis overlays the Dynamic Island hardware cutout.
     var showsDynamicIsland = ViewerFrameSettings.showsDynamicIsland
+    var showsGPUTiming = false
 
     final class Anchor: NSView {
         var onWindow: ((NSWindow?) -> Void)?
@@ -1740,7 +1742,8 @@ struct ViewerWindowBridge: NSViewRepresentable {
         controller.update(
             document: document, restartToken: restartToken, shown: shown, slots: slots,
             tools: tools, highlight: highlight, docked: docked, dockVisible: dockVisible,
-            isWorking: isWorking, showsDeviceFrame: showsDeviceFrame, showsDynamicIsland: showsDynamicIsland
+            isWorking: isWorking, showsDeviceFrame: showsDeviceFrame, showsDynamicIsland: showsDynamicIsland,
+            showsGPUTiming: showsGPUTiming
         )
     }
 

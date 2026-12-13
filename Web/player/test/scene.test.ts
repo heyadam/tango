@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { MESH_STRIDE, base64Bytes, blobBytes, decodeEnvironment, decodeMesh, isSceneBundle, meshPoint, rgb9e5 } from "../src/scene/data.ts";
 import type { SceneBlob, SceneMeshData } from "../src/scene/data.ts";
 import { type Resolver, isSolid, plan, surroundings } from "../src/scene/draw.ts";
-import { cameraPosition, identity, linear, parseScene, placement, projectionMatrix, shapeNamed, viewMatrix } from "../src/scene/model.ts";
+import { cameraPosition, identity, linear, parseScene, placement, placements, projectionMatrix, shapeNamed, viewMatrix } from "../src/scene/model.ts";
 
 /** What the Mac's `SceneMath` gives (`TANGO_DUMP_SCENES` writes it: matrices.json), column by column. */
 const MAC = {"cameras":[{"name":"default","values":{},"aspect":0.75,"view":[0.9999999403953552,0,0,0,0,0.978147566318512,0.2079116851091385,0,0,-0.2079116702079773,0.9781476259231567,0,0,0,-3.000000238418579,1],"projection":[3.1715950965881348,0,0,0,0,2.3786962032318115,0,0,0,0,-1.0000250339508057,-1,0,0,-0.05000125244259834,0],"eye":[0,0.6237350702285767,2.9344429969787598]},{"name":"default","values":{},"aspect":1.600000023841858,"view":[0.9999999403953552,0,0,0,0,0.978147566318512,0.2079116851091385,0,0,-0.2079116702079773,0.9781476259231567,0,0,0,-3.000000238418579,1],"projection":[1.9822468757629395,0,0,0,0,3.1715950965881348,0,0,0,0,-1.0000250339508057,-1,0,0,-0.05000125244259834,0],"eye":[0,0.6237350702285767,2.9344429969787598]},{"name":"turned","values":{"cameraDistance":{"type":"number","value":5.2},"cameraPitch":{"type":"number","value":30},"cameraYaw":{"type":"number","value":-35},"fieldOfView":{"type":"number","value":40}},"aspect":0.75,"view":[0.8191521167755127,0.2867881655693054,-0.4967317283153534,0,0,0.8660255074501038,0.4999999403953552,0,0.5735763907432556,-0.4095759987831116,0.7094065546989441,0,0,-2.384185791015625e-07,-5.199999809265137,1],"projection":[2.7474777698516846,0,0,0,0,2.060608386993408,0,0,0,0,-1.0000250339508057,-1,0,0,-0.05000125244259834,0],"eye":[-2.583004951477051,2.5999996662139893,3.6889140605926514]},{"name":"turned","values":{"cameraDistance":{"type":"number","value":5.2},"cameraPitch":{"type":"number","value":30},"cameraYaw":{"type":"number","value":-35},"fieldOfView":{"type":"number","value":40}},"aspect":1.600000023841858,"view":[0.8191521167755127,0.2867881655693054,-0.4967317283153534,0,0,0.8660255074501038,0.4999999403953552,0,0.5735763907432556,-0.4095759987831116,0.7094065546989441,0,0,-2.384185791015625e-07,-5.199999809265137,1],"projection":[1.717173457145691,0,0,0,0,2.7474777698516846,0,0,0,0,-1.0000250339508057,-1,0,0,-0.05000125244259834,0],"eye":[-2.583004951477051,2.5999996662139893,3.6889140605926514]},{"name":"steep","values":{"cameraDistance":{"type":"number","value":0.01},"cameraPitch":{"type":"number","value":95},"cameraYaw":{"type":"number","value":200},"fieldOfView":{"type":"number","value":170}},"aspect":0.75,"view":[-0.9396926760673523,0.3419678807258606,-0.0059690629132092,0,0,0.017452381551265717,0.9998476505279541,0,0.3420199751853943,0.9395495057106018,-0.016399875283241272,0,2.9103830456733704e-11,-5.820766091346741e-11,-0.05000000074505806,1],"projection":[0.26794931292533875,0,0,0,0,0.20096199214458466,0,0,0,0,-1.0000250339508057,-1,0,0,-0.05000125244259834,0],"eye":[-0.00029845317476429045,0.049992386251688004,-0.0008199938456527889]},{"name":"steep","values":{"cameraDistance":{"type":"number","value":0.01},"cameraPitch":{"type":"number","value":95},"cameraYaw":{"type":"number","value":200},"fieldOfView":{"type":"number","value":170}},"aspect":1.600000023841858,"view":[-0.9396926760673523,0.3419678807258606,-0.0059690629132092,0,0,0.017452381551265717,0.9998476505279541,0,0.3420199751853943,0.9395495057106018,-0.016399875283241272,0,2.9103830456733704e-11,-5.820766091346741e-11,-0.05000000074505806,1],"projection":[0.1674683392047882,0,0,0,0,0.26794934272766113,0,0,0,0,-1.0000250339508057,-1,0,0,-0.05000125244259834,0],"eye":[-0.00029845317476429045,0.049992386251688004,-0.0008199938456527889]}],"placement":{"matrix":[0.7371750473976135,0.9966943860054016,0.8444955348968506,0,-0.3666473925113678,0.3322314918041229,-0.07205481082201004,0,-0.7047694325447083,-0.5130301713943481,1.2206965684890747,0,0.30000001192092896,-1,2,1],"values":{"rotationX":{"type":"number","value":20},"rotationY":{"type":"number","value":-30},"rotationZ":{"type":"number","value":45},"scale":{"type":"number","value":1.5},"scaleY":{"type":"number","value":0.5},"x":{"type":"number","value":0.3},"y":{"type":"number","value":-1},"z":{"type":"number","value":2}}}} as {
@@ -44,11 +44,44 @@ test("the camera and placements are the Mac's", () => {
 test("a scene reads from the frame's JSON with its defaults", () => {
   assert.equal(parseScene("not json"), null);
   const scene = parseScene('{"objects":[{"id":"x","name":"X","shape":"spaceship","values":{"scale":{"type":"number","value":2}}}],"values":{}}')!;
-  assert.equal(scene.objects[0]!.shape, "box");
+  // A shape this page does not know is left out, not drawn as a box.
+  assert.equal(scene.objects.length, 0);
   assert.equal(shapeNamed("Rounded Box"), "roundedBox");
   assert.equal(shapeNamed("torus"), "torus");
   assert.equal(shapeNamed("teapot"), null);
   close(linear([1, 0.5, 0]), [1, 0.21404114, 0], 1e-6, "linear");
+});
+
+test("a group places and hides what is in it, and the camera turns round its target", () => {
+  const n = (value: number): { type: string; value: number } => ({ type: "number", value });
+  const scene = parseScene(JSON.stringify({
+    objects: [
+      { id: "g", name: "G", shape: "group", values: { x: n(2), scale: n(3), scaleX: n(9) } },
+      { id: "b", name: "B", shape: "box", parentID: "g", values: { x: n(1) } },
+      { id: "h", name: "H", shape: "group", parentID: "g", values: { visible: { type: "bool", value: false } } },
+      { id: "c", name: "C", shape: "box", parentID: "h", values: {} },
+      { id: "loop", name: "L", shape: "group", parentID: "loop", values: {} },
+      { id: "sea", name: "Sea", shape: "ocean", values: {} },
+      { id: "m", name: "M", shape: "material", values: {} },
+    ],
+    values: { cameraTargetX: n(5), cameraTargetY: n(1), cameraYaw: n(0), cameraPitch: n(0), cameraDistance: n(4) },
+  }))!;
+  const placed = placements(scene);
+  // The box is at x 1 inside a group at x 2 scaled 3 times, evenly (its Scale X is not read).
+  const box = placed.get("b")!;
+  close([box.world[12]!, box.world[13]!, box.world[14]!], [5, 0, 0], 1e-6, "box in a group");
+  close([box.world[0]!, box.world[5]!, box.world[10]!], [3, 3, 3], 1e-6, "the group's scale");
+  assert.equal(box.visible, true);
+  assert.equal(placed.get("c")!.visible, false);
+  assert.equal(placed.get("loop")!.visible, true);
+  assert.equal(placed.has("m"), false);
+  // Only the two boxes are drawn, and only one shows.
+  const drawn = plan(scene, 1, resolver());
+  assert.equal(drawn.solid.length + drawn.clear.length, 1);
+  close(cameraPosition(scene), [5, 1, 4], 1e-6, "eye");
+  const view = viewMatrix(scene);
+  // The target is straight ahead of the camera, 4 away.
+  close([view[0]! * 5 + view[4]! * 1 + view[12]!, view[1]! * 5 + view[5]! * 1 + view[13]!, view[2]! * 5 + view[6]! * 1 + view[14]!], [0, 0, -4], 1e-5, "target");
 });
 
 test("a mesh blob inflates and reads back its points", async () => {

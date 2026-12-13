@@ -25,7 +25,8 @@ import {
   objectNumber,
   objectSize,
   objectValue,
-  placement,
+  placements,
+  NOT_DRAWN,
   projectionMatrix,
   sceneNumber,
   sceneValue,
@@ -225,9 +226,12 @@ export function plan(scene: SceneUse, aspect: number, resolve: Resolver): Plan {
     const mesh = resolve.shape(shape);
     return mesh ? [{ mesh, transform: identity(), color: null, metalness: null, roughness: null, picture: null, normalMap: null, armMap: null, isOpen }] : [];
   };
+  const placed = placements(scene);
   for (const object of scene.objects) {
-    if (!boolOf(objectValue(object, "visible"))) continue;
-    const place = placement(object);
+    if (NOT_DRAWN.includes(object.shape)) continue;
+    const where = placed.get(object.id);
+    if (!where || !where.visible) continue;
+    const place = where.world;
     const strength = clamp(objectNumber(object, "emission"), 0, 1000);
     const drawnBefore = draws.length;
     const count = object.shape === "particles" ? Math.min(Math.max(whole(objectNumber(object, "count")), 0), MOST_PARTICLES) : 0;

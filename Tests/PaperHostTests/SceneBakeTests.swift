@@ -76,7 +76,7 @@ import simd
         #expect(try JSONDecoder().decode(SceneBake.Section.self, from: data) == section)
         let object = try section.jsonObject()
         #expect(object["version"] as? Int == SceneBake.version)
-        #expect(Set(section.shapes.keys) == Set(SceneObject.Shape.builtIn.filter { $0 != .particles }.map(\.rawValue)))
+        #expect(Set(section.shapes.keys) == Set(SceneObject.Shape.builtIn.filter { $0 == .cloud || SceneMesh.shape($0) != nil }.map(\.rawValue)))
     }
 
     @Test func aDocumentWithoutScenesBakesNothing() async throws {

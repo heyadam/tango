@@ -59,18 +59,21 @@ public struct DocumentPackage: Sendable {
 /// Reading and writing a package as files: what has a file system and `FileWrapper`.
 extension DocumentPackage {
     public init(fileWrapper: FileWrapper) throws {
-        guard let files = fileWrapper.fileWrappers,
-              let data = files[DocumentPackage.documentFileName]?.regularFileContents
+        guard fileWrapper.isDirectory, let files = fileWrapper.fileWrappers,
+              let json = files[DocumentPackage.documentFileName], json.isRegularFile,
+              let data = json.regularFileContents
         else { throw PackageError.missingDocument }
         document = try Document.decode(from: data)
         assets = [:]
-        if let folder = files[DocumentPackage.assetsDirectoryName]?.fileWrappers {
-            for (name, wrapper) in folder {
+        if let directory = files[DocumentPackage.assetsDirectoryName], directory.isDirectory,
+           let folder = directory.fileWrappers {
+            for (name, wrapper) in folder where wrapper.isRegularFile {
                 if let contents = wrapper.regularFileContents { assets[name] = contents }
             }
         }
         extensions = [:]
-        for (id, wrapper) in files[DocumentPackage.extensionsDirectoryName]?.fileWrappers ?? [:]
+        guard let directory = files[DocumentPackage.extensionsDirectoryName], directory.isDirectory else { return }
+        for (id, wrapper) in directory.fileWrappers ?? [:]
         where wrapper.isDirectory && !wrapper.isSymbolicLink && ExtensionManifest.isExtensionID(id) {
             var found: [String: Data] = [:]
             var total = 0

@@ -1,0 +1,3405 @@
+{
+  "version": 5,
+  "components": [],
+  "screen": {
+    "id": "AB81314D-94BF-5F24-99F8-9CB2C83A6307",
+    "name": "Screen",
+    "kind": "screen",
+    "properties": {
+      "size": {
+        "type": "size",
+        "value": {
+          "width": 720,
+          "height": 480
+        }
+      },
+      "fill": {
+        "type": "color",
+        "value": {
+          "red": 0.5725490196078431,
+          "green": 0.7137254901960784,
+          "blue": 0.7490196078431373,
+          "alpha": 1
+        }
+      }
+    },
+    "children": [
+      {
+        "id": "F3BDC514-DC5C-52CE-A9B6-B99EB85DF058",
+        "kind": "view",
+        "name": "Afterlight",
+        "children": [],
+        "properties": {
+          "size": {
+            "type": "size",
+            "value": {
+              "width": 720,
+              "height": 480
+            }
+          },
+          "position": {
+            "type": "point",
+            "value": {
+              "x": 0,
+              "y": 0
+            }
+          }
+        },
+        "scene": {
+          "objects": [
+            {
+              "id": "Tide",
+              "name": "Tide",
+              "shape": "plane",
+              "values": {
+                "normalMap": {
+                  "type": "text",
+                  "value": "Ripples.jpg"
+                },
+                "armMap": {
+                  "type": "text",
+                  "value": "Tide.jpg"
+                },
+                "textureScale": {
+                  "type": "number",
+                  "value": 8
+                },
+                "normalStrength": {
+                  "type": "number",
+                  "value": 0.64
+                },
+                "textureOffsetY": {
+                  "type": "number",
+                  "value": 0
+                },
+                "color": {
+                  "type": "color",
+                  "value": {
+                    "red": 0.25882352941176473,
+                    "green": 0.44313725490196076,
+                    "blue": 0.5176470588235295,
+                    "alpha": 1
+                  }
+                },
+                "scale": {
+                  "type": "number",
+                  "value": 45
+                },
+                "y": {
+                  "type": "number",
+                  "value": -1.18
+                }
+              }
+            },
+            {
+              "id": "Pier00",
+              "name": "Pier 00",
+              "shape": "box",
+              "values": {
+                "texture": {
+                  "type": "text",
+                  "value": "Basalt.jpg"
+                },
+                "normalMap": {
+                  "type": "text",
+                  "value": "Pores.jpg"
+                },
+                "textureScaleY": {
+                  "type": "number",
+                  "value": 3.8604246976881322
+                },
+                "roughness": {
+                  "type": "number",
+                  "value": 0.6
+                },
+                "rotationZ": {
+                  "type": "number",
+                  "value": -2.975636455485482
+                },
+                "scaleX": {
+                  "type": "number",
+                  "value": 1
+                },
+                "scaleY": {
+                  "type": "number",
+                  "value": 7.28382018431723
+                },
+                "scaleZ": {
+                  "type": "number",
+                  "value": 1.12
+                },
+                "x": {
+                  "type": "number",
+                  "value": -3.019810829230557
+                },
+                "y": {
+                  "type": "number",
+                  "value": 2.3419100921586153
+                },
+                "z": {
+                  "type": "number",
+                  "value": 4.0
+                }
+              }
+            },
+            {
+              "id": "Pier01",
+              "name": "Pier 01",
+              "shape": "box",
+              "values": {
+                "texture": {
+                  "type": "text",
+                  "value": "Basalt.jpg"
+                },
+                "normalMap": {
+                  "type": "text",
+                  "value": "Pores.jpg"
+                },
+                "textureScaleY": {
+                  "type": "number",
+                  "value": 1.720277503454825
+                },
+                "roughness": {
+                  "type": "number",
+                  "value": 0.6
+                },
+                "rotationZ": {
+                  "type": "number",
+                  "value": 9.147722187149132
+                },
+                "scaleX": {
+                  "type": "number",
+                  "value": 1
+                },
+                "scaleY": {
+                  "type": "number",
+                  "value": 3.2458066102921226
+                },
+                "scaleZ": {
+                  "type": "number",
+                  "value": 1.12
+                },
+                "x": {
+                  "type": "number",
+                  "value": 2.8608697499814575
+                },
+                "y": {
+                  "type": "number",
+                  "value": 0.32290330514606125
+                },
+                "z": {
+                  "type": "number",
+                  "value": 4.0
+                }
+              }
+            },
+            {
+              "id": "Pier02",
+              "name": "Pier 02",
+              "shape": "box",
+              "values": {
+                "texture": {
+                  "type": "text",
+                  "value": "Basalt.jpg"
+                },
+                "normalMap": {
+                  "type": "text",
+                  "value": "Pores.jpg"
+                },
+                "textureScaleY": {
+                  "type": "number",
+                  "value": 2.408732782223841
+                },
+                "roughness": {
+                  "type": "number",
+                  "value": 0.6
+                },
+                "rotationZ": {
+                  "type": "number",
+                  "value": -11.005143603295698
+                },
+                "scaleX": {
+                  "type": "number",
+                  "value": 1
+                },
+                "scaleY": {
+                  "type": "number",
+                  "value": 4.544778834384605
+                },
+                "scaleZ": {
+                  "type": "number",
+                  "value": 1.12
+                },
+                "x": {
+                  "type": "number",
+                  "value": -2.6054008493921232
+                },
+                "y": {
+                  "type": "number",
+                  "value": 0.9723894171923024
+                },
+                "z": {
+                  "type": "number",
+                  "value": 2.7199999999999998
+                }
+              }
+            },
+            {
+              "id": "Pier03",
+              "name": "Pier 03",
+              "shape": "box",
+              "values": {
+                "texture": {
+                  "type": "text",
+                  "value": "Basalt.jpg"
+                },
+                "normalMap": {
+                  "type": "text",
+                  "value": "Pores.jpg"
+                },
+                "textureScaleY": {
+                  "type": "number",
+                  "value": 1.9968781449278512
+                },
+                "roughness": {
+                  "type": "number",
+                  "value": 0.6
+                },
+                "rotationZ": {
+                  "type": "number",
+                  "value": 5.314413355054059
+                },
+                "scaleX": {
+                  "type": "number",
+                  "value": 1
+                },
+                "scaleY": {
+                  "type": "number",
+                  "value": 3.7676946130714173
+                },
+                "scaleZ": {
+                  "type": "number",
+                  "value": 1.12
+                },
+                "x": {
+                  "type": "number",
+                  "value": 2.423733219164207
+                },
+                "y": {
+                  "type": "number",
+                  "value": 0.5838473065357086
+                },
+                "z": {
+                  "type": "number",
+                  "value": 2.7199999999999998
+                }
+              }
+            },
+            {
+              "id": "Pier04",
+              "name": "Pier 04",
+              "shape": "box",
+              "values": {
+                "texture": {
+                  "type": "text",
+                  "value": "Basalt.jpg"
+                },
+                "normalMap": {
+                  "type": "text",
+                  "value": "Pores.jpg"
+                },
+                "textureScaleY": {
+                  "type": "number",
+                  "value": 2.849920209147701
+                },
+                "roughness": {
+                  "type": "number",
+                  "value": 0.6
+                },
+                "rotationZ": {
+                  "type": "number",
+                  "value": -8.887677317702025
+                },
+                "scaleX": {
+                  "type": "number",
+                  "value": 1
+                },
+                "scaleY": {
+                  "type": "number",
+                  "value": 5.3772079417881145
+                },
+                "scaleZ": {
+                  "type": "number",
+                  "value": 1.12
+                },
+                "x": {
+                  "type": "number",
+                  "value": -3.445637531376894
+                },
+                "y": {
+                  "type": "number",
+                  "value": 1.3886039708940572
+                },
+                "z": {
+                  "type": "number",
+                  "value": 1.44
+                }
+              }
+            },
+            {
+              "id": "Pier05",
+              "name": "Pier 05",
+              "shape": "box",
+              "values": {
+                "texture": {
+                  "type": "text",
+                  "value": "Basalt.jpg"
+                },
+                "normalMap": {
+                  "type": "text",
+                  "value": "Pores.jpg"
+                },
+                "textureScaleY": {
+                  "type": "number",
+                  "value": 2.199053575072199
+                },
+                "roughness": {
+                  "type": "number",
+                  "value": 0.6
+                },
+                "rotationZ": {
+                  "type": "number",
+                  "value": 6.904264350379644
+                },
+                "scaleX": {
+                  "type": "number",
+                  "value": 1
+                },
+                "scaleY": {
+                  "type": "number",
+                  "value": 4.149157688815469
+                },
+                "scaleZ": {
+                  "type": "number",
+                  "value": 1.12
+                },
+                "x": {
+                  "type": "number",
+                  "value": 3.566234118514339
+                },
+                "y": {
+                  "type": "number",
+                  "value": 0.7745788444077346
+                },
+                "z": {
+                  "type": "number",
+                  "value": 1.44
+                }
+              }
+            },
+            {
+              "id": "Pier06",
+              "name": "Pier 06",
+              "shape": "box",
+              "values": {
+                "texture": {
+                  "type": "text",
+                  "value": "Basalt.jpg"
+                },
+                "normalMap": {
+                  "type": "text",
+                  "value": "Pores.jpg"
+                },
+                "textureScaleY": {
+                  "type": "number",
+                  "value": 3.661195078870276
+                },
+                "roughness": {
+                  "type": "number",
+                  "value": 0.6
+                },
+                "rotationZ": {
+                  "type": "number",
+                  "value": -2.2184261429470418
+                },
+                "scaleX": {
+                  "type": "number",
+                  "value": 1
+                },
+                "scaleY": {
+                  "type": "number",
+                  "value": 6.907915243151463
+                },
+                "scaleZ": {
+                  "type": "number",
+                  "value": 1.12
+                },
+                "x": {
+                  "type": "number",
+                  "value": -2.575126309021544
+                },
+                "y": {
+                  "type": "number",
+                  "value": 2.1539576215757315
+                },
+                "z": {
+                  "type": "number",
+                  "value": 0.16000000000000014
+                }
+              }
+            },
+            {
+              "id": "Pier07",
+              "name": "Pier 07",
+              "shape": "box",
+              "values": {
+                "texture": {
+                  "type": "text",
+                  "value": "Basalt.jpg"
+                },
+                "normalMap": {
+                  "type": "text",
+                  "value": "Pores.jpg"
+                },
+                "textureScaleY": {
+                  "type": "number",
+                  "value": 2.515326607557659
+                },
+                "roughness": {
+                  "type": "number",
+                  "value": 0.6
+                },
+                "rotationZ": {
+                  "type": "number",
+                  "value": 8.315546013111026
+                },
+                "scaleX": {
+                  "type": "number",
+                  "value": 1
+                },
+                "scaleY": {
+                  "type": "number",
+                  "value": 4.745899259542752
+                },
+                "scaleZ": {
+                  "type": "number",
+                  "value": 1.12
+                },
+                "x": {
+                  "type": "number",
+                  "value": 3.3718179585774974
+                },
+                "y": {
+                  "type": "number",
+                  "value": 1.072949629771376
+                },
+                "z": {
+                  "type": "number",
+                  "value": 0.16000000000000014
+                }
+              }
+            },
+            {
+              "id": "Pier08",
+              "name": "Pier 08",
+              "shape": "box",
+              "values": {
+                "texture": {
+                  "type": "text",
+                  "value": "Basalt.jpg"
+                },
+                "normalMap": {
+                  "type": "text",
+                  "value": "Pores.jpg"
+                },
+                "textureScaleY": {
+                  "type": "number",
+                  "value": 4.059161504986215
+                },
+                "roughness": {
+                  "type": "number",
+                  "value": 0.6
+                },
+                "rotationZ": {
+                  "type": "number",
+                  "value": -5.489000121129509
+                },
+                "scaleX": {
+                  "type": "number",
+                  "value": 1
+                },
+                "scaleY": {
+                  "type": "number",
+                  "value": 7.658795292426821
+                },
+                "scaleZ": {
+                  "type": "number",
+                  "value": 1.12
+                },
+                "x": {
+                  "type": "number",
+                  "value": -2.6016665342671343
+                },
+                "y": {
+                  "type": "number",
+                  "value": 2.5293976462134102
+                },
+                "z": {
+                  "type": "number",
+                  "value": -1.12
+                }
+              }
+            },
+            {
+              "id": "Pier09",
+              "name": "Pier 09",
+              "shape": "box",
+              "values": {
+                "texture": {
+                  "type": "text",
+                  "value": "Basalt.jpg"
+                },
+                "normalMap": {
+                  "type": "text",
+                  "value": "Pores.jpg"
+                },
+                "textureScaleY": {
+                  "type": "number",
+                  "value": 4.076817808879813
+                },
+                "roughness": {
+                  "type": "number",
+                  "value": 0.6
+                },
+                "rotationZ": {
+                  "type": "number",
+                  "value": 8.559314394904813
+                },
+                "scaleX": {
+                  "type": "number",
+                  "value": 1
+                },
+                "scaleY": {
+                  "type": "number",
+                  "value": 7.692109073358138
+                },
+                "scaleZ": {
+                  "type": "number",
+                  "value": 1.12
+                },
+                "x": {
+                  "type": "number",
+                  "value": 2.9638060228919745
+                },
+                "y": {
+                  "type": "number",
+                  "value": 2.546054536679069
+                },
+                "z": {
+                  "type": "number",
+                  "value": -1.12
+                }
+              }
+            },
+            {
+              "id": "Pier10",
+              "name": "Pier 10",
+              "shape": "box",
+              "values": {
+                "texture": {
+                  "type": "text",
+                  "value": "Basalt.jpg"
+                },
+                "normalMap": {
+                  "type": "text",
+                  "value": "Pores.jpg"
+                },
+                "textureScaleY": {
+                  "type": "number",
+                  "value": 2.199811712878784
+                },
+                "roughness": {
+                  "type": "number",
+                  "value": 0.6
+                },
+                "rotationZ": {
+                  "type": "number",
+                  "value": -12.017469937144849
+                },
+                "scaleX": {
+                  "type": "number",
+                  "value": 1
+                },
+                "scaleY": {
+                  "type": "number",
+                  "value": 4.150588137507139
+                },
+                "scaleZ": {
+                  "type": "number",
+                  "value": 1.12
+                },
+                "x": {
+                  "type": "number",
+                  "value": -2.7839503161231147
+                },
+                "y": {
+                  "type": "number",
+                  "value": 0.7752940687535694
+                },
+                "z": {
+                  "type": "number",
+                  "value": -2.4000000000000004
+                }
+              }
+            },
+            {
+              "id": "Pier11",
+              "name": "Pier 11",
+              "shape": "box",
+              "values": {
+                "texture": {
+                  "type": "text",
+                  "value": "Basalt.jpg"
+                },
+                "normalMap": {
+                  "type": "text",
+                  "value": "Pores.jpg"
+                },
+                "textureScaleY": {
+                  "type": "number",
+                  "value": 3.2558579133644767
+                },
+                "roughness": {
+                  "type": "number",
+                  "value": 0.6
+                },
+                "rotationZ": {
+                  "type": "number",
+                  "value": 8.09943910721658
+                },
+                "scaleX": {
+                  "type": "number",
+                  "value": 1
+                },
+                "scaleY": {
+                  "type": "number",
+                  "value": 6.143128138423541
+                },
+                "scaleZ": {
+                  "type": "number",
+                  "value": 1.12
+                },
+                "x": {
+                  "type": "number",
+                  "value": 3.318711567297579
+                },
+                "y": {
+                  "type": "number",
+                  "value": 1.7715640692117705
+                },
+                "z": {
+                  "type": "number",
+                  "value": -2.4000000000000004
+                }
+              }
+            },
+            {
+              "id": "Pier12",
+              "name": "Pier 12",
+              "shape": "box",
+              "values": {
+                "texture": {
+                  "type": "text",
+                  "value": "Basalt.jpg"
+                },
+                "normalMap": {
+                  "type": "text",
+                  "value": "Pores.jpg"
+                },
+                "textureScaleY": {
+                  "type": "number",
+                  "value": 1.9279139884085978
+                },
+                "roughness": {
+                  "type": "number",
+                  "value": 0.6
+                },
+                "rotationZ": {
+                  "type": "number",
+                  "value": -6.060439220557287
+                },
+                "scaleX": {
+                  "type": "number",
+                  "value": 1
+                },
+                "scaleY": {
+                  "type": "number",
+                  "value": 3.6375735630350903
+                },
+                "scaleZ": {
+                  "type": "number",
+                  "value": 1.12
+                },
+                "x": {
+                  "type": "number",
+                  "value": -3.59436184405038
+                },
+                "y": {
+                  "type": "number",
+                  "value": 0.5187867815175451
+                },
+                "z": {
+                  "type": "number",
+                  "value": -3.6799999999999997
+                }
+              }
+            },
+            {
+              "id": "Pier13",
+              "name": "Pier 13",
+              "shape": "box",
+              "values": {
+                "texture": {
+                  "type": "text",
+                  "value": "Basalt.jpg"
+                },
+                "normalMap": {
+                  "type": "text",
+                  "value": "Pores.jpg"
+                },
+                "textureScaleY": {
+                  "type": "number",
+                  "value": 3.3306717269460666
+                },
+                "roughness": {
+                  "type": "number",
+                  "value": 0.6
+                },
+                "rotationZ": {
+                  "type": "number",
+                  "value": 8.826132523906447
+                },
+                "scaleX": {
+                  "type": "number",
+                  "value": 1
+                },
+                "scaleY": {
+                  "type": "number",
+                  "value": 6.284286277256729
+                },
+                "scaleZ": {
+                  "type": "number",
+                  "value": 1.12
+                },
+                "x": {
+                  "type": "number",
+                  "value": 3.4470859241087144
+                },
+                "y": {
+                  "type": "number",
+                  "value": 1.8421431386283647
+                },
+                "z": {
+                  "type": "number",
+                  "value": -3.6799999999999997
+                }
+              }
+            },
+            {
+              "id": "Pier14",
+              "name": "Pier 14",
+              "shape": "box",
+              "values": {
+                "texture": {
+                  "type": "text",
+                  "value": "Basalt.jpg"
+                },
+                "normalMap": {
+                  "type": "text",
+                  "value": "Pores.jpg"
+                },
+                "textureScaleY": {
+                  "type": "number",
+                  "value": 2.842058267345998
+                },
+                "roughness": {
+                  "type": "number",
+                  "value": 0.6
+                },
+                "rotationZ": {
+                  "type": "number",
+                  "value": -8.15235865110502
+                },
+                "scaleX": {
+                  "type": "number",
+                  "value": 1
+                },
+                "scaleY": {
+                  "type": "number",
+                  "value": 5.3623740893320715
+                },
+                "scaleZ": {
+                  "type": "number",
+                  "value": 1.12
+                },
+                "x": {
+                  "type": "number",
+                  "value": -3.592332224186891
+                },
+                "y": {
+                  "type": "number",
+                  "value": 1.3811870446660357
+                },
+                "z": {
+                  "type": "number",
+                  "value": -4.960000000000001
+                }
+              }
+            },
+            {
+              "id": "Pier15",
+              "name": "Pier 15",
+              "shape": "box",
+              "values": {
+                "texture": {
+                  "type": "text",
+                  "value": "Basalt.jpg"
+                },
+                "normalMap": {
+                  "type": "text",
+                  "value": "Pores.jpg"
+                },
+                "textureScaleY": {
+                  "type": "number",
+                  "value": 4.10245856925466
+                },
+                "roughness": {
+                  "type": "number",
+                  "value": 0.6
+                },
+                "rotationZ": {
+                  "type": "number",
+                  "value": 4.996338358174535
+                },
+                "scaleX": {
+                  "type": "number",
+                  "value": 1
+                },
+                "scaleY": {
+                  "type": "number",
+                  "value": 7.740487866518226
+                },
+                "scaleZ": {
+                  "type": "number",
+                  "value": 1.12
+                },
+                "x": {
+                  "type": "number",
+                  "value": 3.284615526970392
+                },
+                "y": {
+                  "type": "number",
+                  "value": 2.570243933259113
+                },
+                "z": {
+                  "type": "number",
+                  "value": -4.960000000000001
+                }
+              }
+            },
+            {
+              "id": "Pier16",
+              "name": "Pier 16",
+              "shape": "box",
+              "values": {
+                "texture": {
+                  "type": "text",
+                  "value": "Basalt.jpg"
+                },
+                "normalMap": {
+                  "type": "text",
+                  "value": "Pores.jpg"
+                },
+                "textureScaleY": {
+                  "type": "number",
+                  "value": 2.4235086282367475
+                },
+                "roughness": {
+                  "type": "number",
+                  "value": 0.6
+                },
+                "rotationZ": {
+                  "type": "number",
+                  "value": -3.7410756660068305
+                },
+                "scaleX": {
+                  "type": "number",
+                  "value": 1
+                },
+                "scaleY": {
+                  "type": "number",
+                  "value": 4.572657789125938
+                },
+                "scaleZ": {
+                  "type": "number",
+                  "value": 1.12
+                },
+                "x": {
+                  "type": "number",
+                  "value": -3.5249602336314076
+                },
+                "y": {
+                  "type": "number",
+                  "value": 0.9863288945629691
+                },
+                "z": {
+                  "type": "number",
+                  "value": -6.24
+                }
+              }
+            },
+            {
+              "id": "Pier17",
+              "name": "Pier 17",
+              "shape": "box",
+              "values": {
+                "texture": {
+                  "type": "text",
+                  "value": "Basalt.jpg"
+                },
+                "normalMap": {
+                  "type": "text",
+                  "value": "Pores.jpg"
+                },
+                "textureScaleY": {
+                  "type": "number",
+                  "value": 3.122338103955868
+                },
+                "roughness": {
+                  "type": "number",
+                  "value": 0.6
+                },
+                "rotationZ": {
+                  "type": "number",
+                  "value": 2.7524370923635004
+                },
+                "scaleX": {
+                  "type": "number",
+                  "value": 1
+                },
+                "scaleY": {
+                  "type": "number",
+                  "value": 5.8912039697280525
+                },
+                "scaleZ": {
+                  "type": "number",
+                  "value": 1.12
+                },
+                "x": {
+                  "type": "number",
+                  "value": 4.009573168486835
+                },
+                "y": {
+                  "type": "number",
+                  "value": 1.6456019848640262
+                },
+                "z": {
+                  "type": "number",
+                  "value": -6.24
+                }
+              }
+            },
+            {
+              "id": "Pier18",
+              "name": "Pier 18",
+              "shape": "box",
+              "values": {
+                "texture": {
+                  "type": "text",
+                  "value": "Basalt.jpg"
+                },
+                "normalMap": {
+                  "type": "text",
+                  "value": "Pores.jpg"
+                },
+                "textureScaleY": {
+                  "type": "number",
+                  "value": 3.931208932074181
+                },
+                "roughness": {
+                  "type": "number",
+                  "value": 0.6
+                },
+                "rotationZ": {
+                  "type": "number",
+                  "value": -4.964852709489633
+                },
+                "scaleX": {
+                  "type": "number",
+                  "value": 1
+                },
+                "scaleY": {
+                  "type": "number",
+                  "value": 7.41737534353619
+                },
+                "scaleZ": {
+                  "type": "number",
+                  "value": 1.12
+                },
+                "x": {
+                  "type": "number",
+                  "value": -3.991831178471964
+                },
+                "y": {
+                  "type": "number",
+                  "value": 2.408687671768095
+                },
+                "z": {
+                  "type": "number",
+                  "value": -7.52
+                }
+              }
+            },
+            {
+              "id": "Pier19",
+              "name": "Pier 19",
+              "shape": "box",
+              "values": {
+                "texture": {
+                  "type": "text",
+                  "value": "Basalt.jpg"
+                },
+                "normalMap": {
+                  "type": "text",
+                  "value": "Pores.jpg"
+                },
+                "textureScaleY": {
+                  "type": "number",
+                  "value": 2.684577010108736
+                },
+                "roughness": {
+                  "type": "number",
+                  "value": 0.6
+                },
+                "rotationZ": {
+                  "type": "number",
+                  "value": 3.77125401242072
+                },
+                "scaleX": {
+                  "type": "number",
+                  "value": 1
+                },
+                "scaleY": {
+                  "type": "number",
+                  "value": 5.065239641714596
+                },
+                "scaleZ": {
+                  "type": "number",
+                  "value": 1.12
+                },
+                "x": {
+                  "type": "number",
+                  "value": 4.557134135709775
+                },
+                "y": {
+                  "type": "number",
+                  "value": 1.232619820857298
+                },
+                "z": {
+                  "type": "number",
+                  "value": -7.52
+                }
+              }
+            },
+            {
+              "id": "Pier20",
+              "name": "Pier 20",
+              "shape": "box",
+              "values": {
+                "texture": {
+                  "type": "text",
+                  "value": "Basalt.jpg"
+                },
+                "normalMap": {
+                  "type": "text",
+                  "value": "Pores.jpg"
+                },
+                "textureScaleY": {
+                  "type": "number",
+                  "value": 3.2684130699155443
+                },
+                "roughness": {
+                  "type": "number",
+                  "value": 0.6
+                },
+                "rotationZ": {
+                  "type": "number",
+                  "value": -4.739226058453765
+                },
+                "scaleX": {
+                  "type": "number",
+                  "value": 1
+                },
+                "scaleY": {
+                  "type": "number",
+                  "value": 6.166817113048197
+                },
+                "scaleZ": {
+                  "type": "number",
+                  "value": 1.12
+                },
+                "x": {
+                  "type": "number",
+                  "value": -5.437468508540374
+                },
+                "y": {
+                  "type": "number",
+                  "value": 1.7834085565240982
+                },
+                "z": {
+                  "type": "number",
+                  "value": -8.8
+                }
+              }
+            },
+            {
+              "id": "Pier21",
+              "name": "Pier 21",
+              "shape": "box",
+              "values": {
+                "texture": {
+                  "type": "text",
+                  "value": "Basalt.jpg"
+                },
+                "normalMap": {
+                  "type": "text",
+                  "value": "Pores.jpg"
+                },
+                "textureScaleY": {
+                  "type": "number",
+                  "value": 2.3779619452259286
+                },
+                "roughness": {
+                  "type": "number",
+                  "value": 0.6
+                },
+                "rotationZ": {
+                  "type": "number",
+                  "value": 10.717112216287768
+                },
+                "scaleX": {
+                  "type": "number",
+                  "value": 1
+                },
+                "scaleY": {
+                  "type": "number",
+                  "value": 4.4867206513696765
+                },
+                "scaleZ": {
+                  "type": "number",
+                  "value": 1.12
+                },
+                "x": {
+                  "type": "number",
+                  "value": 4.9078778214386345
+                },
+                "y": {
+                  "type": "number",
+                  "value": 0.9433603256848382
+                },
+                "z": {
+                  "type": "number",
+                  "value": -8.8
+                }
+              }
+            },
+            {
+              "id": "Pier22",
+              "name": "Pier 22",
+              "shape": "box",
+              "values": {
+                "texture": {
+                  "type": "text",
+                  "value": "Basalt.jpg"
+                },
+                "normalMap": {
+                  "type": "text",
+                  "value": "Pores.jpg"
+                },
+                "textureScaleY": {
+                  "type": "number",
+                  "value": 2.7428114388669274
+                },
+                "roughness": {
+                  "type": "number",
+                  "value": 0.6
+                },
+                "rotationZ": {
+                  "type": "number",
+                  "value": -8.95266846079538
+                },
+                "scaleX": {
+                  "type": "number",
+                  "value": 1
+                },
+                "scaleY": {
+                  "type": "number",
+                  "value": 5.175115922390429
+                },
+                "scaleZ": {
+                  "type": "number",
+                  "value": 1.12
+                },
+                "x": {
+                  "type": "number",
+                  "value": -4.62874737262559
+                },
+                "y": {
+                  "type": "number",
+                  "value": 1.2875579611952144
+                },
+                "z": {
+                  "type": "number",
+                  "value": -10.08
+                }
+              }
+            },
+            {
+              "id": "Pier23",
+              "name": "Pier 23",
+              "shape": "box",
+              "values": {
+                "texture": {
+                  "type": "text",
+                  "value": "Basalt.jpg"
+                },
+                "normalMap": {
+                  "type": "text",
+                  "value": "Pores.jpg"
+                },
+                "textureScaleY": {
+                  "type": "number",
+                  "value": 1.8645386433126878
+                },
+                "roughness": {
+                  "type": "number",
+                  "value": 0.6
+                },
+                "rotationZ": {
+                  "type": "number",
+                  "value": 2.5624453617982903
+                },
+                "scaleX": {
+                  "type": "number",
+                  "value": 1
+                },
+                "scaleY": {
+                  "type": "number",
+                  "value": 3.517997440212618
+                },
+                "scaleZ": {
+                  "type": "number",
+                  "value": 1.12
+                },
+                "x": {
+                  "type": "number",
+                  "value": 5.592538304365827
+                },
+                "y": {
+                  "type": "number",
+                  "value": 0.45899872010630904
+                },
+                "z": {
+                  "type": "number",
+                  "value": -10.08
+                }
+              }
+            },
+            {
+              "id": "Pier24",
+              "name": "Pier 24",
+              "shape": "box",
+              "values": {
+                "texture": {
+                  "type": "text",
+                  "value": "Basalt.jpg"
+                },
+                "normalMap": {
+                  "type": "text",
+                  "value": "Pores.jpg"
+                },
+                "textureScaleY": {
+                  "type": "number",
+                  "value": 3.1543645952161747
+                },
+                "roughness": {
+                  "type": "number",
+                  "value": 0.6
+                },
+                "rotationZ": {
+                  "type": "number",
+                  "value": -7.094260005561926
+                },
+                "scaleX": {
+                  "type": "number",
+                  "value": 1
+                },
+                "scaleY": {
+                  "type": "number",
+                  "value": 5.951631311728631
+                },
+                "scaleZ": {
+                  "type": "number",
+                  "value": 1.12
+                },
+                "x": {
+                  "type": "number",
+                  "value": -5.686464940681786
+                },
+                "y": {
+                  "type": "number",
+                  "value": 1.6758156558643156
+                },
+                "z": {
+                  "type": "number",
+                  "value": -11.36
+                }
+              }
+            },
+            {
+              "id": "Pier25",
+              "name": "Pier 25",
+              "shape": "box",
+              "values": {
+                "texture": {
+                  "type": "text",
+                  "value": "Basalt.jpg"
+                },
+                "normalMap": {
+                  "type": "text",
+                  "value": "Pores.jpg"
+                },
+                "textureScaleY": {
+                  "type": "number",
+                  "value": 2.2983819565292634
+                },
+                "roughness": {
+                  "type": "number",
+                  "value": 0.6
+                },
+                "rotationZ": {
+                  "type": "number",
+                  "value": 9.738723120383032
+                },
+                "scaleX": {
+                  "type": "number",
+                  "value": 1
+                },
+                "scaleY": {
+                  "type": "number",
+                  "value": 4.336569729300496
+                },
+                "scaleZ": {
+                  "type": "number",
+                  "value": 1.12
+                },
+                "x": {
+                  "type": "number",
+                  "value": 5.153021066539841
+                },
+                "y": {
+                  "type": "number",
+                  "value": 0.8682848646502481
+                },
+                "z": {
+                  "type": "number",
+                  "value": -11.36
+                }
+              }
+            },
+            {
+              "id": "Pier26",
+              "name": "Pier 26",
+              "shape": "box",
+              "values": {
+                "texture": {
+                  "type": "text",
+                  "value": "Basalt.jpg"
+                },
+                "normalMap": {
+                  "type": "text",
+                  "value": "Pores.jpg"
+                },
+                "textureScaleY": {
+                  "type": "number",
+                  "value": 4.092177304652716
+                },
+                "roughness": {
+                  "type": "number",
+                  "value": 0.6
+                },
+                "rotationZ": {
+                  "type": "number",
+                  "value": -2.56874662472416
+                },
+                "scaleX": {
+                  "type": "number",
+                  "value": 1
+                },
+                "scaleY": {
+                  "type": "number",
+                  "value": 7.721089254061727
+                },
+                "scaleZ": {
+                  "type": "number",
+                  "value": 1.12
+                },
+                "x": {
+                  "type": "number",
+                  "value": -6.251673448862077
+                },
+                "y": {
+                  "type": "number",
+                  "value": 2.560544627030864
+                },
+                "z": {
+                  "type": "number",
+                  "value": -12.64
+                }
+              }
+            },
+            {
+              "id": "Pier27",
+              "name": "Pier 27",
+              "shape": "box",
+              "values": {
+                "texture": {
+                  "type": "text",
+                  "value": "Basalt.jpg"
+                },
+                "normalMap": {
+                  "type": "text",
+                  "value": "Pores.jpg"
+                },
+                "textureScaleY": {
+                  "type": "number",
+                  "value": 3.1486308866135877
+                },
+                "roughness": {
+                  "type": "number",
+                  "value": 0.6
+                },
+                "rotationZ": {
+                  "type": "number",
+                  "value": 6.901792333783424
+                },
+                "scaleX": {
+                  "type": "number",
+                  "value": 1
+                },
+                "scaleY": {
+                  "type": "number",
+                  "value": 5.9408129936105425
+                },
+                "scaleZ": {
+                  "type": "number",
+                  "value": 1.12
+                },
+                "x": {
+                  "type": "number",
+                  "value": 6.378638167027436
+                },
+                "y": {
+                  "type": "number",
+                  "value": 1.6704064968052712
+                },
+                "z": {
+                  "type": "number",
+                  "value": -12.64
+                }
+              }
+            },
+            {
+              "id": "PylonL",
+              "name": "Pylon L",
+              "shape": "box",
+              "values": {
+                "texture": {
+                  "type": "text",
+                  "value": "Basalt.jpg"
+                },
+                "normalMap": {
+                  "type": "text",
+                  "value": "Pores.jpg"
+                },
+                "textureScaleY": {
+                  "type": "number",
+                  "value": 5
+                },
+                "scaleX": {
+                  "type": "number",
+                  "value": 0.34
+                },
+                "scaleY": {
+                  "type": "number",
+                  "value": 3.65
+                },
+                "scaleZ": {
+                  "type": "number",
+                  "value": 0.65
+                },
+                "x": {
+                  "type": "number",
+                  "value": -1.26
+                },
+                "y": {
+                  "type": "number",
+                  "value": 0.48
+                },
+                "z": {
+                  "type": "number",
+                  "value": -0.85
+                }
+              }
+            },
+            {
+              "id": "ArcL",
+              "name": "Arc L",
+              "shape": "box",
+              "values": {
+                "emission": {
+                  "type": "number",
+                  "value": 11
+                },
+                "lightSpill": {
+                  "type": "number",
+                  "value": 0.06
+                },
+                "color": {
+                  "type": "color",
+                  "value": {
+                    "red": 1.0,
+                    "green": 0.3843137254901961,
+                    "blue": 0.12941176470588237,
+                    "alpha": 1
+                  }
+                },
+                "scaleX": {
+                  "type": "number",
+                  "value": 0.033
+                },
+                "scaleY": {
+                  "type": "number",
+                  "value": 3.55
+                },
+                "scaleZ": {
+                  "type": "number",
+                  "value": 0.11
+                },
+                "x": {
+                  "type": "number",
+                  "value": -1.08
+                },
+                "y": {
+                  "type": "number",
+                  "value": 0.46
+                },
+                "z": {
+                  "type": "number",
+                  "value": -0.65
+                }
+              }
+            },
+            {
+              "id": "PylonR",
+              "name": "Pylon R",
+              "shape": "box",
+              "values": {
+                "texture": {
+                  "type": "text",
+                  "value": "Basalt.jpg"
+                },
+                "normalMap": {
+                  "type": "text",
+                  "value": "Pores.jpg"
+                },
+                "textureScaleY": {
+                  "type": "number",
+                  "value": 5
+                },
+                "scaleX": {
+                  "type": "number",
+                  "value": 0.34
+                },
+                "scaleY": {
+                  "type": "number",
+                  "value": 3.65
+                },
+                "scaleZ": {
+                  "type": "number",
+                  "value": 0.65
+                },
+                "x": {
+                  "type": "number",
+                  "value": 1.26
+                },
+                "y": {
+                  "type": "number",
+                  "value": 0.48
+                },
+                "z": {
+                  "type": "number",
+                  "value": -0.85
+                }
+              }
+            },
+            {
+              "id": "ArcR",
+              "name": "Arc R",
+              "shape": "box",
+              "values": {
+                "emission": {
+                  "type": "number",
+                  "value": 11
+                },
+                "lightSpill": {
+                  "type": "number",
+                  "value": 0.06
+                },
+                "color": {
+                  "type": "color",
+                  "value": {
+                    "red": 1.0,
+                    "green": 0.3843137254901961,
+                    "blue": 0.12941176470588237,
+                    "alpha": 1
+                  }
+                },
+                "scaleX": {
+                  "type": "number",
+                  "value": 0.033
+                },
+                "scaleY": {
+                  "type": "number",
+                  "value": 3.55
+                },
+                "scaleZ": {
+                  "type": "number",
+                  "value": 0.11
+                },
+                "x": {
+                  "type": "number",
+                  "value": 1.08
+                },
+                "y": {
+                  "type": "number",
+                  "value": 0.46
+                },
+                "z": {
+                  "type": "number",
+                  "value": -0.65
+                }
+              }
+            },
+            {
+              "id": "Lintel",
+              "name": "Lintel",
+              "shape": "box",
+              "values": {
+                "texture": {
+                  "type": "text",
+                  "value": "Basalt.jpg"
+                },
+                "normalMap": {
+                  "type": "text",
+                  "value": "Pores.jpg"
+                },
+                "scaleX": {
+                  "type": "number",
+                  "value": 2.24
+                },
+                "scaleY": {
+                  "type": "number",
+                  "value": 0.14
+                },
+                "scaleZ": {
+                  "type": "number",
+                  "value": 0.65
+                },
+                "y": {
+                  "type": "number",
+                  "value": 2.23
+                },
+                "z": {
+                  "type": "number",
+                  "value": -0.85
+                }
+              }
+            },
+            {
+              "id": "Crown",
+              "name": "Crown",
+              "shape": "box",
+              "values": {
+                "emission": {
+                  "type": "number",
+                  "value": 12
+                },
+                "lightSpill": {
+                  "type": "number",
+                  "value": 0.06
+                },
+                "color": {
+                  "type": "color",
+                  "value": {
+                    "red": 1.0,
+                    "green": 0.39215686274509803,
+                    "blue": 0.10588235294117647,
+                    "alpha": 1
+                  }
+                },
+                "scaleX": {
+                  "type": "number",
+                  "value": 2.14
+                },
+                "scaleY": {
+                  "type": "number",
+                  "value": 0.028
+                },
+                "scaleZ": {
+                  "type": "number",
+                  "value": 0.11
+                },
+                "y": {
+                  "type": "number",
+                  "value": 2.15
+                },
+                "z": {
+                  "type": "number",
+                  "value": -0.65
+                }
+              }
+            },
+            {
+              "id": "Sanctum00",
+              "name": "Sanctum 00",
+              "shape": "box",
+              "values": {
+                "texture": {
+                  "type": "text",
+                  "value": "Basalt.jpg"
+                },
+                "textureScaleY": {
+                  "type": "number",
+                  "value": 3
+                },
+                "scaleX": {
+                  "type": "number",
+                  "value": 1
+                },
+                "scaleY": {
+                  "type": "number",
+                  "value": 4.6440705277911905
+                },
+                "scaleZ": {
+                  "type": "number",
+                  "value": 1.8
+                },
+                "x": {
+                  "type": "number",
+                  "value": -10.799999999999999
+                },
+                "y": {
+                  "type": "number",
+                  "value": 0.7220352638955951
+                },
+                "z": {
+                  "type": "number",
+                  "value": -12.889181316374712
+                }
+              }
+            },
+            {
+              "id": "Sanctum01",
+              "name": "Sanctum 01",
+              "shape": "box",
+              "values": {
+                "texture": {
+                  "type": "text",
+                  "value": "Basalt.jpg"
+                },
+                "textureScaleY": {
+                  "type": "number",
+                  "value": 3
+                },
+                "scaleX": {
+                  "type": "number",
+                  "value": 1
+                },
+                "scaleY": {
+                  "type": "number",
+                  "value": 7.160333065691101
+                },
+                "scaleZ": {
+                  "type": "number",
+                  "value": 1.8
+                },
+                "x": {
+                  "type": "number",
+                  "value": -9.6
+                },
+                "y": {
+                  "type": "number",
+                  "value": 1.9801665328455504
+                },
+                "z": {
+                  "type": "number",
+                  "value": -11.827083707819693
+                }
+              }
+            },
+            {
+              "id": "Sanctum02",
+              "name": "Sanctum 02",
+              "shape": "box",
+              "values": {
+                "texture": {
+                  "type": "text",
+                  "value": "Basalt.jpg"
+                },
+                "textureScaleY": {
+                  "type": "number",
+                  "value": 3
+                },
+                "scaleX": {
+                  "type": "number",
+                  "value": 1
+                },
+                "scaleY": {
+                  "type": "number",
+                  "value": 12.356204992913096
+                },
+                "scaleZ": {
+                  "type": "number",
+                  "value": 1.8
+                },
+                "x": {
+                  "type": "number",
+                  "value": -8.4
+                },
+                "y": {
+                  "type": "number",
+                  "value": 4.578102496456548
+                },
+                "z": {
+                  "type": "number",
+                  "value": -11.465003435565292
+                }
+              }
+            },
+            {
+              "id": "Sanctum03",
+              "name": "Sanctum 03",
+              "shape": "box",
+              "values": {
+                "texture": {
+                  "type": "text",
+                  "value": "Basalt.jpg"
+                },
+                "textureScaleY": {
+                  "type": "number",
+                  "value": 3
+                },
+                "scaleX": {
+                  "type": "number",
+                  "value": 1
+                },
+                "scaleY": {
+                  "type": "number",
+                  "value": 4.3745048216613895
+                },
+                "scaleZ": {
+                  "type": "number",
+                  "value": 1.8
+                },
+                "x": {
+                  "type": "number",
+                  "value": -7.199999999999999
+                },
+                "y": {
+                  "type": "number",
+                  "value": 0.5872524108306947
+                },
+                "z": {
+                  "type": "number",
+                  "value": -15.502781335583279
+                }
+              }
+            },
+            {
+              "id": "Sanctum04",
+              "name": "Sanctum 04",
+              "shape": "box",
+              "values": {
+                "texture": {
+                  "type": "text",
+                  "value": "Basalt.jpg"
+                },
+                "textureScaleY": {
+                  "type": "number",
+                  "value": 3
+                },
+                "scaleX": {
+                  "type": "number",
+                  "value": 1
+                },
+                "scaleY": {
+                  "type": "number",
+                  "value": 13.526162707131638
+                },
+                "scaleZ": {
+                  "type": "number",
+                  "value": 1.8
+                },
+                "x": {
+                  "type": "number",
+                  "value": -6.0
+                },
+                "y": {
+                  "type": "number",
+                  "value": 5.163081353565818
+                },
+                "z": {
+                  "type": "number",
+                  "value": -14.231864747388267
+                }
+              }
+            },
+            {
+              "id": "Sanctum05",
+              "name": "Sanctum 05",
+              "shape": "box",
+              "values": {
+                "texture": {
+                  "type": "text",
+                  "value": "Basalt.jpg"
+                },
+                "textureScaleY": {
+                  "type": "number",
+                  "value": 3
+                },
+                "scaleX": {
+                  "type": "number",
+                  "value": 1
+                },
+                "scaleY": {
+                  "type": "number",
+                  "value": 9.076815779278519
+                },
+                "scaleZ": {
+                  "type": "number",
+                  "value": 1.8
+                },
+                "x": {
+                  "type": "number",
+                  "value": -4.8
+                },
+                "y": {
+                  "type": "number",
+                  "value": 2.9384078896392594
+                },
+                "z": {
+                  "type": "number",
+                  "value": -14.569763487578502
+                }
+              }
+            },
+            {
+              "id": "Sanctum06",
+              "name": "Sanctum 06",
+              "shape": "box",
+              "values": {
+                "texture": {
+                  "type": "text",
+                  "value": "Basalt.jpg"
+                },
+                "textureScaleY": {
+                  "type": "number",
+                  "value": 3
+                },
+                "scaleX": {
+                  "type": "number",
+                  "value": 1
+                },
+                "scaleY": {
+                  "type": "number",
+                  "value": 4.537380568078001
+                },
+                "scaleZ": {
+                  "type": "number",
+                  "value": 1.8
+                },
+                "x": {
+                  "type": "number",
+                  "value": -3.5999999999999996
+                },
+                "y": {
+                  "type": "number",
+                  "value": 0.6686902840390005
+                },
+                "z": {
+                  "type": "number",
+                  "value": -12.277840698054959
+                }
+              }
+            },
+            {
+              "id": "Sanctum07",
+              "name": "Sanctum 07",
+              "shape": "box",
+              "values": {
+                "texture": {
+                  "type": "text",
+                  "value": "Basalt.jpg"
+                },
+                "textureScaleY": {
+                  "type": "number",
+                  "value": 3
+                },
+                "scaleX": {
+                  "type": "number",
+                  "value": 1
+                },
+                "scaleY": {
+                  "type": "number",
+                  "value": 8.909136029749014
+                },
+                "scaleZ": {
+                  "type": "number",
+                  "value": 1.8
+                },
+                "x": {
+                  "type": "number",
+                  "value": -2.4
+                },
+                "y": {
+                  "type": "number",
+                  "value": 2.854568014874507
+                },
+                "z": {
+                  "type": "number",
+                  "value": -11.579059598441223
+                }
+              }
+            },
+            {
+              "id": "Sanctum08",
+              "name": "Sanctum 08",
+              "shape": "box",
+              "values": {
+                "texture": {
+                  "type": "text",
+                  "value": "Basalt.jpg"
+                },
+                "textureScaleY": {
+                  "type": "number",
+                  "value": 3
+                },
+                "scaleX": {
+                  "type": "number",
+                  "value": 1
+                },
+                "scaleY": {
+                  "type": "number",
+                  "value": 12.856317181952438
+                },
+                "scaleZ": {
+                  "type": "number",
+                  "value": 1.8
+                },
+                "x": {
+                  "type": "number",
+                  "value": -1.2
+                },
+                "y": {
+                  "type": "number",
+                  "value": 4.828158590976219
+                },
+                "z": {
+                  "type": "number",
+                  "value": -13.940884812266603
+                }
+              }
+            },
+            {
+              "id": "Sanctum09",
+              "name": "Sanctum 09",
+              "shape": "box",
+              "values": {
+                "texture": {
+                  "type": "text",
+                  "value": "Basalt.jpg"
+                },
+                "textureScaleY": {
+                  "type": "number",
+                  "value": 3
+                },
+                "scaleX": {
+                  "type": "number",
+                  "value": 1
+                },
+                "scaleY": {
+                  "type": "number",
+                  "value": 6.3510917218756795
+                },
+                "scaleZ": {
+                  "type": "number",
+                  "value": 1.8
+                },
+                "y": {
+                  "type": "number",
+                  "value": 1.5755458609378397
+                },
+                "z": {
+                  "type": "number",
+                  "value": -14.0329721577765
+                }
+              }
+            },
+            {
+              "id": "Sanctum10",
+              "name": "Sanctum 10",
+              "shape": "box",
+              "values": {
+                "texture": {
+                  "type": "text",
+                  "value": "Basalt.jpg"
+                },
+                "textureScaleY": {
+                  "type": "number",
+                  "value": 3
+                },
+                "scaleX": {
+                  "type": "number",
+                  "value": 1
+                },
+                "scaleY": {
+                  "type": "number",
+                  "value": 12.406938494582992
+                },
+                "scaleZ": {
+                  "type": "number",
+                  "value": 1.8
+                },
+                "x": {
+                  "type": "number",
+                  "value": 1.2
+                },
+                "y": {
+                  "type": "number",
+                  "value": 4.603469247291496
+                },
+                "z": {
+                  "type": "number",
+                  "value": -14.239184727954001
+                }
+              }
+            },
+            {
+              "id": "Sanctum11",
+              "name": "Sanctum 11",
+              "shape": "box",
+              "values": {
+                "texture": {
+                  "type": "text",
+                  "value": "Basalt.jpg"
+                },
+                "textureScaleY": {
+                  "type": "number",
+                  "value": 3
+                },
+                "scaleX": {
+                  "type": "number",
+                  "value": 1
+                },
+                "scaleY": {
+                  "type": "number",
+                  "value": 12.84682186692922
+                },
+                "scaleZ": {
+                  "type": "number",
+                  "value": 1.8
+                },
+                "x": {
+                  "type": "number",
+                  "value": 2.4
+                },
+                "y": {
+                  "type": "number",
+                  "value": 4.82341093346461
+                },
+                "z": {
+                  "type": "number",
+                  "value": -14.85377586129839
+                }
+              }
+            },
+            {
+              "id": "Sanctum12",
+              "name": "Sanctum 12",
+              "shape": "box",
+              "values": {
+                "texture": {
+                  "type": "text",
+                  "value": "Basalt.jpg"
+                },
+                "textureScaleY": {
+                  "type": "number",
+                  "value": 3
+                },
+                "scaleX": {
+                  "type": "number",
+                  "value": 1
+                },
+                "scaleY": {
+                  "type": "number",
+                  "value": 9.497253334676326
+                },
+                "scaleZ": {
+                  "type": "number",
+                  "value": 1.8
+                },
+                "x": {
+                  "type": "number",
+                  "value": 3.5999999999999996
+                },
+                "y": {
+                  "type": "number",
+                  "value": 3.148626667338163
+                },
+                "z": {
+                  "type": "number",
+                  "value": -15.566494991951576
+                }
+              }
+            },
+            {
+              "id": "Sanctum13",
+              "name": "Sanctum 13",
+              "shape": "box",
+              "values": {
+                "texture": {
+                  "type": "text",
+                  "value": "Basalt.jpg"
+                },
+                "textureScaleY": {
+                  "type": "number",
+                  "value": 3
+                },
+                "scaleX": {
+                  "type": "number",
+                  "value": 1
+                },
+                "scaleY": {
+                  "type": "number",
+                  "value": 12.815503104604161
+                },
+                "scaleZ": {
+                  "type": "number",
+                  "value": 1.8
+                },
+                "x": {
+                  "type": "number",
+                  "value": 4.8
+                },
+                "y": {
+                  "type": "number",
+                  "value": 4.807751552302081
+                },
+                "z": {
+                  "type": "number",
+                  "value": -12.422426233770336
+                }
+              }
+            },
+            {
+              "id": "Sanctum14",
+              "name": "Sanctum 14",
+              "shape": "box",
+              "values": {
+                "texture": {
+                  "type": "text",
+                  "value": "Basalt.jpg"
+                },
+                "textureScaleY": {
+                  "type": "number",
+                  "value": 3
+                },
+                "scaleX": {
+                  "type": "number",
+                  "value": 1
+                },
+                "scaleY": {
+                  "type": "number",
+                  "value": 6.145379670287721
+                },
+                "scaleZ": {
+                  "type": "number",
+                  "value": 1.8
+                },
+                "x": {
+                  "type": "number",
+                  "value": 6.0
+                },
+                "y": {
+                  "type": "number",
+                  "value": 1.4726898351438602
+                },
+                "z": {
+                  "type": "number",
+                  "value": -11.76746811147347
+                }
+              }
+            },
+            {
+              "id": "Sanctum15",
+              "name": "Sanctum 15",
+              "shape": "box",
+              "values": {
+                "texture": {
+                  "type": "text",
+                  "value": "Basalt.jpg"
+                },
+                "textureScaleY": {
+                  "type": "number",
+                  "value": 3
+                },
+                "scaleX": {
+                  "type": "number",
+                  "value": 1
+                },
+                "scaleY": {
+                  "type": "number",
+                  "value": 11.144172522412719
+                },
+                "scaleZ": {
+                  "type": "number",
+                  "value": 1.8
+                },
+                "x": {
+                  "type": "number",
+                  "value": 7.199999999999999
+                },
+                "y": {
+                  "type": "number",
+                  "value": 3.972086261206359
+                },
+                "z": {
+                  "type": "number",
+                  "value": -15.04245724635548
+                }
+              }
+            },
+            {
+              "id": "Sanctum16",
+              "name": "Sanctum 16",
+              "shape": "box",
+              "values": {
+                "texture": {
+                  "type": "text",
+                  "value": "Basalt.jpg"
+                },
+                "textureScaleY": {
+                  "type": "number",
+                  "value": 3
+                },
+                "scaleX": {
+                  "type": "number",
+                  "value": 1
+                },
+                "scaleY": {
+                  "type": "number",
+                  "value": 9.36889018272485
+                },
+                "scaleZ": {
+                  "type": "number",
+                  "value": 1.8
+                },
+                "x": {
+                  "type": "number",
+                  "value": 8.4
+                },
+                "y": {
+                  "type": "number",
+                  "value": 3.0844450913624253
+                },
+                "z": {
+                  "type": "number",
+                  "value": -15.94437471434698
+                }
+              }
+            },
+            {
+              "id": "Sanctum17",
+              "name": "Sanctum 17",
+              "shape": "box",
+              "values": {
+                "texture": {
+                  "type": "text",
+                  "value": "Basalt.jpg"
+                },
+                "textureScaleY": {
+                  "type": "number",
+                  "value": 3
+                },
+                "scaleX": {
+                  "type": "number",
+                  "value": 1
+                },
+                "scaleY": {
+                  "type": "number",
+                  "value": 7.3721032540459746
+                },
+                "scaleZ": {
+                  "type": "number",
+                  "value": 1.8
+                },
+                "x": {
+                  "type": "number",
+                  "value": 9.6
+                },
+                "y": {
+                  "type": "number",
+                  "value": 2.086051627022987
+                },
+                "z": {
+                  "type": "number",
+                  "value": -12.140706314882056
+                }
+              }
+            },
+            {
+              "id": "Sanctum18",
+              "name": "Sanctum 18",
+              "shape": "box",
+              "values": {
+                "texture": {
+                  "type": "text",
+                  "value": "Basalt.jpg"
+                },
+                "textureScaleY": {
+                  "type": "number",
+                  "value": 3
+                },
+                "scaleX": {
+                  "type": "number",
+                  "value": 1
+                },
+                "scaleY": {
+                  "type": "number",
+                  "value": 7.537174153822722
+                },
+                "scaleZ": {
+                  "type": "number",
+                  "value": 1.8
+                },
+                "x": {
+                  "type": "number",
+                  "value": 10.799999999999999
+                },
+                "y": {
+                  "type": "number",
+                  "value": 2.168587076911361
+                },
+                "z": {
+                  "type": "number",
+                  "value": -14.433578030958405
+                }
+              }
+            },
+            {
+              "id": "Eclipse",
+              "name": "Eclipse",
+              "shape": "sphere",
+              "values": {
+                "texture": {
+                  "type": "text",
+                  "value": "Basalt.jpg"
+                },
+                "normalMap": {
+                  "type": "text",
+                  "value": "Lava.jpg"
+                },
+                "textureScale": {
+                  "type": "number",
+                  "value": 3
+                },
+                "textureScaleY": {
+                  "type": "number",
+                  "value": 1.5
+                },
+                "metalness": {
+                  "type": "number",
+                  "value": 0.32
+                },
+                "roughness": {
+                  "type": "number",
+                  "value": 0.51
+                },
+                "rotationY": {
+                  "type": "number",
+                  "value": 0
+                },
+                "color": {
+                  "type": "color",
+                  "value": {
+                    "red": 0.5372549019607843,
+                    "green": 0.5333333333333333,
+                    "blue": 0.5254901960784314,
+                    "alpha": 1
+                  }
+                },
+                "scale": {
+                  "type": "number",
+                  "value": 1.67
+                },
+                "y": {
+                  "type": "number",
+                  "value": 0.45
+                },
+                "z": {
+                  "type": "number",
+                  "value": -0.3
+                }
+              }
+            },
+            {
+              "id": "Corona",
+              "name": "Corona",
+              "shape": "cylinder",
+              "values": {
+                "rotationX": {
+                  "type": "number",
+                  "value": 90
+                },
+                "emission": {
+                  "type": "number",
+                  "value": 10
+                },
+                "lightSpill": {
+                  "type": "number",
+                  "value": 0.65
+                },
+                "color": {
+                  "type": "color",
+                  "value": {
+                    "red": 1.0,
+                    "green": 0.4745098039215686,
+                    "blue": 0.14901960784313725,
+                    "alpha": 1
+                  }
+                },
+                "scaleX": {
+                  "type": "number",
+                  "value": 1.82
+                },
+                "scaleY": {
+                  "type": "number",
+                  "value": 0.05
+                },
+                "scaleZ": {
+                  "type": "number",
+                  "value": 1.82
+                },
+                "y": {
+                  "type": "number",
+                  "value": 0.45
+                },
+                "z": {
+                  "type": "number",
+                  "value": -0.54
+                }
+              }
+            },
+            {
+              "id": "Step00",
+              "name": "Step 00",
+              "shape": "box",
+              "values": {
+                "texture": {
+                  "type": "text",
+                  "value": "Basalt.jpg"
+                },
+                "roughness": {
+                  "type": "number",
+                  "value": 0.24
+                },
+                "normalMap": {
+                  "type": "text",
+                  "value": "Pores.jpg"
+                },
+                "normalStrength": {
+                  "type": "number",
+                  "value": 0.3
+                },
+                "scaleX": {
+                  "type": "number",
+                  "value": 1.32
+                },
+                "scaleY": {
+                  "type": "number",
+                  "value": 0.13
+                },
+                "scaleZ": {
+                  "type": "number",
+                  "value": 0.51
+                },
+                "y": {
+                  "type": "number",
+                  "value": -1.18
+                },
+                "z": {
+                  "type": "number",
+                  "value": 4.0
+                }
+              }
+            },
+            {
+              "id": "Step01",
+              "name": "Step 01",
+              "shape": "box",
+              "values": {
+                "texture": {
+                  "type": "text",
+                  "value": "Basalt.jpg"
+                },
+                "roughness": {
+                  "type": "number",
+                  "value": 0.24
+                },
+                "normalMap": {
+                  "type": "text",
+                  "value": "Pores.jpg"
+                },
+                "normalStrength": {
+                  "type": "number",
+                  "value": 0.3
+                },
+                "scaleX": {
+                  "type": "number",
+                  "value": 1.32
+                },
+                "scaleY": {
+                  "type": "number",
+                  "value": 0.13
+                },
+                "scaleZ": {
+                  "type": "number",
+                  "value": 0.51
+                },
+                "y": {
+                  "type": "number",
+                  "value": -1.18
+                },
+                "z": {
+                  "type": "number",
+                  "value": 3.39
+                }
+              }
+            },
+            {
+              "id": "Step02",
+              "name": "Step 02",
+              "shape": "box",
+              "values": {
+                "texture": {
+                  "type": "text",
+                  "value": "Basalt.jpg"
+                },
+                "roughness": {
+                  "type": "number",
+                  "value": 0.24
+                },
+                "normalMap": {
+                  "type": "text",
+                  "value": "Pores.jpg"
+                },
+                "normalStrength": {
+                  "type": "number",
+                  "value": 0.3
+                },
+                "scaleX": {
+                  "type": "number",
+                  "value": 1.32
+                },
+                "scaleY": {
+                  "type": "number",
+                  "value": 0.13
+                },
+                "scaleZ": {
+                  "type": "number",
+                  "value": 0.51
+                },
+                "y": {
+                  "type": "number",
+                  "value": -1.18
+                },
+                "z": {
+                  "type": "number",
+                  "value": 2.7800000000000002
+                }
+              }
+            },
+            {
+              "id": "Step03",
+              "name": "Step 03",
+              "shape": "box",
+              "values": {
+                "texture": {
+                  "type": "text",
+                  "value": "Basalt.jpg"
+                },
+                "roughness": {
+                  "type": "number",
+                  "value": 0.24
+                },
+                "normalMap": {
+                  "type": "text",
+                  "value": "Pores.jpg"
+                },
+                "normalStrength": {
+                  "type": "number",
+                  "value": 0.3
+                },
+                "scaleX": {
+                  "type": "number",
+                  "value": 1.32
+                },
+                "scaleY": {
+                  "type": "number",
+                  "value": 0.13
+                },
+                "scaleZ": {
+                  "type": "number",
+                  "value": 0.51
+                },
+                "y": {
+                  "type": "number",
+                  "value": -1.18
+                },
+                "z": {
+                  "type": "number",
+                  "value": 2.17
+                }
+              }
+            },
+            {
+              "id": "Step04",
+              "name": "Step 04",
+              "shape": "box",
+              "values": {
+                "texture": {
+                  "type": "text",
+                  "value": "Basalt.jpg"
+                },
+                "roughness": {
+                  "type": "number",
+                  "value": 0.24
+                },
+                "normalMap": {
+                  "type": "text",
+                  "value": "Pores.jpg"
+                },
+                "normalStrength": {
+                  "type": "number",
+                  "value": 0.3
+                },
+                "scaleX": {
+                  "type": "number",
+                  "value": 1.32
+                },
+                "scaleY": {
+                  "type": "number",
+                  "value": 0.13
+                },
+                "scaleZ": {
+                  "type": "number",
+                  "value": 0.51
+                },
+                "y": {
+                  "type": "number",
+                  "value": -1.18
+                },
+                "z": {
+                  "type": "number",
+                  "value": 1.56
+                }
+              }
+            },
+            {
+              "id": "Step05",
+              "name": "Step 05",
+              "shape": "box",
+              "values": {
+                "texture": {
+                  "type": "text",
+                  "value": "Basalt.jpg"
+                },
+                "roughness": {
+                  "type": "number",
+                  "value": 0.24
+                },
+                "normalMap": {
+                  "type": "text",
+                  "value": "Pores.jpg"
+                },
+                "normalStrength": {
+                  "type": "number",
+                  "value": 0.3
+                },
+                "scaleX": {
+                  "type": "number",
+                  "value": 1.32
+                },
+                "scaleY": {
+                  "type": "number",
+                  "value": 0.13
+                },
+                "scaleZ": {
+                  "type": "number",
+                  "value": 0.51
+                },
+                "y": {
+                  "type": "number",
+                  "value": -1.18
+                },
+                "z": {
+                  "type": "number",
+                  "value": 0.9500000000000002
+                }
+              }
+            },
+            {
+              "id": "Step06",
+              "name": "Step 06",
+              "shape": "box",
+              "values": {
+                "texture": {
+                  "type": "text",
+                  "value": "Basalt.jpg"
+                },
+                "roughness": {
+                  "type": "number",
+                  "value": 0.24
+                },
+                "normalMap": {
+                  "type": "text",
+                  "value": "Pores.jpg"
+                },
+                "normalStrength": {
+                  "type": "number",
+                  "value": 0.3
+                },
+                "scaleX": {
+                  "type": "number",
+                  "value": 1.32
+                },
+                "scaleY": {
+                  "type": "number",
+                  "value": 0.13
+                },
+                "scaleZ": {
+                  "type": "number",
+                  "value": 0.51
+                },
+                "y": {
+                  "type": "number",
+                  "value": -1.18
+                },
+                "z": {
+                  "type": "number",
+                  "value": 0.33999999999999986
+                }
+              }
+            },
+            {
+              "id": "Step07",
+              "name": "Step 07",
+              "shape": "box",
+              "values": {
+                "texture": {
+                  "type": "text",
+                  "value": "Basalt.jpg"
+                },
+                "roughness": {
+                  "type": "number",
+                  "value": 0.24
+                },
+                "normalMap": {
+                  "type": "text",
+                  "value": "Pores.jpg"
+                },
+                "normalStrength": {
+                  "type": "number",
+                  "value": 0.3
+                },
+                "scaleX": {
+                  "type": "number",
+                  "value": 1.32
+                },
+                "scaleY": {
+                  "type": "number",
+                  "value": 0.13
+                },
+                "scaleZ": {
+                  "type": "number",
+                  "value": 0.51
+                },
+                "y": {
+                  "type": "number",
+                  "value": -1.18
+                },
+                "z": {
+                  "type": "number",
+                  "value": -0.2699999999999996
+                }
+              }
+            },
+            {
+              "id": "Dust",
+              "name": "Dust",
+              "shape": "particles",
+              "values": {
+                "emission": {
+                  "type": "number",
+                  "value": 3
+                },
+                "size": {
+                  "type": "number",
+                  "value": 0.013
+                },
+                "particle": {
+                  "type": "text",
+                  "value": "box"
+                },
+                "spreadX": {
+                  "type": "number",
+                  "value": 6
+                },
+                "spreadY": {
+                  "type": "number",
+                  "value": 5
+                },
+                "spreadZ": {
+                  "type": "number",
+                  "value": 6
+                },
+                "velocityY": {
+                  "type": "number",
+                  "value": 0.14
+                },
+                "sway": {
+                  "type": "number",
+                  "value": 0.18
+                },
+                "count": {
+                  "type": "number",
+                  "value": 1400
+                },
+                "color": {
+                  "type": "color",
+                  "value": {
+                    "red": 1.0,
+                    "green": 0.6078431372549019,
+                    "blue": 0.2901960784313726,
+                    "alpha": 1
+                  }
+                },
+                "y": {
+                  "type": "number",
+                  "value": 0.36
+                },
+                "z": {
+                  "type": "number",
+                  "value": 0.3
+                }
+              }
+            }
+          ],
+          "values": {
+            "cameraDistance": {
+              "type": "number",
+              "value": 7.35
+            },
+            "cameraPitch": {
+              "type": "number",
+              "value": 4
+            },
+            "cameraYaw": {
+              "type": "number",
+              "value": -4
+            },
+            "fieldOfView": {
+              "type": "number",
+              "value": 35
+            },
+            "lightYaw": {
+              "type": "number",
+              "value": 150
+            },
+            "lightPitch": {
+              "type": "number",
+              "value": 26
+            },
+            "lightColor": {
+              "type": "color",
+              "value": {
+                "red": 1.0,
+                "green": 0.8862745098039215,
+                "blue": 0.7294117647058823,
+                "alpha": 1
+              }
+            },
+            "lightIntensity": {
+              "type": "number",
+              "value": 3
+            },
+            "environment": {
+              "type": "text",
+              "value": "Night"
+            },
+            "environmentIntensity": {
+              "type": "number",
+              "value": 0.72
+            },
+            "bloom": {
+              "type": "number",
+              "value": 0.45
+            },
+            "fogDensity": {
+              "type": "number",
+              "value": 0.145
+            },
+            "fogStart": {
+              "type": "number",
+              "value": 6.15
+            },
+            "fogColor": {
+              "type": "color",
+              "value": {
+                "red": 0.40784313725490196,
+                "green": 0.5568627450980392,
+                "blue": 0.611764705882353,
+                "alpha": 1
+              }
+            },
+            "cameraTargetY": {
+              "type": "number",
+              "value": 0.13
+            },
+            "aperture": {
+              "type": "number",
+              "value": 0.08
+            },
+            "rayQuality": {
+              "type": "text",
+              "value": "Interactive"
+            }
+          }
+        }
+      }
+    ]
+  },
+  "graph": {
+    "nodes": [
+      {
+        "kind": "interaction",
+        "id": "1268E9D3-B1C2-5F76-90CC-5D75A7F8B5A8",
+        "position": {
+          "x": 24,
+          "y": 96
+        },
+        "inputs": {},
+        "layerID": "F3BDC514-DC5C-52CE-A9B6-B99EB85DF058"
+      },
+      {
+        "kind": "switch",
+        "id": "D2834C64-A391-5502-AFDB-7166111FFAD9",
+        "position": {
+          "x": 312,
+          "y": 96
+        },
+        "inputs": {},
+        "name": "Second shot"
+      },
+      {
+        "kind": "easing",
+        "id": "15296E38-BFC9-577C-862D-2028A687CA5D",
+        "position": {
+          "x": 600,
+          "y": 96
+        },
+        "inputs": {
+          "duration": {
+            "type": "number",
+            "value": 2.6
+          }
+        },
+        "name": "Camera move"
+      },
+      {
+        "kind": "transition",
+        "id": "C4F4145F-841B-549F-B9E4-398613E7C31F",
+        "position": {
+          "x": 888,
+          "y": 24
+        },
+        "inputs": {
+          "start": {
+            "type": "number",
+            "value": 7.35
+          },
+          "end": {
+            "type": "number",
+            "value": 5.1
+          }
+        },
+        "name": "Push in",
+        "valueType": "number"
+      },
+      {
+        "kind": "transition",
+        "id": "0B9B7046-64AC-57EA-9068-5024AD2BFD90",
+        "position": {
+          "x": 888,
+          "y": 204
+        },
+        "inputs": {
+          "start": {
+            "type": "number",
+            "value": -4
+          },
+          "end": {
+            "type": "number",
+            "value": 12
+          }
+        },
+        "name": "Arc right",
+        "valueType": "number"
+      },
+      {
+        "kind": "transition",
+        "id": "8C7C3D80-7368-58E3-98FE-6F307669494C",
+        "position": {
+          "x": 888,
+          "y": 384
+        },
+        "inputs": {
+          "start": {
+            "type": "number",
+            "value": 0.13
+          },
+          "end": {
+            "type": "number",
+            "value": 0.4
+          }
+        },
+        "name": "Look up",
+        "valueType": "number"
+      },
+      {
+        "kind": "transition",
+        "id": "260C0194-13B0-5E40-8E99-B435FB57113B",
+        "position": {
+          "x": 888,
+          "y": 564
+        },
+        "inputs": {
+          "start": {
+            "type": "number",
+            "value": 0
+          },
+          "end": {
+            "type": "number",
+            "value": 80
+          }
+        },
+        "name": "Spin",
+        "valueType": "number"
+      },
+      {
+        "kind": "transition",
+        "id": "F9293B09-8194-5886-8A99-63E68F3ECF37",
+        "position": {
+          "x": 888,
+          "y": 744
+        },
+        "inputs": {
+          "start": {
+            "type": "number",
+            "value": 0
+          },
+          "end": {
+            "type": "number",
+            "value": 0.09
+          }
+        },
+        "name": "Current",
+        "valueType": "number"
+      },
+      {
+        "kind": "time",
+        "id": "38E3D094-FAF4-59CF-B323-66C7319D8BC3",
+        "position": {
+          "x": 600,
+          "y": 480
+        },
+        "inputs": {},
+        "name": "Drift"
+      },
+      {
+        "kind": "view",
+        "id": "115B2EEC-F67E-5F22-9CF2-D79937E75D48",
+        "position": {
+          "x": 1200,
+          "y": 96
+        },
+        "inputs": {},
+        "layerID": "F3BDC514-DC5C-52CE-A9B6-B99EB85DF058"
+      }
+    ],
+    "connections": [
+      {
+        "from": {
+          "node": "1268E9D3-B1C2-5F76-90CC-5D75A7F8B5A8",
+          "port": "tap"
+        },
+        "to": {
+          "node": "D2834C64-A391-5502-AFDB-7166111FFAD9",
+          "port": "flip"
+        }
+      },
+      {
+        "from": {
+          "node": "D2834C64-A391-5502-AFDB-7166111FFAD9",
+          "port": "on"
+        },
+        "to": {
+          "node": "15296E38-BFC9-577C-862D-2028A687CA5D",
+          "port": "target"
+        }
+      },
+      {
+        "from": {
+          "node": "15296E38-BFC9-577C-862D-2028A687CA5D",
+          "port": "value"
+        },
+        "to": {
+          "node": "C4F4145F-841B-549F-B9E4-398613E7C31F",
+          "port": "progress"
+        }
+      },
+      {
+        "from": {
+          "node": "C4F4145F-841B-549F-B9E4-398613E7C31F",
+          "port": "value"
+        },
+        "to": {
+          "node": "115B2EEC-F67E-5F22-9CF2-D79937E75D48",
+          "port": "scene.cameraDistance"
+        }
+      },
+      {
+        "from": {
+          "node": "15296E38-BFC9-577C-862D-2028A687CA5D",
+          "port": "value"
+        },
+        "to": {
+          "node": "0B9B7046-64AC-57EA-9068-5024AD2BFD90",
+          "port": "progress"
+        }
+      },
+      {
+        "from": {
+          "node": "0B9B7046-64AC-57EA-9068-5024AD2BFD90",
+          "port": "value"
+        },
+        "to": {
+          "node": "115B2EEC-F67E-5F22-9CF2-D79937E75D48",
+          "port": "scene.cameraYaw"
+        }
+      },
+      {
+        "from": {
+          "node": "15296E38-BFC9-577C-862D-2028A687CA5D",
+          "port": "value"
+        },
+        "to": {
+          "node": "8C7C3D80-7368-58E3-98FE-6F307669494C",
+          "port": "progress"
+        }
+      },
+      {
+        "from": {
+          "node": "8C7C3D80-7368-58E3-98FE-6F307669494C",
+          "port": "value"
+        },
+        "to": {
+          "node": "115B2EEC-F67E-5F22-9CF2-D79937E75D48",
+          "port": "scene.cameraTargetY"
+        }
+      },
+      {
+        "from": {
+          "node": "15296E38-BFC9-577C-862D-2028A687CA5D",
+          "port": "value"
+        },
+        "to": {
+          "node": "260C0194-13B0-5E40-8E99-B435FB57113B",
+          "port": "progress"
+        }
+      },
+      {
+        "from": {
+          "node": "260C0194-13B0-5E40-8E99-B435FB57113B",
+          "port": "value"
+        },
+        "to": {
+          "node": "115B2EEC-F67E-5F22-9CF2-D79937E75D48",
+          "port": "scene.Eclipse.rotationY"
+        }
+      },
+      {
+        "from": {
+          "node": "15296E38-BFC9-577C-862D-2028A687CA5D",
+          "port": "value"
+        },
+        "to": {
+          "node": "F9293B09-8194-5886-8A99-63E68F3ECF37",
+          "port": "progress"
+        }
+      },
+      {
+        "from": {
+          "node": "F9293B09-8194-5886-8A99-63E68F3ECF37",
+          "port": "value"
+        },
+        "to": {
+          "node": "115B2EEC-F67E-5F22-9CF2-D79937E75D48",
+          "port": "scene.Tide.textureOffsetY"
+        }
+      },
+      {
+        "from": {
+          "node": "38E3D094-FAF4-59CF-B323-66C7319D8BC3",
+          "port": "time"
+        },
+        "to": {
+          "node": "115B2EEC-F67E-5F22-9CF2-D79937E75D48",
+          "port": "scene.Dust.time"
+        }
+      }
+    ],
+    "comments": []
+  }
+}

@@ -15,12 +15,12 @@ import Synchronization
 ///     float4 shader(Frame frame, Inputs in) { return in.tint; }
 ///
 /// Each member of `Inputs` is a port on the view's patch: `float` and `int` a number,
-/// `float2` a point, `float3` and `float4` a color, `bool` a switch. The value after `=`
+/// `float2` a point, `float3` and `float4` a color, `bool` a switch, `texture` an asset name. The value after `=`
 /// is where it starts.
 public enum ShaderSource {
     /// How a declared input is laid out for the GPU.
     public enum Kind: String, Sendable, Hashable {
-        case float, float2, float3, float4, int, bool
+        case float, float2, float3, float4, int, bool, texture
 
         public var portType: PortType {
             switch self {
@@ -28,6 +28,7 @@ public enum ShaderSource {
             case .float2: .point
             case .float3, .float4: .color
             case .bool: .bool
+            case .texture: .text
             }
         }
     }
@@ -42,6 +43,8 @@ public enum ShaderSource {
         }
     }
 
+    public static let maximumTextures = 8
+
     /// What a shader declares, or why it could not be read.
     public struct Interface: Sendable, Hashable {
         public var uniforms: [Uniform] = []
@@ -50,6 +53,7 @@ public enum ShaderSource {
         /// Whether the source reads what is behind the view (`behind`), which takes a
         /// picture of it on every frame that is drawn.
         public var readsBehind = false
+        public var readsContent = false
         /// Whether the source has an `Inputs` struct of its own.
         public var declaresInputs = false
         public var error: String?
@@ -101,6 +105,7 @@ public enum ShaderSource {
         if let body = inputsBody(in: text) {
             result.declaresInputs = true
             var names: Set<String> = []
+            var textureCount = 0
             var start = body.lowerBound
             for index in body where text[index] == ";" {
                 let member = start..<index
@@ -108,13 +113,28 @@ public enum ShaderSource {
                 let declaration = String(text[member]).trimmingCharacters(in: .whitespacesAndNewlines)
                 guard !declaration.isEmpty else { continue }
                 guard let uniform = uniform(from: declaration) else {
+                    let advice = declaration.hasPrefix("texture")
+                        ? "Declare a texture without a starting value, like `texture atlas;`. Set textures in the Inspector."
+                        : "Use float, float2, float3, float4, int or bool, one per line, with an optional starting value after =."
                     result.error = result.error ?? "Inputs cannot hold \"\(declaration.split(whereSeparator: endsLine).first ?? "")\". "
-                        + "Use float, float2, float3, float4, int or bool, one per line, with a starting value after =."
+                        + advice
                     continue
                 }
                 if !names.insert(uniform.name).inserted {
                     result.error = result.error ?? "Inputs has two members named \(uniform.name)."
                     continue
+                }
+                if uniform.kind == .texture {
+                    textureCount += 1
+                    guard textureCount <= maximumTextures else {
+                        result.error = "A shader can read up to \(maximumTextures) texture inputs."
+                        break
+                    }
+                    // The constant buffer carries the slot, not a Metal texture handle.
+                    // Keep the name and every source position intact.
+                    if let first = member.first(where: { !text[$0].isWhitespace }) {
+                        text.replaceSubrange(first..<(first + 7), with: "uint   ")
+                    }
                 }
                 result.uniforms.append(uniform)
                 // The compiler does not get the starting value.
@@ -131,6 +151,7 @@ public enum ShaderSource {
         }
         result.animates = Portable.firstMatch([.boundary, .text("time"), .boundary], in: plain) != nil
         result.readsBehind = Portable.firstMatch([.boundary, .text("behind"), .spaces, .text("(")], in: plain) != nil
+        result.readsContent = Portable.firstMatch([.boundary, .text("content"), .spaces, .text("(")], in: plain) != nil
         result.compilable = String(text)
         return result
     }
@@ -176,7 +197,7 @@ public enum ShaderSource {
     }
 
     /// One member of `Inputs`: its type, its name and what follows `=`, as
-    /// `^(float[234]?|int|bool)\s+([A-Za-z_][A-Za-z0-9_]*)\s*(?:=\s*([\s\S]+))?$` reads it.
+    /// `^(float[234]?|int|bool|texture)\s+([A-Za-z_][A-Za-z0-9_]*)\s*(?:=\s*([\s\S]+))?$` reads it.
     private static func uniform(from declaration: String) -> Uniform? {
         let scalars = Array(declaration.unicodeScalars)
         var at = 0
@@ -204,6 +225,8 @@ public enum ShaderSource {
             typeName = "int"
         } else if take("bool") {
             typeName = "bool"
+        } else if take("texture") {
+            typeName = "texture"
         } else {
             return nil
         }
@@ -252,6 +275,7 @@ public enum ShaderSource {
             return index < parts.count ? parts[index] : fallback
         }
         switch kind {
+        case .texture: return text == nil ? .text("") : nil
         case .float: return .number(part(0, or: 0))
         case .int: return .number(part(0, or: 0).rounded())
         case .bool: return .bool(part(0, or: 0) != 0)

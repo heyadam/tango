@@ -387,6 +387,9 @@ struct LayerRow: View {
                         Button("Video Time", systemImage: "play.rectangle") { store.addTouchPatch(PatchKind.videoTime, for: layer.id) }
                         Divider()
                     }
+                    if layer.scene != nil {
+                        Button("Scene Pick", systemImage: "scope") { store.addTouchPatch("scenePick", for: layer.id) }
+                    }
                     Button("Interaction", systemImage: "hand.tap") { store.addInteraction(for: layer.id) }
                     Divider()
                     Button("Tap", systemImage: "hand.point.up.left") { store.addTouchPatch(PatchKind.tap, for: layer.id) }
@@ -466,6 +469,9 @@ struct LayerRow: View {
                     if layer.kind == .video {
                         Button("Video Time") { store.addTouchPatch(PatchKind.videoTime, for: layer.id) }
                         Divider()
+                    }
+                    if layer.scene != nil {
+                        Button("Scene Pick", systemImage: "scope") { store.addTouchPatch("scenePick", for: layer.id) }
                     }
                     Button("Interaction") { store.addInteraction(for: layer.id) }
                     Divider()

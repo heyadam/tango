@@ -171,6 +171,19 @@ import PaperModel
             || !source.contains("{")
     }
 
+    /// A shader with a `texture` input, which the page has no pictures to give: it is
+    /// refused with a line that says so, and Share lists it, rather than drawn wrong.
+    private static func readsTextures(_ source: String) -> Bool {
+        ShaderSource.interface(of: source).uniforms.contains { $0.kind == .texture }
+    }
+
+    private static func expectTexturesRefused(_ entry: Entry) {
+        switch ShaderTranslator.translate(entry.source) {
+        case .success: Issue.record("\(entry.name) reads a texture input, but translated")
+        case .failure(let problem): #expect(problem.message.contains("Texture inputs"), "\(entry.name): \(problem)")
+        }
+    }
+
     @Test func theCorpusIsWhole() {
         let shipped = Self.corpus.filter(\.ships)
         #expect(shipped.count >= 20, "only \(shipped.count) shipped shaders found")
@@ -181,6 +194,10 @@ import PaperModel
 
     @Test func everyShippedShaderTranslates() {
         for entry in Self.corpus where entry.ships {
+            if Self.readsTextures(entry.source) {
+                Self.expectTexturesRefused(entry)
+                continue
+            }
             switch ShaderTranslator.translate(entry.source) {
             case .success(let output):
                 #expect(output.fragment.hasPrefix("#version 300 es"), "\(entry.name)")
@@ -194,6 +211,10 @@ import PaperModel
         for entry in Self.corpus where !entry.ships {
             let interface = ShaderSource.interface(of: entry.source)
             guard interface.error == nil else { continue }
+            if Self.readsTextures(entry.source) {
+                Self.expectTexturesRefused(entry)
+                continue
+            }
             let result = ShaderTranslator.translate(entry.source)
             if Self.refusedOnPurpose(entry.source) {
                 if case .success = result { Issue.record("\(entry.name) is broken on purpose, but translated:\n\(entry.source)") }

@@ -84,7 +84,7 @@ public struct SceneMesh: Sendable, Hashable {
         case .cone: return cylinder(top: 0)
         case .torus: return torus()
         case .plane: return plane()
-        case .model, .particles, .cloud: return nil
+        case .model, .particles, .cloud, .ocean, .light, .group, .material: return nil
         }
     }
 
@@ -109,6 +109,7 @@ public struct SceneMesh: Sendable, Hashable {
         ]
         let last = stops.count - 1
         for (out, right, up) in faces {
+            let first = mesh.uvs.count
             mesh.grid(columns: last, rows: last) { u, v in
                 let a = stops[Int((u * Float(last)).rounded())], b = stops[Int((v * Float(last)).rounded())]
                 let onCube = out * half + right * a + up * b
@@ -117,6 +118,15 @@ public struct SceneMesh: Sendable, Hashable {
                 let away = onCube - core
                 let normal = simd_length(away) > 1e-6 ? simd_normalize(away) : out
                 return (core + normal * radius, normal)
+            }
+            // The middle quad spans most of the face. Use distance along the face
+            // instead of grid index so the bevels do not swallow most of the picture.
+            if radius > 0 {
+                for row in stops.indices {
+                    for column in stops.indices {
+                        mesh.uvs[first + row * stops.count + column] = SIMD2(stops[column] + half, half - stops[row])
+                    }
+                }
             }
         }
         return mesh
@@ -149,7 +159,7 @@ public struct SceneMesh: Sendable, Hashable {
 
     /// A cylinder one unit high and across at its foot; `top` is its radius at the top, so
     /// 0 makes a cone.
-    static func cylinder(top: Float, around: Int = 48) -> SceneMesh {
+    static func cylinder(top: Float, around: Int = 128) -> SceneMesh {
         var mesh = SceneMesh()
         let bottom: Float = 0.5
         // The side leans out by as much as the radius changes over the height.
@@ -192,9 +202,10 @@ public struct SceneMesh: Sendable, Hashable {
     }
 
     /// A flat square one unit across, facing up.
-    static func plane() -> SceneMesh {
+    public static func plane(divisions: Int = 1) -> SceneMesh {
+        let cells = min(256, max(1, divisions))
         var mesh = SceneMesh()
-        mesh.grid(columns: 1, rows: 1) { u, v in (SIMD3(u - 0.5, 0, 0.5 - v), SIMD3(0, 1, 0)) }
+        mesh.grid(columns: cells, rows: cells) { u, v in (SIMD3(u - 0.5, 0, 0.5 - v), SIMD3(0, 1, 0)) }
         return mesh
     }
 
@@ -246,16 +257,20 @@ public enum SceneMath {
         return SIMD3(sin(yaw) * cos(pitch), sin(pitch), cos(yaw) * cos(pitch))
     }
 
+    public static func cameraTarget(of scene: SceneUse) -> SIMD3<Float> {
+        SIMD3(finite(scene.number("cameraTargetX")), finite(scene.number("cameraTargetY")), finite(scene.number("cameraTargetZ")))
+    }
+
     /// Where the camera stands.
     public static func cameraPosition(of scene: SceneUse) -> SIMD3<Float> {
         let distance = min(max(finite(scene.number("cameraDistance"), 3), 0.05), 1000)
-        return direction(yaw: scene.number("cameraYaw"), pitch: scene.number("cameraPitch")) * distance
+        return cameraTarget(of: scene) + direction(yaw: scene.number("cameraYaw"), pitch: scene.number("cameraPitch")) * distance
     }
 
-    /// From the scene's space to the camera's: the camera looks at the middle of the scene.
+    /// From the scene's space to the camera's: the camera looks at its orbit target.
     public static func view(of scene: SceneUse) -> simd_float4x4 {
         let eye = cameraPosition(of: scene)
-        let forward = simd_normalize(-eye)
+        let forward = -direction(yaw: scene.number("cameraYaw"), pitch: scene.number("cameraPitch"))
         let right = simd_normalize(simd_cross(forward, SIMD3(0, 1, 0)))
         let up = simd_cross(right, forward)
         return simd_float4x4(rows: [
@@ -297,6 +312,7 @@ public enum SceneMath {
     /// How large an object is along each of its own axes.
     public static func size(of object: SceneObject) -> SIMD3<Float> {
         func along(_ input: String) -> Float { min(max(finite(object.number(input), 1), 0), 1e4) }
+        if object.shape == .group { return SIMD3(repeating: along("scale")) }
         return SIMD3(along("scaleX"), along("scaleY"), along("scaleZ"))
     }
 

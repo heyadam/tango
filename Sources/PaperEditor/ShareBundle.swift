@@ -380,6 +380,13 @@ nonisolated public struct ShareBundle: Sendable {
         if !walk.kinds.isDisjoint(with: ["networkRequest", "webSocket"]) {
             notes.append("Network requests run in the browser, under its cross-origin rules: a server that does not allow other sites refuses them.")
         }
+        if walk.sceneShapesNotDrawn.contains(.ocean) { notes.append("An Ocean in a 3D scene is not drawn on the web.") }
+        if walk.sceneShapesNotDrawn.contains(.light) { notes.append("Lights placed in a 3D scene do not light it on the web; the sun and the environment do.") }
+        if walk.hasSceneEffectsNotDrawn {
+            notes.append("Some 3D scene effects are not drawn on the web: fog, depth of field, sun shafts, relief, and maps set one by one (normal, ARM, emission, scatter).")
+        }
+        if walk.kinds.contains("scenePick") { notes.append("Scene Pick does not find what is tapped in a 3D scene on the web.") }
+        if walk.kinds.contains("oceanSample") { notes.append("Ocean Sample does not follow the waves on the web.") }
         if walk.kinds.contains(PatchKind.unsplashPhoto) {
             notes.append("Unsplash photos need the key kept on the Mac, so they do not load here.")
         }
@@ -575,7 +582,8 @@ nonisolated public struct ShareBundle: Sendable {
 
         init(_ value: Value, kind: ShaderSource.Kind) {
             switch kind {
-            case .float, .int: self = .number(value.numberValue.clampedFinite)
+            // No translated shader has a texture input (`ShaderTranslator.translate` refuses one).
+            case .float, .int, .texture: self = .number(value.numberValue.clampedFinite)
             case .bool: self = .bool(value.boolValue)
             case .float2:
                 let point = value.pointValue
@@ -625,6 +633,11 @@ nonisolated struct DocumentWalk {
     /// No cable reaches a view's Symbol, so the symbols are only the ones stored or named.
     private(set) var symbolsAreFixed = true
     private(set) var hasScenes = false
+    /// The shapes scenes hold that the page does not draw: an Ocean, a Light.
+    private(set) var sceneShapesNotDrawn: Set<SceneObject.Shape> = []
+    /// A scene stores fog, depth of field, sun shafts, relief or a map of its own, which
+    /// the page does not draw. (One a cable alone turns on is not seen here.)
+    private(set) var hasSceneEffectsNotDrawn = false
     /// Asset names scenes read (models, environments, textures).
     private(set) var sceneNames: Set<String> = []
     /// Asset names views other than scenes name (Image, Video): stored, or the literals a
@@ -715,7 +728,14 @@ nonisolated struct DocumentWalk {
         if let scene = layer.scene {
             hasScenes = true
             if let file = scene.environmentFile { sceneNames.insert(file) }
+            if ["fogDensity", "aperture", "sunShafts"].contains(where: { (scene.values[$0]?.numberValue ?? 0) > 0 }) {
+                hasSceneEffectsNotDrawn = true
+            }
             for object in scene.objects {
+                if ["heightMap", "normalMap", "armMap", "emissionMap", "scatterMask"].contains(where: { !(object.values[$0]?.textValue ?? "").isEmpty }) {
+                    hasSceneEffectsNotDrawn = true
+                }
+                if object.shape == .ocean || object.shape == .light { sceneShapesNotDrawn.insert(object.shape) }
                 if let model = object.model { sceneNames.insert(model) }
                 if let model = object.modelName { sceneNames.insert(model) }
                 if let texture = object.textureName { sceneNames.insert(texture) }
