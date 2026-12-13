@@ -6,7 +6,7 @@ extension AssistantToolbox {
 
     /// Recipes expand once into ordinary, individually editable scene inputs. The
     /// existing set_scene parser validates the expanded objects and resolves links.
-    func expandScene(_ request: [String: Any], in scene: SceneUse) throws -> [String: Any] {
+    func expandScene(_ request: [String: Any], in scene: SceneUse, view: LayerID) throws -> [String: Any] {
         var result = request
         if let imports = request["imports"] { try importSceneFiles(imports) }
         var inputs = [String: Any]()
@@ -40,6 +40,19 @@ extension AssistantToolbox {
             }
             for key in ["snow","rain","wetness","snowCover","mistDensity","fogDensity"] { inputs[key] = 0 }
             inputs.merge(values) { _, value in value }
+        }
+        // A preset promises a change to the visible scene. Keep existing drivers
+        // intact and explain how to edit them instead of changing hidden literals.
+        if !inputs.isEmpty, let node = store.document.graph.viewNode(layer: view) {
+            let graph = store.document.graph
+            let conflicts = inputs.keys.sorted().compactMap { key -> String? in
+                let port = PortRef(node: node.id, port: SceneUse.portID(key))
+                guard let driver = graph.connection(into: port)?.from else { return nil }
+                return "\(key) from \(Self.short(driver.node)).\(driver.port)"
+            }
+            if !conflicts.isEmpty {
+                throw Problem("Preset would change cabled inputs. Edit or disconnect these drivers first: " + conflicts.joined(separator: ", "))
+            }
         }
         guard let overrides = (request["inputs"] ?? [:]) as? [String: Any] else { throw Problem("inputs must be an object.") }
         inputs.merge(overrides) { _, value in value }
@@ -174,6 +187,11 @@ extension AssistantToolbox {
     /// A bounded height field shared by a terrain and its scatter. Save the actual
     /// samples with the prototype so playback never has to run a generator.
     private func reliefMap(_ seed: Int) throws -> String {
+        let png = try preparation?.maps[seed]?.get() ?? Self.heightPNG(seed)
+        return store.addAsset(png, named: "Terrain-\(seed).png")
+    }
+
+    nonisolated static func heightPNG(_ seed: Int) throws -> Data {
         let side = 192
         var random = SceneRandom(seed)
         var samples = [Double](repeating: 0, count: side * side)
@@ -200,11 +218,11 @@ extension AssistantToolbox {
             bytesPerRow: side, bitsPerPixel: 8), let bytes = bitmap.bitmapData else { throw Problem("Could not allocate terrain.") }
         for i in samples.indices { bytes[i] = UInt8(clamping: (samples[i] * 255).whole) }
         guard let png = bitmap.representation(using: .png, properties: [:]) else { throw Problem("Could not save terrain.") }
-        return store.addAsset(png, named: "Terrain-\(seed).png")
+        return png
     }
 }
 
-private struct SceneRandom {
+nonisolated private struct SceneRandom {
     var state: UInt64
     init(_ seed: Int) { state = UInt64(bitPattern: Int64(seed)) }
     mutating func next() -> Double {

@@ -144,3 +144,125 @@ import Testing
         return digest
     }
 }
+
+extension AgentSceneTests {
+    @Test func presetRejectsDrivenInputsWithoutPartialChanges() throws {
+        let store = DocumentStore()
+        let tools = AssistantToolbox(store: store)
+        let add: Fields = ["op":"add_view","kind":"scene","name":"Weather","weather":"rain",
+                           "animate":[["input":"rain","to":0]]]
+        #expect(!tools.call("edit_document", input: ["operations":[add]]).isError)
+        let before = store.document
+        let edit = ["op":"set_scene","view":"Weather","weather":"clear","lighting":"studio"]
+        let result = tools.call("edit_document", input: ["operations":[edit]])
+        #expect(result.isError && result.text.contains("rain from"))
+        #expect(store.document == before)
+        let disconnect = ["op":"disconnect","to":"Weather","input":"rain"]
+        #expect(!tools.call("edit_document", input: ["operations":[disconnect,edit]]).isError)
+        let runtime = Runtime(document: store.document)
+        runtime.tick(dt: 0)
+        #expect(runtime.resolved.children.first?.scene?.number("rain") == 0)
+    }
+
+    @Test func componentShotsUseTheEditedDefinition() throws {
+        let store = DocumentStore()
+        let tools = AssistantToolbox(store: store)
+        let add: Fields = ["op":"add_view","kind":"scene","name":"Stage","lighting":"studio",
+                           "objects":[["name":"Case","shape":"box","scaleX":1.4,"scaleZ":0.2]],
+                           "animate":[["input":"cameraYaw","to":40]]]
+        #expect(!tools.call("edit_document", input: ["operations":[add]]).isError)
+        store.selectedLayers = [try #require(store.document.screen.children.first?.id)]
+        let component = try #require(store.createComponentFromSelection(named: "Study"))
+        store.enterComponent(component)
+        let before = store.fullDocument
+        let result = tools.call("view_prototype", input: ["scene":"Stage","shots":[["yaw":0],["yaw":80]]])
+        try #require(result.images.count == 2, "\(result.text)")
+        #expect(result.images.first != result.images.last)
+        #expect(store.fullDocument == before)
+        #expect(store.scope == component)
+    }
+
+    @Test(arguments: [true,false])
+    func variationsRemapSceneFilesAfterConflicts(external: Bool) throws {
+        let parent = DocumentStore()
+        let variations = AgentVariationStore()
+        let lead = AssistantSession(store: parent) { FakeTransport() }
+        let team = AgentTeam(parent: parent, lead: lead, briefs: [.init(name:"A",brief:"Test")])
+        let entry = try variations.create(title:"B", in:parent)
+        let copy = external ? entry.store : team.runs[0].store
+        let files = ["Body.obj","Tint.png","Hill.png","Sky.hdr"]
+        for file in files {
+            parent.addAsset(Data([0]), named:file)
+            copy.addAsset(Data([1]), named:file)
+        }
+        let view = copy.addView(.scene, name:"Stage")
+        copy.setScene(of: view) {
+            $0.values["environment"] = .text("Sky.hdr")
+            $0.objects = [SceneObject(shape:.model, model:"Body.obj", values:["texture":.text("Tint.png"),"heightMap":.text("Hill.png")])]
+        }
+        if external { _ = try variations.apply(entry.id) }
+        else { team.apply(team.runs[0]) }
+        let scene = try #require(parent.document.layer(view)?.scene)
+        let item = try #require(scene.objects.first)
+        for name in [scene.environmentFile,item.modelName,item.textureName,item.value("heightMap").textValue] {
+            let file = try #require(name)
+            #expect(parent.assets[file] == Data([1]))
+        }
+        for file in files { #expect(parent.assets[file] == Data([0])) }
+    }
+
+    @Test func liveMCPPreparesOneTerrainAndReturnsBothPictures() async throws {
+        let documents = OpenDocuments()
+        let store = DocumentStore()
+        documents.open(store, name:"Terrain")
+        let server = AgentServer(documents:documents)
+        let op = try JSONSerialization.jsonObject(with: Data(AssistantPrompt.sceneRecipe.utf8))
+        let args: Fields = ["operations":[op],"preview":["scene":"Peak","shots":[["yaw":0],["yaw":25]]] as Fields]
+        let call: Fields = ["jsonrpc":"2.0","id":1,"method":"tools/call","params":["name":"edit_document","arguments":args] as Fields]
+        let data = try JSONSerialization.data(withJSONObject:call)
+        let answer = await server.handleLive(data)
+        let response = try #require(answer)
+        let reply = try #require(try JSONSerialization.jsonObject(with: response) as? Fields)
+        let result = try #require(reply["result"] as? Fields)
+        let content = try #require(result["content"] as? [Fields])
+        #expect(content.count { $0["type"] as? String == "image" } == 2)
+        #expect(store.assets.count == 2)
+    }
+}
+
+extension AgentSceneTests {
+    @Test func switchingWindowsDuringPreparationCannotRetargetTheEdit() async throws {
+        let documents = OpenDocuments()
+        let first = DocumentStore(), second = DocumentStore()
+        documents.open(first, name:"First")
+        documents.open(second, name:"Second")
+        documents.bringToFront(first)
+        let server = AgentServer(documents:documents)
+        server.onActivity = { if $0 != nil { documents.bringToFront(second) } }
+        let op = try JSONSerialization.jsonObject(with: Data(AssistantPrompt.sceneRecipe.utf8))
+        let args: Fields = ["operations":[op]]
+        let call: Fields = ["jsonrpc":"2.0","id":1,"method":"tools/call","params":["name":"edit_document","arguments":args] as Fields]
+        let response = await server.handleLive(try JSONSerialization.data(withJSONObject:call))
+        let data = try #require(response)
+        #expect(String(decoding:data, as:UTF8.self).contains("target changed"))
+        #expect(first.document.screen.children.isEmpty && second.document.screen.children.isEmpty)
+    }
+
+    @Test func renamedGroupCanBeReusedAndCyclesStillFail() throws {
+        let store = DocumentStore()
+        let tools = AssistantToolbox(store: store)
+        let initial: Fields = ["op":"add_view","kind":"scene","name":"Room","objects":[["name":"One","shape":"group"]]]
+        #expect(!tools.call("edit_document", input:["operations":[initial]]).isError)
+        let id = try #require(store.document.screen.children.first?.scene?.objects.first?.id)
+        let edit: Fields = ["op":"set_scene","view":"Room","objects":[
+            ["id":id,"name":"Two"], ["name":"One","shape":"group","parent":"TWO"],
+            ["name":"Lamp","shape":"light","parent":"one"]]]
+        #expect(!tools.call("edit_document", input:["operations":[edit]]).isError)
+        let before = store.document
+        let scene = try #require(before.screen.children.first?.scene)
+        #expect(scene.descendants(of:id).count == 2)
+        let cycle: Fields = ["op":"set_scene","view":"Room","objects":[["name":"Two","parent":"One"]]]
+        #expect(tools.call("edit_document", input:["operations":[cycle]]).isError)
+        #expect(store.document == before)
+    }
+}

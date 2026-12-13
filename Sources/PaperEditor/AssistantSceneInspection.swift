@@ -134,17 +134,21 @@ extension AssistantToolbox {
     }
 
     func sceneShots(_ id: LayerID, _ query: [String: Any], start: LayerID?) throws -> AssistantToolResult {
+        let edited = store.document
+        let preview = store.runtimeDocument
+        let scope = store.scope
         guard let shots = query["shots"] as? [[String: Any]], (1...4).contains(shots.count),
-              let original = store.runtimeDocument.layer(id)?.scene,
-              let node = store.runtimeDocument.graph.viewNode(layer: id) else {
+              let original = edited.layer(id)?.scene,
+              let node = edited.graph.viewNode(layer: id) else {
             throw Problem("Supply a scene view and one to four shots.")
         }
         let screen = store.screen(holding: id)?.id
         if let start, let screen, start != screen { throw Problem("That scene belongs to another screen.") }
         let report = try inspectScene(id, [:])
-        var pictures = [Data]()
+        var result = AssistantToolResult(text: "Fresh previews in order \(Self.json(shots))\n" + report.text, summary: "Rendered \(shots.count) shots")
+        let assets = store.assets, registry = store.runtimeRegistry
         for shot in shots {
-            var document = store.runtimeDocument
+            var document = edited
             var scene = original
             for (key, port) in ["yaw": "cameraYaw", "pitch": "cameraPitch", "distance": "cameraDistance"] where shot[key] != nil {
                 guard let n = Self.number(shot[key]), key != "distance" || (0.05...1000).contains(n) else {
@@ -154,14 +158,23 @@ extension AssistantToolbox {
                 scene.values[port] = .number(n)
             }
             document.screen.update(id) { $0.scene = scene }
+            if let scope { document = preview.merging(inside: document, of: scope) }
             let tap = Self.point(shot["tap"])
-            guard shot["tap"] == nil || tap != nil, let seconds = Self.number(shot["seconds"] ?? 0), (0...30).contains(seconds),
-                  let jpeg = ViewerSnapshot.jpeg(of: document, assets: store.assets, registry: store.runtimeRegistry,
-                                                tap: tap, seconds: seconds, startScreen: start ?? screen) else {
-                throw Problem("Unable to draw shot \(pictures.count + 1). Use seconds 0–30 and tap {x,y}.")
+            guard shot["tap"] == nil || tap != nil, let seconds = Self.number(shot["seconds"] ?? 0), (0...30).contains(seconds) else {
+                throw Problem("Use seconds 0–30 and tap {x,y}.")
             }
-            pictures.append(jpeg)
+            result.pendingShots.append { [document] in
+                ViewerSnapshot.jpeg(of: document, assets: assets, registry: registry, tap: tap,
+                                    seconds: seconds, startScreen: start ?? screen)
+            }
         }
-        return AssistantToolResult(text: "Fresh previews in order \(Self.json(shots))\n" + report.text, images: pictures, summary: "Rendered \(pictures.count) shots")
+        if preparation == nil {
+            for render in result.pendingShots {
+                guard let image = render() else { throw Problem("Could not render scene.") }
+                result.images.append(image)
+            }
+            result.pendingShots.removeAll()
+        }
+        return result
     }
 }

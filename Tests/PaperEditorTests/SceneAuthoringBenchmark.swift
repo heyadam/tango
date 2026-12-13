@@ -145,3 +145,52 @@ extension AgentSceneTests {
         }
     }
 }
+
+extension AgentSceneTests {
+    /// Time preparation separately from the synchronous part of a live edit.
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["SCENE_AUTHORING"] != nil))
+    func denseScenePreparation() async throws {
+        let folder = URL.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let root = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let mesh = try Data(contentsOf: root.appending(path:"Examples/Alpine.tango/assets/Aiguille.obj"))
+        let hash = try stage(mesh, in:folder)
+        let generators: [Fields] = [
+            ["kind":"city","name":"Town","count":508],
+            ["kind":"terrain","name":"Ground","seed":17],
+            ["kind":"forest","name":"Forest","terrainSeed":17,"count":240],
+        ]
+        let op: Fields = ["op":"add_view","kind":"scene","name":"Valley","generate":generators,
+                          "imports":["Ridge.obj":hash],"objects":[["name":"Peak","model":"Ridge.obj"]],
+                          "properties":["width":320,"height":320],"inputs":["rayTracing":false],"frame":"Town"]
+        let plan = try #require(ScenePreparation.Plan([op], folder:folder))
+        let clock = ContinuousClock()
+        var timings = [[Duration](), [Duration](), [Duration]()]
+        for pass in 0..<6 {
+            for index in [pass % 2, 1 - pass % 2] {
+                let store = DocumentStore()
+                var tools = AssistantToolbox(store:store)
+                tools.sceneImportFolder = folder
+                let start = clock.now
+                if index == 1 { tools.preparation = await plan.prepare() }
+                let applying = clock.now
+                let result = tools.call("edit_document", input:["operations":[op]])
+                let end = clock.now
+                try #require(!result.isError, "\(result.text)")
+                #expect(store.document.screen.children.first?.scene?.objects.count == 512)
+                if pass > 0 {
+                    timings[index].append(end - applying)
+                    if index == 1 { timings[2].append(end - start) }
+                } else if index == 1 {
+                    let shots = [0, 30, 60, 90].map { ["yaw":$0] }
+                    var preview = tools.call("view_prototype", input:["scene":"Valley","shots":shots])
+                    await preview.finishShots()
+                    #expect(preview.images.count == 4)
+                    #expect(Set(preview.images).count == 4)
+                }
+            }
+        }
+        print("512 objects, median sync / prepared apply / prepared total", timings.map { $0.sorted()[2] })
+    }
+}

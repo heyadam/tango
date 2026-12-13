@@ -136,6 +136,9 @@ public final class AssistantSession: Identifiable {
             // refused): agents it left working have nobody to report to, so they stop, and
             // nothing they made is handed over or answered into a later conversation.
             answersEnded &+= 1
+            sceneWork?.cancel()
+            sceneWork = nil
+            waitingForScene.removeAll()
             cancelRecording()
             dismissQuestion()
             for team in teams where team.isWorking { team.stopAll() }
@@ -1387,7 +1390,53 @@ public final class AssistantSession: Identifiable {
         return connected
     }
 
+    @ObservationIgnored private var sceneWork: Task<Void, Never>?
+    @ObservationIgnored private var waitingForScene: [[String: Any]] = []
+
     private func receive(_ message: [String: Any]) {
+        if sceneWork != nil {
+            waitingForScene.append(message)
+            return
+        }
+        guard message["type"] as? String == "tool_call", let id = message["id"] as? String,
+              let name = message["name"] as? String, let input = message["input"] as? [String: Any],
+              let plan = ScenePreparation.Plan.work(name, input) else {
+            process(message)
+            return
+        }
+        endThought()
+        timing.enter(name == "view_prototype" ? .looking : .applying, at: now())
+        guard status != Self.stopping, status != Self.redirecting else {
+            transport?.send(["type": "tool_result", "id": id, "text": "Scene work interrupted.", "isError": true])
+            return
+        }
+        let stopped = stops, scope = store.scope
+        sceneWork = Task { [weak self] in
+            let prepared = await plan.prepare()
+            guard let self, !Task.isCancelled else { return }
+            if stopped != self.stops || scope != self.store.scope {
+                self.settleLive()
+                self.transport?.send(["type": "tool_result", "id": id, "text": "Scene edit interrupted or editing scope changed.", "isError": true])
+            } else {
+                var toolbox = AssistantToolbox(store: self.store)
+                toolbox.preparation = prepared
+                var reply = self.performTool(name, input: input, message: message, toolbox: toolbox)
+                if self.stops == stopped { await reply.result.finishShots() }
+                guard !Task.isCancelled else { return }
+                if self.stops == stopped {
+                    self.finishTool(reply.result, name: name, id: id, appliedSince: reply.note, stepSummary: reply.summary)
+                } else {
+                    self.transport?.send(["type": "tool_result", "id": id, "text": "Scene preview interrupted.", "isError": true])
+                }
+            }
+            self.sceneWork = nil
+            let queued = self.waitingForScene
+            self.waitingForScene.removeAll()
+            for next in queued { self.receive(next) }
+        }
+    }
+
+    private func process(_ message: [String: Any]) {
         switch message["type"] as? String {
         case "text":
             guard let delta = message["delta"] as? String else { return }
@@ -1432,7 +1481,12 @@ public final class AssistantSession: Identifiable {
             let live = (message["useId"] as? String).flatMap { liveEdits[$0] }
             status = withOwnRefs {
                 // Built as it is written, so the person watches the prototype take shape.
-                if let live { toolbox.apply(item, to: live) }
+                if let live {
+                    // Keep this operation and its dependants in order for the
+                    // completed call, where preparation can suspend safely.
+                    if ScenePreparation.Plan([item]) != nil { live.defersSceneWork = true }
+                    if !live.defersSceneWork { toolbox.apply(item, to: live) }
+                }
                 return AssistantProgress.line(
                     tool: message["name"] as? String ?? "", item: item, count: itemsWritten,
                     resolve: { toolbox.name(for: $0, in: live) }
@@ -1465,66 +1519,8 @@ public final class AssistantSession: Identifiable {
                 delegate(name, input: input, call: id)
                 return
             }
-            // A variation applied while this answer went on is told with this call's result.
-            // Taken before the call runs, so it speaks of the document the call found.
-            let appliedSince = takeAppliedNote()
-            let result: AssistantToolResult
-            var stepSummary: EditSummary?
-            if name == "edit_document", let useId = message["useId"] as? String,
-               let live = liveEdits.removeValue(forKey: useId) {
-                let stepBefore = live.startingSnapshot.wholeDocument
-                result = withOwnRefs {
-                    finishLive(live, operations: input["operations"] as? [[String: Any]] ?? [], preview: input["preview"])
-                }
-                if !result.isError, stepBefore != store.fullDocument {
-                    stepSummary = editSummary(from: stepBefore)
-                }
-                lastAssistantDocument = store.fullDocument
-            } else if name == "undo" || name == "redo" {
-                // Undo and redo must run outside `holdTransaction()` / `releaseTransaction()`:
-                // wrapping them in a transaction would register a new "Assistant Edit" step on
-                // release, clearing the redo stack and scrambling Cmd-Z history.
-                settleLive()
-                result = withOwnRefs { AssistantToolbox(store: store).call(name, input: input) }
-                if let before = turnBefore, store.fullDocument == before {
-                    turnBefore = nil
-                    turnSteps = 0
-                }
-                lastAssistantDocument = store.fullDocument
-            } else {
-                let before = store.fullDocument
-                // Held like a batch built as it streams, so a chat building meanwhile
-                // knows this one changed the document too.
-                store.holdTransaction()
-                result = agents && name == AgentTools.adopt
-                    ? adopt(input) : withOwnRefs { AssistantToolbox(store: store).call(name, input: input) }
-                store.releaseTransaction(AssistantToolbox(store: store).editName)
-                if store.fullDocument != before {
-                    if turnBefore == nil { turnBefore = before }
-                    turnSteps += 1
-                    if !result.isError { stepSummary = editSummary(from: before) }
-                }
-                lastAssistantDocument = store.fullDocument
-            }
-            // Reading is not worth a line of its own every time; changes are.
-            if name != "get_document" || entries.last?.text != result.summary {
-                entries.append(Entry(
-                    kind: result.isError ? .problem : .action, text: result.summary,
-                    symbol: Self.symbol(of: name), picture: result.images.last,
-                    editSummary: stepSummary
-                ))
-            }
-            var answer: [String: Any] = [
-                "type": "tool_result", "id": id, "text": withAppliedNote(result.text, appliedSince), "isError": result.isError,
-            ]
-            if !result.images.isEmpty {
-                answer["images"] = result.images.map { $0.base64EncodedString() }
-                answer["imageMediaTypes"] = result.images.map(AssistantToolResult.mediaType(for:))
-            }
-            transport?.send(answer)
-            timing.enter(.waiting, at: now())
-            status = "Working…"
-            onProgress?()
+            let reply = performTool(name, input: input, message: message, toolbox: AssistantToolbox(store: store))
+            finishTool(reply.result, name: name, id: id, appliedSince: reply.note, stepSummary: reply.summary)
         case "model":
             answeringModel = (message["model"] as? String).map(Model.name(of:))
         case "fast":
@@ -1586,6 +1582,74 @@ public final class AssistantSession: Identifiable {
         }
     }
 
+    private func performTool(_ name: String, input: [String: Any], message: [String: Any], toolbox: AssistantToolbox)
+        -> (result: AssistantToolResult, note: String?, summary: EditSummary?) {
+        // A variation applied while this answer went on is told with this call's result.
+        // Taken before the call runs, so it speaks of the document the call found.
+        let appliedSince = takeAppliedNote()
+        let result: AssistantToolResult
+        var stepSummary: EditSummary?
+        if name == "edit_document", let useId = message["useId"] as? String,
+           let live = liveEdits.removeValue(forKey: useId) {
+            let stepBefore = live.startingSnapshot.wholeDocument
+            result = withOwnRefs {
+                finishLive(live, toolbox: toolbox, operations: input["operations"] as? [[String: Any]] ?? [], preview: input["preview"])
+            }
+            if !result.isError, stepBefore != store.fullDocument {
+                stepSummary = editSummary(from: stepBefore)
+            }
+            lastAssistantDocument = store.fullDocument
+        } else if name == "undo" || name == "redo" {
+            // Undo and redo must run outside `holdTransaction()` / `releaseTransaction()`:
+            // wrapping them in a transaction would register a new "Assistant Edit" step on
+            // release, clearing the redo stack and scrambling Cmd-Z history.
+            settleLive()
+            result = withOwnRefs { toolbox.call(name, input: input) }
+            if let before = turnBefore, store.fullDocument == before {
+                turnBefore = nil
+                turnSteps = 0
+            }
+            lastAssistantDocument = store.fullDocument
+        } else {
+            let before = store.fullDocument
+            // Held like a batch built as it streams, so a chat building meanwhile
+            // knows this one changed the document too.
+            store.holdTransaction()
+            result = agents && name == AgentTools.adopt
+                ? adopt(input) : withOwnRefs { toolbox.call(name, input: input) }
+            store.releaseTransaction(AssistantToolbox(store: store).editName)
+            if store.fullDocument != before {
+                if turnBefore == nil { turnBefore = before }
+                turnSteps += 1
+                if !result.isError { stepSummary = editSummary(from: before) }
+            }
+            lastAssistantDocument = store.fullDocument
+        }
+        return (result, appliedSince, stepSummary)
+    }
+
+    private func finishTool(_ result: AssistantToolResult, name: String, id: String, appliedSince: String?, stepSummary: EditSummary?) {
+        // Reading is not worth a line of its own every time; changes are.
+        if name != "get_document" || entries.last?.text != result.summary {
+            entries.append(Entry(
+                kind: result.isError ? .problem : .action, text: result.summary,
+                symbol: Self.symbol(of: name), picture: result.images.last,
+                editSummary: stepSummary
+            ))
+        }
+        var answer: [String: Any] = [
+            "type": "tool_result", "id": id, "text": withAppliedNote(result.text, appliedSince), "isError": result.isError,
+        ]
+        if !result.images.isEmpty {
+            answer["images"] = result.images.map { $0.base64EncodedString() }
+            answer["imageMediaTypes"] = result.images.map(AssistantToolResult.mediaType(for:))
+        }
+        transport?.send(answer)
+        timing.enter(.waiting, at: now())
+        status = "Working…"
+        onProgress?()
+    }
+
     // MARK: Thoughts
 
     /// What is said before the first word. A model on this Mac reads the whole request
@@ -1621,9 +1685,8 @@ public final class AssistantSession: Identifiable {
     /// The call arrived whole. What streamed was built already; anything the stream missed
     /// is applied now. If the call is not what streamed, the batch is built again from it.
     private func finishLive(
-        _ live: AssistantToolbox.LiveEdit, operations: [[String: Any]], preview: Any? = nil
+        _ live: AssistantToolbox.LiveEdit, toolbox: AssistantToolbox, operations: [[String: Any]], preview: Any? = nil
     ) -> AssistantToolResult {
-        let toolbox = AssistantToolbox(store: store)
         let built = live.operations
         // While another chat builds too, building again from the start would take its work
         // with it, so what streamed stands and only what follows it is added.

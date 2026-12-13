@@ -205,3 +205,33 @@ import PaperModel
         undo.endUndoGrouping()
     }
 }
+
+extension AssistantLiveEditTests {
+    @Test(arguments: [true,false])
+    func streamedSceneKeepsDependantsOrderedAndHonorsStop(stop: Bool) async throws {
+        let (store, undo, session, transport) = make()
+        await session.send("Make terrain")
+        let operations: [[String:Any]] = [
+            ["op":"add_view","kind":"scene","ref":"s","name":"Peak","generate":[["name":"Ridge","kind":"terrain"]]],
+            ["op":"set_scene","view":"s","objects":[["name":"Ridge","x":2]]]
+        ]
+        undo.beginUndoGrouping()
+        write(operations,id:"one",to:transport)
+        transport.onMessage?(["type":"tool_call","name":"edit_document","id":"1","useId":"one","input":["operations":operations]])
+        if stop { session.stop() }
+        transport.onMessage?(["type":"done"])
+        let deadline = ContinuousClock.now + .seconds(5)
+        while session.isWorking && ContinuousClock.now < deadline { await Task.yield() }
+        undo.endUndoGrouping()
+        #expect(!session.isWorking)
+        #expect(store.transactionHolders == 0)
+        if stop {
+            #expect(store.document.screen.children.isEmpty && store.assets.isEmpty)
+        } else {
+            #expect(store.document.screen.children.first?.scene?.object(named:"Ridge")?.number("x") == 2)
+            #expect(transport.sent("tool_result").count == 1)
+            undo.undo()
+            #expect(store.document.screen.children.isEmpty)
+        }
+    }
+}

@@ -176,6 +176,7 @@ public final class AgentVariationStore {
     }
 
     private static func rename(_ names: [String: String], in layer: inout Layer) {
+        DocumentFragment.renameSceneFiles(in: &layer, names)
         for (property, value) in layer.properties {
             if case let .text(text) = value, let name = names[text] { layer.properties[property] = .text(name) }
         }
