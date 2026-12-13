@@ -100,7 +100,7 @@ The spec's table of later work ("3D: a scene layer, USDZ model support, and imag
   - a `scale`, with `scaleX`/`scaleY`/`scaleZ` that follow it until stored (`SceneObject.follows`; `SceneMath.size(of:)`). Normals go through the inverse transpose, so a squashed shape is lit as its shape is;
   - `color`, `metalness`, `roughness` and `visible`;
   - the material inputs described below (emission, opacity and transmission, softness, texture).
-- **The scene's own inputs**: `cameraOrthographic`, `cameraYaw`, `cameraPitch`, `cameraDistance`, `cameraTargetX/Y/Z`, `focusDistance`, `aperture`, `fieldOfView`, `lightYaw`, `lightPitch`, `shadowSpan`, `sunShafts`, `lightSoftness`, `lightIntensity`, `lightColor`, `environment` (Studio, Daylight, Sunset, Night, Softbox, Alpenglow or an HDRI), `environmentRotation`, `environmentIntensity`, `backdrop`, `fogColor`, `fogStart`, `fogDensity`, `exposure`, `rayTracing`, `rayQuality`, `bloom`, `bloomThreshold`, `toneMap`, `saturation`, `contrast`, `vignette`, `contactShade`, `bounceLight`, `edgeSmoothing` and `refineStill`.
+- **The scene's own inputs**: `cameraOrthographic`, `cameraYaw`, `cameraPitch`, `cameraDistance`, `cameraTargetX/Y/Z`, `focusDistance`, `aperture`, `fieldOfView`, `lightYaw`, `lightPitch`, `shadowSpan`, `sunShafts`, `lightSoftness`, `lightIntensity`, `lightColor`, `environment` (Studio, Daylight, Sunset, Night, Softbox, Alpenglow or an HDRI), `environmentRotation`, `environmentIntensity`, `backdrop`, `fogColor`, `fogStart`, `fogDensity`, `weatherTime`, `rain`, `snow`, `windX`, `windZ`, `wetness`, `snowCover`, `mistHeight`, `mistDensity`, `temporal`, `exposure`, `rayTracing`, `rayQuality`, `bloom`, `bloomThreshold`, `toneMap`, `saturation`, `contrast`, `vignette`, `contactShade`, `bounceLight`, `edgeSmoothing` and `refineStill`.
 - y is up; the camera circles its target (the origin by default); the field of view is across the view's shorter side (`SceneMath`, pure and tested: `screenPoint` says where a point of the scene lands).
 - **Inputs are ports on the view's patch**, ids `scene.<input>` and `scene.<object id>.<input>` (`SceneUse.portID`, `SceneUse.key(port:)`).
   - An object's id is short, never changes and names its ports, so a rename keeps cables; the port's name is "<Object> Rotation Y".
@@ -141,6 +141,18 @@ These extend the scene view and its ports (spec 8 and 6.5), gesture input (7.2) 
 - `fogDensity` sets exponential extinction per scene unit past `fogStart` (try 0.1 starting at 3). Light tends toward `fogColor` before exposure. Fog respects coverage, leaves the backdrop and clear areas alone and includes extra distance traveled by reflections and refractions. Clouds use their entry distance.
 - `lightSoftness` controls the angular spread of shadow rays. Zero gives hard shadows. The default is 0.045. Without rays this has no effect.
 
+### Weather and temporal previews
+
+Select a Scene view, open **Weather** and set Rain or Snow to 0.6. Cable a Time patch to **Weather Time** for motion. The input is in seconds, so you can scrub or freeze the entire effect with the same graph. No weather input starts an internal clock. These controls extend the scene and patch model in spec 6.4–6.5, 7.2, 7.8 and 8.
+
+- Rain and Snow range from 0 to 1. They scale the number of streaks and flakes in a 22-unit cube around the camera. A single depth-tested draw handles up to 24,000 drops and 16,000 flakes. With both amounts zero the draw is skipped. Wind X and Wind Z are velocities in world units per second.
+- Wetness and Snow Cover also range from 0 to 1. They affect upward-facing surfaces independently of precipitation. Leave Wetness high as Rain falls to zero for reflective pavement after a shower. The wet film responds to wind and rain impacts. Snow Cover lightens and roughens surfaces. These are material effects without collision or accumulation simulation.
+- Mist Height sets the bank’s world Y coordinate. Mist Density controls extinction per unit below its wind-driven boundary. It shades scene geometry using Fog Color, alongside the existing distance fog.
+
+Under **Rendering → Temporal Preview**, Off is the default. MetalFX AA uses native resolution, MetalFX Upscale renders at two thirds of each dimension and MetalFX Performance renders at half. These modes apply to moving live previews with Backdrop enabled. At rest, the renderer releases temporal history and can run Refine Still. Synchronous captures, transparent scenes, unsupported devices, the iOS simulator and output dimensions outside 64–4096 pixels use the ordinary four-sample path.
+
+Each eligible view owns its scaler in `SceneTemporal.swift`. Eight subpixel offsets vary the projection. The motion pass reprojects resolved depth through the previous camera and uses differences in radiance to reduce history on changing pixels. This approximates motion on independently animated objects, so fast silhouettes can leave trails. A change of size or mode replaces the scaler. Model or environment changes reset history. MetalFX resolves HDR color before bloom and tone mapping. `WeatherPreviewTests` exercises the three modes, fallback, motion, clock freezing and surface changes.
+
 ### The scene's Metal shaders
 
 - **They are `.metal` files, compiled when Tango is built** (`Sources/PaperRender/Shaders/`):
@@ -148,7 +160,8 @@ These extend the scene view and its ports (spec 8 and 6.5), gesture input (7.2) 
   - `SceneLights.h` supplies local lights, mapped directional shadows and shaft integration. `SceneCutout.metal` compiles the alpha-test variant separately so ordinary surfaces keep early depth rejection.
   - `SceneTraced.metal`: `#define TANGO_TRACED 1` and `#include "Scene.metal"`, which adds only `scene_fragment_traced`. The other entry points are behind `#if !TANGO_TRACED`, so each is in the library once.
   - `Ocean.metal` draws the displaced grid and spray. It shares the scene uniforms, surroundings and fog in `SceneLighting.h` with the main scene shaders.
-  - `ScenePost.metal`: depth of field, bloom and toning.
+  - `SceneWeather.metal` draws rain and snow. The surface response lives in `Scene.metal` and the low mist in `SceneLighting.h`.
+  - `ScenePost.metal` handles reprojection, depth of field, bloom and toning.
 - `swift build`/`swift test` and Xcode (both apps, through the package) compile a target's `.metal` files into its `default.metallib` in `Bundle.module` (`TangoKit_PaperRender.bundle`), which `SceneRendering.library` loads. Nothing is compiled from source at run time.
 - So a mistake in a shader **fails the build**, with the compiler's message and line, instead of an `assertionFailure` the first time a scene is drawn. And the first scene no longer waits for the source to compile: that took about half a second on an M4 Max when Metal's own cache was cold, 10 ms warm; now setting up takes about 2 ms in all (`ScenePerformanceTests.settingUpScenesIsQuick`, `SCENE_PERF=1`).
 - It needs Xcode's Metal Toolchain (`xcodebuild -downloadComponent MetalToolchain`; CI fetches it when `xcrun metal` is missing).
@@ -288,7 +301,7 @@ Run `SCENE_PERF=1 swift test --filter SceneVignetteTests` on an idle Mac. An App
 
 The same command alternates exposure in Greenhouse and Velocity, taking the median of 15 `Runtime.update(document:)` calls. Greenhouse took 0.053 ms and Velocity took 0.051 ms on this machine. The edit measurement excludes undo, evaluation and drawing. Neither benchmark predicts a phone’s frame rate.
 
-`SCENE_PERF=1 swift test -c release --filter spatialPreviewCost` measures the seven new studies at 2× display scale with live preview quality. The test warms up for 10 frames, then reports the median runtime tick and the median and 95th percentile of 90 complete frames. It waits for GPU completion on each frame and excludes window compositing. Cloudline is sampled near the start, 10 seconds and 19 seconds into its forecast. At 60 Hz a frame has 16.67 ms, including work outside this benchmark.
+`SCENE_PERF=1 swift test -c release --filter spatialPreviewCost` measures the nine newer studies at 2× display scale with live preview quality. The test warms up for 10 frames, then reports the median runtime tick and the median and 95th percentile of 90 complete frames. It waits for GPU completion on each frame and excludes window compositing. Cloudline is sampled near the start, 10 seconds and 19 seconds into its forecast. At 60 Hz a frame has 16.67 ms, including work outside this benchmark.
 
 Use `SCENE_PERF=1 swift test -c release --filter stillPreviewCost` to measure the five live frames after motion stops in Mountain Drive, Product Studio and Mechanical Keyboard. It reports 50 frames after one warm-up cycle and excludes asset loading and synchronous resets. Set `SCENE_TEST_PICTURES` to an existing directory to save each final frame.
 
@@ -313,6 +326,11 @@ Use `SCENE_PERF=1 swift test -c release --filter stillPreviewCost` to measure th
 - `AssistantPrompt.scenes` is the reference's section. `sceneExample` and `polyHavenExample` (an HDRI, a model and a texture cabled into a scene) are each run by a test as written.
 
 ### The examples
+
+Open either [weather study](assets/weather-studies.jpg) from `Examples/` in Tango (spec 7.11). Tap anywhere to ease the weather over 3.6 seconds, then tap again to reverse it. Both work offline and keep their models, textures and editable graphs in the document.
+
+- [Midnight](../Examples/Midnight.tango) moves toward a neon cinema as the rain lets up. Watch the signs reflected in the wet crossing. The street uses Blender lanterns and overhead cables, original sign artwork and materials from Rainfall. Its live preview uses MetalFX Performance.
+- [Alpine](../Examples/Alpine.tango) sends four gondolas along two cables above a village as snow and mist thin in sunlight. One graph clock drives the cars and weather. The landscape combines a Blender ridge with local rock and spruce assets. Its live preview uses MetalFX Upscale.
 
 The original eight standalone vignettes (spec 8 and 6.4) in `Examples/` exercise scene inputs without network access. Open any of them in Tango. Tap anywhere in the first five or the indicated assembly in the last three. Tap again to return. Afterlight and Meridian use Interactive ray quality for playback. Switch to Full under Rendering for softer shadows.
 

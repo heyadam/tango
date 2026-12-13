@@ -15,6 +15,47 @@ import Testing
         return try DocumentPackage(fileWrapper: FileWrapper(url: root.appending(path: "Examples/\(name).tango")))
     }
 
+    @Test(arguments: ["Midnight", "Alpine"])
+    func weatherStudiesMoveAndReverse(_ name: String) throws {
+        let package = try load(name)
+        let doc = package.document
+        #expect(try PaperModel.Document.decode(from: doc.encoded()) == doc)
+        let store = DocumentStore(package: package)
+        for level in store.patchLevels { #expect(store.patchLayoutMetrics(inLevel: level).overlaps == 0) }
+        for cable in doc.graph.connections {
+            #expect(PatchRegistry.standard.canConnect(from: cable.from, to: cable.to, in: doc.graph))
+        }
+        let runtime = Runtime(document: doc)
+        let stage = try #require(doc.screen.children.first)
+        func scene() throws -> SceneUse { try #require(runtime.resolved.find(stage.id)?.scene) }
+        let port = name == "Alpine" ? "snow" : "rain"
+        func tap() {
+            let center = Point2(x: 400, y: 270)
+            runtime.send(.touchDown(center))
+            runtime.tick(dt: 1 / 60)
+            runtime.send(.touchUp(center))
+            runtime.advance(seconds: 5, step: 1 / 15)
+        }
+        runtime.tick(dt: 0)
+        let initial = try scene()
+        for object in initial.objects {
+            for asset in [object.modelName, object.textureName].compactMap({ $0 }) {
+                #expect(package.assets[asset] != nil)
+            }
+        }
+        runtime.advance(seconds: 1, step: 1 / 15)
+        #expect(try scene().number("weatherTime") > initial.number("weatherTime"))
+        if name == "Alpine" {
+            let car = try #require(initial.object("Car0"))
+            #expect(try scene().object("Car0")?.number("x") != car.number("x"))
+        }
+        tap()
+        #expect(try scene().number(port) < initial.number(port) * 0.4)
+        #expect(try scene().number("mistDensity") < initial.number("mistDensity"))
+        tap()
+        #expect(try abs(scene().number(port) - initial.number(port)) < 0.001)
+    }
+
     @Test func cloudlineBurnsOffTheMorningInversionAndReplays() throws {
         let doc = try load("Cloudline").document
         let runtime = Runtime(document: doc)
@@ -342,7 +383,7 @@ extension SceneVignetteTests {
     /// Use the live preview quality, but finish each frame so a GPU backlog cannot
     /// hide its cost. Warm up asset loading and pipeline compilation before timing.
     @Test(.enabled(if: ScenePerformanceTests.measures), arguments: [
-        "Cloudline", "ProductStudio", "InteractiveGlobe", "MechanicalKeyboard",
+        "Alpine", "Midnight", "Cloudline", "ProductStudio", "InteractiveGlobe", "MechanicalKeyboard",
         "MarblePlayground", "MountainDrive", "ExplodedView",
     ])
     func spatialPreviewCost(_ name: String) throws {
@@ -375,6 +416,10 @@ extension SceneVignetteTests {
                     frames.append((CACurrentMediaTime() - start) * 1000)
                     ticks.append((tick - start) * 1000)
                 }
+            }
+            if (name == "Alpine" || name == "Midnight"), let folder = ProcessInfo.processInfo.environment["SCENE_TEST_PICTURES"] {
+                let data = try #require(GPUFrameTests.picture(host.renderer, size: host.screenSize, scale: 2))
+                try data.write(to: URL(filePath: folder).appending(path: name + "-moving.png"))
             }
             frames.sort()
             print(String(format: "SCENE_PERF %@ +%ds tick %.2f ms, frame p50 %.2f ms p95 %.2f ms",
