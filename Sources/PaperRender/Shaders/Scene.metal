@@ -15,7 +15,12 @@
 #ifndef TANGO_FINISH
 #define TANGO_FINISH (!TANGO_TRACED)
 #endif
-#if TANGO_TRACED && TANGO_FINISH
+#ifndef TANGO_REFLECTIONS
+#define TANGO_REFLECTIONS 0
+#endif
+#if TANGO_REFLECTIONS
+#define SCENE_FRAGMENT scene_fragment_reflections_traced
+#elif TANGO_TRACED && TANGO_FINISH
 #define SCENE_FRAGMENT scene_fragment_finish_traced
 #elif TANGO_CUTOUT
 #define SCENE_FRAGMENT scene_fragment_cutout
@@ -41,6 +46,9 @@ struct ObjectUniforms {
     float4 finish; // clearcoat, coat roughness, sheen, anisotropy
     float4 detail; // alpha threshold, relief, grid spacing
     float4 uv;
+    float4 grain; // finish, detail scale, box edges, scattering strength
+    float4 wear; // scratches, fingerprints, edge wear, optical thickness
+    float4 scatter; // linear scattering color
 };
 
 struct SceneVertexIn {
@@ -56,10 +64,30 @@ struct SceneVertex {
     float2 uv;
 };
 
+#if TANGO_FINISH
+#include "SceneMaterials.h"
+#if TANGO_CUTOUT
+constant bool useDetail = true;
+#else
+constant bool useDetail [[function_constant(0)]];
+#endif
+#endif
+
 #if !TANGO_TRACED && !TANGO_CUTOUT
 constexpr sampler fieldSampler(filter::linear, address::clamp_to_edge);
 static float elevation(texture2d<float> field, float2 uv, float relief) {
     return field.sample(fieldSampler, uv, level(0)).r * relief;
+}
+
+// Use three projections for boulders. Sampling by position keeps both
+// sides of the sphere seam and all vertices at a pole coincident.
+static float rock_height(texture2d<float> field, float3 p, float relief) {
+    float3 w = p * p;
+    w *= w;
+    w /= max(dot(w, float3(1)), 1e-8);
+    float3 uv = p + 0.5;
+    return dot(w, float3(elevation(field, uv.yz, relief), elevation(field, uv.zx, relief),
+                         elevation(field, uv.xy, relief)));
 }
 
 vertex SceneVertex scene_vertex(SceneVertexIn in [[stage_in]],
@@ -69,7 +97,18 @@ vertex SceneVertex scene_vertex(SceneVertexIn in [[stage_in]],
     SceneVertex out;
     float3 p = in.position, n = in.normal;
     float relief = object.detail.y;
-    if (relief != 0.0) {
+    if (relief != 0.0 && object.detail.w == 1.0) {
+        float3 axis = abs(n.y) > 0.95 ? float3(1,0,0) : float3(0,1,0);
+        float3 u = normalize(cross(axis, n)), v = cross(n, u);
+        float h = rock_height(field, p, relief);
+        float step = 0.006;
+        float du = rock_height(field, p + step * u, relief) - rock_height(field, p - step * u, relief);
+        float dv = rock_height(field, p + step * v, relief) - rock_height(field, p - step * v, relief);
+        p += n * max(-0.499, h);
+        n = scene_unit(n * (2.0 * step * max(0.002, 1.0 + 2.0 * h)) - u * du - v * dv, n);
+    } else if (relief != 0.0 && object.detail.w == 2.0) {
+        p += scene_unit(n, float3(0,1,0)) * elevation(field, in.uv, relief);
+    } else if (relief != 0.0) {
         float step = object.detail.z;
         float2 dx = float2(step, 0), dz = dx.yx;
         p.y += elevation(field, in.uv, relief);
@@ -660,7 +699,7 @@ static float4 scene_found(constant SceneUniforms &scene, constant LocalLight *li
     }
     float3 place = from + direction * hit.distance;
     float otherLit = saturate(dot(there, toLight));
-    if (scene.lightColor.w < 1.5 && otherLit > 0.0 && scene_blocked(structure, place + there * lift, toLight, 1000.0, 1)) { otherLit = 0.0; }
+    if (!TANGO_REFLECTIONS && scene.lightColor.w < 1.5 && otherLit > 0.0 && scene_blocked(structure, place + there * lift, toLight, 1000.0, 1)) { otherLit = 0.0; }
     float3 found = base * (1.0 - otherMetal) * (ao * scene_surroundings(scene, SCENE_ENV, there, 1.0) + scene.lightColor.rgb * otherLit / M_PI_F
             + scene_glows(scene, place, there, saturate(other.surface.y)))
         + mix(float3(0.04), base, otherMetal) * mix(1.0, ao, otherRough) * scene_surroundings(scene, SCENE_ENV, reflect(direction, there), otherRough)
@@ -687,9 +726,14 @@ fragment float4 SCENE_FRAGMENT(SceneVertex in [[stage_in]], bool front [[front_f
                                SCENE_ENVIRONMENT,
                                texture2d<float> bumps [[texture(5)]],
                                texture2d<float> arm [[texture(6)]],
+                               texture2d<float> behind [[texture(9)]],
                                texture2d<float> emissionMap [[texture(7)]]) {
     float3 normal = scene_unit(in.normal, float3(0.0, 1.0, 0.0));
     if (!front) { normal = -normal; }
+    if (object.detail.w == 2.0 && object.detail.y != 0.0) {
+        float3 face = scene_unit(cross(dfdy(in.world), dfdx(in.world)), normal);
+        normal = dot(face, normal) < 0.0 ? -face : face;
+    }
     float3 geometric = normal;
     float2 uv = in.uv * object.uv.xy + object.uv.zw;
     if (object.maps.x > 0.5 && object.maps.z > 0.0) {
@@ -712,7 +756,23 @@ fragment float4 SCENE_FRAGMENT(SceneVertex in [[stage_in]], bool front [[front_f
     }
     float3 toEye = scene.viewProjection[3].w == 1 && scene.viewProjection[2].w == 0
         ? -normalize(scene.inverseViewProjection[2].xyz) : scene_unit(scene.camera.xyz - in.world, normal);
-    float4 texel = picture.sample(pictureSampler, uv);
+    float4 texel;
+#if TANGO_FINISH
+    if (useDetail && object.detail.w == 1.0) {
+        // Project the standalone rock color like its relief. Reconstruct
+        // object space without a varying or a per-fragment matrix inverse.
+        float3 delta = in.world - object.model[3].xyz;
+        float3 axis = scene_unit((float4(delta, 0) * object.normal).xyz, float3(0,1,0));
+        float3 w = axis * axis;
+        w *= w;
+        w /= dot(w, float3(1));
+        float3 at = axis * 0.5 + 0.5;
+        texel = picture.sample(pictureSampler, at.yz * object.uv.xy + object.uv.zw) * w.x
+              + picture.sample(pictureSampler, at.zx * object.uv.xy + object.uv.zw) * w.y
+              + picture.sample(pictureSampler, at.xy * object.uv.xy + object.uv.zw) * w.z;
+    } else
+#endif
+    { texel = picture.sample(pictureSampler, uv); }
 #if TANGO_CUTOUT
     if (texel.a < object.detail.x) { discard_fragment(); }
 #endif
@@ -727,6 +787,9 @@ fragment float4 SCENE_FRAGMENT(SceneVertex in [[stage_in]], bool front [[front_f
         if (from & 2u) { metalness = saturate(packed.b); }
         occlusion = packed.r;
     }
+#if TANGO_FINISH
+    if (useDetail && object.grain.y > 0.0) { surface_detail(object, in, uv, base, normal, metalness, roughness); }
+#endif
     // Water gathers on upward faces. Wind wrinkles the film between impacts.
     if (scene.surfaceWeather.x > 0.0 && normal.y > 0.4) {
         float film = scene.surfaceWeather.x * smoothstep(0.4, 0.94, normal.y);
@@ -784,11 +847,11 @@ fragment float4 SCENE_FRAGMENT(SceneVertex in [[stage_in]], bool front [[front_f
         float3 across, along;
         // The light has a size, so a shadow is soft at its edge: several rays to
         // places on it.
-        bool progressive = scene.lightColor.w < 0.0;
-        bool interactive = scene.lightColor.w > 0.5;
+        bool progressive = !TANGO_REFLECTIONS && scene.lightColor.w < 0.0;
+        bool interactive = TANGO_REFLECTIONS || scene.lightColor.w > 0.5;
         // Keep Automatic's glossy reflections during refinement. A mapped
         // directional shadow already covers the light, so trace only without a map.
-        bool reflections = scene.lightColor.w > 1.5 || progressive;
+        bool reflections = TANGO_REFLECTIONS || scene.lightColor.w > 1.5 || progressive;
         // The five still samples each cover a different part of the light and
         // hemisphere. Rotate the sequence per pixel to break up banding.
         if (progressive && scene.shadow.x <= 0.0 && lit > 0.0) {
@@ -865,7 +928,7 @@ fragment float4 SCENE_FRAGMENT(SceneVertex in [[stage_in]], bool front [[front_f
             if (found.w > 0.0) { seen = mix(found.rgb, seen, smoothstep(reflections ? 0.22 : 0.25, reflections ? 0.32 : 0.5, roughness)); }
         }
         // Through a clear thing, bent as it enters: the solid things behind it.
-        if (transmission > 0.0) {
+        if (transmission > 0.0 && object.grain.x != 2.0) {
             float3 bent = refract(-toEye, normal, 1.0 / max(object.surface.x, 1.0));
             if (dot(bent, bent) < 0.25) { bent = reflect(-toEye, normal); }
             float4 found = scene_found(scene, lights, SCENE_ENV, structure, instances, in.world - geometric * lift, normalize(bent), lift, toLight, 1, roughness);
@@ -913,12 +976,23 @@ fragment float4 SCENE_FRAGMENT(SceneVertex in [[stage_in]], bool front [[front_f
         // Soft: the light wraps round it, and where the light is behind it, its thin
         // rim glows (the silver lining of a cloud).
         directMatte = matte / M_PI_F * scene.lightColor.rgb * mix(lit * shade, wrapped * mix(shade, 1.0, 0.45), softness);
-        float behind = pow(saturate(dot(-toEye, toLight)), 3.0);
+        float backlight = pow(saturate(dot(-toEye, toLight)), 3.0);
         float rim = pow(1.0 - facing, 2.0);
-        lining = base * scene.lightColor.rgb * behind * rim * softness * 0.9 * (0.6 + 0.8 * fluff);
+        lining = base * scene.lightColor.rgb * backlight * rim * softness * 0.9 * (0.6 + 0.8 * fluff);
         open = mix(open, 1.0, softness * 0.7);
     }
 
+#if TANGO_FINISH
+    if (useDetail && object.grain.w > 0) {
+        float3 diffuse = subsurface_light(scene, object, shadows, in.world, dot(normal, toLight), shade, facing);
+        directMatte = mix(directMatte, matte * scene.lightColor.rgb * diffuse / M_PI_F, object.grain.w);
+    }
+    if (useDetail && object.grain.x == 2.0 && transmission > 0.001) {
+        float4 filtered = frosted_light(behind, in.position.xy, roughness);
+        through = filtered.rgb * sqrt(base) / max(scene.settings.x, 0.0001);
+        throughCover = filtered.a;
+    }
+#endif
     // The surroundings: what a matte surface gathers, and what a shiny one mirrors,
     // weighed by how much such a surface reflects at this angle (Karis's fit).
     float4 fit = roughness * float4(-1.0, -0.0275, -0.572, 0.022) + float4(1.0, 0.0425, 1.04, -0.04);

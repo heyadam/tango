@@ -19,6 +19,8 @@ import Testing
         let rendering = try #require(SceneRendering(compiler: compiler))
         #expect((rendering.traced != nil) == compiler.device.supportsRaytracing)
         #expect((rendering.tracedBlended != nil) == compiler.device.supportsRaytracing)
+        #expect((rendering.detailTraced != nil) == compiler.device.supportsRaytracing)
+        #expect((rendering.reflections != nil) == compiler.device.supportsRaytracing)
         #expect(rendering.cloudNoise.depth == SceneRendering.cloudNoiseSize)
     }
 }

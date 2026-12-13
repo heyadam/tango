@@ -415,7 +415,7 @@ public final class LayerRenderer {
             maps.normal = local("normalMap") ?? maps.normal
             maps.arm = local("armMap") ?? maps.arm
             let emission = local("emissionMap")
-            let height = object.shape == .plane || object.shape == .particles ? local("heightMap") : nil
+            let height = [SceneObject.Shape.plane, .sphere, .model, .particles].contains(object.shape) ? local("heightMap") : nil
             let mask = object.shape == .particles ? local("scatterMask") : nil
             guard !maps.all.isEmpty || emission != nil || height != nil || mask != nil else { continue }
             materials[object.id] = (maps, emission, height, mask)

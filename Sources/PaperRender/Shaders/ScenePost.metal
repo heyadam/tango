@@ -152,6 +152,7 @@ fragment float4 post_tone(PostVertex in [[stage_in]], texture2d<float> light [[t
             float2 pixel = 1.0 / float2(light.get_width(), light.get_height());
             float closed = 0.0;
             float3 indirect = 0.0;
+            #pragma unroll
             for (int i = 0; i < 8; i++) {
                 float angle = float(i) * 2.3999632;
                 float2 offset = float2(cos(angle), sin(angle)) * pixel * radius * (float(i)+1.0) / 8.0;

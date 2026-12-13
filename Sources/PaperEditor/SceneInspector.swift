@@ -48,13 +48,14 @@ struct SceneSections: View {
         case "x", "y", "z", "rotationX", "rotationY", "rotationZ", "scale", "scaleX", "scaleY", "scaleZ": "Transform"
         case "color", "metalness", "roughness", "clearcoat", "coatRoughness", "sheen", "anisotropy", "opacity", "ior", "transmission", "softness", "emission", "emissionColor", "lightSpill": "Material"
         case "heightMap", "relief", "scatterMask": "Surface"
+        case "surfaceFinish", "detailScale", "scratches", "fingerprints", "edgeWear", "subsurface", "scatterColor", "thickness": "Finish"
         default: SceneObject.textureInputs.contains(input) ? "Textures" : "Settings"
         }
     }
 
     @ViewBuilder private func objectRows(_ object: SceneObject) -> some View {
         let inputs = SceneObject.inputs(for: object.shape)
-        let sections = object.shape == .light ? ["Transform", "Light"] : ["Transform", "Settings", "Surface", "Material", "Textures"]
+        let sections = object.shape == .light ? ["Transform", "Light"] : ["Transform", "Settings", "Surface", "Material", "Finish", "Textures"]
         ForEach(sections, id: \.self) { section in
             let rows = inputs.filter { input in
                 if input.id == "visible" || input.id == "pickable" { return false }
@@ -203,6 +204,9 @@ struct SceneSections: View {
                     Button("Scatter on Plane", systemImage: "circle.grid.3x3") {
                         store.scatterSceneObject(on: object.id, in: layer.id)
                     }
+                } else if object.shape == .sphere || object.shape == .model {
+                    Text("Height Map displaces vertices along their normals. Start with Relief around 0.05. Spheres use seamless projection. Models need UVs and enough vertices.")
+                        .font(.caption).foregroundStyle(.secondary)
                 } else if object.shape == .particles {
                     Text("Choose Surface for rooted copies or Billboard to face the camera. Use a white mask where copies should grow. Cable Time for sway.")
                         .font(.caption).foregroundStyle(.secondary)
