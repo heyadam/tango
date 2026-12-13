@@ -814,7 +814,13 @@ public final class AgentServer {
         ),
         tool(
             "get_document",
-            "Read a prototype as JSON with short ids: its tree of views with the ports each publishes, the patches and which view each is attached to or kept inside, the cables, what is selected and which view the person has stepped into. A shader view comes with its Metal code, its inputs and, when the code does not compile, the error.",
+            "Read a prototype as JSON with short ids: its tree of views with the ports each publishes, the patches and which view each is attached to or kept inside, the cables, what is selected and which view the person has stepped into. A shader view comes with its Metal code, its inputs and, when the code does not compile, the error. Large scenes return an outline. Pass scene for focused inspection.",
+            [
+                "scene": ["type": "string", "description": "Inspect just this scene view by id or name, with camera diagnostics."],
+                "object": ["type": "string", "description": "Within scene, show stored inputs and drivers for one object by name or id."],
+                "offset": ["type": "integer", "description": "Start of next scene page, zero based."],
+                "full_scenes": ["type": "boolean", "description": "Expand every scene and port in the document."],
+            ],
             readOnly: true
         ),
         tool(
@@ -835,6 +841,8 @@ public final class AgentServer {
             "view_prototype",
             "See the prototype as the Viewer shows it, shader views included. Starts fresh unless `live: true` is passed (which captures the exact current frame of the designer's running Viewer). Optionally tap coordinates (`tap`) or a named view (`view`), then draw after `seconds`.",
             [
+                "scene": ["type": "string", "description": "Scene for shots."],
+                "shots": ["type": "array", "items": ["type": "object"], "description": "Scene inspection plus 1–4 fresh previews, each {yaw?, pitch?, distance?, seconds?, tap?:{x,y}}. Overrides affect only the picture."],
                 "tap": pointSchema.merging(["description": "Where to tap, in screen points."]) { $1 },
                 "view": ["type": "string", "description": "Tap the center of this view (name, id, or ref), resolved from live layout."],
                 "seconds": ["type": "number", "description": "How long to let it run before drawing. Use about 1 after a tap."],

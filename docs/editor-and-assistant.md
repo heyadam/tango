@@ -72,6 +72,63 @@ Select the Scene view, then **Edit in 3D** (spec 5, 6.5 and 8). The preview take
 - The in-app assistant and external MCP clients share `get_document` and the `set_scene` operation in `edit_document`. Both can edit stored object and camera inputs, groups and shared materials, and use `add_patch` and `connect` to wire interactions. Selection, guides, snap and an unapplied camera preview are local to the sheet. Saved shots are in the document but have no agent operations.
 - **Add Scene Patch** targets a stable object ID. **Touch** on the view also offers untargeted scene patches. See [spatial patches](engine-and-patches.md#spatial-patches).
 
+### Authoring scenes with agents
+
+The in-app assistant and external MCP clients use the same tools. For an outside client, request `get_reference` with `{"topics":["scenes"]}`. The compact local prompt includes a runnable forest example. These controls extend spec 6.4–6.5 and 8.
+
+Try this `edit_document` call on a blank document. Tap the scene to ease the rain away, then tap again to reverse it. Both pictures come back with the edit.
+
+```json
+{
+  "operations": [{
+    "op": "add_view", "kind": "scene", "name": "Studio",
+    "properties": {"width": 360, "height": 540},
+    "lighting": "studio", "weather": "rain",
+    "materials": {"Shell": "aluminum", "Lens": "glass"},
+    "objects": [
+      {"name": "Rig", "shape": "group", "rotationY": 25},
+      {"name": "Case", "shape": "roundedBox", "parent": "Rig", "material": "Shell", "scaleY": 1.4, "scaleZ": 0.3},
+      {"name": "Dial", "shape": "sphere", "parent": "Rig", "material": "Lens", "scale": 0.6, "scaleZ": 0.12, "z": 0.16}
+    ],
+    "frame": "Rig",
+    "animate": [
+      {"input": "weatherTime", "mode": "clock"},
+      {"input": "rain", "to": 0, "seconds": 2},
+      {"object": "Rig", "input": "rotationY", "to": -25, "seconds": 2}
+    ]
+  }],
+  "preview": {"scene": "Studio", "shots": [{}, {"tap": {"x": 180, "y": 270}, "seconds": 2.5}]}
+}
+```
+
+- To inspect a single object, call `get_document` with `{"scene":"Studio","object":"Case"}`. The response includes the stable object id, local inputs, shared material values, drivers and projected pivot. Change one property with `{"op":"set_scene","view":"Studio","objects":[{"name":"Shell","scratches":0.3}]}`. Use the id to rename an object without disturbing cables. Set a surface override to null to inherit it again.
+- A regular document read shows the first 32 objects of larger scenes and the next offset. `get_document` with just `scene` and optional `offset` pages through 64 objects at a time. It includes scene drivers, particle counts, missing local files and offscreen pivots. These estimates use stored transforms and view size. A wide object may remain visible with its center outside the picture. For all values and ports, use `full_scenes:true` without a scene selector.
+- `add_view` and `set_scene` accept the same scene options. Pick `lighting` from studio, golden and neon, and `weather` from clear, snow, rain and mist. Explicit `inputs` override presets. Use `materials` to create shared aluminum, glass, carbon or wax finishes. Adjust them through ordinary object inputs.
+- `generate` accepts up to 32 named generators. Use `{"kind":"terrain","name":"Hill","seed":7}` and `{"kind":"forest","name":"Grove","terrainSeed":7}` with matching width, depth and height. Both use one generated height map. Forest embeds Alpine’s spruce mesh. Forest and scatter each create one Particles object with up to 20,000 instances. Use `fields` to supply overrides such as a model, color, material or size. City creates a group of seeded towers and water creates an Ocean. Generators need fresh names. The agent can add up to 512 objects per scene. Generated objects, maps and motion remain ordinary document data.
+- `frame` fits a named object, a group or `*` for all visible geometry. It projects transformed bounding boxes with a margin, using the stored aspect ratio. Displacement, particles and moving poses have approximate bounds. Check a `view_prototype` call with `scene` and `shots`, or pass the same fields in `preview`. Up to four shots start fresh on the scene’s screen. Each takes optional yaw, pitch, distance, tap coordinates and seconds (0–30). Overrides disconnect the corresponding inputs only in a temporary copy.
+- `animate` accepts 1–32 tracks on uncabled numeric inputs. Give an input id and optional object. Mode `tap` eases from the stored value or explicit `from` to `to` over `seconds` and reverses on another tap. Mode `loop` repeats a linear transition. Mode `clock` sends seconds directly. Tracks in one operation share clocks, toggles and matching durations. Edit the resulting patches to retime them. The edit and its graph undo together. Imported files follow the same retention rules as Inspector assets.
+
+#### Bringing meshes from Blender
+
+Select meshes and run [scene-import.py](../scripts/scene-import.py) in Blender’s Text Editor. An external Blender agent can call `runpy.run_path(path)["export_selected"]("Case.obj")` with the local script path. The helper exports the selected geometry with modifiers applied. Supply surface maps separately. You can also run `python3 scripts/scene-import.py Case.obj Finish.png` outside Blender. Copy the printed `imports` field onto a scene operation with `objects:[{"name":"Body","model":"Case.obj","texture":"Finish.png"}]`.
+
+For a reusable assembly, pass one JSON file containing a flat array of named objects without ids, using the same fields as `objects`. Include the printed `geometry` digest on the scene operation. The array is limited to 1 MiB. Explicit object edits can follow it in the same operation. No operations or scripts run from that file.
+
+The helper stages files in `~/Library/Application Support/Tango/Scene Imports`. Tango accepts SHA-256 digests, checks file contents and refuses symbolic links, path names and name conflicts. Each operation accepts up to 32 standalone OBJ, PNG or JPEG assets totaling 32 MiB. OBJ files must use LF line endings without material library references. Images are limited to 8192 pixels per side. The assistant cannot list the inbox. Once the document has the assets the staged copies can be deleted.
+
+#### Reproducing the weather benchmark
+
+Run `SCENE_AUTHORING=1 swift test --filter recreateWeatherStudies`. The test prints its temporary output directory with both rebuilt documents, JPEGs and text transcripts. It starts each build on a blank screen. Both paths reuse the studies’ authored geometry, source assets, text, shader and gondola script. The compact path stages object lists and assets, then creates the editable weather graph with `animate`. The comparison sends objects, patches and wires explicitly. The earlier 200-object limit and lack of import prevented a full legacy replay, so the comparison uses today’s cap and preloaded files.
+
+| Study | Text tokens, explicit → compact | Calls | Operations | Median edit time |
+| --- | ---: | ---: | ---: | ---: |
+| Alpine | 202,214 → 3,366 | 3 → 1 | 38 → 16 | 362 → 252 ms |
+| Midnight | 186,662 → 3,201 | 3 → 1 | 28 → 6 | 174 → 84 ms |
+
+Local Debug measurements use five alternating warm runs after one validation run. The timed section covers the edit call, including compact imports. It excludes staging, model generation, transport and rendering. Count each saved text transcript with `len(tiktoken.get_encoding("o200k_base").encode_ordinary(text))`. The transcripts include tool arguments and text responses, excluding system prompts, external staging and images. Generated ids can vary token counts slightly.
+
+The explicit sequence edits with an opening preview, reads the document and renders after a tap. The compact call returns both pictures with focused scene inspection. The two pairs of JPEGs matched byte for byte. This saves about 98% of text context and 67% of calls. The 80% call target remains unmet. Creation alone already takes one batched call on either path.
+
 ### The store
 
 - `DocumentStore` owns the document. Every change goes through `apply(name) { }` (one undo step) or `interactive { }` … `endInteractive(name)` (a drag). `transaction(name) { }` wraps several `apply` calls into one undo step.
@@ -392,7 +449,7 @@ Ask “Record the Viewer while I open the card and check for jumps” or “Tap 
 
 ### Local models
 
-**Local models get compact instructions** (`AssistantPrompt.system(compact:)`, `AssistantSettings.localCompact`): the reference without shaders, scenes, design tools, the component shelf and templates, about 36% shorter, with a `# Left out` note telling the model to offer a version made of views.
+**Local models get compact instructions** (`AssistantPrompt.system(compact:)`, `AssistantSettings.localCompact`): a scene quick start and the reference without shaders, advanced scene controls, design tools, the component shelf and templates, with a `# Left out` note telling the model to offer a version made of views.
 
 - **Why.** A model on this Mac reads the whole prompt before its first word (a minute or more for 20k tokens on a 27B model), so this is most of its wait; a server with a prompt cache (oMLX) reads it once per chat.
 - **Warming up.** That reading starts while the person types the first message. The composer calls `AssistantSession.warmUp()` on every change of the draft. For a local model, with no message yet and instructions not yet warmed in this chat (`WarmKey`, compared before the prompt is written out, so a keystroke costs nothing), it sends `ChatTransport.warm`:

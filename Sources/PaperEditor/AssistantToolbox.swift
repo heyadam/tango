@@ -36,6 +36,7 @@ public struct AssistantToolbox {
     public let store: DocumentStore
     /// The undo menu's name for one batch of edits.
     public let editName: String
+    var sceneImportFolder = Self.sceneInbox
 
     public init(store: DocumentStore, editName: String = "Agent Edit") {
         self.store = store
@@ -48,7 +49,15 @@ public struct AssistantToolbox {
         if ["edit_document", "undo", "redo", "mark_baseline", "get_changes"].contains(name) { store.finishInteractive() }
         switch name {
         case "get_document":
-            return AssistantToolResult(text: Self.json(describe()), summary: "Read the document")
+            if let target = input["scene"] {
+                do {
+                    let id = try layerID(target, Batch())
+                    return try inspectScene(id, input)
+                } catch {
+                    return AssistantToolResult(text: "\(error)", isError: true, summary: "Could not inspect scene")
+                }
+            }
+            return AssistantToolResult(text: Self.json(describe(fullScenes: input["full_scenes"] as? Bool == true)), summary: "Read the document")
         case "edit_document":
             let result = edit(input["operations"] as? [[String: Any]] ?? [])
             if let preview = input["preview"], !result.isError {
@@ -106,7 +115,7 @@ public struct AssistantToolbox {
     static func coordinate(_ n: Double) -> Any { n.isFinite ? n : NSNull() }
 
     /// The document being edited (or the inside of the component being edited) as compact JSON.
-    public func describe() -> [String: Any] {
+    public func describe(fullScenes: Bool = false) -> [String: Any] {
         let document = store.document
         let registry = store.registry
         var out: [String: Any] = [:]
@@ -136,7 +145,7 @@ public struct AssistantToolbox {
         case .device(let template): "\(template.name), \(dimensions)"
         case .custom: "Custom, \(dimensions)"
         }
-        out["views"] = describe(document.screen, in: document)
+        out["views"] = describe(document.screen, in: document, fullScenes: fullScenes)
         out["patches"] = document.graph.patches.map { node -> [String: Any] in
             var patch: [String: Any] = [
                 "id": Self.short(node.id), "kind": node.kind, "title": store.title(for: node),
@@ -181,7 +190,7 @@ public struct AssistantToolbox {
         return out
     }
 
-    func describe(_ layer: Layer, in document: PaperModel.Document) -> [String: Any] {
+    func describe(_ layer: Layer, in document: PaperModel.Document, fullScenes: Bool = true) -> [String: Any] {
         var out: [String: Any] = ["id": Self.short(layer.id), "name": layer.name, "kind": layer.type.rawValue]
         // One of the prototype's screens: it fills the device, and one shows at a time.
         if layer.isPage { out["screen"] = true }
@@ -229,7 +238,9 @@ public struct AssistantToolbox {
                 out["needs_extension"] = missing
             }
         }
-        if let scene = layer.scene {
+        if let scene = layer.scene, !fullScenes, scene.objects.count > 32 {
+            out["scene"] = sceneOutline(scene, range: 0..<32)
+        } else if let scene = layer.scene {
             // The scene's own inputs, and every object with what is set on it. In `connect`
             // an input goes by its name: "Camera Yaw", "<object> Rotation Y".
             out["scene"] = [
@@ -275,7 +286,7 @@ public struct AssistantToolbox {
                 ]
             }
         }
-        if !layer.children.isEmpty { out["children"] = layer.children.map { describe($0, in: document) } }
+        if !layer.children.isEmpty { out["children"] = layer.children.map { describe($0, in: document, fullScenes: fullScenes) } }
         return out
     }
 
@@ -293,7 +304,11 @@ public struct AssistantToolbox {
             return result
         }
         let looked = view(options)
-        guard !looked.isError, !looked.images.isEmpty else { return result }
+        guard !looked.isError, !looked.images.isEmpty else {
+            var edited = result
+            edited.text += "\nPreview unavailable. " + looked.text
+            return edited
+        }
         var combined = result
         combined.images += looked.images
         combined.text += "\n\nPreview: " + looked.text
@@ -303,6 +318,13 @@ public struct AssistantToolbox {
     // MARK: Looking
 
     private func view(_ input: [String: Any]) -> AssistantToolResult {
+        if input["shots"] != nil {
+            do {
+                return try sceneShots(layerID(input["scene"], Batch()), input, start: startScreen(input))
+            } catch {
+                return AssistantToolResult(text: "\(error)", isError: true, summary: "Could not render scene")
+            }
+        }
         var tap: Point2?
         if let at = input["tap"] as? [String: Any], let x = Self.number(at["x"]), let y = Self.number(at["y"]) {
             tap = Point2(x: x, y: y)
@@ -406,7 +428,7 @@ public struct AssistantToolbox {
         )
     }
 
-    private static func point(_ any: Any?) -> Point2? {
+    static func point(_ any: Any?) -> Point2? {
         guard let at = any as? [String: Any], let x = number(at["x"]), let y = number(at["y"]) else { return nil }
         return Point2(x: x, y: y)
     }
@@ -632,7 +654,8 @@ public struct AssistantToolbox {
 
     // MARK: Editing
 
-    struct Problem: Error {
+    struct Problem: Error, CustomStringConvertible {
+        var description: String { message }
         let message: String
         init(_ message: String) { self.message = message }
     }
@@ -1306,17 +1329,20 @@ public struct AssistantToolbox {
             if operation["shader"] != nil || (operation["inputs"] != nil && type != .scene), type != .shader {
                 throw Problem("Only a shader view has shader code and inputs. Use kind \"shader\".")
             }
-            if operation["objects"] != nil, type != .scene {
+            if type != .scene, operation["imports"] != nil || !Self.sceneFields.subtracting(["inputs","remove"]).isDisjoint(with: operation.keys) {
                 throw Problem("Only a scene view has objects. Use kind \"scene\".")
             }
             // A scene that is given its objects starts with only those.
-            if type == .scene, operation["objects"] != nil { layer.scene = SceneUse() }
+            if type == .scene, operation["objects"] != nil || operation["generate"] != nil || operation["geometry"] != nil {
+                layer.scene = SceneUse()
+            }
             store.insertView(layer, into: parent, actionName: "Add \(type.displayName)")
-            made(layer: layer.id)
             if type == .scene {
                 try setScene(operation, of: layer.id)
+                made(layer: layer.id)
                 break
             }
+            made(layer: layer.id)
             if let source = operation["shader"] as? String { try setShader(source, of: layer.id) }
             try setShaderInputs(operation["inputs"], of: layer.id)
 
@@ -1325,8 +1351,8 @@ public struct AssistantToolbox {
             guard store.document.layer(id)?.scene != nil else {
                 throw Problem("That view is not a scene view. Make it one first: change_view with kind \"scene\".")
             }
-            guard operation["objects"] != nil || operation["inputs"] != nil || operation["remove"] != nil else {
-                throw Problem("Missing \"objects\", \"inputs\" or \"remove\".")
+            guard !Self.sceneFields.isDisjoint(with: operation.keys) else {
+                throw Problem("Missing scene edit. Give inputs, objects, remove, generate, geometry, materials, lighting, weather, frame or animate.")
             }
             try setScene(operation, of: id)
 
@@ -1975,8 +2001,9 @@ public struct AssistantToolbox {
 
     /// Changes a scene from an operation's `inputs` (the scene's own, by id or name),
     /// `objects` (each found by name and changed, or added) and `remove` (names).
-    private func setScene(_ operation: [String: Any], of id: LayerID) throws {
-        guard var scene = store.document.layer(id)?.scene else { return }
+    private func setScene(_ request: [String: Any], of id: LayerID) throws {
+        guard let layer = store.document.layer(id), var scene = layer.scene else { return }
+        let operation = try expandScene(request, in: scene)
         func find(_ key: String, in inputs: [SceneInput], of what: String) throws -> SceneInput {
             let wanted = key.lowercased().filter { !$0.isWhitespace }
             if let input = inputs.first(where: { $0.id.lowercased() == wanted || $0.name.lowercased().filter { !$0.isWhitespace } == wanted }) { return input }
@@ -2052,7 +2079,7 @@ public struct AssistantToolbox {
                     guard files.contains(model) else {
                         throw Problem("There is no model file \"\(model)\" in the document. \(files.isEmpty ? "It has none: the person adds one in the Inspector (Add to Scene > Model from File). Use shapes meanwhile." : "Its model files: \(files.joined(separator: ", ")).")")
                     }
-                    object.shape = .model
+                    if object.shape != .particles { object.shape = .model }
                     object.model = model
                     object.values["model"] = nil
                 }
@@ -2066,7 +2093,7 @@ public struct AssistantToolbox {
                 if let index = scene.objects.firstIndex(where: { $0.id == object.id }) {
                     scene.objects[index] = object
                 } else {
-                    // Only a new object counts against the limit: changing one of 200 is fine.
+                    // Only a new object counts against the limit: changing an existing one is fine.
                     guard scene.objects.count < Self.mostSceneObjects else {
                         throw Problem("A scene holds at most \(Self.mostSceneObjects) objects.")
                     }
@@ -2095,12 +2122,18 @@ public struct AssistantToolbox {
                 }
             }
         }
+        if let frame = operation["frame"] {
+            try frameScene(&scene, target: frame, layer: layer)
+        }
         let changed = scene
         store.setScene(of: id) { $0 = changed }
+        if let animation = operation["animate"] {
+            try animateScene(animation, id: id, scene: scene)
+        }
     }
 
     /// The most objects an agent may put in one scene.
-    static let mostSceneObjects = 200
+    static let mostSceneObjects = 512
 
     /// Sets a shader view's code, and says so when Metal will not compile it.
     private func setShader(_ source: String, of id: LayerID) throws {
