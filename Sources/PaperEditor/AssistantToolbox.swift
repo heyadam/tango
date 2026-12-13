@@ -419,151 +419,12 @@ public struct AssistantToolbox {
             AssistantToolResult(text: message, isError: true, summary: "Could not use the prototype")
         }
         guard let list = input["steps"] as? [[String: Any]], !list.isEmpty else { return bad("No steps given.") }
-        var steps: [ViewerSnapshot.DynamicStep] = []
-        var usesDynamic = false
-        var told: [String] = []
-        /// Which fingers the steps so far have left down.
-        var down: Set<Int> = []
-        let lookup = Batch()
-        var lookCount = 0
-        for (index, step) in list.enumerated() {
-            var finger = 1
-            if let named = step["finger"] {
-                guard let number = Self.number(named), number == 1 || number == 2 else {
-                    return bad("Step \(index): finger must be 1 or 2.")
-                }
-                finger = number.whole
-            }
-            let which = finger == 1 ? "finger" : "second finger"
-            switch step["do"] as? String {
-            case "tap":
-                if let viewKey = step["view"] {
-                    do {
-                        let id = try layerID(viewKey, lookup)
-                        usesDynamic = true
-                        steps.append(.tapView(id))
-                        told.append("tapped \"\(store.document.layer(id)?.name ?? "\(viewKey)")\"")
-                    } catch { return bad("Step \(index): \(error)") }
-                } else {
-                    guard let at = Self.point(step["at"] ?? step) else { return bad("Step \(index): tap needs `at` {x, y} or `view`.") }
-                    steps.append(.concrete(.tap(at)))
-                    told.append("tapped at \(Value.format(at.x)), \(Value.format(at.y))")
-                }
-            case "drag":
-                let seconds = Self.number(step["seconds"]) ?? 0.3
-                if let viewKey = step["view"] ?? step["from_view"] {
-                    do {
-                        let fromID = try layerID(viewKey, lookup)
-                        let toID: LayerID? = try step["to_view"].map { try layerID($0, lookup) }
-                        let by = Self.point(step["by"]) ?? .zero
-                        guard toID != nil || by != .zero else {
-                            return bad("Step \(index): drag with `view` needs `by` {x, y} or `to_view`.")
-                        }
-                        usesDynamic = true
-                        steps.append(.dragView(from: fromID, to: toID, by: by, seconds: seconds))
-                        let fromName = store.document.layer(fromID)?.name ?? "\(viewKey)"
-                        if let toID {
-                            told.append("dragged \"\(fromName)\" to \"\(store.document.layer(toID)?.name ?? "view")\"")
-                        } else {
-                            told.append("dragged \"\(fromName)\" by \(Value.format(by.x)), \(Value.format(by.y))")
-                        }
-                    } catch { return bad("Step \(index): \(error)") }
-                } else {
-                    guard let from = Self.point(step["from"]), let to = Self.point(step["to"]) else {
-                        return bad("Step \(index): drag needs from and to (each {x, y}), or `view` with `by` / `to_view`.")
-                    }
-                    steps.append(.concrete(.drag(from: from, to: to, seconds: seconds)))
-                    told.append("dragged from \(Value.format(from.x)), \(Value.format(from.y)) to \(Value.format(to.x)), \(Value.format(to.y))")
-                }
-            case "down":
-                if let viewKey = step["view"] {
-                    do {
-                        let id = try layerID(viewKey, lookup)
-                        usesDynamic = true
-                        steps.append(.downView(id, finger: finger))
-                        down.insert(finger)
-                        told.append("\(which) down on \"\(store.document.layer(id)?.name ?? "\(viewKey)")\"")
-                    } catch { return bad("Step \(index): \(error)") }
-                } else {
-                    guard let at = Self.point(step["at"] ?? step) else { return bad("Step \(index): down needs at {x, y} or `view`.") }
-                    steps.append(.concrete(.down(at, finger: finger)))
-                    down.insert(finger)
-                    told.append("\(which) down at \(Value.format(at.x)), \(Value.format(at.y))")
-                }
-            case "move":
-                guard let to = Self.point(step["to"]) else { return bad("Step \(index): move needs to {x, y}.") }
-                guard down.contains(finger) else {
-                    return bad("Step \(index): move needs a finger that is down. Use {do:\"down\", at} first.")
-                }
-                let seconds = Self.number(step["seconds"]) ?? 0.3
-                steps.append(.concrete(.move(to: to, seconds: seconds, finger: finger)))
-                told.append("moved the \(which) to \(Value.format(to.x)), \(Value.format(to.y))")
-            case "up":
-                steps.append(.concrete(.up(finger: finger)))
-                down.remove(finger)
-                told.append("\(which) lifted")
-            case "wait":
-                let seconds = Self.number(step["seconds"]) ?? 1
-                steps.append(.concrete(.wait(seconds)))
-                told.append("waited \(Value.format(seconds)) s")
-            case "type":
-                let text = step["text"] as? String ?? ""
-                steps.append(.concrete(.type(text)))
-                told.append("typed \"\(text)\"")
-            case "press":
-                switch step["key"] as? String {
-                case "return": steps.append(.concrete(.submit))
-                case "delete": steps.append(.concrete(.deleteBackward))
-                default: return bad("Step \(index): press needs key \"return\" or \"delete\".")
-                }
-                told.append("pressed \(step["key"] as? String ?? "")")
-            case "pinch":
-                let scale = Self.number(step["scale"]) ?? 1
-                let rotation = Self.number(step["rotation"]) ?? 0
-                let pan = step["pan"].map { Self.point($0) } ?? Point2.zero
-                guard let pan else { return bad("Step \(index): pan needs x and y.") }
-                let seconds = Self.number(step["seconds"]) ?? 0.4
-                if let viewKey = step["view"] {
-                    do {
-                        let id = try layerID(viewKey, lookup)
-                        usesDynamic = true
-                        steps.append(.pinchView(id, scale: scale, rotation: rotation, seconds: seconds, pan: pan))
-                        down = []
-                        told.append("pinched \"\(store.document.layer(id)?.name ?? "\(viewKey)")\" to \(Value.format(scale))×")
-                    } catch { return bad("Step \(index): \(error)") }
-                } else {
-                    guard let at = Self.point(step["at"]) else { return bad("Step \(index): pinch needs at {x, y} or `view`.") }
-                    steps.append(.concrete(.pinch(at: at, scale: scale, rotation: rotation, seconds: seconds, pan: pan)))
-                    down = []
-                    told.append("two fingers at \(Value.format(at.x)), \(Value.format(at.y)) spread to \(Value.format(scale)) times as far apart, turned \(Value.format(rotation))°"
-                        + (pan == .zero ? "" : ", carried \(Value.format(pan.x)), \(Value.format(pan.y))"))
-                }
-            case "hover":
-                if let viewKey = step["view"] {
-                    do {
-                        let id = try layerID(viewKey, lookup)
-                        usesDynamic = true
-                        steps.append(.hoverView(id))
-                        told.append("hovered \"\(store.document.layer(id)?.name ?? "\(viewKey)")\"")
-                    } catch { return bad("Step \(index): \(error)") }
-                } else {
-                    let at = Self.point(step["at"])
-                    steps.append(.concrete(.hover(at)))
-                    told.append(at.map { "hovered at \(Value.format($0.x)), \(Value.format($0.y))" } ?? "stopped hovering")
-                }
-            case "look":
-                lookCount += 1
-                steps.append(.concrete(.look))
-                told.append("picture \(lookCount)")
-            default:
-                return bad("Step \(index): `do` must be tap, drag, down, move, up, wait, type, press, pinch, hover or look.")
-            }
-        }
-        if steps.last != .concrete(.look) {
-            lookCount += 1
-            steps.append(.concrete(.look))
-            told.append("picture \(lookCount)")
-        }
+        let parsed: Interaction
+        do { parsed = try interactionSteps(list) }
+        catch let problem as Problem { return bad(problem.message) }
+        catch { return bad("\(error)") }
+        let (steps, usesDynamic, description) = parsed
+        var told = description
         let wantFrames = input["frames"] as? Bool == true
         let start: LayerID?
         do { start = try startScreen(input) } catch { return bad("\(error)") }
@@ -598,6 +459,157 @@ public struct AssistantToolbox {
             + told.joined(separator: "; ") + ". One pixel is one point. At most 30 s are run. Network requests and AI calls are not sent, so a Network Request or AI patch (Generate Text, Generate Image, Speak, Transcribe) stays loading; they run only in the person's Viewer, with their own API keys. Nor is a WebSocket opened, so it stays connecting."
         if let resolvedFrames { text += "\nFrames: " + Self.json(resolvedFrames) }
         return AssistantToolResult(text: text, images: pictures, summary: "Used the prototype and looked")
+    }
+
+    typealias Interaction = (steps: [ViewerSnapshot.DynamicStep], usesDynamic: Bool, told: [String])
+
+    func interactionSteps(_ list: [[String: Any]]) throws -> Interaction {
+        var steps: [ViewerSnapshot.DynamicStep] = []
+        var usesDynamic = false
+        var told: [String] = []
+        /// Which fingers the steps so far have left down.
+        var down: Set<Int> = []
+        let lookup = Batch()
+        var lookCount = 0
+        for (index, step) in list.enumerated() {
+            var finger = 1
+            if let named = step["finger"] {
+                guard let number = Self.number(named), number == 1 || number == 2 else {
+                    throw Problem("Step \(index): finger must be 1 or 2.")
+                }
+                finger = number.whole
+            }
+            let which = finger == 1 ? "finger" : "second finger"
+            switch step["do"] as? String {
+            case "tap":
+                if let viewKey = step["view"] {
+                    do {
+                        let id = try layerID(viewKey, lookup)
+                        usesDynamic = true
+                        steps.append(.tapView(id))
+                        told.append("tapped \"\(store.document.layer(id)?.name ?? "\(viewKey)")\"")
+                    } catch { throw Problem("Step \(index): \(error)") }
+                } else {
+                    guard let at = Self.point(step["at"] ?? step) else { throw Problem("Step \(index): tap needs `at` {x, y} or `view`.") }
+                    steps.append(.concrete(.tap(at)))
+                    told.append("tapped at \(Value.format(at.x)), \(Value.format(at.y))")
+                }
+            case "drag":
+                let seconds = Self.number(step["seconds"]) ?? 0.3
+                if let viewKey = step["view"] ?? step["from_view"] {
+                    do {
+                        let fromID = try layerID(viewKey, lookup)
+                        let toID: LayerID? = try step["to_view"].map { try layerID($0, lookup) }
+                        let by = Self.point(step["by"]) ?? .zero
+                        guard toID != nil || by != .zero else {
+                            throw Problem("Step \(index): drag with `view` needs `by` {x, y} or `to_view`.")
+                        }
+                        usesDynamic = true
+                        steps.append(.dragView(from: fromID, to: toID, by: by, seconds: seconds))
+                        let fromName = store.document.layer(fromID)?.name ?? "\(viewKey)"
+                        if let toID {
+                            told.append("dragged \"\(fromName)\" to \"\(store.document.layer(toID)?.name ?? "view")\"")
+                        } else {
+                            told.append("dragged \"\(fromName)\" by \(Value.format(by.x)), \(Value.format(by.y))")
+                        }
+                    } catch { throw Problem("Step \(index): \(error)") }
+                } else {
+                    guard let from = Self.point(step["from"]), let to = Self.point(step["to"]) else {
+                        throw Problem("Step \(index): drag needs from and to (each {x, y}), or `view` with `by` / `to_view`.")
+                    }
+                    steps.append(.concrete(.drag(from: from, to: to, seconds: seconds)))
+                    told.append("dragged from \(Value.format(from.x)), \(Value.format(from.y)) to \(Value.format(to.x)), \(Value.format(to.y))")
+                }
+            case "down":
+                if let viewKey = step["view"] {
+                    do {
+                        let id = try layerID(viewKey, lookup)
+                        usesDynamic = true
+                        steps.append(.downView(id, finger: finger))
+                        down.insert(finger)
+                        told.append("\(which) down on \"\(store.document.layer(id)?.name ?? "\(viewKey)")\"")
+                    } catch { throw Problem("Step \(index): \(error)") }
+                } else {
+                    guard let at = Self.point(step["at"] ?? step) else { throw Problem("Step \(index): down needs at {x, y} or `view`.") }
+                    steps.append(.concrete(.down(at, finger: finger)))
+                    down.insert(finger)
+                    told.append("\(which) down at \(Value.format(at.x)), \(Value.format(at.y))")
+                }
+            case "move":
+                guard let to = Self.point(step["to"]) else { throw Problem("Step \(index): move needs to {x, y}.") }
+                guard down.contains(finger) else {
+                    throw Problem("Step \(index): move needs a finger that is down. Use {do:\"down\", at} first.")
+                }
+                let seconds = Self.number(step["seconds"]) ?? 0.3
+                steps.append(.concrete(.move(to: to, seconds: seconds, finger: finger)))
+                told.append("moved the \(which) to \(Value.format(to.x)), \(Value.format(to.y))")
+            case "up":
+                steps.append(.concrete(.up(finger: finger)))
+                down.remove(finger)
+                told.append("\(which) lifted")
+            case "wait":
+                let seconds = Self.number(step["seconds"]) ?? 1
+                steps.append(.concrete(.wait(seconds)))
+                told.append("waited \(Value.format(seconds)) s")
+            case "type":
+                let text = step["text"] as? String ?? ""
+                steps.append(.concrete(.type(text)))
+                told.append("typed \"\(text)\"")
+            case "press":
+                switch step["key"] as? String {
+                case "return": steps.append(.concrete(.submit))
+                case "delete": steps.append(.concrete(.deleteBackward))
+                default: throw Problem("Step \(index): press needs key \"return\" or \"delete\".")
+                }
+                told.append("pressed \(step["key"] as? String ?? "")")
+            case "pinch":
+                let scale = Self.number(step["scale"]) ?? 1
+                let rotation = Self.number(step["rotation"]) ?? 0
+                let pan = step["pan"].map { Self.point($0) } ?? Point2.zero
+                guard let pan else { throw Problem("Step \(index): pan needs x and y.") }
+                let seconds = Self.number(step["seconds"]) ?? 0.4
+                if let viewKey = step["view"] {
+                    do {
+                        let id = try layerID(viewKey, lookup)
+                        usesDynamic = true
+                        steps.append(.pinchView(id, scale: scale, rotation: rotation, seconds: seconds, pan: pan))
+                        down = []
+                        told.append("pinched \"\(store.document.layer(id)?.name ?? "\(viewKey)")\" to \(Value.format(scale))×")
+                    } catch { throw Problem("Step \(index): \(error)") }
+                } else {
+                    guard let at = Self.point(step["at"]) else { throw Problem("Step \(index): pinch needs at {x, y} or `view`.") }
+                    steps.append(.concrete(.pinch(at: at, scale: scale, rotation: rotation, seconds: seconds, pan: pan)))
+                    down = []
+                    told.append("two fingers at \(Value.format(at.x)), \(Value.format(at.y)) spread to \(Value.format(scale)) times as far apart, turned \(Value.format(rotation))°"
+                        + (pan == .zero ? "" : ", carried \(Value.format(pan.x)), \(Value.format(pan.y))"))
+                }
+            case "hover":
+                if let viewKey = step["view"] {
+                    do {
+                        let id = try layerID(viewKey, lookup)
+                        usesDynamic = true
+                        steps.append(.hoverView(id))
+                        told.append("hovered \"\(store.document.layer(id)?.name ?? "\(viewKey)")\"")
+                    } catch { throw Problem("Step \(index): \(error)") }
+                } else {
+                    let at = Self.point(step["at"])
+                    steps.append(.concrete(.hover(at)))
+                    told.append(at.map { "hovered at \(Value.format($0.x)), \(Value.format($0.y))" } ?? "stopped hovering")
+                }
+            case "look":
+                lookCount += 1
+                steps.append(.concrete(.look))
+                told.append("picture \(lookCount)")
+            default:
+                throw Problem("Step \(index): `do` must be tap, drag, down, move, up, wait, type, press, pinch, hover or look.")
+            }
+        }
+        if steps.last != .concrete(.look) {
+            lookCount += 1
+            steps.append(.concrete(.look))
+            told.append("picture \(lookCount)")
+        }
+        return (steps, usesDynamic, told)
     }
 
     // MARK: Undoing

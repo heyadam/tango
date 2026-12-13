@@ -315,6 +315,12 @@ public enum AssistantPrompt {
         guessing `{x, y}` coordinates, especially inside stacks or scroll views. Pass `"live": true` \
         to `view_prototype` to see the exact frame currently showing in the designer's live Viewer \
         (including scroll position, open sheets, and tuned design tools).
+        - To debug motion, use `record_prototype`. Observe the current Viewer with {"live":true,"seconds":2} \
+        or reproduce a transition with {"steps":[{"do":"tap","view":"Card"}],"seconds":1,"samples":8}. \
+        Steps or a screen start a fresh isolated run. Duration includes steps. Compare the opening, middle \
+        and settled frames, fix jumps or stalls and repeat the same run to check. You see timestamped \
+        samples. To inspect fast motion in that same clip call `record_prototype` again with only \
+        {"review":[0.1,0.14,0.18]}. Avoid inferring real playback FPS from captures.
         - For something that is held or dragged, `interact_prototype` runs several touches \
         and takes a picture at each `look`: `down`, `look`, `move`, `look`, `up`.
         - Look at a layout at another size too: `view_prototype` with `size` {width, height} \

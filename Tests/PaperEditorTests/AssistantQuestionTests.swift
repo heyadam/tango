@@ -248,7 +248,7 @@ import Testing
         #expect(start["questions"] == nil)
         let prompt = try #require(start["systemPrompt"] as? String)
         #expect(!prompt.contains("ask_user") && prompt.contains("ask one short question"))
-        #expect((ProcessTransport.outgoing(start, apiKey: nil)["tools"] as? [[String: Any]])?.count == 6)
+        #expect((ProcessTransport.outgoing(start, apiKey: nil)["tools"] as? [[String: Any]])?.count == 7)
 
         ask(transport)
         let result = try #require(transport.sent("tool_result").first)
@@ -314,13 +314,13 @@ import Testing
     }
 
     @Test func toolListsHaveAskUserOnlyWhereSomeoneCanAnswer() throws {
-        let six = ["get_document", "edit_document", "view_prototype", "interact_prototype", "undo", "redo"]
-        #expect(ChatRequest.tools(agents: false).map(\.name) == six)
-        #expect(ChatRequest.tools(agents: false, questions: true).map(\.name) == six + ["ask_user"])
-        #expect(ChatRequest.tools(agents: true, questions: true).map(\.name) == six + ["ask_user", "run_agents", "message_agent", "adopt_agent"])
-        #expect(ChatRequest.sidecarTools(questions: true).count == 7 && ChatRequest.sidecarTools().count == 6)
+        let base = ["get_document", "edit_document", "view_prototype", "interact_prototype", "undo", "redo", "record_prototype"]
+        #expect(ChatRequest.tools(agents: false).map(\.name) == base)
+        #expect(ChatRequest.tools(agents: false, questions: true).map(\.name) == base + ["ask_user"])
+        #expect(ChatRequest.tools(agents: true, questions: true).map(\.name) == base + ["ask_user", "run_agents", "message_agent", "adopt_agent"])
+        #expect(ChatRequest.sidecarTools(questions: true).count == 8 && ChatRequest.sidecarTools().count == 7)
         for dialect in [ChatTransport.Dialect.completions, .responses, .anthropic] {
-            #expect(ChatRequest.tools(for: dialect, questions: true).count == 7 && ChatRequest.tools(for: dialect).count == 6)
+            #expect(ChatRequest.tools(for: dialect, questions: true).count == 8 && ChatRequest.tools(for: dialect).count == 7)
         }
         // Outside agents have their own ways to ask the person.
         #expect(!AgentServer.tools.contains { $0["name"] as? String == "ask_user" })

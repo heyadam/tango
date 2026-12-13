@@ -10,6 +10,8 @@ Scene fidelity (8, 6.4–6.5) adds local normal, ARM and emission maps, UV contr
 
 Photo Library (7.7, 7.9) lets a prototype choose images in order, with a native picker on iPhone and a simulated iOS sheet in the Mac Viewer. Paired players mirror presentation, dismissal and the confirmed images. Photo Wall demonstrates the flow (7.11).
 
+[Assistant motion checks](editor-and-assistant.md#checking-motion-with-the-assistant) extend prototype recording (7.9) and responsive motion checks (12) to chat. The assistant can observe the live Viewer or record a scripted run, inspect timestamped samples and revisit moments in the clip. Designers can play the movie in chat.
+
 Media import (7.7, 7.9) supports pasting video and sound into the patch graph. The document stores the original files for playback on the Mac and iPhone.
 
 Sharing a prototype file (7.9, "send prototype files through ordinary file-sharing channels"): Share in the toolbar and the File menu sends the prototype as one file, a `.tangoz`, through the system's share sheet. tango on a Mac opens it as an untitled copy and tango Player on an iPhone keeps and plays it, kept from the local network (`docs/ios-shelf-and-player.md`).
