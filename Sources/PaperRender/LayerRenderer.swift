@@ -98,6 +98,7 @@ public final class LayerRenderer {
     public var videoURL: ((String) -> URL?)?
     /// Only live playback can choose a cheaper moving frame for Automatic.
     public var movingPreview = false
+    public private(set) var needsRefinement = false
     /// A live Viewer may defer file models. Snapshots keep the synchronous default.
     public var loadsModelsInBackground = false
     public private(set) var sceneModels: [String: SceneSpace.Model] = [:]
@@ -210,6 +211,7 @@ public final class LayerRenderer {
     }
 
     public func render(_ tree: ResolvedLayer) {
+        needsRefinement = false
         sceneModels.removeAll(keepingCapacity: true)
         usedModels.removeAll(keepingCapacity: true)
         defer { currentModels = currentModels.filter { usedModels.contains($0.key) } }
@@ -430,10 +432,12 @@ public final class LayerRenderer {
             stamp.combine(environment != nil)
         }
         surface.draw(scene, size: size, scale: scale, models: stamp.finalize(), synchronous: synchronous, timing: timing, environment: environment,
+            refine: !waitsForGPU && !movingPreview,
             maps: { object in materials[object.id].flatMap { SceneRendering.shared?.textures.maps($0.maps, emission: $0.emission, height: $0.height, mask: $0.mask) } }
         ) { [currentModels] object in
             files[object.id].flatMap { currentModels[$0]?.parts } ?? []
         }
+        if surface.needsRefinement { needsRefinement = true }
     }
 
     /// Why a model's file shows nothing in a scene, in words for the person, or nil when

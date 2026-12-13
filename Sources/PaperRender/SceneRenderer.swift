@@ -59,6 +59,7 @@ final class SceneRendering {
     let focus: MTLRenderPipelineState
     let bright: MTLRenderPipelineState
     let blur: MTLRenderPipelineState
+    let average: MTLRenderPipelineState
     let tone: MTLRenderPipelineState
     /// Reads a picture of light between its pixels, and nothing past its edges.
     let clampedSampler: MTLSamplerState
@@ -134,6 +135,13 @@ final class SceneRendering {
             descriptor.vertexFunction = try SceneRendering.function("post_vertex", in: library)
             descriptor.fragmentFunction = try SceneRendering.function(function, in: library)
             descriptor.colorAttachments[0].pixelFormat = format
+            if function == "post_average", let color = descriptor.colorAttachments[0] {
+                color.isBlendingEnabled = true
+                color.sourceRGBBlendFactor = .blendAlpha
+                color.sourceAlphaBlendFactor = .blendAlpha
+                color.destinationRGBBlendFactor = .oneMinusBlendAlpha
+                color.destinationAlphaBlendFactor = .oneMinusBlendAlpha
+            }
             return try device.makeRenderPipelineState(descriptor: descriptor)
         }
         do {
@@ -164,6 +172,7 @@ final class SceneRendering {
             focus = try post("post_focus", SceneRendering.lightFormat)
             bright = try post("post_bright", SceneRendering.lightFormat)
             blur = try post("post_blur", SceneRendering.lightFormat)
+            average = try post("post_average", SceneRendering.lightFormat)
             tone = try post("post_tone", .bgra8Unorm)
         } catch {
             assertionFailure("The scene pipelines could not be made: \(error)")
@@ -288,8 +297,22 @@ final class SceneRendering {
         /// Direction, color and how tight the glow is (larger is smaller and sharper).
         var lamps: [(direction: SIMD3<Float>, color: SIMD3<Float>, tightness: Float)]
 
+        var profile: Float = 0
+
         static func named(_ name: String) -> Surroundings {
             switch name.lowercased() {
+            case "softbox":
+                return Surroundings(
+                    zenith: SIMD3(0.48, 0.56, 0.74), horizon: SIMD3(0.11, 0.13, 0.22), ground: SIMD3(0.07, 0.055, 0.09),
+                    lamps: [
+                        (SIMD3(-0.58, 0.78, 0.52), SIMD3(5.8, 5.5, 5.2), 18),
+                        (SIMD3(0.83, 0.26, 0.36), SIMD3(2.8, 3.6, 5.3), 34),
+                        (SIMD3(-0.04, 0.52, -0.85), SIMD3(6.4, 4.8, 3.9), 24),
+                    ], profile: 1)
+            case "alpenglow":
+                return Surroundings(
+                    zenith: SIMD3(0.085, 0.25, 0.53), horizon: SIMD3(1.2, 0.62, 0.34), ground: SIMD3(0.20, 0.095, 0.06),
+                    lamps: [], profile: 2)
             case "daylight":
                 return Surroundings(
                     zenith: SIMD3(0.22, 0.42, 0.9), horizon: SIMD3(0.75, 0.85, 1), ground: SIMD3(0.3, 0.28, 0.25),
@@ -389,7 +412,7 @@ final class SceneRendering {
             }
             lightColor = SIMD4(tint * strength, budget)
             let around = Surroundings.named(scene.value("environment").textValue)
-            zenith = SIMD4(around.zenith, 0)
+            zenith = SIMD4(around.zenith, around.profile)
             horizon = SIMD4(around.horizon, 0)
             ground = SIMD4(around.ground, 0)
             func lamp(_ index: Int) -> (SIMD4<Float>, SIMD4<Float>) {
@@ -496,7 +519,7 @@ final class SceneRendering {
         "scene_fragment_cutout", "shadow_fragment", "scene_vertex", "particle_vertex", "scene_fragment", "scene_fragment_traced", "scene_fragment_finish_traced", "cloud_fragment", "cloud_noise",
         "scene_backdrop_vertex", "scene_backdrop", "environment_prefilter",
         "ocean_detail", "ocean_vertex", "ocean_fragment", "spray_vertex", "spray_fragment",
-        "post_vertex", "post_focus", "post_bright", "post_blur", "post_tone",
+        "post_vertex", "post_focus", "post_bright", "post_blur", "post_average", "post_tone",
     ]
 
     struct MissingFunction: Error, CustomStringConvertible {
@@ -673,6 +696,10 @@ final class SceneSurface {
     /// Resolved solid depth for clouds and the lens pass.
     private var solidDepth: MTLTexture?
     private var focused: MTLTexture?
+    private var history: MTLTexture?
+    private var sampleCount = 0
+    private static let offsets: [SIMD2<Float>] = [.zero, [-0.375, 0.125], [0.125, 0.375], [0.375, -0.125], [-0.125, -0.375]]
+    private(set) var needsRefinement = false
     private let shadows = SceneShadows()
     /// The glow: the brightest light at a quarter of the size and at an eighth, each with a
     /// second texture to blur through, and a black one standing in when there is no bloom.
@@ -849,7 +876,7 @@ final class SceneSurface {
     /// `synchronous` waits for the GPU to finish (see `ShaderCompiler.submit`).
     func draw(
         _ scene: SceneUse, size: CGSize, scale: CGFloat, models: Int = 0, synchronous: Bool = true,
-        timing: GPUTimingSample? = nil, environment: SceneEnvironment? = nil,
+        timing: GPUTimingSample? = nil, environment: SceneEnvironment? = nil, refine: Bool = false,
         maps: (SceneObject) -> SceneMaterialMaps? = { _ in nil },
         parts: (SceneObject) -> [ScenePart] = { _ in [] }
     ) {
@@ -858,7 +885,12 @@ final class SceneSurface {
         // Canvas is zoomed in; four samples a pixel keep its edges clean.
         let traces = rendering.traced != nil && scene.value("rayTracing").boolValue
         let scale = min(max(scale.isFinite ? scale : 1, 0.25), traces ? SceneSurface.tracedScale : 8)
-        if let shown, shown.scene == scene, shown.size == size, shown.scale == scale, shown.models == models { return }
+        let accumulate = refine && scene.value("refineStill").boolValue
+        let same = shown.map { $0.scene == scene && $0.size == size && $0.scale == scale && $0.models == models } ?? false
+        needsRefinement = false
+        if same && (accumulate ? sampleCount == Self.offsets.count : sampleCount == 0) { return }
+        if !same || !accumulate { sampleCount = 0 }
+        if !accumulate { history = nil }
         var width = (size.width * scale).rounded(.up), height = (size.height * scale).rounded(.up)
         guard width.isFinite, height.isFinite, width >= 1, height >= 1 else {
             // A frame still in flight must not come back on screen after this.
@@ -876,6 +908,18 @@ final class SceneSurface {
         }
         let prepared = prepare(scene, models: models, height: Int(height), maps: maps, parts: parts)
         var uniforms = SceneRendering.SceneUniforms(scene, aspect: Float(size.width / max(size.height, 0.0001)))
+        // Shift the clip plane by fractions of one pixel. Never carry radiance
+        // between different poses, resolutions, or revisions of a model.
+        if accumulate && sampleCount > 0 {
+            let offset = Self.offsets[sampleCount] * 2 / SIMD2(Float(width), Float(height))
+            var shift = matrix_identity_float4x4
+            shift.columns.3.x = offset.x
+            shift.columns.3.y = offset.y
+            uniforms.viewProjection = shift * uniforms.viewProjection
+            shift.columns.3.x = -offset.x
+            shift.columns.3.y = -offset.y
+            uniforms.inverseViewProjection = uniforms.inverseViewProjection * shift
+        }
         let draws = prepared.draws, emitters = prepared.emitters, clouds = prepared.clouds
         let items: [SceneItem] = draws.map { ($0.part, $0.uniforms, nil, 1, false) }
             + emitters.map { ($0.part, $0.uniforms, $0.particles, $0.count, false) }
@@ -933,7 +977,8 @@ final class SceneSurface {
         // one sample a pixel for the clouds to stop at; the rest are drawn in a second.
         let aperture = scene.value("cameraOrthographic").boolValue ? 0 : SceneRendering.clamp(scene.number("aperture"), 0, 10)
         let contact = SceneRendering.clamp(scene.number("contactShade"), 0, 1)
-        let solidDepth = split || aperture > 0 || contact > 0 ? solidDepthTexture() : nil
+        let bounce = SceneRendering.clamp(scene.number("bounceLight"), 0, 1)
+        let solidDepth = split || aperture > 0 || contact > 0 || bounce > 0 ? solidDepthTexture() : nil
         if split, solidDepth == nil { return }
         if split {
             pass.colorAttachments[0].resolveTexture = nil
@@ -947,6 +992,12 @@ final class SceneSurface {
         // An object outside the camera can still cast shadows or appear in a reflection.
         let shadowMap = shadows.render(scene, items: items, uniforms: &uniforms, rendering: rendering, buffer: buffer)
         uniforms.shadow.z = split ? 1 : 0
+        // Automatic spreads five soft shadow and occlusion rays across the
+        // settled frames. Explicit Full and synchronous exports keep every ray.
+        if accumulate && scene.value("rayQuality").textValue == "Automatic" {
+            uniforms.lightColor.w = -1
+        }
+        uniforms.shadow.w = Float(sampleCount)
         func open(_ descriptor: MTLRenderPassDescriptor) -> MTLRenderCommandEncoder? {
             guard let encoder = buffer.makeRenderCommandEncoder(descriptor: descriptor) else { return nil }
             encoder.setRenderPipelineState(rays?.pipeline ?? rendering.pipeline)
@@ -1049,7 +1100,7 @@ final class SceneSurface {
         func post(_ pipeline: MTLRenderPipelineState, into target: MTLTexture, reading textures: [MTLTexture], step: SIMD2<Float>, threshold: Float = 0, lens: SIMD4<Float>? = nil) {
             let into = MTLRenderPassDescriptor()
             into.colorAttachments[0].texture = target
-            into.colorAttachments[0].loadAction = .dontCare
+            into.colorAttachments[0].loadAction = pipeline === rendering.average ? (sampleCount > 0 ? .load : .clear) : .dontCare
             into.colorAttachments[0].storeAction = .store
             guard let encoder = buffer.makeRenderCommandEncoder(descriptor: into) else { return }
             var settings = lens ?? SIMD4<Float>(step.x, step.y, bloom, threshold)
@@ -1057,6 +1108,9 @@ final class SceneSurface {
             for (index, texture) in textures.enumerated() { encoder.setFragmentTexture(texture, index: index) }
             encoder.setFragmentSamplerState(rendering.clampedSampler, index: 0)
             encoder.setFragmentBytes(&settings, length: MemoryLayout<SIMD4<Float>>.stride, index: 0)
+            if pipeline === rendering.average {
+                encoder.setBlendColor(red: 0, green: 0, blue: 0, alpha: 1 / Float(sampleCount + 1))
+            }
             if pipeline === rendering.tone {
                 let mode: Float = switch scene.value("toneMap").textValue {
                 case "Reinhard": 1
@@ -1070,8 +1124,8 @@ final class SceneSurface {
                 let orthographic = scene.value("cameraOrthographic").boolValue
                 var shade = SIMD4(solidDepth == nil ? 0 : contact, projection[2].z, projection[3].z,
                                   orthographic ? -projection[1].y : projection[1].y)
-                var smoothing = SceneRendering.clamp(scene.number("edgeSmoothing"), 0, 1)
-                encoder.setFragmentBytes(&smoothing, length: MemoryLayout<Float>.size, index: 3)
+                var finish = SIMD2(SceneRendering.clamp(scene.number("edgeSmoothing"), 0, 1), bounce)
+                encoder.setFragmentBytes(&finish, length: MemoryLayout<SIMD2<Float>>.stride, index: 3)
                 encoder.setFragmentBytes(&grade, length: MemoryLayout<SIMD4<Float>>.stride, index: 1)
                 encoder.setFragmentBytes(&shade, length: MemoryLayout<SIMD4<Float>>.stride, index: 2)
                 encoder.setFragmentTexture(solidDepth, index: 3)
@@ -1092,6 +1146,16 @@ final class SceneSurface {
                 let lens = SIMD4<Float>(1 / distance, radius, projection[2].z, projection[3].z)
                 post(rendering.focus, into: focused, reading: [light, solidDepth], step: .zero, lens: lens)
                 light = focused
+            }
+        }
+        if accumulate {
+            if history == nil { history = Self.plain(pixels.width, pixels.height, device: buffer.device) }
+            if let history {
+                post(rendering.average, into: history, reading: [light], step: .zero)
+                light = history
+                sampleCount += 1
+                needsRefinement = sampleCount < Self.offsets.count
+                if !needsRefinement { self.history = nil }
             }
         }
         if bloom > 0, let (near, wide) = bloomTextures() {
@@ -1117,7 +1181,7 @@ final class SceneSurface {
                 return sum + 2 * cells * cells
             }
             let sprays = oceans.filter { $0.uniforms.whitecaps.y > 0 && $0.uniforms.size.w > 0 }.count
-            let targets: [MTLTexture?] = [samples, depth, self.light, self.solidDepth, focused, near?.0, near?.1, wide?.0, wide?.1]
+            let targets: [MTLTexture?] = [samples, depth, self.light, self.solidDepth, focused, history, near?.0, near?.1, wide?.0, wide?.1]
             let bytes = targets.compactMap { $0 }.reduce(0) { $0 + ($1.storageMode == .memoryless ? 0 : $1.allocatedSize) }
             timing.scenes.append(.init(draws: ordered.count + oceans.count + sprays, triangles: meshes + water,
                                        width: pixels.width, height: pixels.height, targetBytes: bytes))
@@ -1264,6 +1328,7 @@ final class SceneSurface {
             self.light = light
             solidDepth = nil
             focused = nil
+            history = nil
             near = nil
             wide = nil
         }

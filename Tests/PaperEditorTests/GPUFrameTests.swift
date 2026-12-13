@@ -1,6 +1,7 @@
 import AppKit
 import Foundation
 import PaperEngine
+import PaperHost
 import PaperModel
 @testable import PaperRender
 import QuartzCore
@@ -10,12 +11,15 @@ import Testing
 /// How scene and shader views reach the GPU: what is kept from one frame to the next, what
 /// is made only when asked for, and frames that do not wait for the GPU.
 @Suite struct GPUFrameTests {
-    static func picture(_ renderer: LayerRenderer, size: CGSize) -> Data? {
+    static func picture(_ renderer: LayerRenderer, size: CGSize, scale: CGFloat = 1) -> Data? {
         let rep = NSBitmapImageRep(
-            bitmapDataPlanes: nil, pixelsWide: Int(size.width), pixelsHigh: Int(size.height), bitsPerSample: 8,
+            bitmapDataPlanes: nil, pixelsWide: Double(size.width * scale).whole, pixelsHigh: Double(size.height * scale).whole, bitsPerSample: 8,
             samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0
         )
         guard let rep, let context = NSGraphicsContext(bitmapImageRep: rep) else { return nil }
+        // Match the Viewer’s top-left origin, including in saved benchmark pictures.
+        context.cgContext.translateBy(x: 0, y: size.height * scale)
+        context.cgContext.scaleBy(x: scale, y: -scale)
         renderer.rootLayer.render(in: context.cgContext)
         return rep.representation(using: .png, properties: [:])
     }
@@ -35,6 +39,53 @@ import Testing
     }
 
     // MARK: Frames that do not wait
+
+    @Test func stillRefinementRestartsOnEditAndSleepsWithoutTicking() throws {
+        var doc = SceneViewTests.document([SceneObject(shape: .box)], values: [
+            "refineStill": .bool(true), "rayTracing": .bool(false), "environment": .text("Softbox"),
+        ])
+        let host = PrototypeHost(package: DocumentPackage(document: doc), sendsRequests: false)
+        host.layout(in: CGRect(x: 0, y: 0, width: 200, height: 200), fills: false, backingScale: 1)
+        let dt = 1.0 / 60
+        #expect(host.runtime.settle(within: 0.2))
+        #expect(host.step(dt: dt, waits: false))
+        let start = host.runtime.time
+        #expect(host.step(frames: 2, of: dt, waits: false))
+        #expect(abs(host.runtime.time - start - 2 * dt) < 1e-8)
+
+        doc.screen.children[0].scene?.values["cameraYaw"] = .number(25)
+        host.update(document: doc)
+        #expect(host.step(dt: dt, waits: false))
+        let time = host.runtime.time
+        for _ in 0..<4 {
+            #expect(host.needsAnotherFrame)
+            host.step(dt: dt, waits: false)
+        }
+        #expect(host.runtime.time == time)
+        #expect(!host.needsAnotherFrame)
+        #expect(!host.step(dt: dt, waits: true))
+        #expect(host.runtime.time > time)
+    }
+
+    @Test func bounceLightChangesOnlyTheReceivingSideOfAStep() throws {
+        let panel = SceneObject(id: "panel", shape: .box, values: [
+            "scaleX": .number(2), "scaleY": .number(2), "scaleZ": .number(0.1),
+        ])
+        let trim = SceneObject(id: "trim", shape: .box, values: [
+            "scaleZ": .number(0.1), "z": .number(0.06), "color": .color(SceneViewTests.red), "emission": .number(2),
+        ])
+        var doc = SceneViewTests.document([panel, trim], values: [
+            "environment": .text("Alpenglow"), "rayTracing": .bool(false), "exposure": .number(0.45),
+        ])
+        let before = try #require(ViewerSnapshot.bitmap(of: doc))
+        doc.screen.children[0].scene?.values["bounceLight"] = .number(1)
+        let after = try #require(ViewerSnapshot.bitmap(of: doc))
+        let edge = SIMD3<Float>(0.55, 0, 0.05)
+        let plain = try SceneViewTests.color(before, at: edge, in: doc)
+        let lit = try SceneViewTests.color(after, at: edge, in: doc)
+        #expect(lit[0] > plain[0])
+        #expect(try SceneViewTests.color(before, at: .zero, in: doc) == SceneViewTests.color(after, at: .zero, in: doc))
+    }
 
     /// A frame that did not wait is shown only once the GPU has finished it, and the surface
     /// handed out to draw into is never the one on screen, nor the one shown just before it
@@ -271,8 +322,7 @@ import Testing
             renderer.render(runtime.resolved)
             let data = try #require(Self.picture(renderer, size: size))
             let rep = NSBitmapImageRep(data: data)
-            // The raw CALayer snapshot is y-up. The scene center is at (70, 90) from the top.
-            return ShaderViewTests.color(rep, 70, 110)
+            return try SceneViewTests.color(rep, at: .zero, in: document)
         }
         #expect(SceneViewTests.isMostly(0, try reflected()))
         document.screen.children[0].scene?.values["cameraDistance"] = .number(2.5)

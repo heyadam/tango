@@ -36,8 +36,8 @@ struct SceneSections: View {
     static func sceneGroup(_ input: SceneInput) -> String {
         switch input.id {
         case "focusDistance", "aperture", "fieldOfView": "Camera"
-        case "bloom", "bloomThreshold", "exposure", "rayTracing", "rayQuality", "saturation", "contrast", "vignette", "toneMap", "contactShade", "edgeSmoothing": "Rendering"
-        case "shadowSpan", "sunShafts": "Lighting"
+        case "bloom", "bloomThreshold", "exposure", "rayTracing", "rayQuality", "saturation", "contrast", "vignette", "toneMap", "contactShade", "edgeSmoothing", "refineStill": "Rendering"
+        case "shadowSpan", "sunShafts", "bounceLight": "Lighting"
         default: input.id.hasPrefix("camera") ? "Camera" : input.id.hasPrefix("light") ? "Lighting" : "Environment and Fog"
         }
     }

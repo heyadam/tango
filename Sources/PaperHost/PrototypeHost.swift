@@ -413,14 +413,17 @@ public final class PrototypeHost {
 
     // MARK: Frames and touches
 
-    public var needsAnotherFrame: Bool { runtime.needsAnotherFrame }
+    public var needsAnotherFrame: Bool { runtime.needsAnotherFrame || renderer.needsRefinement }
 
     /// Runs one frame and draws it. Returns whether another is wanted. `waits` off is for
     /// a display link, whose frames are only shown: the main thread does not wait for the
     /// GPU to finish drawing scene and shader views (`LayerRenderer.waitsForGPU`).
     @discardableResult
     public func step(dt: Double, waits: Bool = true) -> Bool {
-        step(frames: 1, of: dt, waits: waits)
+        // A live refinement redraws the same pose. Explicit replay steps still
+        // advance by the requested number of ticks, even when the scene rests.
+        let refining = !waits && !runtime.needsAnotherFrame && renderer.needsRefinement
+        return step(frames: refining ? 0 : 1, of: dt, waits: waits)
     }
 
     /// Text for the Viewer and player. Keep the readout outside the prototype
@@ -484,7 +487,7 @@ public final class PrototypeHost {
     public func step(frames: Int, of dt: Double, waits: Bool = true) -> Bool {
         tick(frames: frames, of: dt)
         renderCurrent(waits: waits)
-        return runtime.needsAnotherFrame
+        return needsAnotherFrame
     }
 
     public func send(_ event: InputEvent) {

@@ -312,6 +312,33 @@ import Testing
 }
 
 extension SceneVignetteTests {
+    /// Measure each of the five frames after a stop. A moving benchmark can
+    /// otherwise miss a long pause when the host switches out of preview quality.
+    @Test(.enabled(if: ScenePerformanceTests.measures), arguments: ["ProductStudio", "MechanicalKeyboard", "MountainDrive"])
+    func stillPreviewCost(_ name: String) throws {
+        let host = PrototypeHost(package: try load(name), sendsRequests: false)
+        let size = host.screenSize
+        host.layout(in: CGRect(origin: .zero, size: size), fills: false, backingScale: 2)
+        #expect(host.runtime.settle(within: 2))
+        var frames: [Double] = []
+        for run in 0...10 {
+            host.renderCurrent() // Resolve assets and discard any previous accumulation.
+            for sample in 1...5 {
+                let start = CACurrentMediaTime()
+                host.renderCurrent(waits: false)
+                host.renderer.finishGPUWork()
+                if run > 0 { frames.append((CACurrentMediaTime() - start) * 1000) }
+                #expect(host.needsAnotherFrame == (sample < 5))
+            }
+        }
+        frames.sort()
+        print(String(format: "SCENE_PERF %@ still p50 %.2f ms p95 %.2f ms", name, frames[25], frames[47]))
+        if let folder = ProcessInfo.processInfo.environment["SCENE_TEST_PICTURES"] {
+            let data = try #require(GPUFrameTests.picture(host.renderer, size: size, scale: 2))
+            try data.write(to: URL(filePath: folder).appending(path: name + "-refined.png"))
+        }
+    }
+
     /// Use the live preview quality, but finish each frame so a GPU backlog cannot
     /// hide its cost. Warm up asset loading and pipeline compilation before timing.
     @Test(.enabled(if: ScenePerformanceTests.measures), arguments: [

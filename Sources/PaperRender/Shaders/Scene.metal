@@ -214,7 +214,13 @@ fragment float4 scene_backdrop(BackdropVertex in [[stage_in]], constant SceneUni
                                 depth2d<float> shadows [[texture(8)]], SCENE_ENVIRONMENT) {
     float4 far = scene.inverseViewProjection * float4(in.clip, 1.0, 1.0);
     float3 way = scene_unit(far.xyz / max(abs(far.w), 1e-6) * sign(far.w) - scene.camera.xyz, float3(0.0, 0.0, -1.0));
-    return float4((scene_surroundings(scene, SCENE_ENV, way, 0.0) + light_haze(scene, lights, way, 2000) + sun_beams(scene, shadows, way, 2000, in.position.xy)) * scene.settings.x, 1.0);
+    float3 background = scene_surroundings(scene, SCENE_ENV, way, 0.0);
+    if (scene.zenith.w == 1.0 && scene.environment.x < 0.5) {
+        // A seamless sweep behind the subject keeps the panels out of shot.
+        float2 delta = in.clip - float2(-0.42, 0.35);
+        background = (float3(0.009, 0.014, 0.029) + float3(0.07, 0.102, 0.16) * exp(-1.45 * dot(delta, delta))) * scene.environment.z;
+    }
+    return float4((background + light_haze(scene, lights, way, 2000) + sun_beams(scene, shadows, way, 2000, in.position.xy)) * scene.settings.x, 1.0);
 }
 
 // Blurs an HDRI as a surface of a roughness gathers it (GGX, the normal and the eye along
@@ -684,9 +690,7 @@ fragment float4 SCENE_FRAGMENT(SceneVertex in [[stage_in]], bool front [[front_f
                                texture2d<float> emissionMap [[texture(7)]]) {
     float3 normal = scene_unit(in.normal, float3(0.0, 1.0, 0.0));
     if (!front) { normal = -normal; }
-#if TANGO_TRACED
     float3 geometric = normal;
-#endif
     float2 uv = in.uv * object.uv.xy + object.uv.zw;
     if (object.maps.x > 0.5 && object.maps.z > 0.0) {
         // The normal map turns the normal within the surface's frame, found from how the
@@ -758,9 +762,20 @@ fragment float4 SCENE_FRAGMENT(SceneVertex in [[stage_in]], bool front [[front_f
         float3 across, along;
         // The light has a size, so a shadow is soft at its edge: several rays to
         // places on it.
+        bool progressive = scene.lightColor.w < 0.0;
         bool interactive = scene.lightColor.w > 0.5;
-        bool reflections = scene.lightColor.w > 1.5;
-        if (!reflections && lit > 0.0 && (interactive || scene.lightDirection.w == 0.0)) {
+        // Keep Automatic's glossy reflections during refinement. A mapped
+        // directional shadow already covers the light, so trace only without a map.
+        bool reflections = scene.lightColor.w > 1.5 || progressive;
+        // The five still samples each cover a different part of the light and
+        // hemisphere. Rotate the sequence per pixel to break up banding.
+        if (progressive && scene.shadow.x <= 0.0 && lit > 0.0) {
+            scene_frame(toLight, across, along);
+            float turn = scene.shadow.w * 2.3999632 + 2.0 * M_PI_F * scene_noise(in.position.xy, 0.0);
+            float radius = sqrt((scene.shadow.w + 0.5) / 5.0) * scene.lightDirection.w;
+            float3 toward = normalize(toLight + (across * cos(turn) + along * sin(turn)) * radius);
+            shade = scene_passing(structure, instances, from, toward, 1000.0, clear);
+        } else if (!reflections && lit > 0.0 && (interactive || scene.lightDirection.w == 0.0)) {
             shade = scene_passing(structure, instances, from, toLight, 1000.0, clear);
         } else if (!reflections && lit > 0.0) {
             scene_frame(toLight, across, along);
@@ -773,7 +788,7 @@ fragment float4 SCENE_FRAGMENT(SceneVertex in [[stage_in]], bool front [[front_f
             // they are within a little of one another, not only when all or none arrive.
             // A soft thing needs no sharper shadow than they give.
             float arriving = 0.0, least = 1.0, most = 0.0;
-            float start = 2.0 * M_PI_F * scene_noise(in.position.xy, 0.0);
+            float start = 2.0 * M_PI_F * scene_noise(in.position.xy, scene.shadow.w * 3.71);
             for (int pass = 0; pass < 2; pass++) {
                 for (int index = 0; index < 24; index++) {
                     bool early = index % 4 == 3;
@@ -800,21 +815,26 @@ fragment float4 SCENE_FRAGMENT(SceneVertex in [[stage_in]], bool front [[front_f
         // hardly so for a soft thing, which is not asked.
         scene_frame(normal, across, along);
         float closed = 0.0;
-        if (!interactive && softness <= 0.5) {
-        float begin = 2.0 * M_PI_F * scene_noise(in.position.xy, 11.0);
-        // Likewise: where five rays spread over the sky above a point find nothing
-        // near, the other eleven are not sent.
-        for (int pass = 0; pass < 2; pass++) {
-            for (int index = 0; index < 16; index++) {
-                bool early = index % 3 == 1;
-                if (early != (pass == 0)) { continue; }
-                float ring = (float(index) + 0.5) / 16.0;
-                float turn = begin + float(index) * 2.3999632;
-                float3 toward = (across * cos(turn) + along * sin(turn)) * sqrt(ring) + normal * sqrt(1.0 - ring);
-                closed += scene_blocked(structure, from, toward, 0.6) ? 1.0 : 0.0;
+        if (progressive && softness <= 0.5) {
+            float turn = scene.shadow.w * 2.3999632 + 2.0 * M_PI_F * scene_noise(in.position.xy, 11.0);
+            float ring = (scene.shadow.w + 0.5) / 5.0;
+            float3 toward = (across * cos(turn) + along * sin(turn)) * sqrt(ring) + normal * sqrt(1.0 - ring);
+            closed = scene_blocked(structure, from, toward, 0.6) ? 16.0 : 0.0;
+        } else if (!interactive && softness <= 0.5) {
+            float begin = 2.0 * M_PI_F * scene_noise(in.position.xy, 11.0 + scene.shadow.w * 3.71);
+            // Likewise: where five rays spread over the sky above a point find nothing
+            // near, the other eleven are not sent.
+            for (int pass = 0; pass < 2; pass++) {
+                for (int index = 0; index < 16; index++) {
+                    bool early = index % 3 == 1;
+                    if (early != (pass == 0)) { continue; }
+                    float ring = (float(index) + 0.5) / 16.0;
+                    float turn = begin + float(index) * 2.3999632;
+                    float3 toward = (across * cos(turn) + along * sin(turn)) * sqrt(ring) + normal * sqrt(1.0 - ring);
+                    closed += scene_blocked(structure, from, toward, 0.6) ? 1.0 : 0.0;
+                }
+                if (pass == 0 && closed == 0.0) { break; }
             }
-            if (pass == 0 && closed == 0.0) { break; }
-        }
         }
         open = 1.0 - 0.85 * closed / 16.0;
         // A shiny surface mirrors the other things in the scene, lit as they are.
@@ -832,7 +852,7 @@ fragment float4 SCENE_FRAGMENT(SceneVertex in [[stage_in]], bool front [[front_f
     }
 #endif
     if (scene.shadow.x > 0.0) {
-        float sun = sunlight_at(scene, shadows, in.world);
+        float sun = sunlight_at(scene, shadows, in.world, geometric);
         shade = min(shade, sun);
     }
     // The one light, by Cook and Torrance with the GGX distribution: what a matte

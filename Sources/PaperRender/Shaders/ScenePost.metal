@@ -114,11 +114,17 @@ static float post_depth(float d, float4 settings) {
     return settings.w < 0.0 ? (settings.z - d) / settings.y : settings.z / (d + settings.y);
 }
 
+// The blend constant weights this sample by 1 / (previous samples + 1).
+fragment float4 post_average(PostVertex in [[stage_in]], texture2d<float> light [[texture(0)]]) {
+    return light.read(uint2(in.position.xy));
+}
+
 fragment float4 post_tone(PostVertex in [[stage_in]], texture2d<float> light [[texture(0)]],
                           texture2d<float> near [[texture(1)]], texture2d<float> wide [[texture(2)]],
                           depth2d<float> depth [[texture(3)]], constant float4 &grade [[buffer(1)]],
-                          constant float4 &shade [[buffer(2)]], constant float &smoothing [[buffer(3)]],
+                          constant float4 &shade [[buffer(2)]], constant float2 &finish [[buffer(3)]],
                           sampler pick [[sampler(0)]], constant PostSettings &settings [[buffer(0)]]) {
+    float smoothing = finish.x, bounce = finish.y;
     float4 drawn = light.sample(pick, in.uv);
     if (smoothing > 0.0) {
         float2 pixel = 1.0 / float2(light.get_width(), light.get_height());
@@ -137,7 +143,7 @@ fragment float4 post_tone(PostVertex in [[stage_in]], texture2d<float> light [[t
     float3 glow = (near.sample(pick, in.uv).rgb * 0.6 + wide.sample(pick, in.uv).rgb * 0.4) * settings.bloom;
     // Paired opposite taps cancel a flat depth slope. Only nearby foreground
     // samples darken a contact, never the sky or an unrelated distant wall.
-    if (shade.x > 0.0 && !is_null_texture(depth)) {
+    if ((shade.x > 0.0 || bounce > 0.0) && !is_null_texture(depth)) {
         constexpr sampler nearest(filter::nearest, address::clamp_to_edge);
         float d = depth.sample(nearest, in.uv);
         if (d < 1.0) {
@@ -145,14 +151,23 @@ fragment float4 post_tone(PostVertex in [[stage_in]], texture2d<float> light [[t
             float radius = clamp(0.05 * abs(shade.w) * light.get_height() / (shade.w < 0.0 ? 1.0 : z), 2.0, 36.0);
             float2 pixel = 1.0 / float2(light.get_width(), light.get_height());
             float closed = 0.0;
+            float3 indirect = 0.0;
             for (int i = 0; i < 8; i++) {
                 float angle = float(i) * 2.3999632;
                 float2 offset = float2(cos(angle), sin(angle)) * pixel * radius * (float(i)+1.0) / 8.0;
                 float a = post_depth(depth.sample(nearest, in.uv + offset), shade);
                 float b = post_depth(depth.sample(nearest, in.uv - offset), shade);
                 float delta = z - (a + b) * 0.5;
-                closed += smoothstep(0.001, 0.025, delta) * (1.0 - smoothstep(0.06, 0.2, max(abs(a-z), abs(b-z))));
+                float contact = smoothstep(0.001, 0.025, delta) * (1.0 - smoothstep(0.06, 0.2, max(abs(a-z), abs(b-z))));
+                closed += contact;
+                if (bounce > 0.0 && contact > 0.0) {
+                    // Gather the nearer side of a crease. Bound the contribution of
+                    // direct reflections and emissive panels before the tone curve.
+                    float2 uv = in.uv + (a < b ? offset : -offset);
+                    indirect += min(light.sample(pick, uv, level(0)).rgb, 2.0) * contact;
+                }
             }
+            own += bounce * indirect * min(own + 0.08, 1.0) / 8.0;
             own *= 1.0 - shade.x * closed / 8.0;
         }
     }
