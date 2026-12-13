@@ -284,9 +284,11 @@ Run `SCENE_PERF=1 swift test --filter SceneVignetteTests` on an idle Mac. An App
 
 The same command alternates exposure in Greenhouse and Velocity, taking the median of 15 `Runtime.update(document:)` calls. Greenhouse took 0.053 ms and Velocity took 0.051 ms on this machine. The edit measurement excludes undo, evaluation and drawing. Neither benchmark predicts a phone’s frame rate.
 
+`SCENE_PERF=1 swift test -c release --filter spatialPreviewCost` measures the seven new studies at 2× display scale with live preview quality. The test warms up for 10 frames, then reports the median runtime tick and the median and 95th percentile of 90 complete frames. It waits for GPU completion on each frame and excludes window compositing. Cloudline is sampled near the start, 10 seconds and 19 seconds into its forecast. At 60 Hz a frame has 16.67 ms, including work outside this benchmark.
+
 ### Model files
 
-- Live Viewer and player hosts can show the scene while a serial background queue loads meshes and prepares Metal buffers. Completion wakes idle hosts. A renderer retains the models in its active frame and the device cache keeps the last 12 files. Explicit diagnostics, snapshots and recordings can load synchronously.
+- Live Viewer and player hosts can show the scene while a serial background queue loads meshes and prepares Metal buffers. Completion wakes idle hosts. Each renderer resolves a model filename once per frame across all views and retries missing files on the next render. A renderer retains the models in its active frame and the device cache keeps the last 12 files. Explicit diagnostics, snapshots and recordings can load synchronously.
 - Model I/O supplies base color, normal and emission pictures. A material map assigned on the object takes precedence. For a USD file with rigid animation, mesh transforms are sampled across the asset timeline, up to 30 samples per second, 1,800 intervals per mesh and 60,000 poses per file. The rest bounds set the scale. Translation and scale interpolate linearly, rotation by quaternion. Scrub with Animation Progress, or crossfade to Second Pose with Pose Blend. All three inputs use 0…1. The Model Animation patch drives them. Particle copies share the same pose.
 
 - **`SceneModels`** (one for the device on `SceneRendering.shared`, so a file is read once however many renderers show it) reads USDZ, USD and OBJ through Model I/O, from the document's assets by way of `LayerRenderer.modelURL`. Hosts give `SceneAssetClient`, which reads the document's assets and Poly Haven's files, never a web address.

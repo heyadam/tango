@@ -263,8 +263,17 @@ public final class LayerRenderer {
         // same queue. Give the compositor the surfaces submitted this frame.
         let waits = waitsForGPU || !blurred.isEmpty || (!usesMetalBackdrop && !behind.isEmpty)
         var latest: [ObjectIdentifier: Any] = [:]
+        // A host lookup may check the filesystem. Share it across instances and
+        // views for this frame only, including a missing file that might arrive later.
+        var modelFiles: [String: URL?] = [:]
+        func resolveModel(_ name: String) -> URL? {
+            if let known = modelFiles[name] { return known }
+            let url = modelURL?(name)
+            modelFiles.updateValue(url, forKey: name)
+            return url
+        }
         for item in staged {
-            draw(item.scene, on: item.surface, size: item.size, timing: timing, synchronous: waits)
+            draw(item.scene, on: item.surface, size: item.size, timing: timing, synchronous: waits, resolveModel: resolveModel)
             if !waits, !behind.isEmpty { latest[ObjectIdentifier(item.surface.display)] = item.surface.latest }
         }
         for item in plain {
@@ -348,7 +357,8 @@ public final class LayerRenderer {
     /// What reads model files: one for the device, so a file is read once.
     private var models: SceneModels? { SceneRendering.shared?.models }
 
-    private func draw(_ scene: SceneUse, on surface: SceneSurface, size: CGSize, timing: GPUTimingSample?, synchronous: Bool) {
+    private func draw(_ scene: SceneUse, on surface: SceneSurface, size: CGSize, timing: GPUTimingSample?,
+                      synchronous: Bool, resolveModel: (String) -> URL?) {
         var scene = scene.applyingMaterials()
         let automatic = movingPreview && scene.value("rayQuality").textValue == "Automatic"
         if automatic { scene.values["rayQuality"] = .text("Reflections") }
@@ -366,7 +376,7 @@ public final class LayerRenderer {
         var stamp = Hasher()
         for object in scene.objects where object.shape == .model || (object.shape == .particles && object.modelName != nil) {
             guard let name = object.modelName else { continue }
-            guard let url = modelURL?(name) else {
+            guard let url = resolveModel(name) else {
                 if object.shape == .model { sceneModels[name] = .empty }
                 continue
             }

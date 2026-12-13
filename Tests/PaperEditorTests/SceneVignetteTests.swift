@@ -312,6 +312,49 @@ import Testing
 }
 
 extension SceneVignetteTests {
+    /// Use the live preview quality, but finish each frame so a GPU backlog cannot
+    /// hide its cost. Warm up asset loading and pipeline compilation before timing.
+    @Test(.enabled(if: ScenePerformanceTests.measures), arguments: [
+        "Cloudline", "ProductStudio", "InteractiveGlobe", "MechanicalKeyboard",
+        "MarblePlayground", "MountainDrive", "ExplodedView",
+    ])
+    func spatialPreviewCost(_ name: String) throws {
+        let host = PrototypeHost(package: try load(name), sendsRequests: false)
+        host.layout(in: CGRect(origin: .zero, size: host.screenSize), fills: false, backingScale: 2)
+        let center = Point2(x: host.screenSize.width / 2, y: host.screenSize.height / 2)
+        let rotates = name == "ProductStudio" || name == "InteractiveGlobe"
+        if name != "Cloudline" {
+            host.send(.touchDown(center))
+            host.step(dt: 1 / 60, waits: false)
+            if !rotates { host.send(.touchUp(center)) }
+        }
+        for second in name == "Cloudline" ? [0, 10, 19] : [0] {
+            if second > 0 { host.runtime.advance(seconds: Double(second) - host.runtime.time, step: 0.1) }
+            var frames: [Double] = [], ticks: [Double] = []
+            for i in 0..<100 {
+                let start = CACurrentMediaTime()
+                if rotates {
+                    host.send(.touchMoved(.init(x: center.x + Double(i) * 2, y: center.y)))
+                } else if (name == "ExplodedView" || name == "MechanicalKeyboard") && i.isMultiple(of: 30) && i > 0 {
+                    host.send(.touchDown(center))
+                } else if i % 30 == 5 && (name == "ExplodedView" || name == "MechanicalKeyboard") {
+                    host.send(.touchUp(center))
+                }
+                host.tick(of: 1 / 60)
+                let tick = CACurrentMediaTime()
+                host.renderCurrent(waits: false)
+                host.renderer.finishGPUWork()
+                if i >= 10 {
+                    frames.append((CACurrentMediaTime() - start) * 1000)
+                    ticks.append((tick - start) * 1000)
+                }
+            }
+            frames.sort()
+            print(String(format: "SCENE_PERF %@ +%ds tick %.2f ms, frame p50 %.2f ms p95 %.2f ms",
+                         name, second, ticks.sorted()[45], frames[45], frames[85]))
+        }
+    }
+
     @Test(arguments: ["ProductStudio", "InteractiveGlobe", "MechanicalKeyboard", "MarblePlayground", "MountainDrive", "ExplodedView"])
     func spatialStudiesAreEditableAndRespondToInput(_ name: String) throws {
         let package = try load(name)
