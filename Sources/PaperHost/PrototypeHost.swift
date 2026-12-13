@@ -417,6 +417,29 @@ public final class PrototypeHost {
         step(frames: 1, of: dt, waits: waits)
     }
 
+    /// Text for the Viewer and player. Keep the readout outside the prototype
+    /// so that neither glass nor a recording sees it.
+    public func showGPUTiming(_ update: ((String) -> Void)?) {
+        guard let update else {
+            renderer.onGPUTiming = nil
+            return
+        }
+        renderer.onGPUTiming = { timing in
+            func duration(_ ms: Double?) -> String {
+                ms.map { String(format: "%.2f ms", $0) } ?? "n/a"
+            }
+            let heaviest = timing.passes.sorted { ($0.milliseconds ?? 0) > ($1.milliseconds ?? 0) }
+            var lines = ["GPU  " + (heaviest.isEmpty ? "No passes" : duration(timing.total))]
+            for pass in heaviest.prefix(3) {
+                let name = pass.name.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+                lines.append(String(name.prefix(15)) + "  " + duration(pass.milliseconds))
+            }
+            update(lines.joined(separator: "\n"))
+        }
+        runtime.setNeedsFrame()
+        onWake?()
+    }
+
     /// Advances `frames` frames of `dt` seconds each without rendering, for headless
     /// snapshot runs that only draw at `.look` beats.
     public func tick(frames: Int = 1, of dt: Double) {

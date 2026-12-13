@@ -14,11 +14,12 @@ final class PrototypeRecorder {
     private let scale: CGFloat
     /// The last picture's time in 600ths of a second, the movie's own unit.
     private var lastTick: Int64 = -1
+    var lastTime: Double { Double(lastTick) / 600 }
 
-    /// `size` is the Viewer's size in points; the movie has twice as many pixels each way.
-    init(size: CGSize, url: URL) throws {
+    /// `size` is the Viewer's size in points; the manual recorder defaults to Retina resolution.
+    init(size: CGSize, url: URL, scale: CGFloat = 2) throws {
         self.url = url
-        scale = 2
+        self.scale = scale
         // H.264 wants even dimensions.
         pixelWidth = max(Double(size.width * scale).whole / 2 * 2, 2)
         pixelHeight = max(Double(size.height * scale).whole / 2 * 2, 2)
@@ -41,14 +42,15 @@ final class PrototypeRecorder {
     }
 
     /// Adds what `layer` shows now as the picture at `seconds` into the movie.
-    func append(_ layer: CALayer, at seconds: Double) {
+    @discardableResult
+    func append(_ layer: CALayer, at seconds: Double, inspect: ((CGContext) -> Void)? = nil) -> Bool {
         // Presentation times must strictly increase, counted in the movie's unit: two times
         // a hair apart in seconds can land on the same 600th, which fails the whole movie.
         let tick = max(Int64((seconds * 600).rounded()), lastTick + 1)
-        guard input.isReadyForMoreMediaData, let pool = adaptor.pixelBufferPool else { return }
+        guard input.isReadyForMoreMediaData, let pool = adaptor.pixelBufferPool else { return false }
         var created: CVPixelBuffer?
         CVPixelBufferPoolCreatePixelBuffer(nil, pool, &created)
-        guard let buffer = created else { return }
+        guard let buffer = created else { return false }
         CVPixelBufferLockBaseAddress(buffer, [])
         defer { CVPixelBufferUnlockBaseAddress(buffer, []) }
         guard let context = CGContext(
@@ -56,14 +58,32 @@ final class PrototypeRecorder {
             bitsPerComponent: 8, bytesPerRow: CVPixelBufferGetBytesPerRow(buffer),
             space: CGColorSpace(name: CGColorSpace.sRGB)!,
             bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue
-        ) else { return }
+        ) else { return false }
         context.setFillColor(CGColor(gray: 0, alpha: 1))
         context.fill(CGRect(x: 0, y: 0, width: pixelWidth, height: pixelHeight))
         context.scaleBy(x: scale, y: scale)
         layer.render(in: context)
+        inspect?(context)
         if adaptor.append(buffer, withPresentationTime: CMTime(value: tick, timescale: 600)) {
             lastTick = tick
+            return true
         }
+        return false
+    }
+
+    /// A replay can produce frames faster than the encoder consumes them.
+    func waitForEncoder() async throws {
+        let deadline = ContinuousClock.now + .seconds(3)
+        while !input.isReadyForMoreMediaData {
+            guard writer.status == .writing, ContinuousClock.now < deadline else {
+                throw writer.error ?? CocoaError(.fileWriteUnknown)
+            }
+            try await Task.sleep(for: .milliseconds(2))
+        }
+    }
+
+    func cancel() {
+        if writer.status == .writing { writer.cancelWriting() }
     }
 
     /// Closes the movie. Returns whether it was written.

@@ -81,7 +81,7 @@ import Testing
     @Test func glassOverAShaderStillReadsTheShadersPictureWhenFramesDoNotWait() throws {
         try #require(ShaderCompiler.shared != nil)
         // A red shader view under a view that shows what is behind it: the glass reads the
-        // shader's result back on the CPU, so that result has to be finished first.
+        // surface submitted this frame, even before it is displayed.
         var under = Layer.new(.shader, name: "Under")
         under.shader = ShaderUse(source: "float4 shader(Frame frame, Inputs in) { return float4(1, 0, 0, 1); }")
         under.properties[.position] = .point(Point2(x: 20, y: 20))
@@ -95,6 +95,59 @@ import Testing
         screen.children = [under, glass]
         let document = PaperModel.Document(screen: screen)
         #expect(Self.render(document, waits: false) == Self.render(document, waits: true))
+    }
+
+    @Test func timingReportsSubmittedSceneAndShaderPassesWithoutWaiting() async throws {
+        try #require(LayerRenderer.drawsScenes)
+        var document = SceneViewTests.document([SceneViewTests.ball("ball", SceneViewTests.red)])
+        let glass = ShaderViewTests.document("float4 shader(Frame f, Inputs i) { return behind(f, f.position); }")
+        document.screen.children.append(glass.screen.children[0])
+        document.normalize()
+        let runtime = Runtime(document: document)
+        let renderer = LayerRenderer()
+        renderer.waitsForGPU = false
+        renderer.rootLayer.bounds = CGRect(x: 0, y: 0, width: 200, height: 200)
+        var sample: GPUTiming?
+        renderer.onGPUTiming = { sample = $0 }
+        runtime.tick(dt: 0)
+        renderer.render(runtime.resolved)
+        await eventually { sample != nil }
+        let report = try #require(sample)
+        #expect(report.passes.count == 2)
+        #expect(report.passes.contains { $0.name == "Effect" })
+        #expect(report.passes.allSatisfy { $0.milliseconds == nil || ($0.milliseconds ?? 0) > 0 })
+        renderer.onGPUTiming = nil
+        renderer.finishGPUWork()
+    }
+
+    @Test func overlappingCommandBuffersCountOnlyOnce() throws {
+        let timing = GPUTiming(passes: [
+            .init(name: "Second", start: 1.002, end: 1.004),
+            .init(name: "First", start: 1, end: 1.003),
+            .init(name: "Last", start: 1.008, end: 1.011),
+        ])
+        #expect(abs((try #require(timing.total)) - 7) < 0.0001)
+    }
+
+    @Test func twoGlassPassesReadTheCurrentFrameAsynchronously() throws {
+        try #require(ShaderCompiler.shared != nil)
+        var document = ShaderViewTests.document("""
+        float4 shader(Frame f, Inputs i) { return float4(fract(f.time * 7.), 0., 0., 1.); }
+        """)
+        for name in ["Lower", "Upper"] {
+            var glass = Layer.new(.shader, name: name)
+            glass.properties[.size] = .size(Size2(width: 180, height: 180))
+            glass.shader = ShaderUse(source: """
+            float4 shader(Frame f, Inputs i) { return float4(behind(f, f.position).brg, 1.); }
+            """)
+            document.screen.children.append(glass)
+        }
+        document.normalize()
+        let sync = try #require(Self.render(document, waits: true, frames: 5))
+        let asyncImage = try #require(Self.render(document, waits: false, frames: 5))
+        #expect(asyncImage == sync)
+        let pixel = ShaderViewTests.color(NSBitmapImageRep(data: asyncImage), 60, 100)
+        #expect(pixel.count == 3 && pixel[2] > 110 && pixel[2] < 180)
     }
 
     // MARK: What a shader reads behind it with nothing there

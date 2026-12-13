@@ -906,6 +906,8 @@ struct PlayingScreen: View {
     @State private var toastTask: Task<Void, Never>?
     /// Whether the hint that says how to leave is showing.
     @State private var showsHint = false
+    @State private var showsGPUTiming = false
+    @State private var gpuTiming = ""
     /// How many times the person has brought up the menu: after a few, they know the way out.
     @AppStorage("menuGestureUses") private var menuGestureUses = 0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -943,6 +945,22 @@ struct PlayingScreen: View {
         }
             .id(ObjectIdentifier(host))
             .ignoresSafeArea()
+            .overlay(alignment: .top) {
+                if showsGPUTiming {
+                    Text(gpuTiming)
+                        .font(.system(size: 11, weight: .medium, design: .monospaced))
+                        .foregroundStyle(.white)
+                        .padding(8)
+                        .background(.black.opacity(0.8), in: RoundedRectangle(cornerRadius: 8))
+                        .allowsHitTesting(false)
+                        .onAppear {
+                            let label = $gpuTiming
+                            host.showGPUTiming { label.wrappedValue = $0 }
+                        }
+                        .onDisappear { host.showGPUTiming(nil) }
+                        .id(ObjectIdentifier(host))
+                }
+            }
             // In the middle, over a dim: a prototype's own bars are at the top and the
             // bottom, and the hint is the player speaking, not the design.
             .overlay {
@@ -1047,6 +1065,7 @@ struct PlayingScreen: View {
                 if canDesign {
                     Button("Design…") { openDesignSheet() }
                 }
+                Button(showsGPUTiming ? "Hide GPU Timing" : "Show GPU Timing") { showsGPUTiming.toggle() }
                 Button("Restart") { host.restart() }
                 Button("Close") { close() }
                 Button("Keep Playing", role: .cancel) {}

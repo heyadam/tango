@@ -54,6 +54,40 @@ fragment float4 post_blur(PostVertex in [[stage_in]], texture2d<float> light [[t
     return float4(sum, 0.0);
 }
 
+// Circle of confusion in pixels for a lens of the given aperture diameter. Positive
+// in front of the focus plane. Cap the disk to bound both the cost and undersampling.
+static float post_coc(float depth, float4 lens) {
+    float inverseZ = (depth + lens.z) / lens.w;
+    return clamp((inverseZ - lens.x) * lens.y, -14.0, 14.0);
+}
+
+fragment float4 post_focus(PostVertex in [[stage_in]], texture2d<float> light [[texture(0)]],
+                           depth2d<float> depth [[texture(1)]], constant float4 &lens [[buffer(0)]]) {
+    constexpr sampler pick(filter::linear, address::clamp_to_edge);
+    uint2 pixel = uint2(in.position.xy);
+    float center = post_coc(depth.read(pixel), lens);
+    float4 sum = light.read(pixel);
+    float radius = abs(center);
+    if (radius < 0.5) { return sum; }
+
+    // Sample a disk on a golden-angle spiral. Keep sharp foreground details out of
+    // blurred backgrounds. A defocused foreground can gather what lies behind it.
+    float2 texel = 1.0 / float2(light.get_width(), light.get_height());
+    float weight = 1.0;
+    float2 axis = float2(1.0, 0.0);
+    const float2 turn = float2(-0.73736888, 0.67549029);
+    for (int i = 0; i < 40; i++) {
+        float r = radius * sqrt((float(i) + 0.5) / 40.0);
+        float2 uv = in.uv + axis * texel * r;
+        float other = post_coc(depth.sample(pick, uv), lens);
+        float w = other > center ? saturate(abs(other) - r + 0.5) : 1.0;
+        sum += light.sample(pick, uv) * w;
+        weight += w;
+        axis = axis * turn.x + float2(-axis.y, axis.x) * turn.y;
+    }
+    return sum / weight;
+}
+
 static float3 post_curve(float3 color) {
     // ACES, fitted (Narkowicz), then the sRGB curve.
     color = saturate((color * (2.51 * color + 0.03)) / (color * (2.43 * color + 0.59) + 0.14));

@@ -34,6 +34,34 @@ import Testing
         a.count == b.count && zip(a, b).allSatisfy { abs($0 - $1) <= 6 }
     }
 
+
+    @Test func localTexturesUseIndependentSlotsAndFilteredMipLevels() throws {
+        let source = """
+        struct Inputs { texture map; float gain = 1; texture missing; texture light; };
+        float4 shader(Frame f, Inputs in) {
+            float4 c = f.uv.x < 0.5 ? sampleTexture(f, in.map, f.uv) : sampleTexture(f, in.map, f.uv, 2.);
+            return float4(c.r * in.gain, sampleTexture(f, in.light, f.uv).g, sampleTexture(f, in.missing, f.uv).a, 1.);
+        }
+        """
+        try #require(ShaderCompiler.error(in: source) == nil)
+        let document = Self.document(source)
+        let store = DocumentStore(package: DocumentPackage(document: document))
+        let id = document.screen.children[0].id
+        let data = SceneTextureTests.png(4, 4) { _, y in y < 2 ? [255, 0, 0] : [0, 0, 0] }
+        let light = SceneTextureTests.png(4, 4) { _, _ in [0, 255, 0] }
+        store.setShaderInput("map", of: id, to: .text(store.addAsset(data, named: "data.png")))
+        store.setShaderInput("light", of: id, to: .text(store.addAsset(light, named: "light.png")))
+        store.setShaderInput("missing", of: id, to: .text("not-here.png"))
+        let saved = try PaperModel.Document.decode(from: store.document.encoded())
+        let picture = ViewerSnapshot.bitmap(of: saved, assets: store.assets)
+        #expect(Self.near(Self.color(picture, 40, 40), [255, 255, 0]))
+        #expect(Self.near(Self.color(picture, 40, 100), [0, 255, 0]))
+        #expect(Self.near(Self.color(picture, 100, 40), [128, 255, 0]))
+        #expect(DocumentFragment.assetNames(in: saved.screen.children, among: Set(store.assets.keys)) == Set(store.assets.keys))
+        let pasted = DocumentFragment.renaming(saved.screen.children[0], ["data.png": "other.png"])
+        #expect(pasted.shader?.inputs["map"] == .text("other.png"))
+    }
+
     @Test func aShaderDecidesEveryPixelOfItsView() throws {
         try #require(ShaderCompiler.shared != nil)
         let picture = ViewerSnapshot.bitmap(of: Self.document("float4 shader(Frame frame, Inputs in) { return float4(1, 0, 0, 1); }"))
