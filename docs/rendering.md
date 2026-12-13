@@ -100,8 +100,8 @@ The spec's table of later work ("3D: a scene layer, USDZ model support, and imag
   - a `scale`, with `scaleX`/`scaleY`/`scaleZ` that follow it until stored (`SceneObject.follows`; `SceneMath.size(of:)`). Normals go through the inverse transpose, so a squashed shape is lit as its shape is;
   - `color`, `metalness`, `roughness` and `visible`;
   - the material inputs described below (emission, opacity and transmission, softness, texture).
-- **The scene's own inputs**: `cameraYaw`, `cameraPitch`, `cameraDistance`, `fieldOfView`, `lightYaw`, `lightPitch`, `lightIntensity`, `lightColor`, `environment` (Studio, Daylight, Sunset, Night, or an HDRI), `environmentRotation`, `environmentIntensity`, `backdrop`, `exposure`, `rayTracing`, `bloom`.
-- y is up; the camera circles the origin; the field of view is across the view's shorter side (`SceneMath`, pure and tested: `screenPoint` says where a point of the scene lands).
+- **The scene's own inputs**: `cameraYaw`, `cameraPitch`, `cameraDistance`, `cameraTargetX/Y/Z`, `focusDistance`, `aperture`, `fieldOfView`, `lightYaw`, `lightPitch`, `lightSoftness`, `lightIntensity`, `lightColor`, `environment` (Studio, Daylight, Sunset, Night, or an HDRI), `environmentRotation`, `environmentIntensity`, `backdrop`, `fogColor`, `fogStart`, `fogDensity`, `exposure`, `rayTracing`, `rayQuality`, `bloom`.
+- y is up; the camera circles its target (the origin by default); the field of view is across the view's shorter side (`SceneMath`, pure and tested: `screenPoint` says where a point of the scene lands).
 - **Inputs are ports on the view's patch**, ids `scene.<input>` and `scene.<object id>.<input>` (`SceneUse.portID`, `SceneUse.key(port:)`).
   - An object's id is short, never changes and names its ports, so a rename keeps cables; the port's name is "<Object> Rotation Y".
   - `normalize` mirrors the objects (`SceneEntry`: id and name) onto `PatchNode.scene`, which is how `PatchRegistry.ports(for:)` (`scenePorts`) knows them without the layer; `settlePublished` drops a cable whose object is gone.
@@ -116,12 +116,20 @@ The spec's table of later work ("3D: a scene layer, USDZ model support, and imag
 - Every object has one physically based material (Cook-Torrance with GGX for the one light; Karis's fit for the surroundings), tone-mapped (ACES) and written as sRGB, clear where nothing is.
 - **A scene is drawn as light, then toned.** The scene pass renders into a 16-bit float picture (`SceneRendering.lightFormat`, four samples, resolved), light times coverage, so what is brighter than white stays brighter. `post_tone` (`Shaders/ScenePost.metal`) then applies the exposure's ACES curve and the sRGB curve into the IOSurface. Clear pixels stay clear.
 
+### Framing, focus and atmosphere
+
+- Move the orbit center with `cameraTargetX`, `cameraTargetY` and `cameraTargetZ`. The camera and target move together. `SceneMath.screenPoint` uses the same projection as the renderer.
+- `aperture` is a lens diameter in scene units. Zero skips the depth-of-field pass. Try 0.08 with the camera at 3. A positive `focusDistance` puts the focus plane that far along the viewing direction. Zero follows the target. Cable both to Transitions to pull focus while moving.
+- `post_focus` gathers a disk of linear HDR samples before bloom, using the resolved solid depth and the projection coefficients. The disk radius is capped at 14 pixels. This is a screen-space approximation. Glass and vapor share the depth of what is behind them. Thin details can show halos and hidden surfaces cannot be recovered at blurred edges.
+- `fogDensity` sets exponential extinction per scene unit past `fogStart` (try 0.1 starting at 3). Light tends toward `fogColor` before exposure. Fog respects coverage, leaves the backdrop and clear areas alone and includes extra distance traveled by reflections and refractions. Clouds use their entry distance.
+- `lightSoftness` controls the angular spread of shadow rays. Zero gives hard shadows. The default is 0.045. Without rays this has no effect.
+
 ### The scene's Metal shaders
 
 - **They are `.metal` files, compiled when Tango is built** (`Sources/PaperRender/Shaders/`):
   - `Scene.metal`: the scene pass (vertices, emitters, shading, clouds and `cloud_noise`).
   - `SceneTraced.metal`: `#define TANGO_TRACED 1` and `#include "Scene.metal"`, which adds only `scene_fragment_traced`. The other entry points are behind `#if !TANGO_TRACED`, so each is in the library once.
-  - `ScenePost.metal`: bloom and toning.
+  - `ScenePost.metal`: depth of field, bloom and toning.
 - `swift build`/`swift test` and Xcode (both apps, through the package) compile a target's `.metal` files into its `default.metallib` in `Bundle.module` (`TangoKit_PaperRender.bundle`), which `SceneRendering.library` loads. Nothing is compiled from source at run time.
 - So a mistake in a shader **fails the build**, with the compiler's message and line, instead of an `assertionFailure` the first time a scene is drawn. And the first scene no longer waits for the source to compile: that took about half a second on an M4 Max when Metal's own cache was cold, 10 ms warm; now setting up takes about 2 ms in all (`ScenePerformanceTests.settingUpScenesIsQuick`, `SCENE_PERF=1`).
 - It needs Xcode's Metal Toolchain (`xcodebuild -downloadComponent MetalToolchain`; CI fetches it when `xcrun metal` is missing).
@@ -147,15 +155,16 @@ The spec's table of later work ("3D: a scene layer, USDZ model support, and imag
 
 - **An object's `texture` input** (`SceneTextures.swift`) names a Poly Haven texture (color, a normal map in OpenGL's convention and an ARM map: occlusion, roughness, metalness in red, green and blue) or a picture asset (color only). It is found through `LayerRenderer.textureFiles` and read once for every renderer (`SceneRendering.textures`, MTKTextureLoader, sRGB only for color, with mips).
 - A Poly Haven model gets its own normal and ARM maps the same way (`LayerRenderer.modelMaps`, `Name.modelMaps`); its color is in its USDZ, so no color map is downloaded or kept for it.
-- `textureScale` repeats them all.
+- Individual local maps can be used alone or layered over a material. `normalMap` (OpenGL, green up) and `armMap` are linear data. `normalStrength` scales the normal's lateral components from 0 (flat) to 10. `emissionMap` is sRGB at texture 7 and multiplies the emission color and strength. Missing maps leave the underlying material in place. Map names are text ports, resolved like shader textures. URLs participate in the redraw stamp.
+- `textureScale` repeats all maps. `textureScaleY` follows it until set separately. `textureOffsetX` and `textureOffsetY` add tile coordinates after scaling. Sampling uses mipmaps and up to 8× anisotropy. Rounded boxes distribute UVs by face position across their bevels.
 - `ScenePart` carries `normalMap` and `armMap`, bound at textures 5 and 6, and `ObjectUniforms.maps` says which are there and which inputs the ARM map gives. **Each map gives way to `roughness` or `metalness` once that is stored or cabled, and a stored `color` tints a texture** (where on a model's own picture it replaces it).
 - The normal is turned through a cotangent frame made from screen derivatives of the place and the coordinates (Schüler), so no shape or model needs tangents and the vertex layout is unchanged. Occlusion dims what the surroundings give.
-- Traced rays see a thing's flat material, not its maps; clouds take none.
+- Secondary hits use the same color, ARM and emission maps, with geometric shading normals. Clouds take no maps.
 
 ### Light of its own and bloom
 
 - An object's `emission` (strength, 0 by default) adds `emissionColor` before toning. `emissionColor` follows `color` until it is stored (`SceneObject.follows`, as padding sides follow), and on a model follows the file's color.
-- **Glows light the others.** Up to `SceneRendering.mostGlows` (4) glowing objects, the brightest first, light the others as soft balls of light the size of the object (`scene_glows`: falls off with the square of the distance from the rim; no shadows), traced or not. A mirror ray sees what it hits glow.
+- **Glows light the others.** `lightSpill` scales that light independently of visible emission and bloom (1 by default, 0 disables it). A mapped emitter still casts a uniform light based on its emission color. Up to `SceneRendering.mostGlows` (4) glowing objects, the brightest first, light the others as soft balls of light the size of the object (`scene_glows`: falls off with the square of the distance from the rim; no shadows), traced or not. A mirror ray sees what it hits glow.
 - **Bloom.** The scene's `bloom` (0 by default, so older scenes are unchanged) spills light brighter than white round it: `post_bright` picks it out at a quarter of the size, `post_blur` blurs it both ways, again at an eighth, and `post_tone` adds both. Over clear pixels the glow is drawn as light, with as much coverage as it is bright.
 - Tests: `SceneViewTests` (emission, bloom only when asked and the same every time, a glow lighting a wall), `SceneTests`.
 
@@ -201,11 +210,12 @@ The spec's table of later work ("3D: a scene layer, USDZ model support, and imag
 
 ### Ray tracing
 
-- **`rayTracing`, on by default.** Where `device.supportsRaytracing`, a second pipeline (`scene_fragment_traced`: `Shaders/SceneTraced.metal`, which is `Scene.metal` with `TANGO_TRACED`) is given an instance acceleration structure over every part (`SceneSurface.trace`; each `SceneGeometry` builds its triangles' structure once, with the corner normals as primitive data).
-- In the fragment shader it traces up to 24 rays to the light for a soft shadow, up to 16 for the shade where things meet, and one mirror ray (for a roughness under 0.5) whose hit is shaded with its own material and a shadow ray.
+- **`rayTracing`, on by default.** Where `device.supportsRaytracing`, a second pipeline (`scene_fragment_traced`: `Shaders/SceneTraced.metal`, which is `Scene.metal` with `TANGO_TRACED`) is given an instance acceleration structure over every part (`SceneSurface.trace`; each `SceneGeometry` builds its triangles' structure once, with corner normals and UVs as primitive data).
+- In `rayQuality` Full (the default) the fragment shader traces up to 24 rays to the light for a soft shadow, up to 16 for the shade where things meet, and one mirror ray (for a roughness under 0.5) whose hit is shaded with its own material and a shadow ray.
+- Interactive keeps one hard shadow ray and the reflection and transmission rays. It skips the ambient occlusion rays. Material occlusion still comes from ARM. Both modes use the same resolution. The quality input can be cabled like any other text choice.
 - The rays' places come from a hash of the pixel, so **the same scene is the same picture every time** (`theSamePictureEveryTime`).
 - A GPU that traces no rays (the iOS Simulator's) draws the scene without them: `LayerRenderer.tracesRays`, and the Inspector's footer says so.
-- A picture's pixels in a mirror carry the object's color, not a model's texture.
+- Mirrors and refracted rays interpolate UVs from barycentric coordinates. Each `TracedInstance` includes texture handles, with resources declared resident for the pass. Secondary rays sample level zero and do not apply normal maps.
 
 ### What it costs
 
@@ -242,6 +252,14 @@ The spec's table of later work ("3D: a scene layer, USDZ model support, and imag
 - `AssistantPrompt.scenes` is the reference's section. `sceneExample` and `polyHavenExample` (an HDRI, a model and a texture cabled into a scene) are each run by a test as written.
 
 ### The examples
+
+Two standalone vignettes (spec 8 and 6.4) in `Examples/` exercise scene inputs without network access. Open either in Tango. Both use Interactive ray quality for playback. Switch to Full under Camera and Lighting for softer shadows. Tap anywhere to move to the second shot and tap again to return.
+
+- [Afterlight](../Examples/Afterlight.tango) uses an animated water normal map, packed ARM, atmospheric perspective, glowing strips and 1,400 drifting sparks. The same easing curve moves the camera and offsets the ripples.
+- [Meridian](../Examples/Meridian.tango) moves from a turned brass compass to a macro shot. The enamel dial and its luminous markings use separate maps. The faceted OBJ needle turns as the focus shifts. The fluted edge stresses repeated geometry.
+- `SCENE_PERF=1 swift test --filter SceneVignetteTests` measures both moving shots at 1440×960 with rays off, Interactive and Full. The ordinary tests exercise the tap, movement and return.
+
+The bundled gallery includes the following scenes.
 
 - **`product`** (Product in 3D, `ProductScene.tango`): a Poly Haven horse statue (`horse_statue_01`, a downloaded USDZ with its maps in `assets/`) on a stand under a studio HDRI. A Pan's translation, held by a spring, circles the camera and lets it home; looped swatches pick the statue's finish (color, metalness, roughness); and a Lighting design tool tunes the key light and the room live.
 - **`forecast`** (Weather in 3D, `WeatherScene.tango`), the gallery's 3D showpiece and the example for all the effects above: a weather app whose weather is three-dimensional, over a sky drawn by a shader view (gradient, sun glow and rays, drifting haze, the distant weather, the flash of lightning), under a glass five-day forecast whose tint follows the weather.

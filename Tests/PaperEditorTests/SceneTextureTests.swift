@@ -136,4 +136,67 @@ import Testing
             #expect(try SceneViewTests.color(ViewerSnapshot.bitmap(of: document), at: SIMD3(0, 0, 0.06), in: document) == expected, "\(name)")
         }
     }
+
+    @Test func localDataMapsAreLinearAndNormalStrengthCanFlattenThem() throws {
+        let assets = [
+            "bump.png": Self.png(4, 4) { _, _ in [128, 220, 200] },
+            "arm.png": Self.png(4, 4) { _, _ in [0, 255, 0] },
+        ]
+        func light(_ strength: Double, arm: String = "", sun: Double = 3) throws -> Int {
+            let doc = Self.card([
+                "normalMap": .text("bump.png"), "normalStrength": .number(strength), "armMap": .text(arm),
+            ], scene: ["lightPitch": .number(60), "lightIntensity": .number(sun), "environment": .text("Studio")])
+            return SceneViewTests.brightness(try SceneViewTests.color(ViewerSnapshot.bitmap(of: doc, assets: assets), at: .zero, in: doc))
+        }
+        #expect(try light(1) > light(0) + 15)
+        #expect(try light(0, sun: 0) > light(0, arm: "arm.png", sun: 0) + 60)
+    }
+
+    @Test func anEmissionMapMovesWithTheUVsAndFogRespectsItsStartDistance() throws {
+        func sample(_ offset: Double, start: Double) throws -> [Int] {
+            let doc = Self.card([
+                "emissionMap": .text("glow.png"), "emission": .number(1), "lightSpill": .number(0),
+                "textureOffsetX": .number(offset), "textureScaleY": .number(2),
+            ], scene: [
+                "environmentIntensity": .number(0), "lightIntensity": .number(0),
+                "fogDensity": .number(8), "fogColor": .color(SceneViewTests.blue), "fogStart": .number(start),
+            ])
+            let bitmap = ViewerSnapshot.bitmap(of: doc, assets: ["glow.png": Self.redOverBlue])
+            return try SceneViewTests.color(bitmap, at: SIMD3(-0.32, -0.13, 0.05), in: doc)
+        }
+        #expect(SceneViewTests.isMostly(1, try sample(0, start: 4)))
+        #expect(SceneViewTests.isMostly(0, try sample(0.5, start: 4)))
+        #expect(SceneViewTests.isMostly(2, try sample(0.5, start: 1)))
+    }
+
+    @Test func focusTracksTheTargetOrBlursADistantEdge() throws {
+        let split = Self.png(32, 32) { x, _ in x < 16 ? [0, 0, 0] : [255, 255, 255] }
+        func sample(_ aperture: Double, _ focus: Double) throws -> Int {
+            let doc = Self.card(["texture": .text("edge.png")], scene: [
+                "aperture": .number(aperture), "focusDistance": .number(focus),
+            ])
+            let bitmap = ViewerSnapshot.bitmap(of: doc, assets: ["edge.png": split])
+            return try SceneViewTests.color(bitmap, at: SIMD3(-0.055, 0, 0.05), in: doc)[0]
+        }
+        let sharp = try sample(0, 1)
+        #expect(try abs(sample(0.5, 0) - sharp) < 5)
+        #expect(try sample(0.5, 1) > sharp + 35)
+    }
+
+    @Test(.enabled("this GPU traces no rays") { await LayerRenderer.tracesRays }, arguments: ["Interactive", "Full"])
+    func aMirrorReadsTheTextureAndEmissionAtTheHit(_ quality: String) throws {
+        let mirror = SceneObject(id: "mirror", shape: .sphere, values: [
+            "x": .number(-0.35), "scale": .number(0.7), "metalness": .number(1), "roughness": .number(0.05), "color": .color(.white),
+        ])
+        for key in ["texture", "emissionMap"] {
+            let ball = SceneObject(id: "ball", shape: .sphere, values: [
+                "x": .number(0.45), "scale": .number(0.6), key: .text("red.png"),
+                "emission": .number(key == "texture" ? 0 : 8), "lightSpill": .number(0),
+            ])
+            let doc = SceneViewTests.document([mirror, ball], values: ["cameraDistance": .number(2.4), "rayQuality": .text(quality)])
+            let picture = ViewerSnapshot.bitmap(of: doc, assets: ["red.png": Self.png(4, 4) { _, _ in [255, 0, 0] }])
+            let seen = try SceneViewTests.color(picture, at: SIMD3(-0.07, 0, 0.21), in: doc)
+            #expect(SceneViewTests.isMostly(0, seen), "\(key): \(seen)")
+        }
+    }
 }

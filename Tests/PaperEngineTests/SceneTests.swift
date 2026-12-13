@@ -191,6 +191,24 @@ import simd
         #expect(SceneMath.screenPoint(SIMD3(0, 0, 10), in: scene, size: size) == nil)
     }
 
+    @Test func theCameraMovesWithItsTargetEvenAtAnAngle() throws {
+        let scene = SceneUse(values: [
+            "cameraYaw": .number(43), "cameraPitch": .number(-20), "cameraDistance": .number(5),
+            "cameraTargetX": .number(7), "cameraTargetY": .number(-3), "cameraTargetZ": .number(2),
+        ])
+        let target = SIMD3<Float>(7, -3, 2)
+        let center = try #require(SceneMath.screenPoint(target, in: scene, size: Size2(width: 500, height: 200)))
+        #expect(abs(center.x - 250) < 0.01 && abs(center.y - 100) < 0.01)
+        #expect(abs(simd_distance(SceneMath.cameraPosition(of: scene), target) - 5) < 0.001)
+    }
+
+    @Test func aRoundedBoxKeepsThePictureAcrossItsFlatFace() throws {
+        let mesh = try #require(SceneMesh.shape(.roundedBox))
+        let face = mesh.positions.indices.filter { mesh.positions[$0].z > 0.4999 }
+        let u = face.map { mesh.uvs[$0].x }
+        #expect(try #require(u.max()) - #require(u.min()) > 0.74)
+    }
+
     @Test func numbersNoMatrixCanHoldAreMadeSafe() {
         var scene = SceneUse(objects: [SceneObject(id: "a", shape: .box, values: [
             "x": .number(1e300), "scale": .number(-5), "rotationY": .number(.greatestFiniteMagnitude),

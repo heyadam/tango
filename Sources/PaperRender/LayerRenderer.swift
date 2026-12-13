@@ -103,7 +103,7 @@ public final class LayerRenderer {
     /// HDRI or a `.hdr` asset. Without one, or until its file is here, the scene stands in
     /// the Studio.
     public var environmentURL: ((String) -> URL?)?
-    /// Shader textures are local document assets only.
+    /// Shader textures and individual scene maps are local document assets only.
     public var shaderTextureURL: ((String) -> URL?)?
     /// Finds the maps a scene object's Texture names (a Poly Haven texture's three, or a
     /// picture asset as its color), and those of a Poly Haven model. Without one, or until
@@ -359,7 +359,7 @@ public final class LayerRenderer {
         }
         // Each object's maps: its own texture's, or a Poly Haven model's bumps and finish
         // (its color is in its file).
-        var materials: [String: PolyHaven.TextureSet<URL>] = [:]
+        var materials: [String: (maps: PolyHaven.TextureSet<URL>, emission: URL?)] = [:]
         for object in scene.objects where object.shape != .cloud {
             var files: PolyHaven.TextureSet<URL>?
             if let name = object.textureName {
@@ -367,10 +367,20 @@ public final class LayerRenderer {
             } else if object.shape == .model || object.shape == .particles, let name = object.modelName, PolyHaven.Name(name) != nil {
                 files = modelMaps?(name)
             }
-            guard let files, !files.all.isEmpty else { continue }
-            materials[object.id] = files
+            // Individual maps are local document assets, like shader texture inputs.
+            func local(_ key: String) -> URL? {
+                guard let name = object.values[key]?.textValue.trimmingCharacters(in: .whitespaces), !name.isEmpty else { return nil }
+                return shaderTextureURL?(name)
+            }
+            var maps = files ?? PolyHaven.TextureSet()
+            maps.normal = local("normalMap") ?? maps.normal
+            maps.arm = local("armMap") ?? maps.arm
+            let emission = local("emissionMap")
+            guard !maps.all.isEmpty || emission != nil else { continue }
+            materials[object.id] = (maps, emission)
             stamp.combine(object.id)
-            stamp.combine(files)
+            stamp.combine(maps)
+            stamp.combine(emission)
         }
         var environment: SceneEnvironment?
         if let name = scene.environmentFile, let url = environmentURL?(name) {
@@ -380,7 +390,7 @@ public final class LayerRenderer {
             stamp.combine(environment != nil)
         }
         surface.draw(scene, size: size, scale: contentsScale, models: stamp.finalize(), synchronous: synchronous, timing: timing, environment: environment,
-            maps: { object in materials[object.id].flatMap { SceneRendering.shared?.textures.maps($0) } }
+            maps: { object in materials[object.id].flatMap { SceneRendering.shared?.textures.maps($0.maps, emission: $0.emission) } }
         ) { [models] object in
             files[object.id].flatMap { models?.model(at: $0).parts } ?? []
         }

@@ -48,6 +48,7 @@ final class SceneRendering {
     let noiseSampler: MTLSamplerState
     /// The passes after a scene is drawn: the brightest light picked out at a quarter of the
     /// size, blurred along one direction, and everything toned into the picture shown.
+    let focus: MTLRenderPipelineState
     let bright: MTLRenderPipelineState
     let blur: MTLRenderPipelineState
     let tone: MTLRenderPipelineState
@@ -140,6 +141,7 @@ final class SceneRendering {
             clouds = try make(traced: false, blending: true, fragment: "cloud_fragment")
             guard let noise = try SceneRendering.makeCloudNoise(library: library, compiler: compiler) else { return nil }
             cloudNoise = noise
+            focus = try post("post_focus", SceneRendering.lightFormat)
             bright = try post("post_bright", SceneRendering.lightFormat)
             blur = try post("post_blur", SceneRendering.lightFormat)
             tone = try post("post_tone", .bgra8Unorm)
@@ -159,6 +161,7 @@ final class SceneRendering {
         depthDescriptor.depthCompareFunction = .less
         depthDescriptor.isDepthWriteEnabled = true
         let samplerDescriptor = MTLSamplerDescriptor()
+        samplerDescriptor.maxAnisotropy = 8
         samplerDescriptor.minFilter = .linear
         samplerDescriptor.magFilter = .linear
         samplerDescriptor.mipFilter = .linear
@@ -314,6 +317,8 @@ final class SceneRendering {
         /// radians, z: how brightly the surroundings light.
         var environment = SIMD4<Float>(0, 0, 1, 0)
 
+        var fog = SIMD4<Float>.zero // linear color and density
+
         /// Gives the scene its glows: the brightest first, as many as the shader takes.
         mutating func setGlows(_ glows: [(place: SIMD3<Float>, size: Float, light: SIMD3<Float>)]) {
             let kept = glows.sorted { simd_reduce_max($0.light) * $0.size > simd_reduce_max($1.light) * $1.size }
@@ -339,13 +344,16 @@ final class SceneRendering {
                 0, Float(turn.isFinite ? turn.truncatingRemainder(dividingBy: 360) : 0) * .pi / 180,
                 SceneRendering.clamp(scene.number("environmentIntensity"), 0, 1000), 0
             )
+            environment.w = SceneRendering.clamp(scene.number("fogStart"), 0, 2000)
+            fog = SIMD4(SceneRendering.linear(scene.value("fogColor").colorValue), SceneRendering.clamp(scene.number("fogDensity"), 0, 100))
             let eye = SceneMath.cameraPosition(of: scene)
             camera = SIMD4(eye.x, eye.y, eye.z, 1)
             let toLight = SceneMath.direction(yaw: scene.number("lightYaw"), pitch: scene.number("lightPitch"))
-            lightDirection = SIMD4(toLight.x, toLight.y, toLight.z, 0)
+            lightDirection = SIMD4(toLight, SceneRendering.clamp(scene.number("lightSoftness"), 0, 1))
             let strength = SceneRendering.clamp(scene.number("lightIntensity"), 0, 1000)
             let tint = SceneRendering.linear(scene.value("lightColor").colorValue)
-            lightColor = SIMD4(tint.x * strength, tint.y * strength, tint.z * strength, 0)
+            // Interactive keeps the mirror and transmission rays plus one shadow ray.
+            lightColor = SIMD4(tint * strength, scene.value("rayQuality").textValue == "Interactive" ? 1 : 0)
             let around = Surroundings.named(scene.value("environment").textValue)
             zenith = SIMD4(around.zenith, 0)
             horizon = SIMD4(around.horizon, 0)
@@ -407,9 +415,10 @@ final class SceneRendering {
         var surface = SIMD4<Float>(1.45, 0, 0, 0)
         /// A cloud's density, coverage, fluffiness and drift.
         var volume = SIMD4<Float>(repeating: 0)
-        /// x: 1 with a normal map, y: 1 with an ARM map, z: how many times its maps
-        /// repeat, w: 1 when the ARM map gives the roughness, + 2 the metalness.
+        /// x: 1 with a normal map, y: 1 with an ARM map, z: normal strength, w: 1 when the ARM map gives the roughness, + 2 the metalness.
         var maps = SIMD4<Float>(0, 0, 1, 0)
+
+        var uv = SIMD4<Float>(1, 1, 0, 0) // repeats, then offsets in tiles
 
         /// Whether it hides what is behind it wholly: it is drawn first, and rays stop at it.
         var isSolid: Bool { material.z >= 0.999 && material.w <= 0.001 && surface.y <= 0.001 }
@@ -445,7 +454,7 @@ final class SceneRendering {
     static let functions = [
         "scene_vertex", "particle_vertex", "scene_fragment", "scene_fragment_traced", "cloud_fragment", "cloud_noise",
         "scene_backdrop_vertex", "scene_backdrop", "environment_prefilter",
-        "post_vertex", "post_bright", "post_blur", "post_tone",
+        "post_vertex", "post_focus", "post_bright", "post_blur", "post_tone",
     ]
 
     struct MissingFunction: Error, CustomStringConvertible {
@@ -473,9 +482,9 @@ final class SceneGeometry {
     /// be kept for a new geometry that happens to sit where an old one did.
     let id: UInt64
     private static let made = Atomic<UInt64>(0)
-    /// For each triangle, the normals at its corners: what a ray reads where it lands.
+    /// Three packed (normal, UV) pairs per triangle, read at a ray hit.
     let corners: MTLBuffer
-    static let cornersStride = 36
+    static let cornersStride = 60
     private var built: MTLAccelerationStructure?
 
     /// The triangles as rays find them, built the first time a scene with them is traced.
@@ -528,14 +537,15 @@ final class SceneGeometry {
             let position = mesh.positions[index], normal = mesh.normals[index], uv = mesh.uvs[index]
             packed.replaceSubrange(index * 8..<index * 8 + 8, with: [position.x, position.y, position.z, normal.x, normal.y, normal.z, uv.x, uv.y])
         }
-        var normals = [Float](repeating: 0, count: mesh.indices.count * 3)
-        for (place, index) in mesh.indices.enumerated() {
-            let normal = mesh.normals[Int(index)]
-            normals.replaceSubrange(place * 3..<place * 3 + 3, with: [normal.x, normal.y, normal.z])
+        var attributes = [Float]()
+        attributes.reserveCapacity(mesh.indices.count * 5)
+        for index in mesh.indices {
+            let start = Int(index) * 8
+            attributes.append(contentsOf: packed[(start + 3)..<(start + 8)])
         }
         guard let vertices = device.makeBuffer(bytes: packed, length: packed.count * MemoryLayout<Float>.stride),
               let indices = device.makeBuffer(bytes: mesh.indices, length: mesh.indices.count * MemoryLayout<UInt32>.stride),
-              let corners = device.makeBuffer(bytes: normals, length: normals.count * MemoryLayout<Float>.stride)
+              let corners = device.makeBuffer(bytes: attributes, length: attributes.count * MemoryLayout<Float>.stride)
         else { return nil }
         self.vertices = vertices
         self.indices = indices
@@ -559,6 +569,7 @@ struct ScenePart {
     /// Its normal map, and its ambient occlusion, roughness and metalness (red, green, blue).
     var normalMap: MTLTexture?
     var armMap: MTLTexture?
+    var emissionMap: MTLTexture?
     /// Whether it has one face only (a plane), so that its back is seen too.
     var isOpen = false
 }
@@ -576,8 +587,9 @@ final class SceneSurface {
     private var samples: MTLTexture?
     private var light: MTLTexture?
     private var depth: MTLTexture?
-    /// The solid things' depth, one sample a pixel, for clouds to stop at.
+    /// Resolved solid depth for clouds and the lens pass.
     private var solidDepth: MTLTexture?
+    private var focused: MTLTexture?
     /// The glow: the brightest light at a quarter of the size and at an eighth, each with a
     /// second texture to blur through, and a black one standing in when there is no bloom.
     private var near: (MTLTexture, MTLTexture)?
@@ -638,7 +650,7 @@ final class SceneSurface {
         guard resize(width: Int(width), height: Int(height)), let samples, let depth, ring.isReady else { return }
         let output = ring.next()
 
-        guard let light else { return }
+        guard var light else { return }
         let dark = rendering.dark
         let pass = MTLRenderPassDescriptor()
         pass.colorAttachments[0].texture = samples
@@ -685,6 +697,7 @@ final class SceneSurface {
                     }
                     part.normalMap = material.normal ?? part.normalMap
                     part.armMap = material.arm ?? part.armMap
+                    part.emissionMap = material.emission
                 }
                 // An emitter's copies are placed in the object's own space: a model's fitting
                 // and its parts' places belong to each copy, not to the box they are spread in.
@@ -710,7 +723,13 @@ final class SceneSurface {
                 )
                 own.maps = SIMD4(
                     part.normalMap == nil ? 0 : 1, part.armMap == nil ? 0 : 1,
-                    SceneRendering.clamp(object.number("textureScale"), 0.001, 1000), fromMap
+                    SceneRendering.clamp(object.number("normalStrength"), 0, 10), fromMap
+                )
+                own.uv = SIMD4(
+                    SceneRendering.clamp(object.number("textureScale"), 0.001, 1000),
+                    SceneRendering.clamp(object.number("textureScaleY"), 0.001, 1000),
+                    SceneRendering.clamp(object.number("textureOffsetX"), -10000, 10000),
+                    SceneRendering.clamp(object.number("textureOffsetY"), -10000, 10000)
                 )
                 // Nothing of it shows: nothing to draw.
                 guard opacity > 0 else { continue }
@@ -741,10 +760,11 @@ final class SceneSurface {
                 }
             }
             // A glowing object lights the others, as a ball of light as large as it is.
-            if strength > 0, draws.count > drawnBefore, let any = draws.last, any.uniforms.emission != .zero {
+            let spill = SceneRendering.clamp(object.number("lightSpill"), 0, 10)
+            if strength > 0, spill > 0, draws.count > drawnBefore, let any = draws.last, any.uniforms.emission != .zero {
                 let middle = placement.columns.3
                 let size = simd_reduce_max(SceneMath.size(of: object)) * 0.5
-                glows.append((SIMD3(middle.x, middle.y, middle.z), max(size, 0.01), SIMD3(any.uniforms.emission.x, any.uniforms.emission.y, any.uniforms.emission.z)))
+                glows.append((SIMD3(middle.x, middle.y, middle.z), max(size, 0.01), SIMD3(any.uniforms.emission.x, any.uniforms.emission.y, any.uniforms.emission.z) * spill))
             }
         }
         uniforms.setGlows(glows)
@@ -762,12 +782,15 @@ final class SceneSurface {
         // With clouds the solid things are drawn in a pass of their own, whose depth is kept
         // one sample a pixel for the clouds to stop at; the rest are drawn in a second.
         let split = !clouds.isEmpty
-        let solidDepth = split ? solidDepthTexture() : nil
+        let aperture = SceneRendering.clamp(scene.number("aperture"), 0, 10)
+        let solidDepth = split || aperture > 0 ? solidDepthTexture() : nil
         if split, solidDepth == nil { return }
         if split {
             pass.colorAttachments[0].resolveTexture = nil
             pass.colorAttachments[0].storeAction = .store
-            pass.depthAttachment.storeAction = .storeAndMultisampleResolve
+        }
+        if let solidDepth {
+            pass.depthAttachment.storeAction = split ? .storeAndMultisampleResolve : .multisampleResolve
             pass.depthAttachment.resolveTexture = solidDepth
             pass.depthAttachment.depthResolveFilter = .sample0
         }
@@ -859,6 +882,7 @@ final class SceneSurface {
             encoder.setFragmentTexture(item.part.picture ?? rendering.white, index: 0)
             encoder.setFragmentTexture(item.part.normalMap ?? rendering.white, index: 5)
             encoder.setFragmentTexture(item.part.armMap ?? rendering.white, index: 6)
+            encoder.setFragmentTexture(item.part.emissionMap ?? rendering.white, index: 7)
             encoder.setVertexBuffer(item.part.geometry.vertices, offset: 0, index: 0)
             encoder.drawIndexedPrimitives(
                 type: .triangle, indexCount: item.part.geometry.indexCount, indexType: .uint32,
@@ -870,13 +894,13 @@ final class SceneSurface {
         // The glow: the brightest light at a quarter of the size, blurred, then at an eighth,
         // blurred again; then everything toned into the picture shown.
         let bloom = SceneRendering.clamp(scene.number("bloom"), 0, 10)
-        func post(_ pipeline: MTLRenderPipelineState, into target: MTLTexture, reading textures: [MTLTexture], step: SIMD2<Float>, threshold: Float = 0) {
+        func post(_ pipeline: MTLRenderPipelineState, into target: MTLTexture, reading textures: [MTLTexture], step: SIMD2<Float>, threshold: Float = 0, lens: SIMD4<Float>? = nil) {
             let into = MTLRenderPassDescriptor()
             into.colorAttachments[0].texture = target
             into.colorAttachments[0].loadAction = .dontCare
             into.colorAttachments[0].storeAction = .store
             guard let encoder = buffer.makeRenderCommandEncoder(descriptor: into) else { return }
-            var settings = SIMD4<Float>(step.x, step.y, bloom, threshold)
+            var settings = lens ?? SIMD4<Float>(step.x, step.y, bloom, threshold)
             encoder.setRenderPipelineState(pipeline)
             for (index, texture) in textures.enumerated() { encoder.setFragmentTexture(texture, index: index) }
             encoder.setFragmentSamplerState(rendering.clampedSampler, index: 0)
@@ -885,6 +909,20 @@ final class SceneSurface {
             encoder.endEncoding()
         }
         func pixel(_ texture: MTLTexture) -> SIMD2<Float> { SIMD2(1 / Float(texture.width), 1 / Float(texture.height)) }
+        // Blur radiance before extracting highlights. The projection maps 1/z linearly
+        // into hardware depth. Pass its coefficients so this tracks the camera's clip planes.
+        if aperture > 0, let solidDepth {
+            if focused == nil { focused = Self.plain(pixels.width, pixels.height, device: buffer.device) }
+            if let focused {
+                let projection = SceneMath.projection(of: scene, aspect: Float(width / height))
+                let focus = scene.number("focusDistance")
+                let distance = SceneRendering.clamp(focus > 0 ? focus : scene.number("cameraDistance"), 0.05, 2000)
+                let radius = aperture * Float(height) * projection[1].y * 0.25
+                let lens = SIMD4<Float>(1 / distance, radius, projection[2].z, projection[3].z)
+                post(rendering.focus, into: focused, reading: [light, solidDepth], step: .zero, lens: lens)
+                light = focused
+            }
+        }
         if bloom > 0, let (near, wide) = bloomTextures() {
             post(rendering.bright, into: near.0, reading: [light], step: pixel(light), threshold: 1)
             post(rendering.blur, into: near.1, reading: [near.0], step: SIMD2(pixel(near.0).x, 0))
@@ -918,6 +956,14 @@ final class SceneSurface {
         var places: [UInt64: Int] = [:]
         var instances: [MTLAccelerationStructureInstanceDescriptor] = []
         var materials: [SceneSurface.TracedInstance] = []
+        // Texture handles in the argument buffer are indirect references. Declare
+        // residency once per distinct resource, including the fallback pixel.
+        var maps: [ObjectIdentifier: MTLTexture] = [:]
+        func handle(_ texture: MTLTexture?) -> MTLResourceID {
+            let map = texture ?? rendering.white
+            maps[ObjectIdentifier(map)] = map
+            return map.gpuResourceID
+        }
         for draw in draws {
             guard let structure = draw.part.geometry.structure(on: queue) else { return nil }
             let key = draw.part.geometry.id
@@ -939,7 +985,9 @@ final class SceneSurface {
             instances.append(instance)
             materials.append(TracedInstance(
                 normal: draw.uniforms.normal, color: draw.uniforms.color, material: draw.uniforms.material,
-                emission: draw.uniforms.emission, surface: draw.uniforms.surface
+                emission: draw.uniforms.emission, surface: draw.uniforms.surface,
+                uv: draw.uniforms.uv, maps: draw.uniforms.maps,
+                picture: handle(draw.part.picture), arm: handle(draw.part.armMap), emissionMap: handle(draw.part.emissionMap)
             ))
         }
         let device = queue.device
@@ -960,7 +1008,10 @@ final class SceneSurface {
             built = (standing, fresh)
             whole = fresh
         }
-        return (pipeline, whole, made, structures + draws.map(\.part.geometry.corners))
+        var resources: [MTLResource] = structures
+        resources.append(contentsOf: draws.map(\.part.geometry.corners))
+        resources.append(contentsOf: maps.values.map { $0 as MTLResource })
+        return (pipeline, whole, made, resources)
     }
 
     /// One thing as rays find it: which triangles, and where.
@@ -982,6 +1033,11 @@ final class SceneSurface {
         var material: SIMD4<Float>
         var emission: SIMD4<Float>
         var surface: SIMD4<Float>
+        var uv: SIMD4<Float>
+        var maps: SIMD4<Float>
+        var picture: MTLResourceID
+        var arm: MTLResourceID
+        var emissionMap: MTLResourceID
     }
 
     private func resize(width: Int, height: Int) -> Bool {
@@ -1006,8 +1062,9 @@ final class SceneSurface {
               let light = SceneSurface.plain(width, height, device: device) else { return false }
         ring.replace(with: outputs)
         self.light = light
-        // Made again at this size only if a scene with clouds or bloom asks.
+        // Made again at this size only for clouds, depth of field or bloom.
         solidDepth = nil
+        focused = nil
         near = nil
         wide = nil
         self.samples = samples
@@ -1037,7 +1094,7 @@ final class SceneSurface {
     }
 
     /// The solid things' depth one sample a pixel, made the first time a scene at this
-    /// size has clouds.
+    /// size has clouds or depth of field.
     private func solidDepthTexture() -> MTLTexture? {
         if let solidDepth { return solidDepth }
         let single = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .depth32Float, width: pixels.width, height: pixels.height, mipmapped: false)

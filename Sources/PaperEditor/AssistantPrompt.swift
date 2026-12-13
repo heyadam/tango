@@ -696,9 +696,12 @@ public enum AssistantPrompt {
         sphere with `scaleY` 0.3 is a lens and a capsule with a large `scaleY` a rod. `metalness` 1 with a low \
         `roughness` is polished metal; 0 with a high one is matte plastic or clay.
         - The scene: \(SceneUse.inputs.map { "`\($0.id)` (\($0.options.isEmpty ? $0.defaultValue.summary : $0.options.joined(separator: " | ")))" }.joined(separator: ", ")). \
-        The camera circles the middle of the scene: `cameraYaw` round it (90 looks from the \
+        The camera orbits `cameraTargetX`, `cameraTargetY`, `cameraTargetZ` (all zero by default): `cameraYaw` round it (90 looks from the \
         right), `cameraPitch` above the horizon, at `cameraDistance`. The light is a direction \
-        given the same way. `environment` is what stands round the scene and shows in \
+        given the same way. `lightSoftness` controls traced shadow spread (0 for hard shadows). \
+        For depth of field try `aperture` 0.05 to 0.15 in scene units. `focusDistance` is depth \
+        from the eye (0 tracks the target). For haze, set `fogColor` and `fogDensity` (try 0.1), \
+        starting `fogStart` units from the eye. Fog affects objects, leaving the sky clear. `environment` is what stands round the scene and shows in \
         anything shiny: a preset, or an HDRI, a photograph of everything round a real place, \
         which lights the scene far more convincingly (`polyhaven:<id>@1k` from a \
         `polyHavenHDRI` patch, or a `.hdr` file among the document's). With an HDRI set \
@@ -708,11 +711,16 @@ public enum AssistantPrompt {
         - Materials from life: an object's `texture` covers it with maps of color, bumps, \
         roughness and metal, from a `polyHavenTexture` patch (`polyhaven:<id>@1k`: wood, brick, \
         fabric, rock, concrete…) or a picture file among the document's (color only). \
-        `textureScale` repeats it (3 or more on a large floor). A map gives way to `color`, \
+        Add document assets by name as `normalMap` (OpenGL, green up, adjust `normalStrength`), \
+        `armMap` (linear RGB = occlusion, roughness, metalness) and `emissionMap` (sRGB, \
+        multiplied by emission color and strength). `textureScale` repeats all maps (3 or more \
+        on a large floor), `textureScaleY` overrides the vertical repeat. Animate `textureOffsetX` \
+        and `textureOffsetY` in tiles. A map gives way to `color`, \
         `roughness` or `metalness` once you set one; a set `color` tints the texture.
         - Light of its own: an object's `emission` (0 is none, 1 to 10 glows) adds light in \
         `emissionColor`, which is its `color` until you set one. A glowing object lights what \
-        is near it (the four brightest do), and the scene's `bloom` (0 to about 2) spills \
+        is near it (the four brightest do). Set `lightSpill` to 0 to keep a glowing sign \
+        from lighting the room. The scene's `bloom` (0 to about 2) spills \
         what is brighter than white round it as a glow: a sun, a lamp, lightning, a screen.
         - Clear things: `opacity` below 1 lets what is behind show; `transmission` 1 with a \
         low `roughness` is glass or water, which (with rays) bends and tints what is behind \
@@ -736,7 +744,9 @@ public enum AssistantPrompt {
         rain), `sway` (drifting: snow), `seed` for another scatter. Color, opacity, emission \
         and the rest are the object's. Copies are lit but not seen by rays (no shadows).
         - Ray tracing is on unless `rayTracing` is false: things cast soft shadows on one \
-        another, and shiny things mirror the others. A device whose GPU traces no rays draws \
+        another, and shiny things mirror the others. For heavy scenes, set `rayQuality` to \
+        Interactive for hard shadows and reflections without traced ambient occlusion. \
+        Full gives softer shadows and contact shading. A device whose GPU traces no rays draws \
         the scene without them, so do not make a design depend on a shadow.
         - A model file (USDZ, USD, OBJ) is an object with `"model": "<file name>"`; you can \
         use one that is already among the document's files, and only the person can add one \

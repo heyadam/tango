@@ -12,11 +12,21 @@ struct SceneSections: View {
     let store: DocumentStore
     let layer: Layer
     let scene: SceneUse
+    @State private var selected: String?
+
+    // A single prop can have dozens of parts. Only build the rows for the part
+    // being edited, keeping the original inline layout for small scenes.
+    private var inspected: [SceneObject] {
+        guard scene.objects.count > 3, let first = scene.objects.first else { return scene.objects }
+        return [selected.flatMap { scene.object($0) } ?? first]
+    }
 
     var body: some View {
         Section {
-            ForEach(SceneUse.inputs) { input in
-                SceneInputRow(store: store, layer: layer, key: SceneUse.Key(input: input.id), input: input, name: input.name)
+            DisclosureGroup("Camera and Lighting") {
+                ForEach(SceneUse.inputs) { input in
+                    SceneInputRow(store: store, layer: layer, key: SceneUse.Key(input: input.id), input: input, name: input.name)
+                }
             }
         } header: {
             InspectorSectionHeader(title: "Scene", symbol: "cube")
@@ -34,7 +44,12 @@ struct SceneSections: View {
                 }
             }
         }
-        ForEach(scene.objects) { object in
+        if scene.objects.count > 3, let current = inspected.first {
+            Picker("Object", selection: Binding(get: { current.id }, set: { selected = $0 })) {
+                ForEach(scene.objects) { object in Text(object.name).tag(object.id) }
+            }
+        }
+        ForEach(inspected) { object in
             Section {
                 LabeledContent("Name") {
                     TextValueField(text: object.name) { store.renameSceneObject(object.id, to: $0, in: layer.id) }
@@ -52,6 +67,11 @@ struct SceneSections: View {
                         store: store, layer: layer, key: SceneUse.Key(object: object.id, input: input.id), input: input, name: input.name
                     )
                 }
+                if object.shape != .cloud {
+                    Text("Normal maps use OpenGL green-up. ARM stores occlusion, roughness and metalness in RGB. Reset a value to let the map control it.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
                 Button("Remove \(object.name)", systemImage: "trash", role: .destructive) {
                     store.removeSceneObject(object.id, from: layer.id)
                 }
@@ -65,6 +85,9 @@ struct SceneSections: View {
                     Text("A model keeps the colors of its file until a Color, Metalness or Roughness is set here or cabled.")
                 }
             }
+        }
+        .onChange(of: scene.objects.map(\.id)) { old, new in
+            if let added = new.last, !old.contains(added) { selected = added }
         }
         Section {
             Menu("Add to Scene", systemImage: "plus") {
@@ -197,6 +220,10 @@ struct SceneInputRow: View {
             if isDriven, let patch {
                 let ref = PortRef(node: patch.id, port: key.port)
                 LiveValueText(store: store, style: .driven) { [store] in store.runtime?.inputValue(ref)?.summary }
+            } else if ["normalMap", "armMap", "emissionMap"].contains(input.id) {
+                ImageField(store: store, name: layer.scene?.value(for: key)?.textValue ?? "") { asset in
+                    store.setSceneInput(key, of: layer.id, to: .text(asset))
+                }
             } else {
                 ValueEditor(
                     value: layer.scene?.value(for: key) ?? input.defaultValue,
@@ -204,6 +231,17 @@ struct SceneInputRow: View {
                 ) { new, interactive in
                     store.setSceneInput(key, of: layer.id, to: new, interactive: interactive)
                     if interactive { store.endInteractiveSoon("Change \(name)") }
+                }
+                if input.id == "texture" {
+                    Button("Choose Texture…", systemImage: "photo.badge.plus") {
+                        let panel = NSOpenPanel()
+                        panel.allowedContentTypes = [.image]
+                        guard panel.runModal() == .OK, let url = panel.url, let data = AssetImport.read(url) else { return }
+                        let asset = store.addAsset(data, named: url.lastPathComponent)
+                        store.setSceneInput(key, of: layer.id, to: .text(asset))
+                    }
+                    .labelStyle(.iconOnly)
+                    .help("Choose a color texture from a file")
                 }
             }
         } label: {
@@ -221,6 +259,16 @@ struct SceneInputRow: View {
                 ? "A cable drives \(name). Click to show it in the graph."
                 : isShown ? "Click to hide the \(name) port on this view's patch"
                 : "Click to show \(name) as a port on this view's patch")
+        }
+        .contextMenu {
+            if !isDriven, let id = key.object, layer.scene?.object(id)?.isSet(input.id) == true {
+                Button("Reset \(name)") {
+                    store.setScene(of: layer.id, named: "Reset \(name)") { scene in
+                        guard let index = scene.objects.firstIndex(where: { $0.id == id }) else { return }
+                        scene.objects[index].values[input.id] = nil
+                    }
+                }
+            }
         }
     }
 }

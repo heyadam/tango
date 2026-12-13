@@ -116,13 +116,24 @@ public struct SceneObject: Codable, Hashable, Sendable, Identifiable {
         SceneInput("softness", "Softness", .number(0)),
         SceneInput("emission", "Emission", .number(0)),
         SceneInput("emissionColor", "Emission Color", .color(ColorValue(white: 0.8))),
+        SceneInput("lightSpill", "Light Spill", .number(1)),
+    ] + textureInputs + modelInputs + particleInputs + cloudInputs
+
+    public static let textureInputs: [SceneInput] = [
         // A material's maps: a Poly Haven texture (`polyhaven:<id>@1k`) or the name of a
         // picture among the document's assets (its color only). Each map gives way to the
         // input it stands for once that is stored or cabled; a stored Color tints the map.
         SceneInput("texture", "Texture", .text("")),
         // How many times the texture repeats across the shape.
         SceneInput("textureScale", "Texture Scale", .number(1)),
-    ] + modelInputs + particleInputs + cloudInputs
+        SceneInput("textureScaleY", "Texture Scale Y", .number(1)),
+        SceneInput("textureOffsetX", "Texture Offset X", .number(0)),
+        SceneInput("textureOffsetY", "Texture Offset Y", .number(0)),
+        SceneInput("normalMap", "Normal Map", .text("")),
+        SceneInput("normalStrength", "Normal Strength", .number(1)),
+        SceneInput("armMap", "ARM Map", .text("")),
+        SceneInput("emissionMap", "Emission Map", .text("")),
+    ]
 
     /// What only a model or an emitter of models has: the model a cable can bring, a Poly
     /// Haven model (`polyhaven:<id>@1k`) or an asset's name. Empty is the file chosen in
@@ -180,16 +191,19 @@ public struct SceneObject: Codable, Hashable, Sendable, Identifiable {
         }
         var others = Set((modelInputs + particleInputs + cloudInputs).map(\.id)).subtracting(own.map(\.id))
         // Vapor has no surface to cover.
-        if shape == .cloud { others.formUnion(["texture", "textureScale"]) }
+        if shape == .cloud { others.formUnion(textureInputs.map(\.id)) }
+        if shape == .cloud || shape == .particles { others.insert("lightSpill") }
         return inputs.filter { !others.contains($0.id) }
     }
 
-    public static func input(_ id: String) -> SceneInput? { inputs.first { $0.id == id } }
+    private static let inputsByID = Dictionary(uniqueKeysWithValues: inputs.map { ($0.id, $0) })
+
+    public static func input(_ id: String) -> SceneInput? { inputsByID[id] }
 
     /// Inputs that take another's value until they are stored themselves, as a side of a
     /// stack's padding follows its horizontal or vertical padding.
     public static let follows: [String: String] = [
-        "emissionColor": "color",
+        "emissionColor": "color", "textureScaleY": "textureScale",
         "scaleX": "scale", "scaleY": "scale", "scaleZ": "scale",
     ]
 
@@ -245,14 +259,21 @@ public struct SceneUse: Codable, Hashable, Sendable {
 
     public static let environments = ["Studio", "Daylight", "Sunset", "Night"]
 
-    /// The camera turns round the middle of the scene: yaw round the vertical, pitch above
+    /// The camera turns round its target: yaw round the vertical, pitch above
     /// the horizon, at a distance. The light is a direction, given the same way.
     public static let inputs: [SceneInput] = [
         SceneInput("cameraYaw", "Camera Yaw", .number(0)),
         SceneInput("cameraPitch", "Camera Pitch", .number(12)),
         SceneInput("cameraDistance", "Camera Distance", .number(3)),
+        SceneInput("cameraTargetX", "Camera Target X", .number(0)),
+        SceneInput("cameraTargetY", "Camera Target Y", .number(0)),
+        SceneInput("cameraTargetZ", "Camera Target Z", .number(0)),
+        // Zero focus distance tracks the orbit target. Zero aperture keeps everything sharp.
+        SceneInput("focusDistance", "Focus Distance", .number(0)),
+        SceneInput("aperture", "Aperture", .number(0)),
         SceneInput("fieldOfView", "Field of View", .number(35)),
         SceneInput("lightYaw", "Light Yaw", .number(35)),
+        SceneInput("lightSoftness", "Light Softness", .number(0.045)),
         SceneInput("lightPitch", "Light Pitch", .number(50)),
         SceneInput("lightIntensity", "Light Intensity", .number(3)),
         SceneInput("lightColor", "Light Color", .color(.white)),
@@ -263,13 +284,19 @@ public struct SceneUse: Codable, Hashable, Sendable {
         SceneInput("environmentIntensity", "Environment Intensity", .number(1)),
         // The surroundings drawn behind the objects, filling the view, rather than clear.
         SceneInput("backdrop", "Backdrop", .bool(false)),
+        SceneInput("fogDensity", "Fog Density", .number(0)),
+        SceneInput("fogStart", "Fog Start", .number(0)),
+        SceneInput("fogColor", "Fog Color", .color(ColorValue(white: 0.7))),
         SceneInput("exposure", "Exposure", .number(1)),
         SceneInput("rayTracing", "Ray Tracing", .bool(true)),
+        SceneInput("rayQuality", "Ray Quality", .text("Full"), options: ["Full", "Interactive"]),
         // How much of what is brighter than white spills round it as a glow.
         SceneInput("bloom", "Bloom", .number(0)),
     ]
 
-    public static func input(_ id: String) -> SceneInput? { inputs.first { $0.id == id } }
+    private static let inputsByID = Dictionary(uniqueKeysWithValues: inputs.map { ($0.id, $0) })
+
+    public static func input(_ id: String) -> SceneInput? { inputsByID[id] }
 
     public func value(_ input: String) -> Value {
         values[input] ?? SceneUse.input(input)?.defaultValue ?? .number(0)

@@ -11,7 +11,7 @@ struct SceneMaterialMaps {
     var normal: MTLTexture?
     var arm: MTLTexture?
 
-    var isEmpty: Bool { baseColor == nil && normal == nil && arm == nil }
+    var emission: MTLTexture?
 }
 
 /// Pictures read from files for scenes' materials, kept for every renderer: a texture is
@@ -56,11 +56,12 @@ final class SceneTextures {
         return made
     }
 
-    func maps(_ files: PolyHaven.TextureSet<URL>) -> SceneMaterialMaps {
+    func maps(_ files: PolyHaven.TextureSet<URL>, emission: URL?) -> SceneMaterialMaps {
         SceneMaterialMaps(
             baseColor: files.baseColor.flatMap { texture(at: $0, isColor: true) },
             normal: files.normal.flatMap { texture(at: $0, isColor: false) },
-            arm: files.arm.flatMap { texture(at: $0, isColor: false) }
+            arm: files.arm.flatMap { texture(at: $0, isColor: false) },
+            emission: emission.flatMap { texture(at: $0, isColor: true) }
         )
     }
 }
