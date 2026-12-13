@@ -31,7 +31,7 @@ struct SceneUniforms {
     float4 environment;
     float4 fog;
     float4x4 sunlight;
-    float4 shadow;
+    float4 shadow; // span, shaft strength, resolved depth for clouds
 };
 
 // Apply extinction in linear light, preserving coverage for compositing over other views.

@@ -122,6 +122,8 @@ These extend the scene view and its ports (spec 8 and 6.5), gesture input (7.2) 
 
 - **`SceneRenderer.swift`**: `SceneRendering.shared` (one a device, on `ShaderCompiler.shared`'s device and queue) holds the pipelines, made from the shaders compiled when Tango is built (below), the shapes as `SceneGeometry`, and the surroundings.
 - `SceneSurface.draw` renders with a depth buffer and four samples a pixel into one of three IOSurface textures in turn (`SurfaceRing`). That is the `contents` of a layer under the view's children, as a shader view's result is: pictures, recordings and the Canvas need nothing special.
+- Apple GPUs keep the four color and depth samples per pixel in tile memory for a single pass. When clouds need a separate pass to read solid depth, the two multisample textures use private storage so the next pass can reload them. Changing between these paths at a fixed size preserves the three output surfaces. The GPU readout counts backed render targets and excludes memoryless attachments.
+- Mesh loading packs vertices and indexed ray-hit attributes directly into Metal buffers. For each view, the renderer projects each mesh’s local bounds through the current object and camera matrices. It skips camera draws wholly outside the clip volume, keeps emitters and displaced surfaces whose vertices can move beyond the source bounds, and sorts visible draws by depth. Shadow maps and ray tracing still see geometry outside the camera.
 - `LayerRenderer` draws scenes right after the frame's transaction, before shader views and blurs, so those see them.
 - Every object has one physically based material (Cook-Torrance with GGX for the directional and local lights; Karis's fit for the surroundings), tone-mapped (ACES by default) and written as sRGB, clear where nothing is.
 - **A scene is drawn as light, then toned.** The scene pass renders into a 16-bit float picture (`SceneRendering.lightFormat`, four samples, resolved), light times coverage, so what is brighter than white stays brighter. `post_tone` (`Shaders/ScenePost.metal`) then applies the selected tone curve and sRGB conversion into the IOSurface. Clear pixels stay clear.
@@ -203,12 +205,12 @@ These extend the scene view and its ports (spec 8 and 6.5), gesture input (7.2) 
 
 ### Clouds
 
-- **`SceneObject.Shape.cloud`** ("Cloud"): vapor raymarched through the object's box (its size is `scaleX/Y/Z`), in `cloud_fragment`, drawn on the box's near faces with the clear things.
+- **`SceneObject.Shape.cloud`** ("Cloud"): vapor raymarched through the object's box (its size is `scaleX/Y/Z`), in `cloud_fragment`, drawn on the box’s far faces so the camera can enter the volume.
 - **The density** is a cumulus (`cloud_sdf`: a long base and five billows joined with small fillets, flattened beneath) grown or shrunk by `coverage`.
   - It is worn by the red channel of a 64³ noise texture (`SceneRendering.cloudNoise`, Perlin-Worley, made once on the GPU by `cloud_noise`, wrapping, so the same every time) read at cumulus-billow size.
   - At its thin edge, finer Worley (green, blue, alpha) wears it into wisps above and ragged wisps below, by `fluffiness`.
   - `drift` moves the noise, `seed` picks another cloud.
-- **The march**: 56 steps across the box with a hashed start per pixel, stopping where vapor has let through under 1% (Beer-Lambert, by `density`), or at the depth of the solid things in front. With clouds, solids are drawn in a pass of their own whose depth is resolved one sample a pixel (`solidDepth`), and the rest in a second pass.
+- **The march**: 56 steps across the box with a hashed start per pixel, stopping where vapor has let through under 1% (Beer-Lambert, by `density`), or at the depth of the solid things in front. The shader reuses the distance at each step for density, skipping empty space and ambient shading. Clouds only need a second pass when a solid draw or the ocean writes depth. In that case the first pass resolves depth to one sample per pixel (`solidDepth`). Zero-density clouds submit no draw.
 - **Lighting each sample**: the light through six longer and longer hops toward it (self-shadow), the powder term, a two-lobe Henyey-Greenstein phase (forward for the silver lining, back for the lit side), the surroundings from above to the top and reflected sky to the base (less of both deeper inside), the scene's glows (lightning inside a cloud lights it), and its own emission.
 - Rays do not see clouds (no ray-traced shadow from or onto them), and clouds draw the same without rays.
 - Inputs only a cloud has: `SceneObject.cloudInputs` (`density`, `coverage`, `fluffiness`, `drift`) and `seed`.
@@ -262,7 +264,7 @@ Choose **Add to Scene → Ocean**. Cable Time to the object's Time input in seco
 
 - **A traced frame is kept cheap four ways:**
   - Six of the shadow rays and five of the others are sent first, and the rest only where those disagree (a shadow's edge) or find something near, since most of a picture is wholly lit or wholly shaded.
-  - The structure rays are sent through is kept while nothing in the scene moves (`SceneSurface.built`), so a camera, a light or a color changing builds nothing.
+  - The renderer reuses the acceleration structure while geometry, transforms and opacity classification hold steady. Camera and scene lighting adjustments also reuse the material buffer and the list of resources the GPU needs. Object edits and new asset versions invalidate those bindings.
   - Things are drawn nearest first, so what is hidden fails the depth test before it is shaded.
   - A traced scene is drawn with at most two pixels a point (`tracedScale`) and shown larger on a 3x phone or a zoomed Canvas.
 - **What that bought** on an M4 Max: the Product example went from 7.1 ms a frame to 3.5, and with 32 more mirror balls from 17.4 to 6.0. Without rays it is under a millisecond.

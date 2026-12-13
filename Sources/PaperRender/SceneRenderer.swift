@@ -346,7 +346,7 @@ final class SceneRendering {
 
         var fog = SIMD4<Float>.zero // linear color and density
         var sunlight = matrix_identity_float4x4
-        var shadow = SIMD4<Float>.zero // span and strength of shafts
+        var shadow = SIMD4<Float>.zero // span, shaft strength, resolved depth for clouds
 
         /// Gives the scene its glows: the brightest first, as many as the shader takes.
         mutating func setGlows(_ glows: [(place: SIMD3<Float>, size: Float, light: SIMD3<Float>)]) {
@@ -572,23 +572,48 @@ nonisolated final class SceneGeometry {
         return structure
     }
 
+    private let center: SIMD4<Float>
+    private let extent: SIMD3<Float>
+
+    /// Project a conservative box into Metal clip space. Keep near-plane
+    /// intersections, including boxes that contain the eye, without dividing by w.
+    func outside(_ clip: simd_float4x4) -> Bool {
+        let middle = clip * center
+        let radius = abs(clip[0]) * extent.x + abs(clip[1]) * extent.y + abs(clip[2]) * extent.z
+        let limit = middle.w + radius.w
+        let margin = 1e-5 * max(1, abs(middle.w) + radius.w)
+        return abs(middle.x) - radius.x > limit + margin || abs(middle.y) - radius.y > limit + margin
+            || middle.z + radius.z < -margin || middle.z - radius.z > limit + margin
+    }
+
     nonisolated init?(_ mesh: SceneMesh, device: MTLDevice) {
-        guard mesh.isSound, !mesh.indices.isEmpty else { return nil }
-        var packed = [Float](repeating: 0, count: mesh.positions.count * 8)
+        guard mesh.isSound, !mesh.indices.isEmpty, let bounds = mesh.bounds else { return nil }
+        center = SIMD4(bounds.low * 0.5 + bounds.high * 0.5, 1)
+        extent = bounds.high * 0.5 - bounds.low * 0.5
+        // Pack directly into shared Metal storage. Dense models used to need a
+        // second CPU copy of the vertex and ray-hit data during each upload.
+        guard let vertices = device.makeBuffer(length: mesh.positions.count * Self.stride, options: .storageModeShared),
+              let indices = device.makeBuffer(bytes: mesh.indices, length: mesh.indices.count * MemoryLayout<UInt32>.stride),
+              let corners = device.makeBuffer(length: mesh.triangleCount * Self.cornersStride, options: .storageModeShared)
+        else { return nil }
+        let packed = vertices.contents().bindMemory(to: Float.self, capacity: mesh.positions.count * 8)
         for index in mesh.positions.indices {
             let position = mesh.positions[index], normal = mesh.normals[index], uv = mesh.uvs[index]
-            packed.replaceSubrange(index * 8..<index * 8 + 8, with: [position.x, position.y, position.z, normal.x, normal.y, normal.z, uv.x, uv.y])
+            let start = index * 8
+            packed[start] = position.x
+            packed[start + 1] = position.y
+            packed[start + 2] = position.z
+            packed[start + 3] = normal.x
+            packed[start + 4] = normal.y
+            packed[start + 5] = normal.z
+            packed[start + 6] = uv.x
+            packed[start + 7] = uv.y
         }
-        var attributes = [Float]()
-        attributes.reserveCapacity(mesh.indices.count * 5)
-        for index in mesh.indices {
-            let start = Int(index) * 8
-            attributes.append(contentsOf: packed[(start + 3)..<(start + 8)])
+        let attributes = corners.contents().bindMemory(to: Float.self, capacity: mesh.indices.count * 5)
+        for (corner, vertex) in mesh.indices.enumerated() {
+            let source = packed.advanced(by: Int(vertex) * 8 + 3)
+            attributes.advanced(by: corner * 5).initialize(from: source, count: 5)
         }
-        guard let vertices = device.makeBuffer(bytes: packed, length: packed.count * MemoryLayout<Float>.stride),
-              let indices = device.makeBuffer(bytes: mesh.indices, length: mesh.indices.count * MemoryLayout<UInt32>.stride),
-              let corners = device.makeBuffer(bytes: attributes, length: attributes.count * MemoryLayout<Float>.stride)
-        else { return nil }
         self.vertices = vertices
         self.indices = indices
         self.corners = corners
@@ -694,12 +719,12 @@ final class SceneSurface {
 
     private var cached: Prepared?
 
-    private func prepare(_ scene: SceneUse, models: Int,
+    private func prepare(_ scene: SceneUse, models: Int, height: Int,
                          maps: (SceneObject) -> SceneMaterialMaps?, parts: (SceneObject) -> [ScenePart]) -> Prepared {
-        if let cached, cached.stamp == models, cached.height == pixels.height, cached.objects == scene.objects {
+        if let cached, cached.stamp == models, cached.height == height, cached.objects == scene.objects {
             return cached
         }
-        var result = Prepared(objects: scene.objects, stamp: models, height: pixels.height)
+        var result = Prepared(objects: scene.objects, stamp: models, height: height)
         let space = SceneSpace(scene)
         for object in scene.objects where object.shape != .group {
             guard let entry = space[object.id], entry.visible else { continue }
@@ -709,7 +734,7 @@ final class SceneSurface {
                 continue
             }
             if object.shape == .ocean {
-                if let water = SceneOcean(object, pixelsHigh: pixels.height, parent: entry.parent), rendering.oceanDetail != nil { result.oceans.append(water) }
+                if let water = SceneOcean(object, pixelsHigh: height, parent: entry.parent), rendering.oceanDetail != nil { result.oceans.append(water) }
                 continue
             }
             let strength = SceneRendering.clamp(object.number("emission"), 0, 1000)
@@ -798,6 +823,7 @@ final class SceneSurface {
                         SceneRendering.clamp(object.number("fluffiness"), 0, 1),
                         Float(object.number("drift").isFinite ? object.number("drift").truncatingRemainder(dividingBy: 10_000) : 0)
                     )
+                    guard own.volume.x > 0 else { continue }
                     // Drawn with the clear things, whatever its opacity.
                     own.surface.y = max(own.surface.y, 1)
                     result.clouds.append((part, own))
@@ -813,6 +839,7 @@ final class SceneSurface {
                 result.glows.append((SIMD3(middle.x, middle.y, middle.z), max(size, 0.01), SIMD3(any.uniforms.emission.x, any.uniforms.emission.y, any.uniforms.emission.z) * spill))
             }
         }
+        rayBindings = nil
         cached = result
         return result
     }
@@ -847,7 +874,32 @@ final class SceneSurface {
             width = max((width * down).rounded(.down), 1)
             height = max((height * down).rounded(.down), 1)
         }
-        guard resize(width: Int(width), height: Int(height)), let samples, let depth, ring.isReady else { return }
+        let prepared = prepare(scene, models: models, height: Int(height), maps: maps, parts: parts)
+        var uniforms = SceneRendering.SceneUniforms(scene, aspect: Float(size.width / max(size.height, 0.0001)))
+        let draws = prepared.draws, emitters = prepared.emitters, clouds = prepared.clouds
+        let items: [SceneItem] = draws.map { ($0.part, $0.uniforms, nil, 1, false) }
+            + emitters.map { ($0.part, $0.uniforms, $0.particles, $0.count, false) }
+            + clouds.map { ($0.part, $0.uniforms, nil, 1, true) }
+        // Sort small indices instead of copying meshes and uniforms on every swap.
+        // Instances and displaced terrain can extend beyond the source mesh.
+        let view = SceneMath.view(of: scene)
+        var solid: [(index: Int, depth: Float)] = [], clear: [(index: Int, depth: Float)] = []
+        var hasCloud = false
+        for (index, item) in items.enumerated() {
+            let model = item.uniforms.model
+            if item.particles == nil, item.uniforms.detail.y == 0,
+               item.part.geometry.outside(uniforms.viewProjection * model) { continue }
+            let depth = -(view * model.columns.3).z
+            if item.uniforms.isSolid { solid.append((index, depth)) }
+            else { clear.append((index, depth)) }
+            if item.cloud { hasCloud = true }
+        }
+        solid.sort { $0.depth < $1.depth }
+        clear.sort { $0.depth > $1.depth }
+        let ordered = solid + clear
+        // A cloud only needs resolved depth if something actually writes depth.
+        let split = hasCloud && (!prepared.oceans.isEmpty || !solid.isEmpty)
+        guard resize(width: Int(width), height: Int(height), split: split), let samples, let depth, ring.isReady else { return }
         let output = ring.next()
 
         guard var light else { return }
@@ -862,10 +914,7 @@ final class SceneSurface {
         pass.depthAttachment.loadAction = .clear
         pass.depthAttachment.clearDepth = 1
         pass.depthAttachment.storeAction = .dontCare
-        var uniforms = SceneRendering.SceneUniforms(scene, aspect: Float(size.width / max(size.height, 0.0001)))
         uniforms.environment.x = environment == nil ? 0 : 1
-        let prepared = prepare(scene, models: models, maps: maps, parts: parts)
-        let draws = prepared.draws, emitters = prepared.emitters, clouds = prepared.clouds
         let lights = prepared.lights, oceans = prepared.oceans, glows = prepared.glows
         uniforms.setGlows(glows)
         uniforms.camera.w = Float(lights.count)
@@ -882,7 +931,6 @@ final class SceneSurface {
         uniforms.settings.w = draws.contains { !$0.uniforms.isSolid } ? 1 : 0
         // With clouds the solid things are drawn in a pass of their own, whose depth is kept
         // one sample a pixel for the clouds to stop at; the rest are drawn in a second.
-        let split = !clouds.isEmpty
         let aperture = scene.value("cameraOrthographic").boolValue ? 0 : SceneRendering.clamp(scene.number("aperture"), 0, 10)
         let contact = SceneRendering.clamp(scene.number("contactShade"), 0, 1)
         let solidDepth = split || aperture > 0 || contact > 0 ? solidDepthTexture() : nil
@@ -896,20 +944,9 @@ final class SceneSurface {
             pass.depthAttachment.resolveTexture = solidDepth
             pass.depthAttachment.depthResolveFilter = .sample0
         }
-        // The nearest first: what is hidden behind it then fails the depth test before it is
-        // shaded, and with rays shading is most of the cost.
-        // Depth along the sight line keeps overlapping transparent parts in order
-        // even when the nearer part is much farther off the optical axis.
-        let view = SceneMath.view(of: scene)
-        // Solid things first, the nearest first; then clear and soft ones, emitters and
-        // clouds over them, the furthest first, testing depth but not writing it.
-        let items: [SceneItem] = draws.map { ($0.part, $0.uniforms, nil, 1, false) }
-            + emitters.map { ($0.part, $0.uniforms, $0.particles, $0.count, false) }
-            + clouds.map { ($0.part, $0.uniforms, nil, 1, true) }
-        func far(_ item: SceneItem) -> Float { -(view * item.uniforms.model.columns.3).z }
-        let solid = items.filter(\.uniforms.isSolid).sorted { far($0) < far($1) }
-        let clear = items.filter { !$0.uniforms.isSolid }.sorted { far($0) > far($1) }
-        let shadowMap = shadows.render(scene, items: solid, uniforms: &uniforms, rendering: rendering, buffer: buffer)
+        // An object outside the camera can still cast shadows or appear in a reflection.
+        let shadowMap = shadows.render(scene, items: items, uniforms: &uniforms, rendering: rendering, buffer: buffer)
+        uniforms.shadow.z = split ? 1 : 0
         func open(_ descriptor: MTLRenderPassDescriptor) -> MTLRenderCommandEncoder? {
             guard let encoder = buffer.makeRenderCommandEncoder(descriptor: descriptor) else { return nil }
             encoder.setRenderPipelineState(rays?.pipeline ?? rendering.pipeline)
@@ -950,7 +987,8 @@ final class SceneSurface {
             for water in oceans { water.draw(on: encoder, rendering: rendering, spray: true) }
         }
         let localShadows = uniforms.lightColor.w < 1.5 && lights.contains { $0.shadow.x > 0 }
-        for (index, item) in (solid + clear).enumerated() {
+        for (index, entry) in ordered.enumerated() {
+            let item = items[entry.index]
             let over = index >= solid.count
             if index == solid.count {
                 drawSpray()
@@ -966,7 +1004,9 @@ final class SceneSurface {
                     second.depthAttachment.storeAction = .dontCare
                     guard let next = open(second) else { return }
                     encoder = next
-                    encoder.setFragmentTexture(solidDepth, index: 1)
+                }
+                if hasCloud {
+                    encoder.setFragmentTexture(split ? solidDepth : rendering.emptyDepth, index: 1)
                     encoder.setFragmentTexture(rendering.cloudNoise, index: 2)
                 }
             }
@@ -1068,15 +1108,18 @@ final class SceneSurface {
         // Pictures and recordings are taken right after a frame, so then the result has to be there.
         submitted = true
         if let timing {
-            let meshes = items.reduce(0) { $0 + $1.part.geometry.indexCount / 3 * $1.count }
+            let meshes = ordered.reduce(0) { sum, entry in
+                let item = items[entry.index]
+                return sum + item.part.geometry.indexCount / 3 * item.count
+            }
             let water = oceans.reduce(0) { sum, ocean in
                 let cells = Double(ocean.uniforms.whitecaps.w).whole
                 return sum + 2 * cells * cells
             }
             let sprays = oceans.filter { $0.uniforms.whitecaps.y > 0 && $0.uniforms.size.w > 0 }.count
             let targets: [MTLTexture?] = [samples, depth, self.light, self.solidDepth, focused, near?.0, near?.1, wide?.0, wide?.1]
-            let bytes = targets.compactMap { $0 }.reduce(0) { $0 + $1.allocatedSize }
-            timing.scenes.append(.init(draws: items.count + oceans.count + sprays, triangles: meshes + water,
+            let bytes = targets.compactMap { $0 }.reduce(0) { $0 + ($1.storageMode == .memoryless ? 0 : $1.allocatedSize) }
+            timing.scenes.append(.init(draws: ordered.count + oceans.count + sprays, triangles: meshes + water,
                                        width: pixels.width, height: pixels.height, targetBytes: bytes))
             timing.track(buffer, name: display.name ?? "Scene")
         }
@@ -1087,12 +1130,18 @@ final class SceneSurface {
     /// Shows the frame still on the GPU, once it is finished: before a picture is taken.
     func settle() { ring.settle() }
 
+    // These immutable bindings belong to the prepared objects. A camera or light
+    // change can reuse the material buffer and residency list with the structure.
+    private typealias RayBindings = (
+        pipeline: MTLRenderPipelineState, structure: MTLAccelerationStructure, instances: MTLBuffer, used: [MTLResource]
+    )
+    private var rayBindings: RayBindings?
+
     /// What the shader needs to send rays through the scene: every part as an instance of
     /// its triangles, and beside it what each instance is made of. nil when rays are not
     /// traced here, or there is nothing to hit.
-    private func trace(_ draws: [(part: ScenePart, uniforms: SceneRendering.ObjectUniforms)], into buffer: MTLCommandBuffer) -> (
-        pipeline: MTLRenderPipelineState, structure: MTLAccelerationStructure, instances: MTLBuffer, used: [MTLResource]
-    )? {
+    private func trace(_ draws: [(part: ScenePart, uniforms: SceneRendering.ObjectUniforms)], into buffer: MTLCommandBuffer) -> RayBindings? {
+        if let rayBindings { return rayBindings }
         // The static triangle structure cannot represent discarded texels or vertex displacement.
         let draws = draws.filter { $0.uniforms.detail.x == 0 && $0.uniforms.detail.y == 0 }
         guard let pipeline = rendering.traced, !draws.isEmpty else { return nil }
@@ -1156,7 +1205,8 @@ final class SceneSurface {
         var resources: [MTLResource] = structures
         resources.append(contentsOf: draws.map(\.part.geometry.corners))
         resources.append(contentsOf: maps.values.map { $0 as MTLResource })
-        return (pipeline, whole, made, resources)
+        rayBindings = (pipeline, whole, made, resources)
+        return rayBindings
     }
 
     /// One thing as rays find it: which triangles, and where.
@@ -1185,33 +1235,38 @@ final class SceneSurface {
         var emissionMap: MTLResourceID
     }
 
-    private func resize(width: Int, height: Int) -> Bool {
-        if pixels == (width, height), ring.isReady { return true }
+    private func resize(width: Int, height: Int, split: Bool) -> Bool {
         let device = rendering.compiler.device
-        var outputs: [SurfaceRing.Output] = []
-        for _ in 0..<SurfaceRing.count {
-            guard let output = ShaderCompiler.makeOutput(width: width, height: height, device: device) else { return false }
-            outputs.append(output)
-        }
+        // Only a second render pass needs the four samples to survive a tile.
+        let storage: MTLStorageMode = !split && device.supportsFamily(.apple1) ? .memoryless : .private
+        let resized = pixels != (width, height) || !ring.isReady
+        if !resized, samples?.storageMode == storage { return true }
         let color = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: SceneRendering.lightFormat, width: width, height: height, mipmapped: false)
         color.textureType = .type2DMultisample
         color.sampleCount = SceneRendering.samples
         color.usage = .renderTarget
-        color.storageMode = .private
+        color.storageMode = storage
         let deep = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .depth32Float, width: width, height: height, mipmapped: false)
         deep.textureType = .type2DMultisample
         deep.sampleCount = SceneRendering.samples
         deep.usage = .renderTarget
-        deep.storageMode = .private
-        guard let samples = device.makeTexture(descriptor: color), let depth = device.makeTexture(descriptor: deep),
-              let light = SceneSurface.plain(width, height, device: device) else { return false }
-        ring.replace(with: outputs)
-        self.light = light
-        // Made again at this size only for clouds, depth of field or bloom.
-        solidDepth = nil
-        focused = nil
-        near = nil
-        wide = nil
+        deep.storageMode = storage
+        guard let samples = device.makeTexture(descriptor: color),
+              let depth = device.makeTexture(descriptor: deep) else { return false }
+        if resized {
+            var outputs: [SurfaceRing.Output] = []
+            for _ in 0..<SurfaceRing.count {
+                guard let output = ShaderCompiler.makeOutput(width: width, height: height, device: device) else { return false }
+                outputs.append(output)
+            }
+            guard let light = SceneSurface.plain(width, height, device: device) else { return false }
+            ring.replace(with: outputs)
+            self.light = light
+            solidDepth = nil
+            focused = nil
+            near = nil
+            wide = nil
+        }
         self.samples = samples
         self.depth = depth
         pixels = (width, height)

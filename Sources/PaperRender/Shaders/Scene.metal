@@ -382,23 +382,21 @@ static float3 scene_glows(constant SceneUniforms &scene, float3 world, float3 no
 // MARK: Clouds
 
 // A cloud: vapor in the object's box (from -0.5 to 0.5 each way), marched through
-// along each ray. Its density is a cumulus (a long base and three billows over it,
+// along each ray. Its density is a cumulus (a long base and five billows over it,
 // flattened beneath) worn away by noise read from a small 3D texture made once.
 static float cloud_sdf(float3 p) {
     // A long base, and over it billows of different sizes, the largest in the middle,
     // joined with small fillets so each reads as its own.
-    float3 b = p - float3(0.0, -0.19, 0.0);
-    float3 a = float3(-0.27, 0.0, 0.0), c = float3(0.27, 0.0, 0.0);
-    float h = saturate(dot(b - a, c - a) / dot(c - a, c - a));
-    float d = length((b - (a + (c - a) * h)) * float3(1.0, 1.15, 1.0)) - 0.15;
+    float3 b = float3(max(abs(p.x) - 0.27, 0.0), (p.y + 0.19) * 1.15, p.z);
+    float d = length(b) - 0.15;
     float3 lobes[5] = { float3(-0.2, -0.05, 0.03), float3(-0.04, 0.08, -0.03), float3(0.13, 0.13, 0.02),
                         float3(0.29, -0.04, 0.0), float3(0.03, -0.02, 0.17) };
     float sizes[5] = { 0.16, 0.2, 0.19, 0.13, 0.14 };
     for (int index = 0; index < 5; index++) {
         float e = length(p - lobes[index]) - sizes[index];
         float k = 0.06;
-        float m = saturate(0.5 + 0.5 * (e - d) / k);
-        d = mix(e, d, m) - k * m * (1.0 - m);
+        float fillet = max(k - abs(e - d), 0.0);
+        d = min(d, e) - fillet * fillet * (0.25 / k);
     }
     // Flatter underneath, as a cloud's base is.
     return max(d, -(p.y + 0.3) * 1.5);
@@ -406,9 +404,9 @@ static float cloud_sdf(float3 p) {
 
 // How thick the vapor is at a point of the box, from 0. `detail` adds the small billows
 // and wisps; the light march leaves them out. `depth` is how far inside the shape it is.
-static float cloud_density(float3 p, constant ObjectUniforms &object, texture3d<float> noise, sampler pick, bool detail) {
+static float cloud_density(float3 p, float sdf, constant ObjectUniforms &object, texture3d<float> noise, sampler pick, bool detail) {
     float coverage = object.volume.y, fluffiness = object.volume.z, drift = object.volume.w, seed = object.surface.z;
-    float inside = -cloud_sdf(p) + (coverage - 0.5) * 0.22;
+    float inside = -sdf + (coverage - 0.5) * 0.22;
     float shape = saturate(inside * 5.5 + 0.35);
     if (shape <= 0.0) { return 0.0; }
     float3 moved = float3(drift, drift * 0.12, seed * 0.37);
@@ -466,7 +464,7 @@ fragment float4 cloud_fragment(SceneVertex in [[stage_in]],
     float leave = min(min(highest.x, highest.y), highest.z);
     if (leave <= enter) { discard_fragment(); }
     // How far a solid thing in front stops the march: its depth here.
-    float stop = solid.read(uint2(in.position.xy));
+    float stop = scene.shadow.z > 0.5 ? solid.read(uint2(in.position.xy)) : 1.0;
 
     const int steps = 56;
     float step_ = (leave - enter) / float(steps);
@@ -491,18 +489,20 @@ fragment float4 cloud_fragment(SceneVertex in [[stage_in]],
     for (int index = 0; index < steps; index++) {
         float t = enter + (float(index) + jitter) * step_;
         float3 p = eye + way * t;
-        float4 world = object.model * float4(p, 1.0);
-        float4 clip = scene.viewProjection * world;
-        if (clip.z / clip.w > stop) { break; }
+        if (stop < 1.0) {
+            float4 clip = scene.viewProjection * (object.model * float4(p, 1.0));
+            if (clip.z > stop * clip.w) { break; }
+        }
         // Outside the vapor the shape says how far off it is at least: the steps that
         // would land in that empty room are passed over. They would have found nothing,
         // so the picture is the same.
-        float away = cloud_sdf(p) - (0.064 + (object.volume.y - 0.5) * 0.22);
+        float sdf = cloud_sdf(p);
+        float away = sdf - (0.064 + (object.volume.y - 0.5) * 0.22);
         if (away > 0.0) {
             index += int(min(away / (1.15 * max(step_, 1e-5)), float(steps)));
             continue;
         }
-        float d = cloud_density(p, object, noise, pick, true);
+        float d = cloud_density(p, sdf, object, noise, pick, true);
         if (d <= 0.001) { continue; }
         // The light that reaches this point through the cloud toward the light: six hops,
         // each longer than the last, so it sees across the whole cloud.
@@ -510,7 +510,8 @@ fragment float4 cloud_fragment(SceneVertex in [[stage_in]],
         for (int hop = 1; hop <= 6; hop++) {
             float length_ = lightStep * float(hop);
             reach += length_;
-            toward += cloud_density(p + lightWay * reach, object, noise, pick, false) * length_;
+            float3 q = p + lightWay * reach;
+            toward += cloud_density(q, cloud_sdf(q), object, noise, pick, false) * length_;
         }
         float reaching = exp(-sigma * toward * lightWorld / lightStep);
         // Dark edges where light has had little cloud to scatter in (the powder effect).
@@ -519,14 +520,14 @@ fragment float4 cloud_fragment(SceneVertex in [[stage_in]],
         // The sky above lights the top, the ground the base, and deeper inside less of
         // either reaches: a blue-gray base under a bright top.
         float height = saturate(p.y + 0.5);
-        float depthIn = saturate(-cloud_sdf(p) * 5.0);
+        float depthIn = saturate(-sdf * 5.0);
         float3 ambient = mix(mix(ground, sky, 0.65) * 0.22, sky * 0.8, smoothstep(0.1, 0.95, height)) * (1.0 - 0.65 * depthIn);
         // Glowing things in the scene (lightning) light it from inside.
         float3 glow = float3(0.0);
         int count = int(scene.settings.z);
         for (int g = 0; g < 4; g++) {
             if (g >= count) { break; }
-            float3 to = scene.glowPlace[g].xyz - world.xyz;
+            float3 to = scene.glowPlace[g].xyz - (object.model * float4(p, 1.0)).xyz;
             float size = max(scene.glowPlace[g].w, 0.001);
             glow += scene.glowColor[g].rgb * size * size / (dot(to, to) + size * size * 0.25);
         }

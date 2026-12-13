@@ -236,18 +236,104 @@ import Testing
         #expect(part.emissionMap === rendering.dark)
     }
 
-    @Test func picturesOnlyCloudsAndBloomNeedAreMadeOnlyWhenTheyAreThere() throws {
+    @Test func meshUploadPacksIndexedNormalsAndTextureCoordinatesInTriangleOrder() throws {
+        let device = try #require(ShaderCompiler.shared?.device)
+        let mesh = SceneMesh.plane(divisions: 2)
+        let geometry = try #require(SceneGeometry(mesh, device: device))
+        let vertices = geometry.vertices.contents().assumingMemoryBound(to: Float.self)
+        let corners = geometry.corners.contents().assumingMemoryBound(to: Float.self)
+        for (corner, index) in mesh.indices.enumerated() {
+            let i = Int(index)
+            let p = mesh.positions[i], n = mesh.normals[i], uv = mesh.uvs[i]
+            let vertex = UnsafeBufferPointer(start: vertices + i * 8, count: 8)
+            let hit = UnsafeBufferPointer(start: corners + corner * 5, count: 5)
+            #expect(Array(vertex) == [p.x, p.y, p.z, n.x, n.y, n.z, uv.x, uv.y])
+            #expect(Array(hit) == [n.x, n.y, n.z, uv.x, uv.y])
+        }
+    }
+
+    @Test(.enabled("this GPU traces no rays") { await LayerRenderer.tracesRays })
+    func aMirrorKeepsOffscreenGeometryAndRefreshesItsMaterial() throws {
+        let mirror = SceneObject(id: "Mirror", shape: .box, values: [
+            "metalness": .number(1), "roughness": .number(0.05), "color": .color(.white)
+        ])
+        var ball = SceneViewTests.ball("Behind camera", SceneViewTests.red, at: SIMD3(0, 0, 5))
+        ball.values["emission"] = .number(1)
+        ball.values["lightSpill"] = .number(0)
+        var document = SceneViewTests.document([mirror, ball])
+        let renderer = LayerRenderer()
+        let size = CGSize(width: 200, height: 200)
+        renderer.rootLayer.bounds = CGRect(origin: .zero, size: size)
+        let runtime = Runtime(document: document)
+        func reflected() throws -> [Int] {
+            runtime.update(document: document)
+            runtime.tick(dt: 0)
+            renderer.render(runtime.resolved)
+            let data = try #require(Self.picture(renderer, size: size))
+            let rep = NSBitmapImageRep(data: data)
+            // The raw CALayer snapshot is y-up. The scene center is at (70, 90) from the top.
+            return ShaderViewTests.color(rep, 70, 110)
+        }
+        #expect(SceneViewTests.isMostly(0, try reflected()))
+        document.screen.children[0].scene?.values["cameraDistance"] = .number(2.5)
+        #expect(SceneViewTests.isMostly(0, try reflected()))
+        document.screen.children[0].scene?.objects[1].values["color"] = .color(SceneViewTests.blue)
+        #expect(SceneViewTests.isMostly(2, try reflected()))
+    }
+
+    @Test func sceneTargetsFollowVisibleDepthWriters() throws {
         let rendering = try #require(SceneRendering.shared)
         let size = CGSize(width: 64, height: 48)
         let plain = SceneSurface(rendering: rendering)
         plain.draw(SceneUse(objects: [SceneViewTests.ball("ball", SceneViewTests.red)]), size: size, scale: 1)
         #expect(plain.madeOnDemand == (false, false))
         let cloudy = SceneSurface(rendering: rendering)
-        cloudy.draw(SceneUse(objects: [SceneObject(id: "puff", name: "Puff", shape: .cloud)]), size: size, scale: 1)
+        let puff = SceneObject(id: "puff", shape: .cloud)
+        var scene = SceneUse(objects: [puff, SceneObject(id: "box", shape: .box, values: ["x": .number(20)])])
+        func frame() throws -> GPUTiming.Scene {
+            let sample = GPUTimingSample { _ in }
+            cloudy.draw(scene, size: size, scale: 1, timing: sample)
+            return try #require(sample.scenes.first)
+        }
+        let sky = try frame()
+        #expect(sky.draws == 1)
+        #expect(cloudy.madeOnDemand == (false, false))
+        scene.objects[1].values["x"] = .number(0)
+        let mixed = try frame()
+        #expect(mixed.draws == 2)
         #expect(cloudy.madeOnDemand == (true, false))
+        scene.objects[0].values["density"] = .number(0)
+        let cleared = try frame()
+        #expect(cleared.draws == 1)
+        if rendering.compiler.device.supportsFamily(.apple1) {
+            #expect(mixed.targetBytes >= cleared.targetBytes + 64 * 48 * 48)
+        }
         let glowing = SceneSurface(rendering: rendering)
         glowing.draw(SceneUse(objects: [SceneViewTests.ball("ball", SceneViewTests.red)], values: ["bloom": .number(1)]), size: size, scale: 1)
         #expect(glowing.madeOnDemand == (false, true))
+    }
+
+    @Test func cameraCullingKeepsPartialMeshesAndTracksCameraChanges() throws {
+        let surface = SceneSurface(rendering: try #require(SceneRendering.shared))
+        var scene = SceneUse(objects: [
+            SceneObject(shape: .box, values: ["x": .number(1.2), "rotationY": .number(45)]),
+            SceneObject(shape: .sphere, values: ["z": .number(5)]),
+            SceneObject(shape: .box, values: ["x": .number(10)]),
+        ], values: ["cameraPitch": .number(0), "rayTracing": .bool(false)])
+        func frame() throws -> GPUTiming.Scene {
+            let sample = GPUTimingSample { _ in }
+            surface.draw(scene, size: CGSize(width: 96, height: 96), scale: 1, timing: sample)
+            return try #require(sample.scenes.first)
+        }
+        for orthographic in [false, true] {
+            scene.values["cameraOrthographic"] = .bool(orthographic)
+            scene.values["cameraTargetX"] = .number(0)
+            #expect(try frame().draws == 1)
+            scene.values["cameraTargetX"] = .number(10)
+            #expect(try frame().draws == 1)
+            scene.values["cameraTargetX"] = .number(20)
+            #expect(try frame().draws == 0)
+        }
     }
 
     @Test func aCloudSeenStraightAlongAnAxisHasNoSeamWhereTheWayIsZero() throws {
