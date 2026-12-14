@@ -9,7 +9,8 @@ enum StandardPatches {
     static let blendable: [PortType] = [.number, .point, .size, .color]
 
     static var all: [PatchDefinition] {
-        input + state + [dragValue] + logic + math + animation + [impulse] + loops + data + [webSocket] + ai + media + device + controls + utility + [Script.definition] + components
+        let spatial = SpatialPatches.readers + [SpatialPatches.drag, SpatialPatches.orbit] + SpatialPatches.math + SpatialPatches.dynamics
+        return input + state + [dragValue] + logic + math + animation + [impulse] + loops + data + [webSocket] + ai + media + device + controls + utility + [Script.definition] + components + spatial
     }
 
     // MARK: Input
@@ -40,6 +41,8 @@ enum StandardPatches {
                 PortSpec("object", "Object", .text), PortSpec("id", "ID", .text),
                 PortSpec("x", "World X", .number), PortSpec("y", "World Y", .number),
                 PortSpec("z", "World Z", .number), PortSpec("distance", "Distance", .number),
+                PortSpec("position", "World Position", .array), PortSpec("local", "Local Position", .array),
+                PortSpec("normal", "World Normal", .array), PortSpec("hover", "Hover", .bool),
             ]
         ),
         // Layer Size is fed by the runtime too: it reads where layout put the layer.
