@@ -66,7 +66,10 @@ public struct PatchRegistry: Sendable {
     }
 
     /// The concrete ports of a patch, with generic types resolved.
-    public func ports(for node: PatchNode) -> NodePorts {
+    public func ports(for node: PatchNode) -> NodePorts { ports(for: node, sceneInputs: nil) }
+
+    /// Request only the scene inputs in use. Keep declaration order for patch rows.
+    public func ports(for node: PatchNode, sceneInputs: Set<String>?) -> NodePorts {
         func port(_ published: ComponentPort) -> Port {
             Port(id: published.id, name: published.name, type: published.type,
                  defaultValue: published.defaultValue, options: published.options)
@@ -92,7 +95,7 @@ public struct PatchRegistry: Sendable {
             }
             // A scene view's patch has the scene's inputs and those of every object in it.
             if let objects = node.scene, node.componentID == nil {
-                ports.inputs += PatchRegistry.scenePorts(objects)
+                ports.inputs += PatchRegistry.scenePorts(objects, selecting: sceneInputs)
             }
             for published in node.published ?? [] {
                 let port = Port(id: published.id, name: published.name, type: published.type, options: published.options)
@@ -133,14 +136,32 @@ public struct PatchRegistry: Sendable {
 
     /// The inputs a scene gives its view's patch: its own, then each object's, named after
     /// the object.
-    public static func scenePorts(_ objects: [SceneEntry]) -> [Port] {
+    public static func scenePorts(_ objects: [SceneEntry], selecting selection: Set<String>? = nil) -> [Port] {
         func port(_ input: SceneInput, id: String, name: String) -> Port {
             Port(id: id, name: name, type: input.type, defaultValue: input.defaultValue, options: input.options)
         }
-        return SceneUse.inputs.map { port($0, id: SceneUse.portID($0.id), name: $0.name) }
-            + objects.flatMap { object in
-                SceneObject.inputs.map { port($0, id: SceneUse.portID(object: object.id, $0.id), name: "\(object.name) \($0.name)") }
+        if selection?.isEmpty == true { return [] }
+        var requested: [String: Set<String>] = [:]
+        for id in selection ?? [] {
+            if let key = SceneUse.key(port: id), let object = key.object {
+                requested[object, default: []].insert(key.input)
             }
+        }
+        var result: [Port] = []
+        for input in SceneUse.inputs {
+            let id = SceneUse.portID(input.id)
+            if selection?.contains(id) != false { result.append(port(input, id: id, name: input.name)) }
+        }
+        if selection != nil && requested.isEmpty { return result }
+        for object in objects {
+            let wanted = requested[object.id]
+            if selection != nil && wanted == nil { continue }
+            let inputs = object.shape.map(SceneObject.inputs(for:)) ?? SceneObject.inputs
+            for input in inputs where wanted?.contains(input.id) != false {
+                result.append(port(input, id: SceneUse.portID(object: object.id, input.id), name: "\(object.name) \(input.name)"))
+            }
+        }
+        return result
     }
 
     /// What a scroll view reports. Every view's patch has these outputs; only a scroll
@@ -196,8 +217,8 @@ public struct PatchRegistry: Sendable {
         guard from.node != to.node,
               let source = graph.node(from.node),
               let destination = graph.node(to.node),
-              let output = ports(for: source).output(from.port),
-              let input = ports(for: destination).input(to.port)
+              let output = ports(for: source, sceneInputs: []).output(from.port),
+              let input = ports(for: destination, sceneInputs: [to.port]).input(to.port)
         else { return false }
         return Value.canConnect(from: output.type, to: input.type)
     }
@@ -236,7 +257,7 @@ public struct PatchRegistry: Sendable {
                           !kept.contains(where: { $0.inner == port.inner && $0.isOutput == port.isOutput }) else { continue }
                     // A port of a patch nothing is known about is kept as it was.
                     guard knows(inner) else { kept.append(port); continue }
-                    let ports = self.ports(for: inner)
+                    let ports = self.ports(for: inner, sceneInputs: [port.inner.port])
                     guard let real = port.isOutput ? ports.output(port.inner.port) : ports.input(port.inner.port) else { continue }
                     port.type = real.type
                     port.options = real.options

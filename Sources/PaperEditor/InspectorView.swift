@@ -500,9 +500,27 @@ struct ValueEditor: View {
                 }
                 .labelsHidden()
             }
+        case .array where Self.coordinates(value) != nil:
+            if let xyz = Self.coordinates(value) {
+                HStack(spacing: 4) {
+                    ForEach(0..<3, id: \.self) { axis in
+                        NumberField(label: ["X", "Y", "Z"][axis], value: xyz[axis].numberValue, width: 52) { number in
+                            var next = xyz
+                            next[axis] = .number(number)
+                            set(.array(next), false)
+                        }
+                    }
+                }
+            }
         case .pulse, .array, .json:
             Text("Connect a cable").foregroundStyle(.secondary)
         }
+    }
+
+    static func coordinates(_ value: Value) -> [Value]? {
+        guard case .array(let values) = value, values.count == 3 else { return nil }
+        for component in values { guard case .number = component else { return nil } }
+        return values
     }
 }
 
@@ -871,7 +889,9 @@ struct PropertyEditor: View {
                 .controlSize(.mini)
         case .text:
             if property == .image {
-                ImageField(store: store, layer: layer)
+                ImageField(store: store, name: layer.value(.image).textValue) { name in
+                    store.setProperty(.image, of: layer.id, to: .text(name))
+                }
             } else if property == .fontFamily {
                 FontField(family: value.textValue) { set(.text($0)) }
             } else if property == .symbol {
@@ -948,6 +968,8 @@ struct NumberField: View {
     }
 
     private func apply() {
+        // Focus alone must not round a precise value to its displayed digits.
+        guard draft != Value.format(value) else { return }
         let cleaned = draft.replacingOccurrences(of: ",", with: ".").trimmingCharacters(in: .whitespaces)
         if let parsed = Double(cleaned), parsed.isFinite {
             if parsed != value { commit(parsed) }
@@ -983,10 +1005,10 @@ struct TextValueField: View {
 /// Picks an image file and stores it in the document's assets.
 struct ImageField: View {
     let store: DocumentStore
-    let layer: Layer
+    let name: String
+    let set: (String) -> Void
 
     var body: some View {
-        let name = layer.value(.image).textValue
         HStack(spacing: 6) {
             Text(name.isEmpty ? "None" : name)
                 .foregroundStyle(.secondary)
@@ -994,9 +1016,9 @@ struct ImageField: View {
                 .truncationMode(.middle)
             Spacer(minLength: 0)
             Button("Choose…") { choose() }
-            if !layer.value(.image).textValue.isEmpty {
+            if !name.isEmpty {
                 Button("Clear", systemImage: "xmark.circle.fill") {
-                    store.setProperty(.image, of: layer.id, to: .text(""))
+                    set("")
                 }
                 .labelStyle(.iconOnly)
                 .buttonStyle(.borderless)
@@ -1010,7 +1032,7 @@ struct ImageField: View {
         panel.allowedContentTypes = [.image]
         panel.allowsMultipleSelection = false
         guard panel.runModal() == .OK, let url = panel.url, let data = AssetImport.read(url) else { return }
-        store.setProperty(.image, of: layer.id, to: .text(store.addAsset(data, named: url.lastPathComponent)))
+        set(store.addAsset(data, named: url.lastPathComponent))
     }
 }
 

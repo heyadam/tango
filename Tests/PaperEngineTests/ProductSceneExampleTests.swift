@@ -18,6 +18,7 @@ import PaperFixtures
         let runtime = Runtime(document: example.document)
         runtime.settle(within: 2)
         #expect(scene(runtime, example).number("cameraYaw") == 0)
+        #expect(scene(runtime, example).number("shadowSpan") > 0)
         #expect(!runtime.needsAnotherFrame)
 
         // A drag of 120 points to the right across the stage.

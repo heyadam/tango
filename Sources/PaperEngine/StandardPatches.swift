@@ -9,7 +9,8 @@ enum StandardPatches {
     static let blendable: [PortType] = [.number, .point, .size, .color]
 
     static var all: [PatchDefinition] {
-        input + state + [dragValue] + logic + math + animation + [impulse] + loops + data + [webSocket] + ai + media + device + controls + utility + [Script.definition] + components
+        let spatial = SpatialPatches.readers + [SpatialPatches.drag, SpatialPatches.orbit] + SpatialPatches.math + SpatialPatches.dynamics
+        return input + state + [dragValue] + logic + math + animation + [impulse] + loops + data + [webSocket] + ai + media + device + controls + utility + [Script.definition] + components + spatial
     }
 
     // MARK: Input
@@ -29,6 +30,19 @@ enum StandardPatches {
                 PortSpec("velocity", "Velocity", .point),
                 PortSpec("doubleTap", "Double Tap", .pulse),
                 PortSpec("longPress", "Long Press", .pulse),
+            ]
+        ),
+        PatchDefinition(
+            kind: "scenePick", name: "Scene Pick", category: .input,
+            summary: "Reports the nearest solid object under a touch in a scene, with its world coordinates. Filter taps by object or group.",
+            inputs: [PortSpec("target", "Target", .text, .text(""))],
+            outputs: [
+                PortSpec("tap", "Tap", .pulse), PortSpec("down", "Down", .bool),
+                PortSpec("object", "Object", .text), PortSpec("id", "ID", .text),
+                PortSpec("x", "World X", .number), PortSpec("y", "World Y", .number),
+                PortSpec("z", "World Z", .number), PortSpec("distance", "Distance", .number),
+                PortSpec("position", "World Position", .array), PortSpec("local", "Local Position", .array),
+                PortSpec("normal", "World Normal", .array), PortSpec("hover", "Hover", .bool),
             ]
         ),
         // Layer Size is fed by the runtime too: it reads where layout put the layer.
@@ -634,6 +648,22 @@ enum StandardPatches {
             ctx.outputs[0] = .number(point.x)
             ctx.outputs[1] = .number(point.y)
         },
+        PatchDefinition(
+            kind: "oceanSample", name: "Ocean Sample", category: .math,
+            summary: "Follows one point on an Ocean in local scene units. Share its Time and wave settings to float an object or camera.",
+            inputs: ["x", "z", "time", "waveHeight", "wavelength", "windDirection", "choppiness", "seed", "scaleY"].map {
+                let input = SceneObject.input($0)!
+                return PortSpec(input.id, input.name, .number, input.defaultValue)
+            },
+            outputs: [PortSpec("x", "X", .number), PortSpec("y", "Y", .number), PortSpec("z", "Z", .number)]
+        ) { ctx in
+            let ocean = OceanWaves(
+                time: ctx.number(2), height: ctx.number(3), scaleY: Float(ctx.number(8).clampedFinite(0...1e4)),
+                wavelength: ctx.number(4), direction: ctx.number(5), choppiness: ctx.number(6), seed: ctx.number(7)
+            )
+            let p = ocean.position(x: ctx.number(0), z: ctx.number(1))
+            for i in 0..<3 { ctx.outputs[i] = .number(Double(p[i])) }
+        },
     ]
 
     static func binary(
@@ -1004,6 +1034,18 @@ enum StandardPatches {
         ) { ctx in
             if ctx.pulse(0) { ctx.effects.append(.capturePhoto) }
         }.device(.camera, outputs: ["camera.photo", "camera.captured", "camera.available"]),
+        PatchDefinition(
+            kind: "photoLibrary", name: "Photo Library", category: .device,
+            summary: "Opens the system photo picker. Connect Photo to an Image view to show the chosen picture.",
+            inputs: [
+                PortSpec("choose", "Choose", .pulse),
+                PortSpec("presentation", "Mac Presentation", .text, .text("System"), options: ["System", "iOS Sheet"]),
+                PortSpec("dark", "Dark Preview", .bool),
+                PortSpec("multiple", "Select Multiple", .bool),
+                PortSpec("previewImages", "Preview Photos", .array),
+            ],
+            outputs: [PortSpec("photo", "Photo", .text), PortSpec("selected", "Selected", .pulse), PortSpec("photos", "Photos", .array)]
+        ),
         PatchDefinition(
             kind: "hapticFeedback",
             name: "Haptic Feedback",

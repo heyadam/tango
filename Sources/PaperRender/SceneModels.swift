@@ -15,14 +15,15 @@ import simd
 /// larger than `mostBytes` or has more than `mostTriangles` triangles, and a file that
 /// cannot be read draws nothing. Reading itself is Model I/O's.
 final class SceneModels {
-    static let mostBytes = 256 * 1024 * 1024
-    static let mostTriangles = 4_000_000
+    nonisolated static let mostBytes = 256 * 1024 * 1024
+    nonisolated static let mostTriangles = 4_000_000
     /// The most points all the parts of a model hold together.
-    static let mostPoints = 8_000_000
+    nonisolated static let mostPoints = 8_000_000
     /// The extensions of the files a scene can show.
-    static let extensions: Set<String> = ["usdz", "usd", "usda", "usdc", "obj"]
+    nonisolated static let extensions: Set<String> = ["usdz", "usd", "usda", "usdc", "obj"]
 
-    struct Model {
+    nonisolated struct Model {
+        var surface: SceneSpace.Model?
         var parts: [ScenePart] = []
         /// Why nothing of it is drawn, in words for the person, or nil.
         var problem: String?
@@ -30,22 +31,48 @@ final class SceneModels {
 
     private let device: MTLDevice
     private var models: [URL: Model] = [:]
+    private var order: [URL] = []
+    private var loading: Set<URL> = []
+    private static let worker = DispatchQueue(label: "tango.scene.models", qos: .userInitiated)
 
     init(device: MTLDevice) {
         self.device = device
     }
 
-    /// The model in a file, read the first time it is asked for.
-    func model(at url: URL) -> Model {
-        if let known = models[url] { return known }
-        let read = load(url)
-        // Models are large: only a handful are kept.
-        if models.count >= 12 { models.removeAll() }
-        models[url] = read
-        return read
+    /// Recordings and snapshots always wait. Live hosts can present the rest
+    /// of the scene while Model I/O and buffer preparation run on a serial queue.
+    func model(at url: URL) -> Model { model(at: url, waits: true) ?? Model() }
+
+    func model(at url: URL, waits: Bool) -> Model? {
+        if let known = models[url] {
+            if order.last != url { order.removeAll { $0 == url }; order.append(url) }
+            return known
+        }
+        if waits {
+            let result = Self.load(url, device: device)
+            keep(result, at: url)
+            return result
+        }
+        guard loading.insert(url).inserted else { return nil }
+        Self.worker.async { [weak self, device] in
+            let result = autoreleasepool { Self.load(url, device: device) }
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                self.loading.remove(url)
+                if self.models[url] == nil { self.keep(result, at: url) }
+                NotificationCenter.default.post(name: SceneEnvironments.didLoad, object: url)
+            }
+        }
+        return nil
     }
 
-    private func load(_ url: URL) -> Model {
+    private func keep(_ model: Model, at url: URL) {
+        models[url] = model
+        order.append(url)
+        while order.count > 12 { models[order.removeFirst()] = nil }
+    }
+
+    nonisolated private static func load(_ url: URL, device: MTLDevice) -> Model {
         guard SceneModels.extensions.contains(url.pathExtension.lowercased()) else {
             return Model(problem: "A scene shows USDZ, USD and OBJ files.")
         }
@@ -66,9 +93,14 @@ final class SceneModels {
         layout.attributes[2] = MDLVertexAttribute(name: MDLVertexAttributeTextureCoordinate, format: .float2, offset: 24, bufferIndex: 0)
         layout.layouts[0] = MDLVertexBufferLayout(stride: SceneGeometry.stride)
 
-        var read: [(mesh: SceneMesh, transform: simd_float4x4, material: MDLMaterial?)] = []
+        var read: [(mesh: SceneMesh, transform: simd_float4x4, material: MDLMaterial?, frames: [simd_float4x4], key: ObjectIdentifier)] = []
         var triangles = 0
         var points = 0
+        // Limit the whole file to 60k poses and each track to 30 samples per
+        // second for 60 seconds. Longer clips use a coarser uniform spacing.
+        let duration = asset.endTime - asset.startTime
+        let intervals = duration > 0 && duration.isFinite
+            ? min(1800, max(0, 60000 / meshes.count - 1), max(1, (duration * 30).rounded(.up).whole)) : 0
         for mesh in meshes {
             let named = (mesh.vertexDescriptor.attributes as? [MDLVertexAttribute])?.map(\.name) ?? []
             if !named.contains(MDLVertexAttributeNormal) {
@@ -92,7 +124,14 @@ final class SceneModels {
                     base.add(SIMD3(numbers[0], numbers[1], numbers[2]), normal, SIMD2(numbers[6], 1 - numbers[7]))
                 }
             }
-            let transform = MDLTransform.globalTransform(with: mesh, atTime: 0)
+            let transform = MDLTransform.globalTransform(with: mesh, atTime: asset.startTime)
+            var frames: [simd_float4x4] = []
+            if intervals > 0 {
+                frames = (0...intervals).map { i in
+                    let time = asset.startTime + duration * (Double(i) / Double(intervals))
+                    return MDLTransform.globalTransform(with: mesh, atTime: time)
+                }
+            }
             for case let submesh as MDLSubmesh in mesh.submeshes ?? [] where submesh.geometryType == .triangles {
                 let indices = submesh.indexBuffer(asIndexType: .uint32)
                 let indexCount = submesh.indexCount - submesh.indexCount % 3
@@ -124,7 +163,7 @@ final class SceneModels {
                 points += part.positions.count
                 guard points <= SceneModels.mostPoints else { return Model(problem: "The model has too many points for a scene.") }
                 guard part.isSound else { continue }
-                read.append((part, transform, submesh.material))
+                read.append((part, transform, submesh.material, frames, ObjectIdentifier(mesh)))
             }
         }
         guard !read.isEmpty else { return Model(problem: "There is nothing in the file a scene can draw.") }
@@ -150,10 +189,22 @@ final class SceneModels {
 
         let loader = MTKTextureLoader(device: device)
         var pictures: [ObjectIdentifier: MTLTexture] = [:]
+        var normals: [ObjectIdentifier: MTLTexture] = [:]
         var parts: [ScenePart] = []
+        var geometryForPicking: [(SceneMesh, simd_float4x4)] = []
+        var tracks: [ObjectIdentifier: SceneTrack] = [:]
         for item in read {
             guard let geometry = SceneGeometry(item.mesh, device: device) else { continue }
             var part = ScenePart(geometry: geometry, transform: fit * item.transform)
+            if !item.frames.isEmpty {
+                let key = item.key
+                if let track = tracks[key] { part.track = track }
+                else {
+                    let track = SceneTrack(item.frames.map { fit * $0 })
+                    tracks[key] = track
+                    part.track = track
+                }
+            }
             if let material = item.material {
                 if let color = material.property(with: .baseColor) {
                     if let texture = color.textureSamplerValue?.texture {
@@ -173,6 +224,20 @@ final class SceneModels {
                         }
                     }
                 }
+                if let normal = material.property(with: .tangentSpaceNormal)?.textureSamplerValue?.texture {
+                    let key = ObjectIdentifier(normal)
+                    if normals[key] == nil {
+                        normals[key] = try? loader.newTexture(texture: normal, options: [.SRGB: false, .generateMipmaps: true])
+                    }
+                    part.normalMap = normals[key]
+                }
+                if let emission = material.property(with: .emission)?.textureSamplerValue?.texture {
+                    let key = ObjectIdentifier(emission)
+                    if pictures[key] == nil {
+                        pictures[key] = try? loader.newTexture(texture: emission, options: [.SRGB: true, .generateMipmaps: true])
+                    }
+                    part.emissionMap = pictures[key]
+                }
                 if let metallic = material.property(with: .metallic), metallic.type == .float, metallic.floatValue.isFinite {
                     part.metalness = min(max(metallic.floatValue, 0), 1)
                 }
@@ -180,8 +245,9 @@ final class SceneModels {
                     part.roughness = min(max(roughness.floatValue, 0), 1)
                 }
             }
+            geometryForPicking.append((item.mesh, part.transform))
             parts.append(part)
         }
-        return parts.isEmpty ? Model(problem: "There is nothing in the file a scene can draw.") : Model(parts: parts)
+        return parts.isEmpty ? Model(problem: "There is nothing in the file a scene can draw.") : Model(surface: SceneSpace.Model(parts: geometryForPicking, tracks: parts.map(\.track)), parts: parts)
     }
 }
