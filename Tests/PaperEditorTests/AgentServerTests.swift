@@ -32,6 +32,34 @@ import PaperModel
         return AgentServer(documents: documents)
     }
 
+    @Test func sceneEditorAndMCPReadAndWriteTheSameObject() throws {
+        let store = DocumentStore()
+        let view = store.addView(.scene, name: "Stage")
+        let ball = try #require(store.addSceneObject(.sphere, named: "Ball", to: view))
+        let server = server(("Studio", store))
+        let operations: [[String: Any]] = [
+            ["op": "set_scene", "view": "Stage", "inputs": ["cameraDistance": 4], "objects": [
+                ["name": "Rig", "shape": "group"],
+                ["name": "Gold", "shape": "material", "metalness": 0.95],
+                ["id": ball, "name": "Orb", "parent": "Rig", "material": "Gold", "x": 0.3, "visible": false],
+            ]],
+            ["op": "add_patch", "kind": "drag3D", "view": "Stage", "ref": "drag", "inputs": ["target": ball]],
+            ["op": "connect", "from": "drag", "output": "y", "to": "Stage", "input": "Orb Y"],
+        ]
+        let result = try call(server, "edit_document", ["operations": operations])
+        #expect(!result.isError, "\(result.text)")
+        let scene = try #require(store.document.layer(view)?.scene)
+        let orb = try #require(scene.applyingMaterials().object(ball))
+        #expect(scene.number("cameraDistance") == 4)
+        #expect(orb.name == "Orb" && orb.number("x") == 0.3 && !orb.value("visible").boolValue)
+        #expect(orb.number("metalness") == 0.95)
+        #expect(orb.parentID == scene.object(named: "Rig")?.id)
+        #expect(store.document.graph.connections.contains { $0.to.port == SceneUse.portID(object: ball, "y") })
+        store.renameSceneObject(ball, to: "Studio Orb", in: view)
+        let read = try call(server, "get_document")
+        #expect(read.text.contains("Studio Orb") && read.text.contains(ball))
+    }
+
     @Test func aClientCanShakeHandsAndListTheTools() throws {
         let server = server()
         let hello = try ask(server, "initialize", ["protocolVersion": "2025-06-18", "capabilities": [:]], id: "a")

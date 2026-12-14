@@ -1877,22 +1877,7 @@ extension DocumentStore {
     func duplicateSceneObject(_ source: String, in id: LayerID) -> String? {
         guard let scene = document.layer(id)?.scene, var copy = scene.object(source) else { return nil }
         if copy.shape == .group {
-            let members = scene.descendants(of: source).union([source])
-            let ids = Dictionary(uniqueKeysWithValues: members.map { ($0, SceneObject.newID()) })
-            var used = Set(scene.objects.map(\.name))
-            var copies: [SceneObject] = []
-            for var item in scene.objects where members.contains(item.id) {
-                guard let newID = ids[item.id] else { continue }
-                item.id = newID
-                if let parent = item.parentID, let newParent = ids[parent] { item.parentID = newParent }
-                var suffix = 2
-                while used.contains("\(item.name) \(suffix)") { suffix += 1 }
-                item.name += " \(suffix)"
-                used.insert(item.name)
-                copies.append(item)
-            }
-            setScene(of: id, named: "Duplicate Group") { $0.objects += copies }
-            return ids[source]
+            return duplicateSceneObjects([source], in: id).first
         }
         copy.id = SceneObject.newID()
         return insertSceneObject(copy, in: id, action: "Duplicate Object")

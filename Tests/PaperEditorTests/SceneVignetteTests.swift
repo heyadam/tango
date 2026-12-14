@@ -7,12 +7,118 @@ import QuartzCore
 import Testing
 @testable import PaperEditor
 
+/// The larger experimental scenes are available via scripts/scene-studies.sh.
+/// A partial installation should fail its tests instead of hiding missing assets.
+nonisolated enum SceneStudies {
+    static let root = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+    static let folder = root.appending(path: ".build/scene-studies/Examples")
+    static let installed = FileManager.default.fileExists(atPath: folder.path)
+}
+
 /// Exercise real document assets and the authored cables, including the path back
 /// to the opening shot. These examples live outside the bundled gallery.
 @Suite struct SceneVignetteTests {
     private func load(_ name: String) throws -> DocumentPackage {
-        let root = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        return try DocumentPackage(fileWrapper: FileWrapper(url: root.appending(path: "Examples/\(name).tango")))
+        let bundled = SceneStudies.root.appending(path: "Examples/\(name).tango")
+        let url = FileManager.default.fileExists(atPath: bundled.appending(path: "document.json").path)
+            ? bundled : SceneStudies.folder.appending(path: "\(name).tango")
+        return try DocumentPackage(contentsOf: url)
+    }
+
+    @Test(.enabled(if: SceneStudies.installed)) func cloudlineBurnsOffTheMorningInversionAndReplays() throws {
+        let doc = try load("Cloudline").document
+        let runtime = Runtime(document: doc)
+        let stage = try #require(doc.screen.children.first { $0.scene != nil })
+        let readout = try #require(doc.screen.children.first { $0.name == "Valley forecast" })
+        let condition = try #require(readout.children.first { $0.name == "Condition" })
+        let temperature = try #require(readout.children.first { $0.name == "Temperature" })
+        let now = try #require(doc.screen.children.first { $0.name == "Now" })
+        func scene() throws -> SceneUse { try #require(runtime.resolved.find(stage.id)?.scene) }
+        func density(_ id: String) throws -> Double { try #require(scene().object(id)).number("density") }
+        runtime.tick(dt: 0)
+        let dawn = try scene()
+        let upper = try density("Cloud2")
+        let lower = try density("Cloud5")
+        // Use coarse steps to sample a compressed morning without rendering every frame.
+        runtime.advance(seconds: 10, step: 0.2)
+        #expect(runtime.resolved.find(condition.id)?.value(.text) == .text("Clearing"))
+        #expect(try density("Cloud2") / upper < density("Cloud5") / lower)
+        runtime.advance(seconds: 9, step: 0.2)
+        #expect(runtime.resolved.find(temperature.id)?.value(.text) == .text("11°"))
+        #expect(runtime.resolved.find(condition.id)?.value(.text) == .text("Mostly sunny"))
+        #expect(try scene().number("lightPitch") > dawn.number("lightPitch") + 15)
+        #expect(try scene().number("fogDensity") < dawn.number("fogDensity") / 2)
+        #expect(try density("Cloud5") < lower * 0.2)
+        let tab = try #require(runtime.resolved.find(now.id))
+        let point = Point2(x: tab.position.x + tab.size.width / 2, y: tab.position.y + tab.size.height / 2)
+        runtime.send(.touchDown(point))
+        runtime.tick(dt: 1 / 60)
+        runtime.send(.touchUp(point))
+        runtime.advance(seconds: 1.5, step: 1 / 15)
+        #expect(try density("Cloud2") > upper * 0.9)
+        #expect(runtime.resolved.find(temperature.id)?.value(.text) == .text("8°"))
+    }
+
+    @Test(.enabled(if: SceneStudies.installed)) func cloudlineChangesTheValleyWithTheForecast() throws {
+        let package = try load("Cloudline")
+        let doc = package.document
+        #expect(try PaperModel.Document.decode(from: doc.encoded()) == doc)
+        let store = DocumentStore(package: package)
+        for level in store.patchLevels { #expect(store.patchLayoutMetrics(inLevel: level).overlaps == 0) }
+        for cable in doc.graph.connections {
+            #expect(PatchRegistry.standard.canConnect(from: cable.from, to: cable.to, in: doc.graph))
+        }
+        let runtime = Runtime(document: doc)
+        let stage = try #require(doc.screen.children.first { $0.scene != nil })
+        let readout = try #require(doc.screen.children.first { $0.name == "Valley forecast" })
+        let temperature = try #require(readout.children.first { $0.name == "Temperature" })
+        func scene() throws -> SceneUse { try #require(runtime.resolved.find(stage.id)?.scene) }
+        runtime.tick(dt: 0)
+        let dawn = try scene()
+        #expect(dawn.objects.filter { $0.shape == .cloud }.count == 8)
+        let sky = try #require(doc.screen.children.first { $0.name == "Sky" }?.shader)
+        for input in ["massif", "inversion"] {
+            let texture = try #require(sky.inputs[input]?.textValue)
+            #expect(package.assets[texture] != nil)
+        }
+        // With no input, the clouds travel as well as changing shape.
+        runtime.advance(seconds: 1, step: 1 / 30)
+        let moving = try scene()
+        for id in ["Cloud2", "Cloud3", "Cloud5", "Cloud6"] {
+            let start = try #require(dawn.object(id))
+            let end = try #require(moving.object(id))
+            #expect(end.number("x") < start.number("x") - 0.1)
+            #expect(end.number("y") != start.number("y"))
+            #expect(end.number("drift") > start.number("drift"))
+        }
+        let forecast = try #require(doc.graph.nodes.first { $0.name == "Alpine forecast" })
+        func windOffset() -> Double {
+            runtime.outputValue(.init(node: forecast.id, port: "windOffset"))?.numberValue ?? 0
+        }
+        let morningTravel = windOffset()
+        #expect(morningTravel > 0)
+        let hours = ["Now", "9 AM", "Noon", "4 PM", "8 PM"]
+        for index in [1, 2, 3, 4, 0] {
+            let hour = try #require(doc.screen.children.first { $0.name == hours[index] })
+            let tab = try #require(runtime.resolved.find(hour.id))
+            let point = Point2(x: tab.position.x + tab.size.width / 2, y: tab.position.y + tab.size.height / 2)
+            runtime.send(.touchDown(point))
+            runtime.tick(dt: 1 / 60)
+            runtime.send(.touchUp(point))
+            runtime.advance(seconds: 1.5, step: 1 / 15)
+            let current = try scene()
+            let expected = ["8°", "12°", "16°", "11°", "6°"][index]
+            #expect(runtime.resolved.find(temperature.id)?.value(.text) == .text(expected))
+            #expect(current.object("Showers")?.value("visible") == .bool(index == 3))
+            if index == 3 {
+                let bank = try #require(current.object("Cloud2"))
+                #expect(bank.number("coverage") > 0.7)
+                let before = windOffset()
+                runtime.advance(seconds: 1, step: 1 / 30)
+                #expect(windOffset() - before > morningTravel * 1.5)
+            }
+            if index == 4 { #expect(current.number("lightIntensity") < dawn.number("lightIntensity") / 4) }
+        }
     }
 
     @Test(arguments: ["Afterlight", "Meridian"])
@@ -184,12 +290,13 @@ import Testing
         let ocean = name == "Breakwater"
         let size = try #require(package.document.screen.children.first?.properties[.size]?.sizeValue)
         let qualities = ocean || name == "Wildwood" ? ["Off"] :
-            (name == "Rainfall" ? ["Off", "Reflections", "Interactive"] : ["Off", "Interactive", "Full"])
+            (name == "Rainfall" ? ["Off", "Reflections", "Interactive"] : ["Off", "Automatic", "Interactive", "Full"])
         for quality in qualities {
             var document = package.document
             document.screen.children[0].scene?.values["rayTracing"] = .bool(quality != "Off")
             document.screen.children[0].scene?.values["rayQuality"] = .text(quality == "Off" ? "Full" : quality)
             let renderer = LayerRenderer()
+            renderer.movingPreview = quality == "Automatic"
             renderer.contentsScale = 2
             renderer.rootLayer.bounds = CGRect(x: 0, y: 0, width: size.width, height: size.height)
             SceneAssetClient(assets: { package.assets }, fetches: false).attach(to: renderer)
@@ -208,7 +315,180 @@ import Testing
             let start = CACurrentMediaTime()
             for _ in 0..<60 { frame() }
             let ms = (CACurrentMediaTime() - start) * 1000 / 60
-            print("\(name) rays=\(LayerRenderer.tracesRays ? quality : "Off"), \((size.width * 2).whole)×\((size.height * 2).whole), \(ms) ms/frame")
+            let scale = quality == "Automatic" ? 1.5 : 2.0
+            print("\(name) rays=\(LayerRenderer.tracesRays ? quality : "Off"), \((size.width * scale).whole)×\((size.height * scale).whole), \(ms) ms/frame")
         }
+    }
+}
+
+extension SceneVignetteTests {
+    /// Measure each of the five frames after a stop. A moving benchmark can
+    /// otherwise miss a long pause when the host switches out of preview quality.
+    @Test(.enabled(if: ScenePerformanceTests.measures), arguments: ["ProductStudio", "MechanicalKeyboard", "MountainDrive"])
+    func stillPreviewCost(_ name: String) throws {
+        let host = PrototypeHost(package: try load(name), sendsRequests: false)
+        let size = host.screenSize
+        host.layout(in: CGRect(origin: .zero, size: size), fills: false, backingScale: 2)
+        #expect(host.runtime.settle(within: 2))
+        var frames: [Double] = []
+        for run in 0...10 {
+            host.renderCurrent() // Resolve assets and discard any previous accumulation.
+            for sample in 1...5 {
+                let start = CACurrentMediaTime()
+                host.renderCurrent(waits: false)
+                host.renderer.finishGPUWork()
+                if run > 0 { frames.append((CACurrentMediaTime() - start) * 1000) }
+                #expect(host.needsAnotherFrame == (sample < 5))
+            }
+        }
+        frames.sort()
+        print(String(format: "SCENE_PERF %@ still p50 %.2f ms p95 %.2f ms", name, frames[25], frames[47]))
+        if let folder = ProcessInfo.processInfo.environment["SCENE_TEST_PICTURES"] {
+            let data = try #require(GPUFrameTests.picture(host.renderer, size: size, scale: 2))
+            try data.write(to: URL(filePath: folder).appending(path: name + "-refined.png"))
+        }
+    }
+
+    /// Use the live preview quality, but finish each frame so a GPU backlog cannot
+    /// hide its cost. Warm up asset loading and pipeline compilation before timing.
+    @Test(.enabled(if: ScenePerformanceTests.measures), arguments: [
+        "Cloudline", "ProductStudio", "InteractiveGlobe", "MechanicalKeyboard",
+        "MarblePlayground", "MountainDrive", "ExplodedView",
+    ])
+    func spatialPreviewCost(_ name: String) throws {
+        let host = PrototypeHost(package: try load(name), sendsRequests: false)
+        host.layout(in: CGRect(origin: .zero, size: host.screenSize), fills: false, backingScale: 2)
+        let center = Point2(x: host.screenSize.width / 2, y: host.screenSize.height / 2)
+        let rotates = name == "ProductStudio" || name == "InteractiveGlobe"
+        if name != "Cloudline" {
+            host.send(.touchDown(center))
+            host.step(dt: 1 / 60, waits: false)
+            if !rotates { host.send(.touchUp(center)) }
+        }
+        for second in name == "Cloudline" ? [0, 10, 19] : [0] {
+            if second > 0 { host.runtime.advance(seconds: Double(second) - host.runtime.time, step: 0.1) }
+            var frames: [Double] = [], ticks: [Double] = []
+            for i in 0..<100 {
+                let start = CACurrentMediaTime()
+                if rotates {
+                    host.send(.touchMoved(.init(x: center.x + Double(i) * 2, y: center.y)))
+                } else if (name == "ExplodedView" || name == "MechanicalKeyboard") && i.isMultiple(of: 30) && i > 0 {
+                    host.send(.touchDown(center))
+                } else if i % 30 == 5 && (name == "ExplodedView" || name == "MechanicalKeyboard") {
+                    host.send(.touchUp(center))
+                }
+                host.tick(of: 1 / 60)
+                let tick = CACurrentMediaTime()
+                host.renderCurrent(waits: false)
+                host.renderer.finishGPUWork()
+                if i >= 10 {
+                    frames.append((CACurrentMediaTime() - start) * 1000)
+                    ticks.append((tick - start) * 1000)
+                }
+            }
+            frames.sort()
+            print(String(format: "SCENE_PERF %@ +%ds tick %.2f ms, frame p50 %.2f ms p95 %.2f ms",
+                         name, second, ticks.sorted()[45], frames[45], frames[85]))
+        }
+    }
+
+    @Test(.enabled(if: SceneStudies.installed), arguments: ["ProductStudio", "InteractiveGlobe", "MechanicalKeyboard", "MarblePlayground", "MountainDrive", "ExplodedView"])
+    func spatialStudiesAreEditableAndRespondToInput(_ name: String) throws {
+        let package = try load(name)
+        let doc = package.document
+        #expect(try PaperModel.Document.decode(from: doc.encoded()) == doc)
+        let store = DocumentStore(package: package)
+        for level in store.patchLevels { #expect(store.patchLayoutMetrics(inLevel: level).overlaps == 0) }
+        #expect(!doc.graph.comments.isEmpty)
+        let registry = PatchRegistry.standard
+        for cable in doc.graph.connections {
+            #expect(registry.canConnect(from: cable.from, to: cable.to, in: doc.graph))
+        }
+        let stage = try #require(doc.screen.children.first)
+        let runtime = Runtime(document: doc)
+        runtime.tick(dt: 0)
+        func scene() throws -> SceneUse { try #require(runtime.resolved.find(stage.id)?.scene) }
+        let initial = try scene()
+        for object in initial.objects where object.shape == .model {
+            let file = try #require(object.modelName)
+            #expect(package.assets[file] != nil, "Missing \(file) in \(name)")
+        }
+        let size = stage.value(.size).sizeValue
+        func center(_ id: String) throws -> Point2 {
+            let p = try #require(SceneSpace(initial)[id]?.world[3])
+            return try #require(SceneMath.screenPoint(.init(p.x, p.y, p.z), in: initial, size: size))
+        }
+        func send(_ input: InputEvent) {
+            runtime.send(input)
+            runtime.tick(dt: 1 / 60)
+        }
+        func tap(_ point: Point2 = .init(x: 400, y: 270)) {
+            send(.touchDown(point))
+            send(.touchUp(point))
+        }
+        switch name {
+        case "ProductStudio":
+            tap()
+            runtime.advance(seconds: 0.75)
+            #expect(try scene().object("Shell")?.value("color") != initial.object("Shell")?.value("color"))
+            send(.touchDown(.init(x: 400,y: 270)))
+            send(.touchMoved(.init(x: 455,y: 270)))
+            send(.touchMoved(.init(x: 520,y: 270)))
+            #expect(try scene().number("cameraYaw") != initial.number("cameraYaw"))
+        case "InteractiveGlobe":
+            #expect(package.assets["Atlas.png"] != nil)
+            tap(try center("Lisbon"))
+            let selected = try #require(doc.graph.nodes.first { $0.kind == "sampleHold" })
+            #expect(runtime.outputValue(.init(node: selected.id, port: "value")) == .text("Lisbon"))
+        case "MechanicalKeyboard":
+            let point = try center("Key8")
+            send(.touchDown(point))
+            runtime.advance(seconds: 0.1)
+            #expect(try #require(scene().object("Key8")).number("y") < 0.25)
+            #expect(try scene().object("Key9")?.number("y") == 0.31)
+            send(.touchUp(point))
+            #expect(runtime.takeEffects().contains { if case .sound = $0 { true } else { false } })
+            #expect(runtime.settle(within: 2))
+        case "MarblePlayground":
+            runtime.advance(seconds: 1)
+            #expect(try #require(scene().object("Ball")).number("y") < 0.6)
+            #expect(!runtime.takeEffects().isEmpty)
+            tap()
+            #expect(try #require(scene().object("Ball")).number("y") > 1)
+        case "MountainDrive":
+            tap()
+            runtime.advance(seconds: 6.5, step: 1/15)
+            #expect(try scene().object("Van")?.number("z") == -13)
+            #expect(try scene().number("cameraTargetZ") < -12.9)
+        default:
+            tap()
+            #expect(runtime.settle(within: 2))
+            #expect(try #require(scene().object("Cap")).number("y") > 1)
+            tap()
+            #expect(runtime.settle(within: 2))
+            #expect(try scene().object("Cap")?.number("y") == initial.object("Cap")?.number("y"))
+        }
+    }
+}
+
+extension SceneVignetteTests {
+    /// Measure the document update alone. Timing includes comparison with the
+    /// previous document, but excludes evaluation, undo and rendering.
+    @Test(.enabled(if: ScenePerformanceTests.measures), arguments: ["Greenhouse", "Velocity"])
+    func editingExposureInADenseScene(_ name: String) throws {
+        let original = try load(name).document
+        let runtime = Runtime(document: original)
+        var changed = original
+        changed.screen.children[0].scene?.values["exposure"] = .number(1.37)
+        var times: [Double] = []
+        for _ in 0..<15 {
+            let start = CACurrentMediaTime()
+            runtime.update(document: runtime.document == original ? changed : original)
+            times.append((CACurrentMediaTime() - start) * 1000)
+        }
+        runtime.tick(dt: 0)
+        let stage = original.screen.children[0].id
+        #expect(runtime.resolved.find(stage)?.scene?.number("exposure") == 1.37)
+        print("\(name) median exposure edit \(times.sorted()[7]) ms")
     }
 }
