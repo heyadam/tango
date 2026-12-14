@@ -317,6 +317,13 @@ kernel void environment_prefilter(texture2d<float> source [[texture(0)]],
 #if TANGO_TRACED
 using namespace raytracing;
 
+// The same packed 32-byte vertices the raster pass reads.
+struct TracedVertex {
+    packed_float3 position;
+    packed_float3 normal;
+    packed_float2 uv;
+};
+
 // What a ray finds out of the thing it hit: the instance's material and how its
 // normals turn, and the normals at the corners of the triangle.
 struct TracedInstance {
@@ -330,15 +337,8 @@ struct TracedInstance {
     texture2d<float> picture;
     texture2d<float> arm;
     texture2d<float> emissionMap;
-};
-
-struct TracedCorner {
-    packed_float3 normal;
-    packed_float2 uv;
-};
-
-struct TracedTriangle {
-    TracedCorner a, b, c;
+    const device TracedVertex *vertices;
+    const device uint *indices;
 };
 
 // A number from 0 to 1 that differs from pixel to pixel and from ray to ray, and is
@@ -661,6 +661,7 @@ static uint local_shadows(constant SceneUniforms &scene, constant LocalLight *li
         float3 u, v;
         scene_frame(delta / reach, u, v);
         uint hits = 0;
+        #pragma clang loop unroll(full)
         for (uint j = 0; j < 3; ++j) {
             float angle = 2.3999632 * (float(j) + 3.0 * scene.shadow.w);
             float r = lamp.shadow.y * sqrt((float(j) + 0.5) / 3.0);
@@ -689,11 +690,14 @@ static float4 scene_found(constant SceneUniforms &scene, constant LocalLight *li
     intersection_result<triangle_data, instancing> hit = finder.intersect(probe, structure, mask);
     if (hit.type == intersection_type::none) { return float4(0.0); }
     const device TracedInstance &other = instances[hit.instance_id];
-    TracedTriangle corners = *(const device TracedTriangle *)hit.primitive_data;
+    const device uint *triangle = other.indices + hit.primitive_id * 3;
+    TracedVertex a = other.vertices[triangle[0]];
+    TracedVertex b = other.vertices[triangle[1]];
+    TracedVertex c = other.vertices[triangle[2]];
     float2 weight = hit.triangle_barycentric_coord;
     float first = 1.0 - weight.x - weight.y;
-    float3 own = float3(corners.a.normal) * first + float3(corners.b.normal) * weight.x + float3(corners.c.normal) * weight.y;
-    float2 uv = float2(corners.a.uv) * first + float2(corners.b.uv) * weight.x + float2(corners.c.uv) * weight.y;
+    float3 own = float3(a.normal) * first + float3(b.normal) * weight.x + float3(c.normal) * weight.y;
+    float2 uv = float2(a.uv) * first + float2(b.uv) * weight.x + float2(c.uv) * weight.y;
     uv = uv * other.uv.xy + other.uv.zw;
     // Adjacent rays need not hit the same triangle. Use an explicit mip instead of
     // derivatives across unrelated surfaces.
@@ -892,9 +896,11 @@ fragment float4 SCENE_FRAGMENT(SceneVertex in [[stage_in]], bool front [[front_f
             float arriving = 0.0, least = 1.0, most = 0.0;
             float start = 2.0 * M_PI_F * scene_noise(in.position.xy, scene.shadow.w * 3.71);
             for (int pass = 0; pass < 2; pass++) {
-                for (int index = 0; index < 24; index++) {
-                    bool early = index % 4 == 3;
-                    if (early != (pass == 0)) { continue; }
+                // First every fourth direction, then the three gaps in each group.
+                int count = pass == 0 ? 6 : 18;
+                #pragma clang loop unroll_count(3)
+                for (int i = 0; i < count; i++) {
+                    int index = pass == 0 ? 4 * i + 3 : i + i / 3;
                     float turn = start + float(index) * 2.3999632;
                     float out = sqrt((float(index) + 0.5) / 24.0) * scene.lightDirection.w;
                     float3 toward = normalize(toLight + (across * cos(turn) + along * sin(turn)) * out);
@@ -927,9 +933,10 @@ fragment float4 SCENE_FRAGMENT(SceneVertex in [[stage_in]], bool front [[front_f
             // Likewise: where five rays spread over the sky above a point find nothing
             // near, the other eleven are not sent.
             for (int pass = 0; pass < 2; pass++) {
-                for (int index = 0; index < 16; index++) {
-                    bool early = index % 3 == 1;
-                    if (early != (pass == 0)) { continue; }
+                int count = pass == 0 ? 5 : 11;
+                #pragma clang loop unroll_count(5)
+                for (int i = 0; i < count; i++) {
+                    int index = pass == 0 ? 3 * i + 1 : i + (i + 1) / 2;
                     float ring = (float(index) + 0.5) / 16.0;
                     float turn = begin + float(index) * 2.3999632;
                     float3 toward = (across * cos(turn) + along * sin(turn)) * sqrt(ring) + normal * sqrt(1.0 - ring);

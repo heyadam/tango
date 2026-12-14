@@ -580,9 +580,6 @@ nonisolated final class SceneGeometry {
     /// be kept for a new geometry that happens to sit where an old one did.
     let id: UInt64
     nonisolated private static let made = Atomic<UInt64>(0)
-    /// Three packed (normal, UV) pairs per triangle, read at a ray hit.
-    let corners: MTLBuffer
-    static let cornersStride = 60
     @MainActor private var built: MTLAccelerationStructure?
 
     /// The triangles as rays find them, built the first time a scene with them is traced.
@@ -595,9 +592,6 @@ nonisolated final class SceneGeometry {
         triangles.indexBuffer = indices
         triangles.indexType = .uint32
         triangles.triangleCount = indexCount / 3
-        triangles.primitiveDataBuffer = corners
-        triangles.primitiveDataStride = SceneGeometry.cornersStride
-        triangles.primitiveDataElementSize = SceneGeometry.cornersStride
         let descriptor = MTLPrimitiveAccelerationStructureDescriptor()
         descriptor.geometryDescriptors = [triangles]
         built = SceneGeometry.build(descriptor, on: queue)
@@ -646,11 +640,8 @@ nonisolated final class SceneGeometry {
         guard mesh.isSound, !mesh.indices.isEmpty, let bounds = mesh.bounds else { return nil }
         center = SIMD4(bounds.low * 0.5 + bounds.high * 0.5, 1)
         extent = bounds.high * 0.5 - bounds.low * 0.5
-        // Pack directly into shared Metal storage. Dense models used to need a
-        // second CPU copy of the vertex and ray-hit data during each upload.
         guard let vertices = device.makeBuffer(length: mesh.positions.count * Self.stride, options: .storageModeShared),
-              let indices = device.makeBuffer(bytes: mesh.indices, length: mesh.indices.count * MemoryLayout<UInt32>.stride),
-              let corners = device.makeBuffer(length: mesh.triangleCount * Self.cornersStride, options: .storageModeShared)
+              let indices = device.makeBuffer(bytes: mesh.indices, length: mesh.indices.count * MemoryLayout<UInt32>.stride)
         else { return nil }
         let packed = vertices.contents().bindMemory(to: Float.self, capacity: mesh.positions.count * 8)
         for index in mesh.positions.indices {
@@ -665,14 +656,8 @@ nonisolated final class SceneGeometry {
             packed[start + 6] = uv.x
             packed[start + 7] = uv.y
         }
-        let attributes = corners.contents().bindMemory(to: Float.self, capacity: mesh.indices.count * 5)
-        for (corner, vertex) in mesh.indices.enumerated() {
-            let source = packed.advanced(by: Int(vertex) * 8 + 3)
-            attributes.advanced(by: corner * 5).initialize(from: source, count: 5)
-        }
         self.vertices = vertices
         self.indices = indices
-        self.corners = corners
         indexCount = mesh.indices.count
         id = SceneGeometry.made.add(1, ordering: .relaxed).newValue
     }
@@ -1004,6 +989,17 @@ final class SceneSurface {
             width = CGFloat(preview.inputSize.x)
             height = CGFloat(preview.inputSize.y)
         }
+        // A matching full-resolution preview already rendered the center sample.
+        // Keep its linear radiance, before bloom and grading, and give the next
+        // sample a fresh target. Automatic changes its ray sequence at rest.
+        let aperture = scene.value("cameraOrthographic").boolValue ? 0 : SceneRendering.clamp(scene.number("aperture"), 0, 10)
+        if same, accumulate, sampleCount == 0, !temporal, scene.value("rayQuality").textValue != "Automatic",
+           let center = aperture > 0 ? focused : light,
+           let next = Self.plain(pixels.width, pixels.height, device: rendering.compiler.device) {
+            history = center
+            if aperture > 0 { focused = next } else { light = next }
+            sampleCount = 1
+        }
         let prepared = prepare(scene, models: models, height: Int(height), maps: maps, parts: parts)
         var uniforms = SceneRendering.SceneUniforms(scene, aspect: Float(size.width / max(size.height, 0.0001)))
         // Shift the clip plane by fractions of one pixel. Never carry radiance
@@ -1075,7 +1071,6 @@ final class SceneSurface {
         uniforms.settings.w = draws.contains { !$0.uniforms.isSolid } ? 1 : 0
         // With clouds the solid things are drawn in a pass of their own, whose depth is kept
         // one sample a pixel for the clouds to stop at; the rest are drawn in a second.
-        let aperture = scene.value("cameraOrthographic").boolValue ? 0 : SceneRendering.clamp(scene.number("aperture"), 0, 10)
         let contact = SceneRendering.clamp(scene.number("contactShade"), 0, 1)
         let bounce = SceneRendering.clamp(scene.number("bounceLight"), 0, 1)
         let solidDepth = split || preview != nil || aperture > 0 || contact > 0 || bounce > 0 ? solidDepthTexture() : nil
@@ -1354,6 +1349,7 @@ final class SceneSurface {
             maps[ObjectIdentifier(map)] = map
             return map.gpuResourceID
         }
+        var attributes: [MTLResource] = []
         for draw in draws {
             guard let structure = draw.part.geometry.structure(on: queue) else { return nil }
             let key = draw.part.geometry.id
@@ -1361,6 +1357,8 @@ final class SceneSurface {
             if places[key] == nil {
                 places[key] = place
                 structures.append(structure)
+                attributes.append(draw.part.geometry.vertices)
+                attributes.append(draw.part.geometry.indices)
             }
             var instance = MTLAccelerationStructureInstanceDescriptor()
             let model = draw.uniforms.model
@@ -1377,7 +1375,8 @@ final class SceneSurface {
                 normal: draw.uniforms.normal, color: draw.uniforms.color, material: draw.uniforms.material,
                 emission: draw.uniforms.emission, surface: draw.uniforms.surface,
                 uv: draw.uniforms.uv, maps: draw.uniforms.maps,
-                picture: handle(draw.part.picture), arm: handle(draw.part.armMap), emissionMap: handle(draw.part.emissionMap)
+                picture: handle(draw.part.picture), arm: handle(draw.part.armMap), emissionMap: handle(draw.part.emissionMap),
+                vertices: draw.part.geometry.vertices.gpuAddress, indices: draw.part.geometry.indices.gpuAddress
             ))
         }
         let device = queue.device
@@ -1399,7 +1398,7 @@ final class SceneSurface {
             whole = fresh
         }
         var resources: [MTLResource] = structures
-        resources.append(contentsOf: draws.map(\.part.geometry.corners))
+        resources.append(contentsOf: attributes)
         resources.append(contentsOf: maps.values.map { $0 as MTLResource })
         rayBindings = (pipeline, whole, made, resources)
         return rayBindings
@@ -1429,6 +1428,8 @@ final class SceneSurface {
         var picture: MTLResourceID
         var arm: MTLResourceID
         var emissionMap: MTLResourceID
+        var vertices: UInt64
+        var indices: UInt64
     }
 
     private func resize(width: Int, height: Int, outputSize: SIMD2<Int>, split: Bool) -> Bool {

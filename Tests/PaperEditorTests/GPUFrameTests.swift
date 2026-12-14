@@ -67,6 +67,45 @@ import Testing
         #expect(host.runtime.time > time)
     }
 
+    @Test func stillRefinementReusesOnlyMatchingCenterSamples() throws {
+        let size = CGSize(width: 200, height: 200)
+        let ball = SceneViewTests.ball("ball", SceneViewTests.red, at: [0.4, 0, 0])
+        func refine(quality: String, aperture: Double, previewYaw: Double?) throws -> (Int, Data) {
+            let doc = SceneViewTests.document([ball], values: [
+                "rayQuality": .text(quality), "refineStill": .bool(true),
+                "aperture": .number(aperture), "focusDistance": .number(1.5),
+            ])
+            let runtime = Runtime(document: doc)
+            runtime.tick(dt: 0)
+            let renderer = LayerRenderer()
+            renderer.rootLayer.bounds = CGRect(origin: .zero, size: size)
+            renderer.contentsScale = 1
+            if let previewYaw {
+                var preview = runtime.resolved
+                if previewYaw != 0 { preview.children[0].scene?.values["cameraYaw"] = .number(previewYaw) }
+                renderer.render(preview)
+            }
+            renderer.refineSnapshots = true
+            var count = 0
+            repeat {
+                renderer.render(runtime.resolved)
+                count += 1
+            } while renderer.needsRefinement && count < 6
+            return (count, try #require(Self.picture(renderer, size: size)))
+        }
+        for aperture in [0.0, 0.1] {
+            let cold = try refine(quality: "Full", aperture: aperture, previewYaw: nil)
+            let warm = try refine(quality: "Full", aperture: aperture, previewYaw: 0)
+            #expect(cold.0 == 5)
+            #expect(warm.0 == 4)
+            #expect(cold.1 == warm.1)
+            let changed = try refine(quality: "Full", aperture: aperture, previewYaw: 45)
+            #expect(changed.0 == 5)
+            #expect(changed.1 == cold.1)
+        }
+        #expect(try refine(quality: "Automatic", aperture: 0, previewYaw: 0).0 == 5)
+    }
+
     @Test func bounceLightChangesOnlyTheReceivingSideOfAStep() throws {
         let panel = SceneObject(id: "panel", shape: .box, values: [
             "scaleX": .number(2), "scaleY": .number(2), "scaleZ": .number(0.1),
@@ -287,19 +326,33 @@ import Testing
         #expect(part.emissionMap === rendering.dark)
     }
 
+    @Test(.enabled(if: ScenePerformanceTests.measures))
+    func meshUploadCost() throws {
+        let device = try #require(ShaderCompiler.shared?.device)
+        let mesh = SceneMesh.plane(divisions: 256)
+        var samples = [Double]()
+        for i in -3..<15 {
+            let start = CACurrentMediaTime()
+            let geometry = SceneGeometry(mesh, device: device)
+            let cost = (CACurrentMediaTime() - start) * 1000
+            #expect(geometry?.indexCount == mesh.indices.count)
+            if i >= 0 { samples.append(cost) }
+        }
+        print("UPLOAD", mesh.triangleCount, "triangles", samples.sorted()[7], "ms")
+    }
+
     @Test func meshUploadPacksIndexedNormalsAndTextureCoordinatesInTriangleOrder() throws {
         let device = try #require(ShaderCompiler.shared?.device)
         let mesh = SceneMesh.plane(divisions: 2)
         let geometry = try #require(SceneGeometry(mesh, device: device))
         let vertices = geometry.vertices.contents().assumingMemoryBound(to: Float.self)
-        let corners = geometry.corners.contents().assumingMemoryBound(to: Float.self)
+        let indices = geometry.indices.contents().assumingMemoryBound(to: UInt32.self)
         for (corner, index) in mesh.indices.enumerated() {
             let i = Int(index)
             let p = mesh.positions[i], n = mesh.normals[i], uv = mesh.uvs[i]
             let vertex = UnsafeBufferPointer(start: vertices + i * 8, count: 8)
-            let hit = UnsafeBufferPointer(start: corners + corner * 5, count: 5)
+            #expect(indices[corner] == index)
             #expect(Array(vertex) == [p.x, p.y, p.z, n.x, n.y, n.z, uv.x, uv.y])
-            #expect(Array(hit) == [n.x, n.y, n.z, uv.x, uv.y])
         }
     }
 

@@ -15,6 +15,131 @@ import Testing
         return try DocumentPackage(fileWrapper: FileWrapper(url: root.appending(path: "Examples/\(name).tango")))
     }
 
+    @Test func rayRoomComparesTheSamePoseAndRestoresTheLastQuality() throws {
+        let package = try load("RayRoom")
+        let doc = package.document
+        #expect(try PaperModel.Document.decode(from: doc.encoded()) == doc)
+        let store = DocumentStore(package: package)
+        for level in store.patchLevels { #expect(store.patchLayoutMetrics(inLevel: level).overlaps == 0) }
+        for link in doc.graph.connections {
+            #expect(PatchRegistry.standard.canConnect(from: link.from, to: link.to, in: doc.graph))
+        }
+        let runtime = Runtime(document: doc)
+        let stage = try #require(doc.screen.children.first)
+        func scene() throws -> SceneUse { try #require(runtime.resolved.find(stage.id)?.scene) }
+        func tap(_ x: Double, _ y: Double = 38) {
+            let point = Point2(x: x, y: y)
+            runtime.send(.touchDown(point))
+            runtime.tick(dt: 1 / 60)
+            runtime.send(.touchUp(point))
+            runtime.tick(dt: 1 / 60)
+            #expect(runtime.settle(within: 0.25))
+        }
+        runtime.tick(dt: 0)
+        var expected = try scene()
+        #expect(expected.value("rayTracing") == .bool(true))
+        #expect(expected.value("rayQuality") == .text("Full"))
+        #expect(expected.number("shadowSpan") == 0)
+        for (x, quality) in [(657.0, "Reflections"), (767.0, "Interactive"), (878.0, "Full")] {
+            tap(x)
+            expected.values["rayQuality"] = .text(quality)
+            #expect(try scene() == expected)
+            tap(480, 360)
+            expected.values["rayTracing"] = .bool(false)
+            #expect(try scene() == expected)
+            tap(480, 360)
+            expected.values["rayTracing"] = .bool(true)
+            #expect(try scene() == expected)
+        }
+        tap(546)
+        #expect(try scene().value("rayTracing") == .bool(false))
+    }
+
+    @Test(.enabled("this GPU traces no rays") { await LayerRenderer.tracesRays })
+    func rayRoomChangesBothProbesAndTheFloor() throws {
+        let doc = try load("RayRoom").document
+        let full = try #require(ViewerSnapshot.bitmap(of: doc))
+        let off = try #require(ViewerSnapshot.bitmap(of: doc, tap: Point2(x: 480, y: 360), seconds: 0.1))
+        // Sparse samples inside chrome, glass and the reflected light strips.
+        // Keep the changing selector outside every comparison.
+        for (x, y) in [(255, 476), (701, 476), (208, 632)] {
+            var changed = 0
+            for row in stride(from: y-42, through: y+42, by: 7) {
+                for col in stride(from: x-42, through: x+42, by: 7) {
+                    let a = ShaderViewTests.color(full, col, row)
+                    let b = ShaderViewTests.color(off, col, row)
+                    if zip(a, b).contains(where: { abs($0 - $1) > 18 }) { changed += 1 }
+                }
+            }
+            #expect(changed > 20, "Expected visible ray effects near (\(x), \(y)), got \(changed) changed samples")
+        }
+    }
+
+    /// Exercise the moving camera, not the cached idle frame. Include the
+    /// final five samples separately so changes to refinement are visible.
+    @Test(.enabled(if: ScenePerformanceTests.measures))
+    func rayRoomCost() async throws {
+        let package = try load("RayRoom")
+        let runtime = Runtime(document: package.document)
+        runtime.tick(dt: 0)
+        let size = CGSize(width: 960, height: 716)
+        let renderer = LayerRenderer()
+        renderer.rootLayer.bounds = CGRect(origin: .zero, size: size)
+        renderer.contentsScale = 2
+        let folder = ProcessInfo.processInfo.environment["SCENE_TEST_PICTURES"]
+        func capture(_ name: String) throws {
+            guard let folder else { return }
+            let image = try #require(GPUFrameTests.picture(renderer, size: size, scale: 2))
+            try image.write(to: URL(filePath: folder).appending(path: name + ".png"))
+        }
+        for (mode, x) in [("Off", 546.0), ("Reflections", 657.0), ("Interactive", 767.0), ("Full", 878.0)] {
+            guard mode == "Off" || LayerRenderer.tracesRays else { continue }
+            let button = Point2(x: x, y: 38)
+            runtime.send(.touchDown(button))
+            runtime.tick(dt: 1 / 60)
+            runtime.send(.touchUp(button))
+            runtime.tick(dt: 1 / 60)
+            try #require(runtime.settle(within: 0.25))
+            var tree = runtime.resolved
+            var scene = try #require(tree.children.first?.scene)
+            try #require(scene.value("rayTracing") == .bool(mode != "Off"))
+            if mode != "Off" { try #require(scene.value("rayQuality") == .text(mode)) }
+            var samples = [Double]()
+            renderer.refineSnapshots = false
+            for i in -5..<30 {
+                scene.values["cameraYaw"] = .number(Double(i-15) * 0.32)
+                tree.children[0].scene = scene
+                // Check the warm-up command completed before accepting timings.
+                var timing: GPUTiming?
+                if i == -1 { renderer.onGPUTiming = { timing = $0 } }
+                let start = CACurrentMediaTime()
+                renderer.render(tree)
+                if i == -1 {
+                    await eventually(within: 2) { timing != nil }
+                    renderer.onGPUTiming = nil
+                    try #require(timing?.total != nil)
+                    #expect(timing?.scenes.first?.width == 1920)
+                    #expect(timing?.scenes.first?.height == 1280)
+                }
+                if i >= 0 { samples.append((CACurrentMediaTime() - start) * 1000) }
+                if i == 0 || i == 15 || i == 29 { try capture("RayRoom-\(mode)-\(i)") }
+            }
+            renderer.refineSnapshots = true
+            let start = CACurrentMediaTime()
+            var passes = 0
+            repeat {
+                renderer.render(tree)
+                passes += 1
+            } while renderer.needsRefinement && passes < 5
+            let still = (CACurrentMediaTime() - start) * 1000
+            #expect(!renderer.needsRefinement)
+            #expect(passes == 4)
+            try capture("RayRoom-\(mode)-still")
+            samples.sort()
+            print(String(format: "ROOM %@ p50 %.2f ms p95 %.2f ms still %.2f ms", mode, samples[15], samples[28], still))
+        }
+    }
+
     @Test func materialStudyOpensAndClosesUnderMovingLight() throws {
         let package = try load("MaterialStudy")
         let doc = package.document

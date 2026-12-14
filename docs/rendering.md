@@ -123,7 +123,7 @@ These extend the scene view and its ports (spec 8 and 6.5), gesture input (7.2) 
 - **`SceneRenderer.swift`**: `SceneRendering.shared` (one a device, on `ShaderCompiler.shared`'s device and queue) holds the pipelines, made from the shaders compiled when Tango is built (below), the shapes as `SceneGeometry`, and the surroundings.
 - `SceneSurface.draw` renders with a depth buffer and four samples a pixel into one of three IOSurface textures in turn (`SurfaceRing`). That is the `contents` of a layer under the view's children, as a shader view's result is: pictures, recordings and the Canvas need nothing special.
 - Apple GPUs keep the four color and depth samples per pixel in tile memory for a single pass. When clouds need a separate pass to read solid depth, the two multisample textures use private storage so the next pass can reload them. Changing between these paths at a fixed size preserves the three output surfaces. The GPU readout counts backed render targets and excludes memoryless attachments.
-- Mesh loading packs vertices and indexed ray-hit attributes directly into Metal buffers. For each view, the renderer projects each mesh’s local bounds through the current object and camera matrices. It skips camera draws wholly outside the clip volume, keeps emitters and displaced surfaces whose vertices can move beyond the source bounds, and sorts visible draws by depth. Shadow maps and ray tracing still see geometry outside the camera.
+- Rasterization and ray tracing share each mesh’s packed vertices and triangle indices. This saves a separate 60-byte normal and UV buffer per triangle, even for meshes loaded with tracing off. For each view, the renderer projects each mesh’s local bounds through the current object and camera matrices. It skips camera draws wholly outside the clip volume, keeps emitters and displaced surfaces whose vertices can move beyond the source bounds, and sorts visible draws by depth. Shadow maps and ray tracing still see geometry outside the camera.
 - `LayerRenderer` draws scenes right after the frame's transaction, before shader views and blurs, so those see them.
 - Every object has one physically based material (Cook-Torrance with GGX for the directional and local lights; Karis's fit for the surroundings), tone-mapped (ACES by default) and written as sRGB, clear where nothing is.
 - **A scene is drawn as light, then toned.** The scene pass renders into a 16-bit float picture (`SceneRendering.lightFormat`, four samples, resolved), light times coverage, so what is brighter than white stays brighter. `post_tone` (`Shaders/ScenePost.metal`) then applies the selected tone curve and sRGB conversion into the IOSurface. Clear pixels stay clear.
@@ -282,20 +282,45 @@ Choose **Add to Scene → Ocean**. Cable Time to the object's Time input in seco
 
 ### Ray tracing
 
-- **`rayTracing`, on by default.** Where `device.supportsRaytracing`, a second pipeline (`scene_fragment_traced`: `Shaders/SceneTraced.metal`, which is `Scene.metal` with `TANGO_TRACED`) is given an instance acceleration structure over ordinary mesh parts (`SceneSurface.trace`; each `SceneGeometry` builds its triangles' structure once, with corner normals and UVs as primitive data).
+- **`rayTracing`, on by default.** Where `device.supportsRaytracing`, a second pipeline (`scene_fragment_traced`: `Shaders/SceneTraced.metal`, which is `Scene.metal` with `TANGO_TRACED`) is given an instance acceleration structure over ordinary mesh parts (`SceneSurface.trace`; each `SceneGeometry` builds its triangle structure once).
 - In `rayQuality` Full (the default) the fragment shader traces up to 24 rays to the light for a soft shadow, up to 16 for the shade where things meet, and one mirror ray (for a roughness under 0.5) whose hit is shaded with its own material and a shadow ray.
 - Interactive keeps one hard shadow ray and the reflection and transmission rays. It skips the ambient occlusion rays. Material occlusion still comes from ARM. Reflections skips traced shadows and occlusion, including on secondary hits. It traces reflections below roughness 0.32 and keeps transmission. All three modes use the same resolution. Automatic uses Reflections at up to 1.5 pixels per point while a live host needs another frame. It returns to Full at rest by default. Recordings and unrefined snapshots use one frame at the requested quality (Full for Automatic). A continuously animated scene stays at preview quality during playback. The quality input can be cabled like any other text choice.
-- Refine Still is opt-in for live scenes and Viewer snapshots. Once the runtime rests, the host draws the same pose five times at full resolution with subpixel offsets without advancing prototype time between samples. On tracing devices Automatic keeps the glossy preview reflections and samples a different ambient occlusion direction each frame. It reuses the directional shadow map when present, otherwise it samples a different part of the light each frame. Explicit Full retains its full ray count per sample. A single temporary RGBA16Float target holds the running average of premultiplied linear light before bloom and tone mapping. A change of pose, model revision, size or scale invalidates the average. Motion cancels it, and the last sample releases the target and lets the display link sleep. A replay still ticks for the requested number of frames. With Edge Smoothing on, the final sample reuses four edge taps for a contrast-weighted noise filter before tone mapping.
+- Refine Still is opt-in for live scenes and Viewer snapshots. When the runtime rests, the host combines five full-resolution samples with subpixel offsets without advancing prototype time. If the last preview exactly matches the pose, assets, size, scale and quality, its linear color after depth of field supplies the center sample. That leaves four new draws. Temporal previews and Automatic always start fresh because their sampling can change at rest. On tracing devices Automatic keeps the glossy preview reflections and samples a different ambient occlusion direction each frame. It reuses the directional shadow map when present, otherwise it samples a different part of the light each frame. Explicit Full retains its full ray count per sample. A single temporary RGBA16Float target holds the running average of premultiplied linear light before bloom and tone mapping. A change of pose, model revision, size or scale invalidates the average. Motion cancels it, and the last sample releases the target and lets the display link sleep. A replay still ticks for the requested number of frames. With Edge Smoothing on, the final sample reuses four edge taps for a contrast-weighted noise filter before tone mapping.
 - The rays' places come from a hash of the pixel, so **the same scene is the same picture every time** (`theSamePictureEveryTime`).
 - A GPU that traces no rays (the iOS Simulator's) draws the scene without them: `LayerRenderer.tracesRays`, and the Inspector's footer says so.
 - Mirrors and refracted rays interpolate UVs from barycentric coordinates. Each `TracedInstance` includes texture handles, with resources declared resident for the pass. Reflection and transmission use roughness to select a mip level. Secondary hits skip normal maps.
+
+### Ray Room comparison
+
+Open [Ray Room](../Examples/RayRoom.tango) in Tango on a Mac with ray tracing support. The room starts on **Full**. Tap the image to switch rays off and tap again to restore the last selected quality. The top row selects a mode directly. Camera, lights, materials and geometry stay fixed. The label shows the requested mode. Check the scene Inspector for hardware support.
+
+- **Off** keeps environment lighting and highlights. The floor loses the reflected strips of light. The five vertical bars behind the glass stay straight.
+- **Reflections** brings back the floor reflection, the image of the cube in the chrome sphere and the distorted bars in the glass. The pedestal still receives unoccluded light.
+- **Interactive** adds hard directional shadows. Look at the boundary of the shadow on the pedestal and floor.
+- **Full** softens the directional shadow and adds ambient occlusion. Look at the base of the spheres and the recesses between the wall fins.
+
+Shadow Span and Contact Shade are zero so neither a shadow map nor screen-space contact shading can mask a missing traced shadow. Refine Still is on for every mode. This is a visual comparison, so let the Viewer settle before judging the result. For a reproducible capture use `swift run papertool viewer Examples/RayRoom.tango full.png`. Add `--tap 546,38 --seconds 0.2` for Off, `657,38` for Reflections or `767,38` for Interactive. Run `swift test --filter rayRoom` to exercise the controls and compare pixels in the chrome, glass and floor regions. The pixel check requires a ray-capable GPU.
+
+Run `SCENE_PERF=1 swift test --filter rayRoomCost` for a repeatable camera sweep. Add `SCENE_TEST_PICTURES=/path/to/existing/folder` to save three poses and the refined still in each mode. The benchmark selects each mode through the room controls, warms up for five frames, checks GPU completion, then times 30 synchronous renders at 1920 × 1280. It times refinement of the last pose separately. Runtime ticks and PNG encoding are outside the measurements.
+
+On an M4 in Debug, sharing mesh buffers, tightening the shadow and occlusion loops and reusing the center sample gave the following times in ms. All 16 rendered viewports matched the baseline pixel for pixel. Small differences in moving frames can vary between runs.
+
+| Mode | Moving median before | Moving median after | Refinement before | Refinement after |
+| --- | ---: | ---: | ---: | ---: |
+| Off | 4.90 | 4.26 | 26.92 | 21.30 |
+| Reflections | 29.71 | 29.52 | 152.87 | 121.94 |
+| Interactive | 134.89 | 131.88 | 676.79 | 527.28 |
+| Full | 351.37 | 340.46 | 1747.94 | 1357.17 |
+
+`SCENE_PERF=1 swift test --filter meshUploadCost` measures a 131,072-triangle grid separately. On the same Debug build, median upload time fell from 75.25 to 39.82 ms and the grid uses 7.5 MiB less buffer storage. These measurements exclude building the ray acceleration structure.
 
 ### What it costs
 
 `ScenePerformanceTests` times a turning scene only with `SCENE_PERF=1`, which prints it; a default run draws a few frames as a smoke test. `SCENE_PERF_PARTS=1` also times the storm without rays, rain, card or sky. Not measured: a real phone.
 
-- **A traced frame is kept cheap four ways:**
+- **A traced frame is kept cheap five ways:**
   - Six of the shadow rays and five of the others are sent first, and the rest only where those disagree (a shadow's edge) or find something near, since most of a picture is wholly lit or wholly shaded.
+  - Reflected and refracted hits use the primitive ID to fetch three vertex indices, then interpolate the original normals and UVs. The renderer declares the vertex and index buffers resident once per distinct geometry, including off-camera meshes.
   - The renderer reuses the acceleration structure while geometry, transforms and opacity classification hold steady. Camera and scene lighting adjustments also reuse the material buffer and the list of resources the GPU needs. Object edits and new asset versions invalidate those bindings.
   - Things are drawn nearest first, so what is hidden fails the depth test before it is shaded.
   - A traced scene is drawn with at most two pixels a point (`tracedScale`) and shown larger on a 3x phone or a zoomed Canvas.
