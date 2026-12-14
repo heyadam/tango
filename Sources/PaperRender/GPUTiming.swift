@@ -11,7 +11,18 @@ public struct GPUTiming: Sendable {
         public var milliseconds: Double? { end > start && start > 0 ? (end - start) * 1000 : nil }
     }
 
+    /// Geometry in the main color pass, plus the size of its render targets.
+    public struct Scene: Sendable {
+        public let draws, triangles, width, height, targetBytes: Int
+    }
+
+    public let scenes: [Scene]
     public let passes: [Pass]
+
+    init(scenes: [Scene] = [], passes: [Pass]) {
+        self.scenes = scenes
+        self.passes = passes
+    }
     public var total: Double? {
         guard !passes.isEmpty, passes.allSatisfy({ $0.milliseconds != nil }) else { return nil }
         // Command buffers may overlap. Count each interval only once.
@@ -27,6 +38,7 @@ public struct GPUTiming: Sendable {
 /// No wait or extra command buffer. Completions return to the main actor only
 /// after the render call has registered every pass in this sample.
 final class GPUTimingSample {
+    var scenes: [GPUTiming.Scene] = []
     private var passes: [GPUTiming.Pass] = []
     private var pending = 0
     private let report: (GPUTiming) -> Void
@@ -47,6 +59,6 @@ final class GPUTimingSample {
     }
 
     func finishIfReady() {
-        if pending == 0 { report(GPUTiming(passes: passes)) }
+        if pending == 0 { report(GPUTiming(scenes: scenes, passes: passes)) }
     }
 }

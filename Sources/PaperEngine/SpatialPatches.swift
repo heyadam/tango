@@ -253,10 +253,15 @@ extension SpatialPatches {
                     else if let field {
                         local.y = field.sample(Double(local.x) + 0.5, Double(local.z) + 0.5) * relief
                     }
-                    return (placement.world * SIMD4(local, 1)).xyz
+                    return local
                 }
-                let p = sample(x,z)
-                let normal = simd_normalize(simd_cross(sample(x,z+0.001)-sample(x,z-0.001), sample(x+0.001,z)-sample(x-0.001,z)))
+                let p = (placement.world * SIMD4(sample(x, z), 1)).xyz
+                // Take differences before translation, keeping the samples distinct at large coordinates.
+                let dx = max(0.001, 2 * Double(Float(x).ulp))
+                let dz = max(0.001, 2 * Double(Float(z).ulp))
+                let alongX = placement.world * SIMD4(sample(x + dx, z) - sample(x - dx, z), 0)
+                let alongZ = placement.world * SIMD4(sample(x, z + dz) - sample(x, z - dz), 0)
+                let normal = simd_normalize(simd_cross(alongZ.xyz, alongX.xyz))
                 guard simd_length_squared(normal).isFinite else { return nil }
                 return values(V(p)) + [pack(V(normal)), .bool(true)]
             }
