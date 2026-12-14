@@ -38,8 +38,8 @@ extension AssistantToolbox {
         }
         let frames = try integer("frames", 32, 1...90)
         let frame = try integer("frame", min(24, frames - 1), 0...(frames - 1))
-        let replay = input["replay"] as? String ?? "pan"
-        guard ["pan", "RayRoom", "Midnight", "Cloudline"].contains(replay) else { throw Problem("Unknown replay.") }
+        guard let replay = (input["replay"] ?? "pan") as? String,
+              ["pan", "RayRoom", "Midnight", "Cloudline"].contains(replay) else { throw Problem("Unknown replay.") }
         let capture = name == "capture_debug_view"
         let compare = name == "compare_render_quality"
         guard let mode = SceneDebugMode(rawValue: input["view"] as? String ?? (capture ? "" : "normal")) else {
@@ -49,6 +49,9 @@ extension AssistantToolbox {
                                   runs: compare ? 2 : 1, warmup: 4, frames: frames, scale: 1, frame: frame,
                                   revision: ProcessInfo.processInfo.environment["TANGO_REVISION"] ?? "unspecified", view: mode)
         request.maxSide = 2048
+        request.targetID = layer.id
+        do { _ = try request.sceneIndex(in: runtime.resolved) }
+        catch { throw Problem(error.localizedDescription) }
         if compare {
             guard let quality = input["quality"] as? String,
                   ["Off", "Reflections", "Interactive", "Full", "Automatic"].contains(quality) else {

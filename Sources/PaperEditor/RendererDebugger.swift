@@ -50,12 +50,13 @@ import SwiftUI
     }
 
     func receive(_ sample: SceneDiagnosticsReport) {
-        if !frozen { report = sample }
+        if !frozen && sample.mode == mode { report = sample }
     }
 
     func select(_ newMode: SceneDebugMode) {
         guard let viewer else { return }
         if frozen { resume() }
+        if mode != newMode { report = nil }
         mode = newMode
         viewer.host.sceneDebugMode = newMode
         problem = nil
@@ -85,14 +86,14 @@ import SwiftUI
         // Reuse the actual motion vectors and reactive mask. Drawing the same
         // pose twice before readback would erase evidence of disocclusion.
         renderer.finishGPUWork()
-        if renderer.lastMeasuredMode != mode || renderer.lastMeasuredScenes.isEmpty {
+        if renderer.lastMeasuredMode != mode || renderer.lastMeasuredScenes.isEmpty || !renderer.hasPresentedScenes(in: mode) {
             renderer.requestDiagnosticFrame()
             host.renderCurrent(waits: false)
         }
         let frameID = renderer.measuredFrameID
         let scenes = renderer.lastMeasuredScenes
         let reasons = renderer.sceneDebugUnavailableReasons
-        guard !scenes.isEmpty, let diagnostic = host.picture(scale: scale) else {
+        guard !scenes.isEmpty, let diagnostic = host.picture(scale: scale), renderer.hasPresentedScenes(in: mode) else {
             resume()
             problem = "No scene frame available. Show a 3D scene in the Viewer and try again."
             return
@@ -104,7 +105,7 @@ import SwiftUI
             host.sceneDebugMode = .normal
             host.renderCurrent(waits: false)
             originalScenes = renderer.lastMeasuredScenes
-            guard !originalScenes.isEmpty, let picture = host.picture(scale: scale) else {
+            guard !originalScenes.isEmpty, let picture = host.picture(scale: scale), renderer.hasPresentedScenes(in: .normal) else {
                 host.sceneDebugMode = mode
                 resume()
                 problem = "The normal picture could not be captured."

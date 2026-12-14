@@ -1,6 +1,6 @@
 # Read-only 3D tools for agents
 
-The built-in assistant and Tango's MCP server share these tools for the inspection workflows in product spec §7.8 and §8. Each call uses a snapshot of the document. The live Viewer, selections, history and stored values remain unchanged. The optional `scene` selects the single top-level 3D view by name, id or ref. For MCP, pass `document` or `variation` to disambiguate open targets.
+The built-in assistant and Tango's MCP server share these tools for the inspection workflows in product spec §7.8 and §8. Each call uses a snapshot of the document. The live Viewer, selections, history and stored values remain unchanged. The optional `scene` selects the single top-level 3D view by name, id or ref. Replays reject additional nested scenes and stop if the targeted view is replaced. For MCP, pass `document` or `variation` to disambiguate open targets.
 
 | Operation | Example arguments | Evidence |
 | --- | --- | --- |

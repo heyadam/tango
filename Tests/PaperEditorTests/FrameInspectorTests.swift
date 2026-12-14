@@ -1,7 +1,7 @@
 import AppKit
 import Metal
 @testable import PaperEditor
-import PaperHost
+@testable import PaperHost
 import PaperModel
 @testable import PaperRender
 import Testing
@@ -48,6 +48,17 @@ import Testing
         #expect(FrameInspector.warnings(scenes: [scene("Raster inspection")], history: []).isEmpty)
         let warnings = FrameInspector.warnings(scenes: [scene("Device lacks ray tracing")], history: [])
         #expect(warnings.first?.contains("Device lacks ray tracing") == true)
+
+        let profiler = SceneProfiler { _ in }
+        profiler.encoded(id: 1, ms: 1, mode: .normal, reasons: [])
+        profiler.receive(.init(frameID: 1, scenes: [scene("Device lacks ray tracing")], passes: [], counterStatus: "measured"))
+        profiler.encoded(id: 2, ms: 1, mode: .normal, reasons: [])
+        profiler.receive(.init(frameID: 2, passes: [], cachedScenes: 1))
+        #expect(profiler.report()?.scenes.count == 1)
+        profiler.encoded(id: 3, ms: 1, mode: .normal, reasons: [])
+        profiler.receive(.init(frameID: 3, passes: []))
+        #expect(profiler.report()?.scenes.isEmpty == true)
+        #expect(profiler.report()?.stages == nil)
     }
 
     @Test func comparisonKeepsBoundedNormalThumbnailsUntilResumeOrClose() throws {

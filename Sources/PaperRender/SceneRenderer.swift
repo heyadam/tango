@@ -758,18 +758,27 @@ final class SceneSurface {
     /// The results, drawn into in turn and shown once finished, as a shader view's are.
     private lazy var ring: SurfaceRing = {
         let ring = SurfaceRing(showingIn: display)
-        ring.onFailure = { [weak self] in
-            guard let self else { return }
-            shown = nil
-            sampleCount = 0
-            history = nil
-            preview = nil
-            rayBindings = nil
-            built = nil
-            shadows.invalidate()
-        }
+        ring.onFailure = { [weak self] in self?.invalidateFrame() }
         return ring
     }()
+
+    private func invalidateFrame() {
+        shown = nil
+        sampleCount = 0
+        needsRefinement = false
+        history = nil
+        preview = nil
+        rayBindings = nil
+        built = nil
+        shadows.invalidate()
+    }
+
+    /// Check after draining the ring. A failed draw leaves the previous
+    /// surface visible, so display.contents alone cannot validate a capture.
+    func hasPresented(_ mode: SceneDebugMode) -> Bool {
+        shown?.debug == mode && display.contents != nil
+    }
+
     /// The scene's light, four samples a pixel, and resolved to one.
     private var samples: MTLTexture?
     private var light: MTLTexture?
@@ -1390,6 +1399,7 @@ final class SceneSurface {
         // The glow: the brightest light at a quarter of the size, blurred, then at an eighth,
         // blurred again; then everything toned into the picture shown.
         let bloom = SceneRendering.clamp(scene.number("bloom"), 0, 10)
+        var postFailed = false
         func post(_ pipeline: MTLRenderPipelineState, into target: MTLTexture, reading textures: [MTLTexture], step: SIMD2<Float>, threshold: Float = 0, lens: SIMD4<Float>? = nil) {
             let into = MTLRenderPassDescriptor()
             into.colorAttachments[0].texture = target
@@ -1404,8 +1414,8 @@ final class SceneSurface {
                 else { name = "Bloom" }
                 counters.attach(into, name: name)
             }
-            guard let encoder = buffer.makeRenderCommandEncoder(descriptor: into) else {
-                timing?.failedScenes += 1
+            guard !postFailed, let encoder = buffer.makeRenderCommandEncoder(descriptor: into) else {
+                postFailed = true
                 return
             }
             var settings = lens ?? SIMD4<Float>(step.x, step.y, bloom, threshold)
@@ -1502,6 +1512,12 @@ final class SceneSurface {
             post(rendering.tone, into: output.texture, reading: [light, near.0, wide.0], step: .zero)
         } else {
             post(rendering.tone, into: output.texture, reading: [light, dark, dark], step: .zero)
+        }
+        // A partially encoded post chain has undefined output. Commit the
+        // resource work above via defer, without publishing it to the ring.
+        guard !postFailed else {
+            invalidateFrame()
+            return
         }
         // Pictures and recordings are taken right after a frame, so then the result has to be there.
         submitted = true

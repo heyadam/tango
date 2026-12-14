@@ -43,6 +43,18 @@ with TemporaryDirectory() as folder:
     same = json.loads((temp / "same/comparison.json").read_text())
     assert all(not scene["findings"] for scene in same["scenes"].values())
 
+    # The separate capture may be valid even if a timed pass fell back.
+    update(candidate / "RayRoom/profile.json",
+           lambda p: p["runs"][0]["lastScene"].update(effectiveQuality="Off"))
+    update(candidate / "Midnight/profile.json", lambda p: p["runs"][0].update(missingTimestamps=1))
+    compare("partial", expected=1)
+    partial = json.loads((temp / "partial/comparison.json").read_text())["scenes"]
+    assert "changed effectiveQuality" in partial["RayRoom"]["findings"]
+    assert "incomplete GPU timing" in partial["Midnight"]["findings"]
+    assert not partial["Midnight"]["trends"]
+    for scene in ["RayRoom", "Midnight"]:
+        shutil.copyfile(baseline / scene / "profile.json", candidate / scene / "profile.json")
+
     # Replace the first frame after the cut with the real preceding frame.
     old = temp / "previous"
     subprocess.run([TOOL, "profile", "RayRoom", "--runs", "1", "--scale", "1", "--frames", "25",

@@ -56,9 +56,21 @@ import Testing
         #expect(pictures[0] != pictures[1])
     }
 
+    @Test func nestedSceneCannotSilentlyContributeToAnAgentProfile() {
+        var package = fixture(0.25).package
+        let scene = package.document.screen.children[0].scene
+        var child = Layer.new(.scene, name: "Second")
+        child.scene = scene
+        package.document.screen.children[0].children.append(child)
+        let tools = AssistantToolbox(store: DocumentStore(package: package))
+        let response = tools.call("profile_scene", input: [:])
+        #expect(response.isError && response.pendingDiagnostic == nil)
+        #expect(response.text.contains("exactly one"))
+    }
+
     @Test func rejectsInvalidReplaysAndHonorsCancellation() async {
         let tools = AssistantToolbox(store: fixture(0.5))
-        for input: [String: Any] in [["frames": 1e300], ["frames": true], ["frames": 0], ["replay":"../invalid"]] {
+        for input: [String: Any] in [["frames": 1e300], ["frames": true], ["frames": 0], ["replay":"../invalid"], ["replay":2]] {
             #expect(tools.call("profile_scene", input: input).isError)
         }
         #expect(tools.call("capture_debug_view", input: ["view":"depth", "frame":90]).isError)

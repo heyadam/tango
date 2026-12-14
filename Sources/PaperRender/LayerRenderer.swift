@@ -208,6 +208,11 @@ public final class LayerRenderer {
         return scenes.values.compactMap(\.debugUnavailableReason).sorted()
     }
 
+    /// Call after finishGPUWork, before attaching metadata to a readback.
+    package func hasPresentedScenes(in mode: SceneDebugMode) -> Bool {
+        scenes.values.allSatisfy { $0.hasPresented(mode) }
+    }
+
     public func requestDiagnosticFrame() {
         for surface in scenes.values { surface.requestDiagnosticFrame() }
     }
@@ -262,7 +267,9 @@ public final class LayerRenderer {
         defer {
             if let timing {
                 lastMeasuredMode = sceneDebugMode
-                lastMeasuredScenes = timing.skippedScenes == 0 && timing.failedScenes == 0 ? timing.scenes : []
+                // A partial set of measurements cannot describe a frozen image.
+                lastMeasuredScenes = timing.skippedScenes == 0 && timing.failedScenes == 0
+                    && timing.cachedScenes == 0 ? timing.scenes : []
                 onFrameEncoded?(measuredFrameID, (CACurrentMediaTime() - start) * 1000)
                 timing.finishIfReady()
             }

@@ -32,6 +32,8 @@ def fingerprint(path):
 def record(args):
     if not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_.-]*", args.label):
         raise ValueError("Use a short filename for the label")
+    if len(set(args.scenes)) != len(args.scenes):
+        raise ValueError("Choose each scene only once")
     if args.frames < 25:
         raise ValueError("At least 25 frames are required to reach the camera cut")
     args.root.mkdir(parents=True, exist_ok=True)
@@ -113,6 +115,8 @@ def summarize(entry):
             failures.append(f"{count} {key} frame" + ("" if count == 1 else "s"))
     if any(r["completed"] != report["frames"] or r.get("frameMS", {}).get("count") != report["frames"] for r in runs):
         failures.append("incomplete run")
+    if any(r["missingTimestamps"] or r.get("gpuMS", {}).get("count") != report["frames"] for r in runs):
+        failures.append("incomplete GPU timing")
     if failures:
         return {}, failures
     values = {"targetBytes": [r["lastScene"]["targetBytes"] for r in runs]}
@@ -151,9 +155,15 @@ def compare_scene(args, scene, a, b, tool):
                 if value["delta"] > floor and (value["percent"] is None or value["percent"] > args.percent):
                     findings.append(f"{key} increase")
     left, right = a["profile"]["captures"][0], b["profile"]["captures"][0]
+    # Capture and timed frames run in different hosts. A valid capture
+    # alone cannot establish which quality the measured run actually used.
+    pairs = [(left["scene"], right["scene"])]
+    if candidate:
+        pairs.extend((x["lastScene"], y["lastScene"])
+                     for x, y in zip(a["profile"]["runs"], b["profile"]["runs"]))
     for key in ("width", "height", "outputWidth", "outputHeight", "sampleCount",
-                "effectiveQuality", "effectiveTemporal", "fallbackReason"):
-        if left["scene"].get(key) != right["scene"].get(key):
+                "requestedQuality", "effectiveQuality", "requestedTemporal", "effectiveTemporal", "fallbackReason"):
+        if any(old.get(key) != new.get(key) for old, new in pairs):
             findings.append(f"changed {key}")
     images = {}
     motion = "motion" if scene in ("Midnight", "Cloudline") else "cut"

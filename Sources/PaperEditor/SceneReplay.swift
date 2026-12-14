@@ -20,13 +20,32 @@ package struct SceneReplay {
     var quality: String?
     var maxSide: Double?
 
-    private func checkBounds(_ root: ResolvedLayer) throws {
-        guard let maxSide else { return }
-        let size = root.size
-        guard (1...maxSide).contains(size.width), (1...maxSide).contains(size.height),
-              root.children.filter({ $0.scene != nil }).allSatisfy({
-                  (1...maxSide).contains($0.size.width) && (1...maxSide).contains($0.size.height)
-              }) else { throw Failure("Diagnostic screen and scene sizes must be within 1…2048 points.") }
+    var targetID: LayerID?
+
+    /// Measurements and metadata describe exactly one scene. A second
+    /// nested scene would contribute GPU time but disappear from the report.
+    func sceneIndex(in root: ResolvedLayer) throws -> Int {
+        func hasScene(_ node: ResolvedLayer) -> Bool {
+            node.scene != nil || node.children.contains(where: hasScene)
+        }
+        var found: Int?
+        for (index, child) in root.children.enumerated() {
+            guard !child.children.contains(where: hasScene), child.scene == nil || found == nil else {
+                throw Failure("Profile requires exactly one 3D scene at the top level.")
+            }
+            if child.scene != nil { found = index }
+        }
+        guard let found, targetID == nil || targetID == root.children[found].id else {
+            throw Failure("The requested top-level 3D scene is missing.")
+        }
+        if let maxSide {
+            for size in [root.size, root.children[found].size] {
+                guard (1...maxSide).contains(size.width), (1...maxSide).contains(size.height) else {
+                    throw Failure("Diagnostic screen and scene sizes must be within 1…\(maxSide) points.")
+                }
+            }
+        }
+        return found
     }
 
     package init(document: String, name: String, comparison: Comparison?, runs: Int, warmup: Int,
@@ -112,6 +131,10 @@ package struct SceneReplay {
 
     package func run(_ package: DocumentPackage, captures: URL? = nil, captureOnly: Bool = false) async throws -> (data: Data, complete: Bool, images: [Data]) {
         try Task.checkCancellation()
+        guard (1...20).contains(runs), (1...3600).contains(frames), (1...600).contains(warmup),
+              (1...2).contains(scale), (0..<frames).contains(frame) else {
+            throw Failure("Invalid scene replay settings.")
+        }
         guard let device = MTLCreateSystemDefaultDevice(), LayerRenderer.drawsScenes else { throw Failure("A working Metal scene renderer is required") }
         #if DEBUG
         let configuration = "Debug"
@@ -161,10 +184,7 @@ package struct SceneReplay {
         let host = PrototypeHost(package: package, sendsRequests: false, reachesLocalNetwork: false)
         var ready = false
         defer { if !ready { host.stop() } }
-        try checkBounds(host.runtime.resolved)
-        guard host.runtime.resolved.children.count(where: { $0.scene != nil }) == 1 else {
-            throw Failure("Profile requires one top-level 3D scene.")
-        }
+        _ = try sceneIndex(in: host.runtime.resolved)
         host.layout(in: CGRect(origin: .zero, size: host.screenSize), fills: true, backingScale: CGFloat(scale))
         if name == "RayRoom" {
             let button = Point2(x: 767, y: 38)
@@ -182,7 +202,7 @@ package struct SceneReplay {
 
     /// Start the forward motion at the end of warmup. Advance the forecast in
     /// fixed steps, independent of GPU speed. Rendering never advances its clock.
-    private func pose(_ index: Int, host: PrototypeHost, changed: Bool) throws -> (ResolvedLayer, Double) {
+    private func pose(_ index: Int, host: PrototypeHost, changed: Bool) throws -> (ResolvedLayer, Double, Bool) {
         try Task.checkCancellation()
         let start = CACurrentMediaTime()
         switch name {
@@ -201,8 +221,8 @@ package struct SceneReplay {
         }
         let tick = CACurrentMediaTime() - start
         var tree = host.runtime.resolved
-        try checkBounds(tree)
-        guard let i = tree.children.firstIndex(where: { $0.scene != nil }), var scene = tree.children[i].scene else {
+        let i = try sceneIndex(in: tree)
+        guard var scene = tree.children[i].scene else {
             throw Failure("The scene disappeared during replay.")
         }
         if name != "Midnight" && name != "Cloudline" {
@@ -210,6 +230,7 @@ package struct SceneReplay {
             let yaw = phase < 24 ? Double(12 - abs(phase - 12)) * 0.5 : -10 + Double(phase - 24) * 0.5
             scene.values["cameraYaw"] = .number(scene.number("cameraYaw") + yaw)
         }
+        var applied = false
         if changed {
             if let quality {
                 scene.values["rayTracing"] = .bool(quality != "Off")
@@ -218,15 +239,23 @@ package struct SceneReplay {
             switch comparison {
             case .shadows:
                 for j in scene.objects.indices where scene.objects[j].shape == .light {
-                    scene.objects[j].values["castsShadow"] = .bool(false)
+                    if scene.objects[j].value("castsShadow").boolValue {
+                        scene.objects[j].values["castsShadow"] = .bool(false)
+                        applied = true
+                    }
                 }
-            case .rays: scene.values["rayTracing"] = .bool(false)
-            case .clouds: scene.objects.removeAll { $0.shape == .cloud }
-            default: break
+            case .rays:
+                applied = scene.value("rayTracing").boolValue
+                scene.values["rayTracing"] = .bool(false)
+            case .clouds:
+                let count = scene.objects.count
+                scene.objects.removeAll { $0.shape == .cloud }
+                applied = scene.objects.count != count
+            default: applied = true
             }
         }
         tree.children[i].scene = scene
-        return (tree, tick)
+        return (tree, tick, applied)
     }
 
     /// Each timed frame has a single outstanding submission. The GPU wait
@@ -272,9 +301,11 @@ package struct SceneReplay {
 
         var samples = Series()
         var finalPose: ResolvedLayer?
+        var appliedChange = false
         for i in -warmup..<frames {
             let before = renderer.scenePresentationIDs
-            let (tree, tick) = try pose(i, host: host, changed: changed)
+            let (tree, tick, applied) = try pose(i, host: host, changed: changed)
+            if i >= 0 && applied { appliedChange = true }
             let start = CACurrentMediaTime()
             autoreleasepool { renderer.render(tree) }
             let submitted = CACurrentMediaTime()
@@ -311,6 +342,9 @@ package struct SceneReplay {
                     if let ms = stage.milliseconds { samples.stages[stage.name, default: []].append(ms) }
                 }
             }
+        }
+        if changed, !appliedChange, let comparison {
+            throw Failure("No active \(comparison.rawValue) input to disable during this replay.")
         }
         result.hudUpdates = meter.hudUpdates
         result.frameMS = Stats(samples.frame)
@@ -349,13 +383,14 @@ package struct SceneReplay {
         renderer.sceneDebugMode = mode
         meter.enable(renderer, stages: false)
         for i in -warmup...frame {
-            let (tree, _) = try pose(i, host: host, changed: false)
+            let (tree, _, _) = try pose(i, host: host, changed: false)
             autoreleasepool { renderer.render(tree) }
             renderer.finishGPUWork()
             try await meter.wait(for: renderer.measuredFrameID, instrumented: true)
             guard let timing = meter.timing, timing.failures == 0, !timing.scenes.isEmpty else { throw Failure("Capture failed at frame \(i).") }
         }
         guard let timing = meter.timing, let scene = timing.scenes.first else { throw Failure("Missing capture metadata.") }
+        guard renderer.hasPresentedScenes(in: mode) else { throw Failure("Capture was not presented.") }
         let unavailable = renderer.sceneDebugUnavailableReasons
         var image: Data?
         if unavailable.isEmpty {

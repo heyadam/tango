@@ -57,7 +57,7 @@ public struct GPUTiming: Sendable {
         self.failedScenes = failedScenes
     }
     public var total: Double? {
-        guard failedScenes == 0, !passes.isEmpty, passes.allSatisfy({ $0.milliseconds != nil }) else { return nil }
+        guard failedScenes == 0, skippedScenes == 0, !passes.isEmpty, passes.allSatisfy({ $0.milliseconds != nil }) else { return nil }
         // Command buffers may overlap. Count each interval only once.
         var end = 0.0, seconds = 0.0
         for pass in passes.sorted(by: { $0.start < $1.start }) {
