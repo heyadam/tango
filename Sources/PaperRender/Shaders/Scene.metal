@@ -48,7 +48,7 @@ struct ObjectUniforms {
     float4 uv;
     float4 grain; // finish, detail scale, box edges, scattering strength
     float4 wear; // scratches, fingerprints, edge wear, optical thickness
-    float4 scatter; // linear scattering color
+    float4 scatter; // linear scattering color, procedural grain strength
 };
 
 struct SceneVertexIn {
@@ -65,6 +65,7 @@ struct SceneVertex {
 };
 
 #if TANGO_FINISH
+static float scene_noise3(float3 p);
 #include "SceneMaterials.h"
 #if TANGO_CUTOUT
 constant bool useDetail = true;
@@ -651,7 +652,23 @@ static uint local_shadows(constant SceneUniforms &scene, constant LocalLight *li
         float3 delta = lamp.position.xyz - origin;
         float reach = length(delta);
         if (reach <= lift || dot(delta, normal) <= 0.0 || lamp_weight(lamp, -delta) <= 0.0) { continue; }
-        if (scene_blocked(structure, origin, delta / reach, reach - lift, 1)) { mask |= 1u << i; }
+        if (lamp.shadow.y <= 0.0) {
+            if (scene_blocked(structure, origin, delta / reach, reach - lift, 1)) { mask |= 3u << (2u*i); }
+            continue;
+        }
+        // A circular source facing the receiver. Rotate the disk samples at
+        // each refinement without introducing time-dependent shimmer.
+        float3 u, v;
+        scene_frame(delta / reach, u, v);
+        uint hits = 0;
+        for (uint j = 0; j < 3; ++j) {
+            float angle = 2.3999632 * (float(j) + 3.0 * scene.shadow.w);
+            float r = lamp.shadow.y * sqrt((float(j) + 0.5) / 3.0);
+            float3 ray = delta + r * (cos(angle)*u + sin(angle)*v);
+            float lengthToDisk = length(ray);
+            if (scene_blocked(structure, origin, ray / lengthToDisk, lengthToDisk - lift, 1)) { hits++; }
+        }
+        mask |= hits << (2u*i);
     }
 #endif
     return mask;

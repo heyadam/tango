@@ -24,7 +24,9 @@ static float3 local_lighting(constant SceneUniforms &scene, constant LocalLight 
                              float3 normal, float3 eye, float3 matte, float3 mirror, float roughness, uint blocked = 0) {
     float3 result = 0.0;
     for (uint i = 0; i < uint(scene.camera.w); i++) {
-        if (blocked & (1u << i)) { continue; }
+        // Two bits per light encode the fraction of three disk samples hidden.
+        uint hits = (blocked >> (2u * i)) & 3u;
+        if (hits == 3u) { continue; }
         constant LocalLight &lamp = lights[i];
         float3 delta = lamp.position.xyz - world;
         if (dot(delta, delta) * lamp.position.w >= 1.0 || dot(delta, normal) <= 0.0) { continue; }
@@ -32,12 +34,17 @@ static float3 local_lighting(constant SceneUniforms &scene, constant LocalLight 
         float3 h = scene_unit(dir + eye, normal);
         float nl = saturate(dot(normal, dir)), nv = max(dot(normal, eye), 0.001);
         float nh = saturate(dot(normal, h));
-        float a = max(0.045, roughness * roughness), a2 = a * a;
+        // Widen the GGX lobe by the apparent source angle.
+        float a = max(0.045, roughness * roughness);
+        if (lamp.shadow.y > 0.0) {
+            a = min(1.0, a + 0.5 * lamp.shadow.y * rsqrt(max(1e-6, dot(delta, delta))));
+        }
+        float a2 = a * a;
         float width = nh * nh * (a2 - 1.0) + 1.0;
         float ggx = a2 / (M_PI_F * width * width);
         float vis = 0.5 / (nl * sqrt(nv * nv * (1.0 - a2) + a2) + nv * sqrt(nl * nl * (1.0 - a2) + a2));
         float3 f = mirror + (1.0 - mirror) * pow(1.0 - saturate(dot(eye, h)), 5.0);
-        result += lamp.radiance.rgb * (nl * lamp_weight(lamp, -delta)) * (matte / M_PI_F + ggx * vis * f);
+        result += lamp.radiance.rgb * (nl * lamp_weight(lamp, -delta) * (1.0 - float(hits) / 3.0)) * (matte / M_PI_F + ggx * vis * f);
     }
     return result;
 }

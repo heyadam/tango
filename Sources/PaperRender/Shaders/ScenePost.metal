@@ -122,15 +122,32 @@ fragment float4 post_average(PostVertex in [[stage_in]], texture2d<float> light 
 fragment float4 post_tone(PostVertex in [[stage_in]], texture2d<float> light [[texture(0)]],
                           texture2d<float> near [[texture(1)]], texture2d<float> wide [[texture(2)]],
                           depth2d<float> depth [[texture(3)]], constant float4 &grade [[buffer(1)]],
-                          constant float4 &shade [[buffer(2)]], constant float2 &finish [[buffer(3)]],
+                          constant float4 &shade [[buffer(2)]], constant float4 &finish [[buffer(3)]],
                           sampler pick [[sampler(0)]], constant PostSettings &settings [[buffer(0)]]) {
     float smoothing = finish.x, bounce = finish.y;
     float4 drawn = light.sample(pick, in.uv);
     if (smoothing > 0.0) {
         float2 pixel = 1.0 / float2(light.get_width(), light.get_height());
         float2 dx = float2(pixel.x, 0), dy = float2(0, pixel.y);
-        float x = post_luma(light.sample(pick, in.uv + dx)) - post_luma(light.sample(pick, in.uv - dx));
-        float y = post_luma(light.sample(pick, in.uv + dy)) - post_luma(light.sample(pick, in.uv - dy));
+        float4 taps[4] = { light.sample(pick, in.uv + dx), light.sample(pick, in.uv - dx),
+                           light.sample(pick, in.uv + dy), light.sample(pick, in.uv - dy) };
+        // Reuse edge taps for a final bilateral pass on the refined still.
+        // Avoid mixing across silhouettes, high contrast and different hues.
+        if (finish.z > 0.0) {
+            float3 sum = drawn.rgb;
+            float weights = 1.0;
+            float tolerance = 0.035 + 0.15 * post_luma(drawn);
+            for (uint i = 0; i < 4; ++i) {
+                float3 diff = taps[i].rgb - drawn.rgb;
+                float weight = 0.4 * smoothing * saturate(1.0 - abs(taps[i].a - drawn.a) * 8.0)
+                             / (1.0 + dot(diff,diff) / (tolerance * tolerance));
+                sum += taps[i].rgb * weight;
+                weights += weight;
+            }
+            drawn.rgb = sum / weights;
+        }
+        float x = post_luma(taps[0]) - post_luma(taps[1]);
+        float y = post_luma(taps[2]) - post_luma(taps[3]);
         float contrast = length(float2(x,y));
         if (contrast > 0.08) {
             float2 offset = float2(-y,x) / contrast * pixel * 0.75;
