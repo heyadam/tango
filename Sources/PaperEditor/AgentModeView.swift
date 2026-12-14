@@ -807,7 +807,11 @@ private struct AgentToolChip: View {
         .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: isHovered)
         .help(helpText)
         .popover(isPresented: $showsPopover, arrowEdge: .bottom) {
-            if let data = entry.picture, let image = AssistantImageCache.image(for: data) {
+            if let clip = entry.clip {
+                AssistantClipPlayer(clip: clip)
+                    .frame(width: 400)
+                    .padding()
+            } else if let data = entry.picture, let image = AssistantImageCache.image(for: data) {
                 VStack(alignment: .leading, spacing: 8) {
                     HStack {
                         Label("Prototype Snapshot", systemImage: "eye")
@@ -850,6 +854,7 @@ private struct AgentToolChip: View {
 
     private var helpText: String {
         if isProblem { return "Click to read the full issue" }
+        if entry.clip != nil { return "Click to play the recording" }
         if hasPicture {
             return isEditSummonable
                 ? "Click to inspect what the agent saw and what it changed"

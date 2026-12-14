@@ -194,7 +194,7 @@ public final class PlayerView: UIView, UIKeyInput {
         // runtime is asked after that, not what the step returned before it.
         device?.sync(host.runtime.capabilities)
         followFocus()
-        if !host.runtime.needsAnotherFrame { link.isPaused = true }
+        if !host.needsAnotherFrame { link.isPaused = true }
     }
 
     // MARK: Touches

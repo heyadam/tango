@@ -338,7 +338,7 @@ public final class PlayerStore {
             self.live?.revision = update.revision
         } else {
             let host = PrototypeHost(
-                package: package, sendsRequests: sendsRequests, startScreen: start, restartToken: update.restartToken
+                package: package, sendsRequests: sendsRequests, startScreen: start, restartToken: update.restartToken, loadsModelsInBackground: true
             )
             let prototype = update.prototype
             host.runtime.onPhotoSheet = { [weak self, weak host] event in

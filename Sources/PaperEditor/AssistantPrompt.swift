@@ -33,7 +33,7 @@ public enum AssistantPrompt {
         springs or eases, then build that with patches and check it with `interact_prototype`, \
         looking at the same moments.
         \(agents ? "\n" + AgentTools.prompt(questions: questions) + "\n" : "")
-        \(reference(registry: registry, components: components, compact: compact, asking: asking))
+        \(reference(registry: registry, components: components, compact: compact, asking: asking, recording: true))
         """
     }
 
@@ -88,10 +88,10 @@ public enum AssistantPrompt {
     /// reads through `get_reference`.
     public static func reference(
         registry: PatchRegistry, components: [ComponentDefinition], compact: Bool = false,
-        asking: String? = nil
+        asking: String? = nil, recording: Bool = false
     ) -> String {
         """
-        \(coreReference(asking: asking ?? plainAsking))
+        \(coreReference(asking: asking ?? plainAsking, recording: recording))
 
         \(compact ? leftOut : designToolsAndShaders)
         \(compact ? "" : scenes)
@@ -114,7 +114,18 @@ public enum AssistantPrompt {
     /// and an assistant nobody is there to answer): a question is then words that end the answer.
     static let plainAsking = "- If the request is ambiguous in a way that matters, ask one short question. Otherwise act."
 
-    static func coreReference(asking: String = plainAsking) -> String {
+    /// Only the built-in chat has `record_prototype` (`ChatRequest.tools`); outside agents
+    /// reading `get_reference` do not, so they are not told of it.
+    static let recordingAdvice = """
+    - To debug motion, use `record_prototype`. Observe the current Viewer with {"live":true,"seconds":2} \
+    or reproduce a transition with {"steps":[{"do":"tap","view":"Card"}],"seconds":1,"samples":8}. \
+    Steps or a screen start a fresh isolated run. Duration includes steps. Compare the opening, middle \
+    and settled frames, fix jumps or stalls and repeat the same run to check. You see timestamped \
+    samples. To inspect fast motion in that same clip call `record_prototype` again with only \
+    {"review":[0.1,0.14,0.18]}. Avoid inferring real playback FPS from captures.
+    """
+
+    static func coreReference(asking: String = plainAsking, recording: Bool = false) -> String {
         """
         # How a prototype is made
 
@@ -315,7 +326,7 @@ public enum AssistantPrompt {
         guessing `{x, y}` coordinates, especially inside stacks or scroll views. Pass `"live": true` \
         to `view_prototype` to see the exact frame currently showing in the designer's live Viewer \
         (including scroll position, open sheets, and tuned design tools).
-        - For something that is held or dragged, `interact_prototype` runs several touches \
+        \(recording ? recordingAdvice + "\n" : "")- For something that is held or dragged, `interact_prototype` runs several touches \
         and takes a picture at each `look`: `down`, `look`, `move`, `look`, `up`.
         - Look at a layout at another size too: `view_prototype` with `size` {width, height} \
         draws it there without changing the document. Try one narrower and shorter and one wider \
@@ -362,15 +373,15 @@ public enum AssistantPrompt {
         for the top level). It changes nothing in the document.
         - `add_patch` {kind, ref?, name?, type?, inputs?, view?, inside?, input_count?, script?}. \
         `view` is required for interaction, tap, longPress, pan, swipe, pinch, rotation, hover, \
-        layerSize, videoTime, textInput and navigate (whose view is the screen it shows). \
+        layerSize, scenePick, sceneObject, project3D, unproject3D, surfaceSample, drag3D, videoTime, textInput and navigate (whose view is the screen it shows). \
         `inside` is the view whose level the patch is kept in.
         - `set_inputs` {patch, inputs: {port: value}, type?} · `set_type` {patch, type}
         - `rename_patch` {patch, name} · `delete_patch` {patch} · `set_script` {patch, script}
         - `set_shader` {view, shader?, inputs?: {input name: value}} replaces a shader view's \
         code, sets its inputs, or both. `add_view` with kind `shader` takes `shader` and `inputs` too.
-        - `set_scene` {view, inputs?: {input: value}, objects?: [{name, shape?, ...}], remove?: [names]} \
-        changes a scene view. An object in `objects` is found by its `name` and changed, or \
-        added when there is none. `add_view` with kind `scene` takes `objects` and `inputs` too.
+        - `set_scene` {view, inputs?: {input: value}, objects?: [{id?, name, shape?, ...}], remove?: [names]} \
+        changes a scene view. An object in `objects` is found by its `id` (from `get_document`), \
+        or else by its `name`, and changed, or added when there is none; with `id` a new `name` renames it. `add_view` with kind `scene` takes `objects` and `inputs` too.
         - `connect` {from, output, to, input} · `disconnect` {to, input}. Either end may be a view.
         - `add_comment` {text, patches: [..]} draws a titled box around those patches
         - `tidy_patches` {inside?, patches?: [..]} lays a level of the graph out afresh: the \
@@ -506,6 +517,10 @@ public enum AssistantPrompt {
         after `=`. Each one is an input of the view: set it with `set_shader` inputs, or \
         `connect` to it by its name. Give anything a person might tune an input instead of a \
         constant in the code.
+        - For up to eight local texture maps declare `texture atlas;` in `Inputs` without a \
+        default. Set it to a document image asset name (text). `sampleTexture(frame, in.atlas, frame.uv)` \
+        reads RGBA in stored color values, top left (0,0) to bottom right (1,1), with linear mipmap \
+        filtering and clamped edges. An optional fourth argument specifies the mip level. Missing maps are clear.
         - `frame.position` and `frame.size` are in points with the origin at the view's top \
         left and y down, like every view. There is no touch position built in: cable an \
         `interaction` patch into a `float2` input.
@@ -680,6 +695,11 @@ public enum AssistantPrompt {
         drawn over the view's `fill` (clear unless you set one) and under the views inside \
         it, so labels and buttons go in it like in any view.
 
+        - Use shape `group` for a movable assembly. Set a child's `parent` to its group name. Positions and rotations are local. Group Scale is uniform.
+        - Define shape `material` once, then set `material` on surfaces to its name. Stored or cabled surface inputs override shared values. Send null for an override to inherit again. Empty parent or material names unlink.
+        - Spatial patches carry arrays [x,y,z]. Pack with vector3D, split with split3D. Attach sceneObject, project3D, unproject3D, surfaceSample and drag3D to a Scene. Use stable object IDs for target. sceneObject.position is world space. project3D.point is scene-local on output, so use a child view with top-left anchor. Wire drag3D x/y/z to the object's local axes. orbitCamera takes Pan translation, panning and velocity plus Pinch scale and pinching. Wire yaw, pitch and distance to the camera.
+        - For a bouncing sphere chain collider3D.colliders into rigidBody3D.colliders and wire its X, Y, Z to a scene object. Feed force3D.impulse from a tap. Use path3D with cameraFollow for a moving shot. Cable modelAnimation.progress to Animation Progress to play rigid USD transforms.
+        - Attach `scenePick` to a scene. Set Target to a name or ID (including a group) or leave empty. Tap pulses on the closest matching solid. Loaded models use fitted triangles. Water and relief use flat footprints. Particles and clouds are skipped. Set pickable false to let touches through decoration.
         - Space: y is up, x to the right, z towards the viewer. Every shape is 1 unit across, \
         centered where it stands, and at the usual camera about 1.9 units fit across the \
         view's shorter side. Angles are degrees.
@@ -692,9 +712,12 @@ public enum AssistantPrompt {
         sphere with `scaleY` 0.3 is a lens and a capsule with a large `scaleY` a rod. `metalness` 1 with a low \
         `roughness` is polished metal; 0 with a high one is matte plastic or clay.
         - The scene: \(SceneUse.inputs.map { "`\($0.id)` (\($0.options.isEmpty ? $0.defaultValue.summary : $0.options.joined(separator: " | ")))" }.joined(separator: ", ")). \
-        The camera circles the middle of the scene: `cameraYaw` round it (90 looks from the \
+        The camera orbits `cameraTargetX`, `cameraTargetY`, `cameraTargetZ` (all zero by default): `cameraYaw` round it (90 looks from the \
         right), `cameraPitch` above the horizon, at `cameraDistance`. The light is a direction \
-        given the same way. `environment` is what stands round the scene and shows in \
+        given the same way. `lightSoftness` controls traced shadow spread (0 for hard shadows). \
+        For depth of field try `aperture` 0.05 to 0.15 in scene units. `focusDistance` is depth \
+        from the eye (0 tracks the target). For haze, set `fogColor` and `fogDensity` (try 0.1), \
+        starting `fogStart` units from the eye. Fog affects objects, leaving the sky clear. `environment` is what stands round the scene and shows in \
         anything shiny: a preset, or an HDRI, a photograph of everything round a real place, \
         which lights the scene far more convincingly (`polyhaven:<id>@1k` from a \
         `polyHavenHDRI` patch, or a `.hdr` file among the document's). With an HDRI set \
@@ -704,15 +727,33 @@ public enum AssistantPrompt {
         - Materials from life: an object's `texture` covers it with maps of color, bumps, \
         roughness and metal, from a `polyHavenTexture` patch (`polyhaven:<id>@1k`: wood, brick, \
         fabric, rock, concrete…) or a picture file among the document's (color only). \
-        `textureScale` repeats it (3 or more on a large floor). A map gives way to `color`, \
+        Add document assets by name as `normalMap` (OpenGL, green up, adjust `normalStrength`), \
+        `armMap` (linear RGB = occlusion, roughness, metalness) and `emissionMap` (sRGB, \
+        multiplied by emission color and strength). `textureScale` repeats all maps (3 or more \
+        on a large floor), `textureScaleY` overrides the vertical repeat. Animate `textureOffsetX` \
+        and `textureOffsetY` in tiles. A map gives way to `color`, \
         `roughness` or `metalness` once you set one; a set `color` tints the texture.
         - Light of its own: an object's `emission` (0 is none, 1 to 10 glows) adds light in \
         `emissionColor`, which is its `color` until you set one. A glowing object lights what \
-        is near it (the four brightest do), and the scene's `bloom` (0 to about 2) spills \
+        is near it (the four brightest do). Set `lightSpill` to 0 to keep a glowing sign \
+        from lighting the room. The scene's `bloom` (0 to about 2) spills \
         what is brighter than white round it as a glow: a sun, a lamp, lightning, a screen.
         - Clear things: `opacity` below 1 lets what is behind show; `transmission` 1 with a \
         low `roughness` is glass or water, which (with rays) bends and tints what is behind \
         it by `ior` and still mirrors its surroundings. Clear things cast lighter shadows.
+        - Add a `light` object for a point source. Set position, `color`, `intensity` and `range`. \
+        For a spotlight narrow `beamAngle` from 360 to 40 and aim it with `aimYaw` and `aimPitch` \
+        (negative points down). Try `haze` 0.1 to see the beam. Up to 12 active lights.
+        - For shadows on any GPU set `shadowSpan` to the width in scene units around the camera \
+        target. Add `sunShafts` 0.3 for light through branches. For terrain set a plane's \
+        `heightMap` to a local grayscale image and `relief` to the height of white. Use \
+        `scaleX` and `scaleZ` for extent. Use `alphaCutoff` 0.4 to cut holes from texture alpha.
+        - For moving water add an `ocean`. Try `scaleX` and `scaleZ` 20, `wavelength` 3, \
+        `waveHeight` 0.5, `choppiness` 1, `foam` 1, `spray` 1. Wind travels toward +Z at \
+        `windDirection` 0 and +X at 90. Cable Time to `time` in seconds. The water reflects \
+        the environment. Match the wave settings, `seed`, `scaleY` and clock on an `oceanSample` \
+        patch to float a camera or object at local X and Z. Its outputs include horizontal drift. \
+        Set the patch’s `scaleY` to the Ocean’s `scaleY` if set, otherwise to its `scale`.
         - Vapor rather than a surface (clouds, smoke, foam): `softness` 0 to 1. Light wraps \
         round a soft thing, glows through its rim when it comes from behind, and its edge \
         thins out unevenly. Build a cloud from a few soft spheres (squashed with `scaleY`).
@@ -730,10 +771,17 @@ public enum AssistantPrompt {
         to make them move; they wrap round inside the box and shrink away at its ends, so it \
         never empties. `size` (and `sizeRange` for variety), `stretch` (long along their way: \
         rain), `sway` (drifting: snow), `seed` for another scatter. Color, opacity, emission \
-        and the rest are the object's. Copies are lit but not seen by rays (no shadows).
+        and the rest are the object's. This is `placement` Volume. Use Surface for rooted copies \
+        or Billboard to turn toward the camera. Match `spreadX/Z` to the ground extent, set \
+        the same `heightMap` and `relief`, and use `scatterMask` for density (white is full). \
+        A Plane particle stands upright in these modes. Copies cast mapped shadows and stay out of rays.
         - Ray tracing is on unless `rayTracing` is false: things cast soft shadows on one \
-        another, and shiny things mirror the others. A device whose GPU traces no rays draws \
-        the scene without them, so do not make a design depend on a shadow.
+        another, and shiny things mirror the others. For heavy scenes, set `rayQuality` to \
+        Automatic for a lighter live preview that restores Full at rest, or \
+        Interactive for hard shadows and reflections without traced ambient occlusion. \
+        Reflections spends rays only on glossy surfaces and transmission. Full gives softer \
+        shadows and contact shading. Devices without ray tracing can still use `shadowSpan`.
+        - Use clearcoat for lacquer, sheen for fabric, anisotropy for brushed highlights. Local lights can set castsShadow for Full or Interactive tracing. Try contactShade for depth-based shading and bounceLight (0 to 1) for nearby color spill. Softbox and Alpenglow are studio and outdoor environments. Enable refineStill for five temporal samples after motion stops. cameraOrthographic uses parallel rays.
         - A model file (USDZ, USD, OBJ) is an object with `"model": "<file name>"`; you can \
         use one that is already among the document's files, and only the person can add one \
         (Inspector, Add to Scene). Or a real 3D model from Poly Haven: `"model": \

@@ -109,7 +109,7 @@ public enum ViewerSnapshot {
         var unseen = false
 
         init(limit: Double, paced: Bool) {
-            run = Run(left: limit, paced: paced)
+            run = Run(framesLeft: (limit / frameLength).whole, paced: paced)
         }
 
         private static func fingers(_ held: [Int: Point2]) -> [Point2] { held.sorted { $0.key < $1.key }.map(\.value) }
@@ -139,7 +139,7 @@ public enum ViewerSnapshot {
                 run.approach(from)
                 run.send(.touchDown(from))
                 run.fingers = [from]
-                run.tick()
+                run.run(ViewerSnapshot.frameLength)
                 run.run(max(seconds, 2 * ViewerSnapshot.frameLength)) { run, progress in
                     let point = Point2(x: from.x + (to.x - from.x) * progress, y: from.y + (to.y - from.y) * progress)
                     run.send(.touchMoved(point))
@@ -209,7 +209,7 @@ public enum ViewerSnapshot {
                 run.send(.touchBegan(id: 0, places[0]))
                 run.send(.touchBegan(id: 1, places[1]))
                 run.fingers = places
-                run.tick()
+                run.run(ViewerSnapshot.frameLength)
                 run.run(max(seconds, 2 * ViewerSnapshot.frameLength)) { run, progress in
                     let (spread, turn) = (1 + (scale - 1) * progress, rotation * progress)
                     let middle = Point2(x: at.x + pan.x * progress, y: at.y + pan.y * progress)
@@ -255,7 +255,8 @@ public enum ViewerSnapshot {
         var resting: Point2?
         /// Where a finger last was, which is where it sets off from for the next touch.
         var last: Point2?
-        var left: Double
+        var framesLeft: Int
+        var truncated = false
         let paced: Bool
 
         mutating func send(_ event: InputEvent) { pending.append(event) }
@@ -284,19 +285,23 @@ public enum ViewerSnapshot {
         /// A paced run shows them in `shownIn` seconds at most, by putting several of the
         /// prototype's frames into each one shown.
         mutating func run(_ seconds: Double, shownIn: Double? = nil, each: ((inout Run, Double) -> Void)? = nil) {
-            let total = min(seconds, left)
-            guard total > 0 else { return }
-            left -= total
-            let frames = max(Int((total / frameLength).rounded()), 1)
-            if paced, let shownIn, total > shownIn {
-                let shown = max(Int((shownIn / frameLength).rounded()), 1)
+            guard seconds > 0 else { return }
+            // The budget limits generated frames, never the gesture's speed. A short
+            // recording must send the same input as the beginning of a longer one.
+            let duration = max((seconds / frameLength).rounded(), 1)
+            let frames = min(duration, Double(framesLeft)).whole
+            if Double(frames) < duration { truncated = true }
+            guard frames > 0 else { return }
+            framesLeft -= frames
+            if paced, let shownIn, Double(frames) * frameLength > shownIn {
+                let shown = max((shownIn / frameLength).whole, 1)
                 for index in 0..<shown {
                     tick((index + 1) * frames / shown - index * frames / shown)
                 }
                 return
             }
             for index in 1...frames {
-                each?(&self, Double(index) / Double(frames))
+                each?(&self, Double(index) / duration)
                 tick()
             }
         }
@@ -474,76 +479,99 @@ public enum ViewerSnapshot {
     ) -> (bitmaps: [NSBitmapImageRep], resolvedSteps: [Step], frames: [[String: Any]], missingViews: [LayerID]) {
         let host = host(of: document, assets: assets, registry: registry, margin: margin, startScreen: startScreen)
         var pictures: [NSBitmapImageRep] = []
-        var concreteSteps: [Step] = []
-        var missing: [LayerID] = []
-        var builder = BeatBuilder(limit: limit, paced: false)
-        var cursor = 0
-
-        func runStep(_ step: Step) {
-            concreteSteps.append(step)
-            builder.append(step)
-            while cursor < builder.run.beats.count {
-                switch builder.run.beats[cursor] {
-                case let .frame(frame):
-                    for event in frame.events { host.runtime.send(event) }
-                    host.tick(of: frameLength)
-                case .look:
-                    host.renderCurrent()
-                    if let picture = host.picture(scale: CGFloat(scale)) {
-                        pictures.append(NSBitmapImageRep(cgImage: picture))
-                    }
+        var playback = Playback(steps: steps, limit: limit)
+        while let beat = playback.next(in: host.runtime.resolved) {
+            switch beat {
+            case let .frame(frame):
+                for event in frame.events { host.runtime.send(event) }
+                host.tick(of: frameLength)
+            case .look:
+                host.renderCurrent()
+                if let picture = host.picture(scale: CGFloat(scale)) {
+                    pictures.append(NSBitmapImageRep(cgImage: picture))
                 }
-                cursor += 1
             }
         }
+        return (pictures, playback.resolved, frames(in: host.runtime.resolved), playback.missing)
+    }
 
-        for dynamic in steps {
+    /// Both snapshots and recordings resolve named targets just before their first frame.
+    struct Playback {
+        private var builder: BeatBuilder
+        private var cursor = 0
+        private var remaining: ArraySlice<DynamicStep>
+        private(set) var resolved: [Step] = []
+        private(set) var missing: [LayerID] = []
+
+        init(steps: [DynamicStep], limit: Double) {
+            builder = BeatBuilder(limit: limit, paced: false)
+            remaining = steps[...]
+        }
+
+        /// A step can already be resolved while some of its input is still queued.
+        var hasUnfinishedSteps: Bool {
+            builder.run.truncated || !builder.run.pending.isEmpty
+                || remaining.contains { $0 != .concrete(.look) }
+                || builder.run.beats[cursor...].contains { $0 != .look }
+        }
+
+        mutating func next(in tree: ResolvedLayer) -> Beat? {
+            while cursor == builder.run.beats.count {
+                guard let dynamic = remaining.popFirst() else { return nil }
+                guard let step = resolve(dynamic, in: tree) else { continue }
+                resolved.append(step)
+                builder.append(step)
+            }
+            defer { cursor += 1 }
+            return builder.run.beats[cursor]
+        }
+
+        private mutating func resolve(_ dynamic: DynamicStep, in tree: ResolvedLayer) -> Step? {
             switch dynamic {
             case let .concrete(step):
-                runStep(step)
+                return step
             case let .tapView(id):
-                guard let pt = center(of: id, in: host.runtime.resolved) else {
+                guard let pt = center(of: id, in: tree) else {
                     missing.append(id)
-                    continue
+                    return nil
                 }
-                runStep(.tap(pt))
+                return .tap(pt)
             case let .dragView(from, to, by, seconds):
-                guard let start = center(of: from, in: host.runtime.resolved) else {
+                guard let start = center(of: from, in: tree) else {
                     missing.append(from)
-                    continue
+                    return nil
                 }
                 let end: Point2
                 if let to {
-                    guard let target = center(of: to, in: host.runtime.resolved) else {
+                    guard let target = center(of: to, in: tree) else {
                         missing.append(to)
-                        continue
+                        return nil
                     }
                     end = target
                 } else {
                     end = Point2(x: start.x + by.x, y: start.y + by.y)
                 }
-                runStep(.drag(from: start, to: end, seconds: seconds))
+                return .drag(from: start, to: end, seconds: seconds)
             case let .downView(id, finger):
-                guard let pt = center(of: id, in: host.runtime.resolved) else {
+                guard let pt = center(of: id, in: tree) else {
                     missing.append(id)
-                    continue
+                    return nil
                 }
-                runStep(.down(pt, finger: finger))
+                return .down(pt, finger: finger)
             case let .hoverView(id):
-                guard let pt = center(of: id, in: host.runtime.resolved) else {
+                guard let pt = center(of: id, in: tree) else {
                     missing.append(id)
-                    continue
+                    return nil
                 }
-                runStep(.hover(pt))
+                return .hover(pt)
             case let .pinchView(id, scaleFactor, rotation, seconds, pan):
-                guard let pt = center(of: id, in: host.runtime.resolved) else {
+                guard let pt = center(of: id, in: tree) else {
                     missing.append(id)
-                    continue
+                    return nil
                 }
-                runStep(.pinch(at: pt, scale: scaleFactor, rotation: rotation, seconds: seconds, pan: pan))
+                return .pinch(at: pt, scale: scaleFactor, rotation: rotation, seconds: seconds, pan: pan)
             }
         }
-        return (pictures, concreteSteps, frames(in: host.runtime.resolved), missing)
     }
 
     public static func png(

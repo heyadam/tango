@@ -159,7 +159,7 @@ public struct PatchGuide: Sendable {
 
     static let patches: [String: PatchGuide] = {
         var all: [String: PatchGuide] = [:]
-        for group in [input, state, logic, math, animation, loops, data, sockets, media, device, utility] {
+        for group in [input, spatial, dynamics, state, logic, math, animation, loops, data, sockets, media, device, utility] {
             all.merge(group) { first, _ in first }
         }
         return all
@@ -179,6 +179,20 @@ public struct PatchGuide: Sendable {
                 "longPress": "Pulses once a finger has stayed down, without moving, for about half a second.",
             ],
             tags: ["touch", "tap", "click", "press", "gesture", "button", "drag", "pan", "hit area", "on click", "ontap", "touch down", "long press", "double tap", "hold", "pointer"]
+        ),
+        "scenePick": PatchGuide(
+            "Attach to a Scene. A ray from its camera finds the closest solid under the finger. Loaded models use their triangles. Planes and water use a flat surface. Particles and clouds are skipped. Turn off Pickable on a surface to let touches pass through. The last hit stays after release until the next touch.",
+            tip: "Set Target to a door group and connect Tap to a Switch to open it.",
+            inputs: ["target": "An object or group name or ID. Leave empty for any solid. A nearer object blocks the touch."],
+            outputs: [
+                "tap": "Pulses on a tap ending on a matching object.", "down": "On while touching a matching object.",
+                "object": "Name of the touched object, empty on a miss.", "id": "Stable object ID, empty on a miss.",
+                "x": "Hit position along world X.", "y": "Hit height along world Y.", "z": "Hit position along world Z.",
+                "distance": "Distance from the camera in scene units.",
+                "position": "World XYZ as an array.", "local": "XYZ in the hit object's unit space.",
+                "normal": "Surface normal in world space.", "hover": "The pointer is over a matching surface without a touch.",
+            ],
+            tags: ["raycast", "3d", "pick", "hit test", "tap"]
         ),
         "layerSize": PatchGuide(
             "Reports how big a view turned out after layout. That is not always the size you set: a stack sizes to what it holds, and a child set to grow takes up what is left. Use it when something should follow a view whose size changes.",
@@ -608,6 +622,18 @@ public struct PatchGuide: Sendable {
                 inputs: ["x": "The horizontal part.", "y": "The vertical part."],
                 outputs: ["point": "The point (X, Y)."],
                 tags: ["point", "vector", "position", "coordinate", "cgpoint", "combine", "pack", "xy"]
+            ),
+            "oceanSample": PatchGuide(
+                "Follows a point as a wave lifts it and carries it forward, then draws it back. Share the Ocean’s Time and wave settings.",
+                tip: "Connect X, Y and Z to a buoy. Add the water’s position for a translated Ocean.",
+                inputs: [
+                    "x": "Local X at rest.", "z": "Local Z at rest.", "time": "Time in seconds.",
+                    "waveHeight": "Wave height before scaling.", "wavelength": "Length of the main swell.",
+                    "windDirection": "Degrees from +Z toward +X.", "choppiness": "How far the crest pushes forward.",
+                    "seed": "Which pattern of waves.", "scaleY": "Match the Ocean’s Scale Y. If unset, use its Scale instead."
+                ],
+                outputs: ["x": "Moving local X.", "y": "Height above still water.", "z": "Moving local Z."],
+                tags: ["water", "waves", "float", "buoy", "sea"]
             ),
             "splitPoint": PatchGuide(
                 "Takes a point apart into its X and Y, such as the Drag of an Interaction, so each can drive something different.",

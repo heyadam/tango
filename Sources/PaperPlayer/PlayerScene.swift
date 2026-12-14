@@ -77,7 +77,7 @@ struct PlayerRoot: View {
 
     private func play(_ item: GalleryItem) {
         do {
-            show(Playing(id: "example:\(item.id)", title: item.title, host: PrototypeHost(package: try item.load()), source: .example))
+            show(Playing(id: "example:\(item.id)", title: item.title, host: PrototypeHost(package: try item.load(), loadsModelsInBackground: true), source: .example))
         } catch {
             openProblem = error.localizedDescription
         }
@@ -85,7 +85,9 @@ struct PlayerRoot: View {
 
     private func play(_ entry: PlayerLibrary.Entry) {
         guard let package = library.package(for: entry) else { return }
-        show(Playing(id: "kept:\(entry.id)", title: entry.name, host: PrototypeHost(package: package), source: .kept))
+        // A shared one (a `.tangoz`) may not reach this device's network.
+        let host = PrototypeHost(package: package, reachesLocalNetwork: entry.reachesLocalNetwork, loadsModelsInBackground: true)
+        show(Playing(id: "kept:\(entry.id)", title: entry.name, host: host, source: .kept))
     }
 
     private func play(_ live: PlayerStore.Live) {
@@ -273,12 +275,15 @@ struct PlayerRoot: View {
             play(live)
             designs = true
         }
-        // A .tango file from Files or AirDrop is kept, and played.
+        // A .tango or .tangoz file from Files or AirDrop is kept, and played.
         .onOpenURL { url in
-            if let entry = library.add(fileAt: url) {
-                play(entry)
-            } else {
-                openProblem = library.problem ?? "“\(url.deletingPathExtension().lastPathComponent)” could not be read."
+            // Read and checked off the main thread; it plays once kept.
+            Task {
+                if let entry = await library.add(fileAt: url) {
+                    play(entry)
+                } else {
+                    openProblem = library.problem ?? "“\(url.deletingPathExtension().lastPathComponent)” could not be read."
+                }
             }
         }
         .onChange(of: scenePhase) { _, phase in
@@ -901,6 +906,8 @@ struct PlayingScreen: View {
     @State private var toastTask: Task<Void, Never>?
     /// Whether the hint that says how to leave is showing.
     @State private var showsHint = false
+    @State private var showsGPUTiming = false
+    @State private var gpuTiming = ""
     /// How many times the person has brought up the menu: after a few, they know the way out.
     @AppStorage("menuGestureUses") private var menuGestureUses = 0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -938,6 +945,22 @@ struct PlayingScreen: View {
         }
             .id(ObjectIdentifier(host))
             .ignoresSafeArea()
+            .overlay(alignment: .top) {
+                if showsGPUTiming {
+                    Text(gpuTiming)
+                        .font(.system(size: 11, weight: .medium, design: .monospaced))
+                        .foregroundStyle(.white)
+                        .padding(8)
+                        .background(.black.opacity(0.8), in: RoundedRectangle(cornerRadius: 8))
+                        .allowsHitTesting(false)
+                        .onAppear {
+                            let label = $gpuTiming
+                            host.showGPUTiming { label.wrappedValue = $0 }
+                        }
+                        .onDisappear { host.showGPUTiming(nil) }
+                        .id(ObjectIdentifier(host))
+                }
+            }
             // In the middle, over a dim: a prototype's own bars are at the top and the
             // bottom, and the hint is the player speaking, not the design.
             .overlay {
@@ -1042,6 +1065,7 @@ struct PlayingScreen: View {
                 if canDesign {
                     Button("Design…") { openDesignSheet() }
                 }
+                Button(showsGPUTiming ? "Hide GPU Timing" : "Show GPU Timing") { showsGPUTiming.toggle() }
                 Button("Restart") { host.restart() }
                 Button("Close") { close() }
                 Button("Keep Playing", role: .cancel) {}
