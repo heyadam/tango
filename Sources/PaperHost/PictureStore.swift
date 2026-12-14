@@ -18,6 +18,28 @@ import UIKit
 public final class PictureStore {
     public init() {}
 
+    private var fields: [String: (CGImage, SceneHeightField)] = [:]
+
+    /// Only the Surface Sample patch needs CPU access to a relief map.
+    func heightField(_ name: String, assets: [String: Data]) -> SceneHeightField? {
+        guard let image = asset(named: name, in: assets) else { return nil }
+        if let (source, field) = fields[name], source === image { return field }
+        let w = image.width, h = image.height
+        guard w > 0, h > 0, w <= 4096, h <= 4096,
+              let context = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4,
+                                      space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue),
+              let bytes = context.data?.assumingMemoryBound(to: UInt8.self) else { return nil }
+        context.draw(image, in: CGRect(x: 0, y: 0, width: w, height: h))
+        var samples = [UInt8](repeating: 0, count: w*h)
+        withExtendedLifetime(context) {
+            for i in samples.indices { samples[i] = bytes[4*i] }
+        }
+        guard let field = SceneHeightField(width: w, height: h, samples: samples) else { return nil }
+        if fields.count >= 4 { fields.removeAll() }
+        fields[name] = (image, field)
+        return field
+    }
+
     // MARK: Decoding
 
     /// A picture file's bytes as a picture, or nil when they are not one. A photo whose
@@ -61,6 +83,7 @@ public final class PictureStore {
     /// Photos the Camera patch took (`capture:N`) that the host's device services keep
     /// themselves (the Mac's `DeviceServices`). A host can keep them here instead
     /// (`keepPhoto`), so they last as long as the prototype rather than the view showing it.
+    public var libraryPhoto: ((String) -> CGImage?)?
     public var captured: ((String) -> CGImage?)?
 
     /// How many photos are kept; past it the oldest goes.
@@ -87,6 +110,12 @@ public final class PictureStore {
         if name.hasPrefix("capture:") { return photos[name] ?? captured?(name) }
         // So do pictures a Network Request fetched or an AI patch made.
         if name.hasPrefix("fetched:") || name.hasPrefix("ai:") { return kept(named: name) }
+        if name.hasPrefix("library:") {
+            if let cached = kept(named: name) { return cached }
+            guard let image = libraryPhoto?(name) else { return nil }
+            keep(image, named: name)
+            return image
+        }
         // A picture a view of an extension draws is one of the extension's own files.
         if let image = ExtensionImages.image(name, in: registry) { return image }
         return asset(named: name, in: assets)

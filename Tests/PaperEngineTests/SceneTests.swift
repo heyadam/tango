@@ -29,11 +29,20 @@ import simd
         #expect(plain.type == .view)
     }
 
+    @Test func anUnknownShapeFallsBackInBothTheViewAndItsPatch() throws {
+        let (doc, view) = document(SceneUse(objects: [SceneObject(id: "ball", shape: .sphere)]))
+        let newer = String(decoding: try doc.encoded(), as: UTF8.self)
+            .replacingOccurrences(of: "\"sphere\"", with: "\"futureShape\"")
+        let loaded = try PaperModel.Document.decode(from: Data(newer.utf8))
+        #expect(loaded.layer(view.id)?.scene?.object("ball")?.shape == .box)
+        #expect(loaded.graph.viewNode(layer: view.id)?.scene?.first?.shape == .box)
+    }
+
     @Test func theSceneAndEveryObjectGiveThePatchInputs() throws {
         let ball = SceneObject(id: "ball", name: "Ball", shape: .sphere)
         let (document, view) = document(SceneUse(objects: [ball]))
         let node = try #require(document.graph.viewNode(layer: view.id))
-        #expect(node.scene == [SceneEntry(id: "ball", name: "Ball")])
+        #expect(node.scene == [SceneEntry(id: "ball", name: "Ball", shape: .sphere)])
         let ports = PatchRegistry.standard.ports(for: node)
         #expect(ports.input("scene.cameraYaw")?.name == "Camera Yaw")
         #expect(ports.input("scene.environment")?.options == SceneUse.environments)
@@ -189,6 +198,24 @@ import simd
         #expect(abs((50 - wide.y) - (tall.x - 50)) < 0.01)
         // Behind the camera there is nothing to show.
         #expect(SceneMath.screenPoint(SIMD3(0, 0, 10), in: scene, size: size) == nil)
+    }
+
+    @Test func theCameraMovesWithItsTargetEvenAtAnAngle() throws {
+        let scene = SceneUse(values: [
+            "cameraYaw": .number(43), "cameraPitch": .number(-20), "cameraDistance": .number(5),
+            "cameraTargetX": .number(7), "cameraTargetY": .number(-3), "cameraTargetZ": .number(2),
+        ])
+        let target = SIMD3<Float>(7, -3, 2)
+        let center = try #require(SceneMath.screenPoint(target, in: scene, size: Size2(width: 500, height: 200)))
+        #expect(abs(center.x - 250) < 0.01 && abs(center.y - 100) < 0.01)
+        #expect(abs(simd_distance(SceneMath.cameraPosition(of: scene), target) - 5) < 0.001)
+    }
+
+    @Test func aRoundedBoxKeepsThePictureAcrossItsFlatFace() throws {
+        let mesh = try #require(SceneMesh.shape(.roundedBox))
+        let face = mesh.positions.indices.filter { mesh.positions[$0].z > 0.4999 }
+        let u = face.map { mesh.uvs[$0].x }
+        #expect(try #require(u.max()) - #require(u.min()) > 0.74)
     }
 
     @Test func numbersNoMatrixCanHoldAreMadeSafe() {

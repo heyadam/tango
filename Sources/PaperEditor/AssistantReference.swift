@@ -120,7 +120,7 @@ public enum AssistantMediaLoader {
         return (0..<count).map { last * Double($0) / Double(count - 1) }
     }
 
-    static func video(_ url: URL, name: String) async throws -> AssistantMedia {
+    static func video(_ url: URL, name: String, sampleTimes: [Double]? = nil) async throws -> AssistantMedia {
         let asset = AVURLAsset(url: url)
         guard let duration = try? await asset.load(.duration).seconds, duration.isFinite, duration > 0 else {
             throw AssistantMediaError(message: "\(name) could not be read as a video.")
@@ -128,11 +128,12 @@ public enum AssistantMediaLoader {
         let generator = AVAssetImageGenerator(asset: asset)
         generator.appliesPreferredTrackTransform = true
         generator.maximumSize = CGSize(width: frameSide, height: frameSide)
-        generator.requestedTimeToleranceBefore = CMTime(value: 1, timescale: 20)
-        generator.requestedTimeToleranceAfter = CMTime(value: 1, timescale: 20)
+        generator.requestedTimeToleranceBefore = sampleTimes == nil ? CMTime(value: 1, timescale: 20) : .zero
+        generator.requestedTimeToleranceAfter = generator.requestedTimeToleranceBefore
         var frames: [AssistantMedia.Frame] = []
         var thumbnail: Data?
-        for time in frameTimes(duration: duration) {
+        for time in sampleTimes ?? frameTimes(duration: duration) {
+            try Task.checkCancellation()
             guard let image = try? await generator.image(at: CMTime(seconds: time, preferredTimescale: 600)).image,
                   let data = jpeg(image, longestSide: frameSide, quality: 0.75)
             else { continue }

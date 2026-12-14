@@ -1,0 +1,5706 @@
+{
+  "version": 5,
+  "components": [],
+  "screen": {
+    "id": "31DF6E04-9C19-50B6-A1E8-3FA45FB66308",
+    "name": "Screen",
+    "kind": "screen",
+    "properties": {
+      "size": {
+        "type": "size",
+        "value": {
+          "width": 720,
+          "height": 480
+        }
+      },
+      "fill": {
+        "type": "color",
+        "value": {
+          "red": 0.03137254901960784,
+          "green": 0.050980392156862744,
+          "blue": 0.06274509803921569,
+          "alpha": 1
+        }
+      }
+    },
+    "children": [
+      {
+        "id": "07FA352C-0E2E-5046-ABE5-7D8EBBD7F8F2",
+        "kind": "view",
+        "name": "Meridian",
+        "children": [],
+        "properties": {
+          "size": {
+            "type": "size",
+            "value": {
+              "width": 720,
+              "height": 480
+            }
+          },
+          "position": {
+            "type": "point",
+            "value": {
+              "x": 0,
+              "y": 0
+            }
+          }
+        },
+        "scene": {
+          "objects": [
+            {
+              "id": "Leather",
+              "name": "Leather",
+              "shape": "plane",
+              "values": {
+                "normalMap": {
+                  "type": "text",
+                  "value": "Hide.jpg"
+                },
+                "textureScale": {
+                  "type": "number",
+                  "value": 9
+                },
+                "roughness": {
+                  "type": "number",
+                  "value": 0.79
+                },
+                "color": {
+                  "type": "color",
+                  "value": {
+                    "red": 0.10196078431372549,
+                    "green": 0.13725490196078433,
+                    "blue": 0.13725490196078433,
+                    "alpha": 1
+                  }
+                },
+                "scale": {
+                  "type": "number",
+                  "value": 15
+                },
+                "y": {
+                  "type": "number",
+                  "value": -0.24
+                }
+              }
+            },
+            {
+              "id": "Housing",
+              "name": "Housing",
+              "shape": "cylinder",
+              "values": {
+                "normalMap": {
+                  "type": "text",
+                  "value": "Brush.jpg"
+                },
+                "armMap": {
+                  "type": "text",
+                  "value": "Grain.jpg"
+                },
+                "color": {
+                  "type": "color",
+                  "value": {
+                    "red": 0.6784313725490196,
+                    "green": 0.44313725490196076,
+                    "blue": 0.22745098039215686,
+                    "alpha": 1
+                  }
+                },
+                "scaleX": {
+                  "type": "number",
+                  "value": 2
+                },
+                "scaleY": {
+                  "type": "number",
+                  "value": 0.38
+                },
+                "scaleZ": {
+                  "type": "number",
+                  "value": 2
+                },
+                "y": {
+                  "type": "number",
+                  "value": -0.04
+                }
+              }
+            },
+            {
+              "id": "Foot",
+              "name": "Foot",
+              "shape": "cylinder",
+              "values": {
+                "metalness": {
+                  "type": "number",
+                  "value": 1
+                },
+                "roughness": {
+                  "type": "number",
+                  "value": 0.23
+                },
+                "color": {
+                  "type": "color",
+                  "value": {
+                    "red": 0.8745098039215686,
+                    "green": 0.6745098039215687,
+                    "blue": 0.396078431372549,
+                    "alpha": 1
+                  }
+                },
+                "scaleX": {
+                  "type": "number",
+                  "value": 2.03
+                },
+                "scaleY": {
+                  "type": "number",
+                  "value": 0.06
+                },
+                "scaleZ": {
+                  "type": "number",
+                  "value": 2.03
+                },
+                "y": {
+                  "type": "number",
+                  "value": -0.19
+                }
+              }
+            },
+            {
+              "id": "Casing",
+              "name": "Casing",
+              "shape": "cylinder",
+              "values": {
+                "metalness": {
+                  "type": "number",
+                  "value": 1
+                },
+                "roughness": {
+                  "type": "number",
+                  "value": 0.23
+                },
+                "color": {
+                  "type": "color",
+                  "value": {
+                    "red": 0.2,
+                    "green": 0.15294117647058825,
+                    "blue": 0.09019607843137255,
+                    "alpha": 1
+                  }
+                },
+                "scaleX": {
+                  "type": "number",
+                  "value": 2.01
+                },
+                "scaleY": {
+                  "type": "number",
+                  "value": 0.18
+                },
+                "scaleZ": {
+                  "type": "number",
+                  "value": 2.01
+                },
+                "y": {
+                  "type": "number",
+                  "value": -0.045
+                }
+              }
+            },
+            {
+              "id": "Flute00",
+              "name": "Flute 00",
+              "shape": "roundedBox",
+              "values": {
+                "rotationY": {
+                  "type": "number",
+                  "value": 0
+                },
+                "metalness": {
+                  "type": "number",
+                  "value": 1
+                },
+                "roughness": {
+                  "type": "number",
+                  "value": 0.23
+                },
+                "color": {
+                  "type": "color",
+                  "value": {
+                    "red": 0.6705882352941176,
+                    "green": 0.47058823529411764,
+                    "blue": 0.26666666666666666,
+                    "alpha": 1
+                  }
+                },
+                "scaleX": {
+                  "type": "number",
+                  "value": 0.045
+                },
+                "scaleY": {
+                  "type": "number",
+                  "value": 0.165
+                },
+                "scaleZ": {
+                  "type": "number",
+                  "value": 0.032
+                },
+                "y": {
+                  "type": "number",
+                  "value": -0.045
+                },
+                "z": {
+                  "type": "number",
+                  "value": 1.006
+                }
+              }
+            },
+            {
+              "id": "Flute01",
+              "name": "Flute 01",
+              "shape": "roundedBox",
+              "values": {
+                "rotationY": {
+                  "type": "number",
+                  "value": 4
+                },
+                "metalness": {
+                  "type": "number",
+                  "value": 1
+                },
+                "roughness": {
+                  "type": "number",
+                  "value": 0.23
+                },
+                "color": {
+                  "type": "color",
+                  "value": {
+                    "red": 0.6705882352941176,
+                    "green": 0.47058823529411764,
+                    "blue": 0.26666666666666666,
+                    "alpha": 1
+                  }
+                },
+                "scaleX": {
+                  "type": "number",
+                  "value": 0.045
+                },
+                "scaleY": {
+                  "type": "number",
+                  "value": 0.165
+                },
+                "scaleZ": {
+                  "type": "number",
+                  "value": 0.032
+                },
+                "x": {
+                  "type": "number",
+                  "value": 0.07017501258659005
+                },
+                "y": {
+                  "type": "number",
+                  "value": -0.045
+                },
+                "z": {
+                  "type": "number",
+                  "value": 1.0035494345613831
+                }
+              }
+            },
+            {
+              "id": "Flute02",
+              "name": "Flute 02",
+              "shape": "roundedBox",
+              "values": {
+                "rotationY": {
+                  "type": "number",
+                  "value": 8
+                },
+                "metalness": {
+                  "type": "number",
+                  "value": 1
+                },
+                "roughness": {
+                  "type": "number",
+                  "value": 0.23
+                },
+                "color": {
+                  "type": "color",
+                  "value": {
+                    "red": 0.6705882352941176,
+                    "green": 0.47058823529411764,
+                    "blue": 0.26666666666666666,
+                    "alpha": 1
+                  }
+                },
+                "scaleX": {
+                  "type": "number",
+                  "value": 0.045
+                },
+                "scaleY": {
+                  "type": "number",
+                  "value": 0.165
+                },
+                "scaleZ": {
+                  "type": "number",
+                  "value": 0.032
+                },
+                "x": {
+                  "type": "number",
+                  "value": 0.14000813956582583
+                },
+                "y": {
+                  "type": "number",
+                  "value": -0.045
+                },
+                "z": {
+                  "type": "number",
+                  "value": 0.9962096771540198
+                }
+              }
+            },
+            {
+              "id": "Flute03",
+              "name": "Flute 03",
+              "shape": "roundedBox",
+              "values": {
+                "rotationY": {
+                  "type": "number",
+                  "value": 12
+                },
+                "metalness": {
+                  "type": "number",
+                  "value": 1
+                },
+                "roughness": {
+                  "type": "number",
+                  "value": 0.23
+                },
+                "color": {
+                  "type": "color",
+                  "value": {
+                    "red": 0.6705882352941176,
+                    "green": 0.47058823529411764,
+                    "blue": 0.26666666666666666,
+                    "alpha": 1
+                  }
+                },
+                "scaleX": {
+                  "type": "number",
+                  "value": 0.045
+                },
+                "scaleY": {
+                  "type": "number",
+                  "value": 0.165
+                },
+                "scaleZ": {
+                  "type": "number",
+                  "value": 0.032
+                },
+                "x": {
+                  "type": "number",
+                  "value": 0.2091591609626659
+                },
+                "y": {
+                  "type": "number",
+                  "value": -0.045
+                },
+                "z": {
+                  "type": "number",
+                  "value": 0.9840164863382085
+                }
+              }
+            },
+            {
+              "id": "Flute04",
+              "name": "Flute 04",
+              "shape": "roundedBox",
+              "values": {
+                "rotationY": {
+                  "type": "number",
+                  "value": 16
+                },
+                "metalness": {
+                  "type": "number",
+                  "value": 1
+                },
+                "roughness": {
+                  "type": "number",
+                  "value": 0.23
+                },
+                "color": {
+                  "type": "color",
+                  "value": {
+                    "red": 0.6705882352941176,
+                    "green": 0.47058823529411764,
+                    "blue": 0.26666666666666666,
+                    "alpha": 1
+                  }
+                },
+                "scaleX": {
+                  "type": "number",
+                  "value": 0.045
+                },
+                "scaleY": {
+                  "type": "number",
+                  "value": 0.165
+                },
+                "scaleZ": {
+                  "type": "number",
+                  "value": 0.032
+                },
+                "x": {
+                  "type": "number",
+                  "value": 0.27729117995190117
+                },
+                "y": {
+                  "type": "number",
+                  "value": -0.045
+                },
+                "z": {
+                  "type": "number",
+                  "value": 0.9670292661139488
+                }
+              }
+            },
+            {
+              "id": "Flute05",
+              "name": "Flute 05",
+              "shape": "roundedBox",
+              "values": {
+                "rotationY": {
+                  "type": "number",
+                  "value": 20
+                },
+                "metalness": {
+                  "type": "number",
+                  "value": 1
+                },
+                "roughness": {
+                  "type": "number",
+                  "value": 0.23
+                },
+                "color": {
+                  "type": "color",
+                  "value": {
+                    "red": 0.6705882352941176,
+                    "green": 0.47058823529411764,
+                    "blue": 0.26666666666666666,
+                    "alpha": 1
+                  }
+                },
+                "scaleX": {
+                  "type": "number",
+                  "value": 0.045
+                },
+                "scaleY": {
+                  "type": "number",
+                  "value": 0.165
+                },
+                "scaleZ": {
+                  "type": "number",
+                  "value": 0.032
+                },
+                "x": {
+                  "type": "number",
+                  "value": 0.3440722641856227
+                },
+                "y": {
+                  "type": "number",
+                  "value": -0.045
+                },
+                "z": {
+                  "type": "number",
+                  "value": 0.9453307765106239
+                }
+              }
+            },
+            {
+              "id": "Flute06",
+              "name": "Flute 06",
+              "shape": "roundedBox",
+              "values": {
+                "rotationY": {
+                  "type": "number",
+                  "value": 24
+                },
+                "metalness": {
+                  "type": "number",
+                  "value": 1
+                },
+                "roughness": {
+                  "type": "number",
+                  "value": 0.23
+                },
+                "color": {
+                  "type": "color",
+                  "value": {
+                    "red": 0.6705882352941176,
+                    "green": 0.47058823529411764,
+                    "blue": 0.26666666666666666,
+                    "alpha": 1
+                  }
+                },
+                "scaleX": {
+                  "type": "number",
+                  "value": 0.045
+                },
+                "scaleY": {
+                  "type": "number",
+                  "value": 0.165
+                },
+                "scaleZ": {
+                  "type": "number",
+                  "value": 0.032
+                },
+                "x": {
+                  "type": "number",
+                  "value": 0.409177062934255
+                },
+                "y": {
+                  "type": "number",
+                  "value": -0.045
+                },
+                "z": {
+                  "type": "number",
+                  "value": 0.9190267303884565
+                }
+              }
+            },
+            {
+              "id": "Flute07",
+              "name": "Flute 07",
+              "shape": "roundedBox",
+              "values": {
+                "rotationY": {
+                  "type": "number",
+                  "value": 28
+                },
+                "metalness": {
+                  "type": "number",
+                  "value": 1
+                },
+                "roughness": {
+                  "type": "number",
+                  "value": 0.23
+                },
+                "color": {
+                  "type": "color",
+                  "value": {
+                    "red": 0.6705882352941176,
+                    "green": 0.47058823529411764,
+                    "blue": 0.26666666666666666,
+                    "alpha": 1
+                  }
+                },
+                "scaleX": {
+                  "type": "number",
+                  "value": 0.045
+                },
+                "scaleY": {
+                  "type": "number",
+                  "value": 0.165
+                },
+                "scaleZ": {
+                  "type": "number",
+                  "value": 0.032
+                },
+                "x": {
+                  "type": "number",
+                  "value": 0.47228839216260615
+                },
+                "y": {
+                  "type": "number",
+                  "value": -0.045
+                },
+                "z": {
+                  "type": "number",
+                  "value": 0.8882452784160806
+                }
+              }
+            },
+            {
+              "id": "Flute08",
+              "name": "Flute 08",
+              "shape": "roundedBox",
+              "values": {
+                "rotationY": {
+                  "type": "number",
+                  "value": 32
+                },
+                "metalness": {
+                  "type": "number",
+                  "value": 1
+                },
+                "roughness": {
+                  "type": "number",
+                  "value": 0.23
+                },
+                "color": {
+                  "type": "color",
+                  "value": {
+                    "red": 0.6705882352941176,
+                    "green": 0.47058823529411764,
+                    "blue": 0.26666666666666666,
+                    "alpha": 1
+                  }
+                },
+                "scaleX": {
+                  "type": "number",
+                  "value": 0.045
+                },
+                "scaleY": {
+                  "type": "number",
+                  "value": 0.165
+                },
+                "scaleZ": {
+                  "type": "number",
+                  "value": 0.032
+                },
+                "x": {
+                  "type": "number",
+                  "value": 0.5330987798186041
+                },
+                "y": {
+                  "type": "number",
+                  "value": -0.045
+                },
+                "z": {
+                  "type": "number",
+                  "value": 0.8531363847333645
+                }
+              }
+            },
+            {
+              "id": "Flute09",
+              "name": "Flute 09",
+              "shape": "roundedBox",
+              "values": {
+                "rotationY": {
+                  "type": "number",
+                  "value": 36
+                },
+                "metalness": {
+                  "type": "number",
+                  "value": 1
+                },
+                "roughness": {
+                  "type": "number",
+                  "value": 0.23
+                },
+                "color": {
+                  "type": "color",
+                  "value": {
+                    "red": 0.6705882352941176,
+                    "green": 0.47058823529411764,
+                    "blue": 0.26666666666666666,
+                    "alpha": 1
+                  }
+                },
+                "scaleX": {
+                  "type": "number",
+                  "value": 0.045
+                },
+                "scaleY": {
+                  "type": "number",
+                  "value": 0.165
+                },
+                "scaleZ": {
+                  "type": "number",
+                  "value": 0.032
+                },
+                "x": {
+                  "type": "number",
+                  "value": 0.591311963806228
+                },
+                "y": {
+                  "type": "number",
+                  "value": -0.045
+                },
+                "z": {
+                  "type": "number",
+                  "value": 0.8138710963411971
+                }
+              }
+            },
+            {
+              "id": "Flute10",
+              "name": "Flute 10",
+              "shape": "roundedBox",
+              "values": {
+                "rotationY": {
+                  "type": "number",
+                  "value": 40
+                },
+                "metalness": {
+                  "type": "number",
+                  "value": 1
+                },
+                "roughness": {
+                  "type": "number",
+                  "value": 0.23
+                },
+                "color": {
+                  "type": "color",
+                  "value": {
+                    "red": 0.6705882352941176,
+                    "green": 0.47058823529411764,
+                    "blue": 0.26666666666666666,
+                    "alpha": 1
+                  }
+                },
+                "scaleX": {
+                  "type": "number",
+                  "value": 0.045
+                },
+                "scaleY": {
+                  "type": "number",
+                  "value": 0.165
+                },
+                "scaleZ": {
+                  "type": "number",
+                  "value": 0.032
+                },
+                "x": {
+                  "type": "number",
+                  "value": 0.6466443353446585
+                },
+                "y": {
+                  "type": "number",
+                  "value": -0.045
+                },
+                "z": {
+                  "type": "number",
+                  "value": 0.7706407097776918
+                }
+              }
+            },
+            {
+              "id": "Flute11",
+              "name": "Flute 11",
+              "shape": "roundedBox",
+              "values": {
+                "rotationY": {
+                  "type": "number",
+                  "value": 44
+                },
+                "metalness": {
+                  "type": "number",
+                  "value": 1
+                },
+                "roughness": {
+                  "type": "number",
+                  "value": 0.23
+                },
+                "color": {
+                  "type": "color",
+                  "value": {
+                    "red": 0.6705882352941176,
+                    "green": 0.47058823529411764,
+                    "blue": 0.26666666666666666,
+                    "alpha": 1
+                  }
+                },
+                "scaleX": {
+                  "type": "number",
+                  "value": 0.045
+                },
+                "scaleY": {
+                  "type": "number",
+                  "value": 0.165
+                },
+                "scaleZ": {
+                  "type": "number",
+                  "value": 0.032
+                },
+                "x": {
+                  "type": "number",
+                  "value": 0.6988263206817512
+                },
+                "y": {
+                  "type": "number",
+                  "value": -0.045
+                },
+                "z": {
+                  "type": "number",
+                  "value": 0.7236558391406831
+                }
+              }
+            },
+            {
+              "id": "Flute12",
+              "name": "Flute 12",
+              "shape": "roundedBox",
+              "values": {
+                "rotationY": {
+                  "type": "number",
+                  "value": 48
+                },
+                "metalness": {
+                  "type": "number",
+                  "value": 1
+                },
+                "roughness": {
+                  "type": "number",
+                  "value": 0.23
+                },
+                "color": {
+                  "type": "color",
+                  "value": {
+                    "red": 0.6705882352941176,
+                    "green": 0.47058823529411764,
+                    "blue": 0.26666666666666666,
+                    "alpha": 1
+                  }
+                },
+                "scaleX": {
+                  "type": "number",
+                  "value": 0.045
+                },
+                "scaleY": {
+                  "type": "number",
+                  "value": 0.165
+                },
+                "scaleZ": {
+                  "type": "number",
+                  "value": 0.032
+                },
+                "x": {
+                  "type": "number",
+                  "value": 0.7476036944302586
+                },
+                "y": {
+                  "type": "number",
+                  "value": -0.045
+                },
+                "z": {
+                  "type": "number",
+                  "value": 0.6731453899970113
+                }
+              }
+            },
+            {
+              "id": "Flute13",
+              "name": "Flute 13",
+              "shape": "roundedBox",
+              "values": {
+                "rotationY": {
+                  "type": "number",
+                  "value": 52
+                },
+                "metalness": {
+                  "type": "number",
+                  "value": 1
+                },
+                "roughness": {
+                  "type": "number",
+                  "value": 0.23
+                },
+                "color": {
+                  "type": "color",
+                  "value": {
+                    "red": 0.6705882352941176,
+                    "green": 0.47058823529411764,
+                    "blue": 0.26666666666666666,
+                    "alpha": 1
+                  }
+                },
+                "scaleX": {
+                  "type": "number",
+                  "value": 0.045
+                },
+                "scaleY": {
+                  "type": "number",
+                  "value": 0.165
+                },
+                "scaleZ": {
+                  "type": "number",
+                  "value": 0.032
+                },
+                "x": {
+                  "type": "number",
+                  "value": 0.7927388181283623
+                },
+                "y": {
+                  "type": "number",
+                  "value": -0.045
+                },
+                "z": {
+                  "type": "number",
+                  "value": 0.6193554441776122
+                }
+              }
+            },
+            {
+              "id": "Flute14",
+              "name": "Flute 14",
+              "shape": "roundedBox",
+              "values": {
+                "rotationY": {
+                  "type": "number",
+                  "value": 56
+                },
+                "metalness": {
+                  "type": "number",
+                  "value": 1
+                },
+                "roughness": {
+                  "type": "number",
+                  "value": 0.23
+                },
+                "color": {
+                  "type": "color",
+                  "value": {
+                    "red": 0.6705882352941176,
+                    "green": 0.47058823529411764,
+                    "blue": 0.26666666666666666,
+                    "alpha": 1
+                  }
+                },
+                "scaleX": {
+                  "type": "number",
+                  "value": 0.045
+                },
+                "scaleY": {
+                  "type": "number",
+                  "value": 0.165
+                },
+                "scaleZ": {
+                  "type": "number",
+                  "value": 0.032
+                },
+                "x": {
+                  "type": "number",
+                  "value": 0.834011797990372
+                },
+                "y": {
+                  "type": "number",
+                  "value": -0.045
+                },
+                "z": {
+                  "type": "number",
+                  "value": 0.5625480608915713
+                }
+              }
+            },
+            {
+              "id": "Flute15",
+              "name": "Flute 15",
+              "shape": "roundedBox",
+              "values": {
+                "rotationY": {
+                  "type": "number",
+                  "value": 60
+                },
+                "metalness": {
+                  "type": "number",
+                  "value": 1
+                },
+                "roughness": {
+                  "type": "number",
+                  "value": 0.23
+                },
+                "color": {
+                  "type": "color",
+                  "value": {
+                    "red": 0.6705882352941176,
+                    "green": 0.47058823529411764,
+                    "blue": 0.26666666666666666,
+                    "alpha": 1
+                  }
+                },
+                "scaleX": {
+                  "type": "number",
+                  "value": 0.045
+                },
+                "scaleY": {
+                  "type": "number",
+                  "value": 0.165
+                },
+                "scaleZ": {
+                  "type": "number",
+                  "value": 0.032
+                },
+                "x": {
+                  "type": "number",
+                  "value": 0.8712215562071453
+                },
+                "y": {
+                  "type": "number",
+                  "value": -0.045
+                },
+                "z": {
+                  "type": "number",
+                  "value": 0.5030000000000001
+                }
+              }
+            },
+            {
+              "id": "Flute16",
+              "name": "Flute 16",
+              "shape": "roundedBox",
+              "values": {
+                "rotationY": {
+                  "type": "number",
+                  "value": 64
+                },
+                "metalness": {
+                  "type": "number",
+                  "value": 1
+                },
+                "roughness": {
+                  "type": "number",
+                  "value": 0.23
+                },
+                "color": {
+                  "type": "color",
+                  "value": {
+                    "red": 0.6705882352941176,
+                    "green": 0.47058823529411764,
+                    "blue": 0.26666666666666666,
+                    "alpha": 1
+                  }
+                },
+                "scaleX": {
+                  "type": "number",
+                  "value": 0.045
+                },
+                "scaleY": {
+                  "type": "number",
+                  "value": 0.165
+                },
+                "scaleZ": {
+                  "type": "number",
+                  "value": 0.032
+                },
+                "x": {
+                  "type": "number",
+                  "value": 0.9041868105769619
+                },
+                "y": {
+                  "type": "number",
+                  "value": -0.045
+                },
+                "z": {
+                  "type": "number",
+                  "value": 0.4410013736698119
+                }
+              }
+            },
+            {
+              "id": "Flute17",
+              "name": "Flute 17",
+              "shape": "roundedBox",
+              "values": {
+                "rotationY": {
+                  "type": "number",
+                  "value": 68
+                },
+                "metalness": {
+                  "type": "number",
+                  "value": 1
+                },
+                "roughness": {
+                  "type": "number",
+                  "value": 0.23
+                },
+                "color": {
+                  "type": "color",
+                  "value": {
+                    "red": 0.6705882352941176,
+                    "green": 0.47058823529411764,
+                    "blue": 0.26666666666666666,
+                    "alpha": 1
+                  }
+                },
+                "scaleX": {
+                  "type": "number",
+                  "value": 0.045
+                },
+                "scaleY": {
+                  "type": "number",
+                  "value": 0.165
+                },
+                "scaleZ": {
+                  "type": "number",
+                  "value": 0.032
+                },
+                "x": {
+                  "type": "number",
+                  "value": 0.9327469576941881
+                },
+                "y": {
+                  "type": "number",
+                  "value": -0.045
+                },
+                "z": {
+                  "type": "number",
+                  "value": 0.3768542329764074
+                }
+              }
+            },
+            {
+              "id": "Flute18",
+              "name": "Flute 18",
+              "shape": "roundedBox",
+              "values": {
+                "rotationY": {
+                  "type": "number",
+                  "value": 72
+                },
+                "metalness": {
+                  "type": "number",
+                  "value": 1
+                },
+                "roughness": {
+                  "type": "number",
+                  "value": 0.23
+                },
+                "color": {
+                  "type": "color",
+                  "value": {
+                    "red": 0.6705882352941176,
+                    "green": 0.47058823529411764,
+                    "blue": 0.26666666666666666,
+                    "alpha": 1
+                  }
+                },
+                "scaleX": {
+                  "type": "number",
+                  "value": 0.045
+                },
+                "scaleY": {
+                  "type": "number",
+                  "value": 0.165
+                },
+                "scaleZ": {
+                  "type": "number",
+                  "value": 0.032
+                },
+                "x": {
+                  "type": "number",
+                  "value": 0.9567628553929245
+                },
+                "y": {
+                  "type": "number",
+                  "value": -0.045
+                },
+                "z": {
+                  "type": "number",
+                  "value": 0.31087109634119714
+                }
+              }
+            },
+            {
+              "id": "Flute19",
+              "name": "Flute 19",
+              "shape": "roundedBox",
+              "values": {
+                "rotationY": {
+                  "type": "number",
+                  "value": 76
+                },
+                "metalness": {
+                  "type": "number",
+                  "value": 1
+                },
+                "roughness": {
+                  "type": "number",
+                  "value": 0.23
+                },
+                "color": {
+                  "type": "color",
+                  "value": {
+                    "red": 0.6705882352941176,
+                    "green": 0.47058823529411764,
+                    "blue": 0.26666666666666666,
+                    "alpha": 1
+                  }
+                },
+                "scaleX": {
+                  "type": "number",
+                  "value": 0.045
+                },
+                "scaleY": {
+                  "type": "number",
+                  "value": 0.165
+                },
+                "scaleZ": {
+                  "type": "number",
+                  "value": 0.032
+                },
+                "x": {
+                  "type": "number",
+                  "value": 0.9761175006336524
+                },
+                "y": {
+                  "type": "number",
+                  "value": -0.045
+                },
+                "z": {
+                  "type": "number",
+                  "value": 0.2433734269732657
+                }
+              }
+            },
+            {
+              "id": "Flute20",
+              "name": "Flute 20",
+              "shape": "roundedBox",
+              "values": {
+                "rotationY": {
+                  "type": "number",
+                  "value": 80
+                },
+                "metalness": {
+                  "type": "number",
+                  "value": 1
+                },
+                "roughness": {
+                  "type": "number",
+                  "value": 0.23
+                },
+                "color": {
+                  "type": "color",
+                  "value": {
+                    "red": 0.6705882352941176,
+                    "green": 0.47058823529411764,
+                    "blue": 0.26666666666666666,
+                    "alpha": 1
+                  }
+                },
+                "scaleX": {
+                  "type": "number",
+                  "value": 0.045
+                },
+                "scaleY": {
+                  "type": "number",
+                  "value": 0.165
+                },
+                "scaleZ": {
+                  "type": "number",
+                  "value": 0.032
+                },
+                "x": {
+                  "type": "number",
+                  "value": 0.9907165995302812
+                },
+                "y": {
+                  "type": "number",
+                  "value": -0.045
+                },
+                "z": {
+                  "type": "number",
+                  "value": 0.174690066732932
+                }
+              }
+            },
+            {
+              "id": "Flute21",
+              "name": "Flute 21",
+              "shape": "roundedBox",
+              "values": {
+                "rotationY": {
+                  "type": "number",
+                  "value": 84
+                },
+                "metalness": {
+                  "type": "number",
+                  "value": 1
+                },
+                "roughness": {
+                  "type": "number",
+                  "value": 0.23
+                },
+                "color": {
+                  "type": "color",
+                  "value": {
+                    "red": 0.6705882352941176,
+                    "green": 0.47058823529411764,
+                    "blue": 0.26666666666666666,
+                    "alpha": 1
+                  }
+                },
+                "scaleX": {
+                  "type": "number",
+                  "value": 0.045
+                },
+                "scaleY": {
+                  "type": "number",
+                  "value": 0.165
+                },
+                "scaleZ": {
+                  "type": "number",
+                  "value": 0.032
+                },
+                "x": {
+                  "type": "number",
+                  "value": 1.000489026740483
+                },
+                "y": {
+                  "type": "number",
+                  "value": -0.045
+                },
+                "z": {
+                  "type": "number",
+                  "value": 0.10515563404725937
+                }
+              }
+            },
+            {
+              "id": "Flute22",
+              "name": "Flute 22",
+              "shape": "roundedBox",
+              "values": {
+                "rotationY": {
+                  "type": "number",
+                  "value": 88
+                },
+                "metalness": {
+                  "type": "number",
+                  "value": 1
+                },
+                "roughness": {
+                  "type": "number",
+                  "value": 0.23
+                },
+                "color": {
+                  "type": "color",
+                  "value": {
+                    "red": 0.6705882352941176,
+                    "green": 0.47058823529411764,
+                    "blue": 0.26666666666666666,
+                    "alpha": 1
+                  }
+                },
+                "scaleX": {
+                  "type": "number",
+                  "value": 0.045
+                },
+                "scaleY": {
+                  "type": "number",
+                  "value": 0.165
+                },
+                "scaleZ": {
+                  "type": "number",
+                  "value": 0.032
+                },
+                "x": {
+                  "type": "number",
+                  "value": 1.0053871719812104
+                },
+                "y": {
+                  "type": "number",
+                  "value": -0.045
+                },
+                "z": {
+                  "type": "number",
+                  "value": 0.03510889368271609
+                }
+              }
+            },
+            {
+              "id": "Flute23",
+              "name": "Flute 23",
+              "shape": "roundedBox",
+              "values": {
+                "rotationY": {
+                  "type": "number",
+                  "value": 92
+                },
+                "metalness": {
+                  "type": "number",
+                  "value": 1
+                },
+                "roughness": {
+                  "type": "number",
+                  "value": 0.23
+                },
+                "color": {
+                  "type": "color",
+                  "value": {
+                    "red": 0.6705882352941176,
+                    "green": 0.47058823529411764,
+                    "blue": 0.26666666666666666,
+                    "alpha": 1
+                  }
+                },
+                "scaleX": {
+                  "type": "number",
+                  "value": 0.045
+                },
+                "scaleY": {
+                  "type": "number",
+                  "value": 0.165
+                },
+                "scaleZ": {
+                  "type": "number",
+                  "value": 0.032
+                },
+                "x": {
+                  "type": "number",
+                  "value": 1.0053871719812104
+                },
+                "y": {
+                  "type": "number",
+                  "value": -0.045
+                },
+                "z": {
+                  "type": "number",
+                  "value": -0.03510889368271596
+                }
+              }
+            },
+            {
+              "id": "Flute24",
+              "name": "Flute 24",
+              "shape": "roundedBox",
+              "values": {
+                "rotationY": {
+                  "type": "number",
+                  "value": 96
+                },
+                "metalness": {
+                  "type": "number",
+                  "value": 1
+                },
+                "roughness": {
+                  "type": "number",
+                  "value": 0.23
+                },
+                "color": {
+                  "type": "color",
+                  "value": {
+                    "red": 0.6705882352941176,
+                    "green": 0.47058823529411764,
+                    "blue": 0.26666666666666666,
+                    "alpha": 1
+                  }
+                },
+                "scaleX": {
+                  "type": "number",
+                  "value": 0.045
+                },
+                "scaleY": {
+                  "type": "number",
+                  "value": 0.165
+                },
+                "scaleZ": {
+                  "type": "number",
+                  "value": 0.032
+                },
+                "x": {
+                  "type": "number",
+                  "value": 1.000489026740483
+                },
+                "y": {
+                  "type": "number",
+                  "value": -0.045
+                },
+                "z": {
+                  "type": "number",
+                  "value": -0.10515563404725947
+                }
+              }
+            },
+            {
+              "id": "Flute25",
+              "name": "Flute 25",
+              "shape": "roundedBox",
+              "values": {
+                "rotationY": {
+                  "type": "number",
+                  "value": 100
+                },
+                "metalness": {
+                  "type": "number",
+                  "value": 1
+                },
+                "roughness": {
+                  "type": "number",
+                  "value": 0.23
+                },
+                "color": {
+                  "type": "color",
+                  "value": {
+                    "red": 0.6705882352941176,
+                    "green": 0.47058823529411764,
+                    "blue": 0.26666666666666666,
+                    "alpha": 1
+                  }
+                },
+                "scaleX": {
+                  "type": "number",
+                  "value": 0.045
+                },
+                "scaleY": {
+                  "type": "number",
+                  "value": 0.165
+                },
+                "scaleZ": {
+                  "type": "number",
+                  "value": 0.032
+                },
+                "x": {
+                  "type": "number",
+                  "value": 0.9907165995302812
+                },
+                "y": {
+                  "type": "number",
+                  "value": -0.045
+                },
+                "z": {
+                  "type": "number",
+                  "value": -0.1746900667329319
+                }
+              }
+            },
+            {
+              "id": "Flute26",
+              "name": "Flute 26",
+              "shape": "roundedBox",
+              "values": {
+                "rotationY": {
+                  "type": "number",
+                  "value": 104
+                },
+                "metalness": {
+                  "type": "number",
+                  "value": 1
+                },
+                "roughness": {
+                  "type": "number",
+                  "value": 0.23
+                },
+                "color": {
+                  "type": "color",
+                  "value": {
+                    "red": 0.6705882352941176,
+                    "green": 0.47058823529411764,
+                    "blue": 0.26666666666666666,
+                    "alpha": 1
+                  }
+                },
+                "scaleX": {
+                  "type": "number",
+                  "value": 0.045
+                },
+                "scaleY": {
+                  "type": "number",
+                  "value": 0.165
+                },
+                "scaleZ": {
+                  "type": "number",
+                  "value": 0.032
+                },
+                "x": {
+                  "type": "number",
+                  "value": 0.9761175006336524
+                },
+                "y": {
+                  "type": "number",
+                  "value": -0.045
+                },
+                "z": {
+                  "type": "number",
+                  "value": -0.2433734269732658
+                }
+              }
+            },
+            {
+              "id": "Flute27",
+              "name": "Flute 27",
+              "shape": "roundedBox",
+              "values": {
+                "rotationY": {
+                  "type": "number",
+                  "value": 108
+                },
+                "metalness": {
+                  "type": "number",
+                  "value": 1
+                },
+                "roughness": {
+                  "type": "number",
+                  "value": 0.23
+                },
+                "color": {
+                  "type": "color",
+                  "value": {
+                    "red": 0.6705882352941176,
+                    "green": 0.47058823529411764,
+                    "blue": 0.26666666666666666,
+                    "alpha": 1
+                  }
+                },
+                "scaleX": {
+                  "type": "number",
+                  "value": 0.045
+                },
+                "scaleY": {
+                  "type": "number",
+                  "value": 0.165
+                },
+                "scaleZ": {
+                  "type": "number",
+                  "value": 0.032
+                },
+                "x": {
+                  "type": "number",
+                  "value": 0.9567628553929246
+                },
+                "y": {
+                  "type": "number",
+                  "value": -0.045
+                },
+                "z": {
+                  "type": "number",
+                  "value": -0.31087109634119703
+                }
+              }
+            },
+            {
+              "id": "Flute28",
+              "name": "Flute 28",
+              "shape": "roundedBox",
+              "values": {
+                "rotationY": {
+                  "type": "number",
+                  "value": 112
+                },
+                "metalness": {
+                  "type": "number",
+                  "value": 1
+                },
+                "roughness": {
+                  "type": "number",
+                  "value": 0.23
+                },
+                "color": {
+                  "type": "color",
+                  "value": {
+                    "red": 0.6705882352941176,
+                    "green": 0.47058823529411764,
+                    "blue": 0.26666666666666666,
+                    "alpha": 1
+                  }
+                },
+                "scaleX": {
+                  "type": "number",
+                  "value": 0.045
+                },
+                "scaleY": {
+                  "type": "number",
+                  "value": 0.165
+                },
+                "scaleZ": {
+                  "type": "number",
+                  "value": 0.032
+                },
+                "x": {
+                  "type": "number",
+                  "value": 0.9327469576941881
+                },
+                "y": {
+                  "type": "number",
+                  "value": -0.045
+                },
+                "z": {
+                  "type": "number",
+                  "value": -0.3768542329764075
+                }
+              }
+            },
+            {
+              "id": "Flute29",
+              "name": "Flute 29",
+              "shape": "roundedBox",
+              "values": {
+                "rotationY": {
+                  "type": "number",
+                  "value": 116
+                },
+                "metalness": {
+                  "type": "number",
+                  "value": 1
+                },
+                "roughness": {
+                  "type": "number",
+                  "value": 0.23
+                },
+                "color": {
+                  "type": "color",
+                  "value": {
+                    "red": 0.6705882352941176,
+                    "green": 0.47058823529411764,
+                    "blue": 0.26666666666666666,
+                    "alpha": 1
+                  }
+                },
+                "scaleX": {
+                  "type": "number",
+                  "value": 0.045
+                },
+                "scaleY": {
+                  "type": "number",
+                  "value": 0.165
+                },
+                "scaleZ": {
+                  "type": "number",
+                  "value": 0.032
+                },
+                "x": {
+                  "type": "number",
+                  "value": 0.9041868105769619
+                },
+                "y": {
+                  "type": "number",
+                  "value": -0.045
+                },
+                "z": {
+                  "type": "number",
+                  "value": -0.44100137366981196
+                }
+              }
+            },
+            {
+              "id": "Flute30",
+              "name": "Flute 30",
+              "shape": "roundedBox",
+              "values": {
+                "rotationY": {
+                  "type": "number",
+                  "value": 120
+                },
+                "metalness": {
+                  "type": "number",
+                  "value": 1
+                },
+                "roughness": {
+                  "type": "number",
+                  "value": 0.23
+                },
+                "color": {
+                  "type": "color",
+                  "value": {
+                    "red": 0.6705882352941176,
+                    "green": 0.47058823529411764,
+                    "blue": 0.26666666666666666,
+                    "alpha": 1
+                  }
+                },
+                "scaleX": {
+                  "type": "number",
+                  "value": 0.045
+                },
+                "scaleY": {
+                  "type": "number",
+                  "value": 0.165
+                },
+                "scaleZ": {
+                  "type": "number",
+                  "value": 0.032
+                },
+                "x": {
+                  "type": "number",
+                  "value": 0.8712215562071454
+                },
+                "y": {
+                  "type": "number",
+                  "value": -0.045
+                },
+                "z": {
+                  "type": "number",
+                  "value": -0.5029999999999998
+                }
+              }
+            },
+            {
+              "id": "Flute31",
+              "name": "Flute 31",
+              "shape": "roundedBox",
+              "values": {
+                "rotationY": {
+                  "type": "number",
+                  "value": 124
+                },
+                "metalness": {
+                  "type": "number",
+                  "value": 1
+                },
+                "roughness": {
+                  "type": "number",
+                  "value": 0.23
+                },
+                "color": {
+                  "type": "color",
+                  "value": {
+                    "red": 0.6705882352941176,
+                    "green": 0.47058823529411764,
+                    "blue": 0.26666666666666666,
+                    "alpha": 1
+                  }
+                },
+                "scaleX": {
+                  "type": "number",
+                  "value": 0.045
+                },
+                "scaleY": {
+                  "type": "number",
+                  "value": 0.165
+                },
+                "scaleZ": {
+                  "type": "number",
+                  "value": 0.032
+                },
+                "x": {
+                  "type": "number",
+                  "value": 0.834011797990372
+                },
+                "y": {
+                  "type": "number",
+                  "value": -0.045
+                },
+                "z": {
+                  "type": "number",
+                  "value": -0.5625480608915712
+                }
+              }
+            },
+            {
+              "id": "Flute32",
+              "name": "Flute 32",
+              "shape": "roundedBox",
+              "values": {
+                "rotationY": {
+                  "type": "number",
+                  "value": 128
+                },
+                "metalness": {
+                  "type": "number",
+                  "value": 1
+                },
+                "roughness": {
+                  "type": "number",
+                  "value": 0.23
+                },
+                "color": {
+                  "type": "color",
+                  "value": {
+                    "red": 0.6705882352941176,
+                    "green": 0.47058823529411764,
+                    "blue": 0.26666666666666666,
+                    "alpha": 1
+                  }
+                },
+                "scaleX": {
+                  "type": "number",
+                  "value": 0.045
+                },
+                "scaleY": {
+                  "type": "number",
+                  "value": 0.165
+                },
+                "scaleZ": {
+                  "type": "number",
+                  "value": 0.032
+                },
+                "x": {
+                  "type": "number",
+                  "value": 0.7927388181283623
+                },
+                "y": {
+                  "type": "number",
+                  "value": -0.045
+                },
+                "z": {
+                  "type": "number",
+                  "value": -0.6193554441776122
+                }
+              }
+            },
+            {
+              "id": "Flute33",
+              "name": "Flute 33",
+              "shape": "roundedBox",
+              "values": {
+                "rotationY": {
+                  "type": "number",
+                  "value": 132
+                },
+                "metalness": {
+                  "type": "number",
+                  "value": 1
+                },
+                "roughness": {
+                  "type": "number",
+                  "value": 0.23
+                },
+                "color": {
+                  "type": "color",
+                  "value": {
+                    "red": 0.6705882352941176,
+                    "green": 0.47058823529411764,
+                    "blue": 0.26666666666666666,
+                    "alpha": 1
+                  }
+                },
+                "scaleX": {
+                  "type": "number",
+                  "value": 0.045
+                },
+                "scaleY": {
+                  "type": "number",
+                  "value": 0.165
+                },
+                "scaleZ": {
+                  "type": "number",
+                  "value": 0.032
+                },
+                "x": {
+                  "type": "number",
+                  "value": 0.7476036944302586
+                },
+                "y": {
+                  "type": "number",
+                  "value": -0.045
+                },
+                "z": {
+                  "type": "number",
+                  "value": -0.6731453899970113
+                }
+              }
+            },
+            {
+              "id": "Flute34",
+              "name": "Flute 34",
+              "shape": "roundedBox",
+              "values": {
+                "rotationY": {
+                  "type": "number",
+                  "value": 136
+                },
+                "metalness": {
+                  "type": "number",
+                  "value": 1
+                },
+                "roughness": {
+                  "type": "number",
+                  "value": 0.23
+                },
+                "color": {
+                  "type": "color",
+                  "value": {
+                    "red": 0.6705882352941176,
+                    "green": 0.47058823529411764,
+                    "blue": 0.26666666666666666,
+                    "alpha": 1
+                  }
+                },
+                "scaleX": {
+                  "type": "number",
+                  "value": 0.045
+                },
+                "scaleY": {
+                  "type": "number",
+                  "value": 0.165
+                },
+                "scaleZ": {
+                  "type": "number",
+                  "value": 0.032
+                },
+                "x": {
+                  "type": "number",
+                  "value": 0.6988263206817511
+                },
+                "y": {
+                  "type": "number",
+                  "value": -0.045
+                },
+                "z": {
+                  "type": "number",
+                  "value": -0.7236558391406832
+                }
+              }
+            },
+            {
+              "id": "Flute35",
+              "name": "Flute 35",
+              "shape": "roundedBox",
+              "values": {
+                "rotationY": {
+                  "type": "number",
+                  "value": 140
+                },
+                "metalness": {
+                  "type": "number",
+                  "value": 1
+                },
+                "roughness": {
+                  "type": "number",
+                  "value": 0.23
+                },
+                "color": {
+                  "type": "color",
+                  "value": {
+                    "red": 0.6705882352941176,
+                    "green": 0.47058823529411764,
+                    "blue": 0.26666666666666666,
+                    "alpha": 1
+                  }
+                },
+                "scaleX": {
+                  "type": "number",
+                  "value": 0.045
+                },
+                "scaleY": {
+                  "type": "number",
+                  "value": 0.165
+                },
+                "scaleZ": {
+                  "type": "number",
+                  "value": 0.032
+                },
+                "x": {
+                  "type": "number",
+                  "value": 0.6466443353446587
+                },
+                "y": {
+                  "type": "number",
+                  "value": -0.045
+                },
+                "z": {
+                  "type": "number",
+                  "value": -0.7706407097776917
+                }
+              }
+            },
+            {
+              "id": "Flute36",
+              "name": "Flute 36",
+              "shape": "roundedBox",
+              "values": {
+                "rotationY": {
+                  "type": "number",
+                  "value": 144
+                },
+                "metalness": {
+                  "type": "number",
+                  "value": 1
+                },
+                "roughness": {
+                  "type": "number",
+                  "value": 0.23
+                },
+                "color": {
+                  "type": "color",
+                  "value": {
+                    "red": 0.6705882352941176,
+                    "green": 0.47058823529411764,
+                    "blue": 0.26666666666666666,
+                    "alpha": 1
+                  }
+                },
+                "scaleX": {
+                  "type": "number",
+                  "value": 0.045
+                },
+                "scaleY": {
+                  "type": "number",
+                  "value": 0.165
+                },
+                "scaleZ": {
+                  "type": "number",
+                  "value": 0.032
+                },
+                "x": {
+                  "type": "number",
+                  "value": 0.5913119638062281
+                },
+                "y": {
+                  "type": "number",
+                  "value": -0.045
+                },
+                "z": {
+                  "type": "number",
+                  "value": -0.813871096341197
+                }
+              }
+            },
+            {
+              "id": "Flute37",
+              "name": "Flute 37",
+              "shape": "roundedBox",
+              "values": {
+                "rotationY": {
+                  "type": "number",
+                  "value": 148
+                },
+                "metalness": {
+                  "type": "number",
+                  "value": 1
+                },
+                "roughness": {
+                  "type": "number",
+                  "value": 0.23
+                },
+                "color": {
+                  "type": "color",
+                  "value": {
+                    "red": 0.6705882352941176,
+                    "green": 0.47058823529411764,
+                    "blue": 0.26666666666666666,
+                    "alpha": 1
+                  }
+                },
+                "scaleX": {
+                  "type": "number",
+                  "value": 0.045
+                },
+                "scaleY": {
+                  "type": "number",
+                  "value": 0.165
+                },
+                "scaleZ": {
+                  "type": "number",
+                  "value": 0.032
+                },
+                "x": {
+                  "type": "number",
+                  "value": 0.5330987798186042
+                },
+                "y": {
+                  "type": "number",
+                  "value": -0.045
+                },
+                "z": {
+                  "type": "number",
+                  "value": -0.8531363847333645
+                }
+              }
+            },
+            {
+              "id": "Flute38",
+              "name": "Flute 38",
+              "shape": "roundedBox",
+              "values": {
+                "rotationY": {
+                  "type": "number",
+                  "value": 152
+                },
+                "metalness": {
+                  "type": "number",
+                  "value": 1
+                },
+                "roughness": {
+                  "type": "number",
+                  "value": 0.23
+                },
+                "color": {
+                  "type": "color",
+                  "value": {
+                    "red": 0.6705882352941176,
+                    "green": 0.47058823529411764,
+                    "blue": 0.26666666666666666,
+                    "alpha": 1
+                  }
+                },
+                "scaleX": {
+                  "type": "number",
+                  "value": 0.045
+                },
+                "scaleY": {
+                  "type": "number",
+                  "value": 0.165
+                },
+                "scaleZ": {
+                  "type": "number",
+                  "value": 0.032
+                },
+                "x": {
+                  "type": "number",
+                  "value": 0.47228839216260604
+                },
+                "y": {
+                  "type": "number",
+                  "value": -0.045
+                },
+                "z": {
+                  "type": "number",
+                  "value": -0.8882452784160806
+                }
+              }
+            },
+            {
+              "id": "Flute39",
+              "name": "Flute 39",
+              "shape": "roundedBox",
+              "values": {
+                "rotationY": {
+                  "type": "number",
+                  "value": 156
+                },
+                "metalness": {
+                  "type": "number",
+                  "value": 1
+                },
+                "roughness": {
+                  "type": "number",
+                  "value": 0.23
+                },
+                "color": {
+                  "type": "color",
+                  "value": {
+                    "red": 0.6705882352941176,
+                    "green": 0.47058823529411764,
+                    "blue": 0.26666666666666666,
+                    "alpha": 1
+                  }
+                },
+                "scaleX": {
+                  "type": "number",
+                  "value": 0.045
+                },
+                "scaleY": {
+                  "type": "number",
+                  "value": 0.165
+                },
+                "scaleZ": {
+                  "type": "number",
+                  "value": 0.032
+                },
+                "x": {
+                  "type": "number",
+                  "value": 0.4091770629342552
+                },
+                "y": {
+                  "type": "number",
+                  "value": -0.045
+                },
+                "z": {
+                  "type": "number",
+                  "value": -0.9190267303884564
+                }
+              }
+            },
+            {
+              "id": "Flute40",
+              "name": "Flute 40",
+              "shape": "roundedBox",
+              "values": {
+                "rotationY": {
+                  "type": "number",
+                  "value": 160
+                },
+                "metalness": {
+                  "type": "number",
+                  "value": 1
+                },
+                "roughness": {
+                  "type": "number",
+                  "value": 0.23
+                },
+                "color": {
+                  "type": "color",
+                  "value": {
+                    "red": 0.6705882352941176,
+                    "green": 0.47058823529411764,
+                    "blue": 0.26666666666666666,
+                    "alpha": 1
+                  }
+                },
+                "scaleX": {
+                  "type": "number",
+                  "value": 0.045
+                },
+                "scaleY": {
+                  "type": "number",
+                  "value": 0.165
+                },
+                "scaleZ": {
+                  "type": "number",
+                  "value": 0.032
+                },
+                "x": {
+                  "type": "number",
+                  "value": 0.34407226418562287
+                },
+                "y": {
+                  "type": "number",
+                  "value": -0.045
+                },
+                "z": {
+                  "type": "number",
+                  "value": -0.9453307765106238
+                }
+              }
+            },
+            {
+              "id": "Flute41",
+              "name": "Flute 41",
+              "shape": "roundedBox",
+              "values": {
+                "rotationY": {
+                  "type": "number",
+                  "value": 164
+                },
+                "metalness": {
+                  "type": "number",
+                  "value": 1
+                },
+                "roughness": {
+                  "type": "number",
+                  "value": 0.23
+                },
+                "color": {
+                  "type": "color",
+                  "value": {
+                    "red": 0.6705882352941176,
+                    "green": 0.47058823529411764,
+                    "blue": 0.26666666666666666,
+                    "alpha": 1
+                  }
+                },
+                "scaleX": {
+                  "type": "number",
+                  "value": 0.045
+                },
+                "scaleY": {
+                  "type": "number",
+                  "value": 0.165
+                },
+                "scaleZ": {
+                  "type": "number",
+                  "value": 0.032
+                },
+                "x": {
+                  "type": "number",
+                  "value": 0.2772911799519012
+                },
+                "y": {
+                  "type": "number",
+                  "value": -0.045
+                },
+                "z": {
+                  "type": "number",
+                  "value": -0.9670292661139488
+                }
+              }
+            },
+            {
+              "id": "Flute42",
+              "name": "Flute 42",
+              "shape": "roundedBox",
+              "values": {
+                "rotationY": {
+                  "type": "number",
+                  "value": 168
+                },
+                "metalness": {
+                  "type": "number",
+                  "value": 1
+                },
+                "roughness": {
+                  "type": "number",
+                  "value": 0.23
+                },
+                "color": {
+                  "type": "color",
+                  "value": {
+                    "red": 0.6705882352941176,
+                    "green": 0.47058823529411764,
+                    "blue": 0.26666666666666666,
+                    "alpha": 1
+                  }
+                },
+                "scaleX": {
+                  "type": "number",
+                  "value": 0.045
+                },
+                "scaleY": {
+                  "type": "number",
+                  "value": 0.165
+                },
+                "scaleZ": {
+                  "type": "number",
+                  "value": 0.032
+                },
+                "x": {
+                  "type": "number",
+                  "value": 0.20915916096266587
+                },
+                "y": {
+                  "type": "number",
+                  "value": -0.045
+                },
+                "z": {
+                  "type": "number",
+                  "value": -0.9840164863382085
+                }
+              }
+            },
+            {
+              "id": "Flute43",
+              "name": "Flute 43",
+              "shape": "roundedBox",
+              "values": {
+                "rotationY": {
+                  "type": "number",
+                  "value": 172
+                },
+                "metalness": {
+                  "type": "number",
+                  "value": 1
+                },
+                "roughness": {
+                  "type": "number",
+                  "value": 0.23
+                },
+                "color": {
+                  "type": "color",
+                  "value": {
+                    "red": 0.6705882352941176,
+                    "green": 0.47058823529411764,
+                    "blue": 0.26666666666666666,
+                    "alpha": 1
+                  }
+                },
+                "scaleX": {
+                  "type": "number",
+                  "value": 0.045
+                },
+                "scaleY": {
+                  "type": "number",
+                  "value": 0.165
+                },
+                "scaleZ": {
+                  "type": "number",
+                  "value": 0.032
+                },
+                "x": {
+                  "type": "number",
+                  "value": 0.14000813956582572
+                },
+                "y": {
+                  "type": "number",
+                  "value": -0.045
+                },
+                "z": {
+                  "type": "number",
+                  "value": -0.9962096771540198
+                }
+              }
+            },
+            {
+              "id": "Flute44",
+              "name": "Flute 44",
+              "shape": "roundedBox",
+              "values": {
+                "rotationY": {
+                  "type": "number",
+                  "value": 176
+                },
+                "metalness": {
+                  "type": "number",
+                  "value": 1
+                },
+                "roughness": {
+                  "type": "number",
+                  "value": 0.23
+                },
+                "color": {
+                  "type": "color",
+                  "value": {
+                    "red": 0.6705882352941176,
+                    "green": 0.47058823529411764,
+                    "blue": 0.26666666666666666,
+                    "alpha": 1
+                  }
+                },
+                "scaleX": {
+                  "type": "number",
+                  "value": 0.045
+                },
+                "scaleY": {
+                  "type": "number",
+                  "value": 0.165
+                },
+                "scaleZ": {
+                  "type": "number",
+                  "value": 0.032
+                },
+                "x": {
+                  "type": "number",
+                  "value": 0.07017501258659027
+                },
+                "y": {
+                  "type": "number",
+                  "value": -0.045
+                },
+                "z": {
+                  "type": "number",
+                  "value": -1.0035494345613831
+                }
+              }
+            },
+            {
+              "id": "Flute45",
+              "name": "Flute 45",
+              "shape": "roundedBox",
+              "values": {
+                "rotationY": {
+                  "type": "number",
+                  "value": 180
+                },
+                "metalness": {
+                  "type": "number",
+                  "value": 1
+                },
+                "roughness": {
+                  "type": "number",
+                  "value": 0.23
+                },
+                "color": {
+                  "type": "color",
+                  "value": {
+                    "red": 0.6705882352941176,
+                    "green": 0.47058823529411764,
+                    "blue": 0.26666666666666666,
+                    "alpha": 1
+                  }
+                },
+                "scaleX": {
+                  "type": "number",
+                  "value": 0.045
+                },
+                "scaleY": {
+                  "type": "number",
+                  "value": 0.165
+                },
+                "scaleZ": {
+                  "type": "number",
+                  "value": 0.032
+                },
+                "x": {
+                  "type": "number",
+                  "value": 1.2319946799422373e-16
+                },
+                "y": {
+                  "type": "number",
+                  "value": -0.045
+                },
+                "z": {
+                  "type": "number",
+                  "value": -1.006
+                }
+              }
+            },
+            {
+              "id": "Flute46",
+              "name": "Flute 46",
+              "shape": "roundedBox",
+              "values": {
+                "rotationY": {
+                  "type": "number",
+                  "value": 184
+                },
+                "metalness": {
+                  "type": "number",
+                  "value": 1
+                },
+                "roughness": {
+                  "type": "number",
+                  "value": 0.23
+                },
+                "color": {
+                  "type": "color",
+                  "value": {
+                    "red": 0.6705882352941176,
+                    "green": 0.47058823529411764,
+                    "blue": 0.26666666666666666,
+                    "alpha": 1
+                  }
+                },
+                "scaleX": {
+                  "type": "number",
+                  "value": 0.045
+                },
+                "scaleY": {
+                  "type": "number",
+                  "value": 0.165
+                },
+                "scaleZ": {
+                  "type": "number",
+                  "value": 0.032
+                },
+                "x": {
+                  "type": "number",
+                  "value": -0.07017501258659002
+                },
+                "y": {
+                  "type": "number",
+                  "value": -0.045
+                },
+                "z": {
+                  "type": "number",
+                  "value": -1.0035494345613831
+                }
+              }
+            },
+            {
+              "id": "Flute47",
+              "name": "Flute 47",
+              "shape": "roundedBox",
+              "values": {
+                "rotationY": {
+                  "type": "number",
+                  "value": 188
+                },
+                "metalness": {
+                  "type": "number",
+                  "value": 1
+                },
+                "roughness": {
+                  "type": "number",
+                  "value": 0.23
+                },
+                "color": {
+                  "type": "color",
+                  "value": {
+                    "red": 0.6705882352941176,
+                    "green": 0.47058823529411764,
+                    "blue": 0.26666666666666666,
+                    "alpha": 1
+                  }
+                },
+                "scaleX": {
+                  "type": "number",
+                  "value": 0.045
+                },
+                "scaleY": {
+                  "type": "number",
+                  "value": 0.165
+                },
+                "scaleZ": {
+                  "type": "number",
+                  "value": 0.032
+                },
+                "x": {
+                  "type": "number",
+                  "value": -0.14000813956582592
+                },
+                "y": {
+                  "type": "number",
+                  "value": -0.045
+                },
+                "z": {
+                  "type": "number",
+                  "value": -0.9962096771540196
+                }
+              }
+            },
+            {
+              "id": "Flute48",
+              "name": "Flute 48",
+              "shape": "roundedBox",
+              "values": {
+                "rotationY": {
+                  "type": "number",
+                  "value": 192
+                },
+                "metalness": {
+                  "type": "number",
+                  "value": 1
+                },
+                "roughness": {
+                  "type": "number",
+                  "value": 0.23
+                },
+                "color": {
+                  "type": "color",
+                  "value": {
+                    "red": 0.6705882352941176,
+                    "green": 0.47058823529411764,
+                    "blue": 0.26666666666666666,
+                    "alpha": 1
+                  }
+                },
+                "scaleX": {
+                  "type": "number",
+                  "value": 0.045
+                },
+                "scaleY": {
+                  "type": "number",
+                  "value": 0.165
+                },
+                "scaleZ": {
+                  "type": "number",
+                  "value": 0.032
+                },
+                "x": {
+                  "type": "number",
+                  "value": -0.20915916096266607
+                },
+                "y": {
+                  "type": "number",
+                  "value": -0.045
+                },
+                "z": {
+                  "type": "number",
+                  "value": -0.9840164863382084
+                }
+              }
+            },
+            {
+              "id": "Flute49",
+              "name": "Flute 49",
+              "shape": "roundedBox",
+              "values": {
+                "rotationY": {
+                  "type": "number",
+                  "value": 196
+                },
+                "metalness": {
+                  "type": "number",
+                  "value": 1
+                },
+                "roughness": {
+                  "type": "number",
+                  "value": 0.23
+                },
+                "color": {
+                  "type": "color",
+                  "value": {
+                    "red": 0.6705882352941176,
+                    "green": 0.47058823529411764,
+                    "blue": 0.26666666666666666,
+                    "alpha": 1
+                  }
+                },
+                "scaleX": {
+                  "type": "number",
+                  "value": 0.045
+                },
+                "scaleY": {
+                  "type": "number",
+                  "value": 0.165
+                },
+                "scaleZ": {
+                  "type": "number",
+                  "value": 0.032
+                },
+                "x": {
+                  "type": "number",
+                  "value": -0.277291179951901
+                },
+                "y": {
+                  "type": "number",
+                  "value": -0.045
+                },
+                "z": {
+                  "type": "number",
+                  "value": -0.9670292661139488
+                }
+              }
+            },
+            {
+              "id": "Flute50",
+              "name": "Flute 50",
+              "shape": "roundedBox",
+              "values": {
+                "rotationY": {
+                  "type": "number",
+                  "value": 200
+                },
+                "metalness": {
+                  "type": "number",
+                  "value": 1
+                },
+                "roughness": {
+                  "type": "number",
+                  "value": 0.23
+                },
+                "color": {
+                  "type": "color",
+                  "value": {
+                    "red": 0.6705882352941176,
+                    "green": 0.47058823529411764,
+                    "blue": 0.26666666666666666,
+                    "alpha": 1
+                  }
+                },
+                "scaleX": {
+                  "type": "number",
+                  "value": 0.045
+                },
+                "scaleY": {
+                  "type": "number",
+                  "value": 0.165
+                },
+                "scaleZ": {
+                  "type": "number",
+                  "value": 0.032
+                },
+                "x": {
+                  "type": "number",
+                  "value": -0.34407226418562264
+                },
+                "y": {
+                  "type": "number",
+                  "value": -0.045
+                },
+                "z": {
+                  "type": "number",
+                  "value": -0.9453307765106239
+                }
+              }
+            },
+            {
+              "id": "Flute51",
+              "name": "Flute 51",
+              "shape": "roundedBox",
+              "values": {
+                "rotationY": {
+                  "type": "number",
+                  "value": 204
+                },
+                "metalness": {
+                  "type": "number",
+                  "value": 1
+                },
+                "roughness": {
+                  "type": "number",
+                  "value": 0.23
+                },
+                "color": {
+                  "type": "color",
+                  "value": {
+                    "red": 0.6705882352941176,
+                    "green": 0.47058823529411764,
+                    "blue": 0.26666666666666666,
+                    "alpha": 1
+                  }
+                },
+                "scaleX": {
+                  "type": "number",
+                  "value": 0.045
+                },
+                "scaleY": {
+                  "type": "number",
+                  "value": 0.165
+                },
+                "scaleZ": {
+                  "type": "number",
+                  "value": 0.032
+                },
+                "x": {
+                  "type": "number",
+                  "value": -0.409177062934255
+                },
+                "y": {
+                  "type": "number",
+                  "value": -0.045
+                },
+                "z": {
+                  "type": "number",
+                  "value": -0.9190267303884565
+                }
+              }
+            },
+            {
+              "id": "Flute52",
+              "name": "Flute 52",
+              "shape": "roundedBox",
+              "values": {
+                "rotationY": {
+                  "type": "number",
+                  "value": 208
+                },
+                "metalness": {
+                  "type": "number",
+                  "value": 1
+                },
+                "roughness": {
+                  "type": "number",
+                  "value": 0.23
+                },
+                "color": {
+                  "type": "color",
+                  "value": {
+                    "red": 0.6705882352941176,
+                    "green": 0.47058823529411764,
+                    "blue": 0.26666666666666666,
+                    "alpha": 1
+                  }
+                },
+                "scaleX": {
+                  "type": "number",
+                  "value": 0.045
+                },
+                "scaleY": {
+                  "type": "number",
+                  "value": 0.165
+                },
+                "scaleZ": {
+                  "type": "number",
+                  "value": 0.032
+                },
+                "x": {
+                  "type": "number",
+                  "value": -0.4722883921626062
+                },
+                "y": {
+                  "type": "number",
+                  "value": -0.045
+                },
+                "z": {
+                  "type": "number",
+                  "value": -0.8882452784160805
+                }
+              }
+            },
+            {
+              "id": "Flute53",
+              "name": "Flute 53",
+              "shape": "roundedBox",
+              "values": {
+                "rotationY": {
+                  "type": "number",
+                  "value": 212
+                },
+                "metalness": {
+                  "type": "number",
+                  "value": 1
+                },
+                "roughness": {
+                  "type": "number",
+                  "value": 0.23
+                },
+                "color": {
+                  "type": "color",
+                  "value": {
+                    "red": 0.6705882352941176,
+                    "green": 0.47058823529411764,
+                    "blue": 0.26666666666666666,
+                    "alpha": 1
+                  }
+                },
+                "scaleX": {
+                  "type": "number",
+                  "value": 0.045
+                },
+                "scaleY": {
+                  "type": "number",
+                  "value": 0.165
+                },
+                "scaleZ": {
+                  "type": "number",
+                  "value": 0.032
+                },
+                "x": {
+                  "type": "number",
+                  "value": -0.533098779818604
+                },
+                "y": {
+                  "type": "number",
+                  "value": -0.045
+                },
+                "z": {
+                  "type": "number",
+                  "value": -0.8531363847333646
+                }
+              }
+            },
+            {
+              "id": "Flute54",
+              "name": "Flute 54",
+              "shape": "roundedBox",
+              "values": {
+                "rotationY": {
+                  "type": "number",
+                  "value": 216
+                },
+                "metalness": {
+                  "type": "number",
+                  "value": 1
+                },
+                "roughness": {
+                  "type": "number",
+                  "value": 0.23
+                },
+                "color": {
+                  "type": "color",
+                  "value": {
+                    "red": 0.6705882352941176,
+                    "green": 0.47058823529411764,
+                    "blue": 0.26666666666666666,
+                    "alpha": 1
+                  }
+                },
+                "scaleX": {
+                  "type": "number",
+                  "value": 0.045
+                },
+                "scaleY": {
+                  "type": "number",
+                  "value": 0.165
+                },
+                "scaleZ": {
+                  "type": "number",
+                  "value": 0.032
+                },
+                "x": {
+                  "type": "number",
+                  "value": -0.5913119638062279
+                },
+                "y": {
+                  "type": "number",
+                  "value": -0.045
+                },
+                "z": {
+                  "type": "number",
+                  "value": -0.8138710963411971
+                }
+              }
+            },
+            {
+              "id": "Flute55",
+              "name": "Flute 55",
+              "shape": "roundedBox",
+              "values": {
+                "rotationY": {
+                  "type": "number",
+                  "value": 220
+                },
+                "metalness": {
+                  "type": "number",
+                  "value": 1
+                },
+                "roughness": {
+                  "type": "number",
+                  "value": 0.23
+                },
+                "color": {
+                  "type": "color",
+                  "value": {
+                    "red": 0.6705882352941176,
+                    "green": 0.47058823529411764,
+                    "blue": 0.26666666666666666,
+                    "alpha": 1
+                  }
+                },
+                "scaleX": {
+                  "type": "number",
+                  "value": 0.045
+                },
+                "scaleY": {
+                  "type": "number",
+                  "value": 0.165
+                },
+                "scaleZ": {
+                  "type": "number",
+                  "value": 0.032
+                },
+                "x": {
+                  "type": "number",
+                  "value": -0.6466443353446585
+                },
+                "y": {
+                  "type": "number",
+                  "value": -0.045
+                },
+                "z": {
+                  "type": "number",
+                  "value": -0.7706407097776918
+                }
+              }
+            },
+            {
+              "id": "Flute56",
+              "name": "Flute 56",
+              "shape": "roundedBox",
+              "values": {
+                "rotationY": {
+                  "type": "number",
+                  "value": 224
+                },
+                "metalness": {
+                  "type": "number",
+                  "value": 1
+                },
+                "roughness": {
+                  "type": "number",
+                  "value": 0.23
+                },
+                "color": {
+                  "type": "color",
+                  "value": {
+                    "red": 0.6705882352941176,
+                    "green": 0.47058823529411764,
+                    "blue": 0.26666666666666666,
+                    "alpha": 1
+                  }
+                },
+                "scaleX": {
+                  "type": "number",
+                  "value": 0.045
+                },
+                "scaleY": {
+                  "type": "number",
+                  "value": 0.165
+                },
+                "scaleZ": {
+                  "type": "number",
+                  "value": 0.032
+                },
+                "x": {
+                  "type": "number",
+                  "value": -0.6988263206817513
+                },
+                "y": {
+                  "type": "number",
+                  "value": -0.045
+                },
+                "z": {
+                  "type": "number",
+                  "value": -0.723655839140683
+                }
+              }
+            },
+            {
+              "id": "Flute57",
+              "name": "Flute 57",
+              "shape": "roundedBox",
+              "values": {
+                "rotationY": {
+                  "type": "number",
+                  "value": 228
+                },
+                "metalness": {
+                  "type": "number",
+                  "value": 1
+                },
+                "roughness": {
+                  "type": "number",
+                  "value": 0.23
+                },
+                "color": {
+                  "type": "color",
+                  "value": {
+                    "red": 0.6705882352941176,
+                    "green": 0.47058823529411764,
+                    "blue": 0.26666666666666666,
+                    "alpha": 1
+                  }
+                },
+                "scaleX": {
+                  "type": "number",
+                  "value": 0.045
+                },
+                "scaleY": {
+                  "type": "number",
+                  "value": 0.165
+                },
+                "scaleZ": {
+                  "type": "number",
+                  "value": 0.032
+                },
+                "x": {
+                  "type": "number",
+                  "value": -0.7476036944302588
+                },
+                "y": {
+                  "type": "number",
+                  "value": -0.045
+                },
+                "z": {
+                  "type": "number",
+                  "value": -0.6731453899970112
+                }
+              }
+            },
+            {
+              "id": "Flute58",
+              "name": "Flute 58",
+              "shape": "roundedBox",
+              "values": {
+                "rotationY": {
+                  "type": "number",
+                  "value": 232
+                },
+                "metalness": {
+                  "type": "number",
+                  "value": 1
+                },
+                "roughness": {
+                  "type": "number",
+                  "value": 0.23
+                },
+                "color": {
+                  "type": "color",
+                  "value": {
+                    "red": 0.6705882352941176,
+                    "green": 0.47058823529411764,
+                    "blue": 0.26666666666666666,
+                    "alpha": 1
+                  }
+                },
+                "scaleX": {
+                  "type": "number",
+                  "value": 0.045
+                },
+                "scaleY": {
+                  "type": "number",
+                  "value": 0.165
+                },
+                "scaleZ": {
+                  "type": "number",
+                  "value": 0.032
+                },
+                "x": {
+                  "type": "number",
+                  "value": -0.7927388181283624
+                },
+                "y": {
+                  "type": "number",
+                  "value": -0.045
+                },
+                "z": {
+                  "type": "number",
+                  "value": -0.619355444177612
+                }
+              }
+            },
+            {
+              "id": "Flute59",
+              "name": "Flute 59",
+              "shape": "roundedBox",
+              "values": {
+                "rotationY": {
+                  "type": "number",
+                  "value": 236
+                },
+                "metalness": {
+                  "type": "number",
+                  "value": 1
+                },
+                "roughness": {
+                  "type": "number",
+                  "value": 0.23
+                },
+                "color": {
+                  "type": "color",
+                  "value": {
+                    "red": 0.6705882352941176,
+                    "green": 0.47058823529411764,
+                    "blue": 0.26666666666666666,
+                    "alpha": 1
+                  }
+                },
+                "scaleX": {
+                  "type": "number",
+                  "value": 0.045
+                },
+                "scaleY": {
+                  "type": "number",
+                  "value": 0.165
+                },
+                "scaleZ": {
+                  "type": "number",
+                  "value": 0.032
+                },
+                "x": {
+                  "type": "number",
+                  "value": -0.8340117979903721
+                },
+                "y": {
+                  "type": "number",
+                  "value": -0.045
+                },
+                "z": {
+                  "type": "number",
+                  "value": -0.5625480608915711
+                }
+              }
+            },
+            {
+              "id": "Flute60",
+              "name": "Flute 60",
+              "shape": "roundedBox",
+              "values": {
+                "rotationY": {
+                  "type": "number",
+                  "value": 240
+                },
+                "metalness": {
+                  "type": "number",
+                  "value": 1
+                },
+                "roughness": {
+                  "type": "number",
+                  "value": 0.23
+                },
+                "color": {
+                  "type": "color",
+                  "value": {
+                    "red": 0.6705882352941176,
+                    "green": 0.47058823529411764,
+                    "blue": 0.26666666666666666,
+                    "alpha": 1
+                  }
+                },
+                "scaleX": {
+                  "type": "number",
+                  "value": 0.045
+                },
+                "scaleY": {
+                  "type": "number",
+                  "value": 0.165
+                },
+                "scaleZ": {
+                  "type": "number",
+                  "value": 0.032
+                },
+                "x": {
+                  "type": "number",
+                  "value": -0.871221556207145
+                },
+                "y": {
+                  "type": "number",
+                  "value": -0.045
+                },
+                "z": {
+                  "type": "number",
+                  "value": -0.5030000000000004
+                }
+              }
+            },
+            {
+              "id": "Flute61",
+              "name": "Flute 61",
+              "shape": "roundedBox",
+              "values": {
+                "rotationY": {
+                  "type": "number",
+                  "value": 244
+                },
+                "metalness": {
+                  "type": "number",
+                  "value": 1
+                },
+                "roughness": {
+                  "type": "number",
+                  "value": 0.23
+                },
+                "color": {
+                  "type": "color",
+                  "value": {
+                    "red": 0.6705882352941176,
+                    "green": 0.47058823529411764,
+                    "blue": 0.26666666666666666,
+                    "alpha": 1
+                  }
+                },
+                "scaleX": {
+                  "type": "number",
+                  "value": 0.045
+                },
+                "scaleY": {
+                  "type": "number",
+                  "value": 0.165
+                },
+                "scaleZ": {
+                  "type": "number",
+                  "value": 0.032
+                },
+                "x": {
+                  "type": "number",
+                  "value": -0.9041868105769618
+                },
+                "y": {
+                  "type": "number",
+                  "value": -0.045
+                },
+                "z": {
+                  "type": "number",
+                  "value": -0.4410013736698122
+                }
+              }
+            },
+            {
+              "id": "Flute62",
+              "name": "Flute 62",
+              "shape": "roundedBox",
+              "values": {
+                "rotationY": {
+                  "type": "number",
+                  "value": 248
+                },
+                "metalness": {
+                  "type": "number",
+                  "value": 1
+                },
+                "roughness": {
+                  "type": "number",
+                  "value": 0.23
+                },
+                "color": {
+                  "type": "color",
+                  "value": {
+                    "red": 0.6705882352941176,
+                    "green": 0.47058823529411764,
+                    "blue": 0.26666666666666666,
+                    "alpha": 1
+                  }
+                },
+                "scaleX": {
+                  "type": "number",
+                  "value": 0.045
+                },
+                "scaleY": {
+                  "type": "number",
+                  "value": 0.165
+                },
+                "scaleZ": {
+                  "type": "number",
+                  "value": 0.032
+                },
+                "x": {
+                  "type": "number",
+                  "value": -0.932746957694188
+                },
+                "y": {
+                  "type": "number",
+                  "value": -0.045
+                },
+                "z": {
+                  "type": "number",
+                  "value": -0.37685423297640774
+                }
+              }
+            },
+            {
+              "id": "Flute63",
+              "name": "Flute 63",
+              "shape": "roundedBox",
+              "values": {
+                "rotationY": {
+                  "type": "number",
+                  "value": 252
+                },
+                "metalness": {
+                  "type": "number",
+                  "value": 1
+                },
+                "roughness": {
+                  "type": "number",
+                  "value": 0.23
+                },
+                "color": {
+                  "type": "color",
+                  "value": {
+                    "red": 0.6705882352941176,
+                    "green": 0.47058823529411764,
+                    "blue": 0.26666666666666666,
+                    "alpha": 1
+                  }
+                },
+                "scaleX": {
+                  "type": "number",
+                  "value": 0.045
+                },
+                "scaleY": {
+                  "type": "number",
+                  "value": 0.165
+                },
+                "scaleZ": {
+                  "type": "number",
+                  "value": 0.032
+                },
+                "x": {
+                  "type": "number",
+                  "value": -0.9567628553929245
+                },
+                "y": {
+                  "type": "number",
+                  "value": -0.045
+                },
+                "z": {
+                  "type": "number",
+                  "value": -0.31087109634119725
+                }
+              }
+            },
+            {
+              "id": "Flute64",
+              "name": "Flute 64",
+              "shape": "roundedBox",
+              "values": {
+                "rotationY": {
+                  "type": "number",
+                  "value": 256
+                },
+                "metalness": {
+                  "type": "number",
+                  "value": 1
+                },
+                "roughness": {
+                  "type": "number",
+                  "value": 0.23
+                },
+                "color": {
+                  "type": "color",
+                  "value": {
+                    "red": 0.6705882352941176,
+                    "green": 0.47058823529411764,
+                    "blue": 0.26666666666666666,
+                    "alpha": 1
+                  }
+                },
+                "scaleX": {
+                  "type": "number",
+                  "value": 0.045
+                },
+                "scaleY": {
+                  "type": "number",
+                  "value": 0.165
+                },
+                "scaleZ": {
+                  "type": "number",
+                  "value": 0.032
+                },
+                "x": {
+                  "type": "number",
+                  "value": -0.9761175006336524
+                },
+                "y": {
+                  "type": "number",
+                  "value": -0.045
+                },
+                "z": {
+                  "type": "number",
+                  "value": -0.2433734269732658
+                }
+              }
+            },
+            {
+              "id": "Flute65",
+              "name": "Flute 65",
+              "shape": "roundedBox",
+              "values": {
+                "rotationY": {
+                  "type": "number",
+                  "value": 260
+                },
+                "metalness": {
+                  "type": "number",
+                  "value": 1
+                },
+                "roughness": {
+                  "type": "number",
+                  "value": 0.23
+                },
+                "color": {
+                  "type": "color",
+                  "value": {
+                    "red": 0.6705882352941176,
+                    "green": 0.47058823529411764,
+                    "blue": 0.26666666666666666,
+                    "alpha": 1
+                  }
+                },
+                "scaleX": {
+                  "type": "number",
+                  "value": 0.045
+                },
+                "scaleY": {
+                  "type": "number",
+                  "value": 0.165
+                },
+                "scaleZ": {
+                  "type": "number",
+                  "value": 0.032
+                },
+                "x": {
+                  "type": "number",
+                  "value": -0.9907165995302812
+                },
+                "y": {
+                  "type": "number",
+                  "value": -0.045
+                },
+                "z": {
+                  "type": "number",
+                  "value": -0.17469006673293191
+                }
+              }
+            },
+            {
+              "id": "Flute66",
+              "name": "Flute 66",
+              "shape": "roundedBox",
+              "values": {
+                "rotationY": {
+                  "type": "number",
+                  "value": 264
+                },
+                "metalness": {
+                  "type": "number",
+                  "value": 1
+                },
+                "roughness": {
+                  "type": "number",
+                  "value": 0.23
+                },
+                "color": {
+                  "type": "color",
+                  "value": {
+                    "red": 0.6705882352941176,
+                    "green": 0.47058823529411764,
+                    "blue": 0.26666666666666666,
+                    "alpha": 1
+                  }
+                },
+                "scaleX": {
+                  "type": "number",
+                  "value": 0.045
+                },
+                "scaleY": {
+                  "type": "number",
+                  "value": 0.165
+                },
+                "scaleZ": {
+                  "type": "number",
+                  "value": 0.032
+                },
+                "x": {
+                  "type": "number",
+                  "value": -1.0004890267404831
+                },
+                "y": {
+                  "type": "number",
+                  "value": -0.045
+                },
+                "z": {
+                  "type": "number",
+                  "value": -0.10515563404725928
+                }
+              }
+            },
+            {
+              "id": "Flute67",
+              "name": "Flute 67",
+              "shape": "roundedBox",
+              "values": {
+                "rotationY": {
+                  "type": "number",
+                  "value": 268
+                },
+                "metalness": {
+                  "type": "number",
+                  "value": 1
+                },
+                "roughness": {
+                  "type": "number",
+                  "value": 0.23
+                },
+                "color": {
+                  "type": "color",
+                  "value": {
+                    "red": 0.6705882352941176,
+                    "green": 0.47058823529411764,
+                    "blue": 0.26666666666666666,
+                    "alpha": 1
+                  }
+                },
+                "scaleX": {
+                  "type": "number",
+                  "value": 0.045
+                },
+                "scaleY": {
+                  "type": "number",
+                  "value": 0.165
+                },
+                "scaleZ": {
+                  "type": "number",
+                  "value": 0.032
+                },
+                "x": {
+                  "type": "number",
+                  "value": -1.0053871719812104
+                },
+                "y": {
+                  "type": "number",
+                  "value": -0.045
+                },
+                "z": {
+                  "type": "number",
+                  "value": -0.03510889368271577
+                }
+              }
+            },
+            {
+              "id": "Flute68",
+              "name": "Flute 68",
+              "shape": "roundedBox",
+              "values": {
+                "rotationY": {
+                  "type": "number",
+                  "value": 272
+                },
+                "metalness": {
+                  "type": "number",
+                  "value": 1
+                },
+                "roughness": {
+                  "type": "number",
+                  "value": 0.23
+                },
+                "color": {
+                  "type": "color",
+                  "value": {
+                    "red": 0.6705882352941176,
+                    "green": 0.47058823529411764,
+                    "blue": 0.26666666666666666,
+                    "alpha": 1
+                  }
+                },
+                "scaleX": {
+                  "type": "number",
+                  "value": 0.045
+                },
+                "scaleY": {
+                  "type": "number",
+                  "value": 0.165
+                },
+                "scaleZ": {
+                  "type": "number",
+                  "value": 0.032
+                },
+                "x": {
+                  "type": "number",
+                  "value": -1.0053871719812104
+                },
+                "y": {
+                  "type": "number",
+                  "value": -0.045
+                },
+                "z": {
+                  "type": "number",
+                  "value": 0.03510889368271629
+                }
+              }
+            },
+            {
+              "id": "Flute69",
+              "name": "Flute 69",
+              "shape": "roundedBox",
+              "values": {
+                "rotationY": {
+                  "type": "number",
+                  "value": 276
+                },
+                "metalness": {
+                  "type": "number",
+                  "value": 1
+                },
+                "roughness": {
+                  "type": "number",
+                  "value": 0.23
+                },
+                "color": {
+                  "type": "color",
+                  "value": {
+                    "red": 0.6705882352941176,
+                    "green": 0.47058823529411764,
+                    "blue": 0.26666666666666666,
+                    "alpha": 1
+                  }
+                },
+                "scaleX": {
+                  "type": "number",
+                  "value": 0.045
+                },
+                "scaleY": {
+                  "type": "number",
+                  "value": 0.165
+                },
+                "scaleZ": {
+                  "type": "number",
+                  "value": 0.032
+                },
+                "x": {
+                  "type": "number",
+                  "value": -1.0004890267404831
+                },
+                "y": {
+                  "type": "number",
+                  "value": -0.045
+                },
+                "z": {
+                  "type": "number",
+                  "value": 0.1051556340472589
+                }
+              }
+            },
+            {
+              "id": "Flute70",
+              "name": "Flute 70",
+              "shape": "roundedBox",
+              "values": {
+                "rotationY": {
+                  "type": "number",
+                  "value": 280
+                },
+                "metalness": {
+                  "type": "number",
+                  "value": 1
+                },
+                "roughness": {
+                  "type": "number",
+                  "value": 0.23
+                },
+                "color": {
+                  "type": "color",
+                  "value": {
+                    "red": 0.6705882352941176,
+                    "green": 0.47058823529411764,
+                    "blue": 0.26666666666666666,
+                    "alpha": 1
+                  }
+                },
+                "scaleX": {
+                  "type": "number",
+                  "value": 0.045
+                },
+                "scaleY": {
+                  "type": "number",
+                  "value": 0.165
+                },
+                "scaleZ": {
+                  "type": "number",
+                  "value": 0.032
+                },
+                "x": {
+                  "type": "number",
+                  "value": -0.9907165995302813
+                },
+                "y": {
+                  "type": "number",
+                  "value": -0.045
+                },
+                "z": {
+                  "type": "number",
+                  "value": 0.17469006673293155
+                }
+              }
+            },
+            {
+              "id": "Flute71",
+              "name": "Flute 71",
+              "shape": "roundedBox",
+              "values": {
+                "rotationY": {
+                  "type": "number",
+                  "value": 284
+                },
+                "metalness": {
+                  "type": "number",
+                  "value": 1
+                },
+                "roughness": {
+                  "type": "number",
+                  "value": 0.23
+                },
+                "color": {
+                  "type": "color",
+                  "value": {
+                    "red": 0.6705882352941176,
+                    "green": 0.47058823529411764,
+                    "blue": 0.26666666666666666,
+                    "alpha": 1
+                  }
+                },
+                "scaleX": {
+                  "type": "number",
+                  "value": 0.045
+                },
+                "scaleY": {
+                  "type": "number",
+                  "value": 0.165
+                },
+                "scaleZ": {
+                  "type": "number",
+                  "value": 0.032
+                },
+                "x": {
+                  "type": "number",
+                  "value": -0.9761175006336525
+                },
+                "y": {
+                  "type": "number",
+                  "value": -0.045
+                },
+                "z": {
+                  "type": "number",
+                  "value": 0.24337342697326547
+                }
+              }
+            },
+            {
+              "id": "Flute72",
+              "name": "Flute 72",
+              "shape": "roundedBox",
+              "values": {
+                "rotationY": {
+                  "type": "number",
+                  "value": 288
+                },
+                "metalness": {
+                  "type": "number",
+                  "value": 1
+                },
+                "roughness": {
+                  "type": "number",
+                  "value": 0.23
+                },
+                "color": {
+                  "type": "color",
+                  "value": {
+                    "red": 0.6705882352941176,
+                    "green": 0.47058823529411764,
+                    "blue": 0.26666666666666666,
+                    "alpha": 1
+                  }
+                },
+                "scaleX": {
+                  "type": "number",
+                  "value": 0.045
+                },
+                "scaleY": {
+                  "type": "number",
+                  "value": 0.165
+                },
+                "scaleZ": {
+                  "type": "number",
+                  "value": 0.032
+                },
+                "x": {
+                  "type": "number",
+                  "value": -0.9567628553929246
+                },
+                "y": {
+                  "type": "number",
+                  "value": -0.045
+                },
+                "z": {
+                  "type": "number",
+                  "value": 0.3108710963411969
+                }
+              }
+            },
+            {
+              "id": "Flute73",
+              "name": "Flute 73",
+              "shape": "roundedBox",
+              "values": {
+                "rotationY": {
+                  "type": "number",
+                  "value": 292
+                },
+                "metalness": {
+                  "type": "number",
+                  "value": 1
+                },
+                "roughness": {
+                  "type": "number",
+                  "value": 0.23
+                },
+                "color": {
+                  "type": "color",
+                  "value": {
+                    "red": 0.6705882352941176,
+                    "green": 0.47058823529411764,
+                    "blue": 0.26666666666666666,
+                    "alpha": 1
+                  }
+                },
+                "scaleX": {
+                  "type": "number",
+                  "value": 0.045
+                },
+                "scaleY": {
+                  "type": "number",
+                  "value": 0.165
+                },
+                "scaleZ": {
+                  "type": "number",
+                  "value": 0.032
+                },
+                "x": {
+                  "type": "number",
+                  "value": -0.9327469576941881
+                },
+                "y": {
+                  "type": "number",
+                  "value": -0.045
+                },
+                "z": {
+                  "type": "number",
+                  "value": 0.3768542329764074
+                }
+              }
+            },
+            {
+              "id": "Flute74",
+              "name": "Flute 74",
+              "shape": "roundedBox",
+              "values": {
+                "rotationY": {
+                  "type": "number",
+                  "value": 296
+                },
+                "metalness": {
+                  "type": "number",
+                  "value": 1
+                },
+                "roughness": {
+                  "type": "number",
+                  "value": 0.23
+                },
+                "color": {
+                  "type": "color",
+                  "value": {
+                    "red": 0.6705882352941176,
+                    "green": 0.47058823529411764,
+                    "blue": 0.26666666666666666,
+                    "alpha": 1
+                  }
+                },
+                "scaleX": {
+                  "type": "number",
+                  "value": 0.045
+                },
+                "scaleY": {
+                  "type": "number",
+                  "value": 0.165
+                },
+                "scaleZ": {
+                  "type": "number",
+                  "value": 0.032
+                },
+                "x": {
+                  "type": "number",
+                  "value": -0.904186810576962
+                },
+                "y": {
+                  "type": "number",
+                  "value": -0.045
+                },
+                "z": {
+                  "type": "number",
+                  "value": 0.44100137366981185
+                }
+              }
+            },
+            {
+              "id": "Flute75",
+              "name": "Flute 75",
+              "shape": "roundedBox",
+              "values": {
+                "rotationY": {
+                  "type": "number",
+                  "value": 300
+                },
+                "metalness": {
+                  "type": "number",
+                  "value": 1
+                },
+                "roughness": {
+                  "type": "number",
+                  "value": 0.23
+                },
+                "color": {
+                  "type": "color",
+                  "value": {
+                    "red": 0.6705882352941176,
+                    "green": 0.47058823529411764,
+                    "blue": 0.26666666666666666,
+                    "alpha": 1
+                  }
+                },
+                "scaleX": {
+                  "type": "number",
+                  "value": 0.045
+                },
+                "scaleY": {
+                  "type": "number",
+                  "value": 0.165
+                },
+                "scaleZ": {
+                  "type": "number",
+                  "value": 0.032
+                },
+                "x": {
+                  "type": "number",
+                  "value": -0.8712215562071453
+                },
+                "y": {
+                  "type": "number",
+                  "value": -0.045
+                },
+                "z": {
+                  "type": "number",
+                  "value": 0.5030000000000001
+                }
+              }
+            },
+            {
+              "id": "Flute76",
+              "name": "Flute 76",
+              "shape": "roundedBox",
+              "values": {
+                "rotationY": {
+                  "type": "number",
+                  "value": 304
+                },
+                "metalness": {
+                  "type": "number",
+                  "value": 1
+                },
+                "roughness": {
+                  "type": "number",
+                  "value": 0.23
+                },
+                "color": {
+                  "type": "color",
+                  "value": {
+                    "red": 0.6705882352941176,
+                    "green": 0.47058823529411764,
+                    "blue": 0.26666666666666666,
+                    "alpha": 1
+                  }
+                },
+                "scaleX": {
+                  "type": "number",
+                  "value": 0.045
+                },
+                "scaleY": {
+                  "type": "number",
+                  "value": 0.165
+                },
+                "scaleZ": {
+                  "type": "number",
+                  "value": 0.032
+                },
+                "x": {
+                  "type": "number",
+                  "value": -0.8340117979903718
+                },
+                "y": {
+                  "type": "number",
+                  "value": -0.045
+                },
+                "z": {
+                  "type": "number",
+                  "value": 0.5625480608915715
+                }
+              }
+            },
+            {
+              "id": "Flute77",
+              "name": "Flute 77",
+              "shape": "roundedBox",
+              "values": {
+                "rotationY": {
+                  "type": "number",
+                  "value": 308
+                },
+                "metalness": {
+                  "type": "number",
+                  "value": 1
+                },
+                "roughness": {
+                  "type": "number",
+                  "value": 0.23
+                },
+                "color": {
+                  "type": "color",
+                  "value": {
+                    "red": 0.6705882352941176,
+                    "green": 0.47058823529411764,
+                    "blue": 0.26666666666666666,
+                    "alpha": 1
+                  }
+                },
+                "scaleX": {
+                  "type": "number",
+                  "value": 0.045
+                },
+                "scaleY": {
+                  "type": "number",
+                  "value": 0.165
+                },
+                "scaleZ": {
+                  "type": "number",
+                  "value": 0.032
+                },
+                "x": {
+                  "type": "number",
+                  "value": -0.7927388181283621
+                },
+                "y": {
+                  "type": "number",
+                  "value": -0.045
+                },
+                "z": {
+                  "type": "number",
+                  "value": 0.6193554441776125
+                }
+              }
+            },
+            {
+              "id": "Flute78",
+              "name": "Flute 78",
+              "shape": "roundedBox",
+              "values": {
+                "rotationY": {
+                  "type": "number",
+                  "value": 312
+                },
+                "metalness": {
+                  "type": "number",
+                  "value": 1
+                },
+                "roughness": {
+                  "type": "number",
+                  "value": 0.23
+                },
+                "color": {
+                  "type": "color",
+                  "value": {
+                    "red": 0.6705882352941176,
+                    "green": 0.47058823529411764,
+                    "blue": 0.26666666666666666,
+                    "alpha": 1
+                  }
+                },
+                "scaleX": {
+                  "type": "number",
+                  "value": 0.045
+                },
+                "scaleY": {
+                  "type": "number",
+                  "value": 0.165
+                },
+                "scaleZ": {
+                  "type": "number",
+                  "value": 0.032
+                },
+                "x": {
+                  "type": "number",
+                  "value": -0.747603694430259
+                },
+                "y": {
+                  "type": "number",
+                  "value": -0.045
+                },
+                "z": {
+                  "type": "number",
+                  "value": 0.6731453899970109
+                }
+              }
+            },
+            {
+              "id": "Flute79",
+              "name": "Flute 79",
+              "shape": "roundedBox",
+              "values": {
+                "rotationY": {
+                  "type": "number",
+                  "value": 316
+                },
+                "metalness": {
+                  "type": "number",
+                  "value": 1
+                },
+                "roughness": {
+                  "type": "number",
+                  "value": 0.23
+                },
+                "color": {
+                  "type": "color",
+                  "value": {
+                    "red": 0.6705882352941176,
+                    "green": 0.47058823529411764,
+                    "blue": 0.26666666666666666,
+                    "alpha": 1
+                  }
+                },
+                "scaleX": {
+                  "type": "number",
+                  "value": 0.045
+                },
+                "scaleY": {
+                  "type": "number",
+                  "value": 0.165
+                },
+                "scaleZ": {
+                  "type": "number",
+                  "value": 0.032
+                },
+                "x": {
+                  "type": "number",
+                  "value": -0.6988263206817515
+                },
+                "y": {
+                  "type": "number",
+                  "value": -0.045
+                },
+                "z": {
+                  "type": "number",
+                  "value": 0.7236558391406828
+                }
+              }
+            },
+            {
+              "id": "Flute80",
+              "name": "Flute 80",
+              "shape": "roundedBox",
+              "values": {
+                "rotationY": {
+                  "type": "number",
+                  "value": 320
+                },
+                "metalness": {
+                  "type": "number",
+                  "value": 1
+                },
+                "roughness": {
+                  "type": "number",
+                  "value": 0.23
+                },
+                "color": {
+                  "type": "color",
+                  "value": {
+                    "red": 0.6705882352941176,
+                    "green": 0.47058823529411764,
+                    "blue": 0.26666666666666666,
+                    "alpha": 1
+                  }
+                },
+                "scaleX": {
+                  "type": "number",
+                  "value": 0.045
+                },
+                "scaleY": {
+                  "type": "number",
+                  "value": 0.165
+                },
+                "scaleZ": {
+                  "type": "number",
+                  "value": 0.032
+                },
+                "x": {
+                  "type": "number",
+                  "value": -0.6466443353446588
+                },
+                "y": {
+                  "type": "number",
+                  "value": -0.045
+                },
+                "z": {
+                  "type": "number",
+                  "value": 0.7706407097776916
+                }
+              }
+            },
+            {
+              "id": "Flute81",
+              "name": "Flute 81",
+              "shape": "roundedBox",
+              "values": {
+                "rotationY": {
+                  "type": "number",
+                  "value": 324
+                },
+                "metalness": {
+                  "type": "number",
+                  "value": 1
+                },
+                "roughness": {
+                  "type": "number",
+                  "value": 0.23
+                },
+                "color": {
+                  "type": "color",
+                  "value": {
+                    "red": 0.6705882352941176,
+                    "green": 0.47058823529411764,
+                    "blue": 0.26666666666666666,
+                    "alpha": 1
+                  }
+                },
+                "scaleX": {
+                  "type": "number",
+                  "value": 0.045
+                },
+                "scaleY": {
+                  "type": "number",
+                  "value": 0.165
+                },
+                "scaleZ": {
+                  "type": "number",
+                  "value": 0.032
+                },
+                "x": {
+                  "type": "number",
+                  "value": -0.5913119638062282
+                },
+                "y": {
+                  "type": "number",
+                  "value": -0.045
+                },
+                "z": {
+                  "type": "number",
+                  "value": 0.813871096341197
+                }
+              }
+            },
+            {
+              "id": "Flute82",
+              "name": "Flute 82",
+              "shape": "roundedBox",
+              "values": {
+                "rotationY": {
+                  "type": "number",
+                  "value": 328
+                },
+                "metalness": {
+                  "type": "number",
+                  "value": 1
+                },
+                "roughness": {
+                  "type": "number",
+                  "value": 0.23
+                },
+                "color": {
+                  "type": "color",
+                  "value": {
+                    "red": 0.6705882352941176,
+                    "green": 0.47058823529411764,
+                    "blue": 0.26666666666666666,
+                    "alpha": 1
+                  }
+                },
+                "scaleX": {
+                  "type": "number",
+                  "value": 0.045
+                },
+                "scaleY": {
+                  "type": "number",
+                  "value": 0.165
+                },
+                "scaleZ": {
+                  "type": "number",
+                  "value": 0.032
+                },
+                "x": {
+                  "type": "number",
+                  "value": -0.5330987798186042
+                },
+                "y": {
+                  "type": "number",
+                  "value": -0.045
+                },
+                "z": {
+                  "type": "number",
+                  "value": 0.8531363847333644
+                }
+              }
+            },
+            {
+              "id": "Flute83",
+              "name": "Flute 83",
+              "shape": "roundedBox",
+              "values": {
+                "rotationY": {
+                  "type": "number",
+                  "value": 332
+                },
+                "metalness": {
+                  "type": "number",
+                  "value": 1
+                },
+                "roughness": {
+                  "type": "number",
+                  "value": 0.23
+                },
+                "color": {
+                  "type": "color",
+                  "value": {
+                    "red": 0.6705882352941176,
+                    "green": 0.47058823529411764,
+                    "blue": 0.26666666666666666,
+                    "alpha": 1
+                  }
+                },
+                "scaleX": {
+                  "type": "number",
+                  "value": 0.045
+                },
+                "scaleY": {
+                  "type": "number",
+                  "value": 0.165
+                },
+                "scaleZ": {
+                  "type": "number",
+                  "value": 0.032
+                },
+                "x": {
+                  "type": "number",
+                  "value": -0.47228839216260615
+                },
+                "y": {
+                  "type": "number",
+                  "value": -0.045
+                },
+                "z": {
+                  "type": "number",
+                  "value": 0.8882452784160806
+                }
+              }
+            },
+            {
+              "id": "Flute84",
+              "name": "Flute 84",
+              "shape": "roundedBox",
+              "values": {
+                "rotationY": {
+                  "type": "number",
+                  "value": 336
+                },
+                "metalness": {
+                  "type": "number",
+                  "value": 1
+                },
+                "roughness": {
+                  "type": "number",
+                  "value": 0.23
+                },
+                "color": {
+                  "type": "color",
+                  "value": {
+                    "red": 0.6705882352941176,
+                    "green": 0.47058823529411764,
+                    "blue": 0.26666666666666666,
+                    "alpha": 1
+                  }
+                },
+                "scaleX": {
+                  "type": "number",
+                  "value": 0.045
+                },
+                "scaleY": {
+                  "type": "number",
+                  "value": 0.165
+                },
+                "scaleZ": {
+                  "type": "number",
+                  "value": 0.032
+                },
+                "x": {
+                  "type": "number",
+                  "value": -0.40917706293425493
+                },
+                "y": {
+                  "type": "number",
+                  "value": -0.045
+                },
+                "z": {
+                  "type": "number",
+                  "value": 0.9190267303884565
+                }
+              }
+            },
+            {
+              "id": "Flute85",
+              "name": "Flute 85",
+              "shape": "roundedBox",
+              "values": {
+                "rotationY": {
+                  "type": "number",
+                  "value": 340
+                },
+                "metalness": {
+                  "type": "number",
+                  "value": 1
+                },
+                "roughness": {
+                  "type": "number",
+                  "value": 0.23
+                },
+                "color": {
+                  "type": "color",
+                  "value": {
+                    "red": 0.6705882352941176,
+                    "green": 0.47058823529411764,
+                    "blue": 0.26666666666666666,
+                    "alpha": 1
+                  }
+                },
+                "scaleX": {
+                  "type": "number",
+                  "value": 0.045
+                },
+                "scaleY": {
+                  "type": "number",
+                  "value": 0.165
+                },
+                "scaleZ": {
+                  "type": "number",
+                  "value": 0.032
+                },
+                "x": {
+                  "type": "number",
+                  "value": -0.3440722641856226
+                },
+                "y": {
+                  "type": "number",
+                  "value": -0.045
+                },
+                "z": {
+                  "type": "number",
+                  "value": 0.9453307765106239
+                }
+              }
+            },
+            {
+              "id": "Flute86",
+              "name": "Flute 86",
+              "shape": "roundedBox",
+              "values": {
+                "rotationY": {
+                  "type": "number",
+                  "value": 344
+                },
+                "metalness": {
+                  "type": "number",
+                  "value": 1
+                },
+                "roughness": {
+                  "type": "number",
+                  "value": 0.23
+                },
+                "color": {
+                  "type": "color",
+                  "value": {
+                    "red": 0.6705882352941176,
+                    "green": 0.47058823529411764,
+                    "blue": 0.26666666666666666,
+                    "alpha": 1
+                  }
+                },
+                "scaleX": {
+                  "type": "number",
+                  "value": 0.045
+                },
+                "scaleY": {
+                  "type": "number",
+                  "value": 0.165
+                },
+                "scaleZ": {
+                  "type": "number",
+                  "value": 0.032
+                },
+                "x": {
+                  "type": "number",
+                  "value": -0.27729117995190095
+                },
+                "y": {
+                  "type": "number",
+                  "value": -0.045
+                },
+                "z": {
+                  "type": "number",
+                  "value": 0.9670292661139488
+                }
+              }
+            },
+            {
+              "id": "Flute87",
+              "name": "Flute 87",
+              "shape": "roundedBox",
+              "values": {
+                "rotationY": {
+                  "type": "number",
+                  "value": 348
+                },
+                "metalness": {
+                  "type": "number",
+                  "value": 1
+                },
+                "roughness": {
+                  "type": "number",
+                  "value": 0.23
+                },
+                "color": {
+                  "type": "color",
+                  "value": {
+                    "red": 0.6705882352941176,
+                    "green": 0.47058823529411764,
+                    "blue": 0.26666666666666666,
+                    "alpha": 1
+                  }
+                },
+                "scaleX": {
+                  "type": "number",
+                  "value": 0.045
+                },
+                "scaleY": {
+                  "type": "number",
+                  "value": 0.165
+                },
+                "scaleZ": {
+                  "type": "number",
+                  "value": 0.032
+                },
+                "x": {
+                  "type": "number",
+                  "value": -0.20915916096266643
+                },
+                "y": {
+                  "type": "number",
+                  "value": -0.045
+                },
+                "z": {
+                  "type": "number",
+                  "value": 0.9840164863382084
+                }
+              }
+            },
+            {
+              "id": "Flute88",
+              "name": "Flute 88",
+              "shape": "roundedBox",
+              "values": {
+                "rotationY": {
+                  "type": "number",
+                  "value": 352
+                },
+                "metalness": {
+                  "type": "number",
+                  "value": 1
+                },
+                "roughness": {
+                  "type": "number",
+                  "value": 0.23
+                },
+                "color": {
+                  "type": "color",
+                  "value": {
+                    "red": 0.6705882352941176,
+                    "green": 0.47058823529411764,
+                    "blue": 0.26666666666666666,
+                    "alpha": 1
+                  }
+                },
+                "scaleX": {
+                  "type": "number",
+                  "value": 0.045
+                },
+                "scaleY": {
+                  "type": "number",
+                  "value": 0.165
+                },
+                "scaleZ": {
+                  "type": "number",
+                  "value": 0.032
+                },
+                "x": {
+                  "type": "number",
+                  "value": -0.14000813956582628
+                },
+                "y": {
+                  "type": "number",
+                  "value": -0.045
+                },
+                "z": {
+                  "type": "number",
+                  "value": 0.9962096771540196
+                }
+              }
+            },
+            {
+              "id": "Flute89",
+              "name": "Flute 89",
+              "shape": "roundedBox",
+              "values": {
+                "rotationY": {
+                  "type": "number",
+                  "value": 356
+                },
+                "metalness": {
+                  "type": "number",
+                  "value": 1
+                },
+                "roughness": {
+                  "type": "number",
+                  "value": 0.23
+                },
+                "color": {
+                  "type": "color",
+                  "value": {
+                    "red": 0.6705882352941176,
+                    "green": 0.47058823529411764,
+                    "blue": 0.26666666666666666,
+                    "alpha": 1
+                  }
+                },
+                "scaleX": {
+                  "type": "number",
+                  "value": 0.045
+                },
+                "scaleY": {
+                  "type": "number",
+                  "value": 0.165
+                },
+                "scaleZ": {
+                  "type": "number",
+                  "value": 0.032
+                },
+                "x": {
+                  "type": "number",
+                  "value": -0.0701750125865904
+                },
+                "y": {
+                  "type": "number",
+                  "value": -0.045
+                },
+                "z": {
+                  "type": "number",
+                  "value": 1.0035494345613831
+                }
+              }
+            },
+            {
+              "id": "Lip",
+              "name": "Lip",
+              "shape": "cylinder",
+              "values": {
+                "metalness": {
+                  "type": "number",
+                  "value": 1
+                },
+                "roughness": {
+                  "type": "number",
+                  "value": 0.23
+                },
+                "color": {
+                  "type": "color",
+                  "value": {
+                    "red": 0.9450980392156862,
+                    "green": 0.7490196078431373,
+                    "blue": 0.45098039215686275,
+                    "alpha": 1
+                  }
+                },
+                "scaleX": {
+                  "type": "number",
+                  "value": 2.05
+                },
+                "scaleY": {
+                  "type": "number",
+                  "value": 0.052
+                },
+                "scaleZ": {
+                  "type": "number",
+                  "value": 2.05
+                },
+                "y": {
+                  "type": "number",
+                  "value": 0.13
+                }
+              }
+            },
+            {
+              "id": "Recess",
+              "name": "Recess",
+              "shape": "cylinder",
+              "values": {
+                "metalness": {
+                  "type": "number",
+                  "value": 1
+                },
+                "roughness": {
+                  "type": "number",
+                  "value": 0.23
+                },
+                "color": {
+                  "type": "color",
+                  "value": {
+                    "red": 0.09411764705882353,
+                    "green": 0.08627450980392157,
+                    "blue": 0.09803921568627451,
+                    "alpha": 1
+                  }
+                },
+                "scaleX": {
+                  "type": "number",
+                  "value": 1.99
+                },
+                "scaleY": {
+                  "type": "number",
+                  "value": 0.024
+                },
+                "scaleZ": {
+                  "type": "number",
+                  "value": 1.99
+                },
+                "y": {
+                  "type": "number",
+                  "value": 0.16
+                }
+              }
+            },
+            {
+              "id": "Bezel",
+              "name": "Bezel",
+              "shape": "cylinder",
+              "values": {
+                "normalMap": {
+                  "type": "text",
+                  "value": "Brush.jpg"
+                },
+                "armMap": {
+                  "type": "text",
+                  "value": "Grain.jpg"
+                },
+                "color": {
+                  "type": "color",
+                  "value": {
+                    "red": 0.8588235294117647,
+                    "green": 0.6235294117647059,
+                    "blue": 0.30980392156862746,
+                    "alpha": 1
+                  }
+                },
+                "scaleX": {
+                  "type": "number",
+                  "value": 1.93
+                },
+                "scaleY": {
+                  "type": "number",
+                  "value": 0.046
+                },
+                "scaleZ": {
+                  "type": "number",
+                  "value": 1.93
+                },
+                "y": {
+                  "type": "number",
+                  "value": 0.177
+                }
+              }
+            },
+            {
+              "id": "Trim",
+              "name": "Trim",
+              "shape": "cylinder",
+              "values": {
+                "metalness": {
+                  "type": "number",
+                  "value": 1
+                },
+                "roughness": {
+                  "type": "number",
+                  "value": 0.23
+                },
+                "color": {
+                  "type": "color",
+                  "value": {
+                    "red": 1.0,
+                    "green": 0.8784313725490196,
+                    "blue": 0.6313725490196078,
+                    "alpha": 1
+                  }
+                },
+                "scaleX": {
+                  "type": "number",
+                  "value": 1.84
+                },
+                "scaleY": {
+                  "type": "number",
+                  "value": 0.028
+                },
+                "scaleZ": {
+                  "type": "number",
+                  "value": 1.84
+                },
+                "y": {
+                  "type": "number",
+                  "value": 0.193
+                }
+              }
+            },
+            {
+              "id": "Face",
+              "name": "Face",
+              "shape": "cylinder",
+              "values": {
+                "texture": {
+                  "type": "text",
+                  "value": "Enamel.png"
+                },
+                "emissionMap": {
+                  "type": "text",
+                  "value": "Lume.png"
+                },
+                "emissionColor": {
+                  "type": "color",
+                  "value": {
+                    "red": 0.6078431372549019,
+                    "green": 1.0,
+                    "blue": 0.8705882352941177,
+                    "alpha": 1
+                  }
+                },
+                "emission": {
+                  "type": "number",
+                  "value": 1.45
+                },
+                "lightSpill": {
+                  "type": "number",
+                  "value": 0
+                },
+                "roughness": {
+                  "type": "number",
+                  "value": 0.42
+                },
+                "rotationX": {
+                  "type": "number",
+                  "value": 180
+                },
+                "color": {
+                  "type": "color",
+                  "value": {
+                    "red": 1.0,
+                    "green": 1.0,
+                    "blue": 1.0,
+                    "alpha": 1
+                  }
+                },
+                "scaleX": {
+                  "type": "number",
+                  "value": 1.79
+                },
+                "scaleY": {
+                  "type": "number",
+                  "value": 0.04
+                },
+                "scaleZ": {
+                  "type": "number",
+                  "value": 1.79
+                },
+                "y": {
+                  "type": "number",
+                  "value": 0.191
+                }
+              }
+            },
+            {
+              "id": "Needle",
+              "name": "Needle",
+              "shape": "model",
+              "values": {
+                "model": {
+                  "type": "text",
+                  "value": "Pointer.obj"
+                },
+                "texture": {
+                  "type": "text",
+                  "value": "Stripe.png"
+                },
+                "rotationY": {
+                  "type": "number",
+                  "value": 38
+                },
+                "metalness": {
+                  "type": "number",
+                  "value": 0.43
+                },
+                "roughness": {
+                  "type": "number",
+                  "value": 0.25
+                },
+                "scale": {
+                  "type": "number",
+                  "value": 1.51
+                },
+                "y": {
+                  "type": "number",
+                  "value": 0.254
+                }
+              }
+            },
+            {
+              "id": "Pivot",
+              "name": "Pivot",
+              "shape": "cylinder",
+              "values": {
+                "metalness": {
+                  "type": "number",
+                  "value": 1
+                },
+                "roughness": {
+                  "type": "number",
+                  "value": 0.23
+                },
+                "color": {
+                  "type": "color",
+                  "value": {
+                    "red": 0.9568627450980393,
+                    "green": 0.7450980392156863,
+                    "blue": 0.4627450980392157,
+                    "alpha": 1
+                  }
+                },
+                "scaleX": {
+                  "type": "number",
+                  "value": 0.215
+                },
+                "scaleY": {
+                  "type": "number",
+                  "value": 0.066
+                },
+                "scaleZ": {
+                  "type": "number",
+                  "value": 0.215
+                },
+                "y": {
+                  "type": "number",
+                  "value": 0.253
+                }
+              }
+            },
+            {
+              "id": "Pin",
+              "name": "Pin",
+              "shape": "cylinder",
+              "values": {
+                "metalness": {
+                  "type": "number",
+                  "value": 1
+                },
+                "roughness": {
+                  "type": "number",
+                  "value": 0.23
+                },
+                "color": {
+                  "type": "color",
+                  "value": {
+                    "red": 0.09019607843137255,
+                    "green": 0.1450980392156863,
+                    "blue": 0.16470588235294117,
+                    "alpha": 1
+                  }
+                },
+                "scaleX": {
+                  "type": "number",
+                  "value": 0.134
+                },
+                "scaleY": {
+                  "type": "number",
+                  "value": 0.041
+                },
+                "scaleZ": {
+                  "type": "number",
+                  "value": 0.134
+                },
+                "y": {
+                  "type": "number",
+                  "value": 0.283
+                }
+              }
+            },
+            {
+              "id": "Jewel",
+              "name": "Jewel",
+              "shape": "cylinder",
+              "values": {
+                "metalness": {
+                  "type": "number",
+                  "value": 1
+                },
+                "roughness": {
+                  "type": "number",
+                  "value": 0.23
+                },
+                "color": {
+                  "type": "color",
+                  "value": {
+                    "red": 0.9215686274509803,
+                    "green": 0.6784313725490196,
+                    "blue": 0.43137254901960786,
+                    "alpha": 1
+                  }
+                },
+                "scaleX": {
+                  "type": "number",
+                  "value": 0.062
+                },
+                "scaleY": {
+                  "type": "number",
+                  "value": 0.018
+                },
+                "scaleZ": {
+                  "type": "number",
+                  "value": 0.062
+                },
+                "y": {
+                  "type": "number",
+                  "value": 0.307
+                }
+              }
+            },
+            {
+              "id": "Crown",
+              "name": "Crown",
+              "shape": "cylinder",
+              "values": {
+                "rotationX": {
+                  "type": "number",
+                  "value": 90
+                },
+                "normalMap": {
+                  "type": "text",
+                  "value": "Brush.jpg"
+                },
+                "armMap": {
+                  "type": "text",
+                  "value": "Grain.jpg"
+                },
+                "color": {
+                  "type": "color",
+                  "value": {
+                    "red": 0.8470588235294118,
+                    "green": 0.6274509803921569,
+                    "blue": 0.3333333333333333,
+                    "alpha": 1
+                  }
+                },
+                "scaleX": {
+                  "type": "number",
+                  "value": 0.27
+                },
+                "scaleY": {
+                  "type": "number",
+                  "value": 0.246
+                },
+                "scaleZ": {
+                  "type": "number",
+                  "value": 0.27
+                },
+                "y": {
+                  "type": "number",
+                  "value": -0.025
+                },
+                "z": {
+                  "type": "number",
+                  "value": -1.105
+                }
+              }
+            },
+            {
+              "id": "Loop",
+              "name": "Loop",
+              "shape": "torus",
+              "values": {
+                "metalness": {
+                  "type": "number",
+                  "value": 1
+                },
+                "roughness": {
+                  "type": "number",
+                  "value": 0.23
+                },
+                "color": {
+                  "type": "color",
+                  "value": {
+                    "red": 0.8470588235294118,
+                    "green": 0.6666666666666666,
+                    "blue": 0.39215686274509803,
+                    "alpha": 1
+                  }
+                },
+                "scaleX": {
+                  "type": "number",
+                  "value": 0.56
+                },
+                "scaleY": {
+                  "type": "number",
+                  "value": 0.23
+                },
+                "scaleZ": {
+                  "type": "number",
+                  "value": 0.56
+                },
+                "y": {
+                  "type": "number",
+                  "value": -0.025
+                },
+                "z": {
+                  "type": "number",
+                  "value": -1.42
+                }
+              }
+            }
+          ],
+          "values": {
+            "cameraDistance": {
+              "type": "number",
+              "value": 3.92
+            },
+            "cameraPitch": {
+              "type": "number",
+              "value": 50
+            },
+            "cameraYaw": {
+              "type": "number",
+              "value": -18
+            },
+            "fieldOfView": {
+              "type": "number",
+              "value": 32
+            },
+            "cameraTargetX": {
+              "type": "number",
+              "value": 0
+            },
+            "cameraTargetY": {
+              "type": "number",
+              "value": 0.06
+            },
+            "aperture": {
+              "type": "number",
+              "value": 0.098
+            },
+            "focusDistance": {
+              "type": "number",
+              "value": 3.76
+            },
+            "lightYaw": {
+              "type": "number",
+              "value": -64
+            },
+            "lightPitch": {
+              "type": "number",
+              "value": 30
+            },
+            "lightColor": {
+              "type": "color",
+              "value": {
+                "red": 1.0,
+                "green": 0.8745098039215686,
+                "blue": 0.6509803921568628,
+                "alpha": 1
+              }
+            },
+            "lightSoftness": {
+              "type": "number",
+              "value": 0.12
+            },
+            "lightIntensity": {
+              "type": "number",
+              "value": 4.2
+            },
+            "environment": {
+              "type": "text",
+              "value": "Studio"
+            },
+            "environmentIntensity": {
+              "type": "number",
+              "value": 0.53
+            },
+            "bloom": {
+              "type": "number",
+              "value": 0.21
+            },
+            "rayQuality": {
+              "type": "text",
+              "value": "Interactive"
+            }
+          }
+        }
+      }
+    ]
+  },
+  "graph": {
+    "nodes": [
+      {
+        "kind": "interaction",
+        "id": "5E11C70C-C5B8-51EF-A6F9-2CC44BDBC979",
+        "position": {
+          "x": 24,
+          "y": 96
+        },
+        "inputs": {},
+        "layerID": "07FA352C-0E2E-5046-ABE5-7D8EBBD7F8F2"
+      },
+      {
+        "kind": "switch",
+        "id": "8932CB65-144F-557F-BD31-F1FD1A62431E",
+        "position": {
+          "x": 312,
+          "y": 96
+        },
+        "inputs": {},
+        "name": "Second shot"
+      },
+      {
+        "kind": "easing",
+        "id": "B5BEAEFD-E1F3-55C8-B098-F249ADD4E3BB",
+        "position": {
+          "x": 600,
+          "y": 96
+        },
+        "inputs": {
+          "duration": {
+            "type": "number",
+            "value": 2.6
+          }
+        },
+        "name": "Camera move"
+      },
+      {
+        "kind": "transition",
+        "id": "7F488EC6-92D4-5903-9FE6-5F1EB4AA183E",
+        "position": {
+          "x": 888,
+          "y": 24
+        },
+        "inputs": {
+          "start": {
+            "type": "number",
+            "value": 3.92
+          },
+          "end": {
+            "type": "number",
+            "value": 2.05
+          }
+        },
+        "name": "Macro",
+        "valueType": "number"
+      },
+      {
+        "kind": "transition",
+        "id": "CB104304-BC58-5C66-A648-113B70A06316",
+        "position": {
+          "x": 888,
+          "y": 204
+        },
+        "inputs": {
+          "start": {
+            "type": "number",
+            "value": -18
+          },
+          "end": {
+            "type": "number",
+            "value": 18
+          }
+        },
+        "name": "Roll past north",
+        "valueType": "number"
+      },
+      {
+        "kind": "transition",
+        "id": "45DECACE-2205-58B2-A2E6-27FF0F0D93B9",
+        "position": {
+          "x": 888,
+          "y": 384
+        },
+        "inputs": {
+          "start": {
+            "type": "number",
+            "value": 50
+          },
+          "end": {
+            "type": "number",
+            "value": 31
+          }
+        },
+        "name": "Low angle",
+        "valueType": "number"
+      },
+      {
+        "kind": "transition",
+        "id": "AE76354F-0C02-5DF9-8928-63EBEDCAD306",
+        "position": {
+          "x": 888,
+          "y": 564
+        },
+        "inputs": {
+          "start": {
+            "type": "number",
+            "value": 3.76
+          },
+          "end": {
+            "type": "number",
+            "value": 1.93
+          }
+        },
+        "name": "Pull focus",
+        "valueType": "number"
+      },
+      {
+        "kind": "transition",
+        "id": "369E5718-1CE1-560B-A0AC-B8871B60C717",
+        "position": {
+          "x": 888,
+          "y": 744
+        },
+        "inputs": {
+          "start": {
+            "type": "number",
+            "value": 38
+          },
+          "end": {
+            "type": "number",
+            "value": -16
+          }
+        },
+        "name": "Find north",
+        "valueType": "number"
+      },
+      {
+        "kind": "view",
+        "id": "D3175E6D-CF25-5563-ACA6-56904FA3950C",
+        "position": {
+          "x": 1200,
+          "y": 96
+        },
+        "inputs": {},
+        "layerID": "07FA352C-0E2E-5046-ABE5-7D8EBBD7F8F2"
+      }
+    ],
+    "connections": [
+      {
+        "from": {
+          "node": "5E11C70C-C5B8-51EF-A6F9-2CC44BDBC979",
+          "port": "tap"
+        },
+        "to": {
+          "node": "8932CB65-144F-557F-BD31-F1FD1A62431E",
+          "port": "flip"
+        }
+      },
+      {
+        "from": {
+          "node": "8932CB65-144F-557F-BD31-F1FD1A62431E",
+          "port": "on"
+        },
+        "to": {
+          "node": "B5BEAEFD-E1F3-55C8-B098-F249ADD4E3BB",
+          "port": "target"
+        }
+      },
+      {
+        "from": {
+          "node": "B5BEAEFD-E1F3-55C8-B098-F249ADD4E3BB",
+          "port": "value"
+        },
+        "to": {
+          "node": "7F488EC6-92D4-5903-9FE6-5F1EB4AA183E",
+          "port": "progress"
+        }
+      },
+      {
+        "from": {
+          "node": "7F488EC6-92D4-5903-9FE6-5F1EB4AA183E",
+          "port": "value"
+        },
+        "to": {
+          "node": "D3175E6D-CF25-5563-ACA6-56904FA3950C",
+          "port": "scene.cameraDistance"
+        }
+      },
+      {
+        "from": {
+          "node": "B5BEAEFD-E1F3-55C8-B098-F249ADD4E3BB",
+          "port": "value"
+        },
+        "to": {
+          "node": "CB104304-BC58-5C66-A648-113B70A06316",
+          "port": "progress"
+        }
+      },
+      {
+        "from": {
+          "node": "CB104304-BC58-5C66-A648-113B70A06316",
+          "port": "value"
+        },
+        "to": {
+          "node": "D3175E6D-CF25-5563-ACA6-56904FA3950C",
+          "port": "scene.cameraYaw"
+        }
+      },
+      {
+        "from": {
+          "node": "B5BEAEFD-E1F3-55C8-B098-F249ADD4E3BB",
+          "port": "value"
+        },
+        "to": {
+          "node": "45DECACE-2205-58B2-A2E6-27FF0F0D93B9",
+          "port": "progress"
+        }
+      },
+      {
+        "from": {
+          "node": "45DECACE-2205-58B2-A2E6-27FF0F0D93B9",
+          "port": "value"
+        },
+        "to": {
+          "node": "D3175E6D-CF25-5563-ACA6-56904FA3950C",
+          "port": "scene.cameraPitch"
+        }
+      },
+      {
+        "from": {
+          "node": "B5BEAEFD-E1F3-55C8-B098-F249ADD4E3BB",
+          "port": "value"
+        },
+        "to": {
+          "node": "AE76354F-0C02-5DF9-8928-63EBEDCAD306",
+          "port": "progress"
+        }
+      },
+      {
+        "from": {
+          "node": "AE76354F-0C02-5DF9-8928-63EBEDCAD306",
+          "port": "value"
+        },
+        "to": {
+          "node": "D3175E6D-CF25-5563-ACA6-56904FA3950C",
+          "port": "scene.focusDistance"
+        }
+      },
+      {
+        "from": {
+          "node": "B5BEAEFD-E1F3-55C8-B098-F249ADD4E3BB",
+          "port": "value"
+        },
+        "to": {
+          "node": "369E5718-1CE1-560B-A0AC-B8871B60C717",
+          "port": "progress"
+        }
+      },
+      {
+        "from": {
+          "node": "369E5718-1CE1-560B-A0AC-B8871B60C717",
+          "port": "value"
+        },
+        "to": {
+          "node": "D3175E6D-CF25-5563-ACA6-56904FA3950C",
+          "port": "scene.Needle.rotationY"
+        }
+      }
+    ],
+    "comments": []
+  }
+}

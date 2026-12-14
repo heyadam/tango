@@ -430,6 +430,27 @@ import Testing
         #expect((line.reply(to: 1)?["result"] as? [String: Any])?["success"] as? Bool == false)
     }
 
+    @Test func codexCanInspectFramesFromTheActualPrototypeRecorder() async throws {
+        let setup = Setup()
+        let session = AssistantSession(store: DocumentStore()) { setup.transport }
+        defer { session.close() }
+        await session.send("Watch the transition")
+        let line = setup.line
+        await eventually { !line.requests("turn/start").isEmpty }
+        let tools = try #require(line.params("thread/start")["dynamicTools"] as? [[String: Any]])
+        #expect(tools.contains { $0["name"] as? String == "record_prototype" })
+        line.ask(7, "item/tool/call", [
+            "threadId": "t1", "turnId": "u1", "callId": "capture", "tool": "record_prototype",
+            "arguments": ["seconds": 0.4, "samples": 3],
+        ])
+        await eventually { line.reply(to: 7) != nil }
+        let result = try #require(line.reply(to: 7)?["result"] as? [String: Any])
+        let items = try #require(result["contentItems"] as? [[String: Any]])
+        #expect(items.map { $0["type"] as? String } == ["inputText", "inputImage", "inputImage", "inputImage"])
+        #expect((items.first?["text"] as? String)?.contains("0.000s, 0.200s, 0.400s") == true)
+        #expect(items.dropFirst().allSatisfy { ($0["imageUrl"] as? String)?.hasPrefix("data:image/jpeg;base64,") == true })
+    }
+
     @Test func everyApprovalIsDeclinedAndUnknownRequestsRefused() async throws {
         let setup = Setup()
         try await setup.opened()

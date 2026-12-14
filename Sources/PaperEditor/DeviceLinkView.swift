@@ -70,9 +70,15 @@ struct DeviceLinkBridge: View {
             }
             .onChange(of: prototype, initial: true) { old, new in
                 if old != new {
+                    link.playPhotoSheet(for: old, with: nil)
                     link.releaseInput(for: old)
                     link.playInput(for: old, with: nil)
                 }
+                store.sendPhotoSheet = { [weak link] event in link?.mirrorPhotoSheet(event, prototype: new) }
+                store.sendPhotoSelection = { [weak link] request, names, host in
+                    link?.sendPhotoSelection(request, names: names, prototype: new, host: host)
+                }
+                link.playPhotoSheet(for: new, host: { [weak session] in session?.controller?.photoSelectionHost }) { [weak session] event in session?.controller?.receivePhotoSheet(event) }
                 link.playInput(for: new) { [weak session] event, screen in
                     session?.controller?.playPhoneInput(event, onScreenOf: screen)
                 }
@@ -82,6 +88,9 @@ struct DeviceLinkBridge: View {
                 link.releaseInput(for: prototype)
                 link.playInput(for: prototype, with: nil)
                 link.withdraw(prototype: prototype)
+                link.playPhotoSheet(for: prototype, with: nil)
+                store.sendPhotoSelection = nil
+                store.sendPhotoSheet = nil
             }
     }
 }
