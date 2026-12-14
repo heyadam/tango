@@ -40,6 +40,8 @@ import Testing
         #expect(expected.value("rayTracing") == .bool(true))
         #expect(expected.value("rayQuality") == .text("Full"))
         #expect(expected.number("shadowSpan") == 0)
+        #expect(expected.value("backdrop") == .bool(true))
+        #expect(expected.value("temporal") == .text("MetalFX Performance"))
         for (x, quality) in [(657.0, "Reflections"), (767.0, "Interactive"), (878.0, "Full")] {
             tap(x)
             expected.values["rayQuality"] = .text(quality)
@@ -178,6 +180,63 @@ import Testing
             try capture("RayRoom-\(mode)-still")
             samples.sort()
             print(String(format: "ROOM %@ p50 %.2f ms p95 %.2f ms still %.2f ms", mode, samples[15], samples[28], still))
+        }
+    }
+
+    /// Measure moving frames separately from the full-resolution snapshot benchmark.
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["SCENE_PERF_MOTION"] != nil))
+    func rayRoomMotionCost() async throws {
+        guard LayerRenderer.tracesRays else { return }
+        let runtime = Runtime(document: try load("RayRoom").document)
+        runtime.tick(dt: 0)
+        let size = CGSize(width: 960, height: 716)
+        let folder = ProcessInfo.processInfo.environment["SCENE_TEST_PICTURES"]
+        for quality in ["Reflections", "Interactive"] {
+            let button = Point2(x: quality == "Reflections" ? 657 : 767, y: 38)
+            runtime.send(.touchDown(button))
+            runtime.tick(dt: 1 / 60)
+            runtime.send(.touchUp(button))
+            runtime.tick(dt: 1 / 60)
+            try #require(runtime.settle(within: 0.25))
+            for mode in ["Off", "MetalFX Upscale", "MetalFX Performance"] {
+                let renderer = LayerRenderer()
+                renderer.rootLayer.bounds = CGRect(origin: .zero, size: size)
+                renderer.contentsScale = 2
+                renderer.waitsForGPU = false
+                renderer.movingPreview = true
+                var tree = runtime.resolved
+                var scene = try #require(tree.children.first?.scene)
+                try #require(scene.value("rayQuality") == .text(quality))
+                scene.values["temporal"] = .text(mode)
+                try #require(scene.value("backdrop") == .bool(true))
+                var times: [Double] = []
+                for i in -6..<32 {
+                    // Pan past the probes, reverse, then cut to the opposite side.
+                    let yaw = i < 24 ? Double(12 - abs(i - 12)) * 0.5 : -10 + Double(i - 24) * 0.5
+                    scene.values["cameraYaw"] = .number(yaw)
+                    tree.children[0].scene = scene
+                    let start = CACurrentMediaTime()
+                    var timing: GPUTiming?
+                    renderer.onGPUTiming = { timing = $0 }
+                    autoreleasepool {
+                        renderer.render(tree)
+                        renderer.finishGPUWork()
+                    }
+                    if i >= 0 { times.append((CACurrentMediaTime() - start) * 1000) }
+                    await eventually(within: 2) { timing != nil }
+                    try #require(timing?.total != nil, "GPU failed at \(quality) \(mode) \(i)")
+                    renderer.onGPUTiming = nil
+                    let width = try #require(timing?.scenes.first?.width)
+                    let expected = mode == "Off" ? 1920 : mode == "MetalFX Upscale" ? 1280 : 960
+                    try #require(width == expected, "Expected the selected temporal mode to run")
+                    if let folder, [0, 11, 12, 13, 23, 24, 25, 31].contains(i) {
+                        let data = try #require(GPUFrameTests.picture(renderer, size: size, scale: 2))
+                        try data.write(to: URL(filePath: folder).appending(path: "\(quality)-\(mode)-\(i).png"))
+                    }
+                }
+                times.sort()
+                print(String(format: "MOTION %@ %@ p50 %.2f ms p95 %.2f ms", quality, mode, times[16], times[30]))
+            }
         }
     }
 
@@ -583,6 +642,60 @@ extension SceneVignetteTests {
         if let folder = ProcessInfo.processInfo.environment["SCENE_TEST_PICTURES"] {
             let data = try #require(GPUFrameTests.picture(host.renderer, size: size, scale: 2))
             try data.write(to: URL(filePath: folder).appending(path: name + "-refined.png"))
+        }
+    }
+
+    /// Replay the same moving camera with one feature disabled at a time.
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["SCENE_PERF_PARTS"] != nil))
+    func midnightCost() throws {
+        guard LayerRenderer.tracesRays else { return }
+        let folder = ProcessInfo.processInfo.environment["SCENE_TEST_PICTURES"]
+        let reference = ProcessInfo.processInfo.environment["SCENE_REFERENCE_PICTURES"]
+        let package = try load("Midnight")
+        let size = CGSize(width: 900, height: 600)
+        for omit in ["none", "rays", "lights", "haze", "wetness", "rain", "post", "repeat"] {
+            let host = PrototypeHost(package: package, sendsRequests: false)
+            host.layout(in: CGRect(origin: .zero, size: size), fills: false, backingScale: 2)
+            host.renderer.movingPreview = true
+            host.renderer.waitsForGPU = false
+            host.send(.touchDown(.init(x: 450, y: 300)))
+            host.tick(of: 1 / 60)
+            host.send(.touchUp(.init(x: 450, y: 300)))
+            var times: [Double] = []
+            for i in 0..<60 {
+                host.tick(of: 1 / 60)
+                var tree = host.runtime.resolved
+                var scene = try #require(tree.children.first?.scene)
+                switch omit {
+                case "rays": scene.values["rayTracing"] = .bool(false)
+                case "lights": scene.objects.removeAll { $0.shape == .light }
+                case "haze":
+                    for index in scene.objects.indices where scene.objects[index].shape == .light {
+                        scene.objects[index].values["haze"] = .number(0)
+                    }
+                case "rain", "wetness": scene.values[omit] = .number(0)
+                case "post":
+                    scene.values["bloom"] = .number(0)
+                    scene.values["contactShade"] = .number(0)
+                default: break
+                }
+                tree.children[0].scene = scene
+                let start = CACurrentMediaTime()
+                host.renderer.render(tree)
+                host.renderer.finishGPUWork()
+                if i >= 10 { times.append((CACurrentMediaTime() - start) * 1000) }
+                if omit == "none", [10, 30, 59].contains(i), folder != nil || reference != nil {
+                    let image = try #require(GPUFrameTests.picture(host.renderer, size: size, scale: 2))
+                    let file = "Midnight-\(i).png"
+                    if let reference {
+                        let baseline = try Data(contentsOf: URL(filePath: reference).appending(path: file))
+                        #expect(image == baseline, "Midnight capture changed: \(file)")
+                    }
+                    if let folder { try image.write(to: URL(filePath: folder).appending(path: file)) }
+                }
+            }
+            times.sort()
+            print(String(format: "Midnight omit %@ p50 %.2f ms p95 %.2f ms", omit, times[25], times[47]))
         }
     }
 

@@ -37,6 +37,8 @@ final class SceneRendering {
     let blended: MTLRenderPipelineState
     let tracedBlended: MTLRenderPipelineState?
     let reflections: MTLRenderPipelineState?
+    /// Interactive with temporal sampling of local area shadows.
+    let interactive, interactiveBlended: MTLRenderPipelineState?
     let finishTraced, finishBlended: MTLRenderPipelineState?
     /// Depth is tested but not written for what is drawn over what is behind it.
     let depthKept: MTLDepthStencilState
@@ -108,7 +110,7 @@ final class SceneRendering {
             assertionFailure("The scene shaders are not in PaperRender's bundle: \(error)")
             return nil
         }
-        func make(traced: Bool, blending: Bool = false, vertex: String = "scene_vertex", fragment: String? = "scene_fragment", depthOnly: Bool = false, detail: Bool = false) throws -> MTLRenderPipelineState {
+        func make(traced: Bool, blending: Bool = false, vertex: String = "scene_vertex", fragment: String? = "scene_fragment", depthOnly: Bool = false, detail: Bool = false, interactive: Bool = false) throws -> MTLRenderPipelineState {
             let descriptor = MTLRenderPipelineDescriptor()
             descriptor.vertexFunction = try SceneRendering.function(vertex, in: library)
             // With rays only the fragment shader differs (Shaders/SceneTraced.metal).
@@ -119,6 +121,10 @@ final class SceneRendering {
                     let constants = MTLFunctionConstantValues()
                     var enabled = detail || blending || vertex == "particle_vertex"
                     constants.setConstantValue(&enabled, type: .bool, index: 0)
+                    if name == "scene_fragment_finish_traced" {
+                        var moving = interactive
+                        constants.setConstantValue(&moving, type: .bool, index: 1)
+                    }
                     descriptor.fragmentFunction = try library.makeFunction(name: name, constantValues: constants)
                 } else {
                     descriptor.fragmentFunction = try SceneRendering.function(name, in: library)
@@ -136,15 +142,19 @@ final class SceneRendering {
             }
             descriptor.depthAttachmentPixelFormat = .depth32Float
             descriptor.rasterSampleCount = depthOnly ? 1 : SceneRendering.samples
-            let vertex = MTLVertexDescriptor()
-            vertex.attributes[0].format = .float3
-            vertex.attributes[0].offset = 0
-            vertex.attributes[1].format = .float3
-            vertex.attributes[1].offset = 12
-            vertex.attributes[2].format = .float2
-            vertex.attributes[2].offset = 24
-            vertex.layouts[0].stride = SceneGeometry.stride
-            descriptor.vertexDescriptor = vertex
+            // Weather, water and spray generate vertices from IDs. A mesh
+            // descriptor would require an unbound vertex buffer on empty scenes.
+            if vertex == "scene_vertex" || vertex == "particle_vertex" || vertex == "solid_shadow_vertex" {
+                let layout = MTLVertexDescriptor()
+                layout.attributes[0].format = .float3
+                layout.attributes[0].offset = 0
+                layout.attributes[1].format = .float3
+                layout.attributes[1].offset = 12
+                layout.attributes[2].format = .float2
+                layout.attributes[2].offset = 24
+                layout.layouts[0].stride = SceneGeometry.stride
+                descriptor.vertexDescriptor = layout
+            }
             return try device.makeRenderPipelineState(descriptor: descriptor)
         }
         func post(_ function: String, _ format: MTLPixelFormat) throws -> MTLRenderPipelineState {
@@ -210,6 +220,8 @@ final class SceneRendering {
             assertionFailure("The scene pipelines with rays could not be made: \(error)")
         }
         detailTraced = withFinish == nil ? nil : try? make(traced: true, fragment: "scene_fragment_finish", detail: true)
+        interactiveBlended = withFinish == nil ? nil : try? make(traced: true, blending: true, fragment: "scene_fragment_finish", interactive: true)
+        interactive = withFinish == nil ? nil : try? make(traced: true, fragment: "scene_fragment_finish", interactive: true)
         reflections = withRays == nil ? nil : try? make(traced: true, fragment: "scene_fragment_reflections")
         traced = withRays?.0
         tracedBlended = withRays?.1
@@ -1125,6 +1137,8 @@ final class SceneSurface {
         defer { if !submitted { buffer.commit() } }
         let rays = scene.value("rayTracing").boolValue ? trace(draws, into: buffer) : nil
         uniforms.settings.y = rays == nil ? 0 : 1
+        // Check the hit before following any indirect vertex or texture address.
+        uniforms.settings.w = Float((rays?.instances.length ?? 0) / MemoryLayout<TracedInstance>.stride)
         uniforms.clearBounds = rays?.clearBounds ?? .zero
         // With clouds the solid things are drawn in a pass of their own, whose depth is kept
         // one sample a pixel for the clouds to stop at; the rest are drawn in a second.
@@ -1161,6 +1175,7 @@ final class SceneSurface {
             uniforms.lightColor.w = -1
         }
         uniforms.shadow.w = Float(sampleCount)
+        uniforms.wind.z = Float(preview?.phase ?? 0)
         func open(_ descriptor: MTLRenderPassDescriptor) -> MTLRenderCommandEncoder? {
             guard let encoder = buffer.makeRenderCommandEncoder(descriptor: descriptor) else { return nil }
             encoder.setRenderPipelineState(rays?.pipeline ?? rendering.pipeline)
@@ -1253,10 +1268,16 @@ final class SceneSurface {
                 encoder.setRenderPipelineState(over ? rendering.blended : opaque)
             } else if !over && item.uniforms.detailed {
                 encoder.setRenderPipelineState(rendering.detailTraced ?? rendering.detailOpaque)
+            } else if uniforms.lightColor.w == 1, preview?.mode == "MetalFX Performance", localShadows,
+                      let interactive = over ? rendering.interactiveBlended : rendering.interactive {
+                encoder.setRenderPipelineState(interactive)
             } else if localShadows || item.uniforms.detailed || item.uniforms.finish.x > 0 || item.uniforms.finish.z > 0 || item.uniforms.finish.w != 0,
                       let finish = over ? rendering.finishBlended : rendering.finishTraced {
                 encoder.setRenderPipelineState(finish)
-            } else if !over, uniforms.lightColor.w == 2, let reflections = rendering.reflections {
+            } else if !over, uniforms.lightColor.w == 2, item.uniforms.material.w == 0,
+                      let reflections = rendering.reflections {
+                // isSolid allows trace amounts of transmission. Only exactly zero
+                // can use the shader compiled without the second hit query.
                 encoder.setRenderPipelineState(reflections)
             } else if over {
                 encoder.setRenderPipelineState(rendering.tracedBlended ?? rendering.blended)
@@ -1332,8 +1353,12 @@ final class SceneSurface {
             }
         }
         if let preview, let solidDepth {
+            let spare = preview.previousDepth
             light = preview.resolve(buffer, color: light, depth: solidDepth, camera: camera,
-                                    reset: shown?.models != models || shown?.scene.value("environment") != scene.value("environment"))
+                                    reset: shown?.models != models || shown?.scene.value("environment") != scene.value("environment")
+                                        || shown?.scene.value("rayQuality") != scene.value("rayQuality")
+                                        || shown?.scene.value("rayTracing") != scene.value("rayTracing"))
+            if preview.previousDepth === solidDepth { self.solidDepth = spare }
         }
         if accumulate {
             if history == nil { history = Self.plain(pixels.width, pixels.height, device: buffer.device) }
@@ -1369,7 +1394,7 @@ final class SceneSurface {
                 return sum + 2 * cells * cells
             }
             let sprays = oceans.filter { $0.uniforms.whitecaps.y > 0 && $0.uniforms.size.w > 0 }.count
-            let targets: [MTLTexture?] = [preview?.output, preview?.vectors, preview?.mask, samples, depth, self.light, self.solidDepth, focused, behindGlass, history, near?.0, near?.1, wide?.0, wide?.1]
+            let targets: [MTLTexture?] = [preview?.output, preview?.previousDepth, preview?.vectors, preview?.mask, samples, depth, self.light, self.solidDepth, focused, behindGlass, history, near?.0, near?.1, wide?.0, wide?.1]
             let bytes = targets.compactMap { $0 }.reduce(0) { $0 + ($1.storageMode == .memoryless ? 0 : $1.allocatedSize) }
             timing.scenes.append(.init(draws: ordered.count + oceans.count + sprays + (drops + flakes > 0 ? 1 : 0), triangles: meshes + water + 2 * (drops + flakes),
                                        width: pixels.width, height: pixels.height, targetBytes: bytes, shadowDraws: shadows.drawCount, shadowCasters: shadows.casterCount))
@@ -1443,7 +1468,9 @@ final class SceneSurface {
                 emission: draw.uniforms.emission, surface: draw.uniforms.surface,
                 uv: draw.uniforms.uv, maps: draw.uniforms.maps,
                 picture: handle(draw.part.picture), arm: handle(draw.part.armMap), emissionMap: handle(draw.part.emissionMap),
-                vertices: draw.part.geometry.vertices.gpuAddress, indices: draw.part.geometry.indices.gpuAddress
+                vertices: draw.part.geometry.vertices.gpuAddress, indices: draw.part.geometry.indices.gpuAddress,
+                triangles: UInt32(clamping: draw.part.geometry.indexCount / 3),
+                points: UInt32(clamping: draw.part.geometry.vertices.length / SceneGeometry.stride)
             ))
         }
         let device = queue.device
@@ -1504,6 +1531,8 @@ final class SceneSurface {
         var emissionMap: MTLResourceID
         var vertices: UInt64
         var indices: UInt64
+        var triangles: UInt32
+        var points: UInt32
     }
 
     private func resize(width: Int, height: Int, outputSize: SIMD2<Int>, split: Bool) -> Bool {

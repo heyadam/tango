@@ -64,6 +64,12 @@ struct SceneVertex {
     float2 uv;
 };
 
+#if TANGO_TRACED && TANGO_FINISH
+constant bool movingInteractive [[function_constant(1)]];
+#else
+constant bool movingInteractive = false;
+#endif
+
 #if TANGO_FINISH
 static float scene_noise3(float3 p);
 #include "SceneMaterials.h"
@@ -347,6 +353,8 @@ struct TracedInstance {
     texture2d<float> emissionMap;
     const device TracedVertex *vertices;
     const device uint *indices;
+    uint triangles;
+    uint points;
 };
 
 // A number from 0 to 1 that differs from pixel to pixel and from ray to ray, and is
@@ -376,7 +384,7 @@ static bool scene_blocked(instance_acceleration_structure structure, float3 orig
 
 // How much light gets through along a ray: none past a solid thing, some past a clear
 // or soft one (the first it meets), as much as it lets through.
-static float scene_passing(instance_acceleration_structure structure, const device TracedInstance *instances,
+static float scene_passing(instance_acceleration_structure structure, const device TracedInstance *instances, uint count,
                            float3 origin, float3 direction, float reach, float4 clear) {
     if (scene_blocked(structure, origin, direction, reach, 1)) { return 0.0; }
     // A miss of the enclosing sphere rules out every transparent blocker.
@@ -391,7 +399,7 @@ static float scene_passing(instance_acceleration_structure structure, const devi
     probe.min_distance = 0.0;
     probe.max_distance = reach;
     intersection_result<triangle_data, instancing> hit = test.intersect(probe, structure, 2);
-    if (hit.type == intersection_type::none) { return 1.0; }
+    if (hit.type != intersection_type::triangle || hit.instance_id >= count) { return 1.0; }
     const device TracedInstance &other = instances[hit.instance_id];
     float holds = saturate(other.material.z) * (1.0 - 0.7 * saturate(other.material.w)) * (1.0 - 0.5 * saturate(other.surface.y));
     return 1.0 - 0.8 * holds;
@@ -653,10 +661,10 @@ kernel void cloud_noise(texture3d<float, access::write> out [[texture(0)]], uint
 #if TANGO_TRACED
 // A shadow ends at the lamp. An object behind it cannot block it.
 static uint local_shadows(constant SceneUniforms &scene, constant LocalLight *lights,
-                          instance_acceleration_structure structure, float3 origin, float3 normal, float lift) {
+                          instance_acceleration_structure structure, float3 origin, float3 normal, float lift, uint phase) {
     uint mask = 0;
 #if TANGO_FINISH
-    if (scene.lightColor.w >= 1.5) { return mask; }
+    if (!movingInteractive && scene.lightColor.w >= 1.5) { return mask; }
     for (uint i = 0; i < uint(scene.camera.w); i++) {
         constant LocalLight &lamp = lights[i];
         if (lamp.shadow.x < 0.5) { continue; }
@@ -667,20 +675,22 @@ static uint local_shadows(constant SceneUniforms &scene, constant LocalLight *li
             if (scene_blocked(structure, origin, delta / reach, reach - lift, 1)) { mask |= 3u << (2u*i); }
             continue;
         }
-        // A circular source facing the receiver. Rotate the disk samples at
-        // each refinement without introducing time-dependent shimmer.
+        // Performance previews distribute the disk across three frames. Stagger
+        // neighboring pixels and lamps so a whole penumbra never switches at once.
+        // Other modes and stills evaluate all three samples in the current frame.
         float3 u, v;
         scene_frame(delta / reach, u, v);
         uint hits = 0;
         #pragma clang loop unroll(full)
-        for (uint j = 0; j < 3; ++j) {
+        for (uint k = 0; k < (movingInteractive ? 1u : 3u); ++k) {
+            uint j = movingInteractive ? (phase + i) % 3u : k;
             float angle = 2.3999632 * (float(j) + 3.0 * scene.shadow.w);
             float r = lamp.shadow.y * sqrt((float(j) + 0.5) / 3.0);
             float3 ray = delta + r * (cos(angle)*u + sin(angle)*v);
             float lengthToDisk = length(ray);
             if (scene_blocked(structure, origin, ray / lengthToDisk, lengthToDisk - lift, 1)) { hits++; }
         }
-        mask |= hits << (2u*i);
+        mask |= (movingInteractive ? hits * 3u : hits) << (2u*i);
     }
 #endif
     return mask;
@@ -691,7 +701,7 @@ static uint local_shadows(constant SceneUniforms &scene, constant LocalLight *li
 // its surroundings, and its own light. w is 0 when it finds nothing.
 static float4 scene_found(constant SceneUniforms &scene, constant LocalLight *lights, SCENE_ENV_PARAMS, instance_acceleration_structure structure,
                           const device TracedInstance *instances, float3 from, float3 direction,
-                          float lift, float3 toLight, uint mask, float spread) {
+                          float lift, float3 toLight, uint mask, float spread, uint phase) {
     intersector<triangle_data, instancing> finder;
     ray probe;
     probe.origin = from;
@@ -699,9 +709,11 @@ static float4 scene_found(constant SceneUniforms &scene, constant LocalLight *li
     probe.min_distance = 0.0;
     probe.max_distance = 1000.0;
     intersection_result<triangle_data, instancing> hit = finder.intersect(probe, structure, mask);
-    if (hit.type == intersection_type::none) { return float4(0.0); }
+    if (hit.type != intersection_type::triangle || hit.instance_id >= uint(scene.settings.w)) { return float4(0.0); }
     const device TracedInstance &other = instances[hit.instance_id];
+    if (hit.primitive_id >= other.triangles) { return float4(0.0); }
     const device uint *triangle = other.indices + hit.primitive_id * 3;
+    if (any(uint3(triangle[0], triangle[1], triangle[2]) >= other.points)) { return float4(0.0); }
     TracedVertex a = other.vertices[triangle[0]];
     TracedVertex b = other.vertices[triangle[1]];
     TracedVertex c = other.vertices[triangle[2]];
@@ -731,13 +743,13 @@ static float4 scene_found(constant SceneUniforms &scene, constant LocalLight *li
     }
     float3 place = from + direction * hit.distance;
     float otherLit = saturate(dot(there, toLight));
-    if (!TANGO_REFLECTIONS && scene.lightColor.w < 1.5 && otherLit > 0.0 && scene_blocked(structure, place + there * lift, toLight, 1000.0, 1)) { otherLit = 0.0; }
+    if (!TANGO_REFLECTIONS && (movingInteractive || scene.lightColor.w < 1.5) && otherLit > 0.0 && scene_blocked(structure, place + there * lift, toLight, 1000.0, 1)) { otherLit = 0.0; }
     float3 found = base * (1.0 - otherMetal) * (ao * scene_surroundings(scene, SCENE_ENV, there, 1.0) + scene.lightColor.rgb * otherLit / M_PI_F
             + scene_glows(scene, place, there, saturate(other.surface.y)))
         + mix(float3(0.04), base, otherMetal) * mix(1.0, ao, otherRough) * scene_surroundings(scene, SCENE_ENV, reflect(direction, there), otherRough)
         + emission;
     found += local_lighting(scene, lights, place, there, -direction, base * (1.0 - otherMetal), mix(float3(0.04), base, otherMetal), otherRough,
-                            local_shadows(scene, lights, structure, place + there * lift, there, lift));
+                            local_shadows(scene, lights, structure, place + there * lift, there, lift, phase));
     // The primary segment is fogged separately. Account only for the extra distance.
     float traveled = distance(from, scene.camera.xyz);
     return float4(scene_fog(scene, found, 1.0, min(traveled, scene.environment.w) + hit.distance), 1.0);
@@ -874,16 +886,17 @@ fragment float4 SCENE_FRAGMENT(SceneVertex in [[stage_in]], bool front [[front_f
         // from, so that at any size it does not land on the surface it left.
         float lift = 0.0015 * max(distance(scene.camera.xyz, in.world), 0.05);
         float3 from = in.world + geometric * lift;
-        blocked = local_shadows(scene, lights, structure, from, normal, lift);
+        uint phase = uint(scene.wind.z) + uint(in.position.x) + 2u * uint(in.position.y);
+        blocked = local_shadows(scene, lights, structure, from, normal, lift, phase);
         float4 clear = scene.clearBounds;
         float3 across, along;
         // The light has a size, so a shadow is soft at its edge: several rays to
         // places on it.
-        bool progressive = !TANGO_REFLECTIONS && scene.lightColor.w < 0.0;
-        bool interactive = TANGO_REFLECTIONS || scene.lightColor.w > 0.5;
+        bool progressive = !movingInteractive && !TANGO_REFLECTIONS && scene.lightColor.w < 0.0;
+        bool interactive = movingInteractive || TANGO_REFLECTIONS || scene.lightColor.w > 0.5;
         // Keep Automatic's glossy reflections during refinement. A mapped
         // directional shadow already covers the light, so trace only without a map.
-        bool reflections = TANGO_REFLECTIONS || scene.lightColor.w > 1.5 || progressive;
+        bool reflections = !movingInteractive && (TANGO_REFLECTIONS || scene.lightColor.w > 1.5 || progressive);
         // The five still samples each cover a different part of the light and
         // hemisphere. Rotate the sequence per pixel to break up banding.
         if (progressive && scene.shadow.x <= 0.0 && lit > 0.0) {
@@ -891,9 +904,9 @@ fragment float4 SCENE_FRAGMENT(SceneVertex in [[stage_in]], bool front [[front_f
             float turn = scene.shadow.w * 2.3999632 + 2.0 * M_PI_F * scene_noise(in.position.xy, 0.0);
             float radius = sqrt((scene.shadow.w + 0.5) / 5.0) * scene.lightDirection.w;
             float3 toward = normalize(toLight + (across * cos(turn) + along * sin(turn)) * radius);
-            shade = scene_passing(structure, instances, from, toward, 1000.0, clear);
+            shade = scene_passing(structure, instances, uint(scene.settings.w), from, toward, 1000.0, clear);
         } else if (!reflections && lit > 0.0 && (interactive || scene.lightDirection.w == 0.0)) {
-            shade = scene_passing(structure, instances, from, toLight, 1000.0, clear);
+            shade = scene_passing(structure, instances, uint(scene.settings.w), from, toLight, 1000.0, clear);
         } else if (!reflections && lit > 0.0) {
             scene_frame(toLight, across, along);
             // The places wind outwards in a spiral, turned by a different amount at each
@@ -915,7 +928,7 @@ fragment float4 SCENE_FRAGMENT(SceneVertex in [[stage_in]], bool front [[front_f
                     float turn = start + float(index) * 2.3999632;
                     float out = sqrt((float(index) + 0.5) / 24.0) * scene.lightDirection.w;
                     float3 toward = normalize(toLight + (across * cos(turn) + along * sin(turn)) * out);
-                    float passing = scene_passing(structure, instances, from, toward, 1000.0, clear);
+                    float passing = scene_passing(structure, instances, uint(scene.settings.w), from, toward, 1000.0, clear);
                     arriving += passing;
                     least = min(least, passing);
                     most = max(most, passing);
@@ -959,14 +972,14 @@ fragment float4 SCENE_FRAGMENT(SceneVertex in [[stage_in]], bool front [[front_f
         open = 1.0 - 0.85 * closed / 16.0;
         // A shiny surface mirrors the other things in the scene, lit as they are.
         if (roughness < (reflections ? 0.32 : 0.5)) {
-            float4 found = scene_found(scene, lights, SCENE_ENV, structure, instances, from, reflect(-toEye, normal), lift, toLight, 0xFF, roughness);
+            float4 found = scene_found(scene, lights, SCENE_ENV, structure, instances, from, reflect(-toEye, normal), lift, toLight, 0xFF, roughness, phase);
             if (found.w > 0.0) { seen = mix(found.rgb, seen, smoothstep(reflections ? 0.22 : 0.25, reflections ? 0.32 : 0.5, roughness)); }
         }
         // Through a clear thing, bent as it enters: the solid things behind it.
-        if (transmission > 0.0 && object.grain.x != 2.0) {
+        if (!TANGO_REFLECTIONS && transmission > 0.0 && object.grain.x != 2.0) {
             float3 bent = refract(-toEye, normal, 1.0 / max(object.surface.x, 1.0));
             if (dot(bent, bent) < 0.25) { bent = reflect(-toEye, normal); }
-            float4 found = scene_found(scene, lights, SCENE_ENV, structure, instances, in.world - geometric * lift, normalize(bent), lift, toLight, 1, roughness);
+            float4 found = scene_found(scene, lights, SCENE_ENV, structure, instances, in.world - geometric * lift, normalize(bent), lift, toLight, 1, roughness, phase);
             if (found.w > 0.0) { through = found.rgb * base; throughCover = 1.0; }
         }
     }

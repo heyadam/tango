@@ -4668,6 +4668,10 @@
             }
           ],
           "values" : {
+            "backdrop" : {
+              "type" : "bool",
+              "value" : true
+            },
             "bloom" : {
               "type" : "number",
               "value" : 0.16
@@ -4760,6 +4764,10 @@
             "shadowSpan" : {
               "type" : "number",
               "value" : 0
+            },
+            "temporal" : {
+              "type" : "text",
+              "value" : "MetalFX Performance"
             },
             "vignette" : {
               "type" : "number",

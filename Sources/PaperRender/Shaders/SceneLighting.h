@@ -34,7 +34,7 @@ struct SceneUniforms {
     float4 shadow; // span, shaft strength, resolved depth for clouds, refinement index
     float4 weather; // rain, snow, seconds, render height
     float4 surfaceWeather; // standing water, settled snow, mist height and density
-    float4 wind; // world XZ velocity
+    float4 wind; // xy: world XZ velocity, z: temporal area-light sample
     float4 clearBounds; // center and radius of mask 2
 };
 
