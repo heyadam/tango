@@ -28,7 +28,7 @@ final class SceneModels {
         var bufferBytes: Int {
             parts.reduce(0) { sum, part in
                 let g = part.geometry
-                let geometry = g.vertices.length + g.indices.length + g.corners.length
+                let geometry = g.vertices.length + g.indices.length
                 let maps = [part.picture, part.normalMap, part.armMap, part.emissionMap, part.heightMap, part.scatterMask]
                 return sum + geometry + maps.reduce(0) { $0 + ($1?.allocatedSize ?? 0) }
             }

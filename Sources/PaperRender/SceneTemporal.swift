@@ -15,7 +15,12 @@ final class SceneTemporal {
     private let scaler: MTLFXTemporalScaler
     #endif
     private var previous: simd_float4x4?
+    // Exchange resolved depth with the surface after encoding. The next frame
+    // can compare depths without a full-frame copy or CPU synchronization.
+    private(set) var previousDepth: MTLTexture
+    private var previousOffset = SIMD2<Float>.zero
     private var index = 0
+    private(set) var phase = 0
 
     // A centered eight-point sequence in input pixels. Clip Y points up.
     private static let offsets: [SIMD2<Float>] = [
@@ -59,8 +64,10 @@ final class SceneTemporal {
             return device.makeTexture(descriptor: desc)
         }
         guard let output = texture(descriptor.outputTextureFormat, size, scaler.outputTextureUsage.union(.shaderRead)),
+              let previousDepth = texture(.depth32Float, inputSize, [.renderTarget, .shaderRead]),
               let vectors = texture(.rg16Float, inputSize, scaler.motionTextureUsage.union(.shaderWrite)),
               let mask = texture(.r8Unorm, inputSize, scaler.reactiveMaskTextureUsage.union(.shaderWrite)) else { return nil }
+        self.previousDepth = previousDepth
         self.output = output
         self.vectors = vectors
         self.mask = mask
@@ -85,12 +92,16 @@ final class SceneTemporal {
         encoder.label = "Reproject scene depth"
         encoder.setComputePipelineState(pipeline)
         encoder.setBytes(&transform, length: MemoryLayout<simd_float4x4>.stride, index: 0)
+        let offset = jitter * SIMD2(1, -1) / SIMD2<Float>(Float(inputSize.x), Float(inputSize.y))
+        var offsets = SIMD4(offset.x, offset.y, previousOffset.x, previousOffset.y)
+        encoder.setBytes(&offsets, length: MemoryLayout<SIMD4<Float>>.stride, index: 1)
         encoder.setTexture(depth, index: 0)
         encoder.setTexture(color, index: 1)
         // On reset there is no previous image to sample.
         encoder.setTexture(restart ? color : output, index: 2)
         encoder.setTexture(vectors, index: 3)
         encoder.setTexture(mask, index: 4)
+        encoder.setTexture(restart ? depth : previousDepth, index: 5)
         encoder.dispatchThreads(MTLSize(width: inputSize.x, height: inputSize.y, depth: 1),
                                 threadsPerThreadgroup: MTLSize(width: 8, height: 8, depth: 1))
         encoder.endEncoding()
@@ -100,7 +111,10 @@ final class SceneTemporal {
         scaler.jitterOffsetY = jitter.y
         scaler.reset = restart
         scaler.encode(commandBuffer: buffer)
+        previousDepth = depth
+        previousOffset = offset
         previous = camera
+        phase = (phase + 1) % 3
         index = (index + 1) % Self.offsets.count
         return output
         #else

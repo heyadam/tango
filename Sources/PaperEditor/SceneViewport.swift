@@ -356,6 +356,7 @@ struct ScenePreview: NSViewRepresentable {
         renderer.contentsScale = view.window?.backingScaleFactor ?? 2
         var layer = Layer(id: id, kind: .view, properties: [.size: .size(size), .fill: fill])
         layer.scene = scene
+        renderer.waitsForGPU = !moving
         renderer.movingPreview = moving
         renderer.render(ResolvedLayer(layer))
     }

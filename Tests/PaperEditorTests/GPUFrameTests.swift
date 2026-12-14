@@ -1,5 +1,6 @@
 import AppKit
 import Foundation
+import Metal
 import PaperEngine
 import PaperHost
 import PaperModel
@@ -67,6 +68,45 @@ import Testing
         #expect(host.runtime.time > time)
     }
 
+    @Test func stillRefinementReusesOnlyMatchingCenterSamples() throws {
+        let size = CGSize(width: 200, height: 200)
+        let ball = SceneViewTests.ball("ball", SceneViewTests.red, at: [0.4, 0, 0])
+        func refine(quality: String, aperture: Double, previewYaw: Double?) throws -> (Int, Data) {
+            let doc = SceneViewTests.document([ball], values: [
+                "rayQuality": .text(quality), "refineStill": .bool(true),
+                "aperture": .number(aperture), "focusDistance": .number(1.5),
+            ])
+            let runtime = Runtime(document: doc)
+            runtime.tick(dt: 0)
+            let renderer = LayerRenderer()
+            renderer.rootLayer.bounds = CGRect(origin: .zero, size: size)
+            renderer.contentsScale = 1
+            if let previewYaw {
+                var preview = runtime.resolved
+                if previewYaw != 0 { preview.children[0].scene?.values["cameraYaw"] = .number(previewYaw) }
+                renderer.render(preview)
+            }
+            renderer.refineSnapshots = true
+            var count = 0
+            repeat {
+                renderer.render(runtime.resolved)
+                count += 1
+            } while renderer.needsRefinement && count < 6
+            return (count, try #require(Self.picture(renderer, size: size)))
+        }
+        for aperture in [0.0, 0.1] {
+            let cold = try refine(quality: "Full", aperture: aperture, previewYaw: nil)
+            let warm = try refine(quality: "Full", aperture: aperture, previewYaw: 0)
+            #expect(cold.0 == 5)
+            #expect(warm.0 == 4)
+            #expect(cold.1 == warm.1)
+            let changed = try refine(quality: "Full", aperture: aperture, previewYaw: 45)
+            #expect(changed.0 == 5)
+            #expect(changed.1 == cold.1)
+        }
+        #expect(try refine(quality: "Automatic", aperture: 0, previewYaw: 0).0 == 5)
+    }
+
     @Test func bounceLightChangesOnlyTheReceivingSideOfAStep() throws {
         let panel = SceneObject(id: "panel", shape: .box, values: [
             "scaleX": .number(2), "scaleY": .number(2), "scaleZ": .number(0.1),
@@ -90,6 +130,68 @@ import Testing
     /// A frame that did not wait is shown only once the GPU has finished it, and the surface
     /// handed out to draw into is never the one on screen, nor the one shown just before it
     /// (which Core Animation may still be showing until its transaction is committed).
+    @Test func previewBackpressureAndFailedFramesPreserveTheLastGoodSurface() throws {
+        let compiler = try #require(ShaderCompiler.shared)
+        let display = CALayer()
+        // Simulate a failed completion without sending invalid work to Metal.
+        var failed: MTLCommandBuffer?
+        let ring = SurfaceRing(showingIn: display) { buffer in
+            buffer === failed ? .error : buffer.status
+        }
+        var failures = 0
+        ring.onFailure = { failures += 1 }
+        ring.replace(with: try (0..<SurfaceRing.count).map { _ in
+            try #require(ShaderCompiler.makeOutput(width: 4, height: 4, device: compiler.device))
+        })
+        func send(live: Bool, fails: Bool = false) throws -> IOSurface {
+            let buffer = try #require(compiler.queue.makeCommandBuffer())
+            if fails { failed = buffer }
+            let next = ring.next(overlap: live)
+            ring.submit(buffer, synchronous: !live, overlap: live)
+            return next.surface
+        }
+        let good = try send(live: false)
+        let first = try send(live: true, fails: true)
+        let second = try send(live: true)
+        #expect(first !== good && second !== good && first !== second)
+        #expect(!ring.canQueuePreview)
+        ring.settle()
+        #expect(ring.canQueuePreview)
+        #expect(failures == 1)
+        #expect(display.contents as? IOSurface === good)
+        _ = try send(live: false, fails: true)
+        #expect(failures == 2)
+        #expect(display.contents as? IOSurface === good)
+        let recovered = try send(live: false)
+        #expect(display.contents as? IOSurface === recovered)
+        #expect(recovered !== good)
+    }
+
+    @Test func saturatedPreviewStillDeliversTheFinalPose() throws {
+        let runtime = Runtime(document: SceneViewTests.document([SceneViewTests.ball("ball", SceneViewTests.red, at: [0.5, 0, 0])]))
+        runtime.tick(dt: 0)
+        var tree = runtime.resolved
+        let size = CGSize(width: 200, height: 200)
+        let renderer = LayerRenderer()
+        renderer.rootLayer.bounds = CGRect(origin: .zero, size: size)
+        renderer.contentsScale = 1
+        renderer.waitsForGPU = false
+        renderer.movingPreview = true
+        for angle in [5.0, 15, 30, 50, 90] {
+            tree.children[0].scene?.values["cameraYaw"] = .number(angle)
+            renderer.render(tree)
+        }
+        renderer.movingPreview = false
+        renderer.waitsForGPU = true
+        renderer.render(tree)
+        let fresh = LayerRenderer()
+        fresh.rootLayer.bounds = renderer.rootLayer.bounds
+        fresh.contentsScale = 1
+        fresh.render(tree)
+        let final = try #require(Self.picture(renderer, size: size))
+        #expect(final == Self.picture(fresh, size: size))
+    }
+
     @Test func aSurfaceIsNeverDrawnIntoWhileItIsShownOrUnfinished() throws {
         let compiler = try #require(ShaderCompiler.shared)
         let display = CALayer()
@@ -287,19 +389,33 @@ import Testing
         #expect(part.emissionMap === rendering.dark)
     }
 
+    @Test(.enabled(if: ScenePerformanceTests.measures))
+    func meshUploadCost() throws {
+        let device = try #require(ShaderCompiler.shared?.device)
+        let mesh = SceneMesh.plane(divisions: 256)
+        var samples = [Double]()
+        for i in -3..<15 {
+            let start = CACurrentMediaTime()
+            let geometry = SceneGeometry(mesh, device: device)
+            let cost = (CACurrentMediaTime() - start) * 1000
+            #expect(geometry?.indexCount == mesh.indices.count)
+            if i >= 0 { samples.append(cost) }
+        }
+        print("UPLOAD", mesh.triangleCount, "triangles", samples.sorted()[7], "ms")
+    }
+
     @Test func meshUploadPacksIndexedNormalsAndTextureCoordinatesInTriangleOrder() throws {
         let device = try #require(ShaderCompiler.shared?.device)
         let mesh = SceneMesh.plane(divisions: 2)
         let geometry = try #require(SceneGeometry(mesh, device: device))
         let vertices = geometry.vertices.contents().assumingMemoryBound(to: Float.self)
-        let corners = geometry.corners.contents().assumingMemoryBound(to: Float.self)
+        let indices = geometry.indices.contents().assumingMemoryBound(to: UInt32.self)
         for (corner, index) in mesh.indices.enumerated() {
             let i = Int(index)
             let p = mesh.positions[i], n = mesh.normals[i], uv = mesh.uvs[i]
             let vertex = UnsafeBufferPointer(start: vertices + i * 8, count: 8)
-            let hit = UnsafeBufferPointer(start: corners + corner * 5, count: 5)
+            #expect(indices[corner] == index)
             #expect(Array(vertex) == [p.x, p.y, p.z, n.x, n.y, n.z, uv.x, uv.y])
-            #expect(Array(hit) == [n.x, n.y, n.z, uv.x, uv.y])
         }
     }
 
@@ -331,6 +447,32 @@ import Testing
         #expect(SceneViewTests.isMostly(2, try reflected()))
     }
 
+    @Test func changingOnlyLocalLightsMatchesAFreshRender() throws {
+        let ball = SceneViewTests.ball("ball", .white)
+        let lamp = SceneObject(id: "key", shape: .light, values: [
+            "z": .number(1.5), "intensity": .number(5), "range": .number(5),
+        ])
+        var doc = SceneViewTests.document([ball, lamp], values: [
+            "lightIntensity": .number(0), "environmentIntensity": .number(0.05),
+        ])
+        let runtime = Runtime(document: doc)
+        let renderer = LayerRenderer()
+        let size = CGSize(width: 200, height: 200)
+        renderer.rootLayer.bounds = CGRect(origin: .zero, size: size)
+        renderer.contentsScale = 1
+        var previous: Data?
+        for x in [-1.0, 1.0, 10.0] {
+            doc.screen.children[0].scene?.objects[1].values["x"] = .number(x)
+            runtime.update(document: doc)
+            runtime.tick(dt: 0)
+            renderer.render(runtime.resolved)
+            let image = try #require(Self.picture(renderer, size: size))
+            #expect(image != previous)
+            #expect(image == Self.render(doc, waits: true))
+            previous = image
+        }
+    }
+
     @Test func sceneTargetsFollowVisibleDepthWriters() throws {
         let rendering = try #require(SceneRendering.shared)
         let size = CGSize(width: 64, height: 48)
@@ -355,12 +497,78 @@ import Testing
         scene.objects[0].values["density"] = .number(0)
         let cleared = try frame()
         #expect(cleared.draws == 1)
+        #expect(cloudy.madeOnDemand == (false, false))
         if rendering.compiler.device.supportsFamily(.apple1) {
             #expect(mixed.targetBytes >= cleared.targetBytes + 64 * 48 * 48)
         }
         let glowing = SceneSurface(rendering: rendering)
         glowing.draw(SceneUse(objects: [SceneViewTests.ball("ball", SceneViewTests.red)], values: ["bloom": .number(1)]), size: size, scale: 1)
         #expect(glowing.madeOnDemand == (false, true))
+        glowing.draw(SceneUse(objects: [SceneViewTests.ball("ball", SceneViewTests.red)]), size: size, scale: 1)
+        #expect(glowing.madeOnDemand == (false, false))
+    }
+
+    @Test func shadowInstancesRespectLightBoundsAndCutouts() throws {
+        let surface = SceneSurface(rendering: try #require(SceneRendering.shared))
+        var boxes: [SceneObject] = []
+        for i in 0..<65 {
+            boxes.append(SceneObject(id: "Box\(i)", shape: .box, values: [
+                "scale": .number(0.05), "x": .number(Double(i % 9 - 4) * 0.08),
+                "y": .number(Double(i / 9 - 3) * 0.08), "roughness": .number(Double(i) / 65),
+            ]))
+        }
+        // A different mesh between two boxes must not split their depth batch.
+        boxes.insert(SceneObject(shape: .sphere), at: 32)
+        boxes.append(SceneObject(shape: .box, values: ["alphaCutoff": .number(0.5)]))
+        boxes.append(SceneObject(shape: .box, values: ["x": .number(3)]))
+        boxes.append(SceneObject(shape: .box, values: ["x": .number(1000)]))
+        var scene = SceneUse(objects: boxes, values: [
+            "shadowSpan": .number(8), "lightYaw": .number(0), "lightPitch": .number(0),
+            "cameraYaw": .number(0), "cameraPitch": .number(0), "cameraDistance": .number(2),
+            "fieldOfView": .number(30), "rayTracing": .bool(false),
+        ])
+        func frame() throws -> GPUTiming.Scene {
+            let sample = GPUTimingSample { _ in }
+            surface.draw(scene, size: CGSize(width: 96, height: 96), scale: 1, timing: sample)
+            return try #require(sample.scenes.first)
+        }
+        let first = try frame()
+        #expect(first.draws == 67)
+        #expect(first.shadowCasters == 68)
+        // Two matrix batches, a sphere, and the dedicated cutout draw.
+        #expect(first.shadowDraws == 4)
+        scene.values["cameraYaw"] = .number(10)
+        #expect(try frame().shadowDraws == 0)
+        scene.objects[0].values["x"] = .number(-1000)
+        #expect(try frame().shadowCasters == 67)
+    }
+
+    @Test func reusedPlacementsFollowVisibilityParentEditsAndReordering() throws {
+        var scene = SceneUse(objects: [
+            SceneObject(id: "root", shape: .box),
+            SceneObject(id: "parent", shape: .group),
+            SceneObject(id: "child", shape: .sphere, parentID: "parent"),
+        ])
+        var previous = SceneSpace(scene)
+        func compare() throws {
+            let reused = SceneSpace(scene, reusing: previous)
+            let fresh = SceneSpace(scene)
+            for object in scene.objects {
+                let a = try #require(reused[object.id])
+                let b = try #require(fresh[object.id])
+                #expect(a.world == b.world)
+                #expect(a.visible == b.visible)
+            }
+            previous = reused
+        }
+        scene.objects[1].values["x"] = .number(1)
+        try compare()
+        scene.objects[1].values["visible"] = .bool(false)
+        try compare()
+        scene.objects.swapAt(0, 2)
+        try compare()
+        scene.objects[0].parentID = nil
+        try compare()
     }
 
     @Test func cameraCullingKeepsPartialMeshesAndTracksCameraChanges() throws {

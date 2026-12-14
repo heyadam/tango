@@ -2,7 +2,7 @@ import Foundation
 import PaperEngine
 import PaperHost
 import PaperModel
-import PaperRender
+@testable import PaperRender
 import QuartzCore
 import Testing
 @testable import PaperEditor
@@ -23,6 +23,231 @@ nonisolated enum SceneStudies {
         let url = FileManager.default.fileExists(atPath: bundled.appending(path: "document.json").path)
             ? bundled : SceneStudies.folder.appending(path: "\(name).tango")
         return try DocumentPackage(contentsOf: url)
+    }
+
+    @Test(.enabled(if: SceneStudies.installed)) func rayRoomComparesTheSamePoseAndRestoresTheLastQuality() throws {
+        let package = try load("RayRoom")
+        let doc = package.document
+        #expect(try PaperModel.Document.decode(from: doc.encoded()) == doc)
+        let store = DocumentStore(package: package)
+        for level in store.patchLevels { #expect(store.patchLayoutMetrics(inLevel: level).overlaps == 0) }
+        for link in doc.graph.connections {
+            #expect(PatchRegistry.standard.canConnect(from: link.from, to: link.to, in: doc.graph))
+        }
+        let runtime = Runtime(document: doc)
+        let stage = try #require(doc.screen.children.first)
+        func scene() throws -> SceneUse { try #require(runtime.resolved.find(stage.id)?.scene) }
+        func tap(_ x: Double, _ y: Double = 38) {
+            let point = Point2(x: x, y: y)
+            runtime.send(.touchDown(point))
+            runtime.tick(dt: 1 / 60)
+            runtime.send(.touchUp(point))
+            runtime.tick(dt: 1 / 60)
+            #expect(runtime.settle(within: 0.25))
+        }
+        runtime.tick(dt: 0)
+        var expected = try scene()
+        #expect(expected.value("rayTracing") == .bool(true))
+        #expect(expected.value("rayQuality") == .text("Full"))
+        #expect(expected.number("shadowSpan") == 0)
+        #expect(expected.value("backdrop") == .bool(true))
+        #expect(expected.value("temporal") == .text("MetalFX Performance"))
+        for (x, quality) in [(657.0, "Reflections"), (767.0, "Interactive"), (878.0, "Full")] {
+            tap(x)
+            expected.values["rayQuality"] = .text(quality)
+            #expect(try scene() == expected)
+            tap(480, 360)
+            expected.values["rayTracing"] = .bool(false)
+            #expect(try scene() == expected)
+            tap(480, 360)
+            expected.values["rayTracing"] = .bool(true)
+            #expect(try scene() == expected)
+        }
+        tap(546)
+        #expect(try scene().value("rayTracing") == .bool(false))
+    }
+
+    @Test(.enabled(if: SceneStudies.installed), .enabled("this GPU traces no rays") { await LayerRenderer.tracesRays })
+    func rayRoomChangesBothProbesAndTheFloor() throws {
+        let doc = try load("RayRoom").document
+        let full = try #require(ViewerSnapshot.bitmap(of: doc))
+        let off = try #require(ViewerSnapshot.bitmap(of: doc, tap: Point2(x: 480, y: 360), seconds: 0.1))
+        // Sparse samples inside chrome, glass and the reflected light strips.
+        // Keep the changing selector outside every comparison.
+        for (x, y) in [(255, 476), (701, 476), (208, 632)] {
+            var changed = 0
+            for row in stride(from: y-42, through: y+42, by: 7) {
+                for col in stride(from: x-42, through: x+42, by: 7) {
+                    let a = ShaderViewTests.color(full, col, row)
+                    let b = ShaderViewTests.color(off, col, row)
+                    if zip(a, b).contains(where: { abs($0 - $1) > 18 }) { changed += 1 }
+                }
+            }
+            #expect(changed > 20, "Expected visible ray effects near (\(x), \(y)), got \(changed) changed samples")
+        }
+    }
+
+    /// Replay ten rapid input events with and without motion coalescing.
+    /// Count actual submissions so dropped poses can never inflate GPU FPS.
+    @Test(.enabled(if: ScenePerformanceTests.measures))
+    func rayRoomInputCost() async throws {
+        let runtime = Runtime(document: try load("RayRoom").document)
+        runtime.tick(dt: 0)
+        var scene = try #require(runtime.resolved.children.first?.scene)
+        let rendering = try #require(SceneRendering.shared)
+        let surface = SceneSurface(rendering: rendering)
+        let size = CGSize(width: 960, height: 640)
+        for moving in [false, true] {
+            scene.values["cameraYaw"] = .number(-5)
+            surface.draw(scene, size: size, scale: 2)
+            var submitted = 0
+            var times: [Double] = []
+            let start = CACurrentMediaTime()
+            for i in 0..<10 {
+                scene.values["cameraYaw"] = .number(Double(i) * 0.5)
+                let timing = GPUTimingSample { _ in }
+                let input = CACurrentMediaTime()
+                surface.draw(scene, size: size, scale: 2, synchronous: false, timing: timing, moving: moving)
+                times.append((CACurrentMediaTime() - input) * 1000)
+                submitted += timing.scenes.count
+                try await Task.sleep(for: .milliseconds(16))
+            }
+            let end = CACurrentMediaTime()
+            surface.draw(scene, size: size, scale: 2)
+            let settled = CACurrentMediaTime()
+            let mode = moving ? "overlap" : "serial"
+            print(String(format: "BURST %@ %d/10 submitted p50 %.2f ms final wait %.2f ms total %.2f ms",
+                         mode, submitted, times.sorted()[5], (settled - end) * 1000, (settled - start) * 1000))
+            #expect(submitted >= 1)
+            if !moving { #expect(submitted == 10) }
+        }
+    }
+
+    /// Exercise the moving camera, not the cached idle frame. Include the
+    /// final five samples separately so changes to refinement are visible.
+    @Test(.enabled(if: ScenePerformanceTests.measures))
+    func rayRoomCost() async throws {
+        let package = try load("RayRoom")
+        let runtime = Runtime(document: package.document)
+        runtime.tick(dt: 0)
+        let size = CGSize(width: 960, height: 716)
+        let renderer = LayerRenderer()
+        renderer.rootLayer.bounds = CGRect(origin: .zero, size: size)
+        renderer.contentsScale = 2
+        let folder = ProcessInfo.processInfo.environment["SCENE_TEST_PICTURES"]
+        let reference = ProcessInfo.processInfo.environment["SCENE_REFERENCE_PICTURES"]
+        func capture(_ name: String) throws {
+            guard folder != nil || reference != nil else { return }
+            let image = try #require(GPUFrameTests.picture(renderer, size: size, scale: 2))
+            if let reference {
+                let baseline = try Data(contentsOf: URL(filePath: reference).appending(path: name + ".png"))
+                #expect(image == baseline, "Ray Room capture changed: \(name)")
+            }
+            if let folder { try image.write(to: URL(filePath: folder).appending(path: name + ".png")) }
+        }
+        for (mode, x) in [("Off", 546.0), ("Reflections", 657.0), ("Interactive", 767.0), ("Full", 878.0)] {
+            guard mode == "Off" || LayerRenderer.tracesRays else { continue }
+            let button = Point2(x: x, y: 38)
+            runtime.send(.touchDown(button))
+            runtime.tick(dt: 1 / 60)
+            runtime.send(.touchUp(button))
+            runtime.tick(dt: 1 / 60)
+            try #require(runtime.settle(within: 0.25))
+            var tree = runtime.resolved
+            var scene = try #require(tree.children.first?.scene)
+            try #require(scene.value("rayTracing") == .bool(mode != "Off"))
+            if mode != "Off" { try #require(scene.value("rayQuality") == .text(mode)) }
+            var samples = [Double]()
+            renderer.refineSnapshots = false
+            for i in -5..<30 {
+                scene.values["cameraYaw"] = .number(Double(i-15) * 0.32)
+                tree.children[0].scene = scene
+                // Check the warm-up command completed before accepting timings.
+                var timing: GPUTiming?
+                if i == -1 { renderer.onGPUTiming = { timing = $0 } }
+                let start = CACurrentMediaTime()
+                renderer.render(tree)
+                if i == -1 {
+                    await eventually(within: 2) { timing != nil }
+                    renderer.onGPUTiming = nil
+                    try #require(timing?.total != nil)
+                    #expect(timing?.scenes.first?.width == 1920)
+                    #expect(timing?.scenes.first?.height == 1280)
+                }
+                if i >= 0 { samples.append((CACurrentMediaTime() - start) * 1000) }
+                if i == 0 || i == 15 || i == 29 { try capture("RayRoom-\(mode)-\(i)") }
+            }
+            renderer.refineSnapshots = true
+            let start = CACurrentMediaTime()
+            var passes = 0
+            repeat {
+                renderer.render(tree)
+                passes += 1
+            } while renderer.needsRefinement && passes < 5
+            let still = (CACurrentMediaTime() - start) * 1000
+            #expect(!renderer.needsRefinement)
+            #expect(passes == 4)
+            try capture("RayRoom-\(mode)-still")
+            samples.sort()
+            print(String(format: "ROOM %@ p50 %.2f ms p95 %.2f ms still %.2f ms", mode, samples[15], samples[28], still))
+        }
+    }
+
+    /// Measure moving frames separately from the full-resolution snapshot benchmark.
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["SCENE_PERF_MOTION"] != nil))
+    func rayRoomMotionCost() async throws {
+        guard LayerRenderer.tracesRays else { return }
+        let runtime = Runtime(document: try load("RayRoom").document)
+        runtime.tick(dt: 0)
+        let size = CGSize(width: 960, height: 716)
+        let folder = ProcessInfo.processInfo.environment["SCENE_TEST_PICTURES"]
+        for quality in ["Reflections", "Interactive"] {
+            let button = Point2(x: quality == "Reflections" ? 657 : 767, y: 38)
+            runtime.send(.touchDown(button))
+            runtime.tick(dt: 1 / 60)
+            runtime.send(.touchUp(button))
+            runtime.tick(dt: 1 / 60)
+            try #require(runtime.settle(within: 0.25))
+            for mode in ["Off", "MetalFX Upscale", "MetalFX Performance"] {
+                let renderer = LayerRenderer()
+                renderer.rootLayer.bounds = CGRect(origin: .zero, size: size)
+                renderer.contentsScale = 2
+                renderer.waitsForGPU = false
+                renderer.movingPreview = true
+                var tree = runtime.resolved
+                var scene = try #require(tree.children.first?.scene)
+                try #require(scene.value("rayQuality") == .text(quality))
+                scene.values["temporal"] = .text(mode)
+                try #require(scene.value("backdrop") == .bool(true))
+                var times: [Double] = []
+                for i in -6..<32 {
+                    // Pan past the probes, reverse, then cut to the opposite side.
+                    let yaw = i < 24 ? Double(12 - abs(i - 12)) * 0.5 : -10 + Double(i - 24) * 0.5
+                    scene.values["cameraYaw"] = .number(yaw)
+                    tree.children[0].scene = scene
+                    let start = CACurrentMediaTime()
+                    var timing: GPUTiming?
+                    renderer.onGPUTiming = { timing = $0 }
+                    autoreleasepool {
+                        renderer.render(tree)
+                        renderer.finishGPUWork()
+                    }
+                    if i >= 0 { times.append((CACurrentMediaTime() - start) * 1000) }
+                    await eventually(within: 2) { timing != nil }
+                    try #require(timing?.total != nil, "GPU failed at \(quality) \(mode) \(i)")
+                    renderer.onGPUTiming = nil
+                    let width = try #require(timing?.scenes.first?.width)
+                    let expected = mode == "Off" ? 1920 : mode == "MetalFX Upscale" ? 1280 : 960
+                    try #require(width == expected, "Expected the selected temporal mode to run")
+                    if let folder, [0, 11, 12, 13, 23, 24, 25, 31].contains(i) {
+                        let data = try #require(GPUFrameTests.picture(renderer, size: size, scale: 2))
+                        try data.write(to: URL(filePath: folder).appending(path: "\(quality)-\(mode)-\(i).png"))
+                    }
+                }
+                times.sort()
+                print(String(format: "MOTION %@ %@ p50 %.2f ms p95 %.2f ms", quality, mode, times[16], times[30]))
+            }
+        }
     }
 
     @Test(.enabled(if: SceneStudies.installed)) func materialStudyOpensAndClosesUnderMovingLight() throws {
@@ -430,13 +655,67 @@ extension SceneVignetteTests {
         }
     }
 
+    /// Replay the same moving camera with one feature disabled at a time.
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["SCENE_PERF_PARTS"] != nil))
+    func midnightCost() throws {
+        guard LayerRenderer.tracesRays else { return }
+        let folder = ProcessInfo.processInfo.environment["SCENE_TEST_PICTURES"]
+        let reference = ProcessInfo.processInfo.environment["SCENE_REFERENCE_PICTURES"]
+        let package = try load("Midnight")
+        let size = CGSize(width: 900, height: 600)
+        for omit in ["none", "rays", "lights", "haze", "wetness", "rain", "post", "repeat"] {
+            let host = PrototypeHost(package: package, sendsRequests: false)
+            host.layout(in: CGRect(origin: .zero, size: size), fills: false, backingScale: 2)
+            host.renderer.movingPreview = true
+            host.renderer.waitsForGPU = false
+            host.send(.touchDown(.init(x: 450, y: 300)))
+            host.tick(of: 1 / 60)
+            host.send(.touchUp(.init(x: 450, y: 300)))
+            var times: [Double] = []
+            for i in 0..<60 {
+                host.tick(of: 1 / 60)
+                var tree = host.runtime.resolved
+                var scene = try #require(tree.children.first?.scene)
+                switch omit {
+                case "rays": scene.values["rayTracing"] = .bool(false)
+                case "lights": scene.objects.removeAll { $0.shape == .light }
+                case "haze":
+                    for index in scene.objects.indices where scene.objects[index].shape == .light {
+                        scene.objects[index].values["haze"] = .number(0)
+                    }
+                case "rain", "wetness": scene.values[omit] = .number(0)
+                case "post":
+                    scene.values["bloom"] = .number(0)
+                    scene.values["contactShade"] = .number(0)
+                default: break
+                }
+                tree.children[0].scene = scene
+                let start = CACurrentMediaTime()
+                host.renderer.render(tree)
+                host.renderer.finishGPUWork()
+                if i >= 10 { times.append((CACurrentMediaTime() - start) * 1000) }
+                if omit == "none", [10, 30, 59].contains(i), folder != nil || reference != nil {
+                    let image = try #require(GPUFrameTests.picture(host.renderer, size: size, scale: 2))
+                    let file = "Midnight-\(i).png"
+                    if let reference {
+                        let baseline = try Data(contentsOf: URL(filePath: reference).appending(path: file))
+                        #expect(image == baseline, "Midnight capture changed: \(file)")
+                    }
+                    if let folder { try image.write(to: URL(filePath: folder).appending(path: file)) }
+                }
+            }
+            times.sort()
+            print(String(format: "Midnight omit %@ p50 %.2f ms p95 %.2f ms", omit, times[25], times[47]))
+        }
+    }
+
     /// Use the live preview quality, but finish each frame so a GPU backlog cannot
     /// hide its cost. Warm up asset loading and pipeline compilation before timing.
     @Test(.enabled(if: ScenePerformanceTests.measures), arguments: [
         "MaterialStudy", "Alpine", "Midnight", "Cloudline", "ProductStudio", "InteractiveGlobe", "MechanicalKeyboard",
         "MarblePlayground", "MountainDrive", "ExplodedView",
     ])
-    func spatialPreviewCost(_ name: String) throws {
+    func spatialPreviewCost(_ name: String) async throws {
         let host = PrototypeHost(package: try load(name), sendsRequests: false)
         host.layout(in: CGRect(origin: .zero, size: host.screenSize), fills: false, backingScale: 2)
         let center = Point2(x: host.screenSize.width / 2, y: host.screenSize.height / 2)
@@ -449,7 +728,9 @@ extension SceneVignetteTests {
         for second in name == "Cloudline" ? [0, 10, 19] : [0] {
             if second > 0 { host.runtime.advance(seconds: Double(second) - host.runtime.time, step: 0.1) }
             var frames: [Double] = [], ticks: [Double] = []
+            var report: GPUTiming?
             for i in 0..<100 {
+                if i == 99 { host.renderer.onGPUTiming = { report = $0 } }
                 let start = CACurrentMediaTime()
                 if rotates {
                     host.send(.touchMoved(.init(x: center.x + Double(i) * 2, y: center.y)))
@@ -467,9 +748,21 @@ extension SceneVignetteTests {
                     ticks.append((tick - start) * 1000)
                 }
             }
-            if (name == "Alpine" || name == "Midnight"), let folder = ProcessInfo.processInfo.environment["SCENE_TEST_PICTURES"] {
+            await eventually(within: 2) { report != nil }
+            host.renderer.onGPUTiming = nil
+            let scene = try #require(report?.scenes.first)
+            print("DRAWS \(name) +\(second)s \(scene.draws) calls \(scene.triangles) triangles \(scene.shadowDraws) shadow draws \(scene.shadowCasters) casters")
+            let folder = ProcessInfo.processInfo.environment["SCENE_TEST_PICTURES"]
+            let reference = ProcessInfo.processInfo.environment["SCENE_REFERENCE_PICTURES"]
+            if folder != nil || reference != nil {
                 let data = try #require(GPUFrameTests.picture(host.renderer, size: host.screenSize, scale: 2))
-                try data.write(to: URL(filePath: folder).appending(path: name + "-moving.png"))
+                let suffix = second == 0 ? "" : "-\(second)"
+                let file = name + suffix + "-moving.png"
+                if let reference {
+                    let baseline = try Data(contentsOf: URL(filePath: reference).appending(path: file))
+                    #expect(data == baseline, "Spatial preview changed: \(file)")
+                }
+                if let folder { try data.write(to: URL(filePath: folder).appending(path: file)) }
             }
             frames.sort()
             print(String(format: "SCENE_PERF %@ +%ds tick %.2f ms, frame p50 %.2f ms p95 %.2f ms",
